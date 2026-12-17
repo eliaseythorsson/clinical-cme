@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
-"""The inversion check for the fetch gate (issue #555), the shell reader (issue #592) and its
-PDF reader (issue #594): every condition the gate, the reader (`scripts/fetch_source.py`), the
+"""The inversion check for the fetch gate (issue #555), the shell reader (issue #592), its
+PDF reader (issue #594) and its papers by number (issue #595): every condition the gate, the reader (`scripts/fetch_source.py`), the
 PDF reader (`scripts/pdf_text.py`) and the refused-fetch count (and the testing note that
 carries it, issue #573) rest on is inverted or removed, one at a time, and the tests must then
 fail.
@@ -10,6 +10,7 @@ fail.
     python3 tests/fetch_gate_inversions.py "the log"  (only the inversions so named)
     python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
     python3 tests/fetch_gate_inversions.py "pdf:"     (only the PDF reader's)
+    python3 tests/fetch_gate_inversions.py "papers:"  (only the papers by number)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
 (without `.git`), each inversion is written into that copy, and the tests run there. Not a test
@@ -857,8 +858,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: no request is refused for time",
-        "                in_time(end)\n                answer = opener(url, end)",
-        "                answer = opener(url, end)",
+        "            in_time(end)\n            answer = opener(url, end)",
+        "            answer = opener(url, end)",
     ),
     (
         "reader: the page is read without a deadline",
@@ -1221,6 +1222,530 @@ SOURCE_INVERSIONS = [
 ]
 
 # The PDF reader (issue #594). Each is one condition of `scripts/pdf_text.py`.
+PAPER_INVERSIONS = [
+    # ---- the forms and their rules
+    (
+        "papers: a form read as an address",
+        "        code, line, text = find(args.url, gate, hosts, opener)",
+        "        code, line, text = read(args.url, gate, hosts, opener)",
+    ),
+    (
+        "papers: an address read as a form",
+        "    if form is None:\n        return read(arg, gate, hosts, opener)\n",
+        "",
+    ),
+    (
+        "papers: a form that breaks its rule is asked",
+        '    if value is None:\n        return EXIT_REFUSED, "refused: %s form" % name, ""\n',
+        "",
+    ),
+    (
+        "papers: a form without its colon",
+        "    if not colon or name not in FORMS:",
+        "    if name not in FORMS:",
+    ),
+    (
+        "papers: a form's name in capitals is no form",
+        "    name = name.strip().lower()",
+        "    name = name.strip()",
+    ),
+    ("papers: a value is not trimmed", "    value = value.strip()\n", ""),
+    (
+        "papers: a PMCID in small letters is no PMCID",
+        "        value = value.upper()",
+        "        pass",
+    ),
+    (
+        "papers: a title keeps every character",
+        '        value = " ".join(re.sub(r"[^\\w-]", " ", value).split())[:512] or None',
+        '        value = " ".join(value.split())[:512] or None',
+    ),
+    (
+        "papers: a huge title is not cut first",
+        '        value = " ".join(re.sub(r"[^\\w-]", " ", value).split())[:512] or None',
+        '        value = " ".join(re.sub(r"[^\\w-]", " ", value).split()) or None',
+    ),
+    (
+        "papers: an empty title is a title",
+        '        value = " ".join(re.sub(r"[^\\w-]", " ", value).split())[:512] or None',
+        '        value = " ".join(re.sub(r"[^\\w-]", " ", value).split())[:512]',
+    ),
+    (
+        "papers: any value is taken",
+        "    return name, value if rule.match(value) else None",
+        "    return name, value",
+    ),
+    (
+        "papers: a PMID of ten digits",
+        'PMID = re.compile(r"[0-9]{1,9}\\Z")',
+        'PMID = re.compile(r"[0-9]{1,10}\\Z")',
+    ),
+    (
+        "papers: a PMID with a tail",
+        'PMID = re.compile(r"[0-9]{1,9}\\Z")',
+        'PMID = re.compile(r"[0-9]{1,9}")',
+    ),
+    (
+        "papers: a PMCID with a tail",
+        'PMCID = re.compile(r"PMC[0-9]{1,9}\\Z")',
+        'PMCID = re.compile(r"PMC[0-9]{1,9}")',
+    ),
+    (
+        "papers: a PMCID without PMC",
+        'PMCID = re.compile(r"PMC[0-9]{1,9}\\Z")',
+        'PMCID = re.compile(r"(?:PMC)?[0-9]{1,9}\\Z")',
+    ),
+    (
+        "papers: a DOI with a tail",
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}")',
+    ),
+    (
+        "papers: a DOI of a short prefix",
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+        'DOI = re.compile(r"10\\.[0-9]{3,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+    ),
+    (
+        "papers: a DOI too long",
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,201}\\Z")',
+    ),
+    (
+        "papers: a DOI with any character",
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/\\S{1,200}\\Z")',
+    ),
+    (
+        "papers: a DOI with no prefix",
+        'DOI = re.compile(r"10\\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+        'DOI = re.compile(r"[0-9.]{4,12}/[-._;()/:a-zA-Z0-9]{1,200}\\Z")',
+    ),
+    # ---- JSON
+    (
+        "papers: a long number in JSON is worked out",
+        "        return json.loads(text, parse_int=str, parse_float=str, parse_constant=str)",
+        "        return json.loads(text, parse_float=str, parse_constant=str)",
+    ),
+    (
+        "papers: a long fraction in JSON is worked out",
+        "        return json.loads(text, parse_int=str, parse_float=str, parse_constant=str)",
+        "        return json.loads(text, parse_int=str, parse_constant=str)",
+    ),
+    (
+        "papers: NaN in JSON is a number",
+        "        return json.loads(text, parse_int=str, parse_float=str, parse_constant=str)",
+        "        return json.loads(text, parse_int=str, parse_float=str)",
+    ),
+    (
+        "papers: JSON nested too deep is a fault",
+        "    except (ValueError, RecursionError):\n        return None",
+        "    except ValueError:\n        return None",
+    ),
+    (
+        "papers: a list is dug as a dictionary",
+        "        value = value.get(key) if isinstance(value, dict) else None",
+        "        value = value.get(key) if value is not None else None",
+    ),
+    (
+        "papers: a value of no text is shown",
+        '    if not isinstance(value, str):\n        return ""\n',
+        "",
+    ),
+    (
+        "papers: a value is not cut",
+        '    return " ".join(as_text(value, "html", end)[0].split())[:cap]',
+        '    return " ".join(as_text(value, "html", end)[0].split())',
+    ),
+    (
+        "papers: a value keeps its markup",
+        '    return " ".join(as_text(value, "html", end)[0].split())[:cap]',
+        '    return " ".join(value.split())[:cap]',
+    ),
+    (
+        "papers: a lite record's journal is left out",
+        '    journal = dig(hit, "journalInfo", "journal", "title") or hit.get("journalTitle")',
+        '    journal = dig(hit, "journalInfo", "journal", "title")',
+    ),
+    (
+        "papers: an empty value is shown",
+        '    lines = ["%s: %s" % (label, value) for label, value in shown if value]',
+        '    lines = ["%s: %s" % (label, value) for label, value in shown]',
+    ),
+    (
+        "papers: an abstract of no text is read",
+        "    if isinstance(summary, str):\n        lines",
+        "    if summary is not False:\n        lines",
+    ),
+    (
+        "papers: the abstract keeps its markup",
+        '        lines += ["", as_text(summary, "html", end)[0]]',
+        '        lines += ["", summary]',
+    ),
+    (
+        "papers: a number of any shape reaches the line",
+        "        if isinstance(hit.get(key), str) and rule.match(hit.get(key))",
+        "        if isinstance(hit.get(key), str)",
+    ),
+    (
+        "papers: a number of no text is matched",
+        "        if isinstance(hit.get(key), str) and rule.match(hit.get(key))",
+        "        if rule.match(hit.get(key))",
+    ),
+    (
+        "papers: a record with no number names no DOI",
+        '    return " " + " ".join(found or ["doi " + doi])',
+        '    return " " + " ".join(found)',
+    ),
+    # ---- pmid
+    ("papers: NCBI is not told the tool", 'TOOL = "clinical-cme"', 'TOOL = ""'),
+    (
+        "papers: a pmid not reached is checked as a record",
+        "    code, line, text = step(url % (pmid, TOOL))\n    if code != EXIT_READ:\n        return code, line, text\n",
+        "    code, line, text = step(url % (pmid, TOOL))\n",
+    ),
+    (
+        "papers: any text is the record",
+        '    if not re.search(r"^PMID: %s\\b" % pmid, text, re.M):',
+        "    if not text:",
+    ),
+    (
+        "papers: a longer PMID is the record",
+        '    if not re.search(r"^PMID: %s\\b" % pmid, text, re.M):',
+        '    if not re.search(r"^PMID: %s" % pmid, text, re.M):',
+    ),
+    (
+        "papers: the PMID line only at the start",
+        '    if not re.search(r"^PMID: %s\\b" % pmid, text, re.M):',
+        '    if not re.search(r"^PMID: %s\\b" % pmid, text):',
+    ),
+    (
+        "papers: the line does not name the PMID",
+        '    return code, line + " pmid " + pmid, text',
+        "    return code, line, text",
+    ),
+    # ---- doi
+    (
+        "papers: the DOI is sent as it stands",
+        '    term = urllib.parse.quote(doi + "[doi]", safe="")',
+        '    term = doi + "[doi]"',
+    ),
+    (
+        "papers: the DOI is searched in every field",
+        '    term = urllib.parse.quote(doi + "[doi]", safe="")',
+        '    term = urllib.parse.quote(doi, safe="")',
+    ),
+    (
+        "papers: any list of ids is taken",
+        "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+        "    if ids and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+    ),
+    (
+        "papers: the first of many ids is taken",
+        "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+        "    if isinstance(ids, list) and len(ids) >= 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+    ),
+    (
+        "papers: an id of no text is matched",
+        "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+        "    if isinstance(ids, list) and len(ids) == 1 and PMID.match(ids[0]):",
+    ),
+    (
+        "papers: an id of any shape is asked",
+        "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):",
+        "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str):",
+    ),
+    (
+        "papers: a record without the DOI is taken",
+        '        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text',
+        "        if found[0] == EXIT_READ:",
+    ),
+    (
+        "papers: the record's DOI must be in the asked case",
+        '        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text',
+        '        if "doi: " + doi in found[2]:',
+    ),
+    (
+        "papers: Europe PMC is never asked for a DOI",
+        '    query = urllib.parse.quote(\'DOI:"%s"\' % doi, safe="")\n',
+        '    return found\n    query = urllib.parse.quote(\'DOI:"%s"\' % doi, safe="")\n',
+    ),
+    (
+        "papers: a Europe PMC search not reached is read as one",
+        '    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)\n    if code != EXIT_READ:\n        return code, line, text\n',
+        '    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)\n',
+    ),
+    (
+        "papers: a result that is no list is indexed",
+        "    hit = hits[0] if isinstance(hits, list) and hits and isinstance(hits[0], dict) else {}",
+        "    hit = hits[0] if hits and isinstance(hits[0], dict) else {}",
+    ),
+    (
+        "papers: an empty result is indexed",
+        "    hit = hits[0] if isinstance(hits, list) and hits and isinstance(hits[0], dict) else {}",
+        "    hit = hits[0] if isinstance(hits, list) and isinstance(hits[0], dict) else {}",
+    ),
+    (
+        "papers: a hit that is no record is read",
+        "    hit = hits[0] if isinstance(hits, list) and hits and isinstance(hits[0], dict) else {}",
+        "    hit = hits[0] if isinstance(hits, list) and hits else {}",
+    ),
+    (
+        "papers: a record of another DOI is taken",
+        '    if not isinstance(hit.get("doi"), str) or hit["doi"].lower() != doi.lower():',
+        '    if not isinstance(hit.get("doi"), str):',
+    ),
+    (
+        "papers: a record's DOI of no text is compared",
+        '    if not isinstance(hit.get("doi"), str) or hit["doi"].lower() != doi.lower():',
+        '    if hit.get("doi") is None or hit["doi"].lower() != doi.lower():',
+    ),
+    (
+        "papers: a record's DOI must be in the asked case",
+        '    if not isinstance(hit.get("doi"), str) or hit["doi"].lower() != doi.lower():',
+        '    if not isinstance(hit.get("doi"), str) or hit["doi"] != doi:',
+    ),
+    (
+        "papers: the whole record is printed",
+        "    text = record_text(hit, step.end)\n    return (",
+        "    text = json.dumps(hit)\n    return (",
+    ),
+    # ---- pmc
+    (
+        "papers: an article without its body is taken",
+        '    if code == EXIT_READ and b"<body" in seen[0]:',
+        "    if code == EXIT_READ:",
+    ),
+    (
+        "papers: a PMC answer not read is looked into",
+        '    if code == EXIT_READ and b"<body" in seen[0]:',
+        '    if b"<body" in seen[0]:',
+    ),
+    (
+        "papers: the bytes of a page are not kept",
+        "        if seen is not None:\n            seen.append(raw)\n",
+        "",
+    ),
+    (
+        "papers: Europe PMC's text not taken",
+        '    code, line, text = step(EPMC + "%s/fullTextXML" % pmcid)\n    if code == EXIT_READ:',
+        '    code, line, text = step(EPMC + "%s/fullTextXML" % pmcid)\n    if False:',
+    ),
+    (
+        "papers: the line does not name the PMCID",
+        '    code, line, text = step(EPMC + "%s/fullTextXML" % pmcid)\n    if code == EXIT_READ:\n        return code, line + " pmcid " + pmcid, text',
+        '    code, line, text = step(EPMC + "%s/fullTextXML" % pmcid)\n    if code == EXIT_READ:\n        return code, line, text',
+    ),
+    (
+        "papers: no open text is its status",
+        '    if line.endswith(" status 404"):\n        return no_record(line, "no open text")\n',
+        "",
+    ),
+    (
+        "papers: every fault is no open text",
+        '    if line.endswith(" status 404"):\n        return no_record(line, "no open text")\n',
+        '    return no_record(line, "no open text")\n',
+    ),
+    # ---- title
+    (
+        "papers: the title is not fitted to the gate",
+        "    while len(urllib.parse.quote(",
+        "    while False and len(urllib.parse.quote(",
+    ),
+    (
+        "papers: the title room one short",
+        '    room = step.gate.MAX_AFTER_HOST - (len(base) - len("https://www.ebi.ac.uk"))',
+        '    room = step.gate.MAX_AFTER_HOST - 1 - (len(base) - len("https://www.ebi.ac.uk"))',
+    ),
+    (
+        "papers: a title that fits exactly is cut",
+        '" ".join(kept), safe="")) > room:',
+        '" ".join(kept), safe="")) >= room:',
+    ),
+    (
+        "papers: an empty title is asked",
+        '    if not kept:\n        return EXIT_REFUSED, "refused: title form", ""\n',
+        "",
+    ),
+    (
+        "papers: a title search not reached is read as one",
+        '    code, line, text = step(base + urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe=""))\n    if code != EXIT_READ:\n        return code, line, text\n',
+        '    code, line, text = step(base + urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe=""))\n',
+    ),
+    (
+        "papers: every hit is a candidate",
+        "    for hit in (hits if isinstance(hits, list) else [])[:CANDIDATES]:",
+        "    for hit in hits if isinstance(hits, list) else []:",
+    ),
+    (
+        "papers: a result that is no list is walked",
+        "    for hit in (hits if isinstance(hits, list) else [])[:CANDIDATES]:",
+        "    for hit in (hits or [])[:CANDIDATES]:",
+    ),
+    (
+        "papers: a candidate that is no record is read",
+        "        if isinstance(hit, dict):\n            keys",
+        "        if hit is not None:\n            keys",
+    ),
+    ("papers: no candidate is read", "    if not rows:\n        return no_record(line)\n", ""),
+    (
+        "papers: an empty value of a candidate is left empty",
+        '            rows.append(" | ".join(words(hit.get(key), step.end) or "-" for key in keys))',
+        '            rows.append(" | ".join(words(hit.get(key), step.end) for key in keys))',
+    ),
+    (
+        "papers: a title search names the first host only for time",
+        '    first = "www.ebi.ac.uk" if name == "title" else "eutils.ncbi.nlm.nih.gov"',
+        '    first = "eutils.ncbi.nlm.nih.gov"',
+    ),
+    # ---- polite under load
+    (
+        "papers: no request is spaced",
+        "            if host in SPACING:\n                gap",
+        "            if False:\n                gap",
+    ),
+    (
+        "papers: the spacing forgets the last request",
+        "                self.last[host] = time.monotonic()\n",
+        "",
+    ),
+    (
+        "papers: the spacing is not added",
+        "                gap = self.last.get(host, -SPACING[host]) + SPACING[host] - time.monotonic()",
+        "                gap = self.last.get(host, -SPACING[host]) - time.monotonic()",
+    ),
+    (
+        "papers: the first request of a run is held back",
+        "                gap = self.last.get(host, -SPACING[host]) + SPACING[host] - time.monotonic()",
+        "                gap = self.last.get(host, 0) + SPACING[host] - time.monotonic()",
+    ),
+    (
+        "papers: a short gap is not waited",
+        "                if gap > 0:\n                    nap(",
+        "                if gap > 0.5:\n                    nap(",
+    ),
+    (
+        "papers: a spacing wait passes the deadline",
+        "                    nap(min(gap, in_time(end)))",
+        "                    nap(gap)",
+    ),
+    (
+        "papers: NCBI's spacing too short",
+        '{"eutils.ncbi.nlm.nih.gov": 0.34,',
+        '{"eutils.ncbi.nlm.nih.gov": 0.3,',
+    ),
+    ("papers: Europe PMC's spacing dropped", '"www.ebi.ac.uk": 0.12}', '"www.ebi.ac.uk": 0.0}'),
+    (
+        "papers: a busy answer of any host is waited out",
+        "            if host not in SPACING or answer[0] not in BUSY:",
+        "            if answer[0] not in BUSY:",
+    ),
+    (
+        "papers: a busy answer is never waited out",
+        "            if host not in SPACING or answer[0] not in BUSY:",
+        "            if host not in SPACING or answer[0] in BUSY:",
+    ),
+    ("papers: a 429 is not busy", "BUSY = (429, 503)", "BUSY = (503,)"),
+    ("papers: a 503 is not busy", "BUSY = (429, 503)", "BUSY = (429,)"),
+    ("papers: a 504 is busy", "BUSY = (429, 503)", "BUSY = (429, 503, 504)"),
+    (
+        "papers: a wait may leave less than the reserve",
+        "            if wait is None or in_time(end) - wait < RESERVE:",
+        "            if wait is None:",
+    ),
+    (
+        "papers: a wait that leaves just the reserve is not waited",
+        "            if wait is None or in_time(end) - wait < RESERVE:",
+        "            if wait is None or in_time(end) - wait <= RESERVE:",
+    ),
+    (
+        "papers: the waits are not counted",
+        "            self.waits, self.waited = self.waits + 1, self.waited + wait\n",
+        "",
+    ),
+    (
+        "papers: the waited seconds are not counted",
+        "            self.waits, self.waited = self.waits + 1, self.waited + wait\n",
+        "            self.waits = self.waits + 1\n",
+    ),
+    ("papers: a busy answer is asked again at once", "            nap(wait)\n", ""),
+    (
+        "papers: one wait more than the tries",
+        "        if self.waits >= BUSY_TRIES:",
+        "        if self.waits > BUSY_TRIES:",
+    ),
+    (
+        "papers: the waits do not grow",
+        "        wait = BUSY_FIRST * 2**self.waits * (0.5 + jitter())",
+        "        wait = BUSY_FIRST * (0.5 + jitter())",
+    ),
+    (
+        "papers: the waits are not spread",
+        "        wait = BUSY_FIRST * 2**self.waits * (0.5 + jitter())",
+        "        wait = BUSY_FIRST * 2**self.waits",
+    ),
+    (
+        "papers: the waits are spread only upward",
+        "        wait = BUSY_FIRST * 2**self.waits * (0.5 + jitter())",
+        "        wait = BUSY_FIRST * 2**self.waits * (1 + jitter())",
+    ),
+    (
+        "papers: an answer without headers is a fault",
+        '        after = str((headers or {}).get("Retry-After") or "").strip()',
+        '        after = str(headers.get("Retry-After") or "").strip()',
+    ),
+    (
+        "papers: a Retry-After is not trimmed",
+        '        after = str((headers or {}).get("Retry-After") or "").strip()',
+        '        after = str((headers or {}).get("Retry-After") or "")',
+    ),
+    (
+        "papers: a Retry-After is never kept to",
+        '        if re.match(r"[0-9]{1,3}\\Z", after):\n            wait = max(wait, float(after))\n',
+        "",
+    ),
+    (
+        "papers: a Retry-After of any length",
+        '        if re.match(r"[0-9]{1,3}\\Z", after):',
+        '        if re.match(r"[0-9]+\\Z", after):',
+    ),
+    (
+        "papers: a Retry-After with a tail",
+        '        if re.match(r"[0-9]{1,3}\\Z", after):',
+        '        if re.match(r"[0-9]{1,3}", after):',
+    ),
+    (
+        "papers: a Retry-After shorter than the wait is kept to",
+        "            wait = max(wait, float(after))",
+        "            wait = float(after)",
+    ),
+    (
+        "papers: the waiting allowed is not kept to",
+        "        return wait if self.waited + wait <= BUSY_WAIT else None",
+        "        return wait",
+    ),
+    (
+        "papers: just the waiting allowed is not waited",
+        "        return wait if self.waited + wait <= BUSY_WAIT else None",
+        "        return wait if self.waited + wait < BUSY_WAIT else None",
+    ),
+    (
+        "papers: a busy service still busy is its status",
+        '        if status in BUSY and host in SPACING:  # still busy after the waits `pace` allows\n            return EXIT_NOT_REACHED, "not reached: %s busy" % host, ""\n',
+        "",
+    ),
+    (
+        "papers: a busy answer of any host is busy",
+        "        if status in BUSY and host in SPACING:  # still busy",
+        "        if status in BUSY:  # still busy",
+    ),
+    ("papers: the waiting allowed is longer", "BUSY_WAIT = 20  #", "BUSY_WAIT = 30  #"),
+    ("papers: the tries are more", "BUSY_TRIES = 4  #", "BUSY_TRIES = 5  #"),
+    ("papers: the reserve is shorter", "RESERVE = 10  #", "RESERVE = 5  #"),
+    ("papers: the first wait is shorter", "BUSY_FIRST = 1.0  #", "BUSY_FIRST = 0.5  #"),
+    ("papers: the help names no form", "        epilog=forms,\n", ""),
+]
+
+
 PDF_INVERSIONS = [
     (
         "pdf: a number of any length is worked out",
@@ -2597,12 +3122,19 @@ def main():
         copy = pathlib.Path(tmp) / "repo"
         shutil.copytree(str(ROOT), str(copy), ignore=skip)
         open_ = run(copy, GATE, GATE_INVERSIONS, ["tests/test_fetch_gate.py"])
-        open_ += run(copy, SOURCE, SOURCE_INVERSIONS, ["tests/test_fetch_source.py"])
+        source = ["tests/test_fetch_source.py", "tests/test_fetch_papers.py"]
+        open_ += run(copy, SOURCE, SOURCE_INVERSIONS, source)
+        open_ += run(copy, SOURCE, PAPER_INVERSIONS, source[::-1])
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
     every = (
-        GATE_INVERSIONS + SOURCE_INVERSIONS + PDF_INVERSIONS + COUNT_INVERSIONS + NOTE_INVERSIONS
+        GATE_INVERSIONS
+        + SOURCE_INVERSIONS
+        + PAPER_INVERSIONS
+        + PDF_INVERSIONS
+        + COUNT_INVERSIONS
+        + NOTE_INVERSIONS
     )
     total = sum(1 for name, _, _ in every if ONLY in name)
     print("%d inversions, %d not caught" % (total, len(open_)))

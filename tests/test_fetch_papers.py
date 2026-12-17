@@ -114,6 +114,7 @@ def find(arg, web, hosts=None):
         ("pmid:12a", ("pmid", None)),
         ("pmid:", ("pmid", None)),
         ("pmid:-1", ("pmid", None)),
+        ("pmid", None),
         ("pmc:pmc456", ("pmc", "PMC456")),
         ("pmc:456", ("pmc", None)),
         ("pmc:PMC45x", ("pmc", None)),
@@ -245,7 +246,8 @@ def test_a_doi_in_another_case_is_the_same_doi():
         (200, JSON, ids("123", "124")),
         (200, JSON, ids("12x")),
         (200, JSON, b"not json"),
-        (200, JSON, json.dumps({"esearchresult": {"idlist": "123"}}).encode()),
+        (200, JSON, json.dumps({"esearchresult": {"idlist": "1"}}).encode()),
+        (200, JSON, json.dumps({"esearchresult": {"idlist": [None]}}).encode()),
         (500, JSON, b""),
     ],
 )
@@ -312,7 +314,9 @@ def test_numbers_of_another_shape_never_reach_the_line():
         hits(),
         hits(dict(HIT, doi="10.1234/another")),
         hits(dict(HIT, doi=None)),
+        hits(dict(HIT, doi=["10.1234/made.up-1"])),
         hits("not a record"),
+        json.dumps({"resultList": {"result": {"0": 1}}}).encode(),
         b"[]",
         b"{",
     ],
@@ -371,7 +375,7 @@ def test_an_article_open_nowhere_is_no_open_text():
 
 
 def test_a_title_gives_its_first_candidates_one_line_each():
-    many = [dict(HIT, pmid=str(n)) for n in range(1, 8)] + ["odd"]
+    many = [dict(HIT, pmid=str(n)) for n in range(1, 8)]
     web = Web({epmc_title("A made-up title"): (200, JSON, hits(*many))})
     code, line, text = find("title:A made-up title", web)
     rows = text.split("\n")
@@ -384,6 +388,10 @@ def test_a_title_gives_its_first_candidates_one_line_each():
 
 def test_a_title_with_no_hit_is_no_record():
     web = Web({epmc_title("made up"): (200, JSON, hits())})
+    assert find("title:made up", web)[1] == "not reached: www.ebi.ac.uk no record"
+    web = Web({epmc_title("made up"): (200, JSON, b"{}")})
+    assert find("title:made up", web)[1] == "not reached: www.ebi.ac.uk no record"
+    web = Web({epmc_title("made up"): (200, JSON, b'{"resultList": {"result": {"a": 1}}}')})
     assert find("title:made up", web)[1] == "not reached: www.ebi.ac.uk no record"
     web = Web({epmc_title("made up"): (200, JSON, hits({"pmid": "1"}))})
     assert find("title:made up", web)[2].endswith("\n1 | - | - | - | -")
@@ -566,3 +574,122 @@ def test_the_help_names_the_forms(capsys):
     assert fs.main(["--help"], io.StringIO(), {}, Web({})) == fs.EXIT_USAGE
     shown = capsys.readouterr().out
     assert "pmid:<digits>" in shown and "Polite under load" in shown and "429" in shown
+
+
+def test_a_record_with_odd_hits_among_the_first_skips_them():
+    web = Web({epmc_title("made up"): (200, JSON, hits("odd", None, HIT))})
+    code, line, text = find("title:made up", web)
+    assert line.endswith(" (1 found)") and text.split("\n")[1].startswith("123 | ")
+
+
+def test_a_europe_pmc_doi_in_another_case_is_the_same_doi():
+    doi = "10.1234/MADE.UP-1"
+    web = Web({esearch(doi): (200, JSON, ids()), epmc_doi(doi): (200, JSON, hits(HIT))})
+    assert find("doi:" + doi, web)[0] == fs.EXIT_READ
+
+
+def test_a_long_value_of_a_record_is_cut():
+    doi = "10.1234/made.up-1"
+    long = dict(HIT, title="word " * 600)
+    web = Web({esearch(doi): (200, JSON, ids()), epmc_doi(doi): (200, JSON, hits(long))})
+    first = find("doi:" + doi, web)[2].split("\n")[0]
+    assert first == "Title: " + ("word " * 200)[:1000]
+
+
+def test_a_huge_title_is_cut_before_it_is_fitted():
+    web = Web({})
+    web.pages = Answers(lambda url: (200, JSON, hits()))
+    start = time.process_time()
+    find("title:" + "a " * 20000, web)
+    assert time.process_time() - start < 1
+    assert len(web.asked) == 1
+
+
+def base_path():
+    return epmc_title("")[len("https://www.ebi.ac.uk") :].split("query=")[0] + "query="
+
+
+def test_a_title_that_fits_exactly_is_sent_whole():
+    size = gate.MAX_AFTER_HOST - len(base_path()) - len(urllib.parse.quote("TITLE:()", safe=""))
+    web = Web({})
+    web.pages = Answers(lambda url: (200, JSON, hits()))
+    find("title:" + "a" * size, web)
+    assert len(web.asked[0]) - len("https://www.ebi.ac.uk") == gate.MAX_AFTER_HOST
+    assert find("title:" + "a" * (size + 1), web)[1] == "refused: title form"
+    assert len(web.asked) == 1
+
+
+def test_europe_pmc_requests_of_one_run_are_spaced(clock):
+    web = Web(
+        {
+            pmc_efetch("456"): (200, XML, FRONT),
+            P + "PMC456/fullTextXML": (301, {"Location": "/europepmc/x"}, b""),
+            "https://www.ebi.ac.uk/europepmc/x": (200, XML, ARTICLE),
+        }
+    )
+    assert find("pmc:PMC456", web)[0] == fs.EXIT_READ
+    assert clock.naps == [pytest.approx(0.12)]
+
+
+def test_a_spacing_wait_never_passes_the_deadline(clock, monkeypatch):
+    monkeypatch.setattr(fs, "DEADLINE", 0.3)
+    doi = "10.1234/made.up-1"
+
+    def late(url):
+        if "esearch" in url:
+            clock.now += 0.2  # the next request is due in 0.14 s, but only 0.1 s are left
+            return (200, JSON, ids("123"))
+        return (200, TEXT, RECORD)
+
+    web = Web({})
+    web.pages = Answers(late)
+    assert find("doi:" + doi, web)[1] == "not reached: eutils.ncbi.nlm.nih.gov too slow"
+    assert clock.naps == [pytest.approx(0.1)] and len(web.asked) == 1
+
+
+def test_a_wait_that_leaves_just_the_reserve_is_waited(clock, monkeypatch):
+    monkeypatch.setattr(fs, "DEADLINE", 13)  # a wait of 1 leaves 12; the next, of 2, just 10
+    web = busy_then([(429, JSON, b"")])
+    assert find("pmid:123", web)[1] == "not reached: eutils.ncbi.nlm.nih.gov busy"
+    assert clock.naps == [1.0, 2.0]
+
+
+def test_a_retry_after_of_just_the_waiting_allowed_is_waited(clock):
+    web = busy_then([(429, {"Retry-After": "20"}, b""), (200, TEXT, RECORD)])
+    assert find("pmid:123", web)[0] == fs.EXIT_READ
+    assert clock.naps == [20.0]
+
+
+def test_a_retry_after_of_nought_is_still_a_wait(clock):
+    web = busy_then([(429, {"Retry-After": "0"}, b""), (200, TEXT, RECORD)])
+    assert find("pmid:123", web)[0] == fs.EXIT_READ
+    assert clock.naps == [1.0]
+
+
+def test_a_busy_answer_without_headers_is_waited_out(clock):
+    web = busy_then([(503, None, b""), (200, TEXT, RECORD)])
+    assert find("pmid:123", web)[0] == fs.EXIT_READ
+    assert clock.naps == [1.0]
+
+
+def test_a_title_search_too_slow_names_europe_pmc(monkeypatch):
+    monkeypatch.setattr(fs, "DEADLINE", 1)
+    monkeypatch.setattr(fs.time, "monotonic", time.monotonic)
+
+    def slow(url, end=None):
+        time.sleep(3)
+
+    assert find("title:made up", slow)[1] == "not reached: www.ebi.ac.uk too slow"
+
+
+def test_the_first_request_of_a_run_is_not_held_back(clock):
+    clock.now = 0.0  # a clock that has only just started
+    web = Web({efetch("123"): (200, TEXT, RECORD)})
+    assert find("pmid:123", web)[0] == fs.EXIT_READ
+    assert clock.naps == []
+
+
+def test_a_retry_after_with_spaces_is_kept_to(clock):
+    web = busy_then([(429, {"Retry-After": " 7 "}, b""), (200, TEXT, RECORD)])
+    assert find("pmid:123", web)[0] == fs.EXIT_READ
+    assert clock.naps == [7.0]

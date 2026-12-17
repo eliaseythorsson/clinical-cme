@@ -548,7 +548,6 @@ def _read(url, gate, hosts, opener, end, pace, seen=None):
         answer = None
         for _attempt in range(TRIES):  # a dropped line is tried once more; a refusal is not
             try:
-                in_time(end)
                 answer = pace.ask(opener, url, host, end)
                 break
             except (OSError, http.client.HTTPException) as error:
@@ -632,7 +631,7 @@ def words(value, end, cap=1000):
     """A value of a record as one line of text (markup dropped), or "" when it is no text."""
     if not isinstance(value, str):
         return ""
-    return " ".join(as_text(value[: cap * 4], "html", end)[0].split())[:cap]
+    return " ".join(as_text(value, "html", end)[0].split())[:cap]
 
 
 def record_text(hit, end):
@@ -647,7 +646,8 @@ def record_text(hit, end):
         ("DOI", hit.get("doi")),
         ("PMCID", hit.get("pmcid")),
     ]
-    lines = ["%s: %s" % (label, words(value, end)) for label, value in rows if words(value, end)]
+    shown = [(label, words(value, end)) for label, value in rows]
+    lines = ["%s: %s" % (label, value) for label, value in shown if value]
     summary = hit.get("abstractText")
     if isinstance(summary, str):
         lines += ["", as_text(summary, "html", end)[0]]
@@ -701,10 +701,10 @@ def by_doi(doi, step):
     code, line, text = step(
         EUTILS + "esearch.fcgi?db=pubmed&retmode=json&tool=%s&term=%s" % (TOOL, term)
     )
-    ids = dig(json_of(text), "esearchresult", "idlist") if code == EXIT_READ else None
+    ids = dig(json_of(text), "esearchresult", "idlist")  # no page read: no text, no ids
     if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):
         found = by_pmid(ids[0], step)
-        if found[0] == EXIT_READ and "doi: " + doi.lower() in found[2].lower():
+        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text
             return found
     query = urllib.parse.quote('DOI:"%s"' % doi, safe="")
     code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)
@@ -741,8 +741,8 @@ def by_title(title, step):
     year, title. The words are cut to what the gate reads after a host."""
     base = EPMC + "search?resultType=lite&format=json&pageSize=%d&query=" % CANDIDATES
     room = step.gate.MAX_AFTER_HOST - (len(base) - len("https://www.ebi.ac.uk"))
-    kept = title.split()
-    while kept and len(urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe="")) > room:
+    kept = title.split()  # once all are gone, "TITLE:()" fits
+    while len(urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe="")) > room:
         kept.pop()
     if not kept:
         return EXIT_REFUSED, "refused: title form", ""
