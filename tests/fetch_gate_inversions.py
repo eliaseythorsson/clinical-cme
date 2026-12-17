@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
 """The inversion check for the fetch gate (issue #555), the shell reader (issue #592), its
-PDF reader (issue #594) and its papers by number (issue #595): every condition the gate, the reader (`scripts/fetch_source.py`), the
-PDF reader (`scripts/pdf_text.py`) and the refused-fetch count (and the testing note that
-carries it, issue #573) rest on is inverted or removed, one at a time, and the tests must then
-fail.
+PDF reader (issue #594), its papers by number (issue #595) and the site check (issue #596):
+every condition the gate, the reader (`scripts/fetch_source.py`), the PDF reader
+(`scripts/pdf_text.py`), the site check (`scripts/check_sites.py`) and the refused-fetch count
+(and the testing note that carries it, issue #573) rest on is inverted or removed, one at a
+time, and the tests must then fail.
 
     python3 tests/fetch_gate_inversions.py            (about ten minutes)
     python3 tests/fetch_gate_inversions.py "the log"  (only the inversions so named)
     python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
     python3 tests/fetch_gate_inversions.py "pdf:"     (only the PDF reader's)
     python3 tests/fetch_gate_inversions.py "papers:"  (only the papers by number)
+    python3 tests/fetch_gate_inversions.py "check:"   (only the site check)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
 (without `.git`), each inversion is written into that copy, and the tests run there. Not a test
@@ -29,6 +31,7 @@ SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
+CHECK = "plugins/clinical-cme/skills/clinical-cme/scripts/check_sites.py"
 
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ""  # run only the inversions whose name holds this
 TIMEOUT = 240  # seconds for one run of a test file; the gate's tests take about five
@@ -3234,6 +3237,234 @@ NOTE_INVERSIONS = [
 ]
 
 
+# The site check (issue #596). Each is one condition of `scripts/check_sites.py`.
+CHECK_INVERSIONS = [
+    (
+        "check: a site's error status is no answer",
+        "    except urllib.error.HTTPError as error:  # 3xx, 4xx, 5xx: the site answered\n        error.close()\n        return ALLOWED",
+        "    except urllib.error.HTTPError as error:  # 3xx, 4xx, 5xx: the site answered\n        error.close()\n        return NO_ANSWER",
+    ),
+    (
+        "check: any fault is missing",
+        "        return MISSING if proxy_refused(error) else NO_ANSWER",
+        "        return MISSING",
+    ),
+    (
+        "check: no fault is missing",
+        "        return MISSING if proxy_refused(error) else NO_ANSWER",
+        "        return NO_ANSWER",
+    ),
+    (
+        "check: either mark of a refusal is enough",
+        '    return bool(re.search(r"\\b(403|407)\\b", text)) and "unnel" in text',
+        '    return bool(re.search(r"\\b(403|407)\\b", text)) or "unnel" in text',
+    ),
+    (
+        "check: any tunnel fault is a refusal",
+        '    return bool(re.search(r"\\b(403|407)\\b", text)) and "unnel" in text',
+        '    return "unnel" in text',
+    ),
+    (
+        "check: 407 not a refusal",
+        '    return bool(re.search(r"\\b(403|407)\\b", text)) and "unnel" in text',
+        '    return bool(re.search(r"\\b(403)\\b", text)) and "unnel" in text',
+    ),
+    (
+        "check: a GET in place of a HEAD",
+        '    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": agent})',
+        '    request = urllib.request.Request(url, headers={"User-Agent": agent})',
+    ),
+    (
+        "check: no User-Agent",
+        '    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": agent})',
+        '    request = urllib.request.Request(url, method="HEAD")',
+    ),
+    ("check: redirects followed", "    handlers = [no_redirect]\n", "    handlers = []\n"),
+    (
+        "check: the proxies given ignored",
+        "    if proxies is not None:\n        handlers.append(urllib.request.ProxyHandler(proxies))\n",
+        "",
+    ),
+    (
+        "check: the gate not asked",
+        "        if url is None or not gate.judge(url, hosts)[0]:",
+        "        if url is None:",
+    ),
+    (
+        "check: the gate's answer inverted",
+        "        if url is None or not gate.judge(url, hosts)[0]:",
+        "        if url is None or gate.judge(url, hosts)[0]:",
+    ),
+    (
+        "check: a check host outside its tree kept",
+        '        if host is not None and not host.endswith("." + name):\n            host = None  # a check host outside the tree checks nothing of it\n',
+        "",
+    ),
+    (
+        "check: a check host need not lie under the tree's dot",
+        '        if host is not None and not host.endswith("." + name):',
+        "        if host is not None and not host.endswith(name):",
+    ),
+    (
+        "check: a tree without a check host asked through its www. host",
+        "        host = gate.normalise_host(mark.group(1)) if mark else None",
+        '        host = gate.normalise_host(mark.group(1)) if mark else "www." + name',
+    ),
+    (
+        "check: the dot form is not a tree",
+        '        tree = entry.startswith("*.") or entry.startswith(".")',
+        '        tree = entry.startswith("*.")',
+    ),
+    (
+        "check: a trailing dot kept",
+        '        if name is None or entry.endswith("."):',
+        "        if name is None:",
+    ),
+    (
+        "check: a tree named as a plain host",
+        '        found.append(("*." + name, host))',
+        "        found.append((name, host))",
+    ),
+    (
+        "check: the hash leaves out the check hosts",
+        '    text = "\\n".join("%s %s" % (entry, host) for entry, host in entries)',
+        '    text = "\\n".join("%s" % (entry,) for entry, host in entries)',
+    ),
+    (
+        "check: the hash cut shorter",
+        '    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]',
+        '    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]',
+    ),
+    (
+        "check: the gate's list before the learner's",
+        'LIST_NAMES = ("allowed_websites.txt", "fetch_hosts.txt")',
+        'LIST_NAMES = ("fetch_hosts.txt", "allowed_websites.txt")',
+    ),
+    (
+        "check: a list of any size",
+        '    if len(data) > limit:\n        raise ValueError("list too large")\n',
+        "",
+    ),
+    (
+        "check: a list that is no plain file",
+        '    if not stat.S_ISREG(os.stat(path).st_mode):  # never a pipe: reading could hang\n        raise ValueError("list is not a regular file")\n',
+        "",
+    ),
+    (
+        "check: a missing host not on its own line",
+        '    lines = ["missing: " + entry for entry in missing]\n',
+        "    lines = []\n",
+    ),
+    (
+        "check: no answer not reported apart",
+        '    lines += ["no answer: " + entry for entry in silent]\n',
+        "",
+    ),
+    (
+        "check: the summary does not name the missing",
+        '    for label, names in (("missing", missing), ("no answer", silent), ("not checked", unchecked)):',
+        '    for label, names in (("no answer", silent), ("not checked", unchecked)):',
+    ),
+    (
+        "check: no word when no proxy",
+        '    if not proxy and not missing:\n        summary += " (%s)" % NO_PROXY\n',
+        "",
+    ),
+    (
+        "check: the no-proxy word even when hosts are missing",
+        "    if not proxy and not missing:",
+        "    if not proxy:",
+    ),
+    (
+        "check: no answer counted as allowed",
+        "    allowed = sum(1 for _entry, got in results if got == ALLOWED)",
+        "    allowed = sum(1 for _entry, got in results if got in (ALLOWED, NO_ANSWER))",
+    ),
+    (
+        "check: no answer fails the check",
+        '    return EXIT_MISSING if record["missing"] else EXIT_ALL',
+        '    return EXIT_MISSING if record["missing"] or record["no_answer"] else EXIT_ALL',
+    ),
+    (
+        "check: a missing host passes the check",
+        '    return EXIT_MISSING if record["missing"] else EXIT_ALL',
+        "    return EXIT_ALL",
+    ),
+    ("check: no last resort", "        signal.alarm(2 * DEADLINE)\n", "        pass\n"),
+    (
+        "check: a deadline past the issue's",
+        "DEADLINE = 30  # seconds for the whole check",
+        "DEADLINE = 60  # seconds for the whole check",
+    ),
+    (
+        "check: a fault in asking counts as allowed",
+        "    except Exception:\n        box.append(NO_ANSWER)",
+        "    except Exception:\n        box.append(ALLOWED)",
+    ),
+    (
+        "check: a host still waiting counts as allowed",
+        "    return [(entry, outcomes.get(at, NO_ANSWER)) for at, (entry, _host) in enumerate(entries)]",
+        "    return [(entry, outcomes.get(at, ALLOWED)) for at, (entry, _host) in enumerate(entries)]",
+    ),
+    (
+        "check: one host at a time",
+        "        while todo and len(running) < WORKERS:",
+        "        while todo and len(running) < 1:",
+    ),
+    (
+        "check: a host's threads hold the program",
+        "            worker = threading.Thread(target=one, args=(asker, url, timeout, box), daemon=True)",
+        "            worker = threading.Thread(target=one, args=(asker, url, timeout, box), daemon=False)",
+    ),
+    (
+        "check: a host's wait bounds each read only",
+        "            elif now - started >= wait:  # the whole request, not only each read on the line\n                running.remove(job)\n",
+        "",
+    ),
+    ("check: a host asked after the deadline", "        if now >= end:\n            break\n", ""),
+    (
+        "check: a host's timeout not bounded by the time left",
+        "            timeout = max(0.1, min(wait, end - now))",
+        "            timeout = wait",
+    ),
+    (
+        "check: an answer's outcome dropped",
+        "            if box:\n                outcomes[at] = box[0]\n",
+        "            if box:\n                pass\n",
+    ),
+    (
+        "check: an error's answer left open",
+        "        error.close()\n        return ALLOWED",
+        "        return ALLOWED",
+    ),
+    (
+        "check: a dangling link passed over for the gate's list",
+        "        if os.path.lexists(path):",
+        "        if os.path.exists(path):",
+    ),
+    (
+        "check: check: matched inside a word",
+        'CHECK = re.compile(r"(?<![\\w-])check:\\s*([A-Za-z0-9.-]+)")',
+        'CHECK = re.compile(r"check:\\s*([A-Za-z0-9.-]+)")',
+    ),
+    (
+        "check: ALL_PROXY counted as a proxy for https",
+        '    return bool(proxies.get("https"))',
+        '    return bool(proxies.get("https") or proxies.get("all"))',
+    ),
+    (
+        "check: any proxy counted",
+        '    return bool(proxies.get("https"))',
+        "    return bool(proxies)",
+    ),
+    (
+        "check: urllib's proxies not read",
+        "    proxies = urllib.request.getproxies() if proxies is None else proxies",
+        "    proxies = {} if proxies is None else proxies",
+    ),
+]
+
+
 def run(copy, rel, inversions, tests):
     path = copy / rel
     original = (ROOT / rel).read_text(encoding="utf-8")
@@ -3275,6 +3506,7 @@ def main():
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
+        open_ += run(copy, CHECK, CHECK_INVERSIONS, ["tests/test_check_sites.py"])
     every = (
         GATE_INVERSIONS
         + SOURCE_INVERSIONS
@@ -3282,6 +3514,7 @@ def main():
         + PDF_INVERSIONS
         + COUNT_INVERSIONS
         + NOTE_INVERSIONS
+        + CHECK_INVERSIONS
     )
     total = sum(1 for name, _, _ in every if ONLY in name)
     print("%d inversions, %d not caught" % (total, len(open_)))

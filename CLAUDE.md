@@ -40,8 +40,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   for the helpers in `agents/` that can fetch, from `fetch_hosts.txt`, and refuses the plugin's
   agents a write to its own files. A host joins that list by its header's four conditions, as
   one host unless marked as a tree; `tests/test_fetch_gate.py` pins the gate, and
-  `tests/fetch_gate_inversions.py` inverts each of its conditions, and the shell reader's, on
-  a temporary copy.
+  `tests/fetch_gate_inversions.py` inverts each of its conditions, and the shell reader's and
+  the site check's, on a temporary copy.
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure
@@ -56,7 +56,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
     paced and polite under load (`tests/test_fetch_papers.py`); a PDF it reads with `scripts/pdf_text.py` from beside it,
     standard library and bounded, which runs and follows nothing a PDF holds
-    (`tests/test_pdf_text.py`)
+    (`tests/test_pdf_text.py`). `scripts/check_sites.py` — the site check (#596): one `HEAD` to
+    the front page of each listed host, judged by the gate, and only host names and outcomes
+    printed (`tests/test_check_sites.py`)
   - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
     `state_schema.md` is only an index of the ledger and command files;
