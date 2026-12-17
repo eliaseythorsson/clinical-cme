@@ -5,8 +5,9 @@
 # `nice.org.uk` covers `nice.org.uk` and `www.nice.org.uk`, never `x.nice.org.uk` and never
 # `evil-nice.org.uk`. A leading dot marks a tree, the name and every name under it
 # (`.biomedcentral.com`): only where a publisher gives each journal a host of its own, with the
-# reason beside it; a test names the trees. No wildcards, no addresses, no IP numbers. The gate
-# itself refuses a registry's name (`co.uk`) and a name on or under a host where anyone can
+# reason beside it and one host under it for the site check (`check: <host>`, read by
+# scripts/check_sites.py); a test names the trees. No wildcards, no addresses, no IP numbers.
+# The gate itself refuses a registry's name (`co.uk`) and a name on or under a host where anyone can
 # publish (`OPEN_HOSTS` in the gate), here and in a learner's file.
 #
 # What may be listed:
@@ -85,7 +86,7 @@ annalsofoncology.org
 ashpublications.org
 ascopubs.org
 atsjournals.org
-.biomedcentral.com        # tree: one host for each journal
+.biomedcentral.com        # tree: one host for each journal; check: bmcmedicine.biomedcentral.com
 bmj.com                   # with www: The BMJ. Its journals by name, from the bank's DOIs:
 ard.bmj.com
 gut.bmj.com
@@ -106,7 +107,7 @@ mja.com.au
 nature.com
 nejm.org
 clinician.nejm.org        # bank
-.onlinelibrary.wiley.com  # tree: societies' journals have hosts of their own under it
+.onlinelibrary.wiley.com  # tree: societies' journals have hosts of their own under it; check: aasldpubs.onlinelibrary.wiley.com
 publications.ersnet.org
 sciencedirect.com
 thelancet.com
