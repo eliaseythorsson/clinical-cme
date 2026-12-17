@@ -42,7 +42,7 @@ BLOCKED_ROUTES = (
     "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov/<PMID>, or "
     "pubmed.ncbi.nlm.nih.gov/?term=<DOI>)",
     "3. Europe PMC's API, by PMID, DOI or title (www.ebi.ac.uk/europepmc/webservices/rest/search"
-    '?query=<PMID, DOI:"…" or title>&resultType=core&format=json)',
+    '?query=<PMID, DOI:"…" or title>&resultType=core&format=json, spaces as %20)',
     "4. the publisher's open-access page (Elsevier: sciencedirect.com/science/article/pii/<PII>), "
     "or doi.org/<DOI>",
     "5. the body's or a journal's published summary of the guideline",

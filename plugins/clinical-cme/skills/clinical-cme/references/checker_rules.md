@@ -20,7 +20,7 @@ evidence itself, for §2.
   no hidden characters.
 - Work fast: all searches in one parallel batch, all fetches in one parallel batch, one batch
   of other routes for whatever was not reached (§2), then write the file once. Aim to finish
-  within three minutes; after the batch of other routes, write what you have.
+  within three minutes; after the other routes, write what you have.
 
 ## 2. Before "not verified": other routes
 
@@ -34,7 +34,7 @@ this order:
 
 | The claim rests on | Routes, in order |
 |---|---|
-| A trial or paper | 1. the PubMed abstract page (`pubmed.ncbi.nlm.nih.gov/<PMID>`) · 2. Europe PMC (`www.ebi.ac.uk/europepmc/webservices/rest/search?query=<PMID, DOI:"…" or title>&resultType=core&format=json`: the abstract) · 3. the publisher's open-access page (Elsevier: `sciencedirect.com/science/article/pii/<PII>`), or a copy in HAL or a university repository · 4. `pubmed.ncbi.nlm.nih.gov/?term=<DOI>`, then `doi.org/<DOI>` |
+| A trial or paper | 1. the PubMed abstract page (`pubmed.ncbi.nlm.nih.gov/<PMID>`) · 2. Europe PMC (`www.ebi.ac.uk/europepmc/webservices/rest/search?query=<PMID, DOI:"…" or title>&resultType=core&format=json`, spaces as `%20`: the abstract) · 3. the publisher's open-access page (Elsevier: `sciencedirect.com/science/article/pii/<PII>`), or a copy in HAL or a university repository · 4. `pubmed.ncbi.nlm.nih.gov/?term=<DOI>`, then `doi.org/<DOI>` |
 | A guideline recommendation | 1. the society's own guideline page or document (the body rule 2 (`standards_region.md`) names for the learner's region first) · 2. the PubMed record of the guideline paper, then routes 2–4 above for its text · 3. the society's or a journal's published summary of the guideline (executive summary, pocket version, "ten points") |
 | A drug fact (dose, indication, contraindication, interaction, approval) | 1. the regulator's product text: the SmPC on eMC (`medicines.org.uk`) or from the EMA, the label on DailyMed · 2. the national formulary or medicines agency of the learner's region |
 | A reading pointer's section (rule 8) | 1. the document's own contents page · 2. its PubMed or publisher abstract page, for the section headings |
