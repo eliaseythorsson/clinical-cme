@@ -3,4 +3,4 @@
 
 `testing-note --work W --feedback J`
 
-Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json` for this job's round, with `cards_check` (the close's `testing_cards`: cards released, flagged since the last close; null without it).
+Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json` for this job's round, with `cards_check` (the close's `testing_cards`: cards released, flagged since the last close; null without it) and `fetch_refused` (`count`, `hosts`: the fetches refused while the round was prepared ahead, from its `plan.json`; null for a round written at the session or prepared without a checker; issue #573).

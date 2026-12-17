@@ -1058,6 +1058,30 @@ def test_a_helpers_shell_command_that_names_the_gates_files_is_refused(tmp_path)
         assert guard("Bash", odd, places) is None
 
 
+def test_a_shell_command_that_names_the_folders_by_their_variables_is_refused(tmp_path):
+    """Issue #573 (the review of 2026-12-16): the data folder's variable anywhere, and the
+    plugin folder's variable together with `hooks`, are matched as written, unexpanded; the
+    plugin folder's variable alone is not, since a brief may run the engine by it."""
+    root, data = tmp_path / "plugin", tmp_path / "data"
+    (root / "hooks").mkdir(parents=True)
+    data.mkdir()
+    places = (str(root), str(data))
+    for command in (
+        'echo x >> "$CLAUDE_PLUGIN_DATA"/f*_hosts.txt',
+        "cd ${CLAUDE_PLUGIN_DATA} && ls",
+        "cp list.txt $claude_plugin_data/",
+        'echo x > "${CLAUDE_PLUGIN_ROOT}"/hooks/f*',
+        "cd $CLAUDE_PLUGIN_ROOT && cd HOOKS && ls",
+    ):
+        assert guard("Bash", {"command": command}, places) == "deny", command
+        assert guard("Bash", {"command": command}, places, agent=AUTHOR) == "deny", command
+    for command in (
+        'python3 "$CLAUDE_PLUGIN_ROOT"/skills/clinical-cme/scripts/cme.py keys /work/next',
+        "ls $CLAUDE_PLUGIN_ROOT/skills",
+    ):
+        assert guard("Bash", {"command": command}, places) is None, command
+
+
 @pytest.mark.parametrize("agent", [None, "", "Explore", "cme-checker", "other:cme-checker", 7])
 def test_the_guard_speaks_only_to_the_plugins_own_helpers(agent, tmp_path):
     """The learner, and every agent that is not the plugin's, writes where their own permissions
