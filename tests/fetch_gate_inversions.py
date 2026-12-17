@@ -1304,7 +1304,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: nothing where an object should be is a loop or a fault of another kind",
-        '        if found is None:\n            raise Malformed("no object")',
+        '        if found is None:\n            raise Malformed("no object", pos, count)',
         "        if found is None:\n            return None, pos, 1",
     ),
     (
@@ -1354,12 +1354,12 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a bare word is an object",
-        '        else:\n            raise Malformed("not an object")',
+        '        else:\n            raise Malformed("not an object", pos, count)',
         "        else:\n            value = None",
     ),
     (
         "pdf: values of one object without a limit",
-        '        if count > MAX_ITEMS:\n            raise Malformed("too many values")\n',
+        '        if count > MAX_ITEMS:\n            raise Malformed("too many values", pos, count)\n',
         "",
     ),
     (
@@ -1514,13 +1514,13 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a packed object comes before one written whole",
-        "            if num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n            elif num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n",
-        "            if num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n            elif num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n",
+        "        if num in self.where:\n            found = self.read((None, self.where[num]), self.raw, self.where[num])\n        elif num in self.packed:\n            pack, start = self.packed[num]\n            found = self.read((pack, start), self.packs[pack], start)\n",
+        "        if num in self.packed:\n            pack, start = self.packed[num]\n            found = self.read((pack, start), self.packs[pack], start)\n        elif num in self.where:\n            found = self.read((None, self.where[num]), self.raw, self.where[num])\n",
     ),
     (
         "pdf: a broken object is a fault",
-        "                return None\n        except FAULTS:\n            return None\n        if not self.spend(",
-        "                return None\n        except ZeroDivisionError:\n            return None\n        if not self.spend(",
+        "        except FAULTS as fault:\n            self.broken.add(place)",
+        "        except ZeroDivisionError as fault:\n            self.broken.add(place)",
     ),
     (
         "pdf: what is kept of objects has no bound",
@@ -1909,7 +1909,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the clock is not asked among the steps",
-        "            if not steps % TICK:\n                doc.tick()\n",
+        "            if not steps % TICK:  # at every TICK values too: one step may hold many\n                doc.tick()\n",
         "",
     ),
     (
@@ -2269,8 +2269,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a broken pack is a fault",
-        "                    self.packed[inner] = (num, first + offset)\n        except FAULTS:\n            return",
-        "                    self.packed[inner] = (num, first + offset)\n        except ZeroDivisionError:\n            return",
+        "                self.packed[inner] = (num, first + offset)\n        except FAULTS:\n            return",
+        "                self.packed[inner] = (num, first + offset)\n        except ZeroDivisionError:\n            return",
     ),
     (
         "pdf: packed objects do not count among the objects",
@@ -2284,8 +2284,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a packed object's place is not from the first",
-        "                    self.packed[inner] = (num, first + offset)",
-        "                    self.packed[inner] = (num, offset)",
+        "                self.packed[inner] = (num, first + offset)",
+        "                self.packed[inner] = (num, offset)",
     ),
     (
         "pdf: a pack's bytes are not kept",
@@ -2348,9 +2348,9 @@ PDF_INVERSIONS = [
         "        if not self.spend(pos - start):",
     ),
     (
-        "pdf: a stream dict's values are not counted",
-        "        if not self.spend(pos - self.where[ref.num], count):",
-        "        if not self.spend(pos - self.where[ref.num]):",
+        "pdf: a stream dict is read past the run's budgets",
+        "        found = self.read((None, start), raw, start)",
+        "        found = parse(raw, start)",
     ),
     (
         "pdf: a string is built of parts",
@@ -2383,19 +2383,19 @@ PDF_INVERSIONS = [
         "",
     ),
     (
-        "pdf: a stream's own dict is not weighed",
-        '        if not self.spend(pos - self.where[ref.num], count):\n            raise Malformed("the run\'s budget is spent")\n',
+        "pdf: a stream dict that does not fit or cannot be read is a fault of another kind",
+        '        if found is None:\n            raise Malformed("no stream, or the run\'s budget is spent")\n',
         "",
     ),
     (
         "pdf: streams are read on once the budget is spent",
-        '        if self.inflated >= MAX_INFLATED:\n            self.whole = False\n            raise Malformed("the run\'s budget is spent")\n        entry, pos',
-        "        entry, pos",
+        '        if self.inflated >= MAX_INFLATED:\n            self.whole = False\n            raise Malformed("the run\'s budget is spent")\n        start = self.where',
+        "        start = self.where",
     ),
     (
         "pdf: a count of an object stream written as a string is worked out",
-        "            if type(count) is not int:  # a number as the file writes it, never worked out here\n                return\n            for _ in range(count):",
-        "            for _ in range(int(count)):",
+        "            if type(count) is not int:  # a number as the file writes it, never worked out here\n                return\n            for at in range(count):",
+        "            for at in range(int(count)):",
     ),
     (
         "pdf: the nodes visited in the tree are not bounded",
@@ -2466,6 +2466,97 @@ PDF_INVERSIONS = [
         "pdf: the packed objects of a pack are not put in order",
         "            starts = sorted(inside[pack])",
         "            starts = inside[pack]",
+    ),
+    # #653: a broken object is read once and spends what was read of it; time is asked for
+    (
+        "pdf: a broken place is read again",
+        "        if place in self.broken:\n            return None\n",
+        "",
+    ),
+    (
+        "pdf: a broken place is not remembered",
+        "            self.broken.add(place)\n",
+        "",
+    ),
+    (
+        "pdf: what was read of a broken object is not spent",
+        '            self.spend(stop - start if stop is not None else 0, getattr(fault, "values", 0) + 1)\n',
+        "",
+    ),
+    (
+        "pdf: a broken object's values are not counted",
+        'getattr(fault, "values", 0) + 1)',
+        "1)",
+    ),
+    (
+        "pdf: a broken object counts one value fewer",
+        'getattr(fault, "values", 0) + 1)',
+        'getattr(fault, "values", 0))',
+    ),
+    (
+        "pdf: a broken object's bytes are not weighed",
+        "            self.spend(stop - start if stop is not None else 0,",
+        "            self.spend(0,",
+    ),
+    (
+        "pdf: a fault does not say where it stopped",
+        '            raise Malformed("too many values", pos, count)',
+        '            raise Malformed("too many values")',
+    ),
+    (
+        "pdf: a fault does not say how many values it read",
+        '            raise Malformed("too many values", pos, count)',
+        '            raise Malformed("too many values", pos)',
+    ),
+    (
+        "pdf: packed objects that share broken bytes are each read",
+        "            found = self.read((pack, start), self.packs[pack], start)",
+        "            found = self.read((num, start), self.packs[pack], start)",
+    ),
+    (
+        "pdf: a place in a pack is taken for the same place of the file",
+        "            found = self.read((pack, start), self.packs[pack], start)",
+        "            found = self.read((None, start), self.packs[pack], start)",
+    ),
+    (
+        "pdf: an object stream's index reads on past an entry that is not two numbers",
+        "                if type(inner) is not int or type(offset) is not int:  # the index ends here\n                    self.whole = False\n                    break\n",
+        "                if type(inner) is not int or type(offset) is not int:\n                    continue\n",
+    ),
+    (
+        "pdf: an object stream's index that ends early is silent",
+        "                if type(inner) is not int or type(offset) is not int:  # the index ends here\n                    self.whole = False\n",
+        "                if type(inner) is not int or type(offset) is not int:\n",
+    ),
+    (
+        "pdf: an object stream's index does not ask the clock",
+        "                if not at % TICK:\n                    self.tick()\n",
+        "",
+    ),
+    (
+        "pdf: the clock is asked at steps only, not at the values before them",
+        "            steps += 1\n            if not steps % TICK:  # at every TICK values too",
+        '            steps += kind == "word"\n            if kind == "word" and not steps % TICK:  # at every TICK values too',
+    ),
+    (
+        "pdf: an empty string is read by its font",
+        "        if data:\n            text, width, count, spaces, missed = font.read(",
+        "        if True:\n            text, width, count, spaces, missed = font.read(",
+    ),
+    (
+        "pdf: a form is looked up once the budget is spent",
+        "        if doc.inflated >= MAX_INFLATED:  # the budget spent: no form is read, nor looked up\n            doc.whole = False\n            return\n",
+        "",
+    ),
+    (
+        "pdf: a form not looked up for the spent budget is silent",
+        "        if doc.inflated >= MAX_INFLATED:  # the budget spent: no form is read, nor looked up\n            doc.whole = False\n",
+        "        if doc.inflated >= MAX_INFLATED:  # the budget spent: no form is read, nor looked up\n",
+    ),
+    (
+        "pdf: a plain string ends at a bracket that opens",
+        "    if found is not None and data[found.start()] == 0x29:  # no bracket and no escape inside",
+        "    if found is not None:  # no bracket and no escape inside",
     ),
 ]
 

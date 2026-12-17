@@ -1455,3 +1455,183 @@ def test_page_dicts_of_one_byte_names_are_held_within_the_values_budget(monkeypa
     peak, got = _peak(lambda: pt.text_of(raw))
     assert got[1] < 12 and got[2] is False
     assert peak < 6 * 1024 * 1024  # every page held: 200 x 2,000 names, about 42 MB
+
+
+# ---- #653: an object that cannot be read is read once, and what was read of it is spent
+
+
+def _parses(monkeypatch):
+    """The places `parse` was asked to read, in order."""
+    asked, parse = [], pt.parse
+
+    def counted(data, pos):
+        asked.append(pos)
+        return parse(data, pos)
+
+    monkeypatch.setattr(pt, "parse", counted)
+    return asked
+
+
+def test_a_broken_object_named_by_many_pages_is_read_once(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_ITEMS", 100)
+    broken = b"[" + b"1 " * 110 + b"]"
+    nums = range(100, 140)
+    kids = b" ".join(b"%d 0 R" % num for num in nums)
+    objects = {1: b"<</Type/Catalog/Pages 2 0 R>>", 2: b"<</Type/Pages/Kids[%s]>>" % kids}
+    for num in nums:
+        objects[num] = b"<</Type/Page/Resources 9 0 R/Contents 9 0 R>>"
+    objects[9] = broken
+    raw = build(objects)
+    doc = pt._Document(raw, lambda: None)
+    asked = _parses(monkeypatch)
+    assert len(doc.pages()) == 40
+    place = doc.where[9]
+    for node in doc.pages():
+        assert doc.resources(node) == {} and doc.contents(node) == b""
+    assert asked.count(place) == 1 and doc.broken == {(None, place)}
+
+
+def test_a_broken_stream_named_many_times_is_read_once(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_ITEMS", 100)
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents[%s]>>" % (b"9 0 R " * 40),
+        9: b"<</Length 1/X[" + b"1 " * 110 + b"]>>stream\nq\nendstream",
+    }
+    doc = pt._Document(build(objects), lambda: None)
+    asked = _parses(monkeypatch)
+    assert doc.contents(doc.pages()[0]) == b""
+    assert asked.count(doc.where[9]) == 1
+
+
+def test_objects_that_share_broken_bytes_are_read_once(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_ITEMS", 100)
+    nums = range(100, 140)
+    head = b"".join(b"%d 0 " % num for num in nums)
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[%s]>>" % b" ".join(b"%d 0 R" % num for num in nums),
+        5: stream(
+            head + b"<</Type/Page/X[" + b"1 0 R " * 60 + b"]>>",
+            b"/Type/ObjStm/N 40/First %d" % len(head),
+        ),
+    }
+    raw = build(objects)
+    doc = pt._Document(raw, lambda: None)
+    asked = _parses(monkeypatch)
+    assert doc.pages() == [] and len(doc.broken) == 1
+    assert len(asked) < 10  # the root, the tree's top, its kids: the shared bytes once
+
+
+def test_what_was_read_of_a_broken_object_is_spent(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_ITEMS", 50)
+    doc = pt._Document(b"9 0 obj [" + b"1 " * 60 + b"] endobj", lambda: None)
+    assert doc.get(pt.Ref(9)) is None and doc.whole
+    assert doc.values == 52 and doc.inflated == len(b" [" + b"1 " * 50 + b"1")
+    doc = pt._Document(b"9 0 obj ]", lambda: None)
+    assert doc.get(pt.Ref(9)) is None and (doc.values, doc.inflated) == (1, 2)
+
+
+def _broken_places(blocks, items):
+    """An object stream of 31 objects in each of `blocks` blocks, each at its own place and
+    each broken past `items` values, sharing the bytes of its block; a page tree naming them."""
+    block = b"[" * 31 + b"1 " * (items + 1) + b"]" * 31
+    places = [b * len(block) + at for b in range(blocks) for at in range(31)]
+    nums = range(100, 100 + len(places))
+    head = b"".join(b"%d %d " % (num, place) for num, place in zip(nums, places))
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[%s]>>" % b" ".join(b"%d 0 R" % num for num in nums),
+        5: stream(head + block * blocks, b"/Type/ObjStm/N %d/First %d" % (len(places), len(head))),
+    }
+    return build(objects), nums
+
+
+def test_many_broken_places_spend_the_run_s_budget(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_ITEMS", 200)
+    monkeypatch.setattr(pt, "MAX_VALUES", 2000)
+    raw, nums = _broken_places(40, 200)
+    doc = pt._Document(raw, lambda: None)
+    asked = _parses(monkeypatch)
+    assert [doc.get(pt.Ref(num)) for num in nums] == [None] * len(nums)
+    assert not doc.whole and doc.inflated == pt.MAX_INFLATED
+    assert len(asked) == 2000 // 201 + 1  # each broken place spent its values: then none read
+
+
+def test_a_small_file_of_many_broken_places_is_read_in_seconds():
+    # about 2,000 pages, each broken at MAX_ITEMS at its own place: once 38 s, now under one
+    raw, _nums = _broken_places(64, pt.MAX_ITEMS)
+    assert len(raw) < 64 * 1024
+    started = time.monotonic()
+    assert pt.text_of(raw) == ("", 0, False)
+    assert time.monotonic() - started < SECONDS
+
+
+def test_an_object_stream_s_index_ends_at_its_first_entry_that_is_not_two_numbers():
+    head = b"20 0 /x 0 21 0 "
+    raw = build({7: stream(head + b"<<>>", b"/Type/ObjStm/N 3/First %d" % len(head))})
+    doc = pt._Document(raw, lambda: None)
+    assert doc.packed == {20: (7, len(head))} and not doc.whole
+    ticks = []
+    lying = build({7: stream(b"/x " * 5000, b"/Type/ObjStm/N 999999999/First 0")})
+    doc = pt._Document(lying, lambda: ticks.append(1))
+    assert doc.packed == {} and not doc.whole
+
+
+def test_an_object_stream_s_index_asks_the_clock(monkeypatch):
+    head = b"".join(b"%d 0 " % num for num in range(100, 100 + 3 * pt.TICK))
+    raw = build(
+        {7: stream(head + b"<<>>", b"/Type/ObjStm/N %d/First %d" % (3 * pt.TICK, len(head)))}
+    )
+    ticks = []
+    pt._Document(raw, lambda: ticks.append(1))
+    assert len(ticks) >= 4  # the stream, then once in every TICK entries
+
+
+def test_one_drawing_step_of_many_values_asks_the_clock():
+    doc = pt._Document(pages([b""]), lambda: None)
+    ticks = []
+    doc.tick = lambda: ticks.append(1)
+    page = pt._Page(doc)
+    page.run(b"BT [" + b"1 " * (5 * pt.TICK) + b"] TJ ET", {})
+    assert len(ticks) >= 5
+
+
+def test_an_empty_string_is_not_read_by_its_font(monkeypatch):
+    read = []
+    original = pt.Font.read
+    monkeypatch.setattr(
+        pt.Font, "read", lambda self, data, room: read.append(data) or original(self, data, room)
+    )
+    raw = pages([b"BT /F1 9 Tf 10 10 Td (made) Tj [() -900 ()] TJ 90 0 Td (up) Tj ET"])
+    assert pt.text_of(raw)[0] == "made up" and read == [b"made", b"up"]
+
+
+def test_no_form_is_looked_up_once_the_budget_is_spent(monkeypatch):
+    raw = pages([b"/X Do"], resources=b"<</XObject<</X 9 0 R>>>>")
+    doc = pt._Document(raw, lambda: None)
+    doc.inflated = pt.MAX_INFLATED
+    looked = []
+    monkeypatch.setattr(doc, "get", lambda value: looked.append(value))
+    pt._Page(doc).form({"XObject": pt.Ref(9)}, pt.Name("X"), 0)
+    assert looked == [] and not doc.whole
+
+
+def test_a_plain_string_and_one_with_brackets_or_escapes_read_the_same_way():
+    assert pt.literal(b"(made up) rest", 1) == (b"made up", 9)
+    assert pt.literal(b"() rest", 1) == (b"", 2)
+    assert pt.literal(b"(a(b)c) rest", 1) == (b"a(b)c", 7)
+    assert pt.literal(b"(a\\)b) rest", 1) == (b"a)b", 6)
+    assert pt.literal(b"(open", 1) == (b"open", 5)
+
+
+def test_a_broken_place_is_one_of_its_own_bytes_not_of_a_packed_object_s(monkeypatch):
+    raw = build({9: b"]"})
+    place = pt._Document(raw, lambda: None).where[9]
+    head = b"20 %d " % (place - 6)  # the packed object lies at the same offset of its own bytes
+    body = head + b" " * (place - len(head)) + b"(packed)"
+    raw = build({9: b"]", 7: stream(body, b"/Type/ObjStm/N 1/First 6")})
+    doc = pt._Document(raw, lambda: None)
+    assert doc.packed[20] == (7, place)
+    assert doc.get(pt.Ref(9)) is None and doc.get(pt.Ref(20)) == b"packed"
