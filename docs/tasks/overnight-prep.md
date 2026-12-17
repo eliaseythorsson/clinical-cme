@@ -9,6 +9,12 @@ round is written from the library's topic cards and confirmed rows (#497). Its e
 still attach and clone `clinical-cme` (#520); the preflight stops the run if the session can push
 to it, since the preparation's checker helpers read web pages.
 
+**Trial** (README "Trial runs"): the steps as written; one round is the unit, nothing smaller.
+When a round is already prepared, the run only reports it, unless the prompt names `--replace`
+(`prepare_only.md` §1): that sets aside the learner's real prepared round, since the trial's round
+is published over it and the round the learner would have played next is gone. The owner chooses
+`--replace` knowingly or leaves it out.
+
 ## Steps
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,

@@ -19,6 +19,9 @@ A refused search is never tried again and never read as "nothing found": Part C 
 (`--refused`), a checker leaves the tag without a line. If the limit changes, change the three
 numbers here and nowhere else.
 
+**Trial** (README "Trial runs"): Part C at most 10 searches, Part A `--searches 30`; the rest as
+written.
+
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. Part A and Part C
 write ids, tags, years and links only.
