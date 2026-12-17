@@ -87,7 +87,8 @@ MAINTAIN="python3 maintain.py"
   are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
   page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
-  mirror or proxy.
+  mirror or proxy. The list names the hosts `checker_rules.md` §2 names for a guideline, and a
+  test fails when the two differ (#608): a change to §2 changes the list in the same PR.
 - **Tags no check can settle** (#503): a law in force, a living database, or a tag that names no
   document. They are marked once, for every set, in the file's `not_checkable`
   (`[{"tag", "why": "law" | "living" | "no document"}]`): `--list` never lists them and a line
