@@ -1531,6 +1531,8 @@ def test_what_was_read_of_a_broken_object_is_spent(monkeypatch):
     assert doc.values == 52 and doc.inflated == len(b" [" + b"1 " * 50 + b"1")
     doc = pt._Document(b"9 0 obj ]", lambda: None)
     assert doc.get(pt.Ref(9)) is None and (doc.values, doc.inflated) == (1, 2)
+    doc = pt._Document(b"9 0 obj [1 2 {", lambda: None)
+    assert doc.get(pt.Ref(9)) is None and (doc.values, doc.inflated) == (3, len(b" [1 2 {"))
 
 
 def _broken_places(blocks, items):
