@@ -1073,6 +1073,109 @@ def test_a_value_that_reads_as_a_label_is_still_not_covered(statement):
     assert needs(statement) is False
 
 
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # #642 item 1: a unit written against its number, which the name pattern took
+        "Refit when the interval is above 450ms.",
+        "Deliver a shock of 150J to the widget.",
+        "Keep the pressure above 8kPa.",
+        "Keep the pressure at 10cmH2O.",
+        "Keep the widget above 100nmol/L.",
+        "Refit when the widget is above 5mU/L.",
+        "Give 200pg of the sprocket.",
+        "Give 40Gy to the flange.",
+        "Keep the size under 100fL.",
+        "Refit after 5days of use.",
+        "Refit after 30sec of rest.",
+        "Refit after 6wk.",
+        "Refit after 6mo of use.",
+        "Refit after 2years of use.",
+        "Give 2M units of the sprocket.",
+        "Give Sprocketol 5MU at night.",
+        "Give Sprocketol 2kU.",
+        "Give Sprocketol 5iu at night.",
+        "Keep the widget under 2MOSM.",
+        "Keep the widget under 3mM.",
+        # #642 item 2: a vulgar fraction
+        "Give ½ tablet.",
+        "Give ¾ of the sprocket.",
+        "Give a ⅓ share of the sprocket.",
+        "Give 1⅛ turns of the flange.",
+        # a label's number with a unit against it (the random check: `toxin 6mo` was a label,
+        # and the `o` kept before the space made `Refit 2007` a name and its year)
+        "Refit after toxin 6mo.",
+        "Refit at grade 3wk of wear.",
+        "Hold the flange thirds toxin 6mo Refit3D\n2007.",
+        # #642 item 3: an interval or an amount with no number word
+        "Refit every hour.",
+        "Refit each hour.",
+        "Refit every minute until the flange is still.",
+        "Refit every second day.",
+        "Refit every other week.",
+        "Refit every third month.",
+        "Audit the gizmo each year.",
+        "Refit hourly.",
+        "Give Sprocketol nightly.",
+        "Give Sprocketol q8h.",
+        "Give Sprocketol q 12 h.",
+        "Give Sprocketol q4-6h as needed.",
+        "Give Sprocketol q6hrs.",
+        "Refit after a fortnight.",
+        "Refit for two fortnights.",
+        "Give a single dose.",
+        "Give a double dose.",
+        "Give a triple bolus of sprocketol.",
+        "Give a single daily dose.",
+        "Give a dozen units.",
+        "Give a couple of tablets.",
+        "Give thrice the limit.",
+        "Refit at twice the widget limit.",
+        "Double the sprocket dose.",
+        "Triple the sprocket dose at night.",
+        "Give a tenth of the dose.",
+        "Give two-thirds of the dose.",
+        "Give a fifth of a tablet.",
+        "Give three quarters of the dose.",
+    ],
+)
+def test_the_unit_forms_fractions_and_intervals_of_issue_642_are_figures(statement):
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # names a digit opens, a single capital or `s` among them (the bank's forms)
+        "Give the 4AT to adults.",
+        "Read the 19S-IgM trace.",
+        "Read the 5S trace.",
+        "Read the 3S trace.",
+        "Read the 2D trace (1D).",
+        "Offer the 2HRZE/4HR course.",
+        "Offer 13C imaging and 18F imaging.",
+        "In the 1970s the widget was new.",
+        "Read the 4Ts count.",
+        "Use a 3rd refit.",
+        # words that only look like an interval or an amount
+        "Offer a single antiplatelet sprocket.",
+        "Offer a triple sprocket course.",
+        "Offer a refit to a third of the committee.",
+        "Offer a third-generation sprocket.",
+        "Offer a third dose only with a refit.",  # an ordinal
+        "Offer a refit for a second time.",
+        "Check the flange in daily life.",
+        "Check the flange weekly.",
+        "Offer double checks of the flange.",
+        "Give ten.",  # a bare number word: not covered
+    ],
+)
+def test_what_the_forms_of_issue_642_leave_alone(statement):
+    assert needs(statement) is False
+
+
 def test_the_sources_year_alone_after_a_name_is_still_not_covered():
     """The limit #627 leaves: one number after a name that equals the source's year."""
     assert needs("Give Sprocketol 2000 once.", year=2000) is False
@@ -1087,7 +1190,7 @@ def test_the_sources_year_alone_after_a_name_is_still_not_covered():
         "Stop the sprocket when the AST 2000 threshold is crossed.",
         "In adults give Sprocketol 2000 once before the refit.",
         "Offer adults Sprocketol 2000 points.",
-        "Offer adults Sprocketol 2000 q8h.",
+        "Offer adults Sprocketol 2000 first.",  # was `q8h`, a figure since #642
         "Offer adults Sprocketol 2000, then stop.",
         "Offer adults Sprocketol 2000 (units).",
         "Offer adults Sprocketol 2000 [IU].",
