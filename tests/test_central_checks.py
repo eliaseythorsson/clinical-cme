@@ -1671,8 +1671,11 @@ def test_blocked_routes_name_the_hosts_of_checker_rules_section_2():
 def test_blocked_route_hosts_pass_the_fetch_gate():
     """#608: every host a blocked route names, and a NICE guidance's history page, is one the
     fetch gate lets a helper read (ADR 0037): a route the gate refuses is no route."""
-    hooks = "plugins/clinical-cme/hooks/"
-    gate = load_script("fetch_gate_608", hooks + "fetch_gate.py")
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no cache in the plugin
+    try:
+        gate = load_script("fetch_gate_608", "plugins/clinical-cme/hooks/fetch_gate.py")
+    finally:
+        sys.dont_write_bytecode = before
     hosts, bad = gate.read_hosts(str(Path(gate.__file__).parent / "fetch_hosts.txt"))
     assert bad == []
     urls = ["https://%s/" % h for h in sorted(hosts_in(" ".join(maintain.BLOCKED_ROUTES)))]
