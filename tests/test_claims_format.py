@@ -1186,6 +1186,147 @@ def test_what_the_forms_of_issue_642_leave_alone(statement):
     assert needs(statement) is False
 
 
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # #650 item 1: a glued plural or variant, a glued dose form, `Hr` in mixed case
+        "Give 500mgs.",
+        "Give 5mls.",
+        "Give 5mmols.",
+        "Give 5MCGS of the sprocket.",
+        "Refit after 3mths.",
+        "Refit after 6mth.",
+        "Refit after 6mnths.",
+        "Refit after 2Hr.",
+        "Refit after 2Hrs.",
+        "Refit after 5HRS.",
+        "Give Sprocketol 6hourly.",
+        "Give Sprocketol 6HRLY.",
+        "Give 2puffs.",
+        "Give 2tabs.",
+        "Give 2tablets.",
+        "Give 2caps.",
+        "Give 2capsules.",
+        "Give 1amp.",
+        "Give 2ampoules.",
+        "Give 1vial.",
+        "Give 3drops.",
+        "Give 2doses.",
+        "Give 2sprays.",
+        "Give 1sachet.",
+        "Give 2pills.",
+        "Give Sprocketol q8hrly.",
+        "Give Sprocketol q6hourly.",
+        "Give Sprocketol q8hly.",
+        # #650 item 2: an ordinal in digits, or past `third`, after `every` or `each`
+        "Refit every 2nd day.",
+        "Refit every 3rd day.",
+        "Refit each 4th week.",
+        "Refit every 1st month.",
+        "Refit every fourth day.",
+        "Refit every fifth day.",
+        "Refit every sixth week.",
+        "Refit every seventh day.",
+        "Refit every eighth week.",
+        "Refit every ninth day.",
+        "Refit every tenth day.",
+        "Refit every twelfth month.",
+        # #650 item 3: a time of day as the interval
+        "Give Sprocketol every night.",
+        "Give Sprocketol each morning.",
+        "Give Sprocketol every evening.",
+        "Give Sprocketol every afternoon.",
+        "Give Sprocketol every other night.",
+        "Give Sprocketol each bedtime.",
+        "Give Sprocketol nocte.",
+        "Give Sprocketol mane.",
+        "Give Sprocketol at bedtime.",
+        "Give Sprocketol at night.",
+        "Sprocketol is best taken with water at night.",
+        "Prescribe Sprocketol at night.",
+        "Sprocketol at night is preferred.",
+        "Give Sprocketol with food, e.g. a snack, at night.",
+        "Refit widgets that hum at night.",  # counted alone since the review of #652
+        "Refit every 21st day.",
+        "Refit every 11th week.",
+        # #650 item 4: a ratio by a verb, with a word between, or hyphenated
+        "Halve the dose.",
+        "Halve each dose of Sprocketol.",
+        "Halve a dose of Sprocketol.",
+        "Halve every dose of Sprocketol.",
+        "The dose should be halved.",
+        "The dose should be doubled.",
+        "The dose should be tripled.",
+        "The dose should be quadrupled.",
+        "Give a quadruple dose.",
+        "Give a quadruple-dose.",
+        "Quadruple dose of Sprocketol.",
+        "Quadruple the dose.",
+        "Refit by halving the dose.",
+        "Refit by doubling the dose.",
+        "Refit by tripling its dose.",
+        "Refit by quadrupling their dose.",
+        "Give half the usual dose.",
+        "Give a quarter of the usual dose.",
+        "Give a third of the usual dose.",
+        "Give halves of the usual tablets.",
+        "Give a double-dose.",
+        "Give a triple-dose of Sprocketol.",
+        "Open a single-dose vial.",
+        "Give a double-strength dose.",
+        # #650 item 5: a number word before a unit symbol; a label's number with a short time
+        # word after a space
+        "Give five mg.",
+        "Give five MG.",
+        "Give two mL of the sprocket.",
+        "Give ten µg.",
+        "Give twenty IU.",
+        "Give one L.",
+        "Repeat at phase 3 mo.",
+        "Repeat at stage 2 wk.",
+        "Repeat at grade 2 wks.",
+        "Repeat at toxin 6 mths.",
+        "Repeat at CKD 3 mnths.",
+        "Repeat at tier 2 yrs.",
+        "Repeat at class 2 yr.",
+        "Repeat at phase 3 mos.",
+    ],
+)
+def test_the_figure_forms_of_issue_650_are_figures(statement):
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
+
+
+def test_a_short_time_word_after_the_sources_year_makes_it_a_figure():
+    """#650: `wk`, `mo`, `mth`, `yr` read as a quantity after a year, as `weeks` did."""
+    for word in ("wk", "wks", "mo", "mos", "mth", "mths", "mnth", "yr", "yrs"):
+        assert needs("Refit at WS 2023 %s." % word, year=2023) is True
+    assert needs("Refit as WS 2023 advises.", year=2023) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # names a digit opens: `HR` stays one (2HRZE/4HR), ordinals with a hyphen are names
+        "Offer the 2HRZE/4HR course.",
+        "Offer the 4HR course.",
+        "Offer a 3rd-generation sprocket.",
+        "Use the 2nd refit of the flange.",
+        # a quadruple course
+        "Offer quadruple sprocket therapy.",
+        "Offer a refit to a third of the committee.",
+        # not covered (ADR 0033): `bid` and the like, a bare number word, a single letter
+        "Give Sprocketol bid.",
+        "Give Sprocketol tds.",
+        "Give ten.",
+        "Read the 5S trace.",
+    ],
+)
+def test_what_the_forms_of_issue_650_leave_alone(statement):
+    assert needs(statement) is False
+
+
 def test_the_sources_year_alone_after_a_name_is_still_not_covered():
     """The limit #627 leaves: one number after a name that equals the source's year."""
     assert needs("Give Sprocketol 2000 once.", year=2000) is False
