@@ -1,8 +1,35 @@
 # SPDX-License-Identifier: MIT
-"""Read one source page from the shell, for the clinical-cme helpers (issues #555, #592 and
-#594, ADR 0038). Python 3.8+, standard library only.
+"""Read one source page from the shell, for the clinical-cme helpers (issues #555, #592, #594
+and #595, ADR 0038). Python 3.8+, standard library only.
 
     python3 fetch_source.py <https address> [--out FILE] [--max-chars N]
+    python3 fetch_source.py pmid:<digits> | doi:<10.n/...> | pmc:PMC<digits> | title:<words>
+
+A paper is named by a short form, and the reader builds the addresses (each is judged and read
+as any other address, all within the one deadline):
+
+- `pmid:<digits>`: the PubMed record with its abstract, as plain text (NCBI's `efetch`);
+- `doi:<doi>`: the same, found by its DOI (`esearch`, then the one PMID's record, which must
+  name that DOI); where PubMed has none, Europe PMC's record: title, journal, year, PMID, DOI,
+  PMCID and the abstract, nothing else of it;
+- `pmc:PMC<digits>`: the open full text from PubMed Central; where that has no body, Europe
+  PMC's (`fullTextXML`);
+- `title:<words>`: the first few Europe PMC records whose title holds the words, one line each
+  (PMID | DOI | PMCID | year | title). Only letters, digits and dashes are sent, cut to what the
+  gate reads after a host.
+
+A PMID is 1 to 9 digits, a PMCID `PMC` and 1 to 9 digits, a DOI `10.`, 4 to 9 digits, `/` and
+up to 200 of letters, digits and `-._;()/:`; any other is `refused: <form> form`, unrequested.
+The outcome line of a form names what was found: `read: eutils.ncbi.nlm.nih.gov text/plain
+6937 pmid 26903338`; a title search ends with `(N found)`.
+
+Polite under load: requests of one run to NCBI are kept 0.34 seconds apart (three a second,
+NCBI's limit without a key) and to Europe PMC 0.12 (ten a second), each NCBI address built here
+names `tool=clinical-cme`, and no key is sent. A `429` or `503` from either is waited out (1, 2,
+4, 8 seconds, each times 0.5 to 1.5 at random, or the `Retry-After` of whole seconds if longer)
+and asked again: at most 4 waits and 20 seconds of them in one run, and never a wait that leaves
+less than 10 seconds of the deadline; then `not reached: <host> busy`. Helpers started together
+are spread by the random part of the waits.
 
 Why the shell: in the Claude app a `WebFetch` of a new site asks the learner in every
 conversation, and no approval there lasts. The shell's network is set once, account-wide
@@ -49,14 +76,18 @@ The first line printed is always the outcome, then the page's text:
     not written: <why>         `--out` names a file the reader does not write (exit 2)
     refused: <host>            the gate's list does not hold the host, or the gate does not
                                read the address (then its reason code, as `refused: scheme`)
-                               (exit 3)
+                               (exit 3); `refused: <form> form` for a short form that
+                               breaks its rule
     not allowed: <host>        this account's "Allowed websites" lacks the host (exit 4)
     not reached: <host> <why>  no page was read: `status N`, `no answer`, `browser check`,
                                `sign-in`, `needs a browser`, `not text`, `no text`,
                                `too many redirects`, `bad redirect`, `too slow`,
                                `pdf locked`, `pdf without text` (a scan: pages, but no
                                text to show), `pdf not read` (no text, and parts that
-                               could not be unpacked), `fault <name>` (exit 5)
+                               could not be unpacked), `busy` (a paced service still busy
+                               after the waits), `no record` (no paper of that number,
+                               DOI or title), `no open text` (a PMCID with no open full
+                               text), `fault <name>` (exit 5)
     no gate: <why>             the gate or its list is not beside the skill: the reader works
                                only inside the plugin (exit 6)
 
@@ -79,7 +110,9 @@ import argparse
 import html
 import html.parser
 import http.client
+import json
 import os
+import random
 import re
 import signal
 import stat
@@ -106,6 +139,23 @@ CHARSETS = re.compile(
 CHUNK = 64 * 1024
 TRIES = 2
 AGENT = "clinical-cme-fetch (+https://github.com/eliaseythorsson/clinical-cme)"
+
+# Papers by their numbers (issue #595): the program interfaces of PubMed and Europe PMC.
+EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/"
+TOOL = "clinical-cme"  # named in every NCBI request this reader builds, as NCBI's policy asks
+# Polite under load: the services whose answers are paced, each with the seconds kept between
+# two requests of one run (NCBI: three a second without a key; Europe PMC: ten a second).
+SPACING = {"eutils.ncbi.nlm.nih.gov": 0.34, "www.ebi.ac.uk": 0.12}
+BUSY = (429, 503)  # from a paced service: waited out, then asked again
+BUSY_FIRST = 1.0  # seconds of the first wait, doubled at each next one, each times 0.5 to 1.5
+BUSY_TRIES = 4  # waits at most in one run
+BUSY_WAIT = 20  # seconds of waiting for busy services, in all, in one run
+RESERVE = 10  # seconds left after a wait, for the request it waits for and the reading
+PMID = re.compile(r"[0-9]{1,9}\Z")
+PMCID = re.compile(r"PMC[0-9]{1,9}\Z")
+DOI = re.compile(r"10\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]{1,200}\Z")
+CANDIDATES = 5  # hits of a search by title
 
 EXIT_READ, EXIT_USAGE, EXIT_REFUSED, EXIT_NOT_ALLOWED, EXIT_NOT_REACHED, EXIT_NO_GATE = (
     0,
@@ -256,6 +306,55 @@ def in_time(end):
     if left <= 0:
         raise TooSlow()
     return left
+
+
+def nap(seconds):
+    """A wait (the tests put a clock of their own in its place)."""
+    time.sleep(seconds)
+
+
+def jitter():
+    """A number from 0 to 1 that spreads the waits of helpers that started together."""
+    return random.random()  # noqa: S311 - a wait's spread, not a secret
+
+
+class Pace:
+    """The requests of one run to a paced service (`SPACING`): spaced apart, and a busy answer
+    (`BUSY`) waited out with a growing, spread wait before the same address is asked again;
+    never more than `BUSY_TRIES` waits, `BUSY_WAIT` seconds of them, nor a wait that leaves
+    less than `RESERVE` of the run. Any other host is asked once, as it was."""
+
+    def __init__(self):
+        self.last, self.waited, self.waits = {}, 0.0, 0
+
+    def ask(self, opener, url, host, end):
+        """The answer of `opener` for `url`: the last busy one when the waits are spent."""
+        while True:
+            if host in SPACING:
+                gap = self.last.get(host, -SPACING[host]) + SPACING[host] - time.monotonic()
+                if gap > 0:
+                    nap(min(gap, in_time(end)))
+                self.last[host] = time.monotonic()
+            in_time(end)
+            answer = opener(url, end)
+            if host not in SPACING or answer[0] not in BUSY:
+                return answer
+            wait = self.backoff(answer[1])
+            if wait is None or in_time(end) - wait < RESERVE:
+                return answer
+            self.waits, self.waited = self.waits + 1, self.waited + wait
+            nap(wait)
+
+    def backoff(self, headers):
+        """Seconds to wait before the next try, or None when no more waiting is allowed. A
+        `Retry-After` of whole seconds is kept to, as a floor."""
+        if self.waits >= BUSY_TRIES:
+            return None
+        wait = BUSY_FIRST * 2**self.waits * (0.5 + jitter())
+        after = str((headers or {}).get("Retry-After") or "").strip()
+        if re.match(r"[0-9]{1,3}\Z", after):
+            wait = max(wait, float(after))
+        return wait if self.waited + wait <= BUSY_WAIT else None
 
 
 class _Text(html.parser.HTMLParser):
@@ -412,11 +511,18 @@ def read(url, gate, hosts, opener=get):
     """(exit code, outcome line, text) for one address. Each address requested, the first and
     every redirect's, is first judged by the gate, against the shipped list alone. The whole
     of it ends within DEADLINE."""
+    host = gate.host_of(url)[0] or "-"
+    return beside_clock(lambda end: _read(url, gate, hosts, opener, end, Pace()), host)
+
+
+def beside_clock(job, host):
+    """What `job(end)` returns, or `too slow` for `host` once DEADLINE has passed, whatever
+    the job is doing then: the job is done beside a clock."""
     end, done = time.monotonic() + DEADLINE, []
 
     def work():
         try:
-            done.append(_read(url, gate, hosts, opener, end))
+            done.append(job(end))
         except BaseException as error:  # handed to the caller below
             done.append(error)
 
@@ -429,10 +535,12 @@ def read(url, gate, hosts, opener=get):
         return done[0]
     if done and not isinstance(done[0], TooSlow):
         raise done[0]
-    return EXIT_NOT_REACHED, "not reached: %s too slow" % (gate.host_of(url)[0] or "-"), ""
+    return EXIT_NOT_REACHED, "not reached: %s too slow" % host, ""
 
 
-def _read(url, gate, hosts, opener, end):
+def _read(url, gate, hosts, opener, end, pace, seen=None):
+    """`read` within the time `end` leaves, requests paced by `pace`; the bytes of a page
+    answered with status 200 are added to the list `seen`, when there is one."""
     for _hop in range(MAX_HOPS + 1):
         allowed, code, host = gate.judge(url, hosts)
         if not allowed:
@@ -441,7 +549,7 @@ def _read(url, gate, hosts, opener, end):
         for _attempt in range(TRIES):  # a dropped line is tried once more; a refusal is not
             try:
                 in_time(end)
-                answer = opener(url, end)
+                answer = pace.ask(opener, url, host, end)
                 break
             except (OSError, http.client.HTTPException) as error:
                 if re.search(r"\b(403|407)\b", str(error)) and "unnel" in str(error):
@@ -460,8 +568,12 @@ def _read(url, gate, hosts, opener, end):
             if url[:7].lower() == "http://":  # resolvers still hand out plain http: asked as https
                 url = "https://" + url[7:]
             continue
+        if status in BUSY and host in SPACING:  # still busy after the waits `pace` allows
+            return EXIT_NOT_REACHED, "not reached: %s busy" % host, ""
         if status != 200:  # also 202 (a wait page) and 203 (a browser check)
             return EXIT_NOT_REACHED, "not reached: %s status %d" % (host, status), ""
+        if seen is not None:
+            seen.append(raw)
         if is_pdf(raw):
             return read_pdf(raw, host, end)
         content_type = headers.get("Content-Type", "") if headers is not None else ""
@@ -480,6 +592,193 @@ def _read(url, gate, hosts, opener, end):
             line += " (first %d bytes)" % MAX_BYTES
         return EXIT_READ, line, text
     return EXIT_NOT_REACHED, "not reached: %s too many redirects" % host, ""
+
+
+def short_form(arg):
+    """(form, value) for a paper named by its number or title (`pmid:<digits>`,
+    `doi:<10.n/...>`, `pmc:PMC<digits>`, `title:<words>`), with None as the value when it
+    breaks its form's rule; None for anything else (an address)."""
+    name, colon, value = arg.partition(":")
+    name = name.strip().lower()
+    if not colon or name not in FORMS:
+        return None
+    value = value.strip()
+    if name == "pmc":
+        value = value.upper()
+    if name == "title":  # words alone: a letter, a digit or a dash; all else is a space
+        value = " ".join(re.sub(r"[^\w-]", " ", value).split())[:512] or None
+        return name, value
+    rule = {"pmid": PMID, "pmc": PMCID, "doi": DOI}[name]
+    return name, value if rule.match(value) else None
+
+
+def json_of(text):
+    """The value of a JSON text, or None. No number is worked out (each stays its digits: a
+    long one would hold the program), and a value nested too deep is None."""
+    try:
+        return json.loads(text, parse_int=str, parse_float=str, parse_constant=str)
+    except (ValueError, RecursionError):
+        return None
+
+
+def dig(value, *keys):
+    """`value[k1][k2]...` through dictionaries, or None."""
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def words(value, end, cap=1000):
+    """A value of a record as one line of text (markup dropped), or "" when it is no text."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(as_text(value[: cap * 4], "html", end)[0].split())[:cap]
+
+
+def record_text(hit, end):
+    """A Europe PMC record as the few lines a helper needs: title, journal, year, the three
+    numbers and the abstract. Nothing else of the record is printed."""
+    journal = dig(hit, "journalInfo", "journal", "title") or hit.get("journalTitle")
+    rows = [
+        ("Title", hit.get("title")),
+        ("Journal", journal),
+        ("Year", hit.get("pubYear")),
+        ("PMID", hit.get("pmid")),
+        ("DOI", hit.get("doi")),
+        ("PMCID", hit.get("pmcid")),
+    ]
+    lines = ["%s: %s" % (label, words(value, end)) for label, value in rows if words(value, end)]
+    summary = hit.get("abstractText")
+    if isinstance(summary, str):
+        lines += ["", as_text(summary, "html", end)[0]]
+    return "\n".join(lines).strip()
+
+
+def numbers(hit, doi):
+    """The record's numbers for the outcome line, each only in its strict form."""
+    found = [
+        "%s %s" % (name, hit.get(key))
+        for name, key, rule in (("pmid", "pmid", PMID), ("pmcid", "pmcid", PMCID))
+        if isinstance(hit.get(key), str) and rule.match(hit.get(key))
+    ]
+    return " " + " ".join(found or ["doi " + doi])
+
+
+class Steps:
+    """The requests of one run for a paper: each by `_read`, under one deadline and one pace."""
+
+    def __init__(self, gate, hosts, opener, end):
+        self.gate, self.hosts, self.opener, self.end, self.pace = gate, hosts, opener, end, Pace()
+
+    def __call__(self, url, seen=None):
+        return _read(url, self.gate, self.hosts, self.opener, self.end, self.pace, seen)
+
+
+def host_in(line):
+    """The host an outcome line names (the word after its colon)."""
+    return line.split(": ", 1)[1].split()[0]
+
+
+def no_record(line, why="no record"):
+    """`not reached: <host of that line> no record`."""
+    return EXIT_NOT_REACHED, "not reached: %s %s" % (host_in(line), why), ""
+
+
+def by_pmid(pmid, step):
+    """The PubMed record of a PMID, with its abstract, as plain text."""
+    url = EUTILS + "efetch.fcgi?db=pubmed&id=%s&rettype=abstract&retmode=text&tool=%s"
+    code, line, text = step(url % (pmid, TOOL))
+    if code != EXIT_READ:
+        return code, line, text
+    if not re.search(r"^PMID: %s\b" % pmid, text, re.M):  # an unknown number: "1." and no more
+        return no_record(line)
+    return code, line + " pmid " + pmid, text
+
+
+def by_doi(doi, step):
+    """The PubMed record of a DOI; where PubMed has none, Europe PMC's."""
+    term = urllib.parse.quote(doi + "[doi]", safe="")
+    code, line, text = step(
+        EUTILS + "esearch.fcgi?db=pubmed&retmode=json&tool=%s&term=%s" % (TOOL, term)
+    )
+    ids = dig(json_of(text), "esearchresult", "idlist") if code == EXIT_READ else None
+    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):
+        found = by_pmid(ids[0], step)
+        if found[0] == EXIT_READ and "doi: " + doi.lower() in found[2].lower():
+            return found
+    query = urllib.parse.quote('DOI:"%s"' % doi, safe="")
+    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)
+    if code != EXIT_READ:
+        return code, line, text
+    hits = dig(json_of(text), "resultList", "result")
+    hit = hits[0] if isinstance(hits, list) and hits and isinstance(hits[0], dict) else {}
+    if not isinstance(hit.get("doi"), str) or hit["doi"].lower() != doi.lower():
+        return no_record(line)
+    text = record_text(hit, step.end)
+    return (
+        EXIT_READ,
+        "read: %s text/plain %d%s" % (host_in(line), len(text), numbers(hit, doi)),
+        text,
+    )
+
+
+def by_pmc(pmcid, step):
+    """The open full text of a PubMed Central article; where PMC gives no body, Europe PMC's."""
+    seen = []
+    code, line, text = step(EUTILS + "efetch.fcgi?db=pmc&id=%s&tool=%s" % (pmcid[3:], TOOL), seen)
+    if code == EXIT_READ and b"<body" in seen[0]:
+        return code, line + " pmcid " + pmcid, text
+    code, line, text = step(EPMC + "%s/fullTextXML" % pmcid)
+    if code == EXIT_READ:
+        return code, line + " pmcid " + pmcid, text
+    if line.endswith(" status 404"):
+        return no_record(line, "no open text")
+    return code, line, text
+
+
+def by_title(title, step):
+    """The first few records whose title holds these words, one line each: PMID, DOI, PMCID,
+    year, title. The words are cut to what the gate reads after a host."""
+    base = EPMC + "search?resultType=lite&format=json&pageSize=%d&query=" % CANDIDATES
+    room = step.gate.MAX_AFTER_HOST - (len(base) - len("https://www.ebi.ac.uk"))
+    kept = title.split()
+    while kept and len(urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe="")) > room:
+        kept.pop()
+    if not kept:
+        return EXIT_REFUSED, "refused: title form", ""
+    code, line, text = step(base + urllib.parse.quote("TITLE:(%s)" % " ".join(kept), safe=""))
+    if code != EXIT_READ:
+        return code, line, text
+    hits = dig(json_of(text), "resultList", "result")
+    rows = []
+    for hit in (hits if isinstance(hits, list) else [])[:CANDIDATES]:
+        if isinstance(hit, dict):
+            keys = ("pmid", "doi", "pmcid", "pubYear", "title")
+            rows.append(" | ".join(words(hit.get(key), step.end) or "-" for key in keys))
+    if not rows:
+        return no_record(line)
+    text = "PMID | DOI | PMCID | year | title\n" + "\n".join(rows)
+    return (
+        EXIT_READ,
+        "read: %s text/plain %d (%d found)" % (host_in(line), len(text), len(rows)),
+        text,
+    )
+
+
+FORMS = {"pmid": by_pmid, "doi": by_doi, "pmc": by_pmc, "title": by_title}
+
+
+def find(arg, gate, hosts, opener=get):
+    """(exit code, outcome line, text) for an address, or for a paper by a short form (each
+    address it builds is read as any other: judged, paced, within the one deadline)."""
+    form = short_form(arg)
+    if form is None:
+        return read(arg, gate, hosts, opener)
+    name, value = form
+    if value is None:
+        return EXIT_REFUSED, "refused: %s form" % name, ""
+    first = "www.ebi.ac.uk" if name == "title" else "eutils.ncbi.nlm.nih.gov"
+    return beside_clock(lambda end: FORMS[name](value, Steps(gate, hosts, opener, end)), first)
 
 
 def out_refusal(path, gate, env):
@@ -565,8 +864,16 @@ def write_out(path, text, folder=None):
 
 
 def main(argv, stdout, env, opener=get):
-    parser = argparse.ArgumentParser(prog="fetch_source.py", description=__doc__.split("\n")[0])
-    parser.add_argument("url")
+    forms = __doc__[__doc__.index("A paper is named") : __doc__.index("What it does")]
+    parser = argparse.ArgumentParser(
+        prog="fetch_source.py",
+        description=__doc__.split("\n")[0],
+        epilog=forms,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "url", help="an https address, or pmid:, doi:, pmc: or title: and its value"
+    )
     parser.add_argument("--out", help="write the text to this file; print only the outcome")
     parser.add_argument("--max-chars", type=int, default=MAX_CHARS)
     try:
@@ -592,7 +899,7 @@ def main(argv, stdout, env, opener=get):
 
 def _main(args, stdout, gate, hosts, opener, folder):
     try:
-        code, line, text = read(args.url, gate, hosts, opener)
+        code, line, text = find(args.url, gate, hosts, opener)
     except Exception as error:  # the first line is always an outcome, never a traceback
         host = gate.host_of(args.url)[0] or "-"
         code, text = EXIT_NOT_REACHED, ""
