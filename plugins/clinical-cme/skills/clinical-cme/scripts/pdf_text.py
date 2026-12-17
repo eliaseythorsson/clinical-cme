@@ -21,15 +21,19 @@ What it never does:
 
 Bounds. The bytes come under the reader's own cap. From them at most `MAX_STREAM` bytes are
 unpacked for one part, and `MAX_INFLATED` are read for all parts together, packed or not,
-each use of a part counted again; a part that would unpack to more is cut there. One object
+each use of a part counted again, and with them the bytes of every object read (an object
+whose bytes run on, or many objects that share their bytes, spend the same budget); a part
+that would unpack to more is cut there, and once it is spent no object is read. One object
 holds at most `MAX_ITEMS` values, nested `MAX_DEPTH` deep; one drawing step at most
 `MAX_OPERANDS` values before it; a form inside a form at most `MAX_FORMS` deep; at most
-`MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in the walk of the page tree),
-`MAX_CODES` kept entries of fonts (codes and widths), `MAX_FONTS` kept fonts, `MAX_CACHED`
-kept values of objects and `MAX_TEXT` characters, a shown string read no further than the
+`MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in, and nodes visited by, the
+walk of the page tree), `MAX_CODES` kept entries of fonts (codes, widths, named characters
+and the table each list of them makes), `MAX_FONTS` kept fonts, `MAX_CACHED` kept values of
+objects and `MAX_TEXT` characters, a shown string and a `TJ` step read no further than the
 text has room. Every pattern is matched in one pass, and a number longer than `MAX_DIGITS` is
-not worked out. Time is the caller's: `tick` is called at every part and every `TICK` steps,
-and what it raises ends the work (the reader's deadline).
+not worked out (a count written as a string is not taken). Time is the caller's: `tick` is
+called at every part and every `TICK` steps, and what it raises ends the work (the reader's
+deadline).
 
 A file that breaks its own rules costs the page or the font where it does (`FAULTS`), never
 the run. `whole` is False when a bound cut the work, a part could not be unpacked, or more of
@@ -529,8 +533,10 @@ class _Document:
             if entry.get("Type") != "ObjStm":
                 return
             self.packs[num] = data
-            first, pos = entry["First"] + 0, 0
-            for _ in range(int(entry["N"])):  # as many as its bytes hold, whatever it says
+            first, pos, count = entry["First"] + 0, 0, entry.get("N")
+            if type(count) is not int:  # a number as the file writes it, never worked out here
+                return
+            for _ in range(count):  # as many as its bytes hold, whatever it says
                 if len(self.where) + len(self.packed) >= MAX_OBJECTS:
                     self.whole = False
                     break
@@ -546,19 +552,35 @@ class _Document:
         reference here); None for one the file does not hold or that cannot be read."""
         return self.one(value.num) if isinstance(value, Ref) else value
 
+    def spend(self, size):
+        """True, and `size` bytes counted in the run's budget, while that is within it; else
+        False, and the budget is spent (what did not fit is never read again)."""
+        if self.inflated + size > MAX_INFLATED:
+            self.whole = False
+            self.inflated = MAX_INFLATED
+            return False
+        self.inflated += size
+        return True
+
     def one(self, num):
         if num in self.cache:
             return self.cache[num]
         self.tick()
+        if self.inflated >= MAX_INFLATED:  # the budget spent: no object is read
+            self.whole = False
+            return None
         try:
             if num in self.where:
-                value, _pos, count = parse(self.raw, self.where[num])
+                start = self.where[num]
+                value, pos, count = parse(self.raw, start)
             elif num in self.packed:
-                pack, offset = self.packed[num]
-                value, _pos, count = parse(self.packs[pack], offset)
+                pack, start = self.packed[num]
+                value, pos, count = parse(self.packs[pack], start)
             else:
                 return None
         except FAULTS:
+            return None
+        if not self.spend(pos - start):  # weighed by its bytes: a string may be megabytes
             return None
         self.cached += count
         if self.cached > MAX_CACHED:  # a bound on what is kept, not on what is read
@@ -575,7 +597,12 @@ class _Document:
             raise Malformed("no stream")
         self.tick()
         raw = self.raw
+        if self.inflated >= MAX_INFLATED:
+            self.whole = False
+            raise Malformed("the run's budget is spent")
         entry, pos, _count = parse(raw, self.where[ref.num])
+        if not self.spend(pos - self.where[ref.num]):
+            raise Malformed("the run's budget is spent")
         begin = _STREAM.match(raw, pos)
         if not isinstance(entry, dict) or begin is None:
             raise Malformed("no stream")
@@ -598,11 +625,8 @@ class _Document:
                 raise Malformed("packed in a way that is not undone here")
             data = self.inflate(data)
             packed = True
-        if not packed:  # bytes used as they lie in the file count in the run's budget too
-            if self.inflated + len(data) > MAX_INFLATED:
-                self.whole = False
-                raise Malformed("the run's budget is spent")
-            self.inflated += len(data)
+        if not packed and not self.spend(len(data)):  # bytes as they lie count in it too
+            raise Malformed("the run's budget is spent")
         return entry, data  # never longer than MAX_STREAM: the file's own bytes are fewer
 
     def inflate(self, data):
@@ -674,7 +698,7 @@ class _Document:
         elif isinstance(entry, dict):
             font.table = base = _BASES.get(self.get(entry.get("BaseEncoding")), _WINDOWS)
             changes = self.get(entry.get("Differences"))
-            if isinstance(changes, list) and self.keep(256):
+            if isinstance(changes, list) and self.keep(256 + len(changes)):
                 font.table, code = dict(base), 0
                 for item in changes:
                     if isinstance(item, Name):
@@ -772,12 +796,17 @@ class _Document:
         root = _ROOT.findall(self.raw)
         top = self.one(int(root[-1])) if root else None
         todo = [top.get("Pages")] if isinstance(top, dict) else []
+        visited = 0
         while todo:
             ref = todo.pop()
             if isinstance(ref, Ref):
                 if ref.num in seen:
                     continue
                 seen.add(ref.num)
+            visited += 1
+            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves
+                self.whole = False
+                break
             node = self.get(ref)
             if not isinstance(node, dict):
                 continue
@@ -892,6 +921,8 @@ class _Page:
                     if font is None:
                         font = Font()
                     for item in stack[-1] if op == b"TJ" else stack[-1:]:
+                        if self.length > MAX_TEXT:  # within one step too
+                            break
                         if isinstance(item, bytes):
                             x += self.show(font, item, x, ly, size, a, d, tc, tw, th)
                         else:

@@ -1497,13 +1497,13 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a packed object comes before one written whole",
-        "            if num in self.where:\n                value, _pos, count = parse(self.raw, self.where[num])\n            elif num in self.packed:\n                pack, offset = self.packed[num]\n                value, _pos, count = parse(self.packs[pack], offset)\n",
-        "            if num in self.packed:\n                pack, offset = self.packed[num]\n                value, _pos, count = parse(self.packs[pack], offset)\n            elif num in self.where:\n                value, _pos, count = parse(self.raw, self.where[num])\n",
+        "            if num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n            elif num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n",
+        "            if num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n            elif num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n",
     ),
     (
         "pdf: a broken object is a fault",
-        "                return None\n        except FAULTS:\n            return None\n        self.cached += count",
-        "                return None\n        except ZeroDivisionError:\n            return None\n        self.cached += count",
+        "                return None\n        except FAULTS:\n            return None\n        if not self.spend(",
+        "                return None\n        except ZeroDivisionError:\n            return None\n        if not self.spend(",
     ),
     (
         "pdf: what is kept of objects has no bound",
@@ -1692,8 +1692,13 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: named characters are kept outside the budget",
-        "            if isinstance(changes, list) and self.keep(256):",
+        "            if isinstance(changes, list) and self.keep(256 + len(changes)):",
         "            if isinstance(changes, list):",
+    ),
+    (
+        "pdf: a list of named characters is counted as 256 whatever its length",
+        "            if isinstance(changes, list) and self.keep(256 + len(changes)):",
+        "            if isinstance(changes, list) and self.keep(256):",
     ),
     (
         "pdf: named characters change the table every font shares",
@@ -1996,6 +2001,16 @@ PDF_INVERSIONS = [
         "                    pass",
     ),
     (
+        "pdf: the page's saved states have no bound",
+        "                    if len(self.saved) < 64:",
+        "                    if True:",
+    ),
+    (
+        "pdf: the page's saved states one more than their bound",
+        "                    if len(self.saved) < 64:",
+        "                    if len(self.saved) < 65:",
+    ),
+    (
         "pdf: the page's matrix is not restored",
         "                    if self.saved:\n                        self.ctm = self.saved.pop()",
         "                    pass",
@@ -2277,18 +2292,73 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: bytes used as they lie in the file are outside the budget",
-        '            if self.inflated + len(data) > MAX_INFLATED:\n                self.whole = False\n                raise Malformed("the run\'s budget is spent")\n',
+        "        if not packed and not self.spend(len(data)):",
+        "        if False:",
+    ),
+    (
+        "pdf: the cut of a spent budget is silent",
+        "            self.whole = False\n            return False\n        self.inflated += size\n",
+        "            return False\n        self.inflated += size\n",
+    ),
+    (
+        "pdf: what does not fit leaves the budget open",
+        "            self.inflated = MAX_INFLATED\n            return False",
+        "            return False",
+    ),
+    (
+        "pdf: what is spent is not counted",
+        "        self.inflated += size\n        return True",
+        "        return True",
+    ),
+    (
+        "pdf: the budget is one byte larger",
+        "        if self.inflated + size > MAX_INFLATED:",
+        "        if self.inflated + size > MAX_INFLATED + 1:",
+    ),
+    (
+        "pdf: an object's bytes are not weighed",
+        "        if not self.spend(pos - start):  # weighed by its bytes: a string may be megabytes\n            return None\n",
         "",
     ),
     (
-        "pdf: the cut of plain bytes at the budget is silent",
-        "            if self.inflated + len(data) > MAX_INFLATED:\n                self.whole = False\n",
-        "            if self.inflated + len(data) > MAX_INFLATED:\n",
+        "pdf: objects are read on once the budget is spent",
+        "        if self.inflated >= MAX_INFLATED:  # the budget spent: no object is read\n            self.whole = False\n            return None\n",
+        "",
     ),
     (
-        "pdf: plain bytes are not counted",
-        "            self.inflated += len(data)\n        return entry, data",
-        "        return entry, data",
+        "pdf: a stream's own dict is not weighed",
+        '        if not self.spend(pos - self.where[ref.num]):\n            raise Malformed("the run\'s budget is spent")\n',
+        "",
+    ),
+    (
+        "pdf: streams are read on once the budget is spent",
+        '        if self.inflated >= MAX_INFLATED:\n            self.whole = False\n            raise Malformed("the run\'s budget is spent")\n        entry, pos',
+        "        entry, pos",
+    ),
+    (
+        "pdf: a count of an object stream written as a string is worked out",
+        "            if type(count) is not int:  # a number as the file writes it, never worked out here\n                return\n            for _ in range(count):",
+        "            for _ in range(int(count)):",
+    ),
+    (
+        "pdf: the nodes visited in the tree are not bounded",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves",
+        "            if False:",
+    ),
+    (
+        "pdf: the nodes visited are cut silently",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves\n                self.whole = False\n",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves\n",
+    ),
+    (
+        "pdf: a node named twice counts twice",
+        "                seen.add(ref.num)\n            visited += 1\n",
+        "                seen.add(ref.num)\n                visited += 1\n            visited += 1\n",
+    ),
+    (
+        "pdf: one TJ step reads on past the text's room",
+        "                        if self.length > MAX_TEXT:  # within one step too\n                            break\n",
+        "",
     ),
     (
         "pdf: unpacked bytes are counted twice",

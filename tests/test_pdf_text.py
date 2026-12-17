@@ -599,10 +599,16 @@ def test_one_part_unpacks_to_its_cap_and_no_further(monkeypatch):
 
 
 def test_all_parts_together_unpack_to_the_run_s_cap_and_no_further(monkeypatch):
-    monkeypatch.setattr(pt, "MAX_INFLATED", 2500)
+    # five parts of 1,000 bytes, and 762 bytes of the objects that name them (#643)
+    monkeypatch.setattr(pt, "MAX_INFLATED", 3000)
     content = b" " * 976 + b"BT /F1 9 Tf (made) Tj ET"
     found, count, whole = pt.text_of(pages([content] * 5))
     assert (found.count("made"), count, whole) == (2, 5, False)
+    monkeypatch.setattr(pt, "MAX_INFLATED", 5761)
+    assert pt.text_of(pages([content] * 5))[2] is False
+    monkeypatch.setattr(pt, "MAX_INFLATED", 5762)
+    assert pt.text_of(pages([content] * 5))[::2] == ("made\n\f\n" * 4 + "made", True)
+    monkeypatch.setattr(pt, "MAX_INFLATED", 2500)
     doc = pt._Document(b"", lambda: None)
     assert len(doc.inflate(zlib.compress(b"x" * 2500))) == 2500 and doc.whole
     assert doc.inflate(zlib.compress(b"x")) == b"" and not doc.whole
@@ -616,8 +622,10 @@ def test_a_small_file_that_unpacks_to_very_much_is_cut_not_held():
     started = time.monotonic()
     doc = pt._Document(raw, lambda: None)
     sizes = [len(doc.contents(node)) for node in doc.pages()]
-    full = pt.MAX_INFLATED // pt.MAX_STREAM
-    assert sizes == [pt.MAX_STREAM] * full + [0] * (8 - full) and doc.inflated == pt.MAX_INFLATED
+    full = pt.MAX_INFLATED // pt.MAX_STREAM  # the last of them less the objects' own bytes
+    assert sizes[: full - 1] == [pt.MAX_STREAM] * (full - 1) and sizes[full:] == [0] * (8 - full)
+    assert pt.MAX_STREAM - 2000 < sizes[full - 1] < pt.MAX_STREAM
+    assert doc.inflated == pt.MAX_INFLATED
     assert not doc.whole and time.monotonic() - started < SECONDS
 
 
@@ -1127,7 +1135,9 @@ def test_bytes_used_as_they_lie_in_the_file_count_in_the_run_s_budget(monkeypatc
     content = b" " * 976 + b"BT /F1 9 Tf (made) Tj ET"
     found, count, whole = pt.text_of(pages([content] * 5, pack=False))
     assert (found.count("made"), count, whole) == (2, 5, False)
-    monkeypatch.setattr(pt, "MAX_INFLATED", 5000)
+    monkeypatch.setattr(pt, "MAX_INFLATED", 5591)  # 5,000 of the parts, 592 of the objects
+    assert pt.text_of(pages([content] * 5, pack=False))[2] is False
+    monkeypatch.setattr(pt, "MAX_INFLATED", 5592)
     assert pt.text_of(pages([content] * 5, pack=False))[2] is True
 
 
@@ -1200,3 +1210,161 @@ def test_packed_pages_of_a_cut_file_come_in_the_order_of_their_bytes():
         head + b"(/Type/Page) " + one + two, b"/Type/ObjStm/N 2/First %d" % (len(head) + 13)
     )
     assert pt.text_of(build(marked, trailer=False))[1] == 2
+
+
+# ---- #643: the memory bound is held in bytes, not in values (made-up files, scaled down)
+
+
+def _peak(run):
+    """The most memory `run` held at once, in bytes, and what it gave."""
+    import tracemalloc
+
+    tracemalloc.start()
+    try:
+        got = run()
+        return tracemalloc.get_traced_memory()[1], got
+    finally:
+        tracemalloc.stop()
+
+
+def test_objects_that_share_the_bytes_of_one_long_string_spend_the_run_s_budget(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_INFLATED", 200000)
+    pairs = b"".join(b"%d 0 " % (100 + at) for at in range(200))
+    body = pairs + b"(" + b"A" * 50000 + b")"
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[%s]>>" % b" ".join(b"%d 0 R" % (100 + at) for at in range(200)),
+        5: stream(body, b"/Type/ObjStm/N 200/First %d" % len(pairs)),
+    }
+    raw = build(objects)
+    doc = pt._Document(raw, lambda: None)
+    peak, _got = _peak(lambda: [doc.get(pt.Ref(100 + at)) for at in range(200)])
+    assert doc.inflated <= pt.MAX_INFLATED and not doc.whole
+    assert sum(isinstance(doc.cache.get(100 + at), bytes) for at in range(200)) <= 4
+    assert peak < 1000000  # each value held whole would be 10 MB
+    assert pt.text_of(raw) == ("", 0, False)
+
+
+def test_objects_whose_strings_run_to_the_end_of_the_file_spend_the_run_s_budget(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_INFLATED", 50000)
+    kids = b" ".join(b"%d 0 R" % (100 + at) for at in range(400))
+    raw = build({1: b"<</Type/Catalog/Pages 2 0 R>>", 2: b"<</Type/Pages/Kids[%s]>>" % kids})
+    raw += b"".join(b"%d 0 obj(" % (100 + at) + b"A" * 130 for at in range(400))
+    peak, got = _peak(lambda: pt.text_of(raw))
+    assert got == ("", 0, False) and peak < 1500000  # each held whole: about 11 MB
+
+
+def test_a_stream_s_own_dict_counts_in_the_run_s_budget(monkeypatch):
+    content = b"BT /F1 9 Tf (made) Tj ET"
+    raw = pages([content], pack=False)
+    doc = pt._Document(raw, lambda: None)
+    num = doc.pages()[0]["Contents"].num
+    before = doc.inflated
+    doc.stream(pt.Ref(num))
+    held = raw[doc.where[num] :]
+    assert doc.inflated - before == len(content) + held.index(b">>") + 2
+    monkeypatch.setattr(pt, "MAX_INFLATED", 10**6)
+    doc = pt._Document(raw, lambda: None)
+    doc.inflated = pt.MAX_INFLATED
+    with pytest.raises(pt.Malformed):
+        doc.stream(pt.Ref(num))
+    assert not doc.whole
+
+
+def test_a_shared_list_of_named_characters_counts_its_length_for_every_font(monkeypatch):
+    named = {b"F1": b"<</Type/Font/Subtype/Type1/Encoding<</Differences[65/b]>>>>"}
+    monkeypatch.setattr(pt, "MAX_CODES", 257)  # 256 and the list's two entries
+    assert pt.text_of(pages([b"BT /F1 10 Tf (A) Tj ET"], fonts=named)) == ("A", 1, False)
+    monkeypatch.setattr(pt, "MAX_CODES", 258)
+    assert pt.text_of(pages([b"BT /F1 10 Tf (A) Tj ET"], fonts=named)) == ("b", 1, True)
+    monkeypatch.setattr(pt, "MAX_CODES", 10000)
+    shared = b"<</Type/Font/Subtype/Type1/Encoding 8 0 R>>"
+    fonts = {b"F%d" % at: shared.replace(b"8 0 R", b"%d 0 R" % 8) for at in range(20)}
+    raw = pages([b"BT " + b"".join(b"/F%d 9 Tf (x) Tj " % at for at in range(20)) + b"ET"],
+                fonts=fonts)  # fmt: skip
+    raw = raw.replace(
+        b"trailer",
+        b"8 0 obj\n<</Differences[100000 " + b"/a " * 2000 + b"]>>\nendobj\ntrailer",
+    )
+    doc = pt._Document(raw, lambda: None)
+    for node in doc.pages():
+        pt._Page(doc).run(doc.contents(node), doc.resources(node))
+    kept = sum(len(f.table) for f, _ref in doc.fonts.values() if f.table is not pt._WINDOWS)
+    assert kept <= pt.MAX_CODES and doc.codes <= pt.MAX_CODES and not doc.whole
+
+
+def test_one_tj_step_stops_once_the_text_has_no_room(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_TEXT", 50)
+    cmap = b"1 beginbfchar <0001> <%s> endbfchar" % (b"0078" * 10)
+    doc = pt._Document(wide(cmap, b""), lambda: None)
+    page = pt._Page(doc)
+    page.run(b"BT /F1 9 Tf [%s] TJ ET" % (b"<0001> " * 1000), doc.resources(doc.pages()[0]))
+    assert page.length == 55  # five strings of eleven: the step stops past fifty
+    ranged = b"1 beginbfrange <0001> <0002> <%s> endbfrange" % (b"0078" * 10)
+    doc = pt._Document(wide(ranged, b""), lambda: None)
+    page = pt._Page(doc)
+    page.run(b"BT /F1 9 Tf [%s] TJ ET" % (b"<0001> " * 1000), doc.resources(doc.pages()[0]))
+    assert page.length == 55
+
+
+def test_an_inline_node_whose_kids_name_it_again_ends_at_once():
+    objects = {1: b"<</Type/Catalog/Pages <</Kids 9 0 R>> >>", 9: b"[<</Kids 9 0 R>>]"}
+    asked = []
+
+    def tick():
+        asked.append(1)
+        if len(asked) > 100:
+            raise TimeoutError("the clock, not a bound, ended the walk")
+
+    started = time.monotonic()
+    assert pt.text_of(build(objects), tick) == ("", 0, False)
+    assert time.monotonic() - started < SECONDS
+
+
+def test_inline_nodes_visited_count_against_the_objects(monkeypatch):
+    nested = b"3 0 R"
+    for _level in range(7):
+        nested = b"<</Kids[%s]>>" % nested
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Kids[%s]/Resources<</Font<</F1 9 0 R>>>>>>" % nested,
+        3: b"<</Type/Page/Contents 4 0 R>>",
+        4: stream(b"BT /F1 9 Tf (made) Tj ET"),
+        9: FONT,
+    }
+    monkeypatch.setattr(pt, "MAX_OBJECTS", 9)  # five objects; nine nodes visited
+    assert pt.text_of(build(objects)) == ("made", 1, True)
+    monkeypatch.setattr(pt, "MAX_OBJECTS", 8)
+    assert pt.text_of(build(objects))[2] is False
+
+
+def test_the_count_of_an_object_stream_is_taken_only_as_a_number():
+    head, body = b"6 0 ", b"<</Type/Page/Contents 4 0 R/Resources<</Font<</F1 9 0 R>>>>>> "
+    objects = {4: stream(b"BT /F1 9 Tf (packed) Tj ET"), 9: FONT}
+    objects[7] = stream(head + body, b"/Type/ObjStm/N 1/First %d" % len(head))
+    assert pt.text_of(build(objects, trailer=False)) == ("packed", 1, False)
+    for count in (b"(1)", b"<31>", b"1.0", b"/1"):
+        objects[7] = stream(head + body, b"/Type/ObjStm/N %s/First %d" % (count, len(head)))
+        doc = pt._Document(build(objects, trailer=False), lambda: None)
+        assert doc.packed == {}
+    digits = b"(" + b"9" * 400000 + b")"
+    objects[7] = stream(head + body, b"/Type/ObjStm/N %s/First %d" % (digits, len(head)))
+    started = time.monotonic()
+    assert pt._Document(build(objects, trailer=False), lambda: None).packed == {}
+    assert time.monotonic() - started < SECONDS
+
+
+def test_the_saved_states_of_a_page_have_a_bound():
+    page = pt._Page(pt._Document(b"", lambda: None))
+    page.run(b"q " * 100, {})
+    assert len(page.saved) == 64
+    page.run(b"Q " * 100, {})
+    assert page.saved == []
+
+
+def test_what_does_not_fit_spends_the_budget_and_nothing_more_is_read(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_INFLATED", 1000)
+    doc = pt._Document(b"1 0 obj (" + b"A" * 2000 + b") endobj 2 0 obj 7 endobj", lambda: None)
+    assert doc.spend(10) and doc.inflated == 10 and doc.whole
+    assert doc.one(1) is None and doc.inflated == pt.MAX_INFLATED and not doc.whole
+    assert doc.one(2) is None  # small enough, but the budget is spent
