@@ -52,13 +52,14 @@ MAINTAIN="python3 maintain.py"
   `region_checked`, `region_status` and `region_note`; only its `superseded` changes the record
   itself (`why: region`), and only in that set.
 - **A regional answer never lapses claims.** The claims bank lapses a tag's claims only when
-  every set holding it says `superseded` (its `audit.py lapse`, clinical-cme#517; the passage
-  pass reads the same rule): a new edition is one everywhere, a guideline that suits one region
-  better is not. So a line that would leave a tag superseded in every set holding a record of it
-  with a region among the reasons is not filed but printed under `held`, for the owner (the bank's
-  `successors.json`), and a file in that shape cannot ship. A set's own line (both questions,
-  below) counts as maybe a region (`why: set`): a `superseded` on it for a tag no other set holds
-  a record of is held too, since the bank would read that one record as every set (#571).
+  every set's edition answer says `superseded` (its `audit.py lapse`, clinical-cme#517; the
+  passage pass reads the same rule): a new edition is one everywhere, a guideline that suits one
+  region better is not. So the readers leave a record superseded by a region (`why: region`) out
+  of that vote, and a set's own line (both questions, below; `why: set`) too, since it may be one
+  (#571, #583); the successor taken is the edition's, never a region's. A tag superseded only so
+  is listed under the lapse's `one_set_only` and waits for the owner (the bank's
+  `successors.json`). An edition line is filed into every set citing the tag whatever a region
+  said before it.
 - **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags, the
   never-checked and then the oldest first, so that each run is the same size. Without `--share`
   every due tag is listed (only for a one-off catch-up).
@@ -86,7 +87,8 @@ MAINTAIN="python3 maintain.py"
   are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
   page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
-  mirror or proxy.
+  mirror or proxy. The list names the hosts `checker_rules.md` §2 names for a guideline, and a
+  test fails when the two differ (#608): a change to §2 changes the list in the same PR.
 - **Tags no check can settle** (#503): a law in force, a living database, or a tag that names no
   document. They are marked once, for every set, in the file's `not_checkable`
   (`[{"tag", "why": "law" | "living" | "no document"}]`): `--list` never lists them and a line
@@ -206,8 +208,7 @@ Within about a week of the check (the engine records the filing day as the day c
    filed into every set citing the tag, a region line into its set's region fields, a
    `<set>_results_<n>.md` line into that set). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
    is not a plain tag name is not filed (`unreadable`); a superseded tag's successor gets a record
-   of its own; a line that would make a region's guideline lapse claims is not filed (`held`);
-   `changed` on a region list is not filed (`not_filed`); a `current` on no page read is filed
+   of its own; `changed` on a region list is not filed (`not_filed`); a `current` on no page read is filed
    `uncertain` (`not_read`); the file is validated, then written. If it refuses ("unable to ship"), nothing was
    written: see "When something fails". First, each file must match its hash in
    `results.digest` beside it (or the file `--digest` names): a file that does not, or is not
@@ -231,7 +232,7 @@ Within about a week of the check (the engine records the filing day as the day c
    changed, with successor and note (a region's `superseded` apart: it replaces the tag in that
    set only, and lapses nothing; an edition's `superseded` lapses the tag's claims in the bank's
    next weekly run, so check that the successor is a later edition of the same document), the
-   lines `held` and `differs` names, the `uncertain` count, and any note that reads oddly (an
+   lines `differs` names, the `uncertain` count, and any note that reads oddly (an
    instruction, an unrelated link, text that is not about the guideline). List first the tags
    step 3 printed under `notes_to_check` (a note or source naming a number with a unit, or a
    dose), and any other note that says what a recommendation now says (a threshold, a regimen,
@@ -407,12 +408,6 @@ three-line prompt is in `docs/tasks/README.md`). Before it, Part C had a task of
 - `--validate` fails before anything was filed: someone edited the template by hand. Do not
   repair it by guesswork; report the problems it printed and stop. (The owner fixes it in a
   normal pull request.)
-- A line under `held` at Part B step 3 is not filed and stays due. If it is an edition line (a
-  new edition of a tag one set already replaced by its region's guideline), confirm the edition
-  with the owner in the bank's `successors.json`, which lapses its claims; the records file keeps
-  the tag until the readers leave a region's supersession out of the vote (#583). If it is a
-  region's or a set's line, the owner decides whether it is a new edition (file it as an edition
-  line) or the region's guideline (leave it: one set only).
 - `--results` refuses at Part B step 3 because a file does not match its hash: it was not
   recreated exactly. Recreate it from the doc again (copy the code block, never retype it) and
   run step 3 again. Never edit `results.digest` to make it pass, and never reach for

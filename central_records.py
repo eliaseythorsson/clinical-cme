@@ -22,11 +22,12 @@ CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
 # every set: it is asked once a tag (`editions_checks_<n>.md`) and its line filed into every set that
 # cites the tag. Whether another guideline suits a set's region better (rule 2.1) is that set's own:
 # it is asked on lists of its own (`region-<set>_checks_<n>.md`), filed into that set alone, and kept
-# in the record's `region_*` fields beside the edition's. A tag lapses claims only when every set
-# holding it says `superseded` (the bank's `audit.py lapse`, passage_claims.successors, #517): a
-# regional answer never completes that (EVERY_SET_BY_REGION), so a line that would is held for the
-# owner and a file holding one cannot ship. A record without `region_checked` was checked before
-# #502, when one line answered both questions: its region was asked on its `last_checked`.
+# in the record's `region_*` fields beside the edition's. A tag lapses claims only when every set's
+# edition answer says `superseded` (the bank's `audit.py lapse`, passage_claims.successors, #517): a
+# record superseded by a region (`why`, below) is left out of that vote (#583), so a regional answer
+# never lapses claims and an edition line is filed whatever a region said. A record without
+# `region_checked` was checked before #502, when one line answered both questions: its region was
+# asked on its `last_checked`.
 EDITIONS = "editions"  # the file prefix of the edition lists
 REGION_PREFIX = "region-"  # region-<set slug>_checks_<n>.md
 REGION_DAYS = 365  # the region is asked again after this, or when it never was
@@ -34,12 +35,10 @@ REGION_DAYS = 365  # the region is asked again after this, or when it never was
 REGION_STATUSES = ("current", "superseded", "uncertain")
 
 # A superseded record's `why`: a new edition, the region's guideline, or "set": a line that asked
-# both questions at once (one set's own list, as before #502), which may be either. A region or a
-# set's own line never completes "superseded in every set" (#571 review: one set's old-style line
-# for a tag no other set holds a record of lapsed its claims, the shape of the 2026-12-15 run).
+# both questions at once (one set's own list, as before #502), which may be either. The readers
+# count only "edition" (or no `why`, filed before #502) in the every-set vote (#583; #571 review:
+# one set's old-style line for a tag no other set holds a record of lapsed its claims).
 WHY = ("edition", "region", "set")
-MAY_BE_REGIONAL = ("region", "set")
-EVERY_SET_BY_REGION = "superseded in every set, by a region"
 
 # Tags no check can settle (#503): a law in force, a living database, or no document at all. They
 # are marked once for every set in the records file's `not_checkable` ([{"tag", "why"}]: the mark
@@ -79,27 +78,6 @@ def region_date(r):
     if not r:
         return None
     return r["region_checked"] if "region_checked" in r else r.get("last_checked")
-
-
-def region_lapse(sets, tag, new=None):
-    """True when `tag` is (or, with `new` {set name: (status, why)} written, would be) superseded in
-    every set holding a record of it, with a region or a set's own line (MAY_BE_REGIONAL) among the
-    reasons: the bank would lapse its claims for what may not be a new edition (#502). A set without
-    a record is not counted, as the bank's audit.read_checks does not count it."""
-    new = new or {}
-    states = []
-    for name, s in sets.items():
-        r = cme.guideline_records(s).get(tag)
-        if name in new:
-            states.append(new[name])
-        elif r is not None:
-            ok = r.get("status") == "superseded" and r.get("superseded_by")
-            states.append(("superseded" if ok else r.get("status"), r.get("why")))
-    return (
-        bool(states)
-        and all(st == "superseded" for st, _ in states)
-        and any(why in MAY_BE_REGIONAL for _, why in states)
-    )
 
 
 def central_problems(doc, today, bp_path=None):
@@ -213,15 +191,6 @@ def central_problems(doc, today, bp_path=None):
             out.append("not_checkable: %s is no tag of the default blueprint" % m["tag"])
         if m.get("why") not in NOT_CHECKABLE_WHY:
             out.append("not_checkable: %s: why %r" % (m["tag"], m.get("why")))
-    good = {
-        n: s for n, s in sets.items() if isinstance(s, dict) and isinstance(s.get("records"), list)
-    }
-    for tag in sorted({t for s in good.values() for t in cme.guideline_records(s)}):
-        if region_lapse(good, tag):
-            out.append(
-                "%s: %s, so its claims would lapse; only the owner confirms that (#502)"
-                % (tag, EVERY_SET_BY_REGION)
-            )
     if not cme.default_pairs(bp_path):
         out.append(
             "the default blueprint (%s) has no tagged decision points"

@@ -19,6 +19,9 @@ A refused search is never tried again and never read as "nothing found": Part C 
 (`--refused`), a checker leaves the tag without a line. If the limit changes, change the three
 numbers here and nowhere else.
 
+**Trial** (README "Trial runs"): Part C at most 10 searches, Part A `--searches 30`; the rest as
+written.
+
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. Part A and Part C
 write ids, tags, years and links only.
@@ -35,6 +38,9 @@ write ids, tags, years and links only.
   read only, `data/state.json`.
 
 ## Steps
+
+**Times** (README "Times", #507): write a line at the start of steps 1 to 3, named `preflight`
+(the first, which starts the file), `part-c` and `part-a`, and `end` just before the report.
 
 1. **Preflight** (`docs/tasks/README.md`): first, `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
    must not print `true` (#501; the line to print is in the README); then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
@@ -53,5 +59,7 @@ write ids, tags, years and links only.
 4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
-   back), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
+   back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the
+   session's own) with `repos: scope` or `repos: attached <names>` (README "Preflight"), and the
+   times (README "Times"). A
    result of Part A is filed later in a session with the owner (Part B), not here.
