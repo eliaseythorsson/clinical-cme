@@ -23,7 +23,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "..", "plugins", "clinical-cme")
 SCRIPTS = os.path.join(PLUGIN, "skills", "clinical-cme", "scripts")
-PROXY = {"HTTPS_PROXY": "http://127.0.0.1:9"}
+PROXY = {"https": "http://127.0.0.1:9"}
 
 
 def load(path):
@@ -81,7 +81,7 @@ www.who.int
 
 def run(module, answers, env=PROXY, argv=()):
     out = io.StringIO()
-    code = module.main(list(argv), out, env, answers)
+    code = module.main(list(argv), out, env, answers)  # env: the proxies urllib would use
     return code, out.getvalue()
 
 
@@ -152,6 +152,18 @@ def test_a_tree_without_a_host_under_it_is_not_checked_and_nothing_is_asked(tmp_
     ]
 
 
+def test_only_a_word_check_names_the_host_of_a_tree():
+    gate = cs.load_reader().load_gate()
+    for comment in ("nocheck: a.biomedcentral.com", "pre-check: a.biomedcentral.com"):
+        assert cs.entries_of(["*.biomedcentral.com # " + comment], gate) == [
+            ("*.biomedcentral.com", None)
+        ]
+    for comment in ("check: a.biomedcentral.com", "tree; check: a.biomedcentral.com"):
+        assert cs.entries_of(["*.biomedcentral.com # " + comment], gate) == [
+            ("*.biomedcentral.com", "a.biomedcentral.com")
+        ]
+
+
 def test_the_gates_dot_form_of_a_tree_is_read_as_a_tree():
     module = cs
     gate = cs.load_reader().load_gate()
@@ -184,11 +196,27 @@ def test_without_a_proxy_the_summary_says_no_restriction_was_found_not_that_all_
     )
     code, out = run(module, Answers({"kdigo.org": cs.MISSING}), env={})
     assert code == 4 and out.splitlines()[-1] == "websites: 3 of 4 allowed; missing: kdigo.org"
-    for name in ("https_proxy", "ALL_PROXY", "all_proxy"):
-        assert (
-            run(module, Answers(), env={name: "http://127.0.0.1:9"})[1]
-            == "websites: 4 of 4 allowed\n"
-        )
+    plain = run(module, Answers(), env={"http": "http://127.0.0.1:9"})[1]
+    assert plain.startswith("websites: 4 of 4 allowed (no proxy in this shell")
+
+
+@pytest.mark.parametrize(
+    "variables, proxy",
+    [
+        ({"HTTPS_PROXY": "http://127.0.0.1:9"}, True),
+        ({"https_proxy": "http://127.0.0.1:9"}, True),
+        ({"ALL_PROXY": "http://127.0.0.1:9"}, False),  # urllib does not use it for https
+        ({"all_proxy": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9"}, False),
+        ({}, False),
+    ],
+)
+def test_a_proxy_counts_only_where_urllib_sends_https_through_it(monkeypatch, variables, proxy):
+    for name in list(os.environ):
+        if name.lower().endswith("_proxy"):
+            monkeypatch.delenv(name)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    assert cs.has_proxy() is proxy
 
 
 def test_json_is_one_record_for_the_engine(tmp_path):
@@ -273,6 +301,14 @@ def test_without_the_gate_or_a_readable_list_nothing_is_asked(tmp_path, broken):
     code, out = run(module, answers)
     assert (code, out) == (6, "no gate: the check works only inside the clinical-cme plugin\n")
     assert answers.asked == []
+
+
+def test_a_learners_list_that_is_a_dangling_link_is_no_list_not_the_gates(tmp_path):
+    module, scripts = plugin_copy(tmp_path)
+    hooks = scripts.parent.parent.parent / "hooks"
+    os.symlink(str(tmp_path / "gone.txt"), str(hooks / "allowed_websites.txt"))
+    answers = Answers()
+    assert run(module, answers)[0] == 6 and answers.asked == []
 
 
 def test_a_bad_argument_is_exit_2_and_asks_nothing(tmp_path):
@@ -445,6 +481,121 @@ def test_a_dead_line_is_no_answer_and_so_is_a_site_that_says_nothing():
 )
 def test_only_the_proxys_tunnel_refusal_counts_as_missing(message, refused):
     assert cs.proxy_refused(OSError(message)) is refused
+
+
+def test_an_error_status_is_allowed_and_its_answer_is_closed(monkeypatch):
+    closed = []
+
+    class Body(io.BytesIO):
+        def close(self):
+            closed.append(True)
+            super().close()
+
+    kept = []  # held here, so that only the check's own close can close it
+
+    class Opener:
+        def open(self, request, timeout):
+            kept.append(
+                cs.urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, Body(b"x"))
+            )
+            raise kept[-1]
+
+    monkeypatch.setattr(cs.urllib.request, "build_opener", lambda *handlers: Opener())
+    reader = cs.load_reader()
+    assert cs.ask("https://www.nice.org.uk/", 5, reader.AGENT, reader._NoRedirect) == cs.ALLOWED
+    assert closed
+
+
+class Drip:
+    """A server on this machine that answers every connection one byte at a time, never
+    whole, for `seconds`: each read on the line gets a byte well within its timeout."""
+
+    def __init__(self, seconds=12.0, gap=0.1):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(64)
+        self.port, self.seconds, self.gap, self.done = (
+            self.sock.getsockname()[1],
+            seconds,
+            gap,
+            False,
+        )
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while not self.done:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.drip, args=(conn,), daemon=True).start()
+
+    def drip(self, conn):
+        end = time.monotonic() + self.seconds
+        try:
+            while time.monotonic() < end and not self.done:
+                conn.sendall(b"H")
+                time.sleep(self.gap)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.done = True
+        self.sock.close()
+
+
+def test_a_host_whose_answer_drips_is_given_its_wait_for_the_whole_request_not_for_each_read():
+    gate = cs.load_reader().load_gate()
+    hosts = cs.load_reader().load_hosts(gate)
+    drip = Drip()
+    reader = cs.load_reader()
+    asked = []
+
+    def dripping(url, timeout):
+        asked.append(url)
+        local = "http://127.0.0.1:%d/" % drip.port
+        return cs.ask(local, timeout, reader.AGENT, reader._NoRedirect, {})
+
+    entries = [("h%d" % n, "www.nice.org.uk") for n in range(2 * cs.WORKERS)]
+    try:
+        started = time.monotonic()
+        got = cs.check(entries, gate, hosts, dripping, deadline=8, wait=1)
+        took = time.monotonic() - started
+    finally:
+        drip.close()
+    assert len(asked) == 2 * cs.WORKERS  # a dripping host does not hold its place past its wait
+    assert [outcome for _e, outcome in got] == [cs.NO_ANSWER] * 2 * cs.WORKERS
+    assert took < 4
+
+
+def test_as_a_program_a_host_left_waiting_never_holds_the_exit(tmp_path):
+    _module, scripts = plugin_copy(tmp_path, "www.nice.org.uk\nkdigo.org\n")
+    path = scripts / "check_sites.py"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("DEADLINE = 30 ", "DEADLINE = 3 ").replace("WAIT = 10 ", "WAIT = 2 "),
+        encoding="utf-8",
+    )
+    drip = Drip(seconds=20)
+    try:
+        address = "http://127.0.0.1:%d" % drip.port
+        env = dict(os.environ, HTTPS_PROXY=address, https_proxy=address)
+        env.pop("NO_PROXY", None)
+        env.pop("no_proxy", None)
+        started = time.monotonic()
+        result = subprocess.run(
+            [sys.executable, str(path)], capture_output=True, timeout=30, env=env
+        )
+        took = time.monotonic() - started
+    finally:
+        drip.close()
+    assert result.returncode == 0 and result.stderr == b""
+    assert result.stdout.decode().splitlines()[-1] == (
+        "websites: 0 of 2 allowed; no answer: www.nice.org.uk, kdigo.org"
+    )
+    assert took < 5.5  # the program's own alarm would come at 6 seconds, without a line
 
 
 def test_the_request_names_the_plugin_and_carries_nothing_else(monkeypatch):

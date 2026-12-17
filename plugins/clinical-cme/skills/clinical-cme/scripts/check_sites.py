@@ -24,15 +24,17 @@ read, no cookie, no credential, a User-Agent that names the plugin, no redirect 
 - a host the gate does not read (`judge` against the shipped list), or a tree with no host to
   check, is **not checked**: nothing is requested.
 
-Several hosts at once (`WORKERS` threads), each within `WAIT` seconds and the whole check
-within `DEADLINE`; a host still waiting then is `no answer`. Printed: one line per host that is
+Several hosts at once (`WORKERS` threads), each given `WAIT` seconds for its whole request
+(an answer that drips is not waited out) and the whole check `DEADLINE`; a host still waiting
+then is `no answer`. Printed: one line per host that is
 missing, then one per host with no answer or not checked, then one summary line:
 
     websites: 41 of 41 allowed
     websites: 38 of 41 allowed; missing: www.who.int, kdigo.org, uroweb.org
 
-A shell with no proxy (a terminal on a Mac) reaches every host or none: there the summary says
-that the check found no restriction, not that the setup is done. Only host names and outcomes
+A shell with no https proxy (a terminal on a Mac; as urllib reads the settings) reaches every
+host or none: there the summary says that the check found no restriction, not that the setup
+is done. Only host names and outcomes
 are ever printed: never a page, a path or the words of a fault.
 
 `--json`, for the engine: `{"listed": n, "allowed": n, "missing": [...], "no_answer": [...],
@@ -61,6 +63,7 @@ import urllib.request
 DEADLINE = 30  # seconds for the whole check
 WAIT = 10  # seconds one host may take, never more than the check has left
 WORKERS = 8  # hosts asked at once
+TICK = 0.02  # seconds between two looks at the hosts being asked
 LIST_NAMES = ("allowed_websites.txt", "fetch_hosts.txt")  # the first that exists is read
 EXIT_ALL, EXIT_USAGE, EXIT_MISSING, EXIT_NO_GATE = 0, 2, 4, 6
 ALLOWED, MISSING, NO_ANSWER, NOT_CHECKED = "allowed", "missing", "no answer", "not checked"
@@ -68,7 +71,7 @@ NO_PROXY = (
     "no proxy in this shell: the check found no restriction, which does not show that the setup"
     " is done"
 )
-CHECK = re.compile(r"\bcheck:\s*([A-Za-z0-9.-]+)")
+CHECK = re.compile(r"(?<![\w-])check:\s*([A-Za-z0-9.-]+)")
 
 
 def load_reader():
@@ -160,43 +163,48 @@ def ask(url, timeout, agent, no_redirect, proxies=None):
         return MISSING if proxy_refused(error) else NO_ANSWER
 
 
+def one(asker, url, timeout, box):
+    """The outcome of one host, put in `box`; a fault is `no answer`, never a traceback."""
+    try:
+        box.append(asker(url, timeout))
+    except Exception:
+        box.append(NO_ANSWER)
+
+
 def check(entries, gate, hosts, asker, deadline=DEADLINE, wait=WAIT):
-    """[(entry, outcome)] in the list's order. Each host that the gate reads is asked once,
-    `WORKERS` at a time; the whole within `deadline` seconds, after which a host still
-    waiting is `no answer`."""
+    """[(entry, outcome)] in the list's order. Each host that the gate reads is asked once, in
+    a thread of its own, `WORKERS` at a time. A host is given `wait` seconds for the whole of
+    its request, however its answer drips: then it is `no answer`, its thread is left behind
+    (a daemon: it never holds the program) and the next host is asked. No host is asked once
+    `deadline` has passed, and a host still waiting then is `no answer`."""
     end = time.monotonic() + deadline
-    outcomes, todo, lock = {}, [], threading.Lock()
+    outcomes, todo, running = {}, [], []
     for at, (_entry, host) in enumerate(entries):
         url = "https://%s/" % host if host else None
         if url is None or not gate.judge(url, hosts)[0]:
             outcomes[at] = NOT_CHECKED
         else:
             todo.append((at, url))
-
-    def work():
-        while True:
-            with lock:
-                if not todo:
-                    return
-                at, url = todo.pop(0)
-            left = end - time.monotonic()
-            if left <= 0:
-                return
-            try:
-                outcome = asker(url, max(1.0, min(wait, left)))
-            except Exception:  # an outcome, never a traceback
-                outcome = NO_ANSWER
-            with lock:
-                outcomes[at] = outcome
-
-    threads = [threading.Thread(target=work, daemon=True) for _ in range(WORKERS)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(max(0.0, end - time.monotonic()))
-    with lock:
-        done = dict(outcomes)
-    return [(entry, done.get(at, NO_ANSWER)) for at, (entry, _host) in enumerate(entries)]
+    while todo or running:
+        now = time.monotonic()
+        for job in list(running):
+            at, box, started = job
+            if box:
+                outcomes[at] = box[0]
+                running.remove(job)
+            elif now - started >= wait:  # the whole request, not only each read on the line
+                running.remove(job)
+        if now >= end:
+            break
+        while todo and len(running) < WORKERS:
+            at, url = todo.pop(0)
+            box = []
+            timeout = max(0.1, min(wait, end - now))
+            worker = threading.Thread(target=one, args=(asker, url, timeout, box), daemon=True)
+            worker.start()
+            running.append((at, box, now))
+        time.sleep(TICK)
+    return [(entry, outcomes.get(at, NO_ANSWER)) for at, (entry, _host) in enumerate(entries)]
 
 
 def report(results, proxy, digest):
@@ -230,12 +238,14 @@ def report(results, proxy, digest):
     return lines + [summary], record
 
 
-def has_proxy(env):
-    """True when this shell sends https through a proxy (the app's cloud does)."""
-    return any(env.get(name) for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"))
+def has_proxy(proxies=None):
+    """True when this shell sends https through a proxy (the app's cloud does): the proxies
+    urllib itself uses, so `ALL_PROXY`, which it does not use for https, does not count."""
+    proxies = urllib.request.getproxies() if proxies is None else proxies
+    return bool(proxies.get("https"))
 
 
-def main(argv, stdout, env, asker=None):
+def main(argv, stdout, proxies=None, asker=None):
     parser = argparse.ArgumentParser(prog="check_sites.py", description=__doc__.split("\n")[0])
     parser.add_argument("--json", action="store_true", help="one JSON record, for the engine")
     try:
@@ -256,7 +266,9 @@ def main(argv, stdout, env, asker=None):
         def asker(url, timeout):
             return ask(url, timeout, reader.AGENT, reader._NoRedirect)
 
-    lines, record = report(check(entries, gate, hosts, asker), has_proxy(env), list_hash(entries))
+    lines, record = report(
+        check(entries, gate, hosts, asker), has_proxy(proxies), list_hash(entries)
+    )
     stdout.write(json.dumps(record) + "\n" if args.json else "\n".join(lines) + "\n")
     return EXIT_MISSING if record["missing"] else EXIT_ALL
 
@@ -264,4 +276,4 @@ def main(argv, stdout, env, asker=None):
 if __name__ == "__main__":
     if hasattr(signal, "alarm"):  # the last resort: ended without a line, not on Windows
         signal.alarm(2 * DEADLINE)
-    sys.exit(main(sys.argv[1:], sys.stdout, os.environ))
+    sys.exit(main(sys.argv[1:], sys.stdout))

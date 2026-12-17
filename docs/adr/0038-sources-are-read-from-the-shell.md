@@ -175,8 +175,10 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
     request of #595 for the outcome lines.
 - **A check names every site the account lacks** (#596): `python3 <skill>/scripts/check_sites.py
   [--json]` asks each entry's host for its front page, one `HEAD` (no body read, no redirect
-  followed), judged by the gate first, eight hosts at once, each within 10 seconds and the
-  whole within 30. Any answer from the site, whatever its status, means the account allows the
+  followed), judged by the gate first, eight hosts at once, each given 10 seconds for its whole
+  request (an answer that drips is left behind in a daemon thread, so it neither holds a place
+  nor the program's exit) and the whole check 30. Only an https proxy as urllib reads it counts
+  as a proxy (`ALL_PROXY` does not). Any answer from the site, whatever its status, means the account allows the
   host; only the proxy's refusal of the tunnel is `missing`; no answer at all is reported
   apart. A sibling of the reader rather than a mode of it: it reads no page, so nothing of a
   page can reach its output, and the reader's arguments and inversions stay as they are. It
@@ -186,7 +188,7 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   Measured live in an agent's cloud session only (#596's pull request); the owner's three runs
   wait for #593's list.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
-  papers' 113, the PDF reader's 249 and the site check's 40, beside the gate's), and each
+  papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 

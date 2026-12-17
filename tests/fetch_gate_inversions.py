@@ -3351,36 +3351,6 @@ CHECK_INVERSIONS = [
         "",
     ),
     (
-        "check: a host asked after the deadline",
-        "            if left <= 0:\n                return\n",
-        "",
-    ),
-    (
-        "check: a host's wait not bounded by the time left",
-        "                outcome = asker(url, max(1.0, min(wait, left)))",
-        "                outcome = asker(url, wait)",
-    ),
-    (
-        "check: the check waits for every host",
-        "        thread.join(max(0.0, end - time.monotonic()))",
-        "        thread.join()",
-    ),
-    (
-        "check: a fault in asking counts as allowed",
-        "            except Exception:  # an outcome, never a traceback\n                outcome = NO_ANSWER",
-        "            except Exception:  # an outcome, never a traceback\n                outcome = ALLOWED",
-    ),
-    (
-        "check: a host still waiting counts as allowed",
-        "    return [(entry, done.get(at, NO_ANSWER)) for at, (entry, _host) in enumerate(entries)]",
-        "    return [(entry, done.get(at, ALLOWED)) for at, (entry, _host) in enumerate(entries)]",
-    ),
-    (
-        "check: one host at a time",
-        "    threads = [threading.Thread(target=work, daemon=True) for _ in range(WORKERS)]",
-        "    threads = [threading.Thread(target=work, daemon=True) for _ in range(1)]",
-    ),
-    (
         "check: a missing host not on its own line",
         '    lines = ["missing: " + entry for entry in missing]\n',
         "    lines = []\n",
@@ -3411,11 +3381,6 @@ CHECK_INVERSIONS = [
         "    allowed = sum(1 for _entry, got in results if got in (ALLOWED, NO_ANSWER))",
     ),
     (
-        "check: the proxy seen only in capitals",
-        '    return any(env.get(name) for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"))',
-        '    return any(env.get(name) for name in ("HTTPS_PROXY",))',
-    ),
-    (
         "check: no answer fails the check",
         '    return EXIT_MISSING if record["missing"] else EXIT_ALL',
         '    return EXIT_MISSING if record["missing"] or record["no_answer"] else EXIT_ALL',
@@ -3430,6 +3395,72 @@ CHECK_INVERSIONS = [
         "check: a deadline past the issue's",
         "DEADLINE = 30  # seconds for the whole check",
         "DEADLINE = 60  # seconds for the whole check",
+    ),
+    (
+        "check: a fault in asking counts as allowed",
+        "    except Exception:\n        box.append(NO_ANSWER)",
+        "    except Exception:\n        box.append(ALLOWED)",
+    ),
+    (
+        "check: a host still waiting counts as allowed",
+        "    return [(entry, outcomes.get(at, NO_ANSWER)) for at, (entry, _host) in enumerate(entries)]",
+        "    return [(entry, outcomes.get(at, ALLOWED)) for at, (entry, _host) in enumerate(entries)]",
+    ),
+    (
+        "check: one host at a time",
+        "        while todo and len(running) < WORKERS:",
+        "        while todo and len(running) < 1:",
+    ),
+    (
+        "check: a host's threads hold the program",
+        "            worker = threading.Thread(target=one, args=(asker, url, timeout, box), daemon=True)",
+        "            worker = threading.Thread(target=one, args=(asker, url, timeout, box), daemon=False)",
+    ),
+    (
+        "check: a host's wait bounds each read only",
+        "            elif now - started >= wait:  # the whole request, not only each read on the line\n                running.remove(job)\n",
+        "",
+    ),
+    ("check: a host asked after the deadline", "        if now >= end:\n            break\n", ""),
+    (
+        "check: a host's timeout not bounded by the time left",
+        "            timeout = max(0.1, min(wait, end - now))",
+        "            timeout = wait",
+    ),
+    (
+        "check: an answer's outcome dropped",
+        "            if box:\n                outcomes[at] = box[0]\n",
+        "            if box:\n                pass\n",
+    ),
+    (
+        "check: an error's answer left open",
+        "        error.close()\n        return ALLOWED",
+        "        return ALLOWED",
+    ),
+    (
+        "check: a dangling link passed over for the gate's list",
+        "        if os.path.lexists(path):",
+        "        if os.path.exists(path):",
+    ),
+    (
+        "check: check: matched inside a word",
+        'CHECK = re.compile(r"(?<![\\w-])check:\\s*([A-Za-z0-9.-]+)")',
+        'CHECK = re.compile(r"check:\\s*([A-Za-z0-9.-]+)")',
+    ),
+    (
+        "check: ALL_PROXY counted as a proxy for https",
+        '    return bool(proxies.get("https"))',
+        '    return bool(proxies.get("https") or proxies.get("all"))',
+    ),
+    (
+        "check: any proxy counted",
+        '    return bool(proxies.get("https"))',
+        "    return bool(proxies)",
+    ),
+    (
+        "check: urllib's proxies not read",
+        "    proxies = urllib.request.getproxies() if proxies is None else proxies",
+        "    proxies = {} if proxies is None else proxies",
     ),
 ]
 
