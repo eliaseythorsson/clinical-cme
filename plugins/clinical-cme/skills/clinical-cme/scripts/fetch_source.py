@@ -26,10 +26,14 @@ The outcome line of a form names what was found: `read: eutils.ncbi.nlm.nih.gov 
 Polite under load: requests of one run to NCBI are kept 0.34 seconds apart (three a second,
 NCBI's limit without a key) and to Europe PMC 0.12 (ten a second), each NCBI address built here
 names `tool=clinical-cme`, and no key is sent. A `429` or `503` from either is waited out (1, 2,
-4, 8 seconds, each times 0.5 to 1.5 at random, or the `Retry-After` of whole seconds if longer)
-and asked again: at most 4 waits and 20 seconds of them in one run, and never a wait that leaves
-less than 10 seconds of the deadline; then `not reached: <host> busy`. Helpers started together
-are spread by the random part of the waits.
+4, 8 seconds, each times 0.5 to 1.5 at random, or the `Retry-After` of whole seconds if
+longer) and asked again: at most 4 waits and 20 seconds of them in one run, and never a wait
+that leaves less than 10 seconds of the deadline; then `not reached: <host> busy`. A
+`Retry-After` past those 20 seconds, or in any other form (a date, four digits or more), ends
+the waits at once. Helpers started together are spread by the random part of the waits.
+
+A `doi:` is taken from PubMed only when the record's own `DOI:` line is that DOI, whole; a DOI
+whose addresses the gate would not read whole is `refused: doi form`.
 
 Why the shell: in the Claude app a `WebFetch` of a new site asks the learner in every
 conversation, and no approval there lasts. The shell's network is set once, account-wide
@@ -347,12 +351,15 @@ class Pace:
 
     def backoff(self, headers):
         """Seconds to wait before the next try, or None when no more waiting is allowed. A
-        `Retry-After` of whole seconds is kept to, as a floor."""
+        `Retry-After` of whole seconds is kept to, as a floor; one in any other form (a date,
+        four digits or more) asks for more than a run waits, and ends the waiting."""
         if self.waits >= BUSY_TRIES:
             return None
         wait = BUSY_FIRST * 2**self.waits * (0.5 + jitter())
         after = str((headers or {}).get("Retry-After") or "").strip()
-        if re.match(r"[0-9]{1,3}\Z", after):
+        if after and not re.match(r"[0-9]+\Z", after):  # a date: none is waited for
+            return None
+        if after:
             wait = max(wait, float(after))
         return wait if self.waited + wait <= BUSY_WAIT else None
 
@@ -695,19 +702,31 @@ def by_pmid(pmid, step):
     return code, line + " pmid " + pmid, text
 
 
+def fits(url, gate):
+    """True when the gate reads all of `url` after its host (`MAX_AFTER_HOST`)."""
+    path = url.split("://", 1)[1]
+    return len(path) - len(path.split("/", 1)[0]) <= gate.MAX_AFTER_HOST
+
+
 def by_doi(doi, step):
-    """The PubMed record of a DOI; where PubMed has none, Europe PMC's."""
+    """The PubMed record of a DOI (the record's own DOI line must be that DOI, in any case);
+    where PubMed has none, Europe PMC's. A DOI whose addresses the gate would not read whole
+    is refused as a form, unrequested; a refusal of the PubMed step is the run's outcome."""
     term = urllib.parse.quote(doi + "[doi]", safe="")
-    code, line, text = step(
-        EUTILS + "esearch.fcgi?db=pubmed&retmode=json&tool=%s&term=%s" % (TOOL, term)
-    )
+    search = EUTILS + "esearch.fcgi?db=pubmed&retmode=json&tool=%s&term=%s" % (TOOL, term)
+    query = urllib.parse.quote('DOI:"%s"' % doi, safe="")
+    europe = EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query
+    if not fits(europe, step.gate):  # the longer of the two addresses
+        return EXIT_REFUSED, "refused: doi form", ""
+    code, line, text = step(search)
+    if code == EXIT_REFUSED:
+        return code, line, text
     ids = dig(json_of(text), "esearchresult", "idlist")  # no page read: no text, no ids
     if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str) and PMID.match(ids[0]):
         found = by_pmid(ids[0], step)
-        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text
-            return found
-    query = urllib.parse.quote('DOI:"%s"' % doi, safe="")
-    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)
+        if re.search(r"^DOI: %s[ \t]*$" % re.escape(doi), found[2], re.M | re.I):
+            return found  # a record not read has no text
+    code, line, text = step(europe)
     if code != EXIT_READ:
         return code, line, text
     hits = dig(json_of(text), "resultList", "result")
@@ -864,7 +883,7 @@ def write_out(path, text, folder=None):
 
 
 def main(argv, stdout, env, opener=get):
-    forms = __doc__[__doc__.index("A paper is named") : __doc__.index("What it does")]
+    forms = __doc__[__doc__.index("A paper is named") : __doc__.index("Why the shell")]
     parser = argparse.ArgumentParser(
         prog="fetch_source.py",
         description=__doc__.split("\n")[0],

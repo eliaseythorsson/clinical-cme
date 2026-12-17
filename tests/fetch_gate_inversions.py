@@ -1455,24 +1455,9 @@ PAPER_INVERSIONS = [
         "    if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], str):",
     ),
     (
-        "papers: a record without the DOI is taken",
-        '        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text',
-        "        if found[0] == EXIT_READ:",
-    ),
-    (
-        "papers: the record's DOI must be in the asked case",
-        '        if "doi: " + doi.lower() in found[2].lower():  # a record not read has no text',
-        '        if "doi: " + doi in found[2]:',
-    ),
-    (
         "papers: Europe PMC is never asked for a DOI",
         '    query = urllib.parse.quote(\'DOI:"%s"\' % doi, safe="")\n',
         '    return found\n    query = urllib.parse.quote(\'DOI:"%s"\' % doi, safe="")\n',
-    ),
-    (
-        "papers: a Europe PMC search not reached is read as one",
-        '    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)\n    if code != EXIT_READ:\n        return code, line, text\n',
-        '    code, line, text = step(EPMC + "search?query=%s&resultType=core&format=json&pageSize=1" % query)\n',
     ),
     (
         "papers: a result that is no list is indexed",
@@ -1699,19 +1684,74 @@ PAPER_INVERSIONS = [
         '        after = str((headers or {}).get("Retry-After") or "")',
     ),
     (
-        "papers: a Retry-After is never kept to",
-        '        if re.match(r"[0-9]{1,3}\\Z", after):\n            wait = max(wait, float(after))\n',
+        "papers: a record without the DOI is taken",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        "        if found[0] == EXIT_READ:",
+    ),
+    (
+        "papers: the DOI check is a prefix",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        '        if re.search(r"^DOI: %s" % re.escape(doi), found[2], re.M | re.I):',
+    ),
+    (
+        "papers: the DOI line anywhere in a line",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        '        if re.search(r"DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+    ),
+    (
+        "papers: the record's DOI must be in the asked case",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M):',
+    ),
+    (
+        "papers: the DOI is matched as a pattern",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        '        if re.search(r"^DOI: %s[ \\t]*$" % doi, found[2], re.M | re.I):',
+    ),
+    (
+        "papers: the DOI line only at the start",
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.M | re.I):',
+        '        if re.search(r"^DOI: %s[ \\t]*$" % re.escape(doi), found[2], re.I):',
+    ),
+    (
+        "papers: a Europe PMC search not reached is read as one",
+        "    code, line, text = step(europe)\n    if code != EXIT_READ:\n        return code, line, text\n",
+        "    code, line, text = step(europe)\n",
+    ),
+    (
+        "papers: a DOI the gate would cut is asked",
+        '    if not fits(europe, step.gate):  # the longer of the two addresses\n        return EXIT_REFUSED, "refused: doi form", ""\n',
         "",
     ),
     (
-        "papers: a Retry-After of any length",
-        '        if re.match(r"[0-9]{1,3}\\Z", after):',
-        '        if re.match(r"[0-9]+\\Z", after):',
+        "papers: an address one longer than the gate reads fits",
+        '    return len(path) - len(path.split("/", 1)[0]) <= gate.MAX_AFTER_HOST',
+        '    return len(path) - len(path.split("/", 1)[0]) <= gate.MAX_AFTER_HOST + 1',
+    ),
+    (
+        "papers: a refusal of the PubMed step is dropped",
+        "    code, line, text = step(search)\n    if code == EXIT_REFUSED:\n        return code, line, text\n",
+        "    code, line, text = step(search)\n",
+    ),
+    (
+        "papers: a Retry-After of another form is passed over",
+        '        if after and not re.match(r"[0-9]+\\Z", after):  # a date: none is waited for\n            return None\n',
+        "",
     ),
     (
         "papers: a Retry-After with a tail",
-        '        if re.match(r"[0-9]{1,3}\\Z", after):',
-        '        if re.match(r"[0-9]{1,3}", after):',
+        '        if after and not re.match(r"[0-9]+\\Z", after):',
+        '        if after and not re.match(r"[0-9]+", after):',
+    ),
+    (
+        "papers: an empty Retry-After ends the waits",
+        '        if after and not re.match(r"[0-9]+\\Z", after):',
+        '        if not re.match(r"[0-9]{1,3}\\Z", after):',
+    ),
+    (
+        "papers: a Retry-After is never kept to",
+        "        if after:\n            wait = max(wait, float(after))\n",
+        "",
     ),
     (
         "papers: a Retry-After shorter than the wait is kept to",

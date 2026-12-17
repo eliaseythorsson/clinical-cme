@@ -490,8 +490,17 @@ def test_a_retry_after_is_kept_to(clock):
     assert clock.naps == [7.0]
 
 
-@pytest.mark.parametrize("after", ["Wed, 21 Oct 2026 07:28:00 GMT", "1e9", "9999", "-5", " "])
-def test_a_retry_after_of_another_shape_is_passed_over(clock, after):
+@pytest.mark.parametrize(
+    "after", ["Wed, 21 Oct 2026 07:28:00 GMT", "1e9", "9999", "99999", "1" * 500, "-5", "3.5", "21"]
+)
+def test_a_retry_after_past_the_budget_or_of_another_form_is_busy_at_once(clock, after):
+    web = busy_then([(429, {"Retry-After": after}, b""), (200, TEXT, RECORD)])
+    assert find("pmid:123", web)[1] == "not reached: eutils.ncbi.nlm.nih.gov busy"
+    assert clock.naps == [] and len(web.asked) == 1
+
+
+@pytest.mark.parametrize("after", ["", " "])
+def test_an_empty_retry_after_is_no_retry_after(clock, after):
     web = busy_then([(429, {"Retry-After": after}, b""), (200, TEXT, RECORD)])
     assert find("pmid:123", web)[0] == fs.EXIT_READ
     assert clock.naps == [1.0]
@@ -693,3 +702,75 @@ def test_a_retry_after_with_spaces_is_kept_to(clock):
     web = busy_then([(429, {"Retry-After": " 7 "}, b""), (200, TEXT, RECORD)])
     assert find("pmid:123", web)[0] == fs.EXIT_READ
     assert clock.naps == [7.0]
+
+
+@pytest.mark.parametrize("asked", ["10.1234/made.up-", "10.1234/made.up", "10.1234/made"])
+def test_a_pubmed_record_of_a_longer_doi_is_not_the_doi_asked(asked):
+    other = dict(HIT, doi=asked)
+    web = Web(
+        {
+            esearch(asked): (200, JSON, ids("123")),  # its record names 10.1234/made.up-1
+            efetch("123"): (200, TEXT, RECORD),
+            epmc_doi(asked): (200, JSON, hits(other)),
+        }
+    )
+    code, line, _text = find("doi:" + asked, web)
+    assert line.startswith("read: www.ebi.ac.uk ")
+    assert web.asked == [esearch(asked), efetch("123"), epmc_doi(asked)]
+
+
+def test_a_pubmed_record_naming_the_doi_inside_a_line_is_not_taken():
+    doi = "10.1234/made.up-1"
+    record = RECORD.replace(b"DOI: 10.1234/made.up-1\n", b"Erratum for DOI: 10.1234/made.up-1\n")
+    web = Web(
+        {
+            esearch(doi): (200, JSON, ids("123")),
+            efetch("123"): (200, TEXT, record),
+            epmc_doi(doi): (200, JSON, hits()),
+        }
+    )
+    assert find("doi:" + doi, web)[1] == "not reached: www.ebi.ac.uk no record"
+
+
+@pytest.mark.parametrize("tail", ["(" * 150, "/" * 180, ":" * 200])
+def test_a_doi_whose_address_the_gate_would_cut_is_refused_as_a_form(tail):
+    web = Web({})
+    assert find("doi:10.1234/" + tail, web) == (fs.EXIT_REFUSED, "refused: doi form", "")
+    assert web.asked == []
+
+
+def test_the_longest_doi_of_plain_characters_is_asked():
+    doi = "10.123456789/" + "a" * 200
+    web = Web({esearch(doi): (200, JSON, ids()), epmc_doi(doi): (200, JSON, hits())})
+    assert find("doi:" + doi, web)[1] == "not reached: www.ebi.ac.uk no record"
+    assert all(gate.judge(url, shipped_hosts())[0] for url in web.asked)
+
+
+def test_a_refusal_of_the_pubmed_step_is_the_outcome():
+    doi = "10.1234/made.up-1"
+    web = Web({esearch(doi): (302, {"Location": "https://evil-ncbi.org/x"}, b"")})
+    assert find("doi:" + doi, web)[:2] == (fs.EXIT_REFUSED, "refused: evil-ncbi.org")
+    assert web.asked == [esearch(doi)]
+
+
+def test_a_doi_is_matched_as_written_and_not_as_a_pattern():
+    doi = "10.1234/made.up-1"
+    record = RECORD.replace(b"DOI: 10.1234/made.up-1\n", b"DOI: 10.1234/madeXup-1\n")
+    web = Web(
+        {
+            esearch(doi): (200, JSON, ids("123")),
+            efetch("123"): (200, TEXT, record),
+            epmc_doi(doi): (200, JSON, hits()),
+        }
+    )
+    assert find("doi:" + doi, web)[1] == "not reached: www.ebi.ac.uk no record"
+
+
+def test_a_doi_whose_address_is_just_what_the_gate_reads_is_asked():
+    longest = "10.1234/" + "(" * 105 + "a" * 95  # its Europe PMC address: 512 after the host
+    assert len(epmc_doi(longest)) - len("https://www.ebi.ac.uk") == gate.MAX_AFTER_HOST
+    web = Web({esearch(longest): (200, JSON, ids()), epmc_doi(longest): (200, JSON, hits())})
+    assert find("doi:" + longest, web)[1] == "not reached: www.ebi.ac.uk no record"
+    over = "10.1234/" + "(" * 106 + "a" * 93  # 513
+    assert find("doi:" + over, web)[1] == "refused: doi form"
+    assert len(web.asked) == 2
