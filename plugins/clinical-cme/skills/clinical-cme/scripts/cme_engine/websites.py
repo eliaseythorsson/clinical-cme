@@ -67,10 +67,13 @@ def websites_entries(path=None):
     or None when there is no list to read: no file, not a regular file, too large, not UTF-8."""
     path = path or websites_list_path()
     try:
-        if not os.path.isfile(path) or os.path.getsize(path) > WEBSITES_LIST_MAX:
+        if not os.path.isfile(path):
             return None
         with open(path, "rb") as fh:
-            lines = fh.read(WEBSITES_LIST_MAX + 1).decode("utf-8").splitlines()
+            data = fh.read(WEBSITES_LIST_MAX + 1)
+        if len(data) > WEBSITES_LIST_MAX:  # as the gate and the check: too large is no list
+            return None
+        lines = data.decode("utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return None
     out = []
@@ -123,7 +126,7 @@ def check_record(found, entries):
     digest = found.get("list")
     if not isinstance(digest, str) or not CHECK_HASH_RE.match(digest):
         die("websites --result: `list` must be the check's hash (sha256:<16 hex digits>)")
-    if counts["listed"] != len(entries) or counts["allowed"] > counts["listed"]:
+    if counts["listed"] != len(entries):  # `allowed` is held to it by the sum below
         die(
             "websites --result: the check read %s entries and this plugin's list has %d: run "
             "the check of this plugin again (scripts/check_sites.py --json)"

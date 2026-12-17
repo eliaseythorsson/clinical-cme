@@ -63,19 +63,21 @@ class SiteWork(Work):
         assert r.returncode != 0
         return json.loads(r.stdout)["error"]
 
-    def websites(self, record=None):
+    def websites(self, record=None, today=DAY):
         extra = ("--result", json.dumps(record)) if record is not None else ()
-        return self.run_json("--today", DAY, "websites", "--work", self.path, *extra)
+        return self.run_json("--today", today, "websites", "--work", self.path, *extra)
 
 
-def record(missing=(), no_answer=(), proxy=True, listed=3, digest="sha256:0123456789abcdef"):
+def record(
+    missing=(), no_answer=(), not_checked=(), proxy=True, listed=3, digest="sha256:0123456789abcdef"
+):
     """A record as check_sites.py --json prints it."""
     return {
         "listed": listed,
-        "allowed": listed - len(missing) - len(no_answer),
+        "allowed": listed - len(missing) - len(no_answer) - len(not_checked),
         "missing": list(missing),
         "no_answer": list(no_answer),
-        "not_checked": [],
+        "not_checked": list(not_checked),
         "proxy": proxy,
         "list": digest,
     }
@@ -145,9 +147,29 @@ def test_a_site_missing_keeps_setup_and_names_it_and_a_later_pass_clears_it(site
     }
     assert site.websites(record())["websites"] is None
     # a pass, then a site removed from the account: setup again, the last pass's date kept
-    out = site.websites(record(missing=["www.alpha-society.org"]))
+    out = site.websites(record(missing=["www.alpha-society.org"]), today="2026-12-20")
     assert out["websites"]["state"] == "setup"
-    assert site.websites()["stored"]["passed"] == DAY
+    stored = site.websites()["stored"]
+    assert stored["checked"] == "2026-12-20" and stored["passed"] == DAY and stored["ok"] is False
+
+
+def test_an_entry_listed_twice_or_no_host_name_is_never_stored_or_added(site):
+    """A list with an entry twice and a line that is no host name: the check names the latter
+    "an entry that is no host name" (not checked); the engine accepts that record, stores only
+    host names, and names an entry added since once."""
+    with open(site.list_path, "a", encoding="utf-8") as fh:
+        fh.write("not a host\nbeta-agency.eu\n")
+    site.open(today=DAY)
+    out = site.websites(record(not_checked=["an entry that is no host name"], listed=5))
+    assert out["stored"]["ok"] is True and out["websites"] is None
+    stored = site.read_json("publish", "data", "state.json")["config"]["websites"]
+    assert stored["entries"] == ENTRIES + ["beta-agency.eu"] and stored["not_checked"] == []
+    site.publish()
+    site.forget_job()
+    with open(site.list_path, "a", encoding="utf-8") as fh:
+        fh.write("delta-registry.org\nalso not a host\ndelta-registry.org\n")
+    added = site.open(today="2026-12-18")["websites"]["added"]
+    assert added == ["delta-registry.org"]
 
 
 def test_no_answer_is_not_missing(site):
@@ -183,6 +205,7 @@ def test_declined_for_good_open_says_nothing_and_settings_guards_the_record(site
         (record(missing=["www.elsewhere.org"]), "not on this plugin's list"),
         (record(proxy=False), "no proxy"),
         (dict(record(), list="abc"), "hash"),
+        (dict(record(), listed=True, allowed=True), "whole number"),
         (dict(record(), allowed=1), "do not add up"),
         (dict(record(), missing="beta-agency.eu"), "list of host names"),
         ([], "JSON record"),
@@ -300,5 +323,10 @@ def test_the_engine_reads_the_entries_as_the_check_names_them(tmp_path):
         None,
         "*.dotted.org",
     ]
+    path.write_text("www.alpha-society.org\nfoo.123\n", encoding="utf-8")
+    assert cme.websites_entries(str(path)) == ["www.alpha-society.org", None]
     path.write_bytes(b"\xff\xfe")
+    assert cme.websites_entries(str(path)) is None
+    # larger than the gate and the check read: no list, as the check refuses it
+    path.write_bytes(b"a.org\n" * (cme.WEBSITES_LIST_MAX // 6 + 1))
     assert cme.websites_entries(str(path)) is None
