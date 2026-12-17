@@ -1336,6 +1336,14 @@ def test_inline_nodes_visited_count_against_the_objects(monkeypatch):
     assert pt.text_of(build(objects)) == ("made", 1, True)
     monkeypatch.setattr(pt, "MAX_OBJECTS", 8)
     assert pt.text_of(build(objects))[2] is False
+    empty = b""
+    for _level in range(7):
+        empty = b"<</Kids[%s]>>" % empty
+    objects[2] = b"<</Kids[3 0 R %s]/Resources<</Font<</F1 9 0 R>>>>>>" % empty
+    monkeypatch.setattr(pt, "MAX_OBJECTS", 9)  # the page comes first, then seven nodes
+    assert pt.text_of(build(objects)) == ("made", 1, True)
+    monkeypatch.setattr(pt, "MAX_OBJECTS", 8)  # the page is read; the cut is still said
+    assert pt.text_of(build(objects)) == ("made", 1, False)
 
 
 def test_the_count_of_an_object_stream_is_taken_only_as_a_number():
