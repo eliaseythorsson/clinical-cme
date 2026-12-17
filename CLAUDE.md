@@ -53,7 +53,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     (ADR 0020). `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
     outcome line and the page's text out, under the fetch gate's list; it loads
     `hooks/fetch_gate.py` by path and imports nothing from the engine
-    (`tests/test_fetch_source.py`); a PDF it reads with `scripts/pdf_text.py` from beside it,
+    (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
+    paced and polite under load (`tests/test_fetch_papers.py`); a PDF it reads with `scripts/pdf_text.py` from beside it,
     standard library and bounded, which runs and follows nothing a PDF holds
     (`tests/test_pdf_text.py`)
   - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's

@@ -142,9 +142,40 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   - **Not done**: no page can be asked for by its number (a long file is cut at `--max-chars`
     like a page; `--out` with a larger cut holds it all); text is in the order the file draws
     it, so columns and tables come as drawn; no scan is read (no OCR).
-- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151 and the
-  PDF reader's 227, beside
-  the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
+- **A paper is named by its number** (#595): `pmid:<digits>`, `doi:<doi>`, `pmc:PMC<digits>`
+  or `title:<words>`, and the reader builds the addresses on the two program interfaces
+  already listed (`eutils.ncbi.nlm.nih.gov`, `www.ebi.ac.uk`): a helper cannot mistype them,
+  and a brief needs one short line where it needed two long addresses. Each built address
+  is judged, paced and read like any other, within the one deadline.
+  - **Strict input**: a PMID is 1 to 9 digits, a PMCID `PMC` and 1 to 9 digits, a DOI the
+    usual shape (`10.`, 4 to 9 digits, `/`, at most 200 of `-._;()/:`, letters and digits),
+    percent-encoded into the query; a title is letters, digits and dashes only, cut to the
+    gate's 512 characters after the host. Anything else is `refused: <form> form`, with no
+    request.
+  - **Fall-through**: a DOI is looked up in PubMed and taken only when PubMed names one PMID
+    whose record names that DOI; otherwise Europe PMC's record. A PMCID is read from PubMed
+    Central when its answer holds the article's body; otherwise from Europe PMC's open full
+    text (`no open text` when it has none). The outcome line names what was found
+    (`pmid N`, `pmcid PMCN`), and only in its strict form: a number of another shape never
+    reaches the line.
+  - **A Europe PMC record is a few lines**: title, journal, year, PMID, DOI, PMCID and the
+    abstract, nothing else of it (one hit is about 17,000 characters of JSON). JSON is read
+    without working out any number (`parse_int=str`): a page of digits cannot hold the
+    program in one step the clock cannot end; a value nested too deep is no value.
+  - **Polite under load**: requests of one run are kept 0.34 s apart at NCBI (three a second
+    without a key, its published limit) and 0.12 s at Europe PMC (ten a second, its
+    staff's stated limit); every NCBI address built names `tool=clinical-cme`, and no key is
+    sent. A `429` or `503` from either is waited out (1, 2, 4, 8 s, each times 0.5 to 1.5 at
+    random, or a `Retry-After` of whole seconds if longer) and asked again: at most 4 waits
+    and 20 s of them in one run, never a wait that leaves less than 10 s of the deadline;
+    then `not reached: <host> busy`. Nothing is shared between two runs (no file, no lock):
+    helpers started together are spread by the random part of their waits. Any other host,
+    and any other status, is asked once, as before.
+  - **Measured** (2026-12-17, this container's shell, through the script): see the pull
+    request of #595 for the outcome lines.
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
+  papers' 113 and the PDF reader's 249, beside the gate's), and each inversion fails a test
+  of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py` or `tests/test_pdf_text.py`.
 
 ## Why
 
