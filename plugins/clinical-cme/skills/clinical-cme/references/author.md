@@ -192,9 +192,11 @@ element of its rubric block (missed, partial, hit), so write the rubric first an
 elements as you go. This is most of the round's writing; it is done while nobody waits.
 
 Each kit also holds its items' **cards** under `## Cards`, before `## Listening` (rule 13): a
-cloze card for every important fact each item touches (a dose per kg and its maximum, a rate,
-how a drug is drawn up and given, a threshold, the organisms), one blank per card, each with its
-fact key, the item's tags, one line of context and its source with date, at most the plan's
+cloze card for every important fact each item touches (a dose per kg, its maximum, a rate, how a
+drug is drawn up and given, a threshold, each organism), **one fact, one blank, at most two
+sentences** per card, a regimen split into one card per fact under one `<subject>/<context>`,
+each with its fact key, the item's tags, one line of context, an `extra` of up to three sentences
+where the fact needs explaining, and its source with date, at most the plan's
 `cards_per_round` in all, gap items first, and `card_caps` per item (all 0: the learner turned
 flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
 `status`: the checker verifies each one and only a verified card is released (rule 13). Give each

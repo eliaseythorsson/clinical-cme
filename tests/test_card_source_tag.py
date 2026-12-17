@@ -13,12 +13,13 @@ import pytest
 
 from examples import cme
 from test_card_check import no_content
-from test_cards import Q_CARDS, STATEMENT, card, checked, kit_q, problems, with_cards
+from test_cards import Q_CARDS, card, checked, kit_q, problems, with_cards
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 TAG = "ESC hypertension 2024"
 OTHER = "ESH 2023 hypertension guidelines, pregnancy section"
-STATEMENT_FACT = "gentamicin/endocarditis"
+STATEMENT_FACT = "gentamicin/endocarditis/dose"  # one fact, one blank (#664)
+STATEMENT = "In streptococcal endocarditis, gentamicin is given at {{c1::3 mg/kg}} IV."
 
 
 @pytest.mark.parametrize(

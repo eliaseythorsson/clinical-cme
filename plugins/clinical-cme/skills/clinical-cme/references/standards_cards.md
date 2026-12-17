@@ -13,18 +13,11 @@ reasonable") never become cards: a blank holds a fact one can check (a drug, a f
 is drawn up and given; a threshold that changes a decision; the organisms to cover. A fact a
 clinician looks up rather than knows, and a fact the item did not touch, get no card.
 
-**Statements.** A card is a **statement**: one to three sentences that say everything important
-about one subject in one setting, with a blank on each part to know by heart. For a drug in a
-disease that is the drug, the dose (per kg and the maximum), the route, how often, the infusion
-time and the interaction that matters; other subjects are a named pathogen, a receptor, a cell
-type, a proportion, an imaging sign. A statement on a subject in a setting has **two to six
-blanks**, `{{c1::…}}`, `{{c2::…}}` … in order; the learner sees the whole statement at every
-review with only the blank under review hidden, and each blank is its own review in the deck
-(they never fall due the same day). Blank the facts, not the words around them: no blank on the
-subject or the setting, which the statement must give. The one exception to two blanks: **a single
-fact that needs no setting is a statement with one blank** (the lint allows one to six blanks for
-that reason). A regimen split into one-blank cards is a problem of quality: write it as one
-statement.
+**One fact, one blank** (#664, ADR 0039). A card is one self-contained fact with exactly one
+blank, `{{c1::…}}`, in at most two sentences that name the subject and the setting. Blank the
+fact, never the subject or the setting; another fact may stand as plain text where the setting
+needs it, never one that gives the answer away. A regimen is split, a card per fact, and a list is
+never one blank. The explanation goes in `extra`, never into the cloze.
 
 **Where.** In the item's kit (`kit_questions.md` for a short question, `kit_case.md` for the
 case), under a heading `## Cards` placed before `## Listening`. Never in a sealed file: a card
@@ -34,9 +27,10 @@ there is a blocking problem, so that no card can sit near a `present` block.
 
 ```
 <!-- card: Q1 -->
-fact: gentamicin/endocarditis
-cloze: In streptococcal endocarditis, gentamicin is given at {{c1::3 mg/kg IV}} {{c2::once daily}}, with a trough below {{c3::1 mg/L}}. It is given for the first {{c4::2 weeks}}, with levels {{c5::twice weekly}}.
+fact: gentamicin/endocarditis/dose
+cloze: In streptococcal endocarditis, gentamicin for synergy is given IV at {{c1::3 mg/kg}} once daily.
 context: Synergy with a penicillin for a fully susceptible streptococcus.
+extra: Given with the penicillin, not instead of it; the trough level and the duration have their own cards in the same group.
 tags: CARD-04, CARD-04c
 source: ESC Guidelines for the management of endocarditis
 date: 2023
@@ -46,13 +40,14 @@ guideline: ESC-ENDOCARDITIS-2023
 
 | Field | Holds |
 |---|---|
-| `fact` | the card's **key**, lower case, words joined by `-`: a **statement key** `<subject>/<setting>` (`gentamicin/endocarditis`), or for a single fact the **fact key** `<subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`). One key, one card: the same key twice in a round is a problem. A card with more than one blank has a statement key |
-| `cloze` | the statement: **at most three sentences** that make sense alone, with **one to six blanks** numbered `{{c1::…}}`, `{{c2::…}}` … in order, each number once (a hint after a second `::` is allowed). Each blank is a fact; the sentences give the setting that makes each the right answer, in the plan's units (rule 3) |
-| `context` | one line of clinical context: when this statement is the one that matters |
+| `fact` | the card's **fact key**, lower case, words joined by `-`: `<subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); its first two parts are its group. One key, one card: the same key twice in a round is a problem. A statement key `<subject>/<setting>` is an older card's, refused on a new one |
+| `cloze` | the fact: at most two sentences that make sense alone, with exactly one blank `{{c1::…}}` (a hint after a second `::` is allowed), in the plan's units (rule 3) |
+| `context` | one line of clinical context: when this fact is the one that matters |
+| `extra` | optional: one to three sentences explaining the fact, no blank, on the back only; from the card's own `source`, each sentence checked (below) |
 | `tags` | the item's blueprint tags: its topic id, and its sub-topic id where the key header has one |
-| `source` | the guideline or document the statement is from, as the kit cites it (rule 2): the card's tagged guideline (`guideline`) where that guideline states the fact; when it does not, another reputable source, said openly with the mark `(not in <tag>)` naming the card's tag (`source: ESH 2023 hypertension guidelines, pregnancy section (not in ESC hypertension 2024)`). No mark on a card with `guideline: none` |
+| `source` | the guideline or document the fact (and its `extra`) is from, as the kit cites it (rule 2): the card's tagged guideline (`guideline`) where that guideline states the fact; when it does not, another reputable source, said openly with the mark `(not in <tag>)` naming the card's tag (`source: ESH 2023 hypertension guidelines, pregnancy section (not in ESC hypertension 2024)`). No mark on a card with `guideline: none` |
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
-| `guideline` | the guideline tag the statement rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
+| `guideline` | the guideline tag the fact rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (Only new facts) |
 | `visual` | optional: only on a card whose fact is **seen** (an imaging sign, an ECG pattern, a rash, a smear): one line on what an image of it must show (`visual: CT with ground glass inside a complete ring of consolidation`). Never a link: you do not search for figures |
 | `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_figures.md`), or `none found`. Shown on the card's back only, as a link with what to look at |
@@ -64,7 +59,8 @@ guideline: ESC-ENDOCARDITIS-2023
 (`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's
 status: it writes one line per card in its evidence file, `verified` with the source and date it
 checked the fact against (these go on the card's back, and may differ from the ones you cite),
-or `dropped` with the reason. For a card with a `guideline` tag it checks that guideline first;
+or `dropped` with the reason, then deletes from the kit any sentence of `extra` that source does
+not state (the card stays). For a card with a `guideline` tag it checks that guideline first;
 a fact the tagged guideline does not state may still be verified from another reputable source,
 and the back then says so: the checker's source carries the same `(not in <tag>)` mark. A card
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.

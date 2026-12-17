@@ -39,29 +39,34 @@ def switches(st):
 
 def test_the_presets_follow_the_issues_table():
     full = ledger()
-    assert switches(full) == ON and cme.cards_per_round(full) == 16
+    assert switches(full) == ON and cme.cards_per_round(full) == 40
     eco = ledger(usage="economy")
     # Economy keeps the podcast picks since 8.5.1: they cost no search (issue #238)
-    assert switches(eco) == ON and cme.cards_per_round(eco) == 8
+    assert switches(eco) == ON and cme.cards_per_round(eco) == 20
     # in USAGE_PRESETS, and among the settings the learner can make their own
     assert {
         k: cme.USAGE_PRESETS["economy"][k]
         for k in ("flashcards", "under_the_hood", "basis_questions", "cards_per_round")
-    } == {"flashcards": True, "under_the_hood": True, "basis_questions": True, "cards_per_round": 8}
+    } == {
+        "flashcards": True,
+        "under_the_hood": True,
+        "basis_questions": True,
+        "cards_per_round": 20,
+    }
     assert set(cme.EXTRAS) | {"cards_per_round"} <= set(cme.PRESET_KEYS)
     assert cme.extras_status(eco)["card_caps"] == cme.card_caps(eco)
-    assert cme.extras_status(eco)["cards_per_round"] == 8
+    assert cme.extras_status(eco)["cards_per_round"] == 20
 
 
 def test_cards_per_round_is_the_learners_own_and_off_means_none():
     # issue #203: set by the learner it is kept whatever the usage; flashcards off still means 0
-    st = ledger(usage="economy", cards_per_round=40, set_by_learner=["cards_per_round"])
-    assert cme.cards_per_round(st) == 40
+    st = ledger(usage="economy", cards_per_round=60, set_by_learner=["cards_per_round"])
+    assert cme.cards_per_round(st) == 60
     st["config"]["usage"] = "full"
-    assert cme.cards_per_round(st) == 40
+    assert cme.cards_per_round(st) == 60
     st["config"].update(flashcards=False, set_by_learner=["cards_per_round", "flashcards"])
     assert cme.cards_per_round(st) == 0 and cme.caps_off(cme.card_caps(st))
-    assert cme.cards_per_round_setting(st) == 40  # what the page shows, whatever the switch
+    assert cme.cards_per_round_setting(st) == 60  # what the page shows, whatever the switch
 
 
 @pytest.mark.parametrize("value", [0, 101, 2.5, True, "40", None])
@@ -72,13 +77,13 @@ def test_cards_per_round_out_of_range_is_refused(value):
 
 def test_cards_per_round_from_the_page_is_applied_once():
     st = ledger()
-    doc = {"extras": {"cards_per_round": 40, "updated": LATER}}
-    assert cme.apply_prefs(st, doc) == {"cards_per_round": 40}
-    assert cme.cards_per_round(st) == 40 and "cards_per_round" in st["config"]["set_by_learner"]
+    doc = {"extras": {"cards_per_round": 60, "updated": LATER}}
+    assert cme.apply_prefs(st, doc) == {"cards_per_round": 60}
+    assert cme.cards_per_round(st) == 60 and "cards_per_round" in st["config"]["set_by_learner"]
     assert cme.apply_prefs(st, doc) == {}  # applied before
     warnings = []
     bad = {"extras": {"cards_per_round": 500, "updated": "2099-01-01T00:00:00Z"}}
-    assert cme.apply_prefs(st, bad, warnings) == {} and cme.cards_per_round(st) == 40
+    assert cme.apply_prefs(st, bad, warnings) == {} and cme.cards_per_round(st) == 60
     assert "cards_per_round: 1 to 100" in warnings[0]
 
 
@@ -148,7 +153,7 @@ def test_flashcards_off_gives_the_author_caps_of_zero():
     )
     off = cme.plan_round(copy.deepcopy(st), examples.plan_options(), today)
     assert not cme.caps_off(on["card_caps"])
-    assert (on["cards_per_round"], off["cards_per_round"]) == (16, 0)
+    assert (on["cards_per_round"], off["cards_per_round"]) == (40, 0)
     assert off["card_caps"] == {"mcq": 0, "focused": 0, "case": 0}
     budget = ("card_caps", "cards_per_round")
     assert {k: v for k, v in off.items() if k not in budget} == {
@@ -156,7 +161,7 @@ def test_flashcards_off_gives_the_author_caps_of_zero():
     }
     st["config"].update(flashcards=True, usage="economy")
     eco = cme.plan_round(st, examples.plan_options(), today)
-    assert eco["cards_per_round"] == 8 and eco["card_caps"] == cme.card_caps(st)
+    assert eco["cards_per_round"] == 20 and eco["card_caps"] == cme.card_caps(st)
 
 
 def basis_ledger(**config):
@@ -219,10 +224,10 @@ def test_with_flashcards_off_the_lint_asks_for_no_cards_and_refuses_any():
 def test_economy_caps_are_enforced():
     from test_cards import card
 
-    three = [card("Q1", "drug/setting/fact-%d" % n) for n in range(3)]
-    assert problems(kq=kit_q(*three))[1] == []
-    _, found = problems(kq=kit_q(*three), caps=cme.CARD_CAPS["economy"])
-    assert found == ["kit_questions.md, key Q1: 3 cards, at most 2 for an mcq (rule 13)"]
+    six = [card("Q1", "drug/setting/fact-%d" % n) for n in range(6)]
+    assert problems(kq=kit_q(*six))[1] == []
+    _, found = problems(kq=kit_q(*six), caps=cme.CARD_CAPS["economy"])
+    assert found == ["kit_questions.md, key Q1: 6 cards, at most 5 for an mcq (rule 13)"]
 
 
 # ---------------------------------------------------------------- flashcards off at save: nothing released
@@ -313,9 +318,9 @@ def test_settings_switch_an_extra_record_it_and_print_the_extras(work):
         "--work",
         work.path,
         "--config",
-        json.dumps({"flashcards": True, "cards_per_round": 40}),
+        json.dumps({"flashcards": True, "cards_per_round": 60}),
     )
-    assert out["extras"]["cards_per_round"] == 40 and out["prepared"]["kept"] is True
+    assert out["extras"]["cards_per_round"] == 60 and out["prepared"]["kept"] is True
     assert "cards_per_round" in out["config"]["set_by_learner"]
 
 
@@ -388,12 +393,12 @@ def test_a_page_change_sets_the_prepared_round_aside_only_for_what_changes_the_k
 
 def test_the_page_file_shows_the_extras_in_effect():
     page = cme.page_doc(ledger(usage="economy"))
-    assert page["settings"]["extras"] == dict(ON, cards_per_round=8, set_at=None)
+    assert page["settings"]["extras"] == dict(ON, cards_per_round=20, set_at=None)
     # the cards per round as set, whatever the flashcards switch (issue #203)
     off = ledger(
-        flashcards=False, cards_per_round=40, set_by_learner=["flashcards", "cards_per_round"]
+        flashcards=False, cards_per_round=60, set_by_learner=["flashcards", "cards_per_round"]
     )
-    assert cme.page_doc(off)["settings"]["extras"]["cards_per_round"] == 40
+    assert cme.page_doc(off)["settings"]["extras"]["cards_per_round"] == 60
 
 
 def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path):
@@ -405,7 +410,7 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     shown = render(store, "--db")
     assert shown["hidden"]["extras"] is False and shown["db"] == []
     assert (
-        "Flashcards (8 per round), Podcast picks, Under the hood, Basis questions"
+        "Flashcards (20 per round), Podcast picks, Under the hood, Basis questions"
         in shown["ids"]["settings"]
     )
     with open(cme.PAGE_TEMPLATE, encoding="utf-8") as fh:
@@ -419,15 +424,15 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     led = cme.make_current(copy.deepcopy(st))
     assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"flashcards": False}
     # the cards per round (issue #203): only the number is saved, and the engine takes it
-    out = render(store, "--db", "--set", "extras=40", "--click", "extras-save")
+    out = render(store, "--db", "--set", "extras=60", "--click", "extras-save")
     doc = out["db"][0]["data"]
     assert (
         set(doc["extras"]) == {"cards_per_round", "updated"}
-        and doc["extras"]["cards_per_round"] == 40
+        and doc["extras"]["cards_per_round"] == 60
     )
-    assert "Flashcards (40 per round)" in out["ids"]["settings"]
+    assert "Flashcards (60 per round)" in out["ids"]["settings"]
     led = cme.make_current(copy.deepcopy(st))
-    assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"cards_per_round": 40}
+    assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"cards_per_round": 60}
     for bad in ("0", "101", "2.5"):  # out of range: nothing saved
         assert render(store, "--db", "--set", "extras=" + bad, "--click", "extras-save")["db"] == []
     # without its database the page shows the extras and says how to change them

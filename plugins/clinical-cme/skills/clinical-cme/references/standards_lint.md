@@ -29,11 +29,11 @@ What the heuristics look at, so that a finding can be judged:
   within the case and its bank together. Periods of months or years ("stopped smoking ten
   years ago") are not counted.
 
-- **Known facts**: a card's key against the plan's `card_facts`. A statement key
-  (`gentamicin/endocarditis`) is flagged when a known key starts with it
-  (`gentamicin/endocarditis/dose`); a fact key is flagged when the learner has its first two parts
-  as a statement (not a card with `update: yes`, which rewrites one the learner keeps). The finding does not say a blank is wrong: check that each known fact stands in
-  the statement as plain text, and that a fact under a known statement gets no card of its own.
+- **Known facts**: a card's key against the plan's `card_facts`. A fact key is flagged when the
+  learner has its first two parts as an older statement card (`gentamicin/endocarditis/dose` when
+  `gentamicin/endocarditis` is known; not an update, nor a rewrite, which may split a statement).
+  The finding does not say the card is wrong: check that the statement does not already blank
+  this fact; if it does, write no card.
   A key the learner has itself is the blocking repeat, not this.
 
 - **Judgement blanks**: each card's blanks, never the sentence around them, against phrases of

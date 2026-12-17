@@ -263,7 +263,7 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    `suggestion`): check it as strictly as any other, against the guideline in force; what the
    suggestion added is checked like the rest of the sentence (their rules: `standards_cards_rewrite.md`,
    read when a card is marked `rewrite` or the section holds a `suggestion` block). Each has its fact key (`fact:`), the cloze sentence with its one blank,
-   the clinical context, and the source and date the author cites. What you check is the
+   the clinical context, an optional `extra` (step 5), and the source and date the author cites. What you check is the
    sentence **as it reads with the blank filled in**: the dose and its maximum, the rate, the
    threshold, the organisms, in the setting the sentence gives.
 2. **The indexes first** (issue #390), as for the claims (§0): one `evidence-match` call for
@@ -302,6 +302,9 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
      route for its kind was tried), `outdated: …`, `not a stable fact: …`. A drop always has its
      `tried:` part: the routes taken, in order, each with its outcome. A wrong card is worse than
      no card: when in doubt, drop it. Never correct a card yourself.
+   - **Its `extra`** (#664), on a card you verify: delete, in the kit, each sentence the
+     recorded source does not state as written (the line too, when none is left). The verdict
+     stands; never reword or add.
 6. **Write the verdicts** in the `## Cards` section of your output file (§4), one line per card
    of the kit, in the kit's order, the fact key exactly as the card has it, no `|` inside a
    field:

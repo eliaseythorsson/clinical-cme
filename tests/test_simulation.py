@@ -372,26 +372,26 @@ class Script:
             kit_q = kit_q.replace(
                 "{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}"
             )
-        if "too_many_cards" in self.faults:  # seven cards for an MCQ, whose cap is six (#203)
+        if "too_many_cards" in self.faults:  # 16 cards for an MCQ, whose cap is 15 (#203, #664)
             extra = "".join(
                 KIT_QUESTIONS.split("## Cards\n")[1]
                 .split("<!-- card: Q2 -->")[0]
                 .replace(
                     "ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k
                 )
-                for k in range(6)
+                for k in range(15)
             )
             kit_q = kit_q.replace("## Cards\n", "## Cards\n" + extra)
             evidence_q += "".join(
                 "- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
-                for k in range(6)
+                for k in range(15)
             )
         if "shared_fact_key" in self.faults:  # Q2's card under Q1's fact key
             kit_q = kit_q.replace(
                 "fact: ct-head/thunderclap-headache/window",
                 "fact: ferritin/iron-deficiency/threshold",
             )
-        if "statement_key" in self.faults:  # not a fault: a statement card's key (#201, #294)
+        if "statement_key" in self.faults:  # an older statement's key on a new card (#664)
             kit_q = kit_q.replace(
                 "fact: ct-head/thunderclap-headache/window", "fact: ct-head/thunderclap-headache"
             )
@@ -1069,7 +1069,7 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
 @pytest.mark.parametrize(
     "fault, check, said",
     [
-        ("too_many_cards", "caps", "in the kits: 7 card(s) of mcq Q1, at most 6 for a mcq"),
+        ("too_many_cards", "caps", "in the kits: 16 card(s) of mcq Q1, at most 15 for a mcq"),
         (
             "card_source_changed",
             "sources",
@@ -1103,12 +1103,13 @@ def test_a_number_the_kit_gives_agrees_with_the_key(script):
     assert rep["checks"]["cards"]["ok"] is True and rep["checks"]["cards"]["agree"] is True
 
 
-def test_a_statement_card_key_passes_the_fact_key_check(script):
-    # issue #294: a card's key may be a statement key <subject>/<setting> (#201), not only a fact key
+def test_a_new_card_under_a_statement_key_is_not_released(script):
+    # one fact, one blank (#664): a statement key <subject>/<setting> (#201) is an older card's;
+    # a new card under one is malformed, so `save` leaves it out and releases the others
     s = script("statement_key")
     _, rep = s.report()
     d = rep["checks"]["cards"]
-    assert d["released"] == 3 and d["fact_keys"] is True and d["ok"] is True, d
+    assert d["released"] == 2 and d["fact_keys"] is True and d["ok"] is True, d
 
 
 def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):

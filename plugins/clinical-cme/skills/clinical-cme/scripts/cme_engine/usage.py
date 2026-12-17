@@ -221,7 +221,7 @@ USAGE_PRESETS = {
         # the extras it keeps (issue #113): flashcards with a smaller budget (cards_per_round,
         # issue #203), Under the hood and the basis questions as in Full
         "flashcards": True,
-        "cards_per_round": 8,
+        "cards_per_round": 20,  # one fact, one blank (#664): was 8 statements
         "under_the_hood": True,
         "basis_questions": True,
     },
@@ -279,10 +279,13 @@ CARD_WEIGHTS = {"mcq": 3, "focused": 6, "case": 10}
 CARD_SPREAD = 2
 # The most cards per past item in a backfill (#110, issue #113), by usage mode: a backfill is not a
 # round, and keeps the fixed caps rounds had before issue #203.
-CARD_CAPS = {
-    "full": {"mcq": 3, "focused": 6, "case": 10},
-    "economy": {"mcq": 2, "focused": 3, "case": 5},
+CARD_CAPS = {  # one fact, one blank (#664): two and a half times the statements' caps
+    "full": {"mcq": 8, "focused": 15, "case": 25},
+    "economy": {"mcq": 5, "focused": 8, "case": 13},
 }
+
+
+OLD_CARDS_PER_ROUND = 16  # the default before one fact, one blank (#664): a statement was one card
 
 
 def cards_per_round(st=None):
@@ -295,8 +298,14 @@ def cards_per_round(st=None):
 
 def cards_per_round_setting(st):
     """The cards per round set for ledger `st` (the learner's, else the usage preset's), as it
-    would take effect with flashcards on: what the page shows, whatever the switch."""
-    v = effective_config(st["config"]).get("cards_per_round")
+    would take effect with flashcards on: what the page shows, whatever the switch. A value the
+    learner did not set (not in `set_by_learner`) and that is the old default (OLD_CARDS_PER_ROUND,
+    16 before one fact, one blank, #664) reads as the default or the preset in force, so a ledger
+    that stored it takes the new one, while a number the learner chose stays theirs."""
+    cfg = st["config"]
+    v = effective_config(cfg).get("cards_per_round")
+    if v == OLD_CARDS_PER_ROUND and "cards_per_round" not in (cfg.get("set_by_learner") or []):
+        v = USAGE_PRESETS[usage_mode(cfg)].get("cards_per_round", DEFAULT_CONFIG["cards_per_round"])
     lo, hi = CARDS_PER_ROUND_LIMITS
     if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
         v = USAGE_PRESETS[usage_mode(st["config"])].get(

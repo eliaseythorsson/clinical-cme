@@ -23,12 +23,12 @@
  },
  "blood_gas_units": "mmHg",
  "card_caps": {
-  "case": 15,
-  "focused": 9,
-  "mcq": 5
+  "case": 37,
+  "focused": 22,
+  "mcq": 11
  },
  "card_facts": {},
- "cards_per_round": 16,
+ "cards_per_round": 40,
  "case_format": "unfolding",
  "counts": {
   "case": 1,

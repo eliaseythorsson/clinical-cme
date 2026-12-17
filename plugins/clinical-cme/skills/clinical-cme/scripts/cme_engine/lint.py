@@ -11,7 +11,7 @@ from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
     FACT_KEY_RE,
-    STATEMENT_KEY_RE,
+    REWRITE_ITEM,
     card_figure_flaws,
     cloze_blanks,
     parse_cards,
@@ -1433,13 +1433,13 @@ def lint_round(
 
 
 def known_fact_overlaps(files, plan):
-    """Rule 13, known facts (#202), as a judgement call: a statement does not blank a fact the learner
-    already has a card for. Which fact a blank is about is not for the engine to tell, so it finds
-    only the cards where that can happen, by key against the plan's `card_facts`: a statement key
-    (`<subject>/<setting>`) with known fact keys under it, or a fact key whose statement
-    (`<subject>/<setting>`) the learner already has. A key the learner has itself is the blocking
-    repeat (card_repeat), not this. [{rule: 13, file, where, detail}]; the detail names the keys,
-    so it goes to lint.md only."""
+    """Rule 13, known facts (#202, #664), as a judgement call: a new card does not repeat a fact the
+    learner already holds as one blank of an older statement card. Which fact a blank is about is
+    not for the engine to tell, so it finds only the cards where that can happen, by key against
+    the plan's `card_facts`: a fact key whose statement (`<subject>/<setting>`) the learner already
+    has. A key the learner has itself is the blocking repeat (card_repeat), not this; an update and
+    a rewrite (which may split a statement into single cards) are not new cards. [{rule: 13, file,
+    where, detail}]; the detail names the keys, so it goes to lint.md only."""
     known = plan_fact_keys(plan)
     if not known:
         return []
@@ -1447,24 +1447,18 @@ def known_fact_overlaps(files, plan):
     for kit in KIT_FOR.values():
         for c in parse_cards(files.get(kit), kit)[0]:
             key = c.get("fact") or ""
-            if STATEMENT_KEY_RE.match(key):
-                near = sorted(k for k in known if k.startswith(key + "/"))
-                what = "the statement %s; the learner has cards on %s: state %s as plain text" % (
-                    key,
-                    ", ".join(near),
-                    "it" if len(near) == 1 else "them",
-                )
-            elif FACT_KEY_RE.match(key) and (c.get("update") or "").lower() != "yes":
-                # an update (a rewrite the plan lists, or a changed source) rewrites a card the
-                # learner keeps: it is no new card under the statement
-                near = [key.rsplit("/", 1)[0]] if key.rsplit("/", 1)[0] in known else []
-                what = (
-                    "%s: the learner has the statement %s; if it holds this fact, write no card "
-                    "(or rewrite the statement with update: yes when the source changed)"
-                    % (key, near[0] if near else "")
-                )
-            else:
-                near = []
+            near = []
+            if (
+                FACT_KEY_RE.match(key)
+                and (c.get("update") or "").lower() != "yes"
+                and c.get("item") != REWRITE_ITEM
+            ):
+                parent = key.rsplit("/", 1)[0]
+                near = [parent] if parent in known else []
+            what = (
+                "%s: the learner has the statement %s; if one of its blanks holds this fact, write "
+                "no card" % (key, near[0] if near else "")
+            )
             if near:
                 found.append(
                     {
