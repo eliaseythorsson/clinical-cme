@@ -17,6 +17,9 @@ is published over it and the round the learner would have played next is gone. T
 
 ## Steps
 
+**Times** (README "Times", #507): write a line at the start of steps 1 and 2, named
+`preflight` (the first, which starts the file) and `prepare`, and `end` just before the report.
+
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
    `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push` must not print `true`; on
    `true`, print the README's line for it and stop. Then the store, the private artifact page
@@ -47,8 +50,8 @@ is published over it and the round the learner would have played next is gone. T
    here. Never show or describe the round's content.
 3. **Report.** Reply in one line: the `next.say` line word for word, then the helpers' tokens:
    the sum of the `subagent_tokens` each helper's result gave (`helpers 766,823 tokens`), or
-   `no helpers` when none ran. Do not estimate the session's own tokens: the session cannot read
-   them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
+   `no helpers` when none ran, then the times (`times 02:32–02:51 UTC: preflight 1, prepare 18`).
+   Do not estimate the session's own tokens: the session cannot read them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
    small files (its `fetch`) and checks that the repository answered: when it did not,
    `next.say` reads "Next round prepared, without your library: it could not be reached." (or
    "…: its files were not brought in." when the fetch was not run), so the report names it with
