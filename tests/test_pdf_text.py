@@ -1368,3 +1368,27 @@ def test_what_does_not_fit_spends_the_budget_and_nothing_more_is_read(monkeypatc
     assert doc.spend(10) and doc.inflated == 10 and doc.whole
     assert doc.one(1) is None and doc.inflated == pt.MAX_INFLATED and not doc.whole
     assert doc.one(2) is None  # small enough, but the budget is spent
+    parsed = []
+    real = pt.parse
+
+    def watched(data, pos):
+        parsed.append(pos)
+        return real(data, pos)
+
+    monkeypatch.setattr(pt, "parse", watched)
+    doc = pt._Document(pages([b"BT /F1 9 Tf (made) Tj ET"], pack=False), lambda: None)
+    node = doc.pages()[0]
+    doc.inflated = pt.MAX_INFLATED
+    del parsed[:]
+    with pytest.raises(pt.Malformed):
+        doc.stream(node["Contents"])
+    assert doc.one(1) is not None  # read before: kept
+    doc.cache.clear()
+    assert doc.one(1) is None and parsed == []  # the spent budget is asked before any parse
+
+
+def test_a_page_runs_no_further_step_once_its_text_is_past_the_cap(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_TEXT", 5)
+    page = pt._Page(pt._Document(b"", lambda: None))
+    page.run(b"BT (made-up) Tj ET 2 0 0 2 7 7 cm", {})
+    assert page.length == 7 and page.ctm == (1.0, 1.0, 0.0, 0.0)

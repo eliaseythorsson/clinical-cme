@@ -2297,8 +2297,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the cut of a spent budget is silent",
-        "            self.whole = False\n            return False\n        self.inflated += size\n",
-        "            return False\n        self.inflated += size\n",
+        "            self.whole = False\n            self.inflated = MAX_INFLATED\n",
+        "            self.inflated = MAX_INFLATED\n",
     ),
     (
         "pdf: what does not fit leaves the budget open",
