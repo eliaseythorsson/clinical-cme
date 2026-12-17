@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Read one source page from the shell, for the clinical-cme helpers (issues #555 and #592,
-ADR 0038). Python 3.8+, standard library only.
+"""Read one source page from the shell, for the clinical-cme helpers (issues #555, #592 and
+#594, ADR 0038). Python 3.8+, standard library only.
 
     python3 fetch_source.py <https address> [--out FILE] [--max-chars N]
 
@@ -30,13 +30,22 @@ What it does, and nothing else:
 - a page's bytes are read as text only by a charset of a short fixed set (`CHARSETS`); a
   name outside it, from the header or the page, is passed over for UTF-8;
 - an HTML or XML page is printed as its text, JSON and plain text as they came. Anything else
-  (a PDF, an image, packed or binary bytes under any type) is not printed;
+  (an image, packed or binary bytes under any type) is not printed;
+- a PDF is printed as the text its pages show, a form feed between two pages. It is known by
+  its first bytes (`%PDF-`), whatever type the server names; `pdf_text.py`, beside this file,
+  reads it. Nothing in a PDF is run, opened or followed, no address is taken from it, a locked
+  one is not opened, and the PDF itself is never written anywhere: only its text is printed
+  or, with `--out`, written. What is read is what came within `MAX_BYTES` (the line says when
+  the file was longer) and within the bounds `pdf_text.py` names; `not all read` in the line
+  says that a bound cut the reading, a part was packed in a way that is not undone, or most
+  of a font's characters could not be told;
 - a page that is a browser check, a sign-in wall or an empty shell for scripts is not a page
   read: a short text holding one of `MARKERS`, or no text at all.
 
 The first line printed is always the outcome, then the page's text:
 
     read: <final host> <content type> <characters>[ (first N bytes)][ (cut at N)]
+    read: <final host> application/pdf <characters> (N pages[, not all read])[ (first ...
     not written: <why>         `--out` names a file the reader does not write (exit 2)
     refused: <host>            the gate's list does not hold the host, or the gate does not
                                read the address (then its reason code, as `refused: scheme`)
@@ -45,7 +54,9 @@ The first line printed is always the outcome, then the page's text:
     not reached: <host> <why>  no page was read: `status N`, `no answer`, `browser check`,
                                `sign-in`, `needs a browser`, `not text`, `no text`,
                                `too many redirects`, `bad redirect`, `too slow`,
-                               `fault <name>` (exit 5)
+                               `pdf locked`, `pdf without text` (a scan: pages, but no
+                               text to show), `pdf not read` (no text, and parts that
+                               could not be unpacked), `fault <name>` (exit 5)
     no gate: <why>             the gate or its list is not beside the skill: the reader works
                                only inside the plugin (exit 6)
 
@@ -176,17 +187,51 @@ _BLOCK = frozenset(
 )
 
 
+def load_file(path, name):
+    """A module of the plugin loaded by its path, leaving nothing behind beside it."""
+    module = types.ModuleType(name)
+    module.__file__ = path
+    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside it
+        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin's own file
+    return module
+
+
 def load_gate(path=None):
     """The fetch gate's module, loaded from the plugin's hooks folder by its path, leaving
     nothing behind there."""
     if path is None:
         here = os.path.dirname(os.path.abspath(__file__))
         path = os.path.normpath(os.path.join(here, "..", "..", "..", "hooks", "fetch_gate.py"))
-    module = types.ModuleType("cme_fetch_gate")
-    module.__file__ = path
-    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate
-        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin's own file
-    return module
+    return load_file(path, "cme_fetch_gate")
+
+
+def load_pdf():
+    """The PDF reader from beside this file (`pdf_text.py`), loaded only when a PDF came."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return load_file(os.path.join(here, "pdf_text.py"), "cme_pdf_text")
+
+
+def is_pdf(raw):
+    """True for bytes that begin as a PDF does, whatever type their server names."""
+    return raw[:5] == b"%PDF-"
+
+
+def read_pdf(raw, host, end, reader=None):
+    """(exit code, outcome line, text) for an answer that is a PDF: the text its pages show.
+    Only the bytes within the cap are looked at, and only within the deadline."""
+    reader = reader or load_pdf()
+    try:
+        text, pages, whole = reader.text_of(raw[:MAX_BYTES], lambda: in_time(end))
+    except reader.Locked:
+        return EXIT_NOT_REACHED, "not reached: %s pdf locked" % host, ""
+    if not text:
+        why = "pdf without text" if whole else "pdf not read"
+        return EXIT_NOT_REACHED, "not reached: %s %s" % (host, why), ""
+    count = "%d page%s%s" % (pages, "" if pages == 1 else "s", "" if whole else ", not all read")
+    line = "read: %s application/pdf %d (%s)" % (host, len(text), count)
+    if len(raw) > MAX_BYTES:
+        line += " (first %d bytes)" % MAX_BYTES
+    return EXIT_READ, line, text
 
 
 def load_hosts(gate):
@@ -417,6 +462,8 @@ def _read(url, gate, hosts, opener, end):
             continue
         if status != 200:  # also 202 (a wait page) and 203 (a browser check)
             return EXIT_NOT_REACHED, "not reached: %s status %d" % (host, status), ""
+        if is_pdf(raw):
+            return read_pdf(raw, host, end)
         content_type = headers.get("Content-Type", "") if headers is not None else ""
         body = decode(raw[:MAX_BYTES], content_type)
         kind = None if binary(raw, body) else family(content_type, body)

@@ -1,0 +1,1054 @@
+# SPDX-License-Identifier: MIT
+"""The text of a PDF, for `fetch_source.py` (issue #594, ADR 0038). Python 3.8+, standard
+library only. Not a program of its own: the reader loads it when an answer is a PDF.
+
+    text, pages, whole = text_of(raw, tick)
+
+What it reads, and nothing else: the page tree (`/Pages`, `/Kids`, `/Contents`, `/Resources`),
+the fonts a page names (`/ToUnicode`, `/Encoding`, the widths) and the drawings a page places
+(`Do` of a form). From these it takes the characters each page shows, in the order the page
+draws them: a new line where the text moves down or up, a space where it moves on along the
+line, a form feed between two pages.
+
+What it never does:
+
+- nothing in the file is run, opened or asked for. A PDF's scripts, its actions, its links, its
+  attachments, its forms' values and its comments are never looked at; a part the file says
+  lies in another file (`/F` on a stream) is not read; no address is ever taken from it;
+- a locked file is not opened (`Locked`): there is no key here and none is asked for;
+- only two ways of packing are undone: none, and `FlateDecode` without a predictor. A part
+  packed another way is passed over, and the outcome says that not all was read.
+
+Bounds. The bytes come under the reader's own cap. From them at most `MAX_STREAM` bytes are
+unpacked for one part, and `MAX_INFLATED` are read for all parts together, packed or not,
+each use of a part counted again, and with them the bytes of every object read (an object
+whose bytes run on, or many objects that share their bytes, spend the same budget); a part
+that would unpack to more is cut there, and once it is spent no object is read. The values of
+all objects read count too, at most `MAX_VALUES` for the run (a value of one byte, `/` or
+`[]`, is held in about a hundred), so what the run keeps, the page dicts included, stays
+within them; past it, the budget is spent the same way. One object
+holds at most `MAX_ITEMS` values, nested `MAX_DEPTH` deep; one drawing step at most
+`MAX_OPERANDS` values before it; a form inside a form at most `MAX_FORMS` deep; at most
+`MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in, and nodes visited by, the
+walk of the page tree), `MAX_CODES` kept entries of fonts (codes, widths, named characters
+and the table each list of them makes), `MAX_FONTS` kept fonts, `MAX_CACHED` kept values of
+objects and `MAX_TEXT` characters, a shown string and a `TJ` step read no further than the
+text has room. Every pattern is matched in one pass, and a number longer than `MAX_DIGITS` is
+not worked out (a count written as a string is not taken). Time is the caller's: `tick` is
+called at every part and every `TICK` steps, and what it raises ends the work (the reader's
+deadline).
+
+A file that breaks its own rules costs the page or the font where it does (`FAULTS`), never
+the run. `whole` is False when a bound cut the work, a part could not be unpacked, or more of
+the shown codes had no character than had one (fonts without a table to Unicode).
+"""
+
+import contextlib
+import re
+import unicodedata
+import zlib
+from bisect import bisect_right
+
+MAX_STREAM = 8 * 1024 * 1024
+MAX_INFLATED = 32 * 1024 * 1024
+MAX_ITEMS = 50000
+MAX_DEPTH = 32
+MAX_OPERANDS = 20000
+MAX_FORMS = 8
+MAX_PAGES = 5000
+MAX_OBJECTS = 200000
+MAX_CODES = 400000
+MAX_CACHED = 1000000
+MAX_VALUES = 1500000
+MAX_FONTS = 4096
+MAX_TEXT = 2000000
+MAX_DIGITS = 32
+TICK = 2048
+
+_WS = b"\x00\t\n\x0c\r "
+_TOKEN = re.compile(
+    rb"[\x00\t\n\x0c\r ]*(?:"
+    rb"(?P<name>/[^\x00\t\n\x0c\r ()<>\[\]{}/%]*)"
+    rb"|(?P<number>[+-]?(?:\d+\.?\d*|\.\d+))"
+    rb"|(?P<open><<|\[)"
+    rb"|(?P<close>>>|\])"
+    rb"|(?P<hex><[0-9A-Fa-f\x00\t\n\x0c\r ]*>)"
+    rb"|(?P<string>\()"
+    rb"|(?P<word>[^\x00\t\n\x0c\r ()<>\[\]{}/%]+)"
+    rb"|(?P<comment>%[^\r\n]*)"
+    rb"|(?P<other>[<>{})])"
+    rb")"
+)
+_IN_STRING = re.compile(rb"[()\\]")
+_OBJECT = re.compile(
+    rb"(?<![0-9])(\d{1,10})[\x00\t\n\x0c\r ]{1,8}\d{1,5}[\x00\t\n\x0c\r ]{1,8}obj(?![A-Za-z])"
+)
+_STREAM = re.compile(rb"[\x00\t\n\x0c\r ]{0,8}stream(?:\r\n|\n|\r)")
+_END = re.compile(rb"[\x00\t\n\x0c\r ]{0,8}endstream")
+_ROOT = re.compile(rb"/Root[\x00\t\n\x0c\r ]{0,8}(\d{1,10})[\x00\t\n\x0c\r ]{1,8}\d{1,5}")
+_LOCKED = re.compile(rb"/Encrypt(?![A-Za-z])")
+_PAGE = re.compile(rb"/Type[\x00\t\n\x0c\r ]{0,8}/Page(?![A-Za-z])")
+_PACKED = re.compile(rb"/ObjStm(?![A-Za-z])")
+_IMAGE_END = re.compile(rb"[\x00\t\n\x0c\r ]EI(?![^\x00\t\n\x0c\r ])")
+_HASH = re.compile(rb"#([0-9A-Fa-f]{2})")
+_ESCAPES = {
+    0x6E: b"\n",
+    0x72: b"\r",
+    0x74: b"\t",
+    0x62: b"\b",
+    0x66: b"\f",
+    0x28: b"(",
+    0x29: b")",
+    0x5C: b"\\",
+}
+_DROPPED = dict.fromkeys(
+    [c for c in range(32) if c != 10] + list(range(127, 160)) + [0xFFFD, 0xFEFF, 0xFFFE, 0xFFFF]
+)
+
+
+class Locked(Exception):
+    """The file is locked (encrypted): nothing of it is read."""
+
+
+class Malformed(Exception):
+    """The file does not hold what a PDF holds at this place."""
+
+
+# What a file that breaks its own rules can raise: it costs the page or the font, never more.
+FAULTS = (
+    Malformed,
+    ValueError,
+    TypeError,
+    IndexError,
+    KeyError,
+    AttributeError,
+    OverflowError,
+    ZeroDivisionError,
+    zlib.error,
+)
+
+
+class Name(str):
+    """A PDF name (`/Font`), without its slash."""
+
+
+class Ref:
+    """A reference to an object by its number (`12 0 R`)."""
+
+    __slots__ = ("num",)
+
+    def __init__(self, num):
+        self.num = num
+
+
+def number(token):
+    """The number a token writes; 0 for one too long to be worth working out."""
+    if len(token) > MAX_DIGITS:
+        return 0
+    try:
+        return int(token)
+    except ValueError:
+        return float(token)
+
+
+def name(token):
+    """The name of a token `/Name`, with `#41` read as the byte it writes."""
+    raw = token[1:]
+    if b"#" in raw:
+        raw = _HASH.sub(lambda m: bytes([int(m.group(1), 16)]), raw)
+    return Name(raw.decode("latin-1"))
+
+
+def unhex(token):
+    """The bytes of a token `<48656C6C6F>`; a last digit alone counts as followed by 0."""
+    digits = token[1:-1].translate(None, _WS)
+    return bytes.fromhex((digits + b"0" if len(digits) % 2 else digits).decode("ascii"))
+
+
+def literal(data, pos):
+    """(bytes, next position) of a string `(...)` whose opening bracket ends just before
+    `pos`: brackets inside it in pairs, a backslash before what it escapes. One pass."""
+    out, depth, at, size, view = bytearray(), 1, pos, len(data), memoryview(data)
+    while True:  # one buffer, not a part for each bracket: a part costs far more than a byte
+        found = _IN_STRING.search(data, at)
+        if found is None:  # never closed: the rest is the string
+            out += view[at:]
+            return bytes(out), size
+        here = found.start()
+        out += view[at:here]
+        mark = data[here]
+        at = here + 1
+        if mark == 0x28:
+            depth += 1
+            out += b"("
+        elif mark == 0x29:
+            depth -= 1
+            if not depth:
+                return bytes(out), at
+            out += b")"
+        elif at < size:
+            after = data[at]
+            if after in _ESCAPES:
+                out += _ESCAPES[after]
+                at += 1
+            elif 0x30 <= after <= 0x37:
+                stop = at + 1
+                while stop < min(at + 3, size) and 0x30 <= data[stop] <= 0x37:
+                    stop += 1
+                out.append(int(data[at:stop], 8) & 255)
+                at = stop
+            elif after == 0x0D:  # a line of the file broken inside the string
+                at += 2 if data[at + 1 : at + 2] == b"\n" else 1
+            elif after == 0x0A:
+                at += 1
+
+
+def parse(data, pos):
+    """(value, next position, values counted) of the one object written at `pos`: a number, a
+    name, a string (bytes), a list, a dict, a `Ref`, True, False or None. Not recursive; at
+    most MAX_DEPTH deep and MAX_ITEMS values. Raises Malformed."""
+    open_, kinds, count = [], [], 0
+    while True:
+        found = _TOKEN.match(data, pos)
+        if found is None:
+            raise Malformed("no object")
+        kind = found.lastgroup
+        token = found.group(kind)
+        pos = found.end()
+        if kind == "comment":
+            continue
+        if kind == "open":
+            if len(open_) >= MAX_DEPTH:
+                raise Malformed("too deep")
+            open_.append([])
+            kinds.append(token)
+            continue
+        if kind == "close":
+            if not open_ or (token == b">>") != (kinds[-1] == b"<<"):
+                raise Malformed("closed what was not open")
+            items = open_.pop()
+            if kinds.pop() == b"<<":
+                keys = items[0::2]
+                value = {k: v for k, v in zip(keys, items[1::2]) if isinstance(k, Name)}
+            else:
+                value = items
+        elif kind == "name":
+            value = name(token)
+        elif kind == "number":
+            value = number(token)
+        elif kind == "hex":
+            value = unhex(token)
+        elif kind == "string":
+            value, pos = literal(data, pos)
+        elif kind == "word" and open_:
+            top = open_[-1]
+            if token == b"R" and len(top) > 1 and type(top[-2]) is int and type(top[-1]) is int:
+                top[-2:] = [Ref(top[-2])]
+                continue
+            value = {b"true": True, b"false": False}.get(token)
+        elif kind == "word" and token in (b"true", b"false", b"null"):
+            value = {b"true": True, b"false": False}.get(token)
+        else:
+            raise Malformed("not an object")
+        if not open_:
+            return value, pos, count + 1
+        count += 1
+        if count > MAX_ITEMS:
+            raise Malformed("too many values")
+        open_[-1].append(value)
+
+
+# ---- glyph names, for a font that names its characters instead of giving a table to Unicode
+
+_GLYPHS = {
+    "space": " ",
+    "nbspace": " ",
+    "exclam": "!",
+    "quotedbl": '"',
+    "numbersign": "#",
+    "dollar": "$",
+    "percent": "%",
+    "ampersand": "&",
+    "quotesingle": "'",
+    "parenleft": "(",
+    "parenright": ")",
+    "asterisk": "*",
+    "plus": "+",
+    "comma": ",",
+    "hyphen": "-",
+    "period": ".",
+    "slash": "/",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "colon": ":",
+    "semicolon": ";",
+    "less": "<",
+    "equal": "=",
+    "greater": ">",
+    "question": "?",
+    "at": "@",
+    "bracketleft": "[",
+    "backslash": "\\",
+    "bracketright": "]",
+    "asciicircum": "^",
+    "underscore": "_",
+    "grave": "`",
+    "braceleft": "{",
+    "bar": "|",
+    "braceright": "}",
+    "asciitilde": "~",
+    "quoteleft": "\u2018",
+    "quoteright": "\u2019",
+    "quotedblleft": "\u201c",
+    "quotedblright": "\u201d",
+    "quotesinglbase": "\u201a",
+    "quotedblbase": "\u201e",
+    "guillemotleft": "\u00ab",
+    "guillemotright": "\u00bb",
+    "endash": "\u2013",
+    "emdash": "\u2014",
+    "bullet": "\u2022",
+    "periodcentered": "\u00b7",
+    "ellipsis": "\u2026",
+    "dagger": "\u2020",
+    "daggerdbl": "\u2021",
+    "section": "\u00a7",
+    "paragraph": "\u00b6",
+    "copyright": "\u00a9",
+    "registered": "\u00ae",
+    "trademark": "\u2122",
+    "degree": "\u00b0",
+    "plusminus": "\u00b1",
+    "multiply": "\u00d7",
+    "divide": "\u00f7",
+    "minus": "\u2212",
+    "mu": "\u00b5",
+    "lessequal": "\u2264",
+    "greaterequal": "\u2265",
+    "notequal": "\u2260",
+    "approxequal": "\u2248",
+    "infinity": "\u221e",
+    "arrowright": "\u2192",
+    "arrowleft": "\u2190",
+    "arrowup": "\u2191",
+    "arrowdown": "\u2193",
+    "sterling": "\u00a3",
+    "Euro": "\u20ac",
+    "yen": "\u00a5",
+    "cent": "\u00a2",
+    "fi": "fi",
+    "fl": "fl",
+    "ff": "ff",
+    "ffi": "ffi",
+    "ffl": "ffl",
+    "germandbls": "\u00df",
+    "ae": "\u00e6",
+    "AE": "\u00c6",
+    "oe": "\u0153",
+    "OE": "\u0152",
+    "oslash": "\u00f8",
+    "Oslash": "\u00d8",
+    "thorn": "\u00fe",
+    "Thorn": "\u00de",
+    "eth": "\u00f0",
+    "Eth": "\u00d0",
+    "dotlessi": "\u0131",
+    "onehalf": "\u00bd",
+    "onequarter": "\u00bc",
+    "threequarters": "\u00be",
+    "onesuperior": "\u00b9",
+    "twosuperior": "\u00b2",
+    "threesuperior": "\u00b3",
+    "ordfeminine": "\u00aa",
+    "ordmasculine": "\u00ba",
+    "exclamdown": "\u00a1",
+    "questiondown": "\u00bf",
+}
+_ACCENTS = {
+    "acute": "ACUTE",
+    "grave": "GRAVE",
+    "circumflex": "CIRCUMFLEX",
+    "dieresis": "DIAERESIS",
+    "tilde": "TILDE",
+    "cedilla": "CEDILLA",
+    "caron": "CARON",
+    "ring": "RING ABOVE",
+    "macron": "MACRON",
+    "breve": "BREVE",
+    "ogonek": "OGONEK",
+    "dotaccent": "DOT ABOVE",
+    "hungarumlaut": "DOUBLE ACUTE",
+}
+_GREEK = frozenset(
+    [
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "epsilon",
+        "zeta",
+        "eta",
+        "theta",
+        "iota",
+        "kappa",
+        "lambda",
+        "nu",
+        "xi",
+        "omicron",
+        "pi",
+        "rho",
+        "sigma",
+        "tau",
+        "upsilon",
+        "phi",
+        "chi",
+        "psi",
+        "omega",
+    ]
+)
+_UNI = re.compile(r"(?:uni([0-9A-F]{4})|u([0-9A-F]{4,6}))\Z")
+
+
+def glyph(label):
+    """The characters a glyph's name stands for, or "": the common names, `uni00E9`, a letter
+    with its accent (`eacute`), a Greek letter."""
+    label = label.split(".")[0]  # `a.sc`, `one.oldstyle`
+    if label in _GLYPHS:
+        return _GLYPHS[label]
+    if len(label) == 1 and label.isascii() and label.isalpha():
+        return label
+    coded = _UNI.match(label)
+    if coded:
+        code = int(coded.group(1) or coded.group(2), 16)
+        return chr(code) if code < 0x110000 and not 0xD800 <= code < 0xE000 else ""
+    letter, accent = label[:1], _ACCENTS.get(label[1:])
+    case = "SMALL" if letter.islower() else "CAPITAL"
+    try:
+        if accent:
+            return unicodedata.lookup("LATIN %s LETTER %s WITH %s" % (case, letter, accent))
+        if label.lower() in _GREEK and label[1:].islower():
+            return unicodedata.lookup("GREEK %s LETTER %s" % (case, label))
+    except KeyError:
+        pass
+    return ""
+
+
+def _base(codec):
+    table = {}
+    for code in range(32, 256):
+        table[code] = bytes([code]).decode(codec, "ignore")
+    return table
+
+
+_BASES = {"MacRomanEncoding": _base("mac_roman")}
+_WINDOWS = _base("cp1252")
+
+
+class Font:
+    """How one font's codes are read: `size` bytes to a code; a code's characters by the
+    font's own table to Unicode (`chars`, then the ranges), else by its encoding (`table`;
+    None for a font of two-byte codes, which has none); a code's width."""
+
+    def __init__(self):
+        self.size, self.chars, self.table = 1, {}, _WINDOWS
+        self.los, self.ranges = [], []
+        self.widths, self.width, self.first = {}, 500, 0
+
+    def ranged(self, code):
+        at = bisect_right(self.los, code) - 1
+        if at < 0:
+            return None
+        low, high, base = self.ranges[at]
+        if code > high or not base:
+            return None
+        last = ord(base[-1]) + code - low
+        return base[:-1] + chr(last) if last < 0x110000 and not 0xD800 <= last < 0xE000 else ""
+
+    def read(self, data, room):
+        """(characters, width in thousandths, codes, spaces, codes without a character) of a
+        shown string; it is read no further once more than `room` characters came of it."""
+        pairs = range(0, len(data) - 1, 2)
+        codes = data if self.size == 1 else ((data[at] << 8) | data[at + 1] for at in pairs)
+        out, width, missed, made = [], 0, 0, 0
+        chars, table, widths, usual = self.chars, self.table, self.widths, self.width
+        for code in codes:
+            shown = chars.get(code)
+            if shown is None and self.los:
+                shown = self.ranged(code)
+            if shown is None:
+                shown = table.get(code) if table is not None else None
+                if shown is None:
+                    missed += 1
+                    shown = ""
+            out.append(shown)
+            width += widths.get(code, usual)
+            made += len(shown)
+            if made > room:  # a table may give a code many characters
+                break
+        spaces = data.count(b" ") if self.size == 1 else 0
+        count = len(data) if self.size == 1 else len(pairs)  # the codes were never all held
+        return "".join(out), width, count, spaces, missed
+
+
+def _utf16(data):
+    if len(data) == 1:
+        return chr(data[0])
+    return data.decode("utf-16-be", "ignore")
+
+
+class _Document:
+    """The objects of one file and the budgets of one run."""
+
+    def __init__(self, raw, tick):
+        self.raw, self.tick = raw, tick
+        self.whole = True
+        self.inflated = self.codes = self.cached = self.values = 0
+        self.cache, self.fonts = {}, {}
+        self.where, self.packed, self.packs = {}, {}, {}
+        for found in _OBJECT.finditer(raw):
+            if len(self.where) >= MAX_OBJECTS:
+                self.whole = False
+                break
+            self.where[int(found.group(1))] = found.end()
+        self.starts = sorted(set(self.where.values()))
+        self.owner = {start: num for num, start in self.where.items()}
+        for found in _PACKED.finditer(raw):
+            num = self.enclosing(found.start())
+            if num is not None and num not in self.packs:
+                self.unpack(num)
+
+    def enclosing(self, offset):
+        """The number of the object in whose bytes `offset` lies, or None."""
+        at = bisect_right(self.starts, offset) - 1
+        return self.owner.get(self.starts[at]) if at >= 0 else None
+
+    def unpack(self, num):
+        """The objects kept packed inside object `num` (an object stream) become known."""
+        self.packs[num] = b""
+        try:
+            entry, data = self.stream(Ref(num))
+            if entry.get("Type") != "ObjStm":
+                return
+            self.packs[num] = data
+            first, pos, count = entry["First"] + 0, 0, entry.get("N")
+            if type(count) is not int:  # a number as the file writes it, never worked out here
+                return
+            for _ in range(count):  # as many as its bytes hold, whatever it says
+                if len(self.where) + len(self.packed) >= MAX_OBJECTS:
+                    self.whole = False
+                    break
+                inner, pos, _count = parse(data, pos)
+                offset, pos, _count = parse(data, pos)
+                if type(inner) is int and type(offset) is int:
+                    self.packed[inner] = (num, first + offset)
+        except FAULTS:
+            return
+
+    def get(self, value):
+        """The value itself, or the object a reference names (an object is never itself a
+        reference here); None for one the file does not hold or that cannot be read."""
+        return self.one(value.num) if isinstance(value, Ref) else value
+
+    def spend(self, size, values=0):
+        """True, and `size` bytes and `values` parsed values counted in the run's budgets,
+        while both are within them; else False, and the budget is spent (what did not fit is
+        never read again, nor anything after it)."""
+        if self.inflated + size > MAX_INFLATED or self.values + values > MAX_VALUES:
+            self.whole = False
+            self.inflated = MAX_INFLATED
+            return False
+        self.inflated += size
+        self.values += values
+        return True
+
+    def one(self, num):
+        if num in self.cache:
+            return self.cache[num]
+        self.tick()
+        if self.inflated >= MAX_INFLATED:  # the budget spent: no object is read
+            self.whole = False
+            return None
+        try:
+            if num in self.where:
+                start = self.where[num]
+                value, pos, count = parse(self.raw, start)
+            elif num in self.packed:
+                pack, start = self.packed[num]
+                value, pos, count = parse(self.packs[pack], start)
+            else:
+                return None
+        except FAULTS:
+            return None
+        if not self.spend(pos - start, count):  # by its bytes and its values: both are held
+            return None
+        self.cached += count
+        if self.cached > MAX_CACHED:  # a bound on what is kept, not on what is read
+            self.cache.clear()
+            self.cached = count
+        self.cache[num] = value
+        return value
+
+    def stream(self, ref):
+        """(dict, unpacked bytes) of the stream object `ref` names. Raises Malformed for
+        anything else, and for a stream whose bytes lie in another file or are packed in a
+        way that is not undone here."""
+        if not isinstance(ref, Ref) or ref.num not in self.where:
+            raise Malformed("no stream")
+        self.tick()
+        raw = self.raw
+        if self.inflated >= MAX_INFLATED:
+            self.whole = False
+            raise Malformed("the run's budget is spent")
+        entry, pos, count = parse(raw, self.where[ref.num])
+        if not self.spend(pos - self.where[ref.num], count):
+            raise Malformed("the run's budget is spent")
+        begin = _STREAM.match(raw, pos)
+        if not isinstance(entry, dict) or begin is None:
+            raise Malformed("no stream")
+        if "F" in entry:  # the bytes lie in another file: never opened
+            raise Malformed("a stream kept outside the file")
+        start, length, stop = begin.end(), entry.get("Length"), -1
+        if type(length) is int and 0 <= length <= len(raw) and _END.match(raw, start + length):
+            stop = start + length
+        if stop < 0:
+            stop = raw.find(b"endstream", start)
+        data = raw[start:stop] if stop >= 0 else raw[start:]
+        filters = self.get(entry.get("Filter"))
+        filters = filters if isinstance(filters, list) else [filters]
+        parms, packed = self.get(entry.get("DecodeParms")), False
+        for at, kind in enumerate(f for f in filters if f is not None):
+            how = self.get(parms[at]) if isinstance(parms, list) and at < len(parms) else parms
+            plain = not isinstance(how, dict) or self.get(how.get("Predictor", 1)) in (1, None)
+            if kind not in ("FlateDecode", "Fl") or not plain:
+                self.whole = False
+                raise Malformed("packed in a way that is not undone here")
+            data = self.inflate(data)
+            packed = True
+        if not packed and not self.spend(len(data)):  # bytes as they lie count in it too
+            raise Malformed("the run's budget is spent")
+        return entry, data  # never longer than MAX_STREAM: the file's own bytes are fewer
+
+    def inflate(self, data):
+        """The bytes unpacked, cut where one part's or the run's budget ends."""
+        room = min(MAX_STREAM, MAX_INFLATED - self.inflated)
+        if room <= 0:
+            self.whole = False
+            return b""
+        packer = zlib.decompressobj()
+        try:
+            out = packer.decompress(data, room)
+        except zlib.error:
+            self.whole = False
+            raise
+        if packer.unconsumed_tail:
+            self.whole = False
+        self.inflated += len(out)
+        return out
+
+    # ---- fonts
+
+    def font(self, resources, label):
+        fonts = self.get(resources.get("Font")) if isinstance(resources, dict) else None
+        ref = fonts.get(label) if isinstance(fonts, dict) else None
+        # a font is kept by its object's number; one written in place, by that dict itself
+        key = (True, ref.num) if isinstance(ref, Ref) else (False, id(ref))
+        if key in self.fonts:
+            return self.fonts[key][0]
+        font = Font()
+        with contextlib.suppress(FAULTS):  # a broken font is read as far as it was built
+            self.build(font, self.get(ref))
+        if len(self.fonts) >= MAX_FONTS:
+            self.fonts.clear()
+        self.fonts[key] = (font, ref)  # the dict is held, so that its place names no other
+        return font
+
+    def keep(self, count=1):
+        """True, and `count` more entries kept for fonts counted, while that is within their
+        budget."""
+        if self.codes + count > MAX_CODES:
+            self.whole = False
+            return False
+        self.codes += count
+        return True
+
+    def build(self, font, entry):
+        wide = entry.get("Subtype") == "Type0"
+        if wide:
+            font.size, font.table, font.width = 2, None, 1000
+            below = self.get(self.get(entry.get("DescendantFonts"))[0])
+            font.width = self.get(below.get("DW", 1000))
+            self.wide_widths(font, self.get(below.get("W")))
+        else:
+            self.encoding(font, self.get(entry.get("Encoding")))
+            font.first = self.get(entry.get("FirstChar", 0))
+            widths = self.get(entry.get("Widths"))
+            if isinstance(widths, list) and self.keep(len(widths)):
+                for at, width in enumerate(widths):
+                    font.widths[font.first + at] = self.get(width) + 0
+        if isinstance(entry.get("ToUnicode"), Ref):
+            _entry, data = self.stream(entry["ToUnicode"])
+            sizes = self.cmap(font, data)
+            if wide and sizes == {1}:
+                font.size = 1
+
+    def encoding(self, font, entry):
+        if isinstance(entry, Name):
+            font.table = _BASES.get(entry, _WINDOWS)
+        elif isinstance(entry, dict):
+            font.table = base = _BASES.get(self.get(entry.get("BaseEncoding")), _WINDOWS)
+            changes = self.get(entry.get("Differences"))
+            if isinstance(changes, list) and self.keep(256 + len(changes)):
+                font.table, code = dict(base), 0
+                for item in changes:
+                    if isinstance(item, Name):
+                        font.table[code] = glyph(item)
+                        code += 1
+                    elif type(item) is int:
+                        code = item
+
+    def wide_widths(self, font, listed):
+        """`/W` of a font of two-byte codes: `first [w w w]` and `first last w`."""
+        if not isinstance(listed, list):
+            return
+        at = 0
+        while at + 1 < len(listed):
+            first, second = listed[at], self.get(listed[at + 1])
+            if isinstance(second, list):
+                if not self.keep(len(second)):
+                    return
+                for step, width in enumerate(second):
+                    font.widths[first + step] = width + 0
+                at += 2
+            else:
+                last = min(second, first + 255)  # a long run of one width: its first codes
+                if not self.keep(max(0, last - first + 1)):
+                    return
+                for code in range(first, last + 1):
+                    font.widths[code] = listed[at + 2] + 0
+                at += 3
+
+    def cmap(self, font, data):
+        """A font's table to Unicode read into `font`; the byte sizes its codes have."""
+        mode, held, listed, sizes, pos = None, [], None, set(), 0
+        while True:
+            found = _TOKEN.match(data, pos)
+            if found is None:
+                break
+            kind = found.lastgroup
+            token = found.group(kind)
+            pos = found.end()
+            if kind == "word":
+                mode = token[5:] if token[:5] == b"begin" else None
+                held, listed = [], None
+            elif kind == "string":
+                _text, pos = literal(data, pos)
+            elif kind == "open" and mode == b"bfrange" and len(held) == 2:
+                listed = []
+            elif kind == "hex":
+                value = unhex(token)
+                if listed is not None:
+                    listed.append(value)
+                    continue
+                held.append(value)
+                if mode == b"codespacerange":
+                    sizes.add(len(value))
+                elif mode == b"bfchar" and len(held) == 2:
+                    if not self.keep():
+                        break
+                    font.chars[int.from_bytes(held[0], "big")] = _utf16(held[1])
+                    held = []
+                elif mode == b"bfrange" and len(held) == 3:
+                    if not self.keep():
+                        break
+                    low, high = int.from_bytes(held[0], "big"), int.from_bytes(held[1], "big")
+                    font.ranges.append((low, high, _utf16(held[2])))
+                    held = []
+            elif kind == "close" and listed is not None and len(held) == 2:
+                low, high = int.from_bytes(held[0], "big"), int.from_bytes(held[1], "big")
+                listed = listed[: max(0, high - low + 1)]
+                if not self.keep(len(listed)):
+                    break
+                for step, value in enumerate(listed):
+                    font.chars[low + step] = _utf16(value)
+                held, listed = [], None
+        font.ranges.sort(key=lambda entry: entry[0])
+        font.los = [entry[0] for entry in font.ranges]
+        return sizes
+
+    # ---- pages
+
+    def resources(self, node):
+        """A page's resources: its own, else those of the nearest node above it."""
+        for _hop in range(MAX_DEPTH):
+            if not isinstance(node, dict):
+                break
+            found = self.get(node.get("Resources"))
+            if isinstance(found, dict):
+                return found
+            node = self.get(node.get("Parent"))
+        return {}
+
+    def pages(self):
+        """The page objects in reading order: by the page tree; where the tree is not there
+        (a file cut short), every page object in the order the file holds them."""
+        pages, seen = [], set()
+        root = _ROOT.findall(self.raw)
+        top = self.one(int(root[-1])) if root else None
+        todo = [top.get("Pages")] if isinstance(top, dict) else []
+        visited = 0
+        while todo:
+            ref = todo.pop()
+            if isinstance(ref, Ref):
+                if ref.num in seen:
+                    continue
+                seen.add(ref.num)
+            visited += 1
+            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves
+                self.whole = False
+                break
+            node = self.get(ref)
+            if not isinstance(node, dict):
+                continue
+            kids = self.get(node.get("Kids"))
+            if isinstance(kids, list):
+                todo.extend(reversed(kids))
+            else:
+                pages.append(node)
+            if len(pages) >= MAX_PAGES or len(todo) > MAX_OBJECTS:
+                self.whole = self.whole and not todo
+                break
+        if pages:
+            return pages
+        self.whole = False
+        for num in self.page_numbers():
+            node = self.one(num) if num not in seen else None
+            seen.add(num)
+            if isinstance(node, dict) and node.get("Type") == "Page":
+                pages.append(node)
+                if len(pages) >= MAX_PAGES:
+                    break
+        return pages
+
+    def page_numbers(self):
+        """The numbers of the objects that may be pages, in the file's order: those in whose
+        bytes the type of a page is named, written whole and then kept packed (a name before
+        the first object gives None or another object, and neither is a page)."""
+        for found in _PAGE.finditer(self.raw):
+            yield self.enclosing(found.start())
+        inside = {}
+        for inner, (pack, offset) in self.packed.items():
+            inside.setdefault(pack, []).append((offset, inner))
+        for pack in sorted(inside):
+            starts = sorted(inside[pack])
+            offsets = [entry[0] for entry in starts]
+            for found in _PAGE.finditer(self.packs[pack]):
+                yield starts[bisect_right(offsets, found.start()) - 1][1]
+
+    def contents(self, page):
+        """The drawing steps of a page: its content streams, joined."""
+        listed = self.get(page.get("Contents"))
+        if not isinstance(listed, list):
+            listed = [page.get("Contents")]
+        parts, size = [], 0
+        for ref in listed:
+            try:
+                _entry, data = self.stream(ref)
+            except FAULTS:
+                continue
+            size += len(data)
+            if size > MAX_STREAM:
+                self.whole = False
+                break
+            parts.append(data)
+        return b"\n".join(parts)
+
+
+class _Page:
+    """The text of one page as its drawing steps show it."""
+
+    def __init__(self, document):
+        self.doc = document
+        self.out, self.length = [], 0
+        self.shown = self.missed = 0
+        self.end_x = self.end_y = None
+        self.ctm = (1.0, 1.0, 0.0, 0.0)  # x scale, y scale, x, y: turns are not followed
+        self.saved = []
+
+    def run(self, data, resources, depth=0):
+        doc, stack, marks, operands, steps, pos = self.doc, [], [], 0, 0, 0
+        font, size = None, 1.0
+        a = d = 1.0  # the text's own scale
+        lx = ly = x = 0.0  # where the line starts, where the next character goes
+        tc = tw = lead = 0.0
+        th = 1.0
+        match = _TOKEN.match
+        while True:
+            found = match(data, pos)
+            if found is None:
+                return
+            kind = found.lastgroup
+            pos = found.end()
+            if kind != "word":
+                operands += 1
+                if operands > MAX_OPERANDS:  # no drawing step takes so many: dropped
+                    del stack[:], marks[:]
+                    continue
+                if kind == "number":
+                    stack.append(number(found.group(kind)))
+                elif kind == "string":
+                    value, pos = literal(data, pos)
+                    stack.append(value)
+                elif kind == "hex":
+                    stack.append(unhex(found.group(kind)))
+                elif kind == "name":
+                    stack.append(name(found.group(kind)))
+                elif kind == "open":
+                    marks.append(len(stack))
+                elif kind == "close" and marks:
+                    at = marks.pop()
+                    stack[at:] = [stack[at:]]
+                continue
+            op = found.group(kind)
+            steps += 1
+            if not steps % TICK:
+                doc.tick()
+            try:
+                if op == b"TJ" or op == b"Tj" or op == b"'" or op == b'"':
+                    if op == b"'" or op == b'"':
+                        ly -= lead * d
+                        x = lx
+                    if font is None:
+                        font = Font()
+                    for item in stack[-1] if op == b"TJ" else stack[-1:]:
+                        if self.length > MAX_TEXT:  # within one step too
+                            break
+                        if isinstance(item, bytes):
+                            x += self.show(font, item, x, ly, size, a, d, tc, tw, th)
+                        else:
+                            x -= item / 1000.0 * size * th * a
+                elif op == b"Td" or op == b"TD":
+                    lx += stack[-2] * a
+                    ly += stack[-1] * d
+                    x = lx
+                    if op == b"TD":
+                        lead = -stack[-1]
+                elif op == b"Tm":
+                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0
+                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0
+                    lx, ly = stack[-2] + 0.0, stack[-1] + 0.0
+                    x = lx
+                elif op == b"T*":
+                    ly -= lead * d
+                    x = lx
+                elif op == b"Tf":
+                    font, size = doc.font(resources, stack[-2]), stack[-1] + 0.0
+                elif op == b"BT":
+                    a = d = 1.0
+                    lx = ly = x = 0.0
+                elif op == b"Tc":
+                    tc = stack[-1] + 0.0
+                elif op == b"Tw":
+                    tw = stack[-1] + 0.0
+                elif op == b"Tz":
+                    th = stack[-1] / 100.0
+                elif op == b"TL":
+                    lead = stack[-1] + 0.0
+                elif op == b"cm":
+                    sx, sy, ox, oy = self.ctm
+                    ox, oy = ox + stack[-2] * sx, oy + stack[-1] * sy
+                    sx *= abs(stack[-6]) or abs(stack[-5]) or 1.0
+                    sy *= abs(stack[-3]) or abs(stack[-4]) or 1.0
+                    self.ctm = (sx, sy, ox, oy)
+                elif op == b"q":
+                    if len(self.saved) < 64:
+                        self.saved.append(self.ctm)
+                elif op == b"Q":
+                    if self.saved:
+                        self.ctm = self.saved.pop()
+                elif op == b"Do":
+                    self.form(resources, stack[-1], depth)
+                elif op == b"ID":  # an image written among the steps: its bytes are passed over
+                    after = _IMAGE_END.search(data, pos)
+                    pos = after.end() if after else len(data)
+            except FAULTS:
+                pass
+            del stack[:], marks[:]
+            operands = 0
+            if self.length > MAX_TEXT:  # `text_of` says that the text was cut
+                return
+
+    def show(self, font, data, x, y, size, a, d, tc, tw, th):
+        """The characters of one shown string are added, after a line break or a space where
+        the text has moved; returns how far the string moves the place of the next one."""
+        text, width, count, spaces, missed = font.read(data, MAX_TEXT - self.length)
+        self.shown += count
+        self.missed += missed
+        sx, sy, ox, oy = self.ctm
+        wide, high = abs(size * a * sx) or 1.0, abs(size * d * sy) or 1.0
+        here, line = ox + x * sx, oy + y * sy
+        if text:
+            if self.end_y is not None:
+                if abs(line - self.end_y) > 0.6 * high:
+                    self.out.append("\n")
+                elif here - self.end_x > 0.2 * wide or here - self.end_x < -high:
+                    self.out.append(" ")
+            self.out.append(text)
+            self.length += len(text) + 1
+        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a
+        self.end_x, self.end_y = here + move * sx, line
+        return move
+
+    def form(self, resources, label, depth):
+        """A drawing placed on the page (`Do`): its own steps are read, if it is a form."""
+        doc = self.doc
+        placed = doc.get(resources.get("XObject"))
+        ref = placed.get(label) if isinstance(placed, dict) else None
+        if not isinstance(doc.get(ref), dict) or doc.get(ref).get("Subtype") != "Form":
+            return
+        if depth >= MAX_FORMS:
+            doc.whole = False
+            return
+        entry, data = doc.stream(ref)
+        own = doc.get(entry.get("Resources"))
+        saved = self.ctm
+        self.run(data, own if isinstance(own, dict) else resources, depth + 1)
+        self.ctm = saved
+
+
+def text_of(raw, tick=lambda: None):
+    """(text, pages, whole) of a PDF's bytes: the text its pages show, a form feed between
+    two pages, each line with its white space folded and empty lines dropped; how many pages
+    were read; and whether all of the file could be read (see the module's own words on
+    bounds). `tick` is called often and may raise to end the work. Raises Locked for a locked
+    file. A file with no text to show (a scan) gives ""."""
+    if _LOCKED.search(raw):
+        raise Locked()
+    doc = _Document(raw, tick)
+    pages, texts, shown, missed, length = doc.pages(), [], 0, 0, 0
+    for node in pages:
+        page = _Page(doc)
+        try:
+            page.run(doc.contents(node), doc.resources(node))
+        except FAULTS:
+            doc.whole = False
+        joined = "".join(page.out).translate(_DROPPED)
+        lines = (" ".join(line.split()) for line in joined.split("\n"))
+        texts.append("\n".join(line for line in lines if line))
+        shown, missed, length = shown + page.shown, missed + page.missed, length + page.length
+        if length > MAX_TEXT:
+            doc.whole = False
+            break
+    if missed * 2 > shown:
+        doc.whole = False
+    while texts and not texts[-1]:
+        texts.pop()
+    text = "\n\f\n".join(texts) if any(texts) else ""
+    return text[:MAX_TEXT], len(pages), doc.whole

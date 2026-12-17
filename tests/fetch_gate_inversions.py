@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
-"""The inversion check for the fetch gate (issue #555) and the shell reader (issue #592): every
-condition the gate, the reader (`scripts/fetch_source.py`) and the refused-fetch count (and the
-testing note that carries it, issue #573) rest on is inverted or removed, one at a time, and the
-tests must then fail.
+"""The inversion check for the fetch gate (issue #555), the shell reader (issue #592) and its
+PDF reader (issue #594): every condition the gate, the reader (`scripts/fetch_source.py`), the
+PDF reader (`scripts/pdf_text.py`) and the refused-fetch count (and the testing note that
+carries it, issue #573) rest on is inverted or removed, one at a time, and the tests must then
+fail.
 
     python3 tests/fetch_gate_inversions.py            (about ten minutes)
     python3 tests/fetch_gate_inversions.py "the log"  (only the inversions so named)
     python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
+    python3 tests/fetch_gate_inversions.py "pdf:"     (only the PDF reader's)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
 (without `.git`), each inversion is written into that copy, and the tests run there. Not a test
@@ -23,6 +25,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATE = "plugins/clinical-cme/hooks/fetch_gate.py"
 SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
+PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
 
@@ -771,8 +774,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: loading the gate leaves a cache file",
-        '    module = types.ModuleType("cme_fetch_gate")\n    module.__file__ = path\n    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate\n        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    return module',
-        '    import importlib.util\n\n    spec = importlib.util.spec_from_file_location("cme_fetch_gate", path)\n    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module',
+        '    module = types.ModuleType(name)\n    module.__file__ = path\n    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside it\n        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    return module',
+        "    import importlib.util\n\n    spec = importlib.util.spec_from_file_location(name, path)\n    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module",
     ),
     # ---- `--out`
     (
@@ -1124,6 +1127,1346 @@ SOURCE_INVERSIONS = [
         "        real = os.path.realpath(os.path.dirname(os.path.abspath(path)))",
         "        real = os.path.dirname(os.path.abspath(path))",
     ),
+    # ---- issue #594: a PDF is read as its text
+    (
+        "reader: a pdf is not known by its first bytes",
+        '    return raw[:5] == b"%PDF-"',
+        "    return False",
+    ),
+    (
+        "reader: bytes that only hold the mark somewhere are a pdf",
+        '    return raw[:5] == b"%PDF-"',
+        '    return b"%PDF-" in raw[:1024]',
+    ),
+    (
+        "reader: a pdf is known by its first four bytes",
+        '    return raw[:5] == b"%PDF-"',
+        '    return raw[:4] == b"%PDF"',
+    ),
+    (
+        "reader: a pdf is read before its status is looked at",
+        "        if status != 200:  # also 202 (a wait page) and 203 (a browser check)\n",
+        "        if status != 200 and not is_pdf(raw):\n",
+    ),
+    (
+        "reader: a pdf's bytes past the cap are read",
+        "        text, pages, whole = reader.text_of(raw[:MAX_BYTES], lambda: in_time(end))",
+        "        text, pages, whole = reader.text_of(raw, lambda: in_time(end))",
+    ),
+    (
+        "reader: a pdf is read without the clock",
+        "        text, pages, whole = reader.text_of(raw[:MAX_BYTES], lambda: in_time(end))",
+        "        text, pages, whole = reader.text_of(raw[:MAX_BYTES], lambda: None)",
+    ),
+    (
+        "reader: a locked pdf is a traceback",
+        "    except reader.Locked:\n",
+        "    except ZeroDivisionError:\n",
+    ),
+    (
+        "reader: a pdf without text is a page read",
+        "    if not text:\n        why = ",
+        "    if text is None:\n        why = ",
+    ),
+    (
+        "reader: an unreadable pdf is called a scan",
+        '        why = "pdf without text" if whole else "pdf not read"',
+        '        why = "pdf without text"',
+    ),
+    (
+        "reader: a scan is called unreadable",
+        '        why = "pdf without text" if whole else "pdf not read"',
+        '        why = "pdf not read"',
+    ),
+    (
+        "reader: a pdf cut by a bound is called whole",
+        '"" if whole else ", not all read")',
+        '"")',
+    ),
+    (
+        "reader: every pdf is called not all read",
+        '"" if whole else ", not all read")',
+        '", not all read")',
+    ),
+    (
+        "reader: one page is called pages",
+        '"" if pages == 1 else "s"',
+        '"s"',
+    ),
+    (
+        "reader: the cut of a pdf at the cap is silent",
+        '    if len(raw) > MAX_BYTES:\n        line += " (first %d bytes)" % MAX_BYTES\n    return EXIT_READ, line, text\n\n',
+        "    return EXIT_READ, line, text\n\n",
+    ),
+    (
+        "reader: the pdf's type comes from the server",
+        '    line = "read: %s application/pdf %d (%s)" % (host, len(text), count)',
+        '    line = "read: %s %s %d (%s)" % (host, "secret", len(text), count)',
+    ),
+    (
+        "reader: the pdf reader is taken from the folder the caller stands in",
+        '    return load_file(os.path.join(here, "pdf_text.py"), "cme_pdf_text")',
+        '    return load_file(os.path.abspath("pdf_text.py"), "cme_pdf_text")',
+    ),
+    (
+        "reader: the pdf reader is loaded for every page",
+        "        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
+        "        load_pdf()\n        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
+    ),
+    (
+        "reader: loading a file of the plugin leaves a cache beside it",
+        '        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file',
+        '        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    open(path + "c", "w").close()',
+    ),
+]
+
+# The PDF reader (issue #594). Each is one condition of `scripts/pdf_text.py`.
+PDF_INVERSIONS = [
+    (
+        "pdf: a number of any length is worked out",
+        "    if len(token) > MAX_DIGITS:\n        return 0\n",
+        "",
+    ),
+    (
+        "pdf: a number one digit shorter is dropped",
+        "    if len(token) > MAX_DIGITS:",
+        "    if len(token) >= MAX_DIGITS:",
+    ),
+    (
+        "pdf: a coded byte in a name is left",
+        '    if b"#" in raw:',
+        "    if False:",
+    ),
+    (
+        "pdf: an odd hex string loses its last digit",
+        '(digits + b"0" if len(digits) % 2 else digits)',
+        "(digits[:-1] if len(digits) % 2 else digits)",
+    ),
+    (
+        "pdf: white space in a hex string is kept",
+        "    digits = token[1:-1].translate(None, _WS)",
+        "    digits = token[1:-1]",
+    ),
+    (
+        "pdf: a string never closed is a fault",
+        "            out += view[at:]\n            return bytes(out), size",
+        '            raise Malformed("open")',
+    ),
+    (
+        "pdf: a bracket inside a string ends it",
+        '            depth += 1\n            out += b"("',
+        '            out += b"("',
+    ),
+    (
+        "pdf: a string ends at its first closing bracket",
+        "            if not depth:\n                return bytes(out), at",
+        "            if True:\n                return bytes(out), at",
+    ),
+    (
+        "pdf: a backslash at the very end is read past it",
+        "        elif at < size:\n            after = data[at]",
+        "        elif True:\n            after = data[at]",
+    ),
+    (
+        "pdf: escapes are not read",
+        "            if after in _ESCAPES:",
+        "            if False:",
+    ),
+    (
+        "pdf: an octal escape takes four digits",
+        "while stop < min(at + 3, size)",
+        "while stop < min(at + 4, size)",
+    ),
+    (
+        "pdf: an octal escape takes two digits",
+        "while stop < min(at + 3, size)",
+        "while stop < min(at + 2, size)",
+    ),
+    (
+        "pdf: an octal escape runs past the end",
+        "while stop < min(at + 3, size) and",
+        "while stop < at + 3 and",
+    ),
+    (
+        "pdf: an octal escape above 255 is a fault",
+        "int(data[at:stop], 8) & 255",
+        "int(data[at:stop], 8)",
+    ),
+    (
+        "pdf: a broken line in a string keeps its line feed",
+        'at += 2 if data[at + 1 : at + 2] == b"\\n" else 1',
+        "at += 1",
+    ),
+    (
+        "pdf: a line feed after a backslash is kept",
+        "            elif after == 0x0A:\n                at += 1",
+        "            elif after == 0x0A:\n                pass",
+    ),
+    (
+        "pdf: nothing where an object should be is a loop or a fault of another kind",
+        '        if found is None:\n            raise Malformed("no object")',
+        "        if found is None:\n            return None, pos, 1",
+    ),
+    (
+        "pdf: a comment is an object",
+        '        if kind == "comment":\n            continue\n        if kind == "open":',
+        '        if kind == "open":',
+    ),
+    (
+        "pdf: nesting without a limit",
+        "            if len(open_) >= MAX_DEPTH:",
+        "            if False:",
+    ),
+    (
+        "pdf: nesting one level less",
+        "            if len(open_) >= MAX_DEPTH:",
+        "            if len(open_) >= MAX_DEPTH - 1:",
+    ),
+    (
+        "pdf: a closing bracket with nothing open is taken",
+        "            if not open_ or (token",
+        "            if (token",
+    ),
+    (
+        "pdf: a list closed as a dict is taken",
+        '            if not open_ or (token == b">>") != (kinds[-1] == b"<<"):',
+        "            if not open_:",
+    ),
+    (
+        "pdf: a dict key that is no name is kept",
+        "zip(keys, items[1::2]) if isinstance(k, Name)}",
+        "zip(keys, items[1::2])}",
+    ),
+    (
+        "pdf: a reference needs no two whole numbers",
+        'if token == b"R" and len(top) > 1 and type(top[-2]) is int and type(top[-1]) is int:',
+        'if token == b"R" and len(top) > 1:',
+    ),
+    (
+        "pdf: R with one value before it is a reference",
+        'if token == b"R" and len(top) > 1 and',
+        'if token == b"R" and len(top) > 0 and',
+    ),
+    (
+        "pdf: a reference is left as two numbers",
+        "                top[-2:] = [Ref(top[-2])]\n                continue",
+        "                continue",
+    ),
+    (
+        "pdf: a bare word is an object",
+        '        else:\n            raise Malformed("not an object")',
+        "        else:\n            value = None",
+    ),
+    (
+        "pdf: values of one object without a limit",
+        '        if count > MAX_ITEMS:\n            raise Malformed("too many values")\n',
+        "",
+    ),
+    (
+        "pdf: one value fewer in an object",
+        "        if count > MAX_ITEMS:",
+        "        if count >= MAX_ITEMS:",
+    ),
+    (
+        "pdf: a glyph's suffix is part of its name",
+        '    label = label.split(".")[0]  # `a.sc`, `one.oldstyle`\n',
+        "",
+    ),
+    (
+        "pdf: any one character is its own glyph",
+        "    if len(label) == 1 and label.isascii() and label.isalpha():",
+        "    if len(label) == 1:",
+    ),
+    (
+        "pdf: a coded glyph outside Unicode is a fault",
+        'return chr(code) if code < 0x110000 and not 0xD800 <= code < 0xE000 else ""',
+        "return chr(code)",
+    ),
+    (
+        "pdf: a coded glyph may be half a pair",
+        'return chr(code) if code < 0x110000 and not 0xD800 <= code < 0xE000 else ""',
+        'return chr(code) if code < 0x110000 else ""',
+    ),
+    (
+        "pdf: an unknown letter with an accent is a fault",
+        '    except KeyError:\n        pass\n    return ""',
+        '    except ZeroDivisionError:\n        pass\n    return ""',
+    ),
+    (
+        "pdf: a Greek name in any case",
+        "if label.lower() in _GREEK and label[1:].islower():",
+        "if label.lower() in _GREEK:",
+    ),
+    (
+        "pdf: Greek names are not read",
+        "if label.lower() in _GREEK and label[1:].islower():",
+        "if False:",
+    ),
+    (
+        "pdf: a code below every range is read from the last",
+        "        if at < 0:\n            return None\n        low, high, base",
+        "        low, high, base",
+    ),
+    (
+        "pdf: a range has no end",
+        "        if code > high or not base:",
+        "        if not base:",
+    ),
+    (
+        "pdf: a range without characters is a fault",
+        "        if code > high or not base:",
+        "        if code > high:",
+    ),
+    (
+        "pdf: a range may leave Unicode",
+        'return base[:-1] + chr(last) if last < 0x110000 and not 0xD800 <= last < 0xE000 else ""',
+        "return base[:-1] + chr(last)",
+    ),
+    (
+        "pdf: a range adds nothing to its first character",
+        "        last = ord(base[-1]) + code - low",
+        "        last = ord(base[-1])",
+    ),
+    (
+        "pdf: two-byte codes are read as one byte each",
+        "        codes = data if self.size == 1 else",
+        "        codes = data if True else",
+    ),
+    (
+        "pdf: one-byte codes are read in pairs",
+        "        codes = data if self.size == 1 else",
+        "        codes = data if False else",
+    ),
+    (
+        "pdf: a last byte alone is a fault",
+        "        pairs = range(0, len(data) - 1, 2)",
+        "        pairs = range(0, len(data), 2)",
+    ),
+    (
+        "pdf: the ranges of a table are not asked",
+        "            if shown is None and self.los:\n                shown = self.ranged(code)\n",
+        "",
+    ),
+    (
+        "pdf: the font's encoding is not asked",
+        "                shown = table.get(code) if table is not None else None",
+        "                shown = None",
+    ),
+    (
+        "pdf: a code without a character is not counted",
+        "                    missed += 1\n",
+        "",
+    ),
+    (
+        "pdf: widths are not added",
+        "            width += widths.get(code, usual)",
+        "            width += usual",
+    ),
+    (
+        "pdf: spaces are not counted",
+        '        spaces = data.count(b" ") if self.size == 1 else 0',
+        "        spaces = 0",
+    ),
+    (
+        "pdf: a table entry of one byte is dropped",
+        "    if len(data) == 1:\n        return chr(data[0])\n",
+        "",
+    ),
+    (
+        "pdf: objects without a limit",
+        "            if len(self.where) >= MAX_OBJECTS:\n                self.whole = False\n                break\n",
+        "",
+    ),
+    (
+        "pdf: the cut at the objects' limit is silent",
+        "            if len(self.where) >= MAX_OBJECTS:\n                self.whole = False\n",
+        "            if len(self.where) >= MAX_OBJECTS:\n",
+    ),
+    (
+        "pdf: the first object of a number is the one",
+        "            self.where[int(found.group(1))] = found.end()",
+        "            self.where.setdefault(int(found.group(1)), found.end())",
+    ),
+    (
+        "pdf: packed objects are not looked for",
+        "        for found in _PACKED.finditer(raw):",
+        "        for found in []:",
+    ),
+    (
+        "pdf: an offset before every object is in the last",
+        "        return self.owner.get(self.starts[at]) if at >= 0 else None",
+        "        return self.owner.get(self.starts[at])",
+    ),
+    (
+        "pdf: any stream is taken for packed objects",
+        '            if entry.get("Type") != "ObjStm":\n                return\n',
+        "",
+    ),
+    (
+        "pdf: an object is read again each time",
+        "        if num in self.cache:\n            return self.cache[num]\n",
+        "",
+    ),
+    (
+        "pdf: the clock is not asked at an object",
+        "            return self.cache[num]\n        self.tick()\n",
+        "            return self.cache[num]\n",
+    ),
+    (
+        "pdf: a packed object comes before one written whole",
+        "            if num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n            elif num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n",
+        "            if num in self.packed:\n                pack, start = self.packed[num]\n                value, pos, count = parse(self.packs[pack], start)\n            elif num in self.where:\n                start = self.where[num]\n                value, pos, count = parse(self.raw, start)\n",
+    ),
+    (
+        "pdf: a broken object is a fault",
+        "                return None\n        except FAULTS:\n            return None\n        if not self.spend(",
+        "                return None\n        except ZeroDivisionError:\n            return None\n        if not self.spend(",
+    ),
+    (
+        "pdf: what is kept of objects has no bound",
+        "        if self.cached > MAX_CACHED:  # a bound on what is kept, not on what is read\n            self.cache.clear()\n            self.cached = count\n",
+        "",
+    ),
+    (
+        "pdf: the clock is not asked at a stream",
+        '            raise Malformed("no stream")\n        self.tick()\n',
+        '            raise Malformed("no stream")\n',
+    ),
+    (
+        "pdf: a stream kept in another file is read from this one",
+        '        if "F" in entry:  # the bytes lie in another file: never opened\n            raise Malformed("a stream kept outside the file")\n',
+        "",
+    ),
+    (
+        "pdf: a stream's length is believed as written",
+        "        if type(length) is int and 0 <= length <= len(raw) and _END.match(raw, start + length):",
+        "        if type(length) is int and 0 <= length <= len(raw):",
+    ),
+    (
+        "pdf: a stream's length is never believed",
+        "        if type(length) is int and 0 <= length <= len(raw) and _END.match(raw, start + length):",
+        "        if False:",
+    ),
+    (
+        "pdf: a stream without its end is not read",
+        "        data = raw[start:stop] if stop >= 0 else raw[start:]",
+        '        data = raw[start:stop] if stop >= 0 else b""',
+    ),
+    (
+        "pdf: any packing is taken for the one undone",
+        '            if kind not in ("FlateDecode", "Fl") or not plain:',
+        "            if not plain:",
+    ),
+    (
+        "pdf: the short name of the packing is not known",
+        '            if kind not in ("FlateDecode", "Fl") or not plain:',
+        '            if kind != "FlateDecode" or not plain:',
+    ),
+    (
+        "pdf: a predictor is passed over in silence",
+        '            if kind not in ("FlateDecode", "Fl") or not plain:',
+        '            if kind not in ("FlateDecode", "Fl"):',
+    ),
+    (
+        "pdf: a part packed another way is passed over in silence",
+        '                self.whole = False\n                raise Malformed("packed in a way that is not undone here")',
+        '                raise Malformed("packed in a way that is not undone here")',
+    ),
+    (
+        "pdf: one part unpacks without its own cap",
+        "        room = min(MAX_STREAM, MAX_INFLATED - self.inflated)",
+        "        room = MAX_INFLATED - self.inflated",
+    ),
+    (
+        "pdf: all parts unpack without the run's cap",
+        "        room = min(MAX_STREAM, MAX_INFLATED - self.inflated)",
+        "        room = MAX_STREAM",
+    ),
+    (
+        "pdf: unpacking has no cap at all",
+        "            out = packer.decompress(data, room)",
+        "            out = packer.decompress(data)",
+    ),
+    (
+        "pdf: a spent budget is silent",
+        '        if room <= 0:\n            self.whole = False\n            return b""',
+        '        if room <= 0:\n            return b""',
+    ),
+    (
+        "pdf: a spent budget unpacks everything",
+        '        if room <= 0:\n            self.whole = False\n            return b""\n',
+        "",
+    ),
+    (
+        "pdf: bytes that do not unpack are silent",
+        "        except zlib.error:\n            self.whole = False\n            raise",
+        "        except zlib.error:\n            raise",
+    ),
+    (
+        "pdf: a part cut at its cap is silent",
+        "        if packer.unconsumed_tail:\n            self.whole = False\n",
+        "",
+    ),
+    (
+        "pdf: what is unpacked is not counted",
+        "        self.inflated += len(out)\n",
+        "",
+    ),
+    (
+        "pdf: a font is built again each time",
+        "        if key in self.fonts:\n            return self.fonts[key][0]\n",
+        "",
+    ),
+    (
+        "pdf: a broken font is a fault",
+        "        with contextlib.suppress(FAULTS):  # a broken font is read as far as it was built",
+        "        with contextlib.suppress(ZeroDivisionError):",
+    ),
+    (
+        "pdf: fonts are kept without a bound",
+        "        if len(self.fonts) >= MAX_FONTS:\n            self.fonts.clear()\n",
+        "",
+    ),
+    (
+        "pdf: the entries kept for fonts have no budget",
+        "        if self.codes + count > MAX_CODES:\n            self.whole = False\n            return False\n",
+        "",
+    ),
+    (
+        "pdf: a spent font budget is silent",
+        "        if self.codes + count > MAX_CODES:\n            self.whole = False\n",
+        "        if self.codes + count > MAX_CODES:\n",
+    ),
+    (
+        "pdf: one entry fewer is kept for fonts",
+        "        if self.codes + count > MAX_CODES:",
+        "        if self.codes + count >= MAX_CODES:",
+    ),
+    (
+        "pdf: entries kept for fonts are not counted",
+        "        self.codes += count\n        return True",
+        "        return True",
+    ),
+    (
+        "pdf: a wide font is read as a simple one",
+        '        wide = entry.get("Subtype") == "Type0"',
+        "        wide = False",
+    ),
+    (
+        "pdf: a wide font has an encoding of one byte",
+        "            font.size, font.table, font.width = 2, None, 1000",
+        "            font.size, font.table, font.width = 2, _WINDOWS, 1000",
+    ),
+    (
+        "pdf: a wide font's usual width is not read",
+        '            font.width = self.get(below.get("DW", 1000))\n',
+        "",
+    ),
+    (
+        "pdf: a wide font's widths are not read",
+        '            self.wide_widths(font, self.get(below.get("W")))\n',
+        "",
+    ),
+    (
+        "pdf: a simple font's encoding is not read",
+        '            self.encoding(font, self.get(entry.get("Encoding")))\n',
+        "",
+    ),
+    (
+        "pdf: a simple font's widths start at code 0",
+        '            font.first = self.get(entry.get("FirstChar", 0))',
+        "            font.first = 0",
+    ),
+    (
+        "pdf: a simple font's widths are kept outside the budget",
+        "            if isinstance(widths, list) and self.keep(len(widths)):",
+        "            if isinstance(widths, list):",
+    ),
+    (
+        "pdf: a font's table to Unicode is not read",
+        '        if isinstance(entry.get("ToUnicode"), Ref):',
+        "        if False:",
+    ),
+    (
+        "pdf: a wide font is never of one-byte codes",
+        "            if wide and sizes == {1}:",
+        "            if False:",
+    ),
+    (
+        "pdf: a simple font follows its table's code size",
+        "            if wide and sizes == {1}:\n                font.size = 1",
+        "            if sizes == {2}:\n                font.size = 2\n            if wide and sizes == {1}:\n                font.size = 1",
+    ),
+    (
+        "pdf: a named encoding is not read",
+        "        if isinstance(entry, Name):\n            font.table = _BASES.get(entry, _WINDOWS)",
+        "        if isinstance(entry, Name):\n            font.table = _WINDOWS",
+    ),
+    (
+        "pdf: a base encoding is not read",
+        '            font.table = base = _BASES.get(self.get(entry.get("BaseEncoding")), _WINDOWS)',
+        "            font.table = base = _WINDOWS",
+    ),
+    (
+        "pdf: named characters are kept outside the budget",
+        "            if isinstance(changes, list) and self.keep(256 + len(changes)):",
+        "            if isinstance(changes, list):",
+    ),
+    (
+        "pdf: a list of named characters is counted as 256 whatever its length",
+        "            if isinstance(changes, list) and self.keep(256 + len(changes)):",
+        "            if isinstance(changes, list) and self.keep(256):",
+    ),
+    (
+        "pdf: named characters change the table every font shares",
+        "                font.table, code = dict(base), 0",
+        "                font.table, code = base, 0",
+    ),
+    (
+        "pdf: named characters all land on one code",
+        "                        font.table[code] = glyph(item)\n                        code += 1",
+        "                        font.table[code] = glyph(item)",
+    ),
+    (
+        "pdf: a code among the names is not read",
+        "                    elif type(item) is int:\n                        code = item",
+        "                    elif type(item) is int:\n                        pass",
+    ),
+    (
+        "pdf: a wide font's listed widths are kept outside the budget",
+        "                if not self.keep(len(second)):\n                    return\n",
+        "",
+    ),
+    (
+        "pdf: a wide font's listed widths start one code late",
+        "                    font.widths[first + step] = width + 0",
+        "                    font.widths[first + step + 1] = width + 0",
+    ),
+    (
+        "pdf: a run of one width is kept whole",
+        "                last = min(second, first + 255)  # a long run of one width: its first codes",
+        "                last = second",
+    ),
+    (
+        "pdf: a run of one width is kept outside the budget",
+        "                if not self.keep(max(0, last - first + 1)):\n                    return\n",
+        "",
+    ),
+    (
+        "pdf: a run of one width ends one code early",
+        "                for code in range(first, last + 1):",
+        "                for code in range(first, last):",
+    ),
+    (
+        "pdf: a string in a table is read as entries",
+        '            elif kind == "string":\n                _text, pos = literal(data, pos)\n            elif kind == "open" and mode',
+        '            elif kind == "open" and mode',
+    ),
+    (
+        "pdf: entries outside a begin and its end are read",
+        '                mode = token[5:] if token[:5] == b"begin" else None',
+        '                mode = token[5:] if token[:5] == b"begin" else mode',
+    ),
+    (
+        "pdf: a listed range is not read",
+        '            elif kind == "open" and mode == b"bfrange" and len(held) == 2:\n                listed = []',
+        "            elif False:\n                listed = []",
+    ),
+    (
+        "pdf: the code sizes of a table are not read",
+        '                if mode == b"codespacerange":\n                    sizes.add(len(value))',
+        '                if mode == b"codespacerange":\n                    pass',
+    ),
+    (
+        "pdf: single entries of a table are outside the budget",
+        "                    if not self.keep():\n                        break\n                    font.chars[",
+        "                    font.chars[",
+    ),
+    (
+        "pdf: ranges of a table are outside the budget",
+        "                    if not self.keep():\n                        break\n                    low, high",
+        "                    low, high",
+    ),
+    (
+        "pdf: a listed range is longer than it says",
+        "                listed = listed[: max(0, high - low + 1)]\n",
+        "",
+    ),
+    (
+        "pdf: a listed range is outside the budget",
+        "                if not self.keep(len(listed)):\n                    break\n",
+        "",
+    ),
+    (
+        "pdf: a listed range starts one code late",
+        "                    font.chars[low + step] = _utf16(value)",
+        "                    font.chars[low + step + 1] = _utf16(value)",
+    ),
+    (
+        "pdf: the ranges are not sorted",
+        "        font.ranges.sort(key=lambda entry: entry[0])\n",
+        "",
+    ),
+    (
+        "pdf: only a page's own resources count",
+        '            node = self.get(node.get("Parent"))',
+        "            node = None",
+    ),
+    (
+        "pdf: the resources above come before a page's own",
+        '            found = self.get(node.get("Resources"))\n            if isinstance(found, dict):\n                return found\n            node = self.get(node.get("Parent"))',
+        '            above = self.get(node.get("Parent"))\n            found = self.resources(above) if isinstance(above, dict) and not isinstance(above.get("Parent"), Ref) else None\n            found = found or self.get(node.get("Resources"))\n            if isinstance(found, dict):\n                return found\n            node = above',
+    ),
+    (
+        "pdf: the first root named is the root",
+        "        top = self.one(int(root[-1])) if root else None",
+        "        top = self.one(int(root[0])) if root else None",
+    ),
+    (
+        "pdf: a node of the tree is walked each time it is named",
+        "                if ref.num in seen:\n                    continue\n                seen.add(ref.num)",
+        "                seen.add(ref.num)",
+    ),
+    (
+        "pdf: the kids are walked last to first",
+        "                todo.extend(reversed(kids))",
+        "                todo.extend(kids)",
+    ),
+    (
+        "pdf: pages without a limit",
+        "            if len(pages) >= MAX_PAGES or len(todo) > MAX_OBJECTS:",
+        "            if len(todo) > MAX_OBJECTS:",
+    ),
+    (
+        "pdf: the cut at the pages' limit is silent",
+        "                self.whole = self.whole and not todo\n                break\n        if pages:",
+        "                break\n        if pages:",
+    ),
+    (
+        "pdf: a file without its tree is called whole",
+        "        if pages:\n            return pages\n        self.whole = False\n",
+        "        if pages:\n            return pages\n",
+    ),
+    (
+        "pdf: a file without its tree has no pages",
+        "        for found in _PAGE.finditer(self.raw):\n            yield self.enclosing(found.start())",
+        "        for found in []:\n            yield self.enclosing(found.start())",
+    ),
+    (
+        "pdf: packed pages of a file without its tree are not found",
+        "            for found in _PAGE.finditer(self.packs[pack]):",
+        "            for found in []:",
+    ),
+    (
+        "pdf: a page found twice is read twice",
+        "            node = self.one(num) if num not in seen else None",
+        "            node = self.one(num)",
+    ),
+    (
+        "pdf: anything that names the page type is a page",
+        '            if isinstance(node, dict) and node.get("Type") == "Page":',
+        "            if isinstance(node, dict):",
+    ),
+    (
+        "pdf: pages of a file without its tree have no limit",
+        "                if len(pages) >= MAX_PAGES:\n                    break\n        return pages",
+        "        return pages",
+    ),
+    (
+        "pdf: only one content stream of a page is read",
+        '        if not isinstance(listed, list):\n            listed = [page.get("Contents")]',
+        '        listed = [page.get("Contents")]',
+    ),
+    (
+        "pdf: a broken content stream is a fault of the page",
+        "            except FAULTS:\n                continue\n            size += len(data)",
+        "            except ZeroDivisionError:\n                continue\n            size += len(data)",
+    ),
+    (
+        "pdf: the streams of one page have no cap together",
+        "            if size > MAX_STREAM:\n                self.whole = False\n                break\n",
+        "",
+    ),
+    (
+        "pdf: the cut of a page's streams is silent",
+        "            if size > MAX_STREAM:\n                self.whole = False\n",
+        "            if size > MAX_STREAM:\n",
+    ),
+    (
+        "pdf: a page's streams are joined without a break",
+        '        return b"\\n".join(parts)',
+        '        return b"".join(parts)',
+    ),
+    (
+        "pdf: values before a step have no cap",
+        "                if operands > MAX_OPERANDS:  # no drawing step takes so many: dropped\n                    del stack[:], marks[:]\n                    continue\n",
+        "",
+    ),
+    (
+        "pdf: a closing bracket with nothing open is a fault",
+        '                elif kind == "close" and marks:',
+        '                elif kind == "close":',
+    ),
+    (
+        "pdf: the clock is not asked among the steps",
+        "            if not steps % TICK:\n                doc.tick()\n",
+        "",
+    ),
+    (
+        "pdf: the next-line steps stay on the line",
+        "                    if op == b\"'\" or op == b'\"':\n                        ly -= lead * d\n                        x = lx\n",
+        "",
+    ),
+    (
+        "pdf: text without a font is not shown",
+        "                    if font is None:\n                        font = Font()\n",
+        "",
+    ),
+    (
+        "pdf: only the last string of a step is shown",
+        '                    for item in stack[-1] if op == b"TJ" else stack[-1:]:',
+        "                    for item in stack[-1:]:",
+    ),
+    (
+        "pdf: a gap inside a step moves nothing",
+        "                            x -= item / 1000.0 * size * th * a",
+        "                            pass",
+    ),
+    (
+        "pdf: a move along the line is not counted",
+        "                    lx += stack[-2] * a\n",
+        "",
+    ),
+    (
+        "pdf: a move across the lines is not counted",
+        "                    ly += stack[-1] * d\n                    x = lx\n                    if op",
+        "                    x = lx\n                    if op",
+    ),
+    (
+        "pdf: a move does not scale with the text",
+        "                    ly += stack[-1] * d\n                    x = lx\n                    if op",
+        "                    ly += stack[-1]\n                    x = lx\n                    if op",
+    ),
+    (
+        "pdf: TD does not set the leading",
+        '                    if op == b"TD":\n                        lead = -stack[-1]\n',
+        "",
+    ),
+    (
+        "pdf: the text's matrix sets no scale",
+        "                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0\n                    lx, ly",
+        "                    lx, ly",
+    ),
+    (
+        "pdf: the text's matrix sets no place",
+        "                    lx, ly = stack[-2] + 0.0, stack[-1] + 0.0\n",
+        "",
+    ),
+    (
+        "pdf: turned text has no scale",
+        "                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0\n                    lx, ly",
+        "                    a = abs(stack[-6])\n                    d = abs(stack[-3])\n                    lx, ly",
+    ),
+    (
+        "pdf: T* stays on the line",
+        '                elif op == b"T*":\n                    ly -= lead * d',
+        '                elif op == b"T*":\n                    pass',
+    ),
+    (
+        "pdf: the font is not changed",
+        "                    font, size = doc.font(resources, stack[-2]), stack[-1] + 0.0",
+        "                    size = stack[-1] + 0.0",
+    ),
+    (
+        "pdf: a new block of text keeps the old place",
+        '                elif op == b"BT":\n                    a = d = 1.0\n                    lx = ly = x = 0.0\n',
+        "",
+    ),
+    (
+        "pdf: character spacing is not read",
+        "                    tc = stack[-1] + 0.0",
+        "                    tc = 0.0",
+    ),
+    (
+        "pdf: word spacing is not read",
+        "                    tw = stack[-1] + 0.0",
+        "                    tw = 0.0",
+    ),
+    (
+        "pdf: the horizontal scale is not read",
+        "                    th = stack[-1] / 100.0",
+        "                    th = 1.0",
+    ),
+    (
+        "pdf: TL sets no leading",
+        '                elif op == b"TL":\n                    lead = stack[-1] + 0.0',
+        '                elif op == b"TL":\n                    pass',
+    ),
+    (
+        "pdf: the page's matrix moves nothing",
+        "                    ox, oy = ox + stack[-2] * sx, oy + stack[-1] * sy\n",
+        "",
+    ),
+    (
+        "pdf: the page's matrix scales nothing",
+        "                    sx *= abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    sy *= abs(stack[-3]) or abs(stack[-4]) or 1.0\n",
+        "",
+    ),
+    (
+        "pdf: the page's matrix is not saved",
+        "                    if len(self.saved) < 64:\n                        self.saved.append(self.ctm)",
+        "                    pass",
+    ),
+    (
+        "pdf: the page's saved states have no bound",
+        "                    if len(self.saved) < 64:",
+        "                    if True:",
+    ),
+    (
+        "pdf: the page's saved states one more than their bound",
+        "                    if len(self.saved) < 64:",
+        "                    if len(self.saved) < 65:",
+    ),
+    (
+        "pdf: the page's matrix is not restored",
+        "                    if self.saved:\n                        self.ctm = self.saved.pop()",
+        "                    pass",
+    ),
+    (
+        "pdf: a restore with nothing saved is a fault of another kind",
+        "                    if self.saved:\n                        self.ctm = self.saved.pop()",
+        "                    self.ctm = self.saved.pop() if self.saved else None",
+    ),
+    (
+        "pdf: forms are not read",
+        "                    self.form(resources, stack[-1], depth)",
+        "                    pass",
+    ),
+    (
+        "pdf: an image among the steps is read as steps",
+        "                    pos = after.end() if after else len(data)",
+        "                    pass",
+    ),
+    (
+        "pdf: an image never ended is read as steps",
+        "                    pos = after.end() if after else len(data)",
+        "                    pos = after.end() if after else pos",
+    ),
+    (
+        "pdf: a step with the wrong values is a fault of the page",
+        "            except FAULTS:\n                pass\n            del stack[:], marks[:]",
+        "            except ZeroDivisionError:\n                pass\n            del stack[:], marks[:]",
+    ),
+    (
+        "pdf: the values of a step stay for the next",
+        "            del stack[:], marks[:]\n            operands = 0",
+        "            operands = 0",
+    ),
+    (
+        "pdf: the count of values is never started again",
+        "            del stack[:], marks[:]\n            operands = 0",
+        "            del stack[:], marks[:]",
+    ),
+    (
+        "pdf: a page's text has no cap",
+        "            if self.length > MAX_TEXT:  # `text_of` says that the text was cut\n                return\n",
+        "",
+    ),
+    (
+        "pdf: codes shown are not counted",
+        "        self.shown += count\n",
+        "",
+    ),
+    (
+        "pdf: codes without a character are not counted for the page",
+        "        self.missed += missed\n",
+        "",
+    ),
+    (
+        "pdf: the first text of a page gets a break",
+        "            if self.end_y is not None:\n                if abs",
+        "            if True:\n                if abs",
+    ),
+    (
+        "pdf: no line ever breaks",
+        "                if abs(line - self.end_y) > 0.6 * high:",
+        "                if False:",
+    ),
+    (
+        "pdf: a raised figure breaks the line",
+        "                if abs(line - self.end_y) > 0.6 * high:",
+        "                if abs(line - self.end_y) > 0.3 * high:",
+    ),
+    (
+        "pdf: a line a little lower does not break",
+        "                if abs(line - self.end_y) > 0.6 * high:",
+        "                if abs(line - self.end_y) > 1.0 * high:",
+    ),
+    (
+        "pdf: only text that moves down breaks the line",
+        "                if abs(line - self.end_y) > 0.6 * high:",
+        "                if self.end_y - line > 0.6 * high:",
+    ),
+    (
+        "pdf: no gap is a space",
+        '                elif here - self.end_x > 0.2 * wide or here - self.end_x < -high:\n                    self.out.append(" ")',
+        '                elif False:\n                    self.out.append(" ")',
+    ),
+    (
+        "pdf: a small gap is a space",
+        "                elif here - self.end_x > 0.2 * wide or",
+        "                elif here - self.end_x > 0.1 * wide or",
+    ),
+    (
+        "pdf: a wider gap is no space",
+        "                elif here - self.end_x > 0.2 * wide or",
+        "                elif here - self.end_x > 0.3 * wide or",
+    ),
+    (
+        "pdf: text set far back gets no space",
+        " or here - self.end_x < -high:",
+        ":",
+    ),
+    (
+        "pdf: the text's length is not counted",
+        "            self.length += len(text) + 1\n",
+        "",
+    ),
+    (
+        "pdf: character spacing moves nothing",
+        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
+        "        move = ((width / 1000.0 * size) + spaces * tw) * th * a",
+    ),
+    (
+        "pdf: word spacing moves nothing",
+        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
+        "        move = ((width / 1000.0 * size) + count * tc) * th * a",
+    ),
+    (
+        "pdf: the horizontal scale moves nothing",
+        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
+        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * a",
+    ),
+    (
+        "pdf: a shown string moves nothing",
+        "        return move\n",
+        "        return 0.0\n",
+    ),
+    (
+        "pdf: the size of the text is not scaled",
+        "        wide, high = abs(size * a * sx) or 1.0, abs(size * d * sy) or 1.0",
+        "        wide, high = abs(size) or 1.0, abs(size) or 1.0",
+    ),
+    (
+        "pdf: any placed drawing is read as a form",
+        '        if not isinstance(doc.get(ref), dict) or doc.get(ref).get("Subtype") != "Form":\n            return\n',
+        "",
+    ),
+    (
+        "pdf: forms nest without a limit",
+        "        if depth >= MAX_FORMS:\n            doc.whole = False\n            return\n",
+        "",
+    ),
+    (
+        "pdf: the cut of nested forms is silent",
+        "        if depth >= MAX_FORMS:\n            doc.whole = False\n",
+        "        if depth >= MAX_FORMS:\n",
+    ),
+    (
+        "pdf: forms nest one level less",
+        "        if depth >= MAX_FORMS:",
+        "        if depth >= MAX_FORMS - 1:",
+    ),
+    (
+        "pdf: a form uses the page's resources, not its own",
+        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
+        "        self.run(data, resources, depth + 1)",
+    ),
+    (
+        "pdf: a form without resources has none",
+        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
+        "        self.run(data, own if isinstance(own, dict) else {}, depth + 1)",
+    ),
+    (
+        "pdf: forms do not count their depth",
+        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
+        "        self.run(data, own if isinstance(own, dict) else resources, depth)",
+    ),
+    (
+        "pdf: a form's matrix stays for the page",
+        "        self.ctm = saved\n",
+        "",
+    ),
+    (
+        "pdf: a locked file is read",
+        "    if _LOCKED.search(raw):\n        raise Locked()\n",
+        "",
+    ),
+    (
+        "pdf: a broken page ends the run",
+        "        except FAULTS:\n            doc.whole = False\n        joined",
+        "        except ZeroDivisionError:\n            doc.whole = False\n        joined",
+    ),
+    (
+        "pdf: a broken page is silent",
+        "        except FAULTS:\n            doc.whole = False\n        joined",
+        "        except FAULTS:\n            pass\n        joined",
+    ),
+    (
+        "pdf: what is no character is kept",
+        '        joined = "".join(page.out).translate(_DROPPED)',
+        '        joined = "".join(page.out)',
+    ),
+    (
+        "pdf: white space is not folded",
+        '        lines = (" ".join(line.split()) for line in joined.split("\\n"))',
+        '        lines = (line for line in joined.split("\\n"))',
+    ),
+    (
+        "pdf: empty lines are kept",
+        '        texts.append("\\n".join(line for line in lines if line))',
+        '        texts.append("\\n".join(line for line in lines))',
+    ),
+    (
+        "pdf: the text of all pages has no cap",
+        "        if length > MAX_TEXT:\n            doc.whole = False\n            break\n",
+        "",
+    ),
+    (
+        "pdf: the cut of the text is silent",
+        "        if length > MAX_TEXT:\n            doc.whole = False\n            break\n",
+        "        if length > MAX_TEXT:\n            break\n",
+    ),
+    (
+        "pdf: fonts without a table are called whole",
+        "    if missed * 2 > shown:\n        doc.whole = False\n",
+        "",
+    ),
+    (
+        "pdf: half the codes missed is not whole",
+        "    if missed * 2 > shown:",
+        "    if missed * 2 >= shown:",
+    ),
+    (
+        "pdf: empty pages at the end are kept",
+        "    while texts and not texts[-1]:\n        texts.pop()\n",
+        "",
+    ),
+    (
+        "pdf: no form feed between pages",
+        '    text = "\\n\\f\\n".join(texts) if any(texts) else ""',
+        '    text = "\\n".join(texts) if any(texts) else ""',
+    ),
+    (
+        "pdf: the text is returned past its cap",
+        "    return text[:MAX_TEXT], len(pages), doc.whole",
+        "    return text, len(pages), doc.whole",
+    ),
+    (
+        "pdf: the pages are not counted",
+        "    return text[:MAX_TEXT], len(pages), doc.whole",
+        "    return text[:MAX_TEXT], len(texts), doc.whole",
+    ),
+    (
+        "pdf: a broken pack is a fault",
+        "                    self.packed[inner] = (num, first + offset)\n        except FAULTS:\n            return",
+        "                    self.packed[inner] = (num, first + offset)\n        except ZeroDivisionError:\n            return",
+    ),
+    (
+        "pdf: packed objects do not count among the objects",
+        "                if len(self.where) + len(self.packed) >= MAX_OBJECTS:\n                    self.whole = False\n                    break\n",
+        "",
+    ),
+    (
+        "pdf: the cut of packed objects is silent",
+        "                if len(self.where) + len(self.packed) >= MAX_OBJECTS:\n                    self.whole = False\n",
+        "                if len(self.where) + len(self.packed) >= MAX_OBJECTS:\n",
+    ),
+    (
+        "pdf: a packed object's place is not from the first",
+        "                    self.packed[inner] = (num, first + offset)",
+        "                    self.packed[inner] = (num, offset)",
+    ),
+    (
+        "pdf: a pack's bytes are not kept",
+        "            self.packs[num] = data\n",
+        "",
+    ),
+    (
+        "pdf: a reference is not followed",
+        "        return self.one(value.num) if isinstance(value, Ref) else value",
+        "        return value",
+    ),
+    (
+        "pdf: a length past the file is asked for",
+        "        if type(length) is int and 0 <= length <= len(raw) and _END.match(raw, start + length):",
+        "        if type(length) is int and 0 <= length and _END.match(raw, start + length):",
+    ),
+    (
+        "pdf: a length before the file is asked for",
+        "        if type(length) is int and 0 <= length <= len(raw) and _END.match(raw, start + length):",
+        "        if type(length) is int and length <= len(raw) and _END.match(raw, start + length):",
+    ),
+    (
+        "pdf: bytes used as they lie in the file are outside the budget",
+        "        if not packed and not self.spend(len(data)):",
+        "        if False:",
+    ),
+    (
+        "pdf: the cut of a spent budget is silent",
+        "            self.whole = False\n            self.inflated = MAX_INFLATED\n",
+        "            self.inflated = MAX_INFLATED\n",
+    ),
+    (
+        "pdf: what does not fit leaves the budget open",
+        "            self.inflated = MAX_INFLATED\n            return False",
+        "            return False",
+    ),
+    (
+        "pdf: what is spent is not counted",
+        "        self.inflated += size\n        self.values += values\n",
+        "        self.values += values\n",
+    ),
+    (
+        "pdf: the values parsed are not counted",
+        "        self.inflated += size\n        self.values += values\n",
+        "        self.inflated += size\n",
+    ),
+    (
+        "pdf: the values parsed have no budget",
+        " or self.values + values > MAX_VALUES:",
+        ":",
+    ),
+    (
+        "pdf: the values' budget is one larger",
+        " or self.values + values > MAX_VALUES:",
+        " or self.values + values > MAX_VALUES + 1:",
+    ),
+    (
+        "pdf: an object's values are not counted",
+        "        if not self.spend(pos - start, count):",
+        "        if not self.spend(pos - start):",
+    ),
+    (
+        "pdf: a stream dict's values are not counted",
+        "        if not self.spend(pos - self.where[ref.num], count):",
+        "        if not self.spend(pos - self.where[ref.num]):",
+    ),
+    (
+        "pdf: a string is built of parts",
+        "    out, depth, at, size, view = bytearray(), 1, pos, len(data), memoryview(data)",
+        "    out, depth, at, size, view = [], 1, pos, len(data), memoryview(data)",
+    ),
+    (
+        "pdf: the codes of a string are all held at once",
+        "else ((data[at] << 8) | data[at + 1] for at in pairs)",
+        "else [(data[at] << 8) | data[at + 1] for at in pairs]",
+    ),
+    (
+        "pdf: the codes counted are those read, not all",
+        "        count = len(data) if self.size == 1 else len(pairs)",
+        "        count = len(out)",
+    ),
+    (
+        "pdf: the budget is one byte larger",
+        "        if self.inflated + size > MAX_INFLATED or",
+        "        if self.inflated + size > MAX_INFLATED + 1 or",
+    ),
+    (
+        "pdf: an object's bytes are not weighed",
+        "        if not self.spend(pos - start, count):  # by its bytes and its values: both are held\n            return None\n",
+        "",
+    ),
+    (
+        "pdf: objects are read on once the budget is spent",
+        "        if self.inflated >= MAX_INFLATED:  # the budget spent: no object is read\n            self.whole = False\n            return None\n",
+        "",
+    ),
+    (
+        "pdf: a stream's own dict is not weighed",
+        '        if not self.spend(pos - self.where[ref.num], count):\n            raise Malformed("the run\'s budget is spent")\n',
+        "",
+    ),
+    (
+        "pdf: streams are read on once the budget is spent",
+        '        if self.inflated >= MAX_INFLATED:\n            self.whole = False\n            raise Malformed("the run\'s budget is spent")\n        entry, pos',
+        "        entry, pos",
+    ),
+    (
+        "pdf: a count of an object stream written as a string is worked out",
+        "            if type(count) is not int:  # a number as the file writes it, never worked out here\n                return\n            for _ in range(count):",
+        "            for _ in range(int(count)):",
+    ),
+    (
+        "pdf: the nodes visited in the tree are not bounded",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves",
+        "            if False:",
+    ),
+    (
+        "pdf: the nodes visited are cut silently",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves\n                self.whole = False\n",
+        "            if visited > MAX_OBJECTS:  # inline nodes are not in `seen`: they may name themselves\n",
+    ),
+    (
+        "pdf: a node named twice counts twice",
+        "                seen.add(ref.num)\n            visited += 1\n",
+        "                seen.add(ref.num)\n                visited += 1\n            visited += 1\n",
+    ),
+    (
+        "pdf: one TJ step reads on past the text's room",
+        "                        if self.length > MAX_TEXT:  # within one step too\n                            break\n",
+        "",
+    ),
+    (
+        "pdf: unpacked bytes are counted twice",
+        "            packed = True\n",
+        "",
+    ),
+    (
+        "pdf: a code's many characters are read without end",
+        "            if made > room:  # a table may give a code many characters\n                break\n",
+        "",
+    ),
+    (
+        "pdf: the characters of a string are not counted",
+        "            made += len(shown)\n",
+        "",
+    ),
+    (
+        "pdf: a string is read with room for any text",
+        "font.read(data, MAX_TEXT - self.length)",
+        "font.read(data, MAX_TEXT)",
+    ),
+    (
+        "pdf: a font written in place is kept by nothing",
+        "        key = (True, ref.num) if isinstance(ref, Ref) else (False, id(ref))",
+        "        key = (True, ref.num) if isinstance(ref, Ref) else (False, None)",
+    ),
+    (
+        "pdf: a font written in place does not hold its dict",
+        "        self.fonts[key] = (font, ref)  # the dict is held, so that its place names no other",
+        "        self.fonts[key] = (font, None)",
+    ),
+    (
+        "pdf: the tree is walked on past what the file can hold",
+        "            if len(pages) >= MAX_PAGES or len(todo) > MAX_OBJECTS:",
+        "            if len(pages) >= MAX_PAGES:",
+    ),
+    (
+        "pdf: the walk stops one name early",
+        "            if len(pages) >= MAX_PAGES or len(todo) > MAX_OBJECTS:",
+        "            if len(pages) >= MAX_PAGES or len(todo) >= MAX_OBJECTS:",
+    ),
+    (
+        "pdf: a tree cut at its limit with nothing left is not whole",
+        "                self.whole = self.whole and not todo\n",
+        "                self.whole = False\n",
+    ),
+    (
+        "pdf: the packed objects of a pack are not put in order",
+        "            starts = sorted(inside[pack])",
+        "            starts = inside[pack]",
+    ),
 ]
 
 COUNT_INVERSIONS = [
@@ -1255,9 +2598,12 @@ def main():
         shutil.copytree(str(ROOT), str(copy), ignore=skip)
         open_ = run(copy, GATE, GATE_INVERSIONS, ["tests/test_fetch_gate.py"])
         open_ += run(copy, SOURCE, SOURCE_INVERSIONS, ["tests/test_fetch_source.py"])
+        open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
-    every = GATE_INVERSIONS + SOURCE_INVERSIONS + COUNT_INVERSIONS + NOTE_INVERSIONS
+    every = (
+        GATE_INVERSIONS + SOURCE_INVERSIONS + PDF_INVERSIONS + COUNT_INVERSIONS + NOTE_INVERSIONS
+    )
     total = sum(1 for name, _, _ in every if ONLY in name)
     print("%d inversions, %d not caught" % (total, len(open_)))
     return 1 if open_ else 0
