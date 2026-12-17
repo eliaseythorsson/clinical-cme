@@ -322,9 +322,12 @@ def check_setting_changes(changes):
         "flashcards",
         "under_the_hood",
         "basis_questions",
+        "websites_reminder",
     ):
         if k in changes and not isinstance(changes[k], bool):
             die("config.%s must be true or false" % k)
+    if "websites" in changes:  # only the site check's record, through `websites --result`
+        die("config.websites is written by `websites --result` alone")
     inbox = changes.get("claims_inbox")
     if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
         die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")

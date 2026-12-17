@@ -86,7 +86,9 @@
   "extras_set_at": null,
   "usage": "full",
   "usage_set_at": null,
-  "set_by_learner": []
+  "set_by_learner": [],
+  "websites": null,
+  "websites_reminder": true
  },
  "review": {
   "last": null,

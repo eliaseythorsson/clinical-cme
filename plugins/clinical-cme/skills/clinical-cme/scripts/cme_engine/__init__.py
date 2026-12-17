@@ -94,6 +94,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   store.py
 #     the commit step (issue #85)
 #     the store: recognise, publish, rebase (issue #57)
+#   websites.py
+#     the websites (issue #597) -> websites
 #   record.py
 #     record
 #     a round in the ledger: record, amend, undo

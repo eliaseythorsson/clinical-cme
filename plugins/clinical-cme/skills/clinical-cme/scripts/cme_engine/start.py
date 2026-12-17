@@ -48,6 +48,7 @@ from .utilities import (
     save_json,
     start_page_changes,
 )
+from .websites import websites_status
 from .work import (
     EVIDENCE_FOR,
     PLAN_FILE,
@@ -73,6 +74,7 @@ def status_dict(st, path, today):
         1 for s in all_sessions if parse_date(s.get("date")) and parse_date(s["date"]) > week_ago
     )
     rdue, rdate = review_status(st, today)
+    sites = websites_status(st)
     return {
         "ok": True,
         "date": iso(today),
@@ -137,6 +139,8 @@ def status_dict(st, path, today):
         # from before the presets once what their spacing now is (null for everyone else)
         "spacing": spacing_status(st),
         "spacing_new": spacing_notice(cfg) if spacing_preset_new(path) else None,
+        # the websites the shell reads (issue #597): only when there is something to do
+        **({"websites": sites} if sites else {}),
     }
 
 

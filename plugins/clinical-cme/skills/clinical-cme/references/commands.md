@@ -49,6 +49,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]` |
 | `review-files --work W [--dir DIR]` |
 | `position --work W [--drop ID \| --reopened ID]` |
+| `websites --work W [--result J]` |
 | `snooze --work W [--days 7]` |
 | `settings --work W [--config J] [--profile J] [--blueprint FILE]` |
 | `theme --work W [--set DOMAIN \| --another]` |
