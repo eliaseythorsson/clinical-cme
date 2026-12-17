@@ -130,8 +130,9 @@ has no such key, and when null) and refused by `settings` unless true or false. 
 the settings `set_by_learner` records, so the usage preset decides it unless the learner set it:
 Full and Economy have them all on, Economy with fewer cards (the podcast picks cost no search since 8.5.0, and Economy keeps them since 8.5.1).
 `config.cards_per_round` (issue #203; 1 to 100, `CARDS_PER_ROUND_LIMITS`, refused by `settings`
-otherwise) is the most cards a round's items get in all: 16 by default, Economy's preset 8, also a
-setting `set_by_learner` records, and content-neutral (`prepared_round.md` §8). The plan carries it as
+otherwise) is the most cards a round's items get in all: 40 by default, Economy's preset 20 (#664), also a
+setting `set_by_learner` records (a stored old default, 16, not set by the learner reads as the
+one in force), and content-neutral (`prepared_round.md` §8). The plan carries it as
 `cards_per_round` and derives `card_caps` from it, the most per item by type: the type's share of
 the budget over the round mix in effect (`CARD_WEIGHTS` MCQ 3, focused 6, case 10), twice over
 (`CARD_SPREAD`), rounded up, at most the budget. The lint refuses kits whose items' cards exceed

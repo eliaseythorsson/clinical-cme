@@ -254,7 +254,7 @@ def test_the_session_documents_are_read_first_and_items_without_a_stored_key_are
     assert {"S0008", "S0010"}.isdisjoint({i["session"] for i in plan["items"]})
     assert out["items"] == len(plan["items"]) <= cme.BACKFILL_ITEMS_MAX
     assert all(os.path.isfile(w.p("backfill", i["source"])) for i in plan["items"])
-    assert plan["max_cards"] == 40 and plan["card_caps"] == {"mcq": 3, "focused": 6, "case": 10}
+    assert plan["max_cards"] == 40 and plan["card_caps"] == {"mcq": 8, "focused": 15, "case": 25}
 
 
 def test_the_output_names_no_topic(tmp_path):
@@ -300,9 +300,9 @@ def test_economy_caps_the_items_and_the_total(tmp_path):
     w = Backfill(tmp_path).setup(st=st)
     w.backfill()
     assert w.plan()["max_cards"] == 20 and w.plan()["card_caps"] == {
-        "mcq": 2,
-        "focused": 3,
-        "case": 5,
+        "mcq": 5,
+        "focused": 8,
+        "case": 13,
     }
 
 
@@ -385,10 +385,10 @@ def test_more_cards_than_an_items_cap_or_the_total_are_left_out(tmp_path):
     w.backfill()
     plan = w.plan()
     mcq = next(i for i in plan["items"] if i["type"] == "mcq")
-    cards = [card(mcq["id"], "drug-cap/past/fact-%d" % k, topic=mcq["topic"]) for k in range(4)]
+    cards = [card(mcq["id"], "drug-cap/past/fact-%d" % k, topic=mcq["topic"]) for k in range(9)]
     w.write_cards(cards)
     out = w.finish()
-    assert out["cards"]["released"] == 3 and out["cards"]["left_out"] == 1
+    assert out["cards"]["released"] == 8 and out["cards"]["left_out"] == 1
     plan["max_cards"] = 2
     w.write("backfill/plan.json", plan)
     assert w.finish()["cards"]["released"] == 2
@@ -505,10 +505,10 @@ def test_economy_set_after_the_selection_caps_the_release(tmp_path):
     w.run_json("--today", TODAY, "settings", "--work", w.path, "--config", '{"usage": "economy"}')
     mcq = next(i for i in plan["items"] if i["type"] == "mcq")
     w.write_cards(
-        [card(mcq["id"], "drug-eco/past/fact-%d" % k, topic=mcq["topic"]) for k in range(3)]
+        [card(mcq["id"], "drug-eco/past/fact-%d" % k, topic=mcq["topic"]) for k in range(6)]
     )
     out = w.finish()
-    assert out["cards"]["released"] == 2 and out["cards"]["left_out"] == 1  # Economy: 2 per MCQ
+    assert out["cards"]["released"] == 5 and out["cards"]["left_out"] == 1  # Economy: 5 per MCQ
 
 
 def test_a_second_job_on_an_older_read_adds_nothing_when_applied_again(tmp_path):

@@ -5,6 +5,31 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.16.0
+
+Flashcards are now one fact, one blank: shorter cards, more of them, each with room for a
+checked explanation on its back (#664, ADR 0039).
+
+- **One fact a card.** Every new card holds one fact with a single blank, in at most two
+  sentences that name the subject and the setting. A regimen becomes a card per fact (the
+  dose, the maximum, how often, the trough), and a list is never one blank.
+- **An explanation on the back.** A card's context may now run to three sentences: when the
+  fact matters, then why it holds or the caveat, on the back and on Anki's Back Extra. The
+  checker verifies each sentence after the first against the card's source and removes any it
+  cannot; the references are as before.
+- **One card of a group a day.** The cards of one subject in one setting (the first two parts of
+  their key) are shown at most one a day, so one card does not give the next away.
+- **More cards a round.** Up to 40 by default, 20 with Economy (it was 16 and 8, when one card
+  could hold six blanks). A number you set yourself stays yours.
+- **Your older cards stay.** Statement cards already in your deck keep their reviews. One you
+  flag or whose guideline changes comes back as single cards, and the statement is retired.
+
+## Flashcard deck 1.4.0
+
+- One card of a group a day; a card split
+  from a statement retires the statement's blanks (#664). Existing decks pick this up at the
+  next close.
+
 ## What is new in version 8.15.0
 
 The screen that decides whether a claim with a figure needs a physician's signature catches

@@ -17,8 +17,8 @@ learner was tested on in several rounds) and `source`: the round's transcript, b
 (`sources/<id>.md`).
 
 A plan of `kind` `fact_gaps` (the fact-gap pass) gives only `gap` items, each with the `gap_id` it
-takes over: the gap closes only when every item of it gets a card, so write for each item the
-statement card that carries the facts its gap names (at least one card per item).
+takes over: the gap closes only when every item of it gets a card, so write for each item a
+card for each fact its gap names, one fact, one blank (rule 13; at least one card per item).
 
 ## 2. Writing
 

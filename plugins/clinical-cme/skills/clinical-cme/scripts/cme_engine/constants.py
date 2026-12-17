@@ -10,7 +10,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.15.0"
+SKILL_VERSION = "8.16.0"
 PAGE_VERSION = "5.12.0"  # page.html carries <meta name="cme-page-version" content="5.12.0">
 
 DEFAULT_CONFIG = {
@@ -63,7 +63,8 @@ DEFAULT_CONFIG = {
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
     "flashcards": True,  # the author writes cards for the facts each item touches (rule 13)
-    "cards_per_round": 16,  # the most cards a round's items may get in all (rule 13, issue #203):
+    "cards_per_round": 40,  # the most cards a round's items may get in all (rule 13, issue #203;
+    # 40 since one fact, one blank, #664: a card is one blank, where a statement held up to six):
     # the author spreads them over the items, gap items first (card_caps); Economy's preset is lower
     "under_the_hood": True,  # one Under the hood note per round (rule 8)
     "basis_questions": True,  # about one round in five, a basis question (rule 14)

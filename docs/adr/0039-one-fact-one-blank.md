@@ -1,0 +1,38 @@
+# One fact, one blank: cards return to a single blank, many more of them
+
+Since #201 a card could be a **statement**: one to three sentences about one subject in one
+setting, keyed `<subject>/<setting>`, with up to six blanks, each its own review, and a statement
+counted as one card toward the round's budget. The owner found the statements too long to review
+well and decided, in a grilling session on 2026-12-17 (#664), to go back to the form ADR 0017
+began with, refined. This supersedes the card form of #201; ADR 0017's two tracks stand.
+
+- **One self-contained fact per card, exactly one blank**, in at most two sentences that name
+  the subject and the setting. Another fact may stand in the sentence as plain text where the
+  setting needs it, never one that gives the answer away. A regimen is split, a card per fact;
+  a list is never one blank.
+- **Fact keys only** (`<subject>/<context>/<what>`) on new cards; a statement key is refused.
+  The first two parts are the card's **group**, derived from the key rather than written as a
+  field of its own, so it cannot disagree with it. The deck shows one card of a group a day, the
+  burying #201 used for a statement's blanks, now across the cards of a regimen.
+- **A longer `context`**: one to three sentences on the back (Anki's Back Extra), the first on
+  when the fact matters, any after it explaining the fact. The checker verifies each sentence
+  after the first against the card's own source and deletes one it cannot; the card stays. The
+  references (`source`, `date`, `guideline`, the `(not in <tag>)` mark) are unchanged.
+- **A bigger budget**: `cards_per_round` 40 by default, 20 with Economy, at most 100 as before,
+  a ceiling and never a target. A learner's own number stays theirs; a ledger that only stored
+  the old default reads the new one.
+- **Older cards stay.** A learner's statements stay in the deck with their reviews and their
+  keys in `card_facts`. A statement listed for a rewrite is written as single cards keyed under
+  it; they are new cards, and the deck lays the statement to rest (`replaces`).
+
+Rejected:
+
+- **A separate `extra` field for the explanation** (first built in #665). Both it and the
+  context line show only on the back, one under the other, and both go to Anki's Back Extra: two
+  fields with one place. The owner chose one longer `context`.
+- **A `group:` field written by the author.** It would say again what the key already says,
+  and could say it differently.
+- **Splitting every statement in the deck.** Every blank's review history would be lost for a
+  form the cards already work in; a statement is split only when it is rewritten anyway.
+- **Scaling a learner's own `cards_per_round`.** The number is theirs; the new meaning shows in
+  what a round gives.

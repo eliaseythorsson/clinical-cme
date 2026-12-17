@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.3.1">
+<meta name="cme-deck-version" content="1.4.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -262,13 +262,14 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.3.1";
+  const VERSION = "1.4.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure"];
+                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
+                   "replaces"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -285,6 +286,7 @@ var DeckCore = (function(){
     card.from_gap = !!c.from_gap;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
+    card.replaces = typeof c.replaces === "string" && c.replaces ? c.replaces : null;   // #664: the statement it was split from
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
     if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
       card.statement = c.statement; card.blank = c.blank;
@@ -319,6 +321,14 @@ var DeckCore = (function(){
     if (nums.length < 2) return [c];
     return nums.map(k => Object.assign({}, c, {id: String(c.id) + ".c" + k, statement: String(c.id), blank: k}));
   }
+  // #664: a card's group, the fact key's `<subject>/<context>` (a statement's key is its own
+  // group): the queue shows one card of a group a day, so one fact does not give another away
+  function groupOf(c){
+    const f = String((c && c.fact) || ""), parts = f.split("/");
+    if (parts.length === 3 && parts.every(Boolean)) return parts[0] + "/" + parts[1];
+    if (parts.length === 2 && parts.every(Boolean)) return f;
+    return null;
+  }
   // the cards of one statement (or the card alone) in the deck
   const sameStatement = (cards, card) => card && card.statement ? cards.filter(c => c.statement === card.statement) : [card];
   // flagging one sibling sets the whole statement aside: its rewrite replaces every blank
@@ -335,6 +345,12 @@ var DeckCore = (function(){
       const card = merge(have.get(s && s.id), s, today, n);
       if (card) out.push(card);
     }
+    // #664: a card split from a statement lays the statement's blanks to rest (its fact key is the
+    // statement's key); a file read again finds them gone already
+    if (incoming && typeof incoming.replaces === "string" && incoming.replaces && out.length)
+      for (const c of have.values())
+        if (c && c.fact === incoming.replaces && !c.gone)
+          out.push(Object.assign({}, c, {gone: today, retired: false, suspended: false, flag: null, suggestion: null}));
     if (incoming && incoming.update === true && out.length) {
       const ids = new Set(sibs.map(s => s && s.id)), root = String(incoming.id);
       for (const c of have.values())
@@ -430,19 +446,22 @@ var DeckCore = (function(){
       (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
       || String(a.released || "").localeCompare(String(b.released || ""))
       || String(a.session || "").localeCompare(String(b.session || "")) || (a.n || 0) - (b.n || 0));
-    // #201: siblings are buried as Anki buries them: once one blank of a statement is reviewed
-    // today, the others wait for another day, and the queue holds one blank of a statement a day
+    // #201, #664: the cards of a group (a statement's blanks, and the single cards of one subject
+    // in one setting) are buried as Anki buries siblings: once one is reviewed today, the others
+    // wait for another day, and the queue holds one card of a group a day
     const seen = new Map();
-    for (const c of cards) if (c && c.statement && c.last === today) {
-      if (!seen.has(c.statement)) seen.set(c.statement, new Set());
-      seen.get(c.statement).add(c.id);
+    for (const c of cards) if (c && !c.gone && groupOf(c) && c.last === today) {
+      const g = groupOf(c);
+      if (!seen.has(g)) seen.set(g, new Set());
+      seen.get(g).add(c.id);
     }
     const taken = new Set();
     const free = (c) => {
-      if (!c.statement) return true;
-      const done = seen.get(c.statement);
-      if ((done && [...done].some(id => id !== c.id)) || taken.has(c.statement)) return false;
-      taken.add(c.statement);
+      const g = groupOf(c);
+      if (!g) return true;
+      const done = seen.get(g);
+      if ((done && [...done].some(id => id !== c.id)) || taken.has(g)) return false;
+      taken.add(g);
       return true;
     };
     return due.filter(free).concat(fresh.filter(free).slice(0, left));
@@ -549,7 +568,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>

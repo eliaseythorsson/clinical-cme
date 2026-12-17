@@ -117,6 +117,15 @@ CARD_OPTIONAL = (
     "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
     "claims",  # claims first (#402): the ids of the claims the card rests on; never released
 )
+# A card's `context` (#664): one to CONTEXT_SENTENCES_MAX sentences with no blank, on the back
+# only: the first says when the fact matters; any after it explain the fact (why, the caveat, the
+# neighbouring fact). The checker verifies each sentence after the first against the card's own
+# source and deletes one it cannot (evidence_check.md §8); the first always stays.
+CONTEXT_SENTENCES_MAX = 3
+# A card split from a statement (#664): a rewrite of a statement the plan lists (`cards_rewrite`)
+# is written as single cards keyed under it (`<statement>/<what>`); each released one carries
+# CARD_REPLACES, the statement's key, and the deck lays the statement's blanks to rest.
+CARD_REPLACES = "replaces"
 # A visual card (#206; rule 13, evidence_figures.md): the author marks a card whose fact is seen
 # (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the
 # checker, which searches, adds `figure: <link> | <source>[ (sign-in)] | look: <what to look at>`
@@ -129,14 +138,16 @@ FIGURE_NONE = "none found"
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
-# a statement card (#201): one key `<subject>/<setting>` (gentamicin/endocarditis) for a 2-3
-# sentence statement with up to STATEMENT_BLANKS_MAX blanks c1..cN, each blank its own review in
-# the deck (siblings, buried the same day). A card's key is a fact key or a statement key; a card
-# with more than one blank has a statement key.
+# One fact, one blank (#664, ADR 0039): every card written now is one self-contained fact, keyed
+# `<subject>/<context>/<what>`, with exactly one blank and at most CARD_SENTENCES_MAX sentences.
+# Its group, `<subject>/<context>` (card_group), is what the deck buries by: one card of a group a
+# day. A statement card (#201: one key `<subject>/<setting>` for up to six blanks, each its own
+# review) is an older card's form only: the learner's statements stay in the deck as they are and
+# their keys in `card_facts`, but no card is written in it any more (card_flaws).
 STATEMENT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*/[a-z0-9]+(?:[-_.+][a-z0-9]+)*$")
 CARD_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){1,2}$")
-STATEMENT_BLANKS_MAX = 6
-STATEMENT_SENTENCES_MAX = 3
+CARD_BLANKS_MAX = 1
+CARD_SENTENCES_MAX = 2
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
 # the end of a sentence: . ! or ? (a closing quote or bracket after it) before a space and a
 # capital or an opening bracket, or at the end; a decimal point (7.5 mg) or "e.g. a" is not one
@@ -211,14 +222,16 @@ def card_flaws(card):
     missing = [f for f in CARD_REQUIRED if not card.get(f)]
     if missing:
         flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
-    if card.get("fact") and not CARD_KEY_RE.match(card["fact"]):
+    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
         flaws.append(
             "'fact' is not a fact key '<subject>/<context>/<what>' "
-            "(levetiracetam/status-epilepticus/dose) or a statement key '<subject>/<setting>' "
-            "(gentamicin/endocarditis), in lower case"
+            "(levetiracetam/status-epilepticus/dose), in lower case: one fact, one card (a "
+            "statement key '<subject>/<setting>' is an older card's)"
         )
     if card.get("cloze"):
-        flaws.extend(cloze_flaws(card["cloze"], card.get("fact")))
+        flaws.extend(cloze_flaws(card["cloze"]))
+    if card.get("context"):
+        flaws.extend(context_flaws(card["context"]))
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
     if card.get("update") is not None and card["update"].lower() != "yes":
@@ -328,38 +341,55 @@ def cloze_sentences(text):
     return len(SENTENCE_END_RE.findall(plain)) or (1 if plain else 0)
 
 
-def cloze_flaws(text, key=None):
-    """What is wrong with a card's cloze (rule 13, #201), in words that name no content: one to
-    STATEMENT_BLANKS_MAX blanks numbered c1..cN, each once and not empty, every blank closed, at
-    most STATEMENT_SENTENCES_MAX sentences; more than one blank only under a statement key."""
+def cloze_flaws(text):
+    """What is wrong with a card's cloze (rule 13, #664), in words that name no content: exactly
+    one blank, {{c1::…}}, not empty and closed, in at most CARD_SENTENCES_MAX sentences."""
     blanks = cloze_blanks(text)
-    nums = [n for n, _ in blanks]
     rest = CLOZE_RE.sub("", text)
     flaws = []
-    if (
-        not blanks
-        or sorted(nums) != list(range(1, len(nums) + 1))
-        or any(not a.strip() for _, a in blanks)
-    ):
+    if not blanks or blanks[0][0] != 1 or any(not a.strip() for _, a in blanks):
+        flaws.append("'cloze' needs one blank, {{c1::…}}, not empty")
+    elif len(blanks) > CARD_BLANKS_MAX:
         flaws.append(
-            "'cloze' needs its blanks numbered from 1, {{c1::…}}, {{c2::…}} …, each number "
-            "once and none empty"
-        )
-    elif len(blanks) > STATEMENT_BLANKS_MAX:
-        flaws.append(
-            "'cloze' has %d blanks: a statement has at most %d"
-            % (len(blanks), STATEMENT_BLANKS_MAX)
+            "'cloze' has %d blanks: one fact, one blank; write each other fact as its own card"
+            % len(blanks)
         )
     elif "{{" in rest or "}}" in rest:
         flaws.append("'cloze' has a blank that is not closed")
-    elif len(blanks) > 1 and key and CARD_KEY_RE.match(key) and not STATEMENT_KEY_RE.match(key):
+    if cloze_sentences(text) > CARD_SENTENCES_MAX:
         flaws.append(
-            "'cloze' has %d blanks: a card with more than one blank is a statement, keyed "
-            "'<subject>/<setting>' (gentamicin/endocarditis)" % len(blanks)
+            "'cloze' has more than %d sentences: the explanation goes in 'context'"
+            % CARD_SENTENCES_MAX
         )
-    if cloze_sentences(text) > STATEMENT_SENTENCES_MAX:
-        flaws.append("'cloze' has more than %d sentences" % STATEMENT_SENTENCES_MAX)
     return flaws
+
+
+def context_flaws(text):
+    """What is wrong with a card's `context` (#664), in words that name no content: one to
+    CONTEXT_SENTENCES_MAX sentences, with no blank."""
+    flaws = []
+    if "{{" in text or "}}" in text:
+        flaws.append("'context' holds a blank: only 'cloze' has one")
+    if cloze_sentences(text) > CONTEXT_SENTENCES_MAX:
+        flaws.append("'context' has more than %d sentences" % CONTEXT_SENTENCES_MAX)
+    return flaws
+
+
+def card_group(key):
+    """A card's group (#664): `<subject>/<context>` of a fact key, or the statement key itself.
+    The deck shows one card of a group a day. None for a key in neither form."""
+    key = str(key or "")
+    if FACT_KEY_RE.match(key):
+        return key.rsplit("/", 1)[0]
+    return key if STATEMENT_KEY_RE.match(key) else None
+
+
+def with_replaces(out, c):
+    """A released card `out` with, for a card split from a statement (`_replaces`), the
+    statement's key (CARD_REPLACES)."""
+    if c.get("_replaces"):
+        out[CARD_REPLACES] = c["_replaces"]
+    return out
 
 
 def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded=None, plan=None):
@@ -458,7 +488,7 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     if isinstance(budget, int) and budget and len(mine) > budget:  # issue #203: the round's budget
         problems.append(
             "the kits hold %d cards for the round's items, at most %d (the plan's cards_per_round; "
-            "a statement is one card): "
+            "one fact, one card): "
             "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
             % (len(mine), budget)
         )
@@ -1014,10 +1044,11 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
             "gap": None,
             "session": sid,
             "released": iso(today),
-            "update": True,
+            # a card split from a statement (#664) is a new card; the statement is laid to rest
+            "update": not c.get("_replaces"),
             "requested": False,
         }
-        return with_figure({k: out[k] for k in CARD_SHAPE}, c)
+        return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -1090,7 +1121,7 @@ def _released_card(c, it, gap_topics, verdict, sid, today):
         "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
         "requested": bool(c.get("requested")),
     }  # asked for by the learner in the round (#109)
-    return with_figure({k: out[k] for k in CARD_SHAPE}, c)
+    return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
 
 
 def _release_warnings(n, warnings):
@@ -1171,7 +1202,8 @@ ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\
 
 def anki_text(cards):
     """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
-    type; columns Text, Back Extra (the context line and the source with its date), tags, and a
+    type; columns Text, Back Extra (the context, one to three sentences since #664, and the source
+    with its date), tags, and a
     GUID made from the fact key, so that a card imported again updates its note. A card with a
     figure (CARD_FIGURE, #206) carries it on Back Extra after the source, as the deck's own plain
     Anki export does (#208): the two files stay the same."""
@@ -1232,7 +1264,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.3.1"  # templates/deck.html carries <meta name="cme-deck-version" content="1.3.1">
+DECK_VERSION = "1.4.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.4.0">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1267,13 +1299,16 @@ def deck_page_current(summary):
 
 def deck_card(c):
     """A released card (CARD_SHAPE) as the deck's round file carries it: its id first. A card from
-    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards, and a
-    visual card its verified figure (CARD_FIGURE, #206)."""
+    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards, a
+    visual card its verified figure (CARD_FIGURE, #206), and a card split from a statement the
+    statement's key (CARD_REPLACES, #664)."""
     out = dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
     if c.get("backfill"):
         out["backfill"] = True
     if isinstance(c.get(CARD_FIGURE), dict):  # #206: shown on the card's back only
         out[CARD_FIGURE] = dict(c[CARD_FIGURE])
+    if isinstance(c.get(CARD_REPLACES), str) and c[CARD_REPLACES]:  # #664: a statement split
+        out[CARD_REPLACES] = c[CARD_REPLACES]
     return out
 
 
@@ -2252,7 +2287,18 @@ def rewrite_flaws(card, rewrites):
     item: its topic is the one of the card it replaces (the entry's, else its first tag). It is an
     update of its fact key (`update: yes`, #105), and a rewrite for a changed source names the tag
     the plan gives as cited now (`now`), or `none`. Names no tag: the problems reach the conversation."""
-    e = None if rewrites is None else rewrites.get(card.get("fact"))
+    fact = card.get("fact") or ""
+    parent = fact.rsplit("/", 1)[0] if FACT_KEY_RE.match(fact) else None
+    # one fact, one blank (#664): a statement the plan lists is rewritten as single cards keyed
+    # under it, each a new card that lays the statement to rest (CARD_REPLACES), never an update
+    split = (
+        rewrites is not None
+        and fact not in rewrites
+        and parent in rewrites
+        and bool(STATEMENT_KEY_RE.match(parent or ""))
+    )
+    card["_replaces"] = parent if split else None
+    e = None if rewrites is None else rewrites.get(parent if split else fact)
     tags = card.get("tags") or []
     e = e if isinstance(e, dict) else {}
     card.update(
@@ -2261,9 +2307,17 @@ def rewrite_flaws(card, rewrites):
         subtopic=e.get("subtopic") if e.get("topic") else (tags[1] if len(tags) > 1 else None),
     )
     flaws = []
-    if rewrites is not None and card.get("fact") not in rewrites:
-        flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
-    if (card.get("update") or "").lower() != "yes":  # one notion of update (#105)
+    if rewrites is not None and fact not in rewrites and not split:
+        flaws.append(
+            "a rewrite whose fact key is not in the plan's cards_rewrite, nor under a statement "
+            "key it lists"
+        )
+    if split and (card.get("update") or "").lower() == "yes":
+        flaws.append(
+            "a card split from a statement is a new card: leave 'update' out (the statement is "
+            "laid to rest)"
+        )
+    elif not split and (card.get("update") or "").lower() != "yes":  # one notion of update (#105)
         flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
     if e.get("topic") and e["topic"] not in tags:
         flaws.append("'tags' does not hold the topic id of the card it rewrites")

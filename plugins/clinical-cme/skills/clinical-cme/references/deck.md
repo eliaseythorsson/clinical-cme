@@ -107,6 +107,15 @@ reason to read the deck then.
   `<card id>.c<n>`), each with its own schedule, shows the whole statement with only that blank
   hidden, and shows at most one sibling of a statement a day (the others are buried until the
   next day). Flagging a sibling, a suspension and an update act on the whole statement.
+- **One card of a group a day** (#664). Cards are written one fact, one blank since #664; the
+  cards of one subject in one setting share a group, the first two parts of their fact key
+  (`gentamicin/endocarditis` for `gentamicin/endocarditis/dose`), and an older statement's key is
+  its own group. The deck page shows at most one card of a group a day, a statement's blanks
+  included, so one card does not give the next away. Anki buries only a note's own siblings: in
+  an Anki import the cards of a group are separate notes and may fall due the same day.
+- **A split statement** (#664). A card split
+  from a statement (`replaces`: the statement's key) lays the statement's blanks to rest (`gone`)
+  when the deck adds it; a file read again changes nothing.
 
 ## 4. What the learner does on the deck page
 

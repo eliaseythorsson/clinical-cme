@@ -30,7 +30,7 @@ section of this file.
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
              "show_coding": true, "reminders": false, "listening": true, "figures": true,
-             "flashcards": true, "cards_per_round": 16, "under_the_hood": true, "basis_questions": true, "extras_set_at": null,
+             "flashcards": true, "cards_per_round": 40, "under_the_hood": true, "basis_questions": true, "extras_set_at": null,
              "usage": "full", "usage_set_at": null, "set_by_learner": ["mcqs", "focused", "case"],
              "resource_preferences": {"free_only": false, "formats": ["guidelines"]}},
   "review": {"last": null, "next_due": "2026-11-19", "period_start": "2026-10-08"},
