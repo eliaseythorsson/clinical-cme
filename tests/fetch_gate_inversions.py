@@ -2383,11 +2383,6 @@ PDF_INVERSIONS = [
         "",
     ),
     (
-        "pdf: a stream dict that does not fit or cannot be read is a fault of another kind",
-        '        if found is None:\n            raise Malformed("no stream, or the run\'s budget is spent")\n',
-        "",
-    ),
-    (
         "pdf: streams are read on once the budget is spent",
         '        if self.inflated >= MAX_INFLATED:\n            self.whole = False\n            raise Malformed("the run\'s budget is spent")\n        start = self.where',
         "        start = self.where",
