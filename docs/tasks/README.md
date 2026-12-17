@@ -18,7 +18,7 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 ## The rules every task follows
 
 1. **The hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a PR, a comment or a doc.
-2. **Three-line prompt.** The scheduled prompt is three lines: work unattended; the repos it needs (checked by the preflight, attached only if a check fails); read `docs/tasks/<task>.md` in https://github.com/eliaseythorsson/clinical-cme and follow it. Nothing else lives in the prompt. The exact prompts are below.
+2. **Three-line prompt.** The scheduled prompt is three lines: work unattended; the repos it needs (checked by the preflight, attached only if a check fails); read `docs/tasks/<task>.md` in https://github.com/eliaseythorsson/clinical-cme and follow it. Nothing else lives in the prompt, except in a trial task's ("Trial runs"). The exact prompts are below.
 3. **Preflight first.** Before any work, run the preflight below. On the first failure print one line naming the cause and the fix, and stop.
 4. **Report in 5 lines or fewer**, as the task's final reply (below): what was done in counts (points, claims, PRs), its token use and its times. Guideline wording is never in a report: ids, tags, page numbers and counts only.
    - **Token use** is what was measured: the sum of the `subagent_tokens` each helper's result gave (`helpers 1,660,412 tokens`), or `no helpers` when none ran. Never an estimate of the session's own tokens: the session cannot read them (#507). `/usage` and the status line show a session's totals to a person at a terminal, not to the session, and a scheduled run has neither.
@@ -27,7 +27,20 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 6. **Models.** Opus for the session and every helper, nothing below it (ADR 0035: on 2026-12-14 Haiku and Sonnet fell short of 99% of the next model up on the easiest check). A scheduled task's own model setting is Opus too.
 7. **Budget.** Each task file states its helpers and time. Stop at the limit and report what was left.
 8. **Never** list, query or attach `clinical-modules`, `fallaskoli` or `phd_thesis`. Never merge with an agent: a bank PR gets auto-merge turned on, and GitHub merges it.
-9. **A fresh session each firing.** Every task is made with no persistent session (`persist_session: false`, no `persistent_session_id`; checked with `list_triggers` on 2026-12-15, #519), so each night starts from nothing and no earlier reply sways the next. Recreate a task that shows a `persistent_session_id`. Never fire a task by hand while its run is still going: on 2026-12-15 a hand firing four minutes after the 02:32 start ran as a second turn of that run's session, with the skill and store already loaded, so its numbers stood for nothing. A trial is a separate one-off task with the measuring in its prompt (#499), fired once no run of that task is live, never a second firing into a session that already ran.
+9. **A fresh session each firing.** Every task is made with no persistent session (`persist_session: false`, no `persistent_session_id`; checked with `list_triggers` on 2026-12-15, #519), so each night starts from nothing and no earlier reply sways the next. Recreate a task that shows a `persistent_session_id`. Never fire a task by hand while its run is still going: on 2026-12-15 a hand firing four minutes after the 02:32 start ran as a second turn of that run's session, with the skill and store already loaded, so its numbers stood for nothing. A trial is a separate one-off task, never a second firing into a session that already ran ("Trial runs" below).
+
+## Trial runs
+
+A trial (a smaller run, or one that measures) is a **one-off task of its own** whose prompt holds
+the task's three lines (below) plus the trial's settings, from the task file's "Trial" line, and
+what to measure. Never text sent with a hand firing (#499): on 2026-12-15 such text came either
+as a later turn, after the task's own prompt had run its full batch (claims weekly: 60 points,
+audit 50, about 1.53M helper tokens, before the small batch), or in the same turn marked as data
+not to be followed, so the session ran the task as written (overnight prep). Rule 5 makes that
+the right reading, so a firing's text can never make a run smaller. The trial task's model is set
+to Opus after it is made (a task made from a chat takes that chat's model; rule 6). It is fired
+once no run of the task it copies is live (rule 9), and deleted after it has run. Only the owner
+makes, fires and deletes tasks.
 
 ## Preflight
 
