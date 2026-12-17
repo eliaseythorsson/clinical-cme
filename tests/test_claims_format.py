@@ -1243,9 +1243,24 @@ def test_what_the_forms_of_issue_642_leave_alone(statement):
         "Give Sprocketol at bedtime.",
         "Give Sprocketol at night.",
         "Sprocketol is best taken with water at night.",
+        "Prescribe Sprocketol at night.",
+        "Sprocketol at night is preferred.",
+        "Give Sprocketol with food, e.g. a snack, at night.",
+        "Refit widgets that hum at night.",  # counted alone since the review of #652
+        "Refit every 21st day.",
+        "Refit every 11th week.",
         # #650 item 4: a ratio by a verb, with a word between, or hyphenated
         "Halve the dose.",
         "Halve each dose of Sprocketol.",
+        "Halve a dose of Sprocketol.",
+        "Halve every dose of Sprocketol.",
+        "The dose should be halved.",
+        "The dose should be doubled.",
+        "The dose should be tripled.",
+        "The dose should be quadrupled.",
+        "Give a quadruple dose.",
+        "Give a quadruple-dose.",
+        "Quadruple dose of Sprocketol.",
         "Quadruple the dose.",
         "Refit by halving the dose.",
         "Refit by doubling the dose.",
@@ -1291,41 +1306,6 @@ def test_a_short_time_word_after_the_sources_year_makes_it_a_figure():
 
 
 @pytest.mark.parametrize(
-    "verb",
-    [
-        "Give",
-        "Given",
-        "Gives",
-        "Giving",
-        "Take",
-        "Taken",
-        "Takes",
-        "Taking",
-        "Administer",
-        "Administered",
-        "Administers",
-        "Dose",
-        "Dosed",
-        "Dosing",
-        "Inhale",
-        "Inhaled",
-        "Inhales",
-        "Inject",
-        "Injected",
-        "Injects",
-        "Apply",
-        "Applied",
-        "Use",
-        "Used",
-        "Uses",
-    ],
-)
-def test_a_dose_verb_before_at_night_is_a_figure(verb):
-    """#650 item 3: `at night` is the interval of a dose only after a verb that gives one."""
-    assert needs("%s Sprocketol at night." % verb) is True
-
-
-@pytest.mark.parametrize(
     "statement",
     [
         # names a digit opens: `HR` stays one (2HRZE/4HR), ordinals with a hyphen are names
@@ -1333,8 +1313,7 @@ def test_a_dose_verb_before_at_night_is_a_figure(verb):
         "Offer the 4HR course.",
         "Offer a 3rd-generation sprocket.",
         "Use the 2nd refit of the flange.",
-        # `at night` with no verb that gives a dose, and a quadruple course
-        "Refit widgets that hum at night.",
+        # a quadruple course
         "Offer quadruple sprocket therapy.",
         "Offer a refit to a third of the committee.",
         # not covered (ADR 0033): `bid` and the like, a bare number word, a single letter
