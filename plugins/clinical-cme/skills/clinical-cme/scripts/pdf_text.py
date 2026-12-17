@@ -26,7 +26,9 @@ whose bytes run on, or many objects that share their bytes, spend the same budge
 that would unpack to more is cut there, and once it is spent no object is read. The values of
 all objects read count too, at most `MAX_VALUES` for the run (a value of one byte, `/` or
 `[]`, is held in about a hundred), so what the run keeps, the page dicts included, stays
-within them; past it, the budget is spent the same way. One object
+within them; past it, the budget is spent the same way. An object that cannot be read spends
+what was read of it before the fault, and its place is never read again; each entry of a
+page's list of parts counts as a value, for each page that names the list. One object
 holds at most `MAX_ITEMS` values, nested `MAX_DEPTH` deep; one drawing step at most
 `MAX_OPERANDS` values before it; a form inside a form at most `MAX_FORMS` deep; at most
 `MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in, and nodes visited by, the
@@ -34,9 +36,11 @@ walk of the page tree), `MAX_CODES` kept entries of fonts (codes, widths, named 
 and the table each list of them makes), `MAX_FONTS` kept fonts, `MAX_CACHED` kept values of
 objects and `MAX_TEXT` characters, a shown string and a `TJ` step read no further than the
 text has room. Every pattern is matched in one pass, and a number longer than `MAX_DIGITS` is
-not worked out (a count written as a string is not taken). Time is the caller's: `tick` is
-called at every part and every `TICK` steps, and what it raises ends the work (the reader's
-deadline).
+not worked out (a count written as a string is not taken), and an object stream's index
+ends at its first entry that is not two whole numbers. Time is the caller's: `tick` is called
+at every part and every `TICK` values of a drawing, entries of an index or entries of a list
+of parts, and what it raises
+ends the work (the reader's deadline).
 
 A file that breaks its own rules costs the page or the font where it does (`FAULTS`), never
 the run. `whole` is False when a bound cut the work, a part could not be unpacked, or more of
@@ -113,6 +117,17 @@ class Locked(Exception):
 class Malformed(Exception):
     """The file does not hold what a PDF holds at this place."""
 
+    at, values = None, 0  # no `__init__` of its own: a raise stays as cheap as Exception's
+
+
+class Unparsed(Malformed):
+    """An object `parse` could not read: where it stopped (`at`) and how many values it had
+    counted by then (`values`)."""
+
+    def __init__(self, why, at, values):
+        super().__init__(why)
+        self.at, self.values = at, values
+
 
 # What a file that breaks its own rules can raise: it costs the page or the font, never more.
 FAULTS = (
@@ -168,6 +183,9 @@ def unhex(token):
 def literal(data, pos):
     """(bytes, next position) of a string `(...)` whose opening bracket ends just before
     `pos`: brackets inside it in pairs, a backslash before what it escapes. One pass."""
+    found = _IN_STRING.search(data, pos)
+    if found is not None and data[found.start()] == 0x29:  # no bracket and no escape inside
+        return data[pos : found.start()], found.end()
     out, depth, at, size, view = bytearray(), 1, pos, len(data), memoryview(data)
     while True:  # one buffer, not a part for each bracket: a part costs far more than a byte
         found = _IN_STRING.search(data, at)
@@ -211,7 +229,7 @@ def parse(data, pos):
     while True:
         found = _TOKEN.match(data, pos)
         if found is None:
-            raise Malformed("no object")
+            raise Unparsed("no object", pos, count)
         kind = found.lastgroup
         token = found.group(kind)
         pos = found.end()
@@ -219,13 +237,13 @@ def parse(data, pos):
             continue
         if kind == "open":
             if len(open_) >= MAX_DEPTH:
-                raise Malformed("too deep")
+                raise Unparsed("too deep", pos, count)
             open_.append([])
             kinds.append(token)
             continue
         if kind == "close":
             if not open_ or (token == b">>") != (kinds[-1] == b"<<"):
-                raise Malformed("closed what was not open")
+                raise Unparsed("closed what was not open", pos, count)
             items = open_.pop()
             if kinds.pop() == b"<<":
                 keys = items[0::2]
@@ -249,12 +267,12 @@ def parse(data, pos):
         elif kind == "word" and token in (b"true", b"false", b"null"):
             value = {b"true": True, b"false": False}.get(token)
         else:
-            raise Malformed("not an object")
+            raise Unparsed("not an object", pos, count)
         if not open_:
             return value, pos, count + 1
         count += 1
         if count > MAX_ITEMS:
-            raise Malformed("too many values")
+            raise Unparsed("too many values", pos, count)
         open_[-1].append(value)
 
 
@@ -513,6 +531,7 @@ class _Document:
         self.inflated = self.codes = self.cached = self.values = 0
         self.cache, self.fonts = {}, {}
         self.where, self.packed, self.packs = {}, {}, {}
+        self.broken = set()  # the places of objects that could not be read: never read again
         for found in _OBJECT.finditer(raw):
             if len(self.where) >= MAX_OBJECTS:
                 self.whole = False
@@ -541,14 +560,18 @@ class _Document:
             first, pos, count = entry["First"] + 0, 0, entry.get("N")
             if type(count) is not int:  # a number as the file writes it, never worked out here
                 return
-            for _ in range(count):  # as many as its bytes hold, whatever it says
+            for at in range(count):  # as many as its bytes hold, whatever it says
                 if len(self.where) + len(self.packed) >= MAX_OBJECTS:
                     self.whole = False
                     break
+                if not at % TICK:
+                    self.tick()
                 inner, pos, _count = parse(data, pos)
                 offset, pos, _count = parse(data, pos)
-                if type(inner) is int and type(offset) is int:
-                    self.packed[inner] = (num, first + offset)
+                if type(inner) is not int or type(offset) is not int:  # the index ends here
+                    self.whole = False
+                    break
+                self.packed[inner] = (num, first + offset)
         except FAULTS:
             return
 
@@ -569,6 +592,24 @@ class _Document:
         self.values += values
         return True
 
+    def read(self, place, data, start):
+        """(value, next position, values counted) of the object written at `start` of `data`,
+        its bytes and its values spent; None for one that does not fit, or that cannot be read.
+        A place that could not be read is remembered and never read again (many objects may
+        share it), and what was read of it before the fault is spent like any object."""
+        if place in self.broken:
+            return None
+        try:
+            value, pos, count = parse(data, start)
+        except FAULTS as fault:
+            self.broken.add(place)
+            stop = getattr(fault, "at", None)
+            self.spend(stop - start if stop is not None else 0, getattr(fault, "values", 0) + 1)
+            return None
+        if not self.spend(pos - start, count):  # by its bytes and its values: both are held
+            return None
+        return value, pos, count
+
     def one(self, num):
         if num in self.cache:
             return self.cache[num]
@@ -576,19 +617,16 @@ class _Document:
         if self.inflated >= MAX_INFLATED:  # the budget spent: no object is read
             self.whole = False
             return None
-        try:
-            if num in self.where:
-                start = self.where[num]
-                value, pos, count = parse(self.raw, start)
-            elif num in self.packed:
-                pack, start = self.packed[num]
-                value, pos, count = parse(self.packs[pack], start)
-            else:
-                return None
-        except FAULTS:
+        if num in self.where:
+            found = self.read((None, self.where[num]), self.raw, self.where[num])
+        elif num in self.packed:
+            pack, start = self.packed[num]
+            found = self.read((pack, start), self.packs[pack], start)
+        else:
             return None
-        if not self.spend(pos - start, count):  # by its bytes and its values: both are held
+        if found is None:
             return None
+        value, _pos, count = found
         self.cached += count
         if self.cached > MAX_CACHED:  # a bound on what is kept, not on what is read
             self.cache.clear()
@@ -607,9 +645,11 @@ class _Document:
         if self.inflated >= MAX_INFLATED:
             self.whole = False
             raise Malformed("the run's budget is spent")
-        entry, pos, count = parse(raw, self.where[ref.num])
-        if not self.spend(pos - self.where[ref.num], count):
-            raise Malformed("the run's budget is spent")
+        start = self.where[ref.num]
+        found = self.read((None, start), raw, start)
+        if found is None:
+            raise Malformed("no stream, or the run's budget is spent")
+        entry, pos, _count = found
         begin = _STREAM.match(raw, pos)
         if not isinstance(entry, dict) or begin is None:
             raise Malformed("no stream")
@@ -858,7 +898,11 @@ class _Document:
         if not isinstance(listed, list):
             listed = [page.get("Contents")]
         parts, size = [], 0
-        for ref in listed:
+        for at, ref in enumerate(listed):
+            if not at % TICK:
+                self.tick()
+            if not self.spend(0, 1):  # each entry walked counts: a list shared by many pages
+                break  # is walked again for each of them
             try:
                 _entry, data = self.stream(ref)
             except FAULTS:
@@ -896,6 +940,9 @@ class _Page:
                 return
             kind = found.lastgroup
             pos = found.end()
+            steps += 1
+            if not steps % TICK:  # at every TICK values too: one step may hold many
+                doc.tick()
             if kind != "word":
                 operands += 1
                 if operands > MAX_OPERANDS:  # no drawing step takes so many: dropped
@@ -917,9 +964,6 @@ class _Page:
                     stack[at:] = [stack[at:]]
                 continue
             op = found.group(kind)
-            steps += 1
-            if not steps % TICK:
-                doc.tick()
             try:
                 if op == b"TJ" or op == b"Tj" or op == b"'" or op == b'"':
                     if op == b"'" or op == b'"':
@@ -988,9 +1032,12 @@ class _Page:
     def show(self, font, data, x, y, size, a, d, tc, tw, th):
         """The characters of one shown string are added, after a line break or a space where
         the text has moved; returns how far the string moves the place of the next one."""
-        text, width, count, spaces, missed = font.read(data, MAX_TEXT - self.length)
-        self.shown += count
-        self.missed += missed
+        if data:
+            text, width, count, spaces, missed = font.read(data, MAX_TEXT - self.length)
+            self.shown += count
+            self.missed += missed
+        else:  # what reading nothing gives, without the reading
+            text, width, count, spaces = "", 0, 0, 0
         sx, sy, ox, oy = self.ctm
         wide, high = abs(size * a * sx) or 1.0, abs(size * d * sy) or 1.0
         here, line = ox + x * sx, oy + y * sy
@@ -1009,6 +1056,9 @@ class _Page:
     def form(self, resources, label, depth):
         """A drawing placed on the page (`Do`): its own steps are read, if it is a form."""
         doc = self.doc
+        if doc.inflated >= MAX_INFLATED:  # the budget spent: no form is read, nor looked up
+            doc.whole = False
+            return
         placed = doc.get(resources.get("XObject"))
         ref = placed.get(label) if isinstance(placed, dict) else None
         if not isinstance(doc.get(ref), dict) or doc.get(ref).get("Subtype") != "Form":
