@@ -196,6 +196,11 @@ repository of theirs as `owner/name` or a folder's absolute path; null: none. `s
 refused), `start` prints it, and the examiner brings the index into the work folder
 (`evidence_library.md`). It leaves the prepared round standing (`prepared_round.md` §8).
 
+`config.websites` (#597): the last site check's record (host names and counts; null: never
+checked), written only by `websites --result` (`commands/websites.md`).
+`config.websites_reminder` (true or false) false: the learner declined that setup for good.
+Both keep the prepared round.
+
 `profile.tools` (issue #439): what the page's **Your tools** tab lists that the page cannot see
 for itself, the learner's scheduled tasks: `{"tasks": [{"name": "Overnight preparation", "when":
 "daily 03:10", "what": "prepares the next round", "needs_mac": false}]}`; null: none. `name` and

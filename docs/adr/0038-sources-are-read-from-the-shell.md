@@ -187,6 +187,14 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   the host named beside it (`# check: <host>`). Exit 0 when none is missing, 4 when any is.
   Measured live in an agent's cloud session only (#596's pull request); the owner's three runs
   wait for #593's list.
+- **The ledger keeps the check's result** (#597): `cme.py websites --result <json>` stores the
+  record `check_sites.py --json` printed in `config.websites` (host names and counts, and the
+  entries of `hooks/allowed_websites.txt` it covered; never a page). The engine makes no
+  request. `open` and `start` print `websites` only when there is something to do: `setup`
+  (never checked, or a site missing at the last check) or `changed` (entries added to the
+  plugin's list since the last check that found none missing). Nothing while the plugin ships
+  no `allowed_websites.txt` (#593), and nothing once the learner declines
+  (`config.websites_reminder` false). A round is never refused for it; the words are #599's.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
   papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,

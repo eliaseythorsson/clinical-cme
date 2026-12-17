@@ -41,6 +41,11 @@ COMMANDS = (
         "With the setting `claims_signing` (the owner's signing page, issue #427) also "
         "`claims_signing`: `page` (its slug) and `comment_review` (where the procedure that turns "
         "his private comments on the page into suggested edits is, issue #436; `requests.md` §1). "
+        "`websites` (issue #597, `state_settings.md` §1.1), only when there is something to do "
+        "about the websites the shell reads: `state` `setup` (never checked, or a site missing "
+        "at the last check: `missing`) or `changed` (the plugin's list has entries `added` since "
+        "the last check that found none missing), and `read`; absent when the learner declined "
+        "it or the plugin ships no such list. "
         "With `newer_version` the ledger is of a newer ledger format than this engine's (`say`: "
         "the line for the learner): read-only requests go on, and every command that would write "
         "the "
@@ -72,7 +77,7 @@ COMMANDS = (
         "`estimate_rounds` when the estimate is at the learner's own pace, `round_clock.md` §6.2) "
         "under `plan`, plus "
         "`helpers`, `prepare_ahead`, `speed_settings_new`, `spacing` and `spacing_new` "
-        "(`spacing_policy.md` §4.3). "
+        "(`spacing_policy.md` §4.3), and `websites` as `open` prints it. "
         "No topic names. With a plan it also "
         "prints what the first message needs, so that nothing else is run or read before it: "
         '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
@@ -1106,6 +1111,20 @@ COMMANDS = (
         "12); refused "
         "the second time. The ledger and the page file go into the publish set; the prepared round "
         "is kept.",
+    ),
+    (
+        "`websites --work W [--result J]`",
+        "Whether the learner's account allows the websites the shell reads (issue #597, ADR "
+        "0038). `--result`: the record `scripts/check_sites.py --json` printed (inline or a "
+        "file), stored in `config.websites` (`state_settings.md` §1.1): its `listed`, "
+        "`allowed`, `missing`, `no_answer`, `not_checked`, `proxy` and `list` (the check's "
+        "hash), with `checked` (the date), `ok` (none missing), `passed` (the date of the last "
+        "check with none missing) and `entries` (the plugin's list, `hooks/allowed_websites.txt`, "
+        "as that check read it); refused when the plugin ships no such list, when the record "
+        "names a host or a count that is not of that list, or when the shell had no proxy. The "
+        "ledger goes into the publish set; the prepared round is kept. Alone: prints `websites` "
+        "as `open` would, `reminder`, `stored` and `list` (whether the plugin ships the list), "
+        "writing nothing. Host names and counts only.",
     ),
     ("`snooze --work W [--days 7]`", "Postpone a due review. Keeps the prepared round."),
     (

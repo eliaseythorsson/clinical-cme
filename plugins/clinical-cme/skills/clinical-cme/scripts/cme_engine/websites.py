@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The websites: whether the learner's account allows the plugin's sites (issue #597)."""
+
+import json
+import os
+import re
+
+from .store import NEUTRAL, commit
+from .utilities import die, iso, load_json_arg, today_from
+from .work import current_ledger, job
+
+# ---------------------------------------------------------------- the websites (issue #597)
+#
+# The shell reads sources only from the hosts the learner's account allows ("Allowed websites",
+# ADR 0038), and a round must know, without a request, whether this learner has set them up.
+# `scripts/check_sites.py --json` asks the sites; `websites --result` stores what it found in
+# `config.websites`, and `open` and `start` print `websites` when there is something to do:
+#
+#   never checked, or the last check found a site missing  -> {"state": "setup", ...}
+#   the last check found none missing, the list unchanged  -> nothing
+#   ... and the plugin's list has entries added since      -> {"state": "changed", "added": [...]}
+#
+# Nothing is printed while the learner declined the setup (`config.websites_reminder` false), and
+# nothing where the plugin ships no list of sites for a learner to enter (`WEBSITES_LIST`, issue
+# #593; the skill folder installed without the plugin has none). A round is never refused for it.
+# The engine makes no request: it reads the plugin's list and the check's record only. Only host
+# names and counts are kept, never a page or a fault's words.
+
+WEBSITES_LIST = "allowed_websites.txt"  # the entries a learner adds, beside the fetch gate (#593)
+WEBSITES_READ = "onboarding.md"  # where the setup is (its section: issue #599)
+WEBSITES_LIST_MAX = 256 * 1024  # bytes of the list read, as the gate's own MAX_LIST
+NO_HOST_NAME = "an entry that is no host name"  # check_sites.py's name for such an entry
+CHECK_HASH_RE = re.compile(r"^sha256:[0-9a-f]{16}$")
+_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_LAST_LABEL_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+
+
+def websites_list_path():
+    """The plugin's list of the sites a learner enters: `hooks/allowed_websites.txt` of the
+    plugin that holds this skill (scripts/cme_engine/ -> the plugin's root)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.join(here, os.pardir, os.pardir, os.pardir, os.pardir)
+    return os.path.normpath(os.path.join(root, "hooks", WEBSITES_LIST))
+
+
+def host_entry(text):
+    """An entry as check_sites.py names it: a host name in lower case (`www.nice.org.uk`) or a
+    tree (`*.name`; the gate's `.name` reads as it), or None when it is no host name."""
+    entry = text.strip().lower()
+    tree = entry.startswith("*.") or entry.startswith(".")
+    name = entry[2:] if entry.startswith("*.") else entry[1:] if tree else entry
+    labels = name.split(".")
+    if (
+        len(name) > 253
+        or len(labels) < 2
+        or not all(_LABEL_RE.match(label) for label in labels)
+        or not _LAST_LABEL_RE.match(labels[-1])
+    ):
+        return None
+    return "*." + name if tree else name
+
+
+def websites_entries(path=None):
+    """[entry or None] of the plugin's list in its order (None: an entry that is no host name),
+    or None when there is no list to read: no file, not a regular file, too large, not UTF-8."""
+    path = path or websites_list_path()
+    try:
+        if not os.path.isfile(path):
+            return None
+        with open(path, "rb") as fh:
+            data = fh.read(WEBSITES_LIST_MAX + 1)
+        if len(data) > WEBSITES_LIST_MAX:  # as the gate and the check: too large is no list
+            return None
+        lines = data.decode("utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    out = []
+    for line in lines:
+        body = line.partition("#")[0].strip()
+        if body:
+            out.append(host_entry(body))
+    return out
+
+
+def websites_status(st, path=None):
+    """What `open` and `start` print as `websites`, or None when there is nothing to do (see the
+    section's head). `read`: the reference that holds the setup."""
+    cfg = st.get("config") or {}
+    if cfg.get("websites_reminder") is False:
+        return None
+    entries = websites_entries(path)
+    if not entries:
+        return None
+    rec = cfg.get("websites") if isinstance(cfg.get("websites"), dict) else {}
+    if not rec.get("ok"):
+        out = {"state": "setup", "read": WEBSITES_READ}
+        missing = [h for h in rec.get("missing") or [] if isinstance(h, str)]
+        if missing:
+            out["missing"] = missing
+        return out
+    known = set(h for h in rec.get("entries") or [] if isinstance(h, str))
+    added = []
+    for entry in entries:
+        if entry and entry not in known and entry not in added:
+            added.append(entry)
+    if added:
+        return {"state": "changed", "added": added, "read": WEBSITES_READ}
+    return None
+
+
+def check_record(found, entries):
+    """The check's `--json` record as the ledger keeps it, or a refusal (die): its shape, and
+    every host it names one of the entries of the plugin's list, which it must have read whole."""
+    if not isinstance(found, dict):
+        die("websites --result takes the JSON record of `check_sites.py --json`")
+    counts = {}
+    for k in ("listed", "allowed"):
+        v = found.get(k)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            die("websites --result: `%s` must be a whole number" % k)
+        counts[k] = v
+    if not isinstance(found.get("proxy"), bool):
+        die("websites --result: `proxy` must be true or false")
+    digest = found.get("list")
+    if not isinstance(digest, str) or not CHECK_HASH_RE.match(digest):
+        die("websites --result: `list` must be the check's hash (sha256:<16 hex digits>)")
+    if counts["listed"] != len(entries):  # `allowed` is held to it by the sum below
+        die(
+            "websites --result: the check read %s entries and this plugin's list has %d: run "
+            "the check of this plugin again (scripts/check_sites.py --json)"
+            % (counts["listed"], len(entries))
+        )
+    known = set(e for e in entries if e)
+    named = {}
+    for k in ("missing", "no_answer", "not_checked"):
+        v = found.get(k)
+        if not isinstance(v, list) or any(not isinstance(h, str) for h in v):
+            die("websites --result: `%s` must be a list of host names" % k)
+        stray = [h for h in v if h not in known and h != NO_HOST_NAME]
+        if stray:
+            die(
+                "websites --result: `%s` names %d host(s) not on this plugin's list: run the check"
+                " of this plugin again" % (k, len(stray))
+            )
+        named[k] = [h for h in v if h in known]
+    if sum(len(found[k]) for k in named) + counts["allowed"] != len(entries):
+        die("websites --result: the counts do not add up to the entries the check read")
+    return dict(counts, proxy=found["proxy"], list=digest, **named)
+
+
+def cmd_websites(args):
+    """`--result J`: store the record of `check_sites.py --json` in `config.websites` (the
+    ledger, into the publish set; the prepared round stands). Alone: print what `open` would
+    say, and what was stored, writing nothing."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    path = websites_list_path()
+    if not args.result:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "websites": websites_status(st, path),
+                    "reminder": st["config"].get("websites_reminder") is not False,
+                    "stored": st["config"].get("websites"),
+                    "list": os.path.isfile(path),
+                },
+                ensure_ascii=False,
+            )
+        )
+        return
+    entries = websites_entries(path)
+    if not entries:
+        die(
+            "websites --result: this plugin ships no list of websites for a learner to enter "
+            "(hooks/%s): there is nothing to record" % WEBSITES_LIST
+        )
+    rec = check_record(load_json_arg(args.result), entries)
+    if not rec["proxy"]:
+        die(
+            "websites --result: this shell has no proxy, so the check shows nothing about the "
+            "account's Allowed websites; run it in a session of the Claude app"
+        )
+    was = st["config"].get("websites") if isinstance(st["config"].get("websites"), dict) else {}
+    ok = not rec["missing"]
+    st["config"]["websites"] = dict(
+        rec,
+        checked=iso(today),
+        ok=ok,
+        passed=iso(today) if ok else was.get("passed"),
+        entries=[e for e in entries if e],
+    )
+
+    def report():
+        return {
+            "ok": True,
+            "gen": st["gen"],
+            "stored": {k: st["config"]["websites"][k] for k in ("checked", "ok", "missing")},
+            "websites": websites_status(st, path),
+        }
+
+    commit(work, info, report, st, today, NEUTRAL)
