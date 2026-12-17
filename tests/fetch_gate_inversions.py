@@ -1249,18 +1249,18 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a string never closed is a fault",
-        '            parts.append(data[at:])\n            return b"".join(parts), size',
+        "            out += view[at:]\n            return bytes(out), size",
         '            raise Malformed("open")',
     ),
     (
         "pdf: a bracket inside a string ends it",
-        '            depth += 1\n            parts.append(b"(")',
-        '            parts.append(b"(")',
+        '            depth += 1\n            out += b"("',
+        '            out += b"("',
     ),
     (
         "pdf: a string ends at its first closing bracket",
-        '            if not depth:\n                return b"".join(parts), at',
-        '            if True:\n                return b"".join(parts), at',
+        "            if not depth:\n                return bytes(out), at",
+        "            if True:\n                return bytes(out), at",
     ),
     (
         "pdf: a backslash at the very end is read past it",
@@ -2324,17 +2324,57 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: what is spent is not counted",
-        "        self.inflated += size\n        return True",
-        "        return True",
+        "        self.inflated += size\n        self.values += values\n",
+        "        self.values += values\n",
+    ),
+    (
+        "pdf: the values parsed are not counted",
+        "        self.inflated += size\n        self.values += values\n",
+        "        self.inflated += size\n",
+    ),
+    (
+        "pdf: the values parsed have no budget",
+        " or self.values + values > MAX_VALUES:",
+        ":",
+    ),
+    (
+        "pdf: the values' budget is one larger",
+        " or self.values + values > MAX_VALUES:",
+        " or self.values + values > MAX_VALUES + 1:",
+    ),
+    (
+        "pdf: an object's values are not counted",
+        "        if not self.spend(pos - start, count):",
+        "        if not self.spend(pos - start):",
+    ),
+    (
+        "pdf: a stream dict's values are not counted",
+        "        if not self.spend(pos - self.where[ref.num], count):",
+        "        if not self.spend(pos - self.where[ref.num]):",
+    ),
+    (
+        "pdf: a string is built of parts",
+        "    out, depth, at, size, view = bytearray(), 1, pos, len(data), memoryview(data)",
+        "    out, depth, at, size, view = [], 1, pos, len(data), memoryview(data)",
+    ),
+    (
+        "pdf: the codes of a string are all held at once",
+        "else ((data[at] << 8) | data[at + 1] for at in pairs)",
+        "else [(data[at] << 8) | data[at + 1] for at in pairs]",
+    ),
+    (
+        "pdf: the codes counted are those read, not all",
+        "        count = len(data) if self.size == 1 else len(pairs)",
+        "        count = len(out)",
     ),
     (
         "pdf: the budget is one byte larger",
-        "        if self.inflated + size > MAX_INFLATED:",
-        "        if self.inflated + size > MAX_INFLATED + 1:",
+        "        if self.inflated + size > MAX_INFLATED or",
+        "        if self.inflated + size > MAX_INFLATED + 1 or",
     ),
     (
         "pdf: an object's bytes are not weighed",
-        "        if not self.spend(pos - start):  # weighed by its bytes: a string may be megabytes\n            return None\n",
+        "        if not self.spend(pos - start, count):  # by its bytes and its values: both are held\n            return None\n",
         "",
     ),
     (
@@ -2344,7 +2384,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a stream's own dict is not weighed",
-        '        if not self.spend(pos - self.where[ref.num]):\n            raise Malformed("the run\'s budget is spent")\n',
+        '        if not self.spend(pos - self.where[ref.num], count):\n            raise Malformed("the run\'s budget is spent")\n',
         "",
     ),
     (

@@ -23,7 +23,10 @@ Bounds. The bytes come under the reader's own cap. From them at most `MAX_STREAM
 unpacked for one part, and `MAX_INFLATED` are read for all parts together, packed or not,
 each use of a part counted again, and with them the bytes of every object read (an object
 whose bytes run on, or many objects that share their bytes, spend the same budget); a part
-that would unpack to more is cut there, and once it is spent no object is read. One object
+that would unpack to more is cut there, and once it is spent no object is read. The values of
+all objects read count too, at most `MAX_VALUES` for the run (a value of one byte, `/` or
+`[]`, is held in about a hundred), so what the run keeps, the page dicts included, stays
+within them; past it, the budget is spent the same way. One object
 holds at most `MAX_ITEMS` values, nested `MAX_DEPTH` deep; one drawing step at most
 `MAX_OPERANDS` values before it; a form inside a form at most `MAX_FORMS` deep; at most
 `MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in, and nodes visited by, the
@@ -56,6 +59,7 @@ MAX_PAGES = 5000
 MAX_OBJECTS = 200000
 MAX_CODES = 400000
 MAX_CACHED = 1000000
+MAX_VALUES = 1500000
 MAX_FONTS = 4096
 MAX_TEXT = 2000000
 MAX_DIGITS = 32
@@ -164,34 +168,34 @@ def unhex(token):
 def literal(data, pos):
     """(bytes, next position) of a string `(...)` whose opening bracket ends just before
     `pos`: brackets inside it in pairs, a backslash before what it escapes. One pass."""
-    parts, depth, at, size = [], 1, pos, len(data)
-    while True:
+    out, depth, at, size, view = bytearray(), 1, pos, len(data), memoryview(data)
+    while True:  # one buffer, not a part for each bracket: a part costs far more than a byte
         found = _IN_STRING.search(data, at)
         if found is None:  # never closed: the rest is the string
-            parts.append(data[at:])
-            return b"".join(parts), size
+            out += view[at:]
+            return bytes(out), size
         here = found.start()
-        parts.append(data[at:here])
+        out += view[at:here]
         mark = data[here]
         at = here + 1
         if mark == 0x28:
             depth += 1
-            parts.append(b"(")
+            out += b"("
         elif mark == 0x29:
             depth -= 1
             if not depth:
-                return b"".join(parts), at
-            parts.append(b")")
+                return bytes(out), at
+            out += b")"
         elif at < size:
             after = data[at]
             if after in _ESCAPES:
-                parts.append(_ESCAPES[after])
+                out += _ESCAPES[after]
                 at += 1
             elif 0x30 <= after <= 0x37:
                 stop = at + 1
                 while stop < min(at + 3, size) and 0x30 <= data[stop] <= 0x37:
                     stop += 1
-                parts.append(bytes([int(data[at:stop], 8) & 255]))
+                out.append(int(data[at:stop], 8) & 255)
                 at = stop
             elif after == 0x0D:  # a line of the file broken inside the string
                 at += 2 if data[at + 1 : at + 2] == b"\n" else 1
@@ -472,7 +476,7 @@ class Font:
         """(characters, width in thousandths, codes, spaces, codes without a character) of a
         shown string; it is read no further once more than `room` characters came of it."""
         pairs = range(0, len(data) - 1, 2)
-        codes = data if self.size == 1 else [(data[at] << 8) | data[at + 1] for at in pairs]
+        codes = data if self.size == 1 else ((data[at] << 8) | data[at + 1] for at in pairs)
         out, width, missed, made = [], 0, 0, 0
         chars, table, widths, usual = self.chars, self.table, self.widths, self.width
         for code in codes:
@@ -490,7 +494,8 @@ class Font:
             if made > room:  # a table may give a code many characters
                 break
         spaces = data.count(b" ") if self.size == 1 else 0
-        return "".join(out), width, len(codes), spaces, missed
+        count = len(data) if self.size == 1 else len(pairs)  # the codes were never all held
+        return "".join(out), width, count, spaces, missed
 
 
 def _utf16(data):
@@ -505,7 +510,7 @@ class _Document:
     def __init__(self, raw, tick):
         self.raw, self.tick = raw, tick
         self.whole = True
-        self.inflated = self.codes = self.cached = 0
+        self.inflated = self.codes = self.cached = self.values = 0
         self.cache, self.fonts = {}, {}
         self.where, self.packed, self.packs = {}, {}, {}
         for found in _OBJECT.finditer(raw):
@@ -552,14 +557,16 @@ class _Document:
         reference here); None for one the file does not hold or that cannot be read."""
         return self.one(value.num) if isinstance(value, Ref) else value
 
-    def spend(self, size):
-        """True, and `size` bytes counted in the run's budget, while that is within it; else
-        False, and the budget is spent (what did not fit is never read again)."""
-        if self.inflated + size > MAX_INFLATED:
+    def spend(self, size, values=0):
+        """True, and `size` bytes and `values` parsed values counted in the run's budgets,
+        while both are within them; else False, and the budget is spent (what did not fit is
+        never read again, nor anything after it)."""
+        if self.inflated + size > MAX_INFLATED or self.values + values > MAX_VALUES:
             self.whole = False
             self.inflated = MAX_INFLATED
             return False
         self.inflated += size
+        self.values += values
         return True
 
     def one(self, num):
@@ -580,7 +587,7 @@ class _Document:
                 return None
         except FAULTS:
             return None
-        if not self.spend(pos - start):  # weighed by its bytes: a string may be megabytes
+        if not self.spend(pos - start, count):  # by its bytes and its values: both are held
             return None
         self.cached += count
         if self.cached > MAX_CACHED:  # a bound on what is kept, not on what is read
@@ -600,8 +607,8 @@ class _Document:
         if self.inflated >= MAX_INFLATED:
             self.whole = False
             raise Malformed("the run's budget is spent")
-        entry, pos, _count = parse(raw, self.where[ref.num])
-        if not self.spend(pos - self.where[ref.num]):
+        entry, pos, count = parse(raw, self.where[ref.num])
+        if not self.spend(pos - self.where[ref.num], count):
             raise Malformed("the run's budget is spent")
         begin = _STREAM.match(raw, pos)
         if not isinstance(entry, dict) or begin is None:

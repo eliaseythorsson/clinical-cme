@@ -1400,3 +1400,58 @@ def test_a_page_runs_no_further_step_once_its_text_is_past_the_cap(monkeypatch):
     page = pt._Page(pt._Document(b"", lambda: None))
     page.run(b"BT (made-up) Tj ET 2 0 0 2 7 7 cm", {})
     assert page.length == 7 and page.ctm == (1.0, 1.0, 0.0, 0.0)
+
+
+# ---- #643, second review: values are held at far more than their bytes
+
+
+def test_a_string_of_many_brackets_or_escapes_is_built_in_one_buffer():
+    for data, shown in ((b"()" * 200000, b"()" * 200000), (b"\\n" * 200000, b"\n" * 200000)):
+        written = data + b") tail"
+        peak, (value, end) = _peak(lambda written=written: pt.literal(written, 0))
+        assert (value, end) == (shown, len(data) + 1)
+        assert peak < 4 * len(data)  # a part for each bracket held 70 MB here
+
+
+def test_the_codes_of_a_long_string_are_not_all_held_at_once():
+    font = pt.Font()
+    font.size, font.table = 2, None
+    peak, got = _peak(lambda: font.read(b"\x01\x02" * 500000, 10**9))
+    assert got[2:] == (500000, 0, 500000) and peak < 10 * 1024 * 1024  # a list of them: 25 MB
+    font.chars = {0x0102: "x" * 10}
+    assert font.read(b"\x01\x02" * 1000, 25)[2] == 1000  # all its codes, though three were read
+    font.size = 1
+    assert font.read(b"\x01" * 1000, 25)[2] == 1000
+
+
+def test_the_values_of_all_objects_read_have_a_budget(monkeypatch):
+    doc = pt._Document(b"1 0 obj [1 2 3] endobj 2 0 obj [4] endobj", lambda: None)
+    assert doc.get(pt.Ref(1)) == [1, 2, 3] and doc.values == 4 and doc.whole
+    monkeypatch.setattr(pt, "MAX_VALUES", 5)
+    assert doc.get(pt.Ref(2)) is None and doc.inflated == pt.MAX_INFLATED and not doc.whole
+    monkeypatch.setattr(pt, "MAX_VALUES", 6)
+    doc = pt._Document(b"1 0 obj [1 2 3] endobj 2 0 obj [4] endobj", lambda: None)
+    assert doc.get(pt.Ref(1)) is not None and doc.get(pt.Ref(2)) == [4] and doc.values == 6
+    monkeypatch.setattr(pt, "MAX_VALUES", 10**6)
+    raw = pages([b"BT /F1 9 Tf (made) Tj ET"], pack=False)
+    doc = pt._Document(raw, lambda: None)
+    num = doc.pages()[0]["Contents"].num
+    before = doc.values
+    doc.stream(pt.Ref(num))
+    assert doc.values - before == 3  # the stream's own dict: /Length and its number, and itself
+
+
+def test_page_dicts_of_one_byte_names_are_held_within_the_values_budget(monkeypatch):
+    monkeypatch.setattr(pt, "MAX_VALUES", 20000)
+    nums = range(100, 300)
+    head = b"".join(b"%d 0 " % num for num in nums)
+    body = head + b"<</Type/Page/X[" + b"/" * 2000 + b"]>>"
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[%s]>>" % b" ".join(b"%d 0 R" % num for num in nums),
+        5: stream(body, b"/Type/ObjStm/N 200/First %d" % len(head)),
+    }
+    raw = build(objects)
+    peak, got = _peak(lambda: pt.text_of(raw))
+    assert got[1] < 12 and got[2] is False
+    assert peak < 6 * 1024 * 1024  # every page held: 200 x 2,000 names, about 42 MB
