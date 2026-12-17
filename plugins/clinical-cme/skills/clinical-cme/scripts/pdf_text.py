@@ -27,7 +27,8 @@ that would unpack to more is cut there, and once it is spent no object is read. 
 all objects read count too, at most `MAX_VALUES` for the run (a value of one byte, `/` or
 `[]`, is held in about a hundred), so what the run keeps, the page dicts included, stays
 within them; past it, the budget is spent the same way. An object that cannot be read spends
-what was read of it before the fault, and its place is never read again. One object
+what was read of it before the fault, and its place is never read again; each entry of a
+page's list of parts counts as a value, for each page that names the list. One object
 holds at most `MAX_ITEMS` values, nested `MAX_DEPTH` deep; one drawing step at most
 `MAX_OPERANDS` values before it; a form inside a form at most `MAX_FORMS` deep; at most
 `MAX_PAGES` pages, `MAX_OBJECTS` objects (and names waiting in, and nodes visited by, the
@@ -37,7 +38,8 @@ objects and `MAX_TEXT` characters, a shown string and a `TJ` step read no furthe
 text has room. Every pattern is matched in one pass, and a number longer than `MAX_DIGITS` is
 not worked out (a count written as a string is not taken), and an object stream's index
 ends at its first entry that is not two whole numbers. Time is the caller's: `tick` is called
-at every part and every `TICK` values of a drawing or entries of an index, and what it raises
+at every part and every `TICK` values of a drawing, entries of an index or entries of a list
+of parts, and what it raises
 ends the work (the reader's deadline).
 
 A file that breaks its own rules costs the page or the font where it does (`FAULTS`), never
@@ -113,10 +115,16 @@ class Locked(Exception):
 
 
 class Malformed(Exception):
-    """The file does not hold what a PDF holds at this place. From `parse`: where it stopped
-    (`at`) and how many values it had counted by then (`values`)."""
+    """The file does not hold what a PDF holds at this place."""
 
-    def __init__(self, why="", at=None, values=0):
+    at, values = None, 0  # no `__init__` of its own: a raise stays as cheap as Exception's
+
+
+class Unparsed(Malformed):
+    """An object `parse` could not read: where it stopped (`at`) and how many values it had
+    counted by then (`values`)."""
+
+    def __init__(self, why, at, values):
         super().__init__(why)
         self.at, self.values = at, values
 
@@ -221,7 +229,7 @@ def parse(data, pos):
     while True:
         found = _TOKEN.match(data, pos)
         if found is None:
-            raise Malformed("no object", pos, count)
+            raise Unparsed("no object", pos, count)
         kind = found.lastgroup
         token = found.group(kind)
         pos = found.end()
@@ -229,13 +237,13 @@ def parse(data, pos):
             continue
         if kind == "open":
             if len(open_) >= MAX_DEPTH:
-                raise Malformed("too deep", pos, count)
+                raise Unparsed("too deep", pos, count)
             open_.append([])
             kinds.append(token)
             continue
         if kind == "close":
             if not open_ or (token == b">>") != (kinds[-1] == b"<<"):
-                raise Malformed("closed what was not open", pos, count)
+                raise Unparsed("closed what was not open", pos, count)
             items = open_.pop()
             if kinds.pop() == b"<<":
                 keys = items[0::2]
@@ -259,12 +267,12 @@ def parse(data, pos):
         elif kind == "word" and token in (b"true", b"false", b"null"):
             value = {b"true": True, b"false": False}.get(token)
         else:
-            raise Malformed("not an object", pos, count)
+            raise Unparsed("not an object", pos, count)
         if not open_:
             return value, pos, count + 1
         count += 1
         if count > MAX_ITEMS:
-            raise Malformed("too many values", pos, count)
+            raise Unparsed("too many values", pos, count)
         open_[-1].append(value)
 
 
@@ -890,7 +898,11 @@ class _Document:
         if not isinstance(listed, list):
             listed = [page.get("Contents")]
         parts, size = [], 0
-        for ref in listed:
+        for at, ref in enumerate(listed):
+            if not at % TICK:
+                self.tick()
+            if not self.spend(0, 1):  # each entry walked counts: a list shared by many pages
+                break  # is walked again for each of them
             try:
                 _entry, data = self.stream(ref)
             except FAULTS:

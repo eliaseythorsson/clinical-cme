@@ -1304,7 +1304,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: nothing where an object should be is a loop or a fault of another kind",
-        '        if found is None:\n            raise Malformed("no object", pos, count)',
+        '        if found is None:\n            raise Unparsed("no object", pos, count)',
         "        if found is None:\n            return None, pos, 1",
     ),
     (
@@ -1354,12 +1354,12 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a bare word is an object",
-        '        else:\n            raise Malformed("not an object", pos, count)',
+        '        else:\n            raise Unparsed("not an object", pos, count)',
         "        else:\n            value = None",
     ),
     (
         "pdf: values of one object without a limit",
-        '        if count > MAX_ITEMS:\n            raise Malformed("too many values", pos, count)\n',
+        '        if count > MAX_ITEMS:\n            raise Unparsed("too many values", pos, count)\n',
         "",
     ),
     (
@@ -2495,13 +2495,13 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a fault does not say where it stopped",
-        '            raise Malformed("too many values", pos, count)',
+        '            raise Unparsed("too many values", pos, count)',
         '            raise Malformed("too many values")',
     ),
     (
         "pdf: a fault does not say how many values it read",
-        '            raise Malformed("too many values", pos, count)',
-        '            raise Malformed("too many values", pos)',
+        '            raise Unparsed("too many values", pos, count)',
+        '            raise Unparsed("too many values", pos)',
     ),
     (
         "pdf: packed objects that share broken bytes are each read",
@@ -2552,6 +2552,27 @@ PDF_INVERSIONS = [
         "pdf: a plain string ends at a bracket that opens",
         "    if found is not None and data[found.start()] == 0x29:  # no bracket and no escape inside",
         "    if found is not None:  # no bracket and no escape inside",
+    ),
+    (
+        "pdf: a fault has an __init__ of its own, which slows every raise",
+        "    at, values = None, 0  # no `__init__` of its own",
+        "    def __init__(self, *args):\n        super().__init__(*args)\n\n    at, values = None, 0  # no",
+    ),
+    (
+        "pdf: a fault of parse does not say where it stopped",
+        '            raise Unparsed("not an object", pos, count)',
+        '            raise Malformed("not an object")',
+    ),
+    # #656: a list of parts shared by many pages is walked within the budget and the clock
+    (
+        "pdf: the entries of a page's parts are not counted",
+        "            if not self.spend(0, 1):  # each entry walked counts: a list shared by many pages\n                break  # is walked again for each of them\n",
+        "",
+    ),
+    (
+        "pdf: the entries of a page's parts do not ask the clock",
+        "            if not at % TICK:\n                self.tick()\n            if not self.spend(0, 1):",
+        "            if not self.spend(0, 1):",
     ),
 ]
 

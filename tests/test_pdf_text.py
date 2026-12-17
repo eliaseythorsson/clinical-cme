@@ -1635,3 +1635,63 @@ def test_a_broken_place_is_one_of_its_own_bytes_not_of_a_packed_object_s(monkeyp
     doc = pt._Document(raw, lambda: None)
     assert doc.packed[20] == (7, place)
     assert doc.get(pt.Ref(9)) is None and doc.get(pt.Ref(20)) == b"packed"
+
+
+def test_a_fault_costs_no_more_to_raise_than_any_exception():
+    # every refused stream raises one: an `__init__` of its own made 80 M of them 70% slower
+    assert "__init__" not in pt.Malformed.__dict__
+    assert (pt.Malformed("x").at, pt.Malformed("x").values) == (None, 0)
+    with pytest.raises(pt.Unparsed) as fault:
+        pt.parse(b"[1 2 >>", 0)
+    assert (fault.value.at, fault.value.values) == (7, 2) and isinstance(fault.value, pt.Malformed)
+
+
+# ---- #656: a list of parts shared by many pages is walked within the run's budget and clock
+
+
+def _shared_list(entries, extra=None):
+    nums = range(100, 5100)
+    head = b"".join(b"%d 0 " % num for num in nums)
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[%s]>>" % b" ".join(b"%d 0 R" % num for num in nums),
+        5: stream(
+            head + b"<</Type/Page/Contents 6 0 R>>", b"/Type/ObjStm/N 5000/First %d" % len(head)
+        ),
+        6: b"[" + entries + b"]",
+    }
+    objects.update(extra or {})
+    return build(objects)
+
+
+def test_each_entry_of_a_page_s_parts_counts_in_the_values_budget(monkeypatch):
+    raw = pages([b"BT /F1 9 Tf (made) Tj ET"])
+    doc = pt._Document(raw, lambda: None)
+    node = doc.pages()[0]
+    node = dict(node, Contents=[0, 0, 0, node["Contents"]])
+    before = doc.values
+    assert (
+        doc.contents(node) == b"BT /F1 9 Tf (made) Tj ET" and doc.values - before == 4 + 5
+    )  # and the stream's own dict
+    monkeypatch.setattr(pt, "MAX_VALUES", doc.values + 2)
+    assert doc.contents(node) == b"" and not doc.whole
+
+
+def test_a_page_s_parts_ask_the_clock_though_none_is_a_part():
+    doc = pt._Document(pages([b""]), lambda: None)
+    ticks = []
+    doc.tick = lambda: ticks.append(1)
+    assert doc.contents({"Contents": [0] * (3 * pt.TICK)}) == b""
+    assert len(ticks) == 3
+
+
+def test_a_list_of_parts_shared_by_many_pages_is_read_in_seconds():
+    # 5,000 pages, one list of 49,990 entries that are no parts: once 79 s without a tick
+    raw = _shared_list(b"0 " * 49990)
+    ticks = []
+    started = time.monotonic()
+    assert pt.text_of(raw, lambda: ticks.append(1)) == ("", 5000, False)
+    assert time.monotonic() - started < SECONDS and len(ticks) > 5000
+    empty = _shared_list(b"7 0 R " * 16000, {7: b"<<>>stream\n\nendstream"})
+    started = time.monotonic()
+    assert pt.text_of(empty) == ("", 5000, False) and time.monotonic() - started < SECONDS
