@@ -7,10 +7,12 @@ import json
 import os
 
 from .constants import SKILL_VERSION
+from .prepared import FETCH_REFUSED_HOSTS_MAX, REFUSED_HOST_RE
 from .store import commit, store_documents
 from .usage import flashcards_on
 from .utilities import CmeError, die, iso, load_json, load_json_arg, save_json, today_from
 from .work import (
+    PLAN_FILE,
     VERIFY_FILE,
     current_ledger,
     in_work,
@@ -86,6 +88,28 @@ def testing_cards(st, doc, fed):
     }
 
 
+def prepared_fetch_refused(work, sid):
+    """The fetches refused while this round was prepared ahead (`finish-prepare`'s
+    `fetch_refused`, kept in its plan; issue #573): {"count", "hosts"}, or None for a round
+    written at the session, one prepared without a checker, or the plan of another round."""
+    path = in_work(work, PLAN_FILE)
+    try:
+        plan = load_json(path) if path else None
+    except CmeError:
+        return None
+    prepared = plan.get("prepared") if isinstance(plan, dict) else None
+    if not isinstance(prepared, dict) or prepared.get("used") is not True:
+        return None
+    if prepared.get("session_id") != sid:
+        return None
+    got = prepared.get("fetch_refused")
+    if not isinstance(got, dict) or type(got.get("count")) is not int or got["count"] < 0:
+        return None
+    hosts = got.get("hosts") if isinstance(got.get("hosts"), list) else []
+    hosts = [h for h in hosts if isinstance(h, str) and REFUSED_HOST_RE.match(h)]
+    return {"count": got["count"], "hosts": hosts[:FETCH_REFUSED_HOSTS_MAX]}
+
+
 def cmd_testing_note(args):
     """Testing mode: the learner's quick feedback and the store check (<work>/verify.json, when
     `verify` was run), added to the publish set as data/testing/<id>.json."""
@@ -106,6 +130,8 @@ def cmd_testing_note(args):
         "cards_check": {k: cards.get(k) for k in ("released", "flagged_since_last")}
         if cards and cards.get("session") == sid
         else None,
+        # the fetches refused while the round was prepared ahead, for the fetch gate (#555, #573)
+        "fetch_refused": prepared_fetch_refused(work, sid),
     }
     commit(
         work,

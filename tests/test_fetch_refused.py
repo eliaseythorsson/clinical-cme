@@ -6,7 +6,8 @@ fetch gate's list (`plugins/clinical-cme/hooks/fetch_hosts.txt`) can be tuned. M
 import os
 import re
 
-from examples import cme
+from conftest import Work
+from examples import cme, maintain
 from test_fetch_gate import gate, shipped_hosts
 from test_finish_prepare import evidence, nxt  # noqa: F401 - the fixture, imported by name
 
@@ -81,6 +82,110 @@ def test_finish_prepare_says_nothing_when_no_fetch_was_refused(nxt):  # noqa: F8
     assert "fetch_refused" not in out
 
 
+# ---- kept with the round, read by its testing note (issue #573)
+
+
+def refused_evidence(nxt):  # noqa: F811 - the fixture, passed in
+    nxt.write(
+        os.path.join("next", "evidence_questions.md"),
+        with_tried(evidence(claims=5, not_verified=1), "**Tried:** refused: repo.example.net"),
+    )
+    nxt.write(
+        os.path.join("next", "evidence_case.md"),
+        with_tried(evidence(claims=6, not_verified=2), "**Tried:** refused: b.example.org"),
+    )
+
+
+def test_the_count_is_kept_in_the_prepared_rounds_plan(nxt):  # noqa: F811
+    refused_evidence(nxt)
+    _, out = nxt.finish()
+    assert out["stashed"] is True
+    kept = {"count": 3, "hosts": ["b.example.org", "repo.example.net"]}
+    assert nxt.payload()["plan"]["prepared"]["fetch_refused"] == kept
+    # the plan the author drafted from is left as it was
+    assert "fetch_refused" not in nxt.read_json("next", "plan.json")["prepared"]
+
+
+def test_a_count_of_none_refused_is_kept_too(nxt):  # noqa: F811
+    _, out = nxt.check().finish()
+    assert out["stashed"] is True and "fetch_refused" not in out
+    assert nxt.payload()["plan"]["prepared"]["fetch_refused"] == {"count": 0, "hosts": []}
+
+
+def test_a_round_prepared_without_a_checker_keeps_no_count(nxt):  # noqa: F811
+    refused_evidence(nxt)
+    _, out = nxt.finish("--no-evidence")
+    assert out["stashed"] is True
+    assert "fetch_refused" not in nxt.payload()["plan"]["prepared"]
+
+
+def note_with_plan(work, prepared, sid="S0001"):
+    """The testing note of a round played and closed, its plan.json carrying `prepared`."""
+    work.init()
+    work.save_round("2026-11-01")
+    work.close_round("2026-11-01")
+    if prepared is not None:
+        work.write("plan.json", {"prepared": prepared})
+    out = work.run_json(
+        "--today", "2026-11-03", "testing-note", "--work", work.path, "--feedback", "{}"
+    )
+    assert out["session"] == sid
+    return work.read_json("publish", "data", "testing", "%s.json" % sid)
+
+
+KEPT = {"count": 3, "hosts": ["b.example.org", "repo.example.net"]}
+
+
+def test_the_testing_note_carries_the_count_of_its_prepared_round(work):
+    note = note_with_plan(work, {"used": True, "session_id": "S0001", "fetch_refused": KEPT})
+    assert note["fetch_refused"] == KEPT
+
+
+def test_the_testing_note_says_null_when_the_round_brought_no_count(tmp_path):
+    for i, prepared in enumerate(
+        (
+            None,  # a round written at the session: no prepared plan
+            {"session_id": "S0001", "fetch_refused": KEPT},  # prepared, not used
+            {"used": True, "session_id": "S0002", "fetch_refused": KEPT},  # another round's
+            {"used": True, "session_id": "S0001"},  # prepared without a checker
+            {"used": True, "session_id": "S0001", "fetch_refused": {"count": "3"}},
+            {"used": True, "session_id": "S0001", "fetch_refused": {"count": True}},
+            {"used": True, "session_id": "S0001", "fetch_refused": {"count": -1}},
+            {"used": "yes", "session_id": "S0001", "fetch_refused": KEPT},
+        )
+    ):
+        (tmp_path / str(i)).mkdir()
+        work = Work(tmp_path / str(i))
+        assert note_with_plan(work, prepared)["fetch_refused"] is None, prepared
+
+
+def test_the_testing_note_names_hosts_only_and_at_most_the_cap(work):
+    many = [7, None, "<script>", "https://x.example/p"]
+    many += ["h%03d.example.org" % i for i in range(40)]
+    got = note_with_plan(
+        work,
+        {"used": True, "session_id": "S0001", "fetch_refused": {"count": 40, "hosts": many}},
+    )["fetch_refused"]
+    assert got["count"] == 40 and got["hosts"] == many[4 : 4 + cme.FETCH_REFUSED_HOSTS_MAX]
+
+
+def test_a_prepared_rounds_count_reaches_its_testing_note(nxt):  # noqa: F811
+    """End to end: finish-prepare, the store, start with the round prepared ahead, the plan."""
+    refused_evidence(nxt)
+    nxt.finish()
+    nxt.publish()
+    nxt.forget_job()
+    out = nxt.start("2026-11-03")
+    assert out["prepared"]["used"] is True
+    plan = nxt.read_json("plan.json")
+    assert plan["prepared"]["fetch_refused"] == {
+        "count": 3,
+        "hosts": ["b.example.org", "repo.example.net"],
+    }
+    sid = out["plan"]["session_id"]
+    assert cme.prepared_fetch_refused(nxt.path, sid) == plan["prepared"]["fetch_refused"]
+
+
 def test_the_command_description_names_the_count():
     assert "`fetch_refused`" in ref(os.path.join("commands", "finish-prepare.md"))
 
@@ -117,6 +222,36 @@ def test_the_routes_the_briefs_name_are_on_the_gates_list():
     assert {"pubmed.ncbi.nlm.nih.gov", "www.ebi.ac.uk", "medicines.org.uk", "doi.org"} <= named
     for host in sorted(named):
         assert gate.judge("https://%s/x" % host, hosts)[0], host
+
+
+# Europe PMC's search, as a route writes it: the address up to the query, the query's
+# placeholder, the rest of the address, and what follows up to the next route.
+EUROPE_PMC = re.compile(
+    r"(www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?query=)<([^>]*)>([^`)\s,]*)([^·;]*)"
+)
+
+
+def test_a_title_search_is_written_as_the_gate_reads_it():
+    """#607: the gate reads no space, so a search by title written with its spaces is refused,
+    and a refusal ends the route. Both places that give the route (checker_rules.md §2 and the
+    tag lists' blocked routes) say how a space is written, and the route's own address, with a
+    made-up title of several words written so, is allowed."""
+    hosts = shipped_hosts()
+    title = "a made up title of several words"
+    for name, text in (
+        ("checker_rules.md", " ".join(ref("checker_rules.md").split())),
+        ("BLOCKED_ROUTES", " ".join(maintain.BLOCKED_ROUTES)),
+    ):
+        found = EUROPE_PMC.findall(text)
+        assert len(found) == 1, name
+        start, placeholder, rest, after = found[0]
+        assert "title" in placeholder, name
+        assert "spaces as %20" in after.replace("`", ""), name
+        url = "https://" + start + "%s" + rest
+        assert gate.judge(url % title.replace(" ", "%20"), hosts)[:2] == (True, "listed"), name
+        assert gate.judge(url % ('DOI:"10.1234/made.up"'), hosts)[:2] == (True, "listed"), name
+        # as written before #607: the gate refuses it, for its spaces
+        assert gate.judge(url % title, hosts)[:2] == (False, "characters"), name
 
 
 # ---- preparation off the chat

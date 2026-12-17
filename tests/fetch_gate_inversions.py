@@ -2,8 +2,9 @@
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
 """The inversion check for the fetch gate (issue #555), the shell reader (issue #592) and its
 PDF reader (issue #594): every condition the gate, the reader (`scripts/fetch_source.py`), the
-PDF reader (`scripts/pdf_text.py`) and the refused-fetch count rest on is inverted or removed,
-one at a time, and the tests must then fail.
+PDF reader (`scripts/pdf_text.py`) and the refused-fetch count (and the testing note that
+carries it, issue #573) rest on is inverted or removed, one at a time, and the tests must then
+fail.
 
     python3 tests/fetch_gate_inversions.py            (about ten minutes)
     python3 tests/fetch_gate_inversions.py "the log"  (only the inversions so named)
@@ -26,6 +27,7 @@ GATE = "plugins/clinical-cme/hooks/fetch_gate.py"
 SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
+TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
 
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ""  # run only the inversions whose name holds this
 TIMEOUT = 240  # seconds for one run of a test file; the gate's tests take about five
@@ -390,6 +392,21 @@ GATE_INVERSIONS = [
         "shell: the data folders not matched",
         '        if "fetch_hosts" in text or "fetch_gate" in text or "plugins/data" in text:',
         '        if "fetch_hosts" in text or "fetch_gate" in text:',
+    ),
+    (
+        "shell: the data folder's variable not matched",
+        '        if "claude_plugin_data" in text or ("claude_plugin_root" in text and "hooks" in text):',
+        '        if ("claude_plugin_root" in text and "hooks" in text):',
+    ),
+    (
+        "shell: the plugin folder's variable not matched",
+        '        if "claude_plugin_data" in text or ("claude_plugin_root" in text and "hooks" in text):',
+        '        if "claude_plugin_data" in text:',
+    ),
+    (
+        "shell: the plugin folder's variable matched without hooks",
+        '        if "claude_plugin_data" in text or ("claude_plugin_root" in text and "hooks" in text):',
+        '        if "claude_plugin_data" in text or "claude_plugin_root" in text:',
     ),
     (
         "shell: the gate's folders not matched",
@@ -2439,9 +2456,68 @@ COUNT_INVERSIONS = [
         "    if True:  # issue #555",
     ),
     (
+        "the count not kept with the round",
+        '        plan["prepared"] = dict(plan.get("prepared") or {}, fetch_refused=refused)',
+        "        pass",
+    ),
+    (
+        "the count kept only when something was refused",
+        "    if not args.no_evidence:  # kept with the round for its testing note (issue #573)",
+        '    if refused["count"] and not args.no_evidence:  # kept with the round (issue #573)',
+    ),
+    (
+        "the count kept for a round prepared without a checker",
+        "    if not args.no_evidence:  # kept with the round for its testing note (issue #573)",
+        "    if True:  # kept with the round for its testing note (issue #573)",
+    ),
+    (
         "never reported",
         '    if refused["count"]:  # issue #555',
         "    if False:  # issue #555",
+    ),
+]
+
+# the count kept with the prepared round and read by its testing note (issue #573)
+NOTE_INVERSIONS = [
+    (
+        "note: the count never carried",
+        '        "fetch_refused": prepared_fetch_refused(work, sid),',
+        '        "fetch_refused": None,',
+    ),
+    (
+        "note: a round not prepared ahead read",
+        '    if not isinstance(prepared, dict) or prepared.get("used") is not True:',
+        "    if not isinstance(prepared, dict):",
+    ),
+    (
+        "note: another round's count read",
+        '    if prepared.get("session_id") != sid:\n        return None\n',
+        "",
+    ),
+    (
+        "note: a count not a whole number read",
+        '    if not isinstance(got, dict) or type(got.get("count")) is not int or got["count"] < 0:',
+        "    if not isinstance(got, dict):",
+    ),
+    (
+        "note: a negative count read",
+        '    if not isinstance(got, dict) or type(got.get("count")) is not int or got["count"] < 0:',
+        '    if not isinstance(got, dict) or type(got.get("count")) is not int:',
+    ),
+    (
+        "note: anything taken for a host",
+        "    hosts = [h for h in hosts if isinstance(h, str) and REFUSED_HOST_RE.match(h)]\n",
+        "",
+    ),
+    (
+        "note: any text taken for a host",
+        "    hosts = [h for h in hosts if isinstance(h, str) and REFUSED_HOST_RE.match(h)]",
+        "    hosts = [h for h in hosts if isinstance(h, str)]",
+    ),
+    (
+        "note: no cap on the hosts",
+        '    return {"count": got["count"], "hosts": hosts[:FETCH_REFUSED_HOSTS_MAX]}',
+        '    return {"count": got["count"], "hosts": hosts}',
     ),
 ]
 
@@ -2484,7 +2560,10 @@ def main():
         open_ += run(copy, SOURCE, SOURCE_INVERSIONS, ["tests/test_fetch_source.py"])
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
-    every = GATE_INVERSIONS + SOURCE_INVERSIONS + PDF_INVERSIONS + COUNT_INVERSIONS
+        open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
+    every = (
+        GATE_INVERSIONS + SOURCE_INVERSIONS + PDF_INVERSIONS + COUNT_INVERSIONS + NOTE_INVERSIONS
+    )
     total = sum(1 for name, _, _ in every if ONLY in name)
     print("%d inversions, %d not caught" % (total, len(open_)))
     return 1 if open_ else 0
