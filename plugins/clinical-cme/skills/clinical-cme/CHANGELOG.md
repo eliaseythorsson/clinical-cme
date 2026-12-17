@@ -5,6 +5,34 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.15.0
+
+The screen that decides whether a claim with a figure needs a physician's signature catches
+many more ways of writing a dose or cut-off, and the checks of your guidelines are stricter about
+what they file. Behind the scenes, the first parts of a way to read sources without any website
+prompt have landed; nothing uses them yet.
+
+- **More figures need a signature** (#565, #627, #642, #650). A number counts as a year only
+  when it is the claim's own source year; label numbers with parts (`2,500`, `4.5000`), units
+  written against the number (`450ms`, `5mU/L`), fractions (`½`), spelled amounts ("half an
+  ampoule", "two doses"), intervals ("every 8 hours", "q8h", "at night") and dose changes
+  ("halved", "quadruple the dose") are now figures. On the shared bank this flags 15 more claims
+  and loses none. The bank's `check.py` holds the same rule.
+- **Your guideline checks** (#579, #629, #639, #570). A `current` with no page read is filed
+  as `uncertain` and comes up again at the next check; a tag answered twice is not filed and the
+  preparation names it; a successor already on record is no longer overwritten.
+- **Claims inbox** (#610, #612, #577, #588). A damaged claims file never stops a save (a warning
+  gives the count of lines left out); your own submission is posted by file path where the app
+  allows; a submission refused for its checksum can be posted again.
+- **Preparation** (#523, #611, #573). It reports how many bank claims it offered, by use; a
+  checker finding that is not text no longer stops it; the testing note counts fetches refused.
+- **Evidence matching** (#567, #586, #379). The tagged guideline can fill every passage place,
+  a page already shown ranks after new ones, and the search without a database now finds words
+  exactly as the database does. Open-index answers can differ slightly from 8.14.0.
+- **Sources by the shell** (#592, #594, #595, #596, #607). A reader that fetches only listed
+  hosts, reads PDFs within fixed time and memory bounds, finds papers by PMID, DOI or PMCID,
+  and a check that names the sites your account's settings lack (spec #591; ADR 0038).
+
 ## What is new in version 8.14.0
 
 Your round's claims now reach the shared claims bank when the round is saved, and the screen
