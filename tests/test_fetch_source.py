@@ -1277,6 +1277,94 @@ def test_out_lands_in_the_folder_that_was_judged_though_another_takes_its_name(t
 
 
 @needs_dir_fd
+def test_emptying_inside_the_opened_folder_never_follows_a_link_nor_makes_a_file(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text(OLDER, encoding="utf-8")
+    (work / "page.txt").write_text(OLDER, encoding="utf-8")
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    assert why is None and folder is not None
+    try:
+        fs.write_out(str(tmp_path / "not-here" / "page.txt"), None, folder)  # the open folder's
+        assert (work / "page.txt").read_text(encoding="utf-8") == ""
+        os.symlink(str(elsewhere), str(work / "link.txt"))
+        with pytest.raises(OSError):
+            fs.write_out("link.txt", None, folder)
+        fs.write_out("fresh.txt", None, folder)
+    finally:
+        os.close(folder)
+    assert elsewhere.read_text(encoding="utf-8") == OLDER
+    assert sorted(os.listdir(str(work))) == ["link.txt", "page.txt"]
+
+
+def swap_after_check(monkeypatch, swap):
+    """`out_check` as it is, then `swap` run before anything else: the race the open folder
+    and the checks of `write_out` stand against."""
+    check = fs.out_check
+
+    def checked(path, gate_, env):
+        answer = check(path, gate_, env)
+        swap()
+        return answer
+
+    monkeypatch.setattr(fs, "out_check", checked)
+
+
+@pytest.mark.parametrize("kind", ["hard link", "link", "dangling link", "pipe", "folder"])
+def test_a_judged_out_swapped_before_it_is_emptied_is_not_written_and_nothing_is_asked(
+    tmp_path, monkeypatch, kind
+):
+    if kind == "pipe" and not hasattr(os, "mkfifo"):
+        pytest.skip("no pipes here")
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+    victim = tmp_path / "victim.txt"
+    victim.write_text("kept\n", encoding="utf-8")
+
+    def swap():
+        os.remove(str(target))
+        if kind == "hard link":
+            os.link(str(victim), str(target))
+        elif kind == "link":
+            os.symlink(str(victim), str(target))
+        elif kind == "dangling link":
+            os.symlink(str(tmp_path / "not-there.txt"), str(target))
+        elif kind == "pipe":
+            os.mkfifo(str(target))
+        else:
+            target.mkdir()
+
+    swap_after_check(monkeypatch, swap)
+    web, out = page(NICE, b"<p>made-up</p>"), io.StringIO()
+    assert fs.main([NICE, "--out", str(target)], out, {}, web) == fs.EXIT_USAGE
+    assert out.getvalue() == "not written: --out could not be emptied\n" and web.asked == []
+    assert victim.read_text(encoding="utf-8") == "kept\n"
+    assert not (tmp_path / "not-there.txt").exists()
+
+
+@needs_dir_fd
+def test_an_older_out_is_emptied_in_the_folder_that_was_judged_though_another_takes_its_name(
+    tmp_path, monkeypatch
+):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    (work / "page.txt").write_text(OLDER, encoding="utf-8")
+    (other / "page.txt").write_text("kept\n", encoding="utf-8")
+
+    def swap():
+        os.rename(str(work), str(tmp_path / "moved"))
+        os.symlink(str(other), str(work))
+
+    swap_after_check(monkeypatch, swap)
+    web = Web({NICE: OSError("x")})
+    assert fs.main([NICE, "--out", str(work / "page.txt")], io.StringIO(), {}, web) == 5
+    assert (other / "page.txt").read_text(encoding="utf-8") == "kept\n"
+    assert (tmp_path / "moved" / "page.txt").read_text(encoding="utf-8") == ""
+
+
+@needs_dir_fd
 def test_the_folder_of_out_is_opened_by_its_real_path_and_never_as_a_file(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
