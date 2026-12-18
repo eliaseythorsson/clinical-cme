@@ -1590,6 +1590,11 @@ def turn_sent(E, args, ph, message):
     """File what the assistant has just sent: the log's copy where the round keeps one, and the
     round's clock from it."""
     p, work = ph["phase"], args.work
+    if getattr(args, "piece", False) and (p != QFEEDBACK or dispute_pending(E, work)):
+        E.die(
+            "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
+            "not phase %s: give the message to `turn --sent` alone" % p
+        )
     if dispute_pending(E, work):  # the reply to a dispute: filed with it, the exchange in the log
         step(
             E,
@@ -1620,11 +1625,6 @@ def turn_sent(E, args, ph, message):
         return "sent:%s" % ph["first"], first_sent(E, work, args, ph, message)
     if p == QUESTIONS:
         return "sent:questions", questions_sent(E, work, args, message)
-    if getattr(args, "piece", False) and p != QFEEDBACK:
-        E.die(
-            "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
-            "not phase %s: give the message to `turn --sent` alone" % p
-        )
     if p == QFEEDBACK:
         return "sent:questions_feedback", questions_feedback_sent(E, work, args, message)
     if p == STAGE2:
@@ -1658,6 +1658,9 @@ def write(work, name, text):
         fh.write(text)
 
 
+CASE_FOLLOWS = "The case follows."  # the questions' feedback's last line, the case after it
+
+
 def questions_feedback_sent(E, work, args, message):
     """The questions' feedback and the case went out in one message: the feedback is filed as sent
     (feedback_questions.md), without the case, which the log takes from its present block."""
@@ -1674,12 +1677,12 @@ def questions_feedback_sent(E, work, args, message):
                 "the case as sent differs from what `present` printed: send nothing again; grade what "
                 "the learner saw"
             ]
-    elif getattr(
-        args, "piece", False
-    ):  # one item's feedback sent ahead (feedback_live.md §2, #667)
-        return feedback_piece(E, work, args, message)
-    else:
+    elif getattr(args, "piece", False) and CASE_FOLLOWS not in message:
+        return feedback_piece(E, work, args, message)  # one item's, ahead (feedback_live.md §2)
+    else:  # the case missing, or (a last piece saying it follows) not as printed
         feedback = message
+        if CASE_FOLLOWS in message:
+            feedback = message[: message.index(CASE_FOLLOWS) + len(CASE_FOLLOWS)]
         nxt["fix"] = [
             "the message as sent does not hold the case exactly as `present` printed it: send nothing "
             "again; grade what the learner saw"

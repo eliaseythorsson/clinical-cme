@@ -193,3 +193,34 @@ def test_piece_goes_only_with_sent_and_only_for_the_questions_feedback(t):
     play(t, until="asked")
     assert t.turn("--piece", input="x", ok=False).returncode == 2
     assert t.turn("--sent", "--piece", input="x", ok=False).returncode == 2
+
+
+def test_piece_is_refused_before_the_first_message_is_filed(tmp_path):
+    """Review of #679: a misused `--piece` is refused in every phase but the questions' feedback,
+    the first message's filing included, never silently ignored."""
+    t = Turns(tmp_path).setup()
+    t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", Q_KEYS)
+    t.turn("--at", at("08:01"))
+    r = t.turn("--sent", "--piece", input="the questions", ok=False)
+    assert r.returncode == 2 and "--piece" in r.stdout
+    assert "by" not in stamps(t)["sent:questions"]  # nothing filed
+
+
+def test_a_last_piece_with_the_case_edited_is_flagged_not_held(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    case = to_questions_feedback(t)["next"]["present"]
+    t.turn("--sent", "--piece", "--at", at("08:11"), input="Q1 — correct.")
+    edited = case.replace(case.split()[1], "Altered", 1)
+    out = t.turn(
+        "--sent",
+        "--piece",
+        "--at",
+        at("08:13"),
+        input="Q2 — sound.\n\nThe case follows.\n\n" + edited,
+    )
+    assert out["phase"] == "case" and "exactly as `present` printed" in out["next"]["fix"][0]
+    s = stamps(t)["sent:questions_feedback"]
+    assert "open" not in s and s["pieces"] == 2 and s["complete_at"] == at("08:13")
+    with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
+        assert "Altered" not in fh.read()

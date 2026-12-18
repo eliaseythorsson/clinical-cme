@@ -29,7 +29,7 @@ them.
 3. **`cme.py draft --work <work> --part questions|case|all`**, which `turn` runs once the form is
    marked (`next.draft` names the file), puts the prepared text your marks call for into the
    feedback's order (§2.2).
-4. **Write the live parts and adapt the rest** (§2.3), then send. Score and code in the form
+4. **Write the live parts; the rest goes as it stands** unless §2.3 names a reason, then send. Score and code in the form
    (`feedback_live.md` §2, `coding.md`).
 
 ## 1. Before writing feedback: verify
