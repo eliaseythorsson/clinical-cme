@@ -401,6 +401,65 @@ def rank_problems(files, plan=None, statements=None, revised=False):
     return blocking, notes
 
 
+# A recommendation's grade in the teaching (issue #668): feedback_guide.md §3 allows it at most as
+# a short parenthesis, once a point. A strength mark names one graded recommendation; a sentence
+# with none counts once for its quality marks ("level of evidence B", "low-quality evidence").
+GRADE_STRENGTH_RE = re.compile(
+    r"\(\s*class\s+(?:I{1,3}|II[ab]|[123][ab]?)\b"
+    r"|\bclass\s+(?:I{1,3}|II[ab]|[123][ab]?)\b,?\s*(?:recommendation|level|(?-i:LOE))"
+    r"|(?-i:\bCOR)\s*:?\s*(?:[123][ab]?|I{1,3}|II[ab])\b"
+    r"|\b(?:strong|weak|conditional|discretionary)\s+recommendation"
+    r"|\((?:strong|weak|conditional)\b"
+    r"|\bgrade\s+(?-i:[12][A-D])\b|(?-i:\(\s*[12][A-D]\s*\)|\(\s*[A-E]-?I{1,3}\s*\))",
+    re.I,
+)
+GRADE_QUALITY_RE = re.compile(
+    r"\blevel\s+of\s+evidence\b|(?-i:\bLOE\b)|\bevidence\s+level\b|\blevel\s+(?-i:[ABC])\b"
+    r"|\b(?:high|moderate|low|very[- ]low)[- ](?:quality|certainty)\b",
+    re.I,
+)
+
+
+def graded_recommendations(text):
+    """How many graded recommendations a prepared block states, by the simple rule of #668: per
+    sentence (block_sentences: headings and source lines left out), its strength marks
+    (GRADE_STRENGTH_RE), or one when it has none but a quality mark (GRADE_QUALITY_RE)."""
+    n = 0
+    for sentence in block_sentences(text):
+        strength = len(GRADE_STRENGTH_RE.findall(sentence))
+        n += strength or (1 if GRADE_QUALITY_RE.search(sentence) else 0)
+    return n
+
+
+def graded_paragraphs(text):
+    """How many paragraphs of feedback as sent (split at blank lines) state more than one graded
+    recommendation (graded_recommendations; issue #668): `save` warns on them."""
+    paras = re.split(r"\n[ \t]*\n", text or "")
+    return sum(1 for p in paras if graded_recommendations(p) > 1)
+
+
+def grade_problems(files):
+    """Warnings, never a stop (issue #668): a prepared block (every kind but `reveal`) that states
+    more than one graded recommendation, where feedback_guide.md §3 allows a grade once a point.
+    File names, block ids and counts only."""
+    notes = []
+    for kit in KIT_FOR.values():
+        text = files.get(kit)
+        if not text:
+            continue
+        for bid, body in parse_blocks(CARD_RE.sub("", text), kit)[0].items():
+            if bid.rsplit(" ", 1)[-1] in CITATION_UNCHECKED_KINDS:
+                continue
+            n = graded_recommendations(body)
+            if n > 1:
+                notes.append(
+                    "%s, block %s: %d graded recommendations; teach the point and give a grade at "
+                    "most once, where it changes how firmly to hold it (references/feedback_guide.md "
+                    "§3; a warning only)" % (kit, bid, n)
+                )
+    return notes
+
+
 def citation_problems(files, plan=None, known=None):
     """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
     prepared block (but a reveal) ends with its claim ids, every card has a `claims:` line, no
@@ -1429,6 +1488,7 @@ def lint_round(
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
+    lint["notes"] += grade_problems(files)  # a grade at most once a point (#668)
     return lint
 
 
