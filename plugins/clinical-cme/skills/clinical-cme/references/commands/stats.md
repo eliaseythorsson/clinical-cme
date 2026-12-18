@@ -3,4 +3,4 @@
 
 `stats --work W`
 
-Review figures: period, previous period, all time; gaps, calibration, teaching points unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, waiting, reading; the pace; the hint); `positions`, the notes in force with their topic's `label` and the day each `lapses`; `guidelines`, what the guideline tags' check records say (as `tag-checks` alone prints it). Writes nothing.
+Review figures: period, previous period, all time; gaps, calibration, teaching points unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, waiting, reading; the pace; the hint); `positions`, the notes in force with their topic's `label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians `by_settings`, `note`: what is and is not counted; null with none); `guidelines`, what the guideline tags' check records say (as `tag-checks` alone prints it). Writes nothing.

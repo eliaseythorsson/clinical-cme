@@ -66,6 +66,8 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, and `cod
   minutes of reading reported (say when timings are estimates). With timed rounds (`stats`
   `timing`): the median round against the budget, split into answering, waiting and reading,
   and its `hint`; the sessions it leaves out are older ones without measured time.
+- Usage, with `stats` `usage`: the trend of its `last` rounds and `by_settings`, and its
+  `note` (what is and is not counted) in one line.
 - Items: cases, focused questions (mean score) and MCQs (accuracy), from `stats` `items`.
 - Coverage: domains practised with mean latest score; blueprint domains not yet touched.
 - **What you learned**: gaps resolved in the period, one plain line each, plus key learning

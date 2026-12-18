@@ -36,6 +36,7 @@ from .clock import (
     answer_siblings,
     measured_time,
     part_keys,
+    round_usage,
     stamp,
     stamp_time,
     stamped,
@@ -792,7 +793,13 @@ def cmd_close(args):
     refl = reflection_from_form(
         load_json_arg(reflection) or {}
     )  # the reflection form, without its scaffolding
+    filed = next((s.get("usage") for s in st["sessions"] if s.get("id") == sid), None)
     res = reflect_round(st, refl, today, sid, measured, base)
+    sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+    if sess is not None:  # the round's usage as it stands at the close (issue #669)
+        if isinstance(filed, dict):
+            sess["usage"] = filed
+        round_usage(st, sess, times, today)
     md_b = _part_b(work)
     doc = _reflected_session_doc(work, info, sid)
     # the podcast sources are asked for once, in the first Listening section: what the learner

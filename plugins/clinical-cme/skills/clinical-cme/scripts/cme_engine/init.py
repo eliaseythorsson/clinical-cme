@@ -9,6 +9,7 @@ import os
 import re
 
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
+from .clock import usage_problems
 from .constants import DEFAULT_CONFIG, EXTRAS, PARAGRAPHS, SKILL_REPO, SKILL_VERSION
 from .layout import PAGE_PATH, STATE_PATH
 from .ledger import (
@@ -265,6 +266,8 @@ def cmd_validate(args):
             continue
         if s.get("id") in seen:
             problems.append("duplicate session id %s" % s.get("id"))
+        if "usage" in s:  # optional (#669): a ledger without it is as valid as ever
+            problems += usage_problems(s["usage"], "session %s usage" % s.get("id"))
         seen.add(s.get("id"))
     if st["next_id"] in seen:
         problems.append("next_id %s already used" % st["next_id"])

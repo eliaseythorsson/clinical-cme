@@ -127,6 +127,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the three checks (issue #404)
 #   clock.py
 #     the round's clock (issue #47) -> sent
+#     a round's usage (issue #669) -> usage-note
 #   plan.py
 #     the plan of a round (issue #85: in three parts)
 #   prepared.py

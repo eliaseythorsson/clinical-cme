@@ -44,6 +44,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
 | `testing-note --work W --feedback J` |
+| `usage-note --work W [--usage J] [--session ID]` |
 | `stats --work W` |
 | `review --work W --review REVIEW.json` |
 | `review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]` |
