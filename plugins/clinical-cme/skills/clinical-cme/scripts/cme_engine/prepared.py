@@ -60,6 +60,7 @@ from .lint import (
     lint_summary,
     write_lint_details,
 )
+from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
@@ -912,13 +913,16 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
     moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
         info,
         out,
         st,
         today_from(args),
-        None if doc is None and not moved and sent is None and secret is None else NEUTRAL,
+        None
+        if doc is None and not moved and sent is None and secret is None and taken is None
+        else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )

@@ -195,6 +195,20 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   plugin's list since the last check that found none missing). Nothing while the plugin ships
   no `allowed_websites.txt` (#593), and nothing once the learner declines
   (`config.websites_reminder` false). A round is never refused for it; the words are #599's.
+- **The network log** (#670): each fetch of a job, the examiner's and the helpers', is one line
+  of `network.jsonl` in the work folder (a helper's brief names its file): who, the tool, the
+  host and the outcome (`ok`, `not_allowed`, `approval`, `refused`, `failed`), or the reader's
+  first line; never a path, a query or a word of a page. The steps that end a job's parts
+  (`save`, `close`, `finish-prepare`, `finish-backfill`, `review`, `network --add`) take the
+  lines into the ledger's `network` once each, so the log merges across devices by the rebase
+  as the rest of the ledger does. **The site to add follows how an entry matches, as measured
+  above**: exactly the host written, and `*.name` the hosts under `name` but not `name`; so a
+  host is never cut to its registrable domain (`nih.gov` would not open
+  `pmc.ncbi.nlm.nih.gov`): it is the plugin's `*.name` entry for a host under it, else the
+  host itself. A site refused by the account or asked approval for at least twice since it
+  last answered without one, and not declined (`network --decline`), is suggested at the close
+  (at most once a week, and only when one of them is new) and at a progress review, never
+  during a round: one line and the sites, ready to paste one at a time.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
   papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,

@@ -17,6 +17,7 @@ from .constants import (
     EXTRAS,
 )
 from .ledger import fill_defaults, to_previous
+from .network import suggest_network, take_network
 from .page import position_lapses
 from .record import lapse_positions, position_for_round, standing_positions
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
@@ -185,10 +186,14 @@ def cmd_review(args):
         "period_start": iso(today + dt.timedelta(days=1)),
     }
 
+    take_network(work, info, st, today, "review")  # the review's fetches (#670)
+    net = suggest_network(st, today, review=True)
+
     def report():
         return {
             "ok": True,
             "gen": st["gen"],
+            "network": net,
             "reviews": len(st["reviews"]),
             "next_review_due": iso(next_due),
             "drills": st["drills"],

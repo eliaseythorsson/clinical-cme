@@ -26,6 +26,7 @@ from .cards import (
     write_deck,
 )
 from .layout import session_path
+from .network import take_network
 from .scheduling import fact_miss_kind, number_gaps
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
@@ -636,6 +637,7 @@ def cmd_finish_backfill(args):
     if warnings:
         out["warnings"] = warnings
     # the prepared round stays: a card it holds on a fact now carded is not released at its save
+    take_network(work, info, st, today, "backfill")  # the helpers' fetches (#670)
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
 
 
@@ -843,6 +845,7 @@ def _fact_gaps_select(args, today, work, info, st):
             "shown": None,
         }
         out = {"ok": True, "backfill": False, "why": "nothing_eligible", "skipped": skipped}
+        take_network(work, info, st, today, "backfill")  # the helpers' fetches (#670)
         commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
         return 0
     folder = backfill_path(work)
@@ -1014,4 +1017,5 @@ def finish_fact_gaps(args, today, work, info, st, plan):
     _send_cards(work, info, st, FACT_GAPS_ID, released, deck, today, out)
     if warnings:
         out["warnings"] = warnings
+    take_network(work, info, st, today, "backfill")  # the helpers' fetches (#670)
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)

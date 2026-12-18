@@ -50,6 +50,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `review-files --work W [--dir DIR]` |
 | `position --work W [--drop ID \| --reopened ID]` |
 | `websites --work W [--result J]` |
+| `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
 | `settings --work W [--config J] [--profile J] [--blueprint FILE]` |
 | `theme --work W [--set DOMAIN \| --another]` |
