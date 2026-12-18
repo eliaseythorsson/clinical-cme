@@ -21,6 +21,7 @@ from .utilities import (
     load_json,
     load_json_arg,
     now_ts,
+    parse_date,
     parse_stamp,
     read_text,
     save_json,
@@ -267,6 +268,8 @@ USAGE_COUNTS = ("requests", "input", "cache_read", "cache_write", "output")
 USAGE_HELPER_KEYS = ("count", "tokens")
 USAGE_ENGINE = ("words_sent", "messages_sent", "reference_bytes", "helpers_started")
 USAGE_MODEL_MAX = 80
+USAGE_RECORD = ("filed", "settings", "engine", "host")
+USAGE_SETTINGS = ("usage", "claims_first", "helpers")
 
 
 def _count(v):
@@ -323,7 +326,14 @@ def usage_problems(rec, where="usage"):
     """What in a session's stored `usage` does not have its shape (validate): [] when it fits."""
     if not isinstance(rec, dict):
         return ["%s is not an object" % where]
-    out = usage_host_problems(rec["host"], where + ".host") if "host" in rec else []
+    out = [
+        "%s.%s is not a usage field (%s)" % (where, k, ", ".join(USAGE_RECORD))
+        for k in rec
+        if k not in USAGE_RECORD
+    ]
+    if "filed" in rec and not (isinstance(rec["filed"], str) and parse_date(rec["filed"])):
+        out.append("%s.filed is not a date" % where)
+    out += usage_host_problems(rec["host"], where + ".host") if "host" in rec else []
     eng = rec.get("engine")
     if eng is not None and not isinstance(eng, dict):
         out.append("%s.engine is not an object" % where)
@@ -332,8 +342,16 @@ def usage_problems(rec, where="usage"):
             out.append("%s.engine.%s is not a count per phase" % (where, k))
         elif not all(p in USAGE_PHASES and _count(n) for p, n in v.items()):
             out.append("%s.engine.%s holds a phase or count it should not" % (where, k))
-    if "settings" in rec and not isinstance(rec["settings"], dict):
+    sets = rec.get("settings")
+    if "settings" in rec and not isinstance(sets, dict):
         out.append("%s.settings is not an object" % where)
+    elif isinstance(sets, dict):
+        out += [
+            "%s.settings.%s is not a setting it records (%s)"
+            % (where, k, ", ".join(USAGE_SETTINGS))
+            for k in sets
+            if k not in USAGE_SETTINGS
+        ]
     return out
 
 
@@ -405,15 +423,17 @@ def usage_settings(st):
 
 def merge_host(old, new):
     """A host record with `new`'s figures over `old`'s; `phases` and `helpers` merged per key."""
-    out = dict(old or {})
+    out = dict(old) if isinstance(old, dict) else {}
     for k, v in (new or {}).items():
         if k == "phases":
-            phases = dict(out.get("phases") or {})
+            phases = dict(out["phases"]) if isinstance(out.get("phases"), dict) else {}
             for ph, counts in v.items():
-                phases[ph] = dict(phases.get(ph) or {}, **counts)
+                was = phases.get(ph) if isinstance(phases.get(ph), dict) else {}
+                phases[ph] = dict(was, **counts)
             out["phases"] = phases
         elif k == "helpers":
-            out["helpers"] = dict(out.get("helpers") or {}, **v)
+            was = out.get("helpers") if isinstance(out.get("helpers"), dict) else {}
+            out["helpers"] = dict(was, **v)
         else:
             out[k] = v.strip() if isinstance(v, str) else v
     return out
@@ -454,6 +474,9 @@ def cmd_usage_note(args):
     sess = next((s for s in st["sessions"] + st["previous"] if s.get("id") == sid), None)
     if sess is None:
         die("round %s is not in the ledger" % sid)
+    stored = usage_problems(sess["usage"], "%s usage" % sid) if "usage" in sess else []
+    if stored:  # a hand-edited record: said plainly, never merged into
+        die("the usage %s holds cannot be added to: %s" % (sid, "; ".join(stored)))
     rec = round_usage(st, sess, read_times(work), today, host)
     if rec is None:
         die(

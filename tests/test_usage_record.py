@@ -8,7 +8,8 @@ import json
 
 from conftest import load_engine
 from test_resume import Round
-from test_turn import Turns
+from test_store import Device, ledger
+from test_turn import DAY, Turns, prepared_store
 
 E = load_engine()
 
@@ -63,13 +64,17 @@ def test_usage_note_adds_the_app_figures_and_the_close_message(tmp_path):
     sent = [text for kind, text in r.log if kind == "sent"]
     assert sum(u["engine"]["words_sent"].values()) == sum(len(x.split()) for x in sent)
     # a second filing merges over the first, a phase or a helper figure at a time
-    more = {"output": 80000, "phases": {"close": {"requests": 3}}, "helpers": {"tokens": 500000}}
+    more = {
+        "output": 80000,
+        "phases": {"close": {"requests": 3}, "preparation": {"input": 7}},
+        "helpers": {"tokens": 500000},
+    }
     t.run_json("usage-note", "--work", t.path, "--usage", json.dumps(more))
     t.publish()
     host = entry(t)["usage"]["host"]
     assert host["output"] == 80000 and host["requests"] == 74
-    assert host["phases"] == {
-        "preparation": HOST["phases"]["preparation"],
+    assert host["phases"] == {  # within a phase too, count by count
+        "preparation": dict(HOST["phases"]["preparation"], input=7),
         "close": {"requests": 3},
     }
     assert host["helpers"] == {"count": 1, "tokens": 500000}
@@ -166,3 +171,88 @@ def test_stats_shows_the_trend_by_settings_with_its_note():
 def test_turn_notes_nothing_where_no_round_is_open(tmp_path):
     E.note_turn_load(str(tmp_path), "preparation", {"helpers": [{}]})
     assert not (tmp_path / "times.json").exists()
+
+
+def test_a_filing_made_before_the_close_survives_it(tmp_path):
+    """The close rebuilds the session entry from the round as recorded: what was filed stays."""
+    t = Turns(str(tmp_path))
+    t.setup()
+    r = Round(t)
+    out = r.begin()
+    while out["phase"] != "closing":
+        out = r.step(out)
+    t.run_json("usage-note", "--work", t.path, "--usage", '{"requests": 12}')
+    r.play(out)
+    u = entry(t)["usage"]
+    assert u["host"] == {"requests": 12} and u["engine"]["words_sent"]
+
+
+def test_usage_note_keeps_a_prepared_round(tmp_path):
+    t, _ = played(tmp_path)
+    prepared_store(t)
+    before = t.read_ledger()
+    t.open(today=DAY)
+    out = t.run_json("--today", DAY, "usage-note", "--work", t.path, "--usage", '{"output": 9}')
+    assert "data/prepared.json" not in [f["as"] for f in out["files"]]
+    t.publish()
+    after = t.read_ledger()
+    assert after["gen"] == before["gen"] + 1
+    assert E.content_gen(after) == E.content_gen(before)
+    assert t.run_json("--today", DAY, "start", "--work", t.path, "--store", t.store())["prepared"][
+        "used"
+    ]
+
+
+def test_a_filing_refused_by_another_devices_save_is_applied_again(tmp_path):
+    shared = tmp_path / "store"
+    a = Device(tmp_path / "laptop", shared).setup()
+    b = Device(tmp_path / "phone", shared)
+    a.start(DAY, "--at", "2026-11-01T08:00:00Z")
+    a.play_to_feedback(start=False).save()
+    a.reflect()
+    a.push()
+    a.run_json("usage-note", "--work", a.path, "--usage", '{"requests": 7}')
+    b.open(today=DAY)
+    b.run_json("settings", "--work", b.path, "--config", '{"lab_units": "SI"}')
+    b.push()
+    out = a.push()  # refused: the phone saved first; the job's steps are applied again
+    assert [s["cmd"] for s in out["rebased"]["steps"] if s["applied"] is True] == ["usage-note"]
+    st = ledger(a)
+    assert st["config"]["lab_units"] == "SI"
+    assert st["sessions"][0]["usage"]["host"] == {"requests": 7}
+
+
+def test_a_malformed_stored_record_is_refused_plainly(tmp_path):
+    t, _ = played(tmp_path)
+    t.forget_job()
+    st = t.read_ledger()
+    st["sessions"][0]["usage"]["host"] = {"phases": "many", "helpers": [1]}
+    t.write_ledger(st)
+    t.open(today=DAY)
+    r = t.run(
+        "--today",
+        DAY,
+        "usage-note",
+        "--work",
+        t.path,
+        "--usage",
+        '{"phases": {"case": {"output": 1}}, "helpers": {"count": 1}}',
+        ok=False,
+    )
+    err = json.loads(r.stdout)["error"]
+    assert "cannot be added to" in err and "phases" in err and "helpers" in err
+    assert E.merge_host(
+        {"phases": "many", "helpers": [1]}, {"phases": {"case": {"output": 1}}}
+    ) == {
+        "phases": {"case": {"output": 1}},
+        "helpers": [1],
+    }
+
+
+def test_validate_names_unknown_fields_and_a_bad_date():
+    rec = {"filed": "soon", "extra": 1, "settings": {"usage": "full", "colour": "red"}}
+    problems = E.usage_problems(rec)
+    assert any("extra" in p for p in problems)
+    assert any("filed" in p for p in problems)
+    assert any("colour" in p for p in problems)
+    assert E.usage_problems({"filed": "2026-11-01", "settings": {"helpers": True}}) == []
