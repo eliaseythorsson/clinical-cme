@@ -430,6 +430,16 @@ def test_a_run_of_not_read_begins_again_after_a_page_read():
     assert r["not_read_since"] == DAY and cme.not_read_retry(r)
 
 
+def test_a_record_marked_before_660_begins_its_run_at_its_last_check():
+    """A `not_read` record without `not_read_since` (marked before #660), not read again: its run
+    began at its last check, so it backs off now."""
+    old = dict(rec("G01", 30, "uncertain"), not_read=True)
+    doc = {"kind": cme.GUIDELINES_KIND, "records": [old]}
+    cme.file_tag_results(state(), doc, {"G01": cur("blocked: https://example.org/b")}, TODAY)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["not_read_since"] == old["last_checked"] and not cme.not_read_retry(r)
+
+
 def test_tag_checks_reports_the_lines_filed_uncertain_for_no_page_read(learner):
     learner.open(today=DAY)
     learner.write(

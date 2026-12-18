@@ -856,7 +856,7 @@ COMMANDS = (
         "own; a tag found changed or superseded keeps the day of that finding (`since`); a "
         "`current` on no page read (no source, `search:` or `blocked:`, or a note saying so) is "
         "filed `uncertain`, marked `not_read` and due again at the next check (`not_read`, the "
-        "tags; issue #579); no erratum is "
+        "tags; issue #579), by its date once not read twice in a row (#660); no erratum is "
         "written. `--sweep N`: the rolling sweep's share, 1/N, N from 12 to 16. Either writes the "
         "records "
         "and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused "

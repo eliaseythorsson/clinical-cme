@@ -675,7 +675,7 @@ def mark_not_read(rec, old, today):
     filings: kept from `old` (the record before) when it was `not_read` too, else today (#660)."""
     old = old or {}
     rec["not_read"] = True
-    first = old.get("not_read_since") or old.get("last_checked") if old.get("not_read") else None
+    first = (old.get("not_read_since") or old.get("last_checked")) if old.get("not_read") else None
     rec["not_read_since"] = first or iso(today)
 
 
