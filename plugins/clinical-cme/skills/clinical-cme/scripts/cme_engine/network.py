@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The network log: which websites a job asked for, and how each answered (issue #670)."""
 
+import contextlib
 import datetime as dt
 import json
 import os
@@ -11,7 +12,7 @@ import urllib.parse
 
 from .store import _RUN, NEUTRAL, commit, step_now
 from .utilities import die, iso, parse_date, today_from
-from .websites import host_entry, websites_entries, websites_list_path
+from .websites import host_entry, listed_entry, plugin_sites
 from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger, job
 
 # ---------------------------------------------------------------- the network log (issue #670)
@@ -27,18 +28,30 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # a step from being counted twice. So the log merges across devices as the rest of the ledger
 # does: rows are only appended, by steps, and a rebase applies each step once.
 #
+# Lines in a helper's folder `next/` are the next round's preparation (phase `prepare`, no round
+# id) and in `backfill/` the backfill's, whichever step takes them (FOLDER_PHASE). Taking them is
+# best effort: a line too long, not JSON or nesting too deep is skipped and counted, and nothing
+# in the files can stop the step.
+#
 # The site to add (`site`) follows how an entry of "Allowed websites" matches, as measured
 # (ADR 0038): exactly the host written, and `*.name` covers the hosts under `name`, not `name`
 # itself. So a host is never cut to its registrable domain (`nih.gov` would not open
 # `pmc.ncbi.nlm.nih.gov`): it is the plugin's list entry that covers it (`*.name` for a host
 # under a tree of `hooks/allowed_websites.txt`), else the host as written.
 #
+# Only a site on the plugin's own list (plugin_sites: `hooks/allowed_websites.txt`, else the
+# gate's `fetch_hosts.txt`, read as `start` reads it for #598; none when neither is there) is
+# ever named: the shell reader reads no other host, whatever the account allows, and a line a
+# helper wrote after reading a page must not put a host of that page before the learner. Others
+# are counted, never named.
+#
 # Suggesting (network_due): only at the close and at a progress review, never during a round.
 # A site is suggested when it was refused by the account (`not_allowed`) or needed an approval
 # more than once (NETWORK_TIMES) since it last answered without one, and the learner has not
 # declined it (`network --decline`). The suggestion comes when at least one such site was not in
 # the last one, at most once every NETWORK_PERIOD_DAYS at a close (a review: once a day), never
-# while the learner declined the websites' setup (`config.websites_reminder` false).
+# while the learner declined the websites' setup (`config.websites_reminder` false). The step
+# that made it (`suggested.step`), run again, says it again.
 
 NETWORK_FILE = "network.jsonl"  # in the work folder, or a folder of it: one fetch a line
 NETWORK_ROWS_MAX = 200  # rows the ledger keeps, the latest
@@ -46,6 +59,9 @@ NETWORK_DAYS = 180  # rows older than this go
 NETWORK_TIMES = 2  # a site suggested once refused or asked approval for this often
 NETWORK_PERIOD_DAYS = 7  # at a close, at most one suggestion in this many days (owner's choice)
 NETWORK_LINES_MAX = 2000  # lines read from one step's files
+NETWORK_LINE_MAX = 2048  # characters of one line: a longer one is skipped unread
+NETWORK_FILE_MAX = 1024 * 1024  # bytes read of one network file
+FOLDER_PHASE = {"next": "prepare", "backfill": "backfill"}  # a helper's folder: its lines' phase
 NETWORK_ROW = ("step", "date", "round", "who", "phase", "tool", "host", "outcome", "n")
 WHO = ("examiner", "author", "checker", "tag_checker", "other")
 PHASES = ("round", "prepare", "review", "backfill", "other")
@@ -114,112 +130,160 @@ def fetch_row(obj, phase):
     )
 
 
-def read_lines(texts, phase):
-    """({(who, phase, tool, host, outcome): count}, lines skipped) of the given texts, in the
-    order first met."""
+def read_lines(sources):
+    """({(who, phase, tool, host, outcome, round): count}, lines skipped) of `sources`, each
+    (text, phase, round id), in the order first met. A line that is too long, is not JSON, nests
+    too deep or names no host or outcome is skipped and counted: nothing a line holds stops the
+    step that takes it."""
     rows, skipped, seen = {}, 0, 0
-    for text in texts:
+    for text, phase, round_id in sources:
         for line in text.splitlines():
             if not line.strip():
                 continue
             seen += 1
-            if seen > NETWORK_LINES_MAX:
-                skipped += 1
-                continue
-            try:
-                row = fetch_row(json.loads(line), phase)
-            except ValueError:
-                row = None
+            row = None
+            if seen <= NETWORK_LINES_MAX and len(line) <= NETWORK_LINE_MAX:
+                try:
+                    row = fetch_row(json.loads(line), phase)
+                except Exception:  # noqa: BLE001 - a helper's bad line (deep nesting too) is skipped
+                    row = None
             if row is None:
                 skipped += 1
             else:
-                rows[row] = rows.get(row, 0) + 1
+                key = row + (round_id,)
+                rows[key] = rows.get(key, 0) + 1
     return rows, skipped
 
 
 def _read(path):
+    """A network file's text, its first NETWORK_FILE_MAX bytes at most ("" when unreadable)."""
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            return fh.read()
+        with open(path, "rb") as fh:
+            return fh.read(NETWORK_FILE_MAX).decode("utf-8", errors="replace")
     except OSError:
         return ""
 
 
 def work_logs(work):
-    """The network files a job's helpers and the examiner wrote: the work folder's and those in a
-    folder of it (not the engine's own folders)."""
+    """[(the folder's name, "" for the work folder, path)] of the network files a job's helpers
+    and the examiner wrote: the work folder's and those in a folder of it (not the engine's)."""
     out = []
-    top = os.path.join(work, NETWORK_FILE)
-    if os.path.isfile(top):
-        out.append(top)
+    if os.path.isfile(os.path.join(work, NETWORK_FILE)):
+        out.append(("", os.path.join(work, NETWORK_FILE)))
     try:
         names = sorted(os.listdir(work))
     except OSError:
         names = []
     for name in names:
         path = os.path.join(work, name, NETWORK_FILE)
-        if name not in SKIP_DIRS and not name.startswith(".") and os.path.isfile(path):
-            out.append(path)
+        if name not in SKIP_DIRS and re.match(r"^[A-Za-z0-9_-]+$", name) and os.path.isfile(path):
+            out.append((name, path))
     return out
 
 
+def _kept(work, token, folder=""):
+    return os.path.join(
+        work, STEPS_DIR, "network-%s%s.jsonl" % (token, "." + folder if folder else "")
+    )
+
+
 def step_lines(work, info, given=None):
-    """(the step's token, the texts of its network lines). The first run of a step moves the job's
-    network files (or copies the file `given`) into <work>/steps/network-<token>.jsonl; a run
-    again, or a rebase applying the step again, reads that file and takes nothing new."""
+    """(the step's token, [(folder, text)] of its network lines). The first run of a step moves
+    the job's network files (or copies the file `given`) into <work>/steps/, as
+    network-<token>.jsonl (always written: the mark that the step took its lines) and
+    network-<token>.<folder>.jsonl for a folder's; a run again, or a rebase applying the step
+    again, reads those files and takes nothing new."""
     step = step_now(info)
     if step is None:
         return None, []
     token = step["token"]
-    kept = os.path.join(work, STEPS_DIR, "network-%s.jsonl" % token)
-    if os.path.isfile(kept):
-        return token, [_read(kept)]
+    mark = _kept(work, token)
+    if os.path.isfile(mark):
+        out = [("", _read(mark))]
+        prefix = "network-%s." % token
+        for name in sorted(os.listdir(os.path.dirname(mark))):
+            if (
+                name.startswith(prefix)
+                and name.endswith(".jsonl")
+                and name != os.path.basename(mark)
+            ):
+                out.append(
+                    (
+                        name[len(prefix) : -len(".jsonl")],
+                        _read(os.path.join(os.path.dirname(mark), name)),
+                    )
+                )
+        return token, out
     if _RUN["replaying"]:
         return token, []
-    texts = []
-    if given:
-        texts.append(_read(given))
-    else:
-        for path in work_logs(work):
+    found = [("", given)] if given else work_logs(work)
+    out = []
+    os.makedirs(os.path.dirname(mark), exist_ok=True)
+    for folder, path in found:
+        if given:
+            text = _read(path)
+        else:
             moving = path + ".taken"
             try:  # a helper still writing starts a new file
                 os.replace(path, moving)
             except OSError:
                 continue
-            texts.append(_read(moving))
-            os.remove(moving)
-    os.makedirs(os.path.dirname(kept), exist_ok=True)
-    with open(kept, "w", encoding="utf-8") as fh:
-        fh.write("".join(t if t.endswith("\n") or not t else t + "\n" for t in texts))
-    return token, texts
+            text = _read(moving)
+            with contextlib.suppress(OSError):
+                os.remove(moving)
+        if folder:
+            with open(_kept(work, token, folder), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        out.append((folder, text))
+    with open(mark, "w", encoding="utf-8") as fh:
+        fh.write("".join(t for f, t in out if not f))
+    return token, out
+
+
+def _strings(value):
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
 
 def network_of(st):
-    """The ledger's `network` record, made when absent: `log` (rows of NETWORK_ROW), `declined`
-    (sites the learner will not add) and `suggested` (the last suggestion: `on`, `sites`)."""
+    """The ledger's `network` record, made when absent and its parts repaired: `log` (rows of
+    NETWORK_ROW), `declined` (sites the learner will not add) and `suggested` (the last
+    suggestion: `on`, `sites`, `step`)."""
     net = st.get("network")
     if not isinstance(net, dict):
         net = st["network"] = {}
     if not isinstance(net.get("log"), list):
         net["log"] = []
-    if not isinstance(net.get("declined"), list):
-        net["declined"] = []
+    net["declined"] = _strings(net.get("declined"))
+    if "suggested" in net and not isinstance(net["suggested"], dict):
+        net.pop("suggested")
     return net
 
 
 def take_network(work, info, st, today, phase, round_id=None, given=None):
     """The job's network lines into the ledger as rows of this step (see the section's head).
     Returns what the command prints as `network_log` (`rows`, `skipped`), or None when there was
-    nothing to take."""
-    token, texts = step_lines(work, info, given)
-    if token is None or not any(t.strip() for t in texts):
+    nothing to take. Best effort: whatever goes wrong here, the step that called it goes on and
+    the ledger keeps its log as it was."""
+    try:
+        return _take(work, info, st, today, phase, round_id, given)
+    except Exception:  # noqa: BLE001 - the log never stops a save (#670)
         return None
-    counts, skipped = read_lines(texts, phase)
+
+
+def _take(work, info, st, today, phase, round_id, given):
+    token, found = step_lines(work, info, given)
+    if token is None or not any(t.strip() for _, t in found):
+        return None
+    sources = [
+        (text, FOLDER_PHASE.get(folder, phase), None if folder else round_id)
+        for folder, text in found
+    ]
+    counts, skipped = read_lines(sources)
     net = network_of(st)
     if any(isinstance(r, list) and r and r[0] == token for r in net["log"]):
         return {"rows": 0, "skipped": skipped}  # this step's rows are in already
-    for (who, ph, tool, host, outcome), n in counts.items():
-        net["log"].append([token, iso(today), round_id, who, ph, tool, host, outcome, n])
+    for (who, ph, tool, host, outcome, rid), n in counts.items():
+        net["log"].append([token, iso(today), rid, who, ph, tool, host, outcome, n])
     cut = iso(today - dt.timedelta(days=NETWORK_DAYS))
     net["log"] = [r for r in net["log"] if _row(r) and _row(r)["date"] >= cut][-NETWORK_ROWS_MAX:]
     return {"rows": len(counts), "skipped": skipped}
@@ -229,7 +293,7 @@ def _row(r):
     if not isinstance(r, list) or len(r) != len(NETWORK_ROW):
         return None
     row = dict(zip(NETWORK_ROW, r))
-    if not isinstance(row["host"], str) or not isinstance(row["date"], str):
+    if not all(isinstance(row[k], str) for k in ("host", "date", "outcome")):
         return None
     if not isinstance(row["n"], int) or isinstance(row["n"], bool) or row["n"] < 1:
         return None
@@ -237,11 +301,9 @@ def _row(r):
 
 
 def site_of(host, entries):
-    """The entry a learner adds to "Allowed websites" for `host` (see the section's head)."""
-    entries = entries or []
-    if host in entries:
-        return host
-    for entry in entries:
+    """The entry a learner adds to "Allowed websites" for `host` (see the section's head): the
+    plugin's `*.name` entry for a host under `name`, else the host as written."""
+    for entry in entries or []:
         if entry and entry.startswith("*.") and host.endswith(entry[1:]):
             return entry
     return host
@@ -249,15 +311,25 @@ def site_of(host, entries):
 
 def network_sites(st, entries):
     """{site: counts of each outcome, `last` (the date), `waits` (refusals and approvals since
-    it last answered without one)}, the rows in the order they were added."""
+    it last answered without one), `listed` (on the plugin's list)}, the rows in the order they
+    were added."""
     out = {}
-    for r in (st.get("network") or {}).get("log") or []:
+    net = st.get("network") if isinstance(st.get("network"), dict) else {}
+    for r in net.get("log") if isinstance(net.get("log"), list) else []:
         row = _row(r)
         if not row:
             continue
         site = site_of(row["host"], entries)
-        s = out.setdefault(site, dict({k: 0 for k in OUTCOMES}, waits=0, last=None))
-        if row["outcome"] in s:
+        s = out.setdefault(
+            site,
+            dict(
+                {k: 0 for k in OUTCOMES},
+                waits=0,
+                last=None,
+                listed=listed_entry(site, entries or []) is not None,
+            ),
+        )
+        if row["outcome"] in OUTCOMES:
             s[row["outcome"]] += row["n"]
         s["last"] = max(s["last"] or "", row["date"])
         if row["outcome"] == "ok":
@@ -268,13 +340,15 @@ def network_sites(st, entries):
 
 
 def network_wanted(st, entries):
-    """The sites to suggest now, sorted: refused or asked approval for NETWORK_TIMES times since
-    they last answered without one, and not declined."""
-    declined = set((st.get("network") or {}).get("declined") or [])
+    """The sites to suggest now, sorted: on the plugin's list (`entries`, plugin_sites: none when
+    there is no list), refused or asked approval for NETWORK_TIMES times since they last answered
+    without one, and not declined. A site off the list is counted, never named."""
+    net = st.get("network") if isinstance(st.get("network"), dict) else {}
+    declined = set(_strings(net.get("declined")))
     return sorted(
         site
         for site, s in network_sites(st, entries).items()
-        if s["waits"] >= NETWORK_TIMES and site not in declined
+        if s["listed"] and s["waits"] >= NETWORK_TIMES and site not in declined
     )
 
 
@@ -291,30 +365,44 @@ def suggestion_line(sites):
     )
 
 
-def network_due(st, today, review=False, entries=None):
+def network_due(st, today, review=False, entries=None, token=None):
     """The suggestion due now ({"line", "sites"}), or None (see the section's head). `review`:
-    at a progress review, where the period is one day."""
+    at a progress review, where the period is one day. `token`: the step asking; the suggestion
+    it made already (a close run again) is due again, as it was."""
     if (st.get("config") or {}).get("websites_reminder") is False:
         return None
+    net = st.get("network") if isinstance(st.get("network"), dict) else {}
+    last = net.get("suggested") if isinstance(net.get("suggested"), dict) else {}
+    told = _strings(last.get("sites"))
+    if token and last.get("step") == token and told:
+        return {"line": suggestion_line(told), "sites": told}
     if entries is None:
-        entries = websites_entries(websites_list_path())
+        entries = plugin_sites()
     sites = network_wanted(st, entries)
-    last = (st.get("network") or {}).get("suggested") or {}
-    told = set(last.get("sites") or []) if isinstance(last, dict) else set()
     if not sites or not [s for s in sites if s not in told]:
         return None
-    on = parse_date(last.get("on")) if isinstance(last, dict) and last.get("on") else None
+    on = parse_date(last["on"]) if isinstance(last.get("on"), str) else None
     if on and (today - on).days < (1 if review else NETWORK_PERIOD_DAYS):
         return None
     return {"line": suggestion_line(sites), "sites": sites}
 
 
-def suggest_network(st, today, review=False):
-    """The suggestion due now, noted in the ledger as made (`network.suggested`), or None."""
-    due = network_due(st, today, review)
-    if due:
-        network_of(st)["suggested"] = {"on": iso(today), "sites": list(due["sites"])}
-    return due
+def suggest_network(st, today, info=None, review=False):
+    """The suggestion due now, noted in the ledger as made by this step (`network.suggested`), or
+    None. Best effort, as take_network."""
+    try:
+        step = step_now(info) if info is not None else None
+        token = step["token"] if step else None
+        due = network_due(st, today, review, token=token)
+        if due:
+            network_of(st)["suggested"] = {
+                "on": iso(today),
+                "sites": list(due["sites"]),
+                "step": token,
+            }
+        return due
+    except Exception:  # noqa: BLE001 - the suggestion never stops a close (#670)
+        return None
 
 
 def cmd_network(args):
@@ -324,9 +412,9 @@ def cmd_network(args):
     today = today_from(args)
     work, info = job(args)
     st, _ = current_ledger(work, info)
-    entries = websites_entries(websites_list_path())
+    entries = plugin_sites()
     if args.add is None and not args.decline:
-        net = st.get("network") or {}
+        net = st.get("network") if isinstance(st.get("network"), dict) else {}
         print(
             json.dumps(
                 {
@@ -335,7 +423,7 @@ def cmd_network(args):
                     "sites": network_sites(st, entries),
                     "wanted": network_wanted(st, entries),
                     "due": network_due(st, today, entries=entries),
-                    "declined": net.get("declined") or [],
+                    "declined": _strings(net.get("declined")),
                     "suggested": net.get("suggested"),
                 },
                 ensure_ascii=False,

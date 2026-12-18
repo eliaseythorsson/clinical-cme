@@ -187,7 +187,7 @@ def cmd_review(args):
     }
 
     take_network(work, info, st, today, "review")  # the review's fetches (#670)
-    net = suggest_network(st, today, review=True)
+    net = suggest_network(st, today, info, review=True)
 
     def report():
         return {

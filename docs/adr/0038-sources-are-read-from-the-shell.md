@@ -205,7 +205,12 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   above**: exactly the host written, and `*.name` the hosts under `name` but not `name`; so a
   host is never cut to its registrable domain (`nih.gov` would not open
   `pmc.ncbi.nlm.nih.gov`): it is the plugin's `*.name` entry for a host under it, else the
-  host itself. A site refused by the account or asked approval for at least twice since it
+  host itself. **Only a site on the plugin's own list is ever named** (`allowed_websites.txt`,
+  else the gate's `fetch_hosts.txt`, read as `start` reads it for #598; none without a list):
+  the reader reads no other host whatever the account allows, and a line a helper wrote after
+  reading a page must not put that page's host before the learner. Taking the lines is best
+  effort: a line too long, not JSON or too deep is skipped, and nothing in them stops a step.
+  A site refused by the account or asked approval for at least twice since it
   last answered without one, and not declined (`network --decline`), is suggested at the close
   (at most once a week, and only when one of them is new) and at a progress review, never
   during a round: one line and the sites, ready to paste one at a time.
