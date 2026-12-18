@@ -185,7 +185,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
@@ -246,7 +246,8 @@ COMMANDS = (
         "sent (on standard input): the first message and the "
         "questions after Stage 1 are checked to hold the text as presented, the questions' "
         "feedback is "
-        "written as `W/feedback_questions.md` without the case that follows it, Stage 2 as "
+        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
         "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
         "neither "

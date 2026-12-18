@@ -15,8 +15,8 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   only), B, B2. It closes with one line on the score so far and "The case follows." No gap
   summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
   `standards.md`). The case is sent straight after it. A session that can send mid-turn sends
-  it item by item, each the moment it is written, each given to `turn --sent`; the case goes
-  with the last.
+  it item by item, each the moment it is written and given to `turn --sent --piece`; the case
+  goes with the last, given to `turn --sent`.
 - **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
   **whole round** (short questions included), E, E2, E3, F.
 

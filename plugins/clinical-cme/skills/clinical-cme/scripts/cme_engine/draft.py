@@ -51,7 +51,8 @@ from .work import (
 # prepared (the kits' blocks, rule 8) and adapted live to the answer. Once the examiner has marked
 # the grading form, `draft` puts the blocks the marks call for into the feedback's order, with the
 # rubric as marked and the parts only the answer can prompt left as [live: …]. The examiner
-# writes those, rewrites or drops any block, and sends the result. `save` then compares the
+# writes those, sends each finished block as it stands unless grading.md §2.3 names a reason, and
+# sends the result. `save` then compares the
 # blocks offered with the feedback as sent and records, in the session document only, which were
 # used as prepared, changed or left out (prepared_feedback).
 
@@ -310,10 +311,10 @@ def write_draft(work, part):
         [],
         [
             "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
-            "answer calls for goes there. Send each finished block as it stands: correct one only "
-            "where a check line flags it or the key was corrected, and drop one (never reword it) "
-            "where the answer already showed what it says. Send it without these comment lines "
-            "(grading.md section 2.3). -->"
+            "answer calls for goes there. Send each finished block as it stands unless a check line "
+            "flags it, the key was corrected, or the length (feedback_live.md section 5) needs it "
+            "cut; drop one whole where the answer already showed what it says. Send it without "
+            "these comment lines (grading.md section 2.3). -->"
         ],
     )
     if contradicted:

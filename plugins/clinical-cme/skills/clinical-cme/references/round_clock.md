@@ -17,11 +17,12 @@ these files), kept so that pointers stay stable; a § without a file name is a s
 | `sent:questions_feedback`, `sent:stage2`, `sent:feedback` | the next command, from the time `feedback_questions.md`, `stage2.md`, `feedback.md` was written (so each is written straight after sending) | that message went out |
 | `save`, `close` | `save`, `close` | the final feedback was filed; the reflection arrived |
 
-Every one of these commands takes `--at <ISO time>` for another time than now (a step filed
+Each of these commands takes `--at <ISO time>` for another time than now (a step filed
 late, tests); with `--at` the files' own times are not used, and `sent --part … --at …` gives
-them. A command run again keeps its first time. The questions' feedback sent item by item is
-stamped at its first piece, with `pieces` and `complete_at` (the piece with the case); a first
-message never filed is, when its answer is labelled, at the time it was printed.
+them. A command run again keeps its first time. The questions' feedback sent item by item
+(`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (the case's piece);
+the time between counts as answering. A first message never filed gets, when its answer is
+labelled, its earliest print time.
 
 From the stamps in time order: after a message **arrived**, the time until the next one goes
 out is `waiting`; after a message **went out**, the time until the next step is the learner's:

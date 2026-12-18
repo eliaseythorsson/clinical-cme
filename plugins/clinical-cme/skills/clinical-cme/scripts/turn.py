@@ -438,6 +438,8 @@ def run(E, args):
         E.die("--no-evidence goes with --prepare: a preparation in a session that runs no checker")
     if args.label and args.sent:
         E.die("give --label or --sent, not both")
+    if getattr(args, "piece", False) and not args.sent:
+        E.die("--piece goes with --sent: one item's feedback sent ahead of the rest")
     if args.label or args.sent:
         message = sys.stdin.read()
         if not message.strip():
@@ -1014,7 +1016,7 @@ def drafted(E, work, part="questions"):
             "block as it stands, without the draft's comment lines; nothing that touches the case; it "
             'ends "The case follows."; feedback_live.md §2), then `present` exactly as printed, in '
             "one message; where you can send mid-turn, item by item instead, each piece sent as soon as "
-            "it is written and given to `turn --sent`, the case with the last"
+            "it is written and given to `turn --sent --piece`, the last (with the case) to `turn --sent`"
         )
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
@@ -1618,6 +1620,11 @@ def turn_sent(E, args, ph, message):
         return "sent:%s" % ph["first"], first_sent(E, work, args, ph, message)
     if p == QUESTIONS:
         return "sent:questions", questions_sent(E, work, args, message)
+    if getattr(args, "piece", False) and p != QFEEDBACK:
+        E.die(
+            "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
+            "not phase %s: give the message to `turn --sent` alone" % p
+        )
     if p == QFEEDBACK:
         return "sent:questions_feedback", questions_feedback_sent(E, work, args, message)
     if p == STAGE2:
@@ -1667,8 +1674,16 @@ def questions_feedback_sent(E, work, args, message):
                 "the case as sent differs from what `present` printed: send nothing again; grade what "
                 "the learner saw"
             ]
-    else:  # one item's feedback sent ahead of the rest (feedback_live.md §2, #667)
+    elif getattr(
+        args, "piece", False
+    ):  # one item's feedback sent ahead (feedback_live.md §2, #667)
         return feedback_piece(E, work, args, message)
+    else:
+        feedback = message
+        nxt["fix"] = [
+            "the message as sent does not hold the case exactly as `present` printed it: send nothing "
+            "again; grade what the learner saw"
+        ]
     pieces = pieces_open(E, work)
     if pieces:  # the last piece, with the case: the feedback complete
         with open(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE), "a", encoding="utf-8") as fh:
@@ -1721,8 +1736,9 @@ def feedback_piece(E, work, args, message):
     e["words"] = len(E.read_text(path).split())
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
     nxt = {
-        "send": 'the next item\'s feedback as soon as it is written; the last ends "The case follows.", '
-        "with `present` exactly as printed in the same message",
+        "send": "the next item's feedback as soon as it is written (`turn --sent --piece`); the last "
+        'ends "The case follows.", with `present` exactly as printed in the same message, given '
+        "to `turn --sent`",
         "then": "turn --sent",
     }
     code, case = call(E, ["present", "--work", work, "--block", "case"])

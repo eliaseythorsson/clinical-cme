@@ -64,9 +64,9 @@ listening picks.
 
 ## Amendment (2026-12-18, #553, #667)
 
-Rules 2 and 4 change. A finished block is sent as it stands; the examiner touches one only where
-a check line flags it, where the key was corrected, or (by dropping it whole) where the answer
-already showed what it says. What the answer calls for goes into the live parts, which the draft
+Rules 2 and 4 change. A finished block is sent as it stands unless a check line flags it, the
+key was corrected, or the feedback's length (`feedback_live.md` §5) needs it cut; where the
+answer already showed what it says, it is dropped whole. What the answer calls for goes into the live parts, which the draft
 cuts to one per item around the blocks (the verdict, and credit or a corrected key only where
 needed). Teaching blocks (claims first) are still written from. The target is the release
 criterion: first words within about 30 seconds of the answers, the whole within two minutes;

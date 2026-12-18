@@ -245,5 +245,5 @@ Live, in every message:
 - the reading and listening picks (§2 E, `listening.md`), the figure links and any figure found
   for a gap the answer showed (`feedback_live.md` §2, Figures), and the reflection prompt.
 
-How the examiner marks first and then uses, rewrites or drops each prepared block: `grading.md`
+How the examiner marks first, then sends each block as it stands or as its §2.3 allows: `grading.md`
 §2. A prepared block is written so that it can be sent as it stands.

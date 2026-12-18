@@ -124,9 +124,9 @@ draft, not the kit: it holds every block your marks call for.
 Live, in every message: the parts `feedback_guide.md` §7 lists. What the answer calls for goes
 there, around the blocks.
 
-A finished block is sent as it stands. Touch one for three reasons only: a `check` line flags it
-(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), or the answer
-already showed what it says (drop it whole, never reword it). A teaching block is written from, as
+A finished block is sent as it stands unless it fails one of three tests: a `check` line flags it
+(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), or the length
+(`feedback_live.md` §5) needs it cut. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
 its line says. Send the message without the comment lines and with no `[live: …]` left, and
 write it as sent (§4). The feedback never says what was prepared or adapted.
 

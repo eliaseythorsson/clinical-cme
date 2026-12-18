@@ -105,8 +105,8 @@ scored generously and opens no gap
 
 **Marks before text.** The author prepares feedback per rubric element so the learner does not
 wait; the engine assembles it only after every element is marked against the learner's words. The
-examiner sends a finished block as it stands unless a check line, a corrected key or the answer
-itself calls for a change, and the log records which were used, changed or dropped
+examiner sends a finished block as it stands unless a check line, a corrected key or the
+feedback's length calls for a change, and the log records which were used, changed or dropped
 ([ADR 0009](adr/0009-prepared-feedback-adapted-live.md)). The engine also lints a prepared round
 against the numbered rulebook ([ADR 0007](adr/0007-one-rulebook-for-items.md)).
 

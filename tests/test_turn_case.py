@@ -372,7 +372,7 @@ def test_the_questions_draft_counts_nothing_of_the_case_evidence(tmp_path):
         assert "contradicted" not in fh.read()
 
 
-def test_questions_feedback_without_the_case_waits_for_the_piece_that_holds_it(tmp_path):
+def test_the_case_not_as_printed_in_the_questions_feedback_message_is_flagged(tmp_path):
     t = learner(tmp_path, "questions_one_step")
     t.begin()
     for name, text in authored(t).items():
@@ -381,16 +381,11 @@ def test_questions_feedback_without_the_case_waits_for_the_piece_that_holds_it(t
     t.turn("--sent", input="x")
     t.turn("--label", "answer", input="Q1 B")
     t.write("round.json", fill(t.read_json("round.json")))
-    drafted = t.turn()
-    case = drafted["next"]["present"]
-    # #667: feedback without the case is a piece sent ahead: kept, the case asked for again
+    t.turn()
     out = t.turn("--sent", input="Feedback only, and no case.")
-    assert out["phase"] == "questions_feedback" and out["next"]["present"] == case
+    assert out["phase"] == "case" and "exactly as `present` printed" in out["next"]["fix"][0]
     with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
         assert fh.read() == "Feedback only, and no case.\n"
-    # the piece that holds the case completes the message
-    out = t.turn("--sent", input="The case follows.\n\n" + case)
-    assert out["phase"] == "case" and "fix" not in out["next"]
 
 
 # ---------------------------------------------------------------- Stage 2

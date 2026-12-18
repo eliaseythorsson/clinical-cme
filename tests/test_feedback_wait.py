@@ -109,7 +109,9 @@ def test_the_questions_feedback_can_go_out_item_by_item_and_the_wait_ends_at_the
     drafted = to_questions_feedback(t)
     assert drafted["phase"] == "questions_feedback"
     case = drafted["next"]["present"]
-    q1 = t.turn("--sent", "--at", at("08:11"), input="Abbreviations: none.\n\nQ1 — correct.")
+    q1 = t.turn(
+        "--sent", "--piece", "--at", at("08:11"), input="Abbreviations: none.\n\nQ1 — correct."
+    )
     # a piece without the case: the phase waits for the rest, and `next` gives the case again
     assert q1["phase"] == "questions_feedback" and q1["next"]["then"] == "turn --sent"
     assert q1["next"]["present"] == case
@@ -150,7 +152,7 @@ def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_aro
     with open(t.p("draft_questions.md"), encoding="utf-8") as fh:
         draft = fh.read()
     first = draft.splitlines()[0]
-    assert "as it stands" in first and "never reword" in first
+    assert "as it stands" in first and "drop one whole" in first
     verdicts = [line for line in draft.splitlines() if line.startswith("[live: the verdict")]
     assert verdicts and all("outside the key" in line for line in verdicts)
     assert draft.count("outside the key") == len(verdicts)  # no slot of its own any more
@@ -172,3 +174,22 @@ def test_prepared_feedback_counts_the_teaching_blocks_apart(tmp_path):
     out = cme.prepared_feedback(str(tmp_path), [])
     assert out["offered"] == 2 and out["teaching"] == 1
     assert out["as_prepared"] == ["Q2 model"]
+
+
+def test_without_piece_a_whole_message_with_the_case_edited_is_flagged_not_held(tmp_path):
+    """Review of #679: only `--piece` holds the phase. The whole questions' feedback, ending "The case
+    follows.", with a word of the case changed, is filed with a fix and the round moves on."""
+    t = learner(tmp_path, "questions_one_step")
+    case = to_questions_feedback(t)["next"]["present"]
+    edited = case.replace(case.split()[1], "Altered", 1)
+    assert edited != case
+    out = t.turn("--sent", input="Q1 — correct.\n\nQ2 — sound.\n\nThe case follows.\n\n" + edited)
+    assert out["phase"] == "case" and "exactly as `present` printed" in out["next"]["fix"][0]
+    assert "pieces" not in stamps(t)["sent:questions_feedback"]
+    assert t.turn("--label", "answer", input="Refer.")["phase"] != "questions_feedback"
+
+
+def test_piece_goes_only_with_sent_and_only_for_the_questions_feedback(t):
+    play(t, until="asked")
+    assert t.turn("--piece", input="x", ok=False).returncode == 2
+    assert t.turn("--sent", "--piece", input="x", ok=False).returncode == 2
