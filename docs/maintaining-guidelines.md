@@ -56,9 +56,9 @@ MAINTAIN="python3 maintain.py"
   passage pass reads the same rule): a new edition is one everywhere, a guideline that suits one
   region better is not. So the readers leave a record superseded by a region (`why: region`) out
   of that vote, and a set's own line (both questions, below; `why: set`) too, since it may be one
-  (#571, #583); the successor taken is the edition's, never a region's. A tag superseded only so
-  is listed under the lapse's `one_set_only` and waits for the owner (the bank's
-  `successors.json`). An edition line is filed into every set citing the tag whatever a region
+  (#571, #583); the successor taken is the edition's, never a region's. A tag superseded only so,
+  or whose edition answers name different successors (#663), is listed under the lapse's
+  `one_set_only` and waits for the owner (the bank's `successors.json`). An edition line is filed into every set citing the tag whatever a region
   said before it.
 - **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags, the
   never-checked and then the oldest first, so that each run is the same size. Without `--share`
