@@ -87,6 +87,7 @@ from .utilities import (
     save_json,
     today_from,
 )
+from .websites import on_list, plugin_sites
 from .work import (
     EVIDENCE_FOR,
     KIT_FOR,
@@ -296,21 +297,64 @@ TRIED_LINE_RE = re.compile(r"^.*\btried[ \t*_`]*:.*$", re.M | re.I)
 REFUSED_RE = re.compile(r"\brefused:[ \t]*`?([A-Za-z0-9.-]{1,253})")
 REFUSED_HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
 FETCH_REFUSED_HOSTS_MAX = 20  # the hosts finish-prepare names; the count is of every refusal
+# A host the plugin lists that the learner's account does not allow (issue #598): the shell reader's
+# `not allowed: <host>` (ADR 0038), written among the routes tried as a refusal is. A name that runs
+# on into a path, a port or a user is no host name here. `not reached: <host> …` (the site's own
+# refusal, such as a browser check) is not this.
+NOT_ALLOWED_RE = re.compile(
+    r"\bnot[ \t]+allowed:[ \t]*`?([A-Za-z0-9.-]{1,253})(?![A-Za-z0-9.:/@-])"
+)
 
 
 def fetch_refused(texts):
     """{"count", "hosts"} of the fetches a round's evidence files record as refused: every
     `refused: <host>` among the routes tried, and the host names (lower case, sorted, at most
     FETCH_REFUSED_HOSTS_MAX). Host names only: what follows `refused:` and is not one is skipped."""
+    return tried_hosts(texts, REFUSED_RE)
+
+
+def fetch_not_allowed(texts):
+    """{"count", "hosts"} of the fetches the learner's account did not allow (issue #598): every
+    `not allowed: <host>` among the routes tried, read as `fetch_refused` reads its own."""
+    return tried_hosts(texts, NOT_ALLOWED_RE)
+
+
+def tried_hosts(texts, found):
+    """{"count", "hosts"} of the host names `found` (a pattern) takes from the routes tried."""
     count, hosts = 0, set()
     for text in texts:
         for line in TRIED_LINE_RE.findall(text or ""):
-            for raw in REFUSED_RE.findall(line):
+            for raw in found.findall(line):
                 host = raw.lower().rstrip(".")
                 if REFUSED_HOST_RE.match(host):
                     count += 1
                     hosts.add(host)
     return {"count": count, "hosts": sorted(hosts)[:FETCH_REFUSED_HOSTS_MAX]}
+
+
+# What a prepared round tells the learner of the sites their account lacks (issue #598). A
+# placeholder: issue #599 agrees the words.
+NOT_ALLOWED_SAY = (
+    "Some sources for this round could not be checked because your Claude account does not "
+    'allow these websites yet: %s. You can add them under "Allowed websites" in your settings.'
+)
+
+
+def not_allowed_line(kept, path=None):
+    """{"hosts", "say"}: the line of a prepared round for the sites its checkers found the
+    learner's account does not allow (`finish-prepare`'s `fetch_not_allowed`, kept in its plan),
+    or None. Only host names on the plugin's own list are named: a learner is never asked to allow
+    a site the plugin does not list, whatever a checker wrote."""
+    if not isinstance(kept, dict) or not isinstance(kept.get("hosts"), list):
+        return None
+    entries = plugin_sites(path)
+    hosts = []
+    for h in kept["hosts"][:FETCH_REFUSED_HOSTS_MAX]:
+        if isinstance(h, str) and REFUSED_HOST_RE.match(h) and on_list(h, entries):
+            hosts.append(h)
+    if not hosts:
+        return None
+    return {"hosts": hosts, "say": NOT_ALLOWED_SAY % ", ".join(hosts)}
 
 
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -554,6 +598,11 @@ def cmd_finish_prepare(args):
         out["fetch_refused"] = refused
     if not args.no_evidence:  # kept with the round for its testing note (issue #573)
         plan["prepared"] = dict(plan.get("prepared") or {}, fetch_refused=refused)
+    not_allowed = fetch_not_allowed(files.get(name) for name in EVIDENCE_FOR.values())
+    if not_allowed["count"]:  # issue #598: the sites the learner's account lacks, named at start
+        out["fetch_not_allowed"] = not_allowed
+        if not args.no_evidence:
+            plan["prepared"] = dict(plan["prepared"], fetch_not_allowed=not_allowed)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)

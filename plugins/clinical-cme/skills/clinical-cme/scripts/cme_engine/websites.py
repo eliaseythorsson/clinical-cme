@@ -84,6 +84,31 @@ def websites_entries(path=None):
     return out
 
 
+GATE_LIST = "fetch_hosts.txt"  # the fetch gate's own list, read until WEBSITES_LIST ships (#593)
+
+
+def plugin_sites(path=None):
+    """[entry] of the plugin's list of sites, as `websites_entries` reads it (no entry that is no
+    host name): `hooks/allowed_websites.txt`, or the gate's own list while that one is not there."""
+    if path is None:
+        path = websites_list_path()
+        if not os.path.isfile(path):
+            path = os.path.join(os.path.dirname(path), GATE_LIST)
+    return [e for e in websites_entries(path) or [] if e]
+
+
+def on_list(host, entries):
+    """True when `host` is an entry, `www.` + an entry, or on or under a tree (`*.name`), as the
+    gate reads its list."""
+    for entry in entries:
+        if entry.startswith("*."):
+            if host == entry[2:] or host.endswith(entry[1:]):
+                return True
+        elif host in (entry, "www." + entry):
+            return True
+    return False
+
+
 def websites_status(st, path=None):
     """What `open` and `start` print as `websites`, or None when there is nothing to do (see the
     section's head). `read`: the reference that holds the setup."""

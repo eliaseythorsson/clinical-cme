@@ -3192,6 +3192,40 @@ COUNT_INVERSIONS = [
     ),
 ]
 
+# the sites the learner's account lacks (issue #598), and the line that names them at `start`
+NOT_ALLOWED_INVERSIONS = [
+    (
+        "not allowed: a name that runs on into a path or a port is read",
+        '{1,253})(?![A-Za-z0-9.:/@-])"',
+        '{1,253})"',
+    ),
+    (
+        "not allowed: `not reached` counted too",
+        '    r"\\bnot[ \\t]+allowed:[ \\t]*`?',
+        '    r"\\bnot[ \\t]+(?:allowed|reached):[ \\t]*`?',
+    ),
+    (
+        "not allowed: never reported",
+        '    if not_allowed["count"]:  # issue #598',
+        "    if False:  # issue #598",
+    ),
+    (
+        "not allowed: not kept for start",
+        '            plan["prepared"] = dict(plan["prepared"], fetch_not_allowed=not_allowed)\n',
+        "            pass\n",
+    ),
+    (
+        "not allowed: the learner told of a host the plugin does not list",
+        "REFUSED_HOST_RE.match(h) and on_list(h, entries):",
+        "REFUSED_HOST_RE.match(h):",
+    ),
+    (
+        "not allowed: any text named to the learner",
+        "isinstance(h, str) and REFUSED_HOST_RE.match(h) and on_list(h, entries):",
+        "isinstance(h, str):",
+    ),
+]
+
 # the count kept with the prepared round and read by its testing note (issue #573)
 NOTE_INVERSIONS = [
     (
@@ -3506,6 +3540,8 @@ def main():
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
+        not_allowed = ["tests/test_fetch_not_allowed.py"]
+        open_ += run(copy, PREPARED, NOT_ALLOWED_INVERSIONS, not_allowed)
         open_ += run(copy, CHECK, CHECK_INVERSIONS, ["tests/test_check_sites.py"])
     every = (
         GATE_INVERSIONS
@@ -3514,6 +3550,7 @@ def main():
         + PDF_INVERSIONS
         + COUNT_INVERSIONS
         + NOTE_INVERSIONS
+        + NOT_ALLOWED_INVERSIONS
         + CHECK_INVERSIONS
     )
     total = sum(1 for name, _, _ in every if ONLY in name)
