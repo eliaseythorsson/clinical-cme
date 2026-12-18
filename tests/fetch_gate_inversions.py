@@ -3230,15 +3230,25 @@ NOT_ALLOWED_INVERSIONS = [
         " if isinstance(h, str) and REFUSED_HOST_RE.match(h) else None",
         " if isinstance(h, str) else None",
     ),
-    (
-        "not allowed: a host named as written, not as the entry that covers it",
-        "        if entry and entry not in named:\n            named.append(entry)",
-        "        if entry and h not in named:\n            named.append(h)",
-    ),
 ]
 
 # the plugin's list read for that line: the gate's list only while nothing is there (#598)
 WEBSITES_INVERSIONS = [
+    (
+        "not allowed: a `www.` host named as its bare entry",
+        '        elif host in (entry, "www." + entry):\n            return host',
+        '        elif host in (entry, "www." + entry):\n            return entry',
+    ),
+    (
+        "not allowed: a tree's bare name named as `*.name`",
+        "            if host == entry[2:]:\n                return host",
+        "            if host == entry[2:]:\n                return entry",
+    ),
+    (
+        "not allowed: a tree's bare name not on the list",
+        "            if host == entry[2:]:\n                return host\n",
+        "",
+    ),
     (
         "not allowed: an unreadable list falls back to the gate's",
         "        if not os.path.lexists(path):",

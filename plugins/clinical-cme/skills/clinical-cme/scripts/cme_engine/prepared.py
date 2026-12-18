@@ -342,9 +342,10 @@ NOT_ALLOWED_SAY = (
 def not_allowed_line(kept, path=None):
     """{"entries", "say"}: the line of a prepared round for the sites its checkers found the
     learner's account does not allow (`finish-prepare`'s `fetch_not_allowed`, kept in its plan),
-    or None. Each is named as the plugin's list writes the entry that covers it (`*.name` for a
-    tree), and only an entry of that list: a learner is never asked to allow a site the plugin does
-    not list, whatever a checker wrote, and with no list to read nothing is named."""
+    or None. Each is named as the learner adds it (`listed_entry`: the host as it failed, or
+    `*.name` for a host under a listed tree), and only a site on the plugin's list: a learner is
+    never asked to allow a site the plugin does not list, whatever a checker wrote, and with no
+    list to read nothing is named."""
     if not isinstance(kept, dict) or not isinstance(kept.get("hosts"), list):
         return None
     listed = plugin_sites(path)

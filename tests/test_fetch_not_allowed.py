@@ -155,9 +155,21 @@ def test_the_line_reads_the_list_as_the_gate_does(tmp_path):
         "nottree.example.net",
     ]
     got = cme.not_allowed_line({"hosts": hosts}, path=str(path))
-    # named as the learner adds them: the entry that covers each, once
-    assert got["entries"] == ["plain.example.org", "*.tree.example.net"]
-    assert got["say"].count("plain.example.org") == 1
+    # named as the learner adds them: an account's entry opens exactly the host written (ADR
+    # 0038), so each host as it failed, and `*.name` only for one strictly under a tree
+    assert got["entries"] == [
+        "plain.example.org",
+        "www.plain.example.org",
+        "tree.example.net",
+        "*.tree.example.net",
+    ]
+    # the bare name of a tree is never named as the tree, which does not open it
+    assert cme.not_allowed_line({"hosts": ["tree.example.net"]}, path=str(path))["entries"] == [
+        "tree.example.net"
+    ]
+    # two hosts under one tree: the tree once
+    two = {"hosts": ["a.tree.example.net", "b.tree.example.net"]}
+    assert cme.not_allowed_line(two, path=str(path))["entries"] == ["*.tree.example.net"]
     # what is no host name is never taken, even where a tree would cover it
     for bad in ("<b>x</b>.tree.example.net", "a b.tree.example.net", "x/y.tree.example.net"):
         assert cme.not_allowed_line({"hosts": [bad]}, path=str(path)) is None, bad
@@ -186,6 +198,19 @@ def test_with_no_list_to_read_nothing_is_named(tmp_path, monkeypatch):
     assert cme.not_allowed_line(kept) is None
 
 
+def test_on_the_shipped_list_each_host_is_named_as_it_failed():
+    """`www.ebi.ac.uk` is not opened by `ebi.ac.uk` (measured, ADR 0038), nor `www.nejm.org` by
+    `nejm.org`; a journal's host under a tree is opened by the tree."""
+    for host, named in (
+        ("www.ebi.ac.uk", "www.ebi.ac.uk"),
+        ("www.nejm.org", "www.nejm.org"),
+        ("nejm.org", "nejm.org"),
+        ("bmcmedicine.biomedcentral.com", "*.biomedcentral.com"),
+        ("biomedcentral.com", "biomedcentral.com"),
+    ):
+        assert cme.not_allowed_line({"hosts": [host]})["entries"] == [named], host
+
+
 def test_the_line_is_capped(tmp_path):
     path = tmp_path / "list.txt"
     path.write_text("".join("h%03d.example.org\n" % i for i in range(40)), encoding="utf-8")
@@ -202,8 +227,8 @@ def test_a_prepared_round_tells_the_learner_once_at_start(nxt):  # noqa: F811
     out = nxt.start("2026-11-03")
     assert out["prepared"]["used"] is True
     line = out["fetch_not_allowed"]
-    # `www.ncbi.nlm.nih.gov` is named as its entry, `ncbi.nlm.nih.gov`
-    assert line["entries"] == [LISTED[0], "ncbi.nlm.nih.gov"]
+    # each as it failed: the entry `ncbi.nlm.nih.gov` would not open `www.ncbi.nlm.nih.gov`
+    assert line["entries"] == sorted(LISTED)
     assert "unlisted" not in line["say"] and "SECRET" not in line["say"]
     say = load_turn().started(None, None, out)["say"]
     assert [s["line"] for s in say].count(line["say"]) == 1

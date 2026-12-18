@@ -99,14 +99,18 @@ def plugin_sites(path=None):
 
 
 def listed_entry(host, entries):
-    """The entry of the list that covers `host`, as the learner would add it, or None: the entry
-    itself or `www.` + it (the entry), or a name on or under a tree (`*.name`)."""
+    """What the learner adds to "Allowed websites" for `host`, or None when the list does not
+    cover it (covered as the gate reads its list: an entry, `www.` + an entry, a tree with its
+    name). An account's entry opens exactly the host written (ADR 0038), so this is the host as it
+    failed, and `*.name` only for a host strictly under a listed tree."""
     for entry in entries:
         if entry.startswith("*."):
-            if host == entry[2:] or host.endswith(entry[1:]):
+            if host.endswith(entry[1:]):
                 return entry
+            if host == entry[2:]:
+                return host
         elif host in (entry, "www." + entry):
-            return entry
+            return host
     return None
 
 
