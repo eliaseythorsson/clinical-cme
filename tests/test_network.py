@@ -389,6 +389,23 @@ def test_a_site_off_the_plugins_list_is_counted_never_named(w):
     assert out["wanted"] == ["beta-agency.eu"] and out["due"]["sites"] == ["beta-agency.eu"]
 
 
+def test_a_www_host_is_named_as_itself_never_as_its_bare_name(tmp_path):
+    script, _ = plugin(
+        tmp_path, "delta-society.org\n*.epsilon-journal.com  # check: www.epsilon-journal.com\n"
+    )
+    w = SiteWork(tmp_path / "w", script)
+    os.makedirs(w.path)
+    w.init()
+    w.open(today=DAY)
+    w.write(
+        "network.jsonl",
+        lines(*[asked("www.delta-society.org")] * 2, *[asked("epsilon-journal.com")] * 2),
+    )
+    add(w, "--add")
+    assert add(w)["wanted"] == ["epsilon-journal.com", "www.delta-society.org"]
+    assert cme.site_of("www.delta-society.org", ["delta-society.org"]) == "www.delta-society.org"
+
+
 def test_a_host_under_a_listed_tree_is_named_by_the_tree(w):
     w.write("network.jsonl", lines(*[asked("www.gamma-journal.com")] * 2))
     add(w, "--add")

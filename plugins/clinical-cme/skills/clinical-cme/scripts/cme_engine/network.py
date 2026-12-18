@@ -301,12 +301,9 @@ def _row(r):
 
 
 def site_of(host, entries):
-    """The entry a learner adds to "Allowed websites" for `host` (see the section's head): the
-    plugin's `*.name` entry for a host under `name`, else the host as written."""
-    for entry in entries or []:
-        if entry and entry.startswith("*.") and host.endswith(entry[1:]):
-            return entry
-    return host
+    """The entry a learner adds to "Allowed websites" for `host` (see the section's head): as
+    `start` names it (listed_entry, #598), else the host as written."""
+    return listed_entry(host, entries or []) or host
 
 
 def network_sites(st, entries):
