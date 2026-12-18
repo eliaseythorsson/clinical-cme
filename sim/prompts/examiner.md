@@ -33,7 +33,7 @@ What is particular to this session:
   element hit, partial or missed with the learner's own words in `quote`, every MCQ's
   `correct`) before you use any prepared text; then run `turn` again, which runs `cme.py draft`
   for the right part, and write the feedback message from the draft `next.draft` names: the
-  `[live: …]` parts are yours, every prepared block may be kept, rewritten or dropped, and what
+  `[live: …]` parts are yours, each finished block goes as it stands unless `grading.md` §2.3 names a reason, and what
   you send holds none of the draft's comment lines. Leave the draft files in `{work}`: the run
   compares them with what you sent. When you write the items yourself, the kits hold the
   prepared blocks of `{skill}/references/standards_kits.md` rule 8, and `cme.py keys {work}` checks them.

@@ -180,7 +180,9 @@ request → `requests.md`.
 ### Every message from the learner: label it, file it first
 
 Read each message and give it one **label**; file it with `turn --label <label>` (the message on
-standard input, exactly as written) before anything else in the turn: it times the round.
+standard input, exactly as written) before anything else in the turn: it times the round. An
+answer to a first message never given to `turn --sent` files that message too, at the time it
+was printed: never give it to `turn --sent` once the answer has come.
 
 | Label | The message |
 |---|---|
@@ -208,10 +210,10 @@ for the reflection), then the same message as `reflection`.
   every rubric element hit, partial or missed with the learner's words (the case's by stage).
   Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
 - **Feedback** from the draft `next.draft` (`feedback_live.md` §2): write its `[live: …]` parts,
-  keep, rewrite or drop each block as the answers call for, send none of its comment lines. The
+  send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
   nothing that touches the case; it ends "The case follows." and the case follows in the same
-  message. The final feedback: glossary line → case reveal → case → gap summary for the whole
+  message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → gap summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
   `listening.on`, up to three episodes for the round (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,

@@ -1,0 +1,174 @@
+"""Issue #667: the wait between the learner's answers and their feedback. The round's clock runs
+the learner's wait from their message even when the first message was never filed with
+`turn --sent` (the answer's label files it, at the time it was printed), and what that filing
+would have named (the examiner's references, the case's author) comes with the answer instead."""
+
+import os
+
+import pytest
+
+from test_forms import fill
+from test_keys import Q_KEYS
+from test_turn import ANSWERS, FEEDBACK, REFLECTION, Turns, at, files, fill_reflection, play
+from test_turn_case import authored, learner
+
+
+@pytest.fixture
+def t(tmp_path):
+    return Turns(tmp_path).setup()
+
+
+EXAMINER = ["grading.md", "feedback_guide.md", "feedback_live.md", "publishing.md"]
+
+
+def stamps(t):
+    return {e["what"]: e for e in t.read_json("times.json")["stamps"]}
+
+
+def test_the_first_messages_filing_names_the_examiners_references_for_the_answering_window(t):
+    o = play(t, until="asked")
+    nxt = o["sent_first"]["next"]
+    assert files(nxt) == EXAMINER
+    assert "while the learner answers" in nxt["read"][0]["why"]
+    # read then, so the answer's own `next` does not name them again
+    answer = t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    assert not set(files(answer["next"])) & set(EXAMINER)
+
+
+def test_an_answer_to_a_first_message_never_filed_files_it_at_the_time_it_was_printed(t):
+    t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", Q_KEYS)
+    t.turn("--at", at("08:01"))  # `present`: the questions printed, and sent; no `turn --sent`
+    out = t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    s = stamps(t)
+    assert s["sent:questions"]["at"] == at("08:01") and s["sent:questions"]["by"] == "sent"
+    assert s["answer:questions"]["at"] == at("08:10")
+    # what the first message's filing names comes with the answer, first, to read at once
+    assert files(out["next"])[:4] == EXAMINER
+    assert "the answer is in" in out["next"]["read"][0]["why"]
+    assert "coding.md" in files(out["next"])
+    # filed once: a `turn --sent` for it now is refused, and moves no stamp
+    assert t.turn("--sent", input="the questions", ok=False).returncode == 2
+    assert stamps(t)["sent:questions"]["at"] == at("08:01")
+
+
+def test_the_learners_wait_runs_from_their_answer_when_the_first_message_was_filed_late(t):
+    t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", Q_KEYS)
+    t.turn("--at", at("08:01"))
+    t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    t.turn()
+    t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
+    t.turn("--at", at("08:15"))
+    t.turn("--label", "reflection", "--at", at("08:20"), input=REFLECTION)
+    fill_reflection(t)
+    t.turn("--at", at("08:21"))
+    timing = t.read_json("publish", "data", "state.json")["sessions"][-1]["timing"]
+    # 08:00 → 08:01 the questions written, 08:10 → 08:14 the feedback: 5 minutes waiting; the
+    # 9 minutes the learner spent answering are theirs
+    assert timing["waiting"] == 5.0 and timing["answering"] == 9.0
+
+
+def test_a_case_still_to_write_is_started_with_the_answer_when_the_first_message_was_not_filed(
+    tmp_path,
+):
+    t = learner(tmp_path, "questions_unfolding")
+    t.begin("--at", at("08:00"))
+    written = authored(t)
+    t.write("sealed_questions.md", written["sealed_questions.md"])
+    t.turn("--at", at("08:01"))
+    out = t.turn("--label", "answer", "--at", at("08:10"), input="Q1 B\nQ2 refer")
+    helpers = out["next"].get("helpers") or []
+    sealed_case = os.path.join(os.path.abspath(t.path), "sealed_case.md")
+    if t.read_ledger()["config"].get("helpers", True):
+        assert [h["role"] for h in helpers][:1] == ["author"]
+        assert all("Parts: case" in h["brief"] or sealed_case in h["brief"] for h in helpers)
+    # no checker for the questions now answered: their check is the examiner's (`verify`)
+    assert not any("sealed_questions.md" in h["brief"] for h in helpers)
+    assert "verification list" in out["next"]["verify"]
+
+
+def to_questions_feedback(t):
+    """A round with the short questions and a one-step case, played to the questions' feedback."""
+    begun = t.begin("--at", at("08:00"))
+    written = authored(t)
+    t.write("sealed_questions.md", written["sealed_questions.md"])
+    present = t.turn("--at", at("08:01"))
+    say = [s["line"] for s in begun["next"]["say"]]
+    t.turn("--sent", "--at", at("08:01"), input="\n\n".join(say + [present["next"]["present"]]))
+    for name in ("sealed_case.md", "kit_case.md"):
+        t.write(name, written[name])
+    t.turn("--label", "answer", "--at", at("08:10"), input="Q1 B sure\nQ2: lumbar puncture")
+    t.write("round.json", fill(t.read_json("round.json")))
+    return t.turn("--at", at("08:11"))
+
+
+def test_the_questions_feedback_can_go_out_item_by_item_and_the_wait_ends_at_the_first(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    drafted = to_questions_feedback(t)
+    assert drafted["phase"] == "questions_feedback"
+    case = drafted["next"]["present"]
+    q1 = t.turn("--sent", "--at", at("08:11"), input="Abbreviations: none.\n\nQ1 — correct.")
+    # a piece without the case: the phase waits for the rest, and `next` gives the case again
+    assert q1["phase"] == "questions_feedback" and q1["next"]["then"] == "turn --sent"
+    assert q1["next"]["present"] == case
+    last = t.turn(
+        "--sent", "--at", at("08:13"), input="Q2 — well reasoned.\n\nThe case follows.\n\n" + case
+    )
+    assert last["phase"] == "case" and "fix" not in last["next"]
+    with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
+        log = fh.read()
+    assert "Q1 — correct." in log and "The case follows." in log and case.splitlines()[0] not in log
+    s = stamps(t)["sent:questions_feedback"]
+    # the learner's wait ended with the first piece; when the feedback was complete is kept too
+    assert s["at"] == at("08:11") and s["complete_at"] == at("08:13") and s["pieces"] == 2
+    assert "open" not in s and s["words"] == len(log.split())
+
+
+def test_the_questions_feedback_in_one_message_is_filed_as_before(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    drafted = to_questions_feedback(t)
+    out = t.turn(
+        "--sent",
+        "--at",
+        at("08:12"),
+        input="Q1 — correct.\n\nThe case follows.\n\n" + drafted["next"]["present"],
+    )
+    assert out["phase"] == "case"
+    s = stamps(t)["sent:questions_feedback"]
+    assert s["at"] == at("08:12") and "pieces" not in s
+
+
+def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_around_them(
+    tmp_path,
+):
+    """#553: the draft's first line sends each finished block as it stands, and an item's verdict,
+    credit outside the key and a corrected key share one live slot."""
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    with open(t.p("draft_questions.md"), encoding="utf-8") as fh:
+        draft = fh.read()
+    first = draft.splitlines()[0]
+    assert "as it stands" in first and "never reword" in first
+    verdicts = [line for line in draft.splitlines() if line.startswith("[live: the verdict")]
+    assert verdicts and all("outside the key" in line for line in verdicts)
+    assert draft.count("outside the key") == len(verdicts)  # no slot of its own any more
+
+
+def test_prepared_feedback_counts_the_teaching_blocks_apart(tmp_path):
+    """#553: teaching blocks are written from, never sent as they stand, so the log counts them
+    apart from the finished blocks among those offered."""
+    from examples import cme
+
+    draft = (
+        "<!-- block: Q2 model -->\nThe model answer is made-up text for a test.\n<!-- /block -->\n"
+        "<!-- block: Q2.1 teach -->\nA made-up fact the examiner writes from.\n<!-- /block -->\n"
+    )
+    (tmp_path / "draft.md").write_text(draft, encoding="utf-8")
+    (tmp_path / "feedback.md").write_text(
+        "The model answer is made-up text for a test.\n", encoding="utf-8"
+    )
+    out = cme.prepared_feedback(str(tmp_path), [])
+    assert out["offered"] == 2 and out["teaching"] == 1
+    assert out["as_prepared"] == ["Q2 model"]

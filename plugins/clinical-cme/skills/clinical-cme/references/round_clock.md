@@ -19,7 +19,9 @@ these files), kept so that pointers stay stable; a § without a file name is a s
 
 Every one of these commands takes `--at <ISO time>` for another time than now (a step filed
 late, tests); with `--at` the files' own times are not used, and `sent --part … --at …` gives
-them. A command run again keeps its first time.
+them. A command run again keeps its first time. The questions' feedback sent item by item is
+stamped at its first piece, with `pieces` and `complete_at` (the piece with the case); a first
+message never filed is, when its answer is labelled, at the time it was printed.
 
 From the stamps in time order: after a message **arrived**, the time until the next one goes
 out is `waiting`; after a message **went out**, the time until the next step is the learner's:

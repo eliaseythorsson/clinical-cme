@@ -129,6 +129,14 @@ def answered_well_today(it):
     return "missed" not in marks and (mastery is None or mastery >= 4)
 
 
+# one live slot for what the answer calls for around the blocks (#553, #667): the verdict, and the
+# credit and key correction only where the answer needs them, never one slot each
+VERDICT_LIVE = (
+    "the verdict and the mastery score, opening with the learner's own words; only where the answer "
+    "calls for it, credit for anything defensible outside the key, and where the evidence differs "
+    "from the key, the corrected key"
+)
+
 # claims first (issue #452): a teaching block in place of finished text for every mark; the
 # examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
 TEACH_LIVE = (
@@ -193,7 +201,7 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         out.extend(rubric_lines(it.get("rubric")))
         if not it.get("rubric"):
             out.append(live("no rubric block in the key: mark the elements the key holds"))
-        out.append(live("the verdict and the mastery score, opening with the learner's own words"))
+        out.append(live(VERDICT_LIVE))
         put("model")
         if typ == "focused":
             put("decisive")
@@ -218,13 +226,6 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         put(BLOCK_DEEPER)
     if typ == "case":
         put("pearls")
-    if typ != "mcq":
-        out.append(
-            live(
-                "credit for anything defensible outside the key; where the evidence differs from "
-                "the key, say so and correct it"
-            )
-        )
     sib = given.get("sibling")
     if sib:
         out.append(
@@ -308,9 +309,11 @@ def write_draft(work, part):
     used, lines = (
         [],
         [
-            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
-            "drop any block the answer calls for, then send it without these comment lines "
-            "(grading.md section 2). -->"
+            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
+            "answer calls for goes there. Send each finished block as it stands: correct one only "
+            "where a check line flags it or the key was corrected, and drop one (never reword it) "
+            "where the answer already showed what it says. Send it without these comment lines "
+            "(grading.md section 2.3). -->"
         ],
     )
     if contradicted:
