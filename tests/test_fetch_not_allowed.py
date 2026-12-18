@@ -55,19 +55,20 @@ def test_nothing_but_a_host_name_is_read_after_not_allowed():
         "not allowed:",
     ]
     text = "".join("**Tried:** %s\n" % s for s in smuggled)
-    got = cme.fetch_not_allowed([text])
-    assert got["count"] <= 1 and set(got["hosts"]) <= {"evil.example.org"}
-    for s in smuggled:
-        one = cme.fetch_not_allowed(["**Tried:** %s\n" % s])
-        for host in one["hosts"]:
-            assert cme.REFUSED_HOST_RE.match(host), s
-            assert "/" not in host and ":" not in host and "<" not in host, s
-    # the backslash case reads as a host followed by other text: only the host is taken
-    assert cme.fetch_not_allowed(["**Tried:** not allowed: evil.example.org\\path\n"])["hosts"] == [
-        "evil.example.org"
-    ]
-    for s in smuggled[:4]:
-        assert cme.fetch_not_allowed(["**Tried:** %s\n" % s])["count"] == 0, s
+    assert cme.fetch_not_allowed([text]) == {"count": 0, "hosts": []}
+
+
+def test_a_host_that_runs_on_into_anything_is_refused_whole():
+    """The end of a host is what may follow it (the line's end, a space, a backtick, `,;)`), so
+    text that runs on is refused, never cut down to a shorter host."""
+    for tail in ("?x", "#x", "%2f", "\\x", "_x", "~x", "\u0445", "\u200b.org", "*x", "!", "/"):
+        line = "**Tried:** not allowed: evil.example.org%s\n" % tail
+        assert cme.fetch_not_allowed([line]) == {"count": 0, "hosts": []}, tail
+    line = "**Tried:** not allowed: who.int\u0445; next route\n"
+    assert cme.fetch_not_allowed([line])["count"] == 0
+    for end in ("", " (proxy)", "`", ",", ";", ")", ".", ". Next"):
+        line = "**Tried:** not allowed: `good.example.org%s\n" % end
+        assert cme.fetch_not_allowed([line])["hosts"] == ["good.example.org"], end
 
 
 def test_fetch_not_allowed_caps_the_hosts_it_names():
@@ -132,7 +133,7 @@ def test_finish_prepare_says_nothing_when_every_site_was_allowed(nxt):  # noqa: 
 def test_the_line_names_only_hosts_on_the_plugins_list():
     kept = {"count": 9, "hosts": [LISTED[0], "unlisted.example.org", "<b>", 7, "x.example/p"]}
     got = cme.not_allowed_line(kept)
-    assert got["hosts"] == [LISTED[0]]
+    assert got["entries"] == [LISTED[0]]
     assert LISTED[0] in got["say"] and "unlisted" not in got["say"]
     assert cme.not_allowed_line({"count": 1, "hosts": ["unlisted.example.org"]}) is None
     for bad in (None, {}, {"hosts": "pubmed.ncbi.nlm.nih.gov"}, [LISTED[0]]):
@@ -154,17 +155,43 @@ def test_the_line_reads_the_list_as_the_gate_does(tmp_path):
         "nottree.example.net",
     ]
     got = cme.not_allowed_line({"hosts": hosts}, path=str(path))
-    assert got["hosts"] == [
-        "plain.example.org",
-        "www.plain.example.org",
-        "tree.example.net",
-        "deep.journal.tree.example.net",
-    ]
+    # named as the learner adds them: the entry that covers each, once
+    assert got["entries"] == ["plain.example.org", "*.tree.example.net"]
+    assert got["say"].count("plain.example.org") == 1
+    # what is no host name is never taken, even where a tree would cover it
+    for bad in ("<b>x</b>.tree.example.net", "a b.tree.example.net", "x/y.tree.example.net"):
+        assert cme.not_allowed_line({"hosts": [bad]}, path=str(path)) is None, bad
 
 
-def test_the_line_is_capped():
-    hosts = [LISTED[0]] * 40
-    assert len(cme.not_allowed_line({"hosts": hosts})["hosts"]) == cme.FETCH_REFUSED_HOSTS_MAX
+def test_with_no_list_to_read_nothing_is_named(tmp_path, monkeypatch):
+    """Failing closed: no list, or a list that is there but cannot be read, names nothing, and the
+    gate's list is read only while nothing at all is at the place of the plugin's own."""
+    kept = {"count": 2, "hosts": [LISTED[0], "unlisted.example.org"]}
+    assert cme.not_allowed_line(kept, path=str(tmp_path / "missing.txt")) is None
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    own = hooks / cme.WEBSITES_LIST
+    monkeypatch.setattr(cme, "websites_list_path", lambda: str(own))
+    assert cme.not_allowed_line(kept) is None  # neither list there
+    (hooks / cme.GATE_LIST).write_text(LISTED[0] + "\n", encoding="utf-8")
+    assert cme.not_allowed_line(kept)["entries"] == [LISTED[0]]  # only the gate's list there
+    for unreadable in (
+        b"\xff\xfe not utf-8\n",
+        b"a.example.org\n" * (cme.WEBSITES_LIST_MAX // 14 + 1),
+    ):
+        own.write_bytes(unreadable)
+        assert cme.not_allowed_line(kept) is None, unreadable[:12]
+    own.unlink()
+    own.mkdir()  # not a file: no list, and never the gate's instead
+    assert cme.not_allowed_line(kept) is None
+
+
+def test_the_line_is_capped(tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_text("".join("h%03d.example.org\n" % i for i in range(40)), encoding="utf-8")
+    hosts = ["h%03d.example.org" % i for i in range(40)]
+    got = cme.not_allowed_line({"hosts": hosts}, path=str(path))
+    assert got["entries"] == hosts[: cme.FETCH_REFUSED_HOSTS_MAX]
 
 
 def test_a_prepared_round_tells_the_learner_once_at_start(nxt):  # noqa: F811
@@ -175,7 +202,8 @@ def test_a_prepared_round_tells_the_learner_once_at_start(nxt):  # noqa: F811
     out = nxt.start("2026-11-03")
     assert out["prepared"]["used"] is True
     line = out["fetch_not_allowed"]
-    assert line["hosts"] == sorted(LISTED)
+    # `www.ncbi.nlm.nih.gov` is named as its entry, `ncbi.nlm.nih.gov`
+    assert line["entries"] == [LISTED[0], "ncbi.nlm.nih.gov"]
     assert "unlisted" not in line["say"] and "SECRET" not in line["say"]
     say = load_turn().started(None, None, out)["say"]
     assert [s["line"] for s in say].count(line["say"]) == 1

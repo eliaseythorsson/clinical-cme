@@ -87,7 +87,7 @@ from .utilities import (
     save_json,
     today_from,
 )
-from .websites import on_list, plugin_sites
+from .websites import listed_entry, plugin_sites
 from .work import (
     EVIDENCE_FOR,
     KIT_FOR,
@@ -299,11 +299,10 @@ REFUSED_HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{
 FETCH_REFUSED_HOSTS_MAX = 20  # the hosts finish-prepare names; the count is of every refusal
 # A host the plugin lists that the learner's account does not allow (issue #598): the shell reader's
 # `not allowed: <host>` (ADR 0038), written among the routes tried as a refusal is. A name that runs
-# on into a path, a port or a user is no host name here. `not reached: <host> …` (the site's own
-# refusal, such as a browser check) is not this.
-NOT_ALLOWED_RE = re.compile(
-    r"\bnot[ \t]+allowed:[ \t]*`?([A-Za-z0-9.-]{1,253})(?![A-Za-z0-9.:/@-])"
-)
+# on into anything (a path, a port, a user, a query, another script's letter) is no host name here:
+# a host ends at the line's end, a space, a backtick or `,;)`. `not reached: <host> …` (the site's
+# own refusal, such as a browser check) is not this.
+NOT_ALLOWED_RE = re.compile(r"\bnot[ \t]+allowed:[ \t]*`?([A-Za-z0-9.-]{1,253})(?=$|[ \t`,;)])")
 
 
 def fetch_refused(texts):
@@ -341,20 +340,22 @@ NOT_ALLOWED_SAY = (
 
 
 def not_allowed_line(kept, path=None):
-    """{"hosts", "say"}: the line of a prepared round for the sites its checkers found the
+    """{"entries", "say"}: the line of a prepared round for the sites its checkers found the
     learner's account does not allow (`finish-prepare`'s `fetch_not_allowed`, kept in its plan),
-    or None. Only host names on the plugin's own list are named: a learner is never asked to allow
-    a site the plugin does not list, whatever a checker wrote."""
+    or None. Each is named as the plugin's list writes the entry that covers it (`*.name` for a
+    tree), and only an entry of that list: a learner is never asked to allow a site the plugin does
+    not list, whatever a checker wrote, and with no list to read nothing is named."""
     if not isinstance(kept, dict) or not isinstance(kept.get("hosts"), list):
         return None
-    entries = plugin_sites(path)
-    hosts = []
+    listed = plugin_sites(path)
+    named = []
     for h in kept["hosts"][:FETCH_REFUSED_HOSTS_MAX]:
-        if isinstance(h, str) and REFUSED_HOST_RE.match(h) and on_list(h, entries):
-            hosts.append(h)
-    if not hosts:
+        entry = listed_entry(h, listed) if isinstance(h, str) and REFUSED_HOST_RE.match(h) else None
+        if entry and entry not in named:
+            named.append(entry)
+    if not named:
         return None
-    return {"hosts": hosts, "say": NOT_ALLOWED_SAY % ", ".join(hosts)}
+    return {"entries": named, "say": NOT_ALLOWED_SAY % ", ".join(named)}
 
 
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
