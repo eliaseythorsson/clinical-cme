@@ -50,10 +50,11 @@ What the heuristics look at, so that a finding can be judged:
   none.
 
 - **Grades**: per sentence of a block (headings and source lines left out), each strength mark
-  ("Class I, level A", "(Class IIa", "COR 2a", "strong" or "conditional recommendation", "(weak",
+  ("Class I, level A", "(Class IIa)", "COR 2a", "strong" or "conditional recommendation", "(weak,",
   "grade 1B", "(2C)", "(B-II)") counts one recommendation; a sentence with none but a quality
-  mark ("level of evidence", "LOE", "level B", "low-quality evidence") counts one. "NYHA class II"
-  is no grade. Teach the point; keep the one grade that changes how firmly to hold it.
+  mark ("level of evidence", "LOE", "level B", "low-quality evidence") counts one. "NYHA class II",
+  "(class III, BMI 42)", "(weak bilaterally)" and "high-quality CPR" are no grade. Teach the
+  point; keep the one grade that changes how firmly to hold it.
 
 - **Figures**: a finding line starts with a rubric element's id (`case.2`, `Q4.1`) or a short
   question's key id and `decisive`, then `| must show: …`; the element must be one of that

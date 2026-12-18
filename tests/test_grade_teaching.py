@@ -21,6 +21,12 @@ COUNTS = [
     ("A class II widget hums. NYHA class III. Class I spanners.", 0),
     ("See panel (1a) and panel (2b).", 0),
     ("Source: Widget Society 2024, Class I, level A, strong recommendation.", 0),
+    # ordinary words around a grade's (#673 review): quality of care, a sign, a class of thing
+    ("Start high-quality widget care. Continue high-quality spanner work.", 0),
+    ("Hum (weak) on the left. Grip (weak bilaterally).", 0),
+    ("Widget obesity (class III, BMI 42).", 0),
+    ("Widget shock (class II shock).", 0),
+    ("Spanners (Class III agents such as oil).", 0),
 ]
 
 
