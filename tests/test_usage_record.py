@@ -5,6 +5,9 @@ adds what the app reports (and the engine's counts again); `stats` shows the tre
 without the field loads and validates as ever. All figures here are made up."""
 
 import json
+import os
+
+import pytest
 
 from conftest import load_engine
 from test_resume import Round
@@ -203,7 +206,9 @@ def test_usage_note_keeps_a_prepared_round(tmp_path):
     ]
 
 
-def test_a_filing_refused_by_another_devices_save_is_applied_again(tmp_path):
+@pytest.mark.parametrize("as_file", [False, True])
+def test_a_filing_refused_by_another_devices_save_is_applied_again(tmp_path, as_file):
+    """Given as a file, `--usage` is kept with the step: the retry finds it gone from its place."""
     shared = tmp_path / "store"
     a = Device(tmp_path / "laptop", shared).setup()
     b = Device(tmp_path / "phone", shared)
@@ -211,7 +216,10 @@ def test_a_filing_refused_by_another_devices_save_is_applied_again(tmp_path):
     a.play_to_feedback(start=False).save()
     a.reflect()
     a.push()
-    a.run_json("usage-note", "--work", a.path, "--usage", '{"requests": 7}')
+    given = a.write("figures.json", '{"requests": 7}') if as_file else '{"requests": 7}'
+    a.run_json("usage-note", "--work", a.path, "--usage", given)
+    if as_file:
+        os.remove(given)
     b.open(today=DAY)
     b.run_json("settings", "--work", b.path, "--config", '{"lab_units": "SI"}')
     b.push()
