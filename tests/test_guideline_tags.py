@@ -331,6 +331,105 @@ def test_a_current_without_a_page_read_is_filed_uncertain_and_comes_due_again():
     assert r["status"] == "current" and "not_read" not in r
 
 
+def cur(source, note=None):
+    return {"status": "current", "superseded_by": None, "source": source, "note": note}
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "the page was blocked",  # \bblocked\b
+        "Access denied by the society's site",  # access denied
+        "could not open the publisher's page",  # could not …
+        "could not be fetched today",
+        "search result only, no newer edition seen",  # search … result only
+        "search snippets only",
+        "not reached in this check",  # not … read
+        "behind a captcha verification",  # bot … check
+        "search was not completed",
+    ],
+)
+def test_each_note_saying_the_page_was_not_read_files_the_line_uncertain(note):
+    """#661: each alternative of NOTE_NOT_READ_RE, alone in a note with a URL source, files the
+    `current` uncertain and marked `not_read`."""
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+    cme.file_tag_results(state(), doc, {"G00": cur("https://example.org/a", note)}, TODAY)
+    r = cme.guideline_records(doc)["G00"]
+    assert r["status"] == "uncertain" and r["not_read"] is True
+    assert r["note"].startswith("Not read (the note says the page was not read): ")
+
+
+def test_a_note_that_only_looks_like_one_not_read_is_filed_current():
+    """#661: a word that holds one of the alternatives is no match (`blocked` against `blockers`)."""
+    note = "latest edition; the section on beta-blockers is unchanged, read in full"
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+    cme.file_tag_results(state(), doc, {"G00": cur("https://example.org/a", note)}, TODAY)
+    r = cme.guideline_records(doc)["G00"]
+    assert r["status"] == "current" and "not_read" not in r and r["note"] == note
+
+
+def test_a_tag_not_read_twice_in_a_row_backs_off_to_its_date():
+    """#660: a tag filed `not_read` is retried at the next check, right after the never-checked
+    tags; filed `not_read` again, it is due and sorted by its date like a tag read, so a site that
+    always refuses the checker cannot hold the head of the list."""
+    st = state()
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+    blocked = {"G01": cur("blocked: https://example.org/b")}
+    cme.file_tag_results(st, doc, blocked, TODAY)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["not_read_since"] == DAY and cme.not_read_retry(r)
+    assert cme.tag_stale(r, TODAY, 90) and cme.record_age(r, "G01")[0] == 1
+    later = TODAY + dt.timedelta(days=40)
+    cme.file_tag_results(st, doc, blocked, later)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["not_read"] is True and r["not_read_since"] == DAY
+    assert r["last_checked"] == cme.iso(later) and not cme.not_read_retry(r)
+    assert not cme.tag_stale(r, later, 90) and cme.record_age(r, "G01")[0] == 2
+    assert cme.tag_stale(r, later + dt.timedelta(days=91), 90)
+    cme.file_tag_results(
+        st, doc, blocked, later + dt.timedelta(days=91)
+    )  # a third: the run's day kept
+    assert cme.guideline_records(doc)["G01"]["not_read_since"] == DAY
+    # in the sweep: by its date, behind a tag read long ago, where a first not_read goes ahead of it
+    idx = {t: rec(t, 200) for t in ALL_TAGS}
+    twice = dict(r, not_read_since=cme.iso(TODAY - dt.timedelta(days=400)))
+    idx["G01"] = dict(twice, last_checked=cme.iso(TODAY - dt.timedelta(days=300)))
+    idx["G02"] = dict(twice, last_checked=cme.iso(TODAY - dt.timedelta(days=100)))
+    idx["G10"] = dict(r, not_read_since=r["last_checked"])  # once only: retried first
+    order = sorted(idx, key=lambda t: cme.tag_age(idx, t))
+    assert order[:2] == ["G10", "G01"] and order[-1] == "G02"
+    # read at last: the mark and its day dropped
+    cme.file_tag_results(st, doc, {"G01": cur("https://example.org/b")}, later)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["status"] == "current" and "not_read" not in r and "not_read_since" not in r
+
+
+@pytest.mark.parametrize(
+    "fields, retry",
+    [
+        ({"not_read": True, "not_read_since": "2026-11-27"}, True),  # once: since the last check
+        ({"not_read": True, "not_read_since": "2026-10-01"}, False),  # twice in a row
+        ({"not_read": True}, True),  # marked before #660: counts as once
+        ({"not_read_since": "2026-10-01"}, False),  # no mark, no retry
+        ({}, False),
+    ],
+)
+def test_a_not_read_retry_is_a_mark_whose_run_began_at_the_last_check(fields, retry):
+    r = dict(rec("G00", 0, "uncertain"), **fields)
+    assert cme.not_read_retry(r) is retry
+    assert cme.tag_stale(r, TODAY, 90) is retry
+    assert cme.record_age(r, "G00")[0] == (1 if retry else 2)
+
+
+def test_a_run_of_not_read_begins_again_after_a_page_read():
+    """A tag read, then not read: its run begins that day, not at the earlier check."""
+    st = state()
+    doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G01", 60)]}
+    cme.file_tag_results(st, doc, {"G01": cur("search: https://example.org/b")}, TODAY)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["not_read_since"] == DAY and cme.not_read_retry(r)
+
+
 def test_tag_checks_reports_the_lines_filed_uncertain_for_no_page_read(learner):
     learner.open(today=DAY)
     learner.write(

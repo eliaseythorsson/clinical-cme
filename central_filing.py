@@ -37,8 +37,9 @@ REGION_KEYS = ("region_checked", "region_status", "region_note")
 
 # A `current` rests a tag for 90 days, so it rests on a page the checker read (#504): the rule is
 # the engine's (cme.tag_not_read, cme.downgrade_not_read), shared with the learner's filing (#579).
-# A line it downgrades is filed `uncertain` and marked `not_read`: listed again at the next run,
-# right after the never-checked tags. A region line is never downgraded (RegionLines).
+# A line it downgrades is filed `uncertain` and marked `not_read` (cme.mark_not_read): listed again
+# at the next run, right after the never-checked tags, then by its date from the second in a row
+# (#660). A region line is never downgraded (RegionLines).
 not_read = cme.tag_not_read
 
 
@@ -279,10 +280,11 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
                 continue
             s = sets[n]
             mine = {t: r for t, r in results.items() if n in targets[t]}
+            before = {t: dict(cme.guideline_records(s).get(t) or {}) for t in mine}
             filer.file(s, n, mine, today, by_set)
             for d in downgraded:  # only a filer that downgrades has any
                 if d["tag"] in mine:
-                    cme.guideline_records(s)[d["tag"]]["not_read"] = True
+                    cme.mark_not_read(cme.guideline_records(s)[d["tag"]], before[d["tag"]], today)
             s["updated"] = cme.iso(today)
         not_read_all += downgraded
         acc = tallies[filer.tally].setdefault(name or EDITIONS, {k: 0 for k in filer.statuses})

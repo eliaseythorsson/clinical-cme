@@ -360,18 +360,36 @@ def overlay_point(point, idx):
     return point if new == tags else point[: m.start()] + "[%s]" % "; ".join(new)
 
 
+def not_read_retry(rec):
+    """Filed `not_read` once, not twice in a row (#660): due again at the next check, right after the
+    never-checked tags. From the second in a row (`not_read_since` before `last_checked`) it backs
+    off: due and sorted by its date like a tag read, so a site that always refuses the checker
+    cannot hold the head of the list."""
+    rec = rec or {}
+    since = parse_date(rec.get("not_read_since"))
+    return bool(rec.get("not_read")) and not (
+        since and since < (parse_date(rec.get("last_checked")) or since)
+    )
+
+
 def tag_stale(rec, today, days):
-    """Not checked within `days` (never checked counts as stale), or filed `not_read` (#504, #579)."""
+    """Not checked within `days` (never checked counts as stale), or filed `not_read` once (#579,
+    #660: not_read_retry)."""
     d = parse_date((rec or {}).get("last_checked"))
-    return d is None or (today - d).days > days or bool((rec or {}).get("not_read"))
+    return d is None or (today - d).days > days or not_read_retry(rec)
+
+
+def record_age(rec, tag):
+    """Oldest first: never checked, then a `not_read` retry (#579, #660), then by the day last
+    checked, then by name."""
+    rec = rec or {}
+    d = rec.get("last_checked")
+    return (0 if d is None else 1 if not_read_retry(rec) else 2, d or "", tag)
 
 
 def tag_age(idx, tag):
-    """Oldest first: never-checked tags, then those filed `not_read` (#579), then by the day each was
-    last checked, then by name."""
-    r = idx.get(tag) or {}
-    d = r.get("last_checked")
-    return (0 if d is None else 1 if r.get("not_read") else 2, d or "", tag)
+    """record_age of the tag's record in `idx`."""
+    return record_age(idx.get(tag), tag)
 
 
 def due_tags(st, idx, today, items=(), kind="rolling", sweep=SWEEP_DIVISORS[0], pool=None):
@@ -613,7 +631,8 @@ def tag_result_lines(text):
 # filing and the central one share this rule, #579). A line whose source is missing, marked `search:`
 # (seen in a search result only) or `blocked:` (fetched, but refused, a login or a bot check), or
 # whose note says the page was not read, is filed `uncertain` and marked `not_read`: due again at the
-# next check, right after the never-checked tags. A `changed` or `superseded` is never downgraded.
+# next check, right after the never-checked tags; from the second in a row it is due and sorted by its
+# date (not_read_retry, #660). A `changed` or `superseded` is never downgraded.
 SOURCE_MARK_RE = re.compile(r"^\s*(search|blocked)\s*:\s*", re.I)
 SOURCE_NOT_READ = {"search": "the source was a search result", "blocked": "the page was blocked"}
 NOTE_NOT_READ_RE = re.compile(
@@ -651,6 +670,15 @@ def downgrade_not_read(result):
     return dict(result, status="uncertain", note=plain_line(note, TAG_NOTE_MAX)), why
 
 
+def mark_not_read(rec, old, today):
+    """Mark a record filed `not_read` today, `not_read_since` the first day of this run of `not_read`
+    filings: kept from `old` (the record before) when it was `not_read` too, else today (#660)."""
+    old = old or {}
+    rec["not_read"] = True
+    first = old.get("not_read_since") or old.get("last_checked") if old.get("not_read") else None
+    rec["not_read_since"] = first or iso(today)
+
+
 def file_tag_results(st, doc, results, today, base=None):
     """The checker's results into the records, each checked today. A tag found changed or superseded
     keeps `since`, the day that finding was first made (the review's queue of teaching to re-check
@@ -675,7 +703,7 @@ def file_tag_results(st, doc, results, today, base=None):
             "note": r["note"],
         }
         if why:
-            rec["not_read"] = True
+            mark_not_read(rec, old, today)
         if r["status"] in ("changed", "superseded"):
             same = (
                 old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]
