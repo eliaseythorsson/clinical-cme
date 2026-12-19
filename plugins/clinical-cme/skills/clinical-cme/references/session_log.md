@@ -56,7 +56,8 @@ the link also stays inline in the feedback as sent, beside the row it belongs to
 When the feedback was written from a draft (`grading.md` §2), `save` also compares each
 draft with the message as sent and keeps, as the document's `prepared_feedback`, which prepared
 blocks were used as prepared, which were changed and which were left out: `{"offered": 14,
-"as_prepared": ["Q1 model", …], "changed": ["Q4.2 missed"], "discarded": []}`. It is the log's
+"as_prepared": ["Q1 model", …], "changed": ["Q4.2 missed"], "discarded": []}`, with
+`"teaching": n`, the teaching blocks among those offered (claims first: written from, never sent). It is the log's
 record of how far the feedback was adapted to the answer; it is never written into the feedback,
 and the ledger does not keep it.
 
