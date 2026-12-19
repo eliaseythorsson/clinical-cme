@@ -535,7 +535,8 @@ COMMANDS = (
         "contradicts a library row, it settled claims in PAPER_ROUNDS_MIN rounds), at most "
         "PAPERS_PER_MONTH a calendar month; with `changed`, the file goes back beside the "
         "library's "
-        "index (`evidence_library.md`, Papers worth adding).",
+        "index (`evidence_library.md`, Papers worth adding). It takes the job's network lines "
+        "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due.",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -1095,7 +1096,9 @@ COMMANDS = (
     (
         "`review --work W --review REVIEW.json`",
         'Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) '
-        "confirm or end position notes; lapsed notes leave the ledger.",
+        "confirm or end position notes; lapsed notes leave the ledger. It takes the job's "
+        "network lines (`network`) and prints `network` (`line`, `sites`) when a suggestion is "
+        "due.",
     ),
     (
         "`review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]`",
@@ -1131,6 +1134,35 @@ COMMANDS = (
         "ledger goes into the publish set; the prepared round is kept. Alone: prints `websites` "
         "as `open` would, `reminder`, `stored` and `list` (whether the plugin ships the list), "
         "writing nothing. Host names and counts only.",
+    ),
+    (
+        "`network --work W [--add [F]] [--decline S]`",
+        "The network log (issue #670, ADR 0038): the websites a job asked for and how each "
+        "answered, in the ledger's `network` (`state_layout.md` §1). Each fetch is one JSON line "
+        "appended to `W/network.jsonl` (or `network.jsonl` in the folder a helper writes into): "
+        "`who` (`examiner`, `author`, `checker`, `tag_checker`), `tool` (`web_fetch`, `shell`, "
+        "`artifact`), `phase` (optional), and either `line`, the first line "
+        "`scripts/fetch_source.py` printed, or `host` (or `url`, of which only the host is kept) "
+        "with `outcome`: `ok`, `not_allowed` (refused by the account's Allowed websites), "
+        "`approval` (it needed the learner's approval), `refused` (by the plugin's list) or "
+        "`failed`. Never a path, a query or a word of a page. `save`, `close`, `finish-prepare`, "
+        "`finish-backfill` and `review` take those lines into the ledger, as `--add` does (`F`: "
+        "a file of such lines instead), each step once, so the log merges across devices as the "
+        "ledger does; lines in `W/next/` are the preparation's, in `W/backfill/` the backfill's. "
+        "A line too long, not JSON or too deep is skipped and counted (`skipped`); nothing in "
+        "the lines stops a step. It keeps the latest 200 rows of 180 days. A site is the host as written, "
+        "or the plugin's `*.name` entry for a host under it: an entry of Allowed websites opens "
+        "exactly its host, and `*.name` the hosts under `name` but not `name`, so a host is "
+        "never cut to its domain. `close`, at most once a week, and `review` print `network` "
+        "(`line`, `sites`: ready to paste, one entry at a time; the same close run again, the "
+        "same) when a site on the plugin's list (`hooks/allowed_websites.txt`, else "
+        "`fetch_hosts.txt`, as `start` reads it; none without a list) was refused or asked "
+        "approval for at least twice since it last answered without one, and one of them was "
+        "not in the last suggestion; never during a round, never while `websites_reminder` is "
+        "false. `--decline S`: sites (comma-separated) the learner will not add, never suggested "
+        "again. The ledger goes into the publish set; the prepared round is kept. Alone: per "
+        "site the counts of each outcome and `listed`, `wanted`, `due` (what a close would say today), "
+        "`declined` and `suggested`, writing nothing.",
     ),
     ("`snooze --work W [--days 7]`", "Postpone a due review. Keeps the prepared round."),
     (
@@ -1250,6 +1282,11 @@ WORK_FILES = (
         "a checker confirmed "
         "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
+    ),
+    (
+        "`network.jsonl`",
+        "the examiner and the helpers, one line a fetch (also in a helper's folder)",
+        "`commands/network.md`",
     ),
     (
         "`suggested.jsonl`",

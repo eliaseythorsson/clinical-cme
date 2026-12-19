@@ -804,6 +804,18 @@ def writing(E, work, first, helpers, model):
 AGENT_AUTHOR = "clinical-cme:cme-author"
 AGENT_AUTHOR_CLAIMS = "clinical-cme:cme-author-claims"
 AGENT_CHECKER = "clinical-cme:cme-checker"
+# Each fetch of a helper that fetches, one line of the network log (#670; commands/network.md):
+# the host and the outcome only, never a path, a query or a word of the page.
+NETWORK_LOG = (
+    ' Each fetch: append one JSON line to %s, {"who": "%s", "line": <fetch_source.py\'s first'
+    ' line>} or {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
+    ' "approval" (it asked the learner) | "not_allowed" | "refused" | "failed"}.'
+)
+
+
+def network_log(folder, who):
+    """The network log's clause of a fetching helper's brief: its file in `folder`."""
+    return NETWORK_LOG % (os.path.join(folder, "network.jsonl"), who, who)
 
 
 def author_brief(flags):
@@ -829,13 +841,14 @@ def author(work, parts, model, wait, brief="author.md"):
         "model": model or "opus",  # ADR 0035: never below Opus
         "background": not wait,
         "wait": wait,
-        "brief": 'Follow %s. Plan: %s.%s Write into: %s. Parts: %s. Reply only "done".'
+        "brief": 'Follow %s. Plan: %s.%s Write into: %s. Parts: %s.%s Reply only "done".'
         % (
             os.path.join(SKILL, "references", brief),
             os.path.join(folder, "plan.json"),
             claims,
             folder,
             parts,
+            network_log(folder, "author") if brief == "author_claims.md" else "",
         ),
     }
 
@@ -849,12 +862,13 @@ def checker(E, work, sealed, scope, model=None):
         "model": model or "opus",
         "background": True,
         "wait": False,
-        "brief": 'Follow %s. List: %s. Write: %s. Scope: %s. Reply only "done".'
+        "brief": 'Follow %s. List: %s. Write: %s. Scope: %s.%s Reply only "done".'
         % (
             os.path.join(SKILL, "references", "evidence_check.md"),
             os.path.join(folder, sealed),
             os.path.join(folder, E.EVIDENCE_FOR[sealed]),
             scope,
+            network_log(folder, "checker"),
         ),
     }
 
@@ -938,11 +952,12 @@ def card_check(E, work, nxt):
                     "background": True,
                     "wait": False,
                     "once": "unless one is checking these cards already",
-                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards. Reply only "done".'
+                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards.%s Reply only "done".'
                     % (
                         os.path.join(SKILL, "references", "evidence_check.md"),
                         os.path.join(folder, E.REQUEST_FILE),
                         os.path.join(folder, E.REQUEST_EVIDENCE),
+                        network_log(folder, "checker"),
                     ),
                 }
             )
@@ -1147,6 +1162,15 @@ def closed(E, work, args):
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})
+    net = out.get("network") or {}
+    if net.get("line"):  # sites to add to Allowed websites (#670): a week apart at most
+        say.append(
+            {
+                "line": net["line"],
+                "as": "word for word, then the sites of `result.network.sites`, one a line, "
+                "ready to paste; a site the learner will not add: `network --decline <site>`",
+            }
+        )
     deliver = (out.get("cards") or {}).get("deliver")  # the Anki file, attached to the close (#132)
     if out.get("deck"):
         say.append(
@@ -2732,8 +2756,13 @@ def tag_checker(E, entry, model):
         "model": model or "opus",
         "background": True,
         "wait": False,
-        "brief": 'Follow %s. List: %s. Write: %s. Reply only "done".'
-        % (os.path.join(SKILL, "references", "tag_check.md"), entry["list"], entry["results"]),
+        "brief": 'Follow %s. List: %s. Write: %s.%s Reply only "done".'
+        % (
+            os.path.join(SKILL, "references", "tag_check.md"),
+            entry["list"],
+            entry["results"],
+            network_log(os.path.dirname(entry["results"]), "tag_checker"),
+        ),
     }
 
 
@@ -2770,7 +2799,7 @@ def claims_checkers(E, folder, sealed, flags, which):
     return [{"part": part, "steps": steps}] if steps else []
 
 
-def round_checker(parts, flags, tags=None):
+def round_checker(parts, flags, tags=None, folder=None):
     """Claims first (issue #452): ONE checker for the whole round in place of a claims checker, a
     solver and an item checker a part (every helper costs its fixed start-up, about 60k tokens):
     it solves blind first, then checks the claims of all parts in one batch, then the items, and
@@ -2788,8 +2817,12 @@ def round_checker(parts, flags, tags=None):
             "model": flags["checker"] or "opus",
             "background": True,
             "wait": True,
-            "brief": 'Follow %s. %s. Reply only "done".'
-            % (os.path.join(SKILL, "references", "round_check.md"), text),
+            "brief": 'Follow %s. %s.%s Reply only "done".'
+            % (
+                os.path.join(SKILL, "references", "round_check.md"),
+                text,
+                network_log(folder, "checker") if folder else "",
+            ),
         }
     ]
 
@@ -2805,7 +2838,7 @@ def rechecking(E, args, flags, plan):
             continue
         E.checks_recheck(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
-    helpers = round_checker(helpers, flags)
+    helpers = round_checker(helpers, flags, folder=folder)
     if not helpers:
         return finishing(E, args, flags, revised=True)
     return {
@@ -2833,7 +2866,7 @@ def prep_checking(E, work, flags):
         tags = tag_lists(E, work, plan, "tag")
         # the round's own tag list (one, a few tags) goes to the round's checker; any more get
         # their own tag checker, as the review sweep's do (issue #452)
-        helpers += round_checker(parts, flags, tags[0] if tags else None)
+        helpers += round_checker(parts, flags, tags[0] if tags else None, folder)
         for entry in tags[1:]:
             helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
         for entry in tag_lists(E, work, plan, "review"):
@@ -2990,7 +3023,7 @@ def finish_error(E, work, flags, error, revised=False):
             else:
                 E.checks_inputs(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
-        helpers = round_checker(helpers, flags)
+        helpers = round_checker(helpers, flags, folder=folder)
         return {
             "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],

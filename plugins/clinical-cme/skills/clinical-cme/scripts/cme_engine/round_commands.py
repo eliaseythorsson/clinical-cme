@@ -75,6 +75,7 @@ from .lint import (
     parse_blocks,
     pointers_back,
 )
+from .network import suggest_network, take_network
 from .prepared import round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
@@ -614,6 +615,7 @@ def cmd_save(args):
         rec["transcript_chars"] = len(md)
         return rec
 
+    take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
 
 
@@ -844,6 +846,10 @@ def cmd_close(args):
         and info["deck_fed"].get("session") == sid
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
+    take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
+    net = suggest_network(st, today, info)  # sites to add to Allowed websites, at most once a week
+    if net:
+        res["network"] = net
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check

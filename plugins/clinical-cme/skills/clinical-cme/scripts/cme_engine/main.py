@@ -34,6 +34,7 @@ from . import (
     lint,
     listen,
     logs,
+    network,
     page,
     plan,
     podcasts,
@@ -68,6 +69,7 @@ from .layout import STATE_PATH
 from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
+from .network import cmd_network
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -396,6 +398,7 @@ MODULES = (
     tables,
     store,
     websites,
+    network,
     record,
     guidelines,
     cards,
@@ -598,6 +601,9 @@ def build_parser():
     s.add_argument("--reopened")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
+    s = command("network", cmd_network)
+    s.add_argument("--add", nargs="?", const="")
+    s.add_argument("--decline")
     s = command("snooze", cmd_snooze)
     s.add_argument("--days", type=int, default=7)
     s = command("settings", cmd_settings)

@@ -3,4 +3,4 @@
 
 `review --work W --review REVIEW.json`
 
-Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) confirm or end position notes; lapsed notes leave the ledger.
+Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) confirm or end position notes; lapsed notes leave the ledger. It takes the job's network lines (`network`) and prints `network` (`line`, `sites`) when a suggestion is due.

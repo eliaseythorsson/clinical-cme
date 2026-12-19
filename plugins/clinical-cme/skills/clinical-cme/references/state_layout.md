@@ -143,6 +143,8 @@ nobody without the secret can tell whose round it was by guessing store or round
 never in the bank, never printed by a command, never on the page; only the learner's own export
 (a full backup) holds it.
 
+`network` (#670): the network log, the sites jobs fetched (`commands/network.md`).
+
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",
 "topic", "subtopic", "tags"}}}`: per released card that names a guideline, the tag and the day
