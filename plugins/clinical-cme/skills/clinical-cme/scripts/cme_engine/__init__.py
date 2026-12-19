@@ -96,6 +96,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the store: recognise, publish, rebase (issue #57)
 #   websites.py
 #     the websites (issue #597) -> websites
+#   network.py
+#     the network log (issue #670) -> network
 #   record.py
 #     record
 #     a round in the ledger: record, amend, undo

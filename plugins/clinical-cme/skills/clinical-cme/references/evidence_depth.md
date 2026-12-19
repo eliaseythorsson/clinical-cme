@@ -29,7 +29,7 @@ How it is applied:
   design is discussed), and picks what bears on the decision the item tested. It is an
   appraisal for a colleague, never a checklist and never a recital of everything known.
 - **Missed today → the first depth, in full.** The teaching is as informed and as nuanced
-  as ever: the decision rule, the reasoning, the recommendation with its strength, the key
+  as ever: the decision rule, the reasoning, the recommendation (its grade only where it matters), the key
   figure, the exception and the pitfall (`feedback_guide.md` §3). What is left out is the appraisal of the
   studies: no trial design, no statistics beyond the figure that drives the decision, no
   philosophy of the evidence. A study may be named in a clause as the source. The record

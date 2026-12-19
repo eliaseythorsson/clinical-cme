@@ -1,8 +1,7 @@
 # The work folder
 
 The scratch folder one job is worked in, each file by its fixed name (§6.1). How the engine
-times a round is in `round_clock.md` (§6.2). Each command is in `commands/<command>.md`, their options in `commands.md`. Section numbers are those of the old single `state_schema.md` (now an index
-of these files), kept so that pointers stay stable; a § without a file name is a section of this
+times a round is in `round_clock.md` (§6.2). Each command is in `commands/<command>.md`, their options in `commands.md`. Section numbers are those of the old `state_schema.md`, kept so that pointers stay stable; a § without a file name is a section of this
 file.
 
 ### 6.1 The work folder
@@ -18,6 +17,7 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `library.jsonl.gz` | the examiner, when the learner keeps a library of their own and a claim misses the small files: its index, copied from where they keep it (`evidence_library.md`; issues #243, #273). Never published | `evidence-match` |
 | `library.db` (or `library.db.gz`) | the examiner (or the checker), on the first claim the small files miss, when the learner's library comes as a database: the same passages with a full-text index, and its guidelines' recommendation rows with theirs (issue #266), copied from where they keep it; a compressed one is unpacked by the engine (`evidence_library.md`; issue #247). Never published | `evidence-match` (before `library.jsonl.gz`) |
 | `confirmed.jsonl` | the examiner, with the topic cards at the start: the rows confirmed so far, copied from beside the library's index (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed (`evidence_library.md`; issue #267). Never published: it goes back beside the index | `evidence-match` (each row's `status`), `evidence-confirm` |
+| `network.jsonl` | the examiner and the helpers, one line a fetch (also in a helper's folder) | `commands/network.md` |
 | `suggested.jsonl` | the examiner, before the close of a round whose evidence names papers: the library's papers list, copied from beside its index (none yet: no file); then `close`, the papers of this round's `Paper:` lines and the month each was named (`evidence_library.md`; issue #277). Never published: it goes back beside the index, merged first with a fresh copy (`evidence-confirm --merge-papers`) | `close` (`papers`), `evidence-confirm` |
 | `cards.jsonl` (or `cards.jsonl.gz`) | the examiner, at the start of the round or preparation (before the index, which is brought in only on a miss): the library's topic cards, copied from beside its index (`evidence_library.md`; issues #271, #273). Never published | `topic-cards`, `evidence-match` (its rows, until the index is in the folder) |
 | `next/library_reach.txt` | the line `turn --prepare` hands over (`fetch`) to bring in a library repository's small files: `reached` if the repository answered, else `unreachable` (issue #497). No library text. Never published | `turn --prepare` (the prepare-only line) |
@@ -52,10 +52,9 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 <!-- /file-table -->
 
 The **current ledger** of a job is the one in the publish set, or the ledger as read while
-nothing has been written. Any other store file (the page file, the page, a session document, the
-prepared round) is looked up in the publish set first, then in the store copy. The write order
-of the publish set is: session, review and testing files, then a round's checked claims
-(`data/claims/<round id>.jsonl`, `claims_first` only), then `data/page.json`, `index.html`,
-`data/prepared.json`, and `data/state.json` last.
+nothing has been written; any other store file is looked up in the publish set first, then in
+the store copy. The publish set's write order: session, review and testing files, a round's
+checked claims (`data/claims/<round id>.jsonl`, `claims_first` only), `data/page.json`,
+`index.html`, `data/prepared.json`, `data/state.json` last.
 
 A `<!-- present: stage2 -->` block in a sealed file is used when there is no `stage2.md`.

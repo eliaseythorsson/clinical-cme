@@ -69,12 +69,14 @@ from .layout import session_path
 from .lint import (
     KIT_HOOD,
     VERIFY_MARK_RE,
+    graded_paragraphs,
     hood_parts,
     internal_terms,
     is_hood_block,
     parse_blocks,
     pointers_back,
 )
+from .network import suggest_network, take_network
 from .prepared import round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
@@ -150,7 +152,9 @@ def block_use(block, sent):
 
 def prepared_feedback(work, warnings):
     """What `save` records in the session document of the prepared text: the blocks each draft
-    offered, sorted by how they reached the feedback as sent. None when no draft was made."""
+    offered, sorted by how they reached the feedback as sent, and `teaching`, how many of those
+    offered are teaching blocks (claims first), so that the finished blocks used as prepared can be
+    read apart. None when no draft was made."""
     out, any_draft = {"offered": 0, "as_prepared": [], "changed": [], "discarded": []}, False
     for name, sent_name in DRAFT_SENT.items():
         dp = in_work(work, name)
@@ -164,6 +168,8 @@ def prepared_feedback(work, warnings):
         for bid, text in parse_blocks(read_text(dp), name)[0].items():
             out["offered"] += 1
             out[block_use(text, sent)].append(bid)
+            if bid.endswith(" teach"):  # written from, never sent as it stands (#553)
+                out["teaching"] = out.get("teaching", 0) + 1
     if not any_draft:
         if any(
             parse_blocks(read_text(p))[0] for p in (in_work(work, k) for k in KIT_FOR.values()) if p
@@ -610,6 +616,7 @@ def cmd_save(args):
         rec["transcript_chars"] = len(md)
         return rec
 
+    take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
 
 
@@ -638,7 +645,8 @@ def _save_target(work, info, cur, rnd):
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
     """Warnings on the feedback as sent: the skill's own machinery named, a pointer back where
-    the feedback should restate (#554), or the draft's comment lines left in. Logged as sent;
+    the feedback should restate (#554), a paragraph with more than one graded recommendation
+    (#668), or the draft's comment lines left in. Logged as sent;
     next time, written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
@@ -656,6 +664,13 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
             warnings.append(
                 "the %s as sent points back instead of restating (%s): feedback_guide.md "
                 "section 6.3 (rule 11)" % (label, ", ".join(back))
+            )
+        graded = graded_paragraphs(read_text(path)) if path and label != "Stage 2" else 0
+        if graded:  # a grade at most once a point (#668)
+            warnings.append(
+                "the %s as sent has %d paragraph%s with more than one graded recommendation: "
+                "teach the point, a grade at most once (feedback_guide.md section 3)"
+                % (label, graded, "" if graded == 1 else "s")
             )
         if path and LEFTOVER_RE.search(read_text(path)):
             warnings.append(
@@ -838,6 +853,10 @@ def cmd_close(args):
         and info["deck_fed"].get("session") == sid
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
+    take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
+    net = suggest_network(st, today, info)  # sites to add to Allowed websites, at most once a week
+    if net:
+        res["network"] = net
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check

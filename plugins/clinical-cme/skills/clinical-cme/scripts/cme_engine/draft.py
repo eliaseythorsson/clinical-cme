@@ -51,7 +51,8 @@ from .work import (
 # prepared (the kits' blocks, rule 8) and adapted live to the answer. Once the examiner has marked
 # the grading form, `draft` puts the blocks the marks call for into the feedback's order, with the
 # rubric as marked and the parts only the answer can prompt left as [live: …]. The examiner
-# writes those, rewrites or drops any block, and sends the result. `save` then compares the
+# writes those, sends each finished block as it stands unless grading.md §2.3 names a reason, and
+# sends the result. `save` then compares the
 # blocks offered with the feedback as sent and records, in the session document only, which were
 # used as prepared, changed or left out (prepared_feedback).
 
@@ -129,6 +130,14 @@ def answered_well_today(it):
     return "missed" not in marks and (mastery is None or mastery >= 4)
 
 
+# one live slot for what the answer calls for around the blocks (#553, #667): the verdict, and the
+# credit and key correction only where the answer needs them, never one slot each
+VERDICT_LIVE = (
+    "the verdict and the mastery score, opening with the learner's own words; only where the answer "
+    "calls for it, credit for anything defensible outside the key, and where the evidence differs "
+    "from the key, the corrected key"
+)
+
 # claims first (issue #452): a teaching block in place of finished text for every mark; the
 # examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
 TEACH_LIVE = (
@@ -193,7 +202,7 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         out.extend(rubric_lines(it.get("rubric")))
         if not it.get("rubric"):
             out.append(live("no rubric block in the key: mark the elements the key holds"))
-        out.append(live("the verdict and the mastery score, opening with the learner's own words"))
+        out.append(live(VERDICT_LIVE))
         put("model")
         if typ == "focused":
             put("decisive")
@@ -218,13 +227,6 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         put(BLOCK_DEEPER)
     if typ == "case":
         put("pearls")
-    if typ != "mcq":
-        out.append(
-            live(
-                "credit for anything defensible outside the key; where the evidence differs from "
-                "the key, say so and correct it"
-            )
-        )
     sib = given.get("sibling")
     if sib:
         out.append(
@@ -308,9 +310,11 @@ def write_draft(work, part):
     used, lines = (
         [],
         [
-            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
-            "drop any block the answer calls for, then send it without these comment lines "
-            "(grading.md section 2). -->"
+            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
+            "answer calls for goes there. Send each finished block as it stands unless a check line "
+            "flags it, the key was corrected, or the length (feedback_live.md section 5) needs it "
+            "cut; drop one whole where the answer already showed what it says. Send it without "
+            "these comment lines (grading.md section 2.3). -->"
         ],
     )
     if contradicted:

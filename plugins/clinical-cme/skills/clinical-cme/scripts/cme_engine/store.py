@@ -331,6 +331,7 @@ STEP_COMMANDS = (
     "finish-prepare",
     "tag-checks",
     "finish-backfill",
+    "network",
 )
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 

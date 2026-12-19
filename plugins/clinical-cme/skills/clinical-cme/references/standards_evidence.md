@@ -26,9 +26,9 @@ holds, and the row is cited and checked by its `text`).
    did not govern their point, and a third of the cards held no row that did. A row **governs**
    a decision only when its own text answers that decision for the patient the item describes.
 2. **The author writes from a row that governs.** The key, the model answer and the prepared
-   blocks that state the recommendation follow that row: its recommendation, strength and level
-   as it gives them, paraphrased (at most a short phrase quoted: the library is the learner's
-   own). A card with no row that governs the decision asked is passed over, and the
+   blocks that state the recommendation follow that row: its recommendation as it gives it
+   (its strength and level only as `feedback_guide.md` §3 allows), paraphrased (at most a
+   short phrase quoted: the library is the learner's own). A card with no row that governs the decision asked is passed over, and the
    item is written from what the author knows, as without a card. The card never chooses the
    item: topic, sub-topic and decision point still come from the plan. Read a row by its
    `expanded` wording where it has one; an abbreviation under `unexplained` is not guessed: the

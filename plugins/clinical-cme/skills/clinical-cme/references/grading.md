@@ -29,7 +29,7 @@ them.
 3. **`cme.py draft --work <work> --part questions|case|all`**, which `turn` runs once the form is
    marked (`next.draft` names the file), puts the prepared text your marks call for into the
    feedback's order (§2.2).
-4. **Write the live parts and adapt the rest** (§2.3), then send. Score and code in the form
+4. **Write the live parts; the rest goes as it stands** unless §2.3 names a reason, then send. Score and code in the form
    (`feedback_live.md` §2, `coding.md`).
 
 ## 1. Before writing feedback: verify
@@ -121,13 +121,14 @@ draft, not the kit: it holds every block your marks call for.
 
 ### 2.3 What you write live, and what you may change
 
-Live, in every message: the parts `feedback_guide.md` §7 lists.
+Live, in every message: the parts `feedback_guide.md` §7 lists. What the answer calls for goes
+there, around the blocks.
 
-Every prepared block may be used as it stands, rewritten or dropped: rewrite it where the answer
-needs something the block did not foresee, where a `check` line flags it, or where the evidence
-check corrected the key; drop it where it teaches what the learner showed they know. Then send
-the message without the comment lines and with no `[live: …]` left, and write it as sent
-(§4). The feedback never says what was prepared or adapted.
+A finished block is sent as it stands unless it fails one of three tests: a `check` line flags it
+(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), or the length
+(`feedback_live.md` §5) needs it cut. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
+its line says. Send the message without the comment lines and with no `[live: …]` left, and
+write it as sent (§4). The feedback never says what was prepared or adapted.
 
 A round prepared before prepared blocks existed has none: the draft says so where a block is
 missing, and you write that part from the kit's notes, as before.

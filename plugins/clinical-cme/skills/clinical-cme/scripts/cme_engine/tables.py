@@ -104,7 +104,11 @@ COMMANDS = (
         " into the work folder, with `prepared.unchecked` naming the sealed files that came "
         "without "
         "an evidence file (start a checker for each), and the round's own claims, when it "
-        "carries any, as `round_claims.json` (never opened before the save, issue #498); "
+        "carries any, as `round_claims.json` (never opened before the save, issue #498), and "
+        "`fetch_not_allowed` (`entries`: what to add, each host as it failed, or `*.name` for "
+        "one under a listed tree; `say`: one line for the learner, word for word) when its "
+        "checkers found sites "
+        "on that list that the account does not allow (#598); "
         "otherwise `prepared.why` says why not and "
         "the "
         "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
@@ -185,7 +189,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
@@ -246,7 +250,8 @@ COMMANDS = (
         "sent (on standard input): the first message and the "
         "questions after Stage 1 are checked to hold the text as presented, the questions' "
         "feedback is "
-        "written as `W/feedback_questions.md` without the case that follows it, Stage 2 as "
+        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
         "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
         "neither "
@@ -531,7 +536,8 @@ COMMANDS = (
         "contradicts a library row, it settled claims in PAPER_ROUNDS_MIN rounds), at most "
         "PAPERS_PER_MONTH a calendar month; with `changed`, the file goes back beside the "
         "library's "
-        "index (`evidence_library.md`, Papers worth adding).",
+        "index (`evidence_library.md`, Papers worth adding). It takes the job's network lines "
+        "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due.",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -637,10 +643,11 @@ COMMANDS = (
         "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
         "blocks so marked), `not_verified_total`, `claims_total`, `steps` (per file, its claims "
         "by the step of the ladder that settled each, from their `Settled by:` lines: `confirmed "
-        "row`, `agreed reading` (counted apart, issue #370), `card`, `row`, `passage`, `web`, "
-        "`not settled`, and `unrecorded` for a block without one; issue #273) and `steps_total`, "
-        "`fetch_refused` when any (`count`, `hosts`: the routes tried that say `refused: <host>`, "
-        "issue #555; kept for the testing note, #573), "
+        "row`, `agreed reading` (counted apart, #370), `card`, `row`, `passage`, `web`, "
+        "`not settled`, and `unrecorded` for a block without one; #273) and `steps_total`, "
+        "`fetch_refused` and `fetch_not_allowed` when any (`count`, `hosts`: the routes tried "
+        "that say `refused: <host>`, #555, or `not allowed: <host>`, #598; kept for the testing "
+        "note, #573, and `start`), "
         "`recheck` (the evidence files that go back to their checker: more than a third of the "
         "file's claims not verified, or any `untried`; also a part whose cards are not "
         "settled, see `cards`), `revise` and `stashed`. With "
@@ -672,24 +679,24 @@ COMMANDS = (
         "`Tag:` "
         "lines (`W/next/tag_results_<n>.md`, `tag_check.md`) and prints `tag_checks` (counts by "
         "status, as filed: a `current` on no page read counts as `uncertain`; `not_read`: those "
-        "tags, issue #639; `items_changed`: tags of the items found changed or superseded, which sends the "
+        "tags, #639; `items_changed`: tags of the items found changed or superseded, which sends the "
         "author "
         "back once, `revise`); when the round is stashed it files them as `tag-checks --results` "
         "does. "
         "Missing results hold nothing up: those tags come due again. The review sweep is not read "
         "here. "
-        "With the plan's `claims_first` (issue #404), the evidence files are written here from the "
+        "With the plan's `claims_first` (#404), the evidence files are written here from the "
         "three checks' files (`next/claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; one not whole is an error, exit 2, nothing stashed; with "
         "`--revised`, "
-        "those of the re-check after the revision, issue #423, merged with the first pass's "
+        "those of the re-check after the revision, #423, merged with the first pass's "
         "verdicts, "
         "and a re-check not begun is such an error too): a block per claim, a block per finding, "
         "the "
         "cards' verdicts from their claims, the end lines; it prints `checks` (`claims` by status, "
         "`bank`: the bank's claims not read again, `bank_claims`: the bank's claims `cited`, "
         "`reread` (on a claims checker's list), `confirmed`, `disputed`, `unreachable` and `extra` "
-        "(read again as due, issue #422), `offered` and `usable` (`key`, `teach`, `card`; issue "
+        "(read again as due, #422), `offered` and `usable` (`key`, `teach`, `card`; issue "
         "#523), `findings` by kind, `keys_not_signed`, `cut`); a changed "
         "or overstated claim or a finding that sends back sends the author back once (`revise`), "
         "never a checker "
@@ -702,7 +709,7 @@ COMMANDS = (
         "block's only sentence), every other finding is shown to the examiner in the draft, a "
         "key's "
         "word of rank or comparison its claims do not hold among them, never a stop (warnings, "
-        "counts only). When the round is stashed (issue #405), the round's own "
+        "counts only). When the round is stashed (#405), the round's own "
         "claims (`origin` `round`) that the claims checker confirmed as it read them are written "
         "out, "
         "standing `checked`, on the job's date, ids `rnd-<16 hex>` from their point, statement and "
@@ -716,12 +723,12 @@ COMMANDS = (
         "changed after it was read, a bank or library claim, or one the bank's entry check refuses "
         "is not "
         "in it. The round prepared again under the same id (`--replace`, or set aside and "
-        "prepared anew; issue #522): the earlier preparation's claims are kept, a claim of the "
+        "prepared anew; #522): the earlier preparation's claims are kept, a claim of the "
         "same id written anew; they come from the store's `data/prepared.json`, which carries the "
         "claims and readings packed (`prepared_round.md` §8), so no step reads `data/claims/`. "
         "Prints `claims_out` "
         "(`written`, `not_confirmed`, `out_of_form`, `kept`, `file`: null when none was written). "
-        "Beside it (issue #422, ADR 0033), every bank claim the claims checker read in this round "
+        "Beside it (#422, ADR 0033), every bank claim the claims checker read in this round "
         "becomes a reading in the bank's format, in `data/claims/<round id>.readings.jsonl`: "
         "`agree` "
         "for confirmed, `disagree` with what the checker read for changed or overstated, none for "
@@ -732,10 +739,10 @@ COMMANDS = (
         "an earlier preparation's readings are kept likewise, a reading of the same claim written "
         "anew (one reading of a claim a round). `claims_out.readings` "
         "(`written`, `agree`, `disagree`, `unreachable`, `out_of_form`, `kept`, `file`). "
-        "Nothing is submitted here (issue #498): this preparation's own claims and readings, by "
+        "Nothing is submitted here (#498): this preparation's own claims and readings, by "
         "part, none kept from an earlier one, are packed inside the prepared round, and the "
         "round's `save` writes its submission from them. "
-        "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then "
+        "With released cards citing a guideline (ledger `cards.cites`, #108), it then "
         "suspends every "
         "one whose guideline the records (the ones filed, or the store's read now, with the "
         "central "
@@ -857,7 +864,7 @@ COMMANDS = (
         "own; a tag found changed or superseded keeps the day of that finding (`since`); a "
         "`current` on no page read (no source, `search:` or `blocked:`, or a note saying so) is "
         "filed `uncertain`, marked `not_read` and due again at the next check (`not_read`, the "
-        "tags; issue #579); no erratum is "
+        "tags; issue #579), by its date once not read twice in a row (#660); no erratum is "
         "written. `--sweep N`: the rolling sweep's share, 1/N, N from 12 to 16. Either writes the "
         "records "
         "and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused "
@@ -1099,7 +1106,9 @@ COMMANDS = (
     (
         "`review --work W --review REVIEW.json`",
         'Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) '
-        "confirm or end position notes; lapsed notes leave the ledger.",
+        "confirm or end position notes; lapsed notes leave the ledger. It takes the job's "
+        "network lines (`network`) and prints `network` (`line`, `sites`) when a suggestion is "
+        "due.",
     ),
     (
         "`review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]`",
@@ -1135,6 +1144,35 @@ COMMANDS = (
         "ledger goes into the publish set; the prepared round is kept. Alone: prints `websites` "
         "as `open` would, `reminder`, `stored` and `list` (whether the plugin ships the list), "
         "writing nothing. Host names and counts only.",
+    ),
+    (
+        "`network --work W [--add [F]] [--decline S]`",
+        "The network log (issue #670, ADR 0038): the websites a job asked for and how each "
+        "answered, in the ledger's `network` (`state_layout.md` §1). Each fetch is one JSON line "
+        "appended to `W/network.jsonl` (or `network.jsonl` in the folder a helper writes into): "
+        "`who` (`examiner`, `author`, `checker`, `tag_checker`), `tool` (`web_fetch`, `shell`, "
+        "`artifact`), `phase` (optional), and either `line`, the first line "
+        "`scripts/fetch_source.py` printed, or `host` (or `url`, of which only the host is kept) "
+        "with `outcome`: `ok`, `not_allowed` (refused by the account's Allowed websites), "
+        "`approval` (it needed the learner's approval), `refused` (by the plugin's list) or "
+        "`failed`. Never a path, a query or a word of a page. `save`, `close`, `finish-prepare`, "
+        "`finish-backfill` and `review` take those lines into the ledger, as `--add` does (`F`: "
+        "a file of such lines instead), each step once, so the log merges across devices as the "
+        "ledger does; lines in `W/next/` are the preparation's, in `W/backfill/` the backfill's. "
+        "A line too long, not JSON or too deep is skipped and counted (`skipped`); nothing in "
+        "the lines stops a step. It keeps the latest 200 rows of 180 days. A site is the host as written, "
+        "or the plugin's `*.name` entry for a host under it: an entry of Allowed websites opens "
+        "exactly its host, and `*.name` the hosts under `name` but not `name`, so a host is "
+        "never cut to its domain. `close`, at most once a week, and `review` print `network` "
+        "(`line`, `sites`: ready to paste, one entry at a time; the same close run again, the "
+        "same) when a site on the plugin's list (`hooks/allowed_websites.txt`, else "
+        "`fetch_hosts.txt`, as `start` reads it; none without a list) was refused or asked "
+        "approval for at least twice since it last answered without one, and one of them was "
+        "not in the last suggestion; never during a round, never while `websites_reminder` is "
+        "false. `--decline S`: sites (comma-separated) the learner will not add, never suggested "
+        "again. The ledger goes into the publish set; the prepared round is kept. Alone: per "
+        "site the counts of each outcome and `listed`, `wanted`, `due` (what a close would say today), "
+        "`declined` and `suggested`, writing nothing.",
     ),
     ("`snooze --work W [--days 7]`", "Postpone a due review. Keeps the prepared round."),
     (
@@ -1254,6 +1292,11 @@ WORK_FILES = (
         "a checker confirmed "
         "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
+    ),
+    (
+        "`network.jsonl`",
+        "the examiner and the helpers, one line a fetch (also in a helper's folder)",
+        "`commands/network.md`",
     ),
     (
         "`suggested.jsonl`",

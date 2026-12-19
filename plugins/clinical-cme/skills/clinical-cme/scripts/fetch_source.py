@@ -108,6 +108,9 @@ is that open folder's own path that is judged: the file is written into the fold
 judged, so a link or a folder put anywhere in its path, at the check or while the page is
 fetched, changes nothing (where the system can open
 a file inside an open folder: Linux and macOS, not Windows, where the path is used again).
+Once judged, an older file at that name is emptied before anything is requested (none is
+made), so after any outcome but `read:` the file holds nothing: an earlier page never stands
+for this one (#662). An older file that cannot be emptied is `not written` (exit 2).
 """
 
 import argparse
@@ -868,18 +871,26 @@ def write_out(path, text, folder=None):
     """The text into a plain file of the caller's alone, inside the open `folder` when there is
     one, never through a link, never into a file that has a second name or is no plain file
     (a pipe put at the name is not waited for). Nothing of an older file is cut before that is
-    known."""
+    known. With `text` None an older file is only emptied, and none is made (#662)."""
     flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    if folder is None:
-        fd = os.open(os.path.abspath(path), flags, 0o600)
-    else:
-        fd = os.open(os.path.basename(path), flags, 0o600, dir_fd=folder)
+    if text is None:
+        flags &= ~os.O_CREAT
+    try:
+        if folder is None:
+            fd = os.open(os.path.abspath(path), flags, 0o600)
+        else:
+            fd = os.open(os.path.basename(path), flags, 0o600, dir_fd=folder)
+    except FileNotFoundError:
+        if text is None:  # no older file: nothing to empty
+            return
+        raise
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         info = os.fstat(fh.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
             raise OSError("--out is not a plain file of one name")
         fh.truncate(0)
-        fh.write(text + "\n")
+        if text is not None:
+            fh.write(text + "\n")
 
 
 def main(argv, stdout, env, opener=get):
@@ -910,6 +921,12 @@ def main(argv, stdout, env, opener=get):
         stdout.write("not written: %s\n" % why)
         return EXIT_USAGE
     try:
+        if args.out:  # an older page never stands for this one, whatever the outcome (#662)
+            try:
+                write_out(args.out, None, folder)
+            except OSError:
+                stdout.write("not written: --out could not be emptied\n")
+                return EXIT_USAGE
         return _main(args, stdout, gate, hosts, opener, folder)
     finally:
         if folder is not None:

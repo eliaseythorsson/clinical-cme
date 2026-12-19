@@ -60,6 +60,7 @@ from .lint import (
     lint_summary,
     write_lint_details,
 )
+from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
@@ -87,6 +88,7 @@ from .utilities import (
     save_json,
     today_from,
 )
+from .websites import listed_entry, plugin_sites
 from .work import (
     EVIDENCE_FOR,
     KIT_FOR,
@@ -296,21 +298,66 @@ TRIED_LINE_RE = re.compile(r"^.*\btried[ \t*_`]*:.*$", re.M | re.I)
 REFUSED_RE = re.compile(r"\brefused:[ \t]*`?([A-Za-z0-9.-]{1,253})")
 REFUSED_HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
 FETCH_REFUSED_HOSTS_MAX = 20  # the hosts finish-prepare names; the count is of every refusal
+# A host the plugin lists that the learner's account does not allow (issue #598): the shell reader's
+# `not allowed: <host>` (ADR 0038), written among the routes tried as a refusal is. A name that runs
+# on into anything (a path, a port, a user, a query, another script's letter) is no host name here:
+# a host ends at the line's end, a space, a backtick or `,;)`. `not reached: <host> …` (the site's
+# own refusal, such as a browser check) is not this.
+NOT_ALLOWED_RE = re.compile(r"\bnot[ \t]+allowed:[ \t]*`?([A-Za-z0-9.-]{1,253})(?=$|[ \t`,;)])")
 
 
 def fetch_refused(texts):
     """{"count", "hosts"} of the fetches a round's evidence files record as refused: every
     `refused: <host>` among the routes tried, and the host names (lower case, sorted, at most
     FETCH_REFUSED_HOSTS_MAX). Host names only: what follows `refused:` and is not one is skipped."""
+    return tried_hosts(texts, REFUSED_RE)
+
+
+def fetch_not_allowed(texts):
+    """{"count", "hosts"} of the fetches the learner's account did not allow (issue #598): every
+    `not allowed: <host>` among the routes tried, read as `fetch_refused` reads its own."""
+    return tried_hosts(texts, NOT_ALLOWED_RE)
+
+
+def tried_hosts(texts, found):
+    """{"count", "hosts"} of the host names `found` (a pattern) takes from the routes tried."""
     count, hosts = 0, set()
     for text in texts:
         for line in TRIED_LINE_RE.findall(text or ""):
-            for raw in REFUSED_RE.findall(line):
+            for raw in found.findall(line):
                 host = raw.lower().rstrip(".")
                 if REFUSED_HOST_RE.match(host):
                     count += 1
                     hosts.add(host)
     return {"count": count, "hosts": sorted(hosts)[:FETCH_REFUSED_HOSTS_MAX]}
+
+
+# What a prepared round tells the learner of the sites their account lacks (issue #598). A
+# placeholder: issue #599 agrees the words.
+NOT_ALLOWED_SAY = (
+    "Some sources for this round could not be checked because your Claude account does not "
+    'allow these websites yet: %s. You can add them under "Allowed websites" in your settings.'
+)
+
+
+def not_allowed_line(kept, path=None):
+    """{"entries", "say"}: the line of a prepared round for the sites its checkers found the
+    learner's account does not allow (`finish-prepare`'s `fetch_not_allowed`, kept in its plan),
+    or None. Each is named as the learner adds it (`listed_entry`: the host as it failed, or
+    `*.name` for a host under a listed tree), and only a site on the plugin's list: a learner is
+    never asked to allow a site the plugin does not list, whatever a checker wrote, and with no
+    list to read nothing is named."""
+    if not isinstance(kept, dict) or not isinstance(kept.get("hosts"), list):
+        return None
+    listed = plugin_sites(path)
+    named = []
+    for h in kept["hosts"][:FETCH_REFUSED_HOSTS_MAX]:
+        entry = listed_entry(h, listed) if isinstance(h, str) and REFUSED_HOST_RE.match(h) else None
+        if entry and entry not in named:
+            named.append(entry)
+    if not named:
+        return None
+    return {"entries": named, "say": NOT_ALLOWED_SAY % ", ".join(named)}
 
 
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -554,6 +601,14 @@ def cmd_finish_prepare(args):
         out["fetch_refused"] = refused
     if not args.no_evidence:  # kept with the round for its testing note (issue #573)
         plan["prepared"] = dict(plan.get("prepared") or {}, fetch_refused=refused)
+    not_allowed = fetch_not_allowed(files.get(name) for name in EVIDENCE_FOR.values())
+    if not_allowed["count"]:  # issue #598: the sites the learner's account lacks, named at start
+        out["fetch_not_allowed"] = not_allowed
+        if not args.no_evidence:
+            plan["prepared"] = dict(plan["prepared"], fetch_not_allowed=not_allowed)
+    # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
+    # engine that prepared them (kits_in_statement_form, ADR 0039)
+    plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)
@@ -912,13 +967,16 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
     moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
         info,
         out,
         st,
         today_from(args),
-        None if doc is None and not moved and sent is None and secret is None else NEUTRAL,
+        None
+        if doc is None and not moved and sent is None and secret is None and taken is None
+        else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )

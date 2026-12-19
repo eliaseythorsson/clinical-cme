@@ -156,6 +156,8 @@ context changes a finding.
 
 ## After the review is saved
 
+When `review` prints `network`, end with its `line` and its `sites`, one a line.
+
 Recording a review changes the ledger, which sets aside any round prepared ahead. If the
 review ran at the end of a session, prepare the next round now, in the same work folder
 (`preparing.md` §2: it plans from the ledger the review wrote), after your last message of

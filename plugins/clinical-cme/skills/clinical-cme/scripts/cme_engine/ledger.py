@@ -263,9 +263,12 @@ LEDGER_OPTIONAL = {
 # the readings it submits to the claims bank (claims.claims_round), so that nobody can confirm
 # whose round it was by guessing store or round ids. Private: never published in the bank, never
 # printed, never on the page. An older engine carries it and only a newer one reads it.
+# `network`: the network log (#670), {log: rows of the sites a job asked for and how each answered,
+# declined, suggested}: only the steps that take it append to it; an older engine carries it.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
+    "network": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

@@ -56,16 +56,10 @@ def not_checkable(doc):
     }
 
 
-def central_stale(r, today, days):
-    """Due for its edition: not checked within `days`, or filed `not_read` (#504)."""
-    return bool((r or {}).get("not_read")) or cme.tag_stale(r, today, days)
-
-
-def central_age(r, t):
-    """Oldest first: never checked, then `not_read` (#504), then by the day last checked, then name."""
-    r = r or {}
-    d = r.get("last_checked")
-    return (0 if d is None else 1 if r.get("not_read") else 2, d or "", t)
+# Due and age as the learner's records (#660): a `not_read` tag is retried once at the head of the
+# list, then backs off to its date (cme.not_read_retry).
+central_stale = cme.tag_stale
+central_age = cme.record_age
 
 
 def central_slug(name):
@@ -147,6 +141,13 @@ def central_problems(doc, today, bp_path=None):
                 r["not_read"] is not True or r.get("status") != "uncertain"
             ):
                 out.append("%s: not_read on a record that is %s" % (where, r.get("status")))
+            since = r.get("not_read_since")
+            if since is not None and (
+                not r.get("not_read")
+                or cme.parse_date(since) is None
+                or cme.parse_date(since) > (cme.parse_date(r.get("last_checked")) or today)
+            ):
+                out.append("%s: not_read_since %r" % (where, since))
             if r.get("region_status") is not None and r["region_status"] not in REGION_STATUSES:
                 out.append("%s: region_status %r" % (where, r["region_status"]))
             if r.get("since") is not None and cme.parse_date(r["since"]) is None:
