@@ -416,12 +416,34 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    path = os.path.join(SKILL, "scripts", "turn.py")
-    assert os.path.isfile(path)
-    src = Path(path).read_text(encoding="utf-8")
-    imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
-    assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
+    for name in ("turn.py", "turn_sent.py"):  # turn_sent.py: a part of it, loaded from beside it
+        path = os.path.join(SKILL, "scripts", name)
+        assert os.path.isfile(path)
+        src = Path(path).read_text(encoding="utf-8")
+        imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
+        assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
     assert "cmd_turn" in engine_source()
+
+
+SENT_NAMES = ("turn_sent", "pieces_open", "first_filed", "file_first_late", "first_late_next")
+
+
+def test_the_filing_of_what_was_sent_is_a_part_of_turn_in_its_own_file():
+    """#683: turn.py loads turn_sent.py from beside it and hands it its own names as `T`, read
+    when used; the functions turn.py calls are the part's own, and no source of them is left."""
+    turn = load_turn()
+    part = turn.SENT
+    assert (
+        os.path.samefile(os.path.dirname(part.__file__), os.path.join(SKILL, "scripts"))
+        and os.path.basename(part.__file__) == "turn_sent.py"
+    )
+    src = Path(os.path.join(SKILL, "scripts", "turn.py")).read_text(encoding="utf-8")
+    for name in SENT_NAMES:
+        assert getattr(turn, name) is getattr(part, name)
+        assert getattr(part, name).__code__.co_filename == part.__file__
+        assert "def %s(" % name not in src
+    assert part.T.step is turn.step and part.T.QFEEDBACK == "questions_feedback"
+    assert part.T.behind_the_scenes is turn.behind_the_scenes  # defined after the load
 
 
 def test_turn_runs_as_a_real_process_too(tmp_path):

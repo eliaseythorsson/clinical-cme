@@ -237,3 +237,21 @@ design, as `cme.py turn --prepare`:
 `preparing.md` §2 and `prepare_only.md` §1 now describe judgement plus `next` only. Rejected:
 recording the send-back by a change to `finish-prepare` (the old path would then write a file it
 does not write today, and a scheduled task still calling it would leave it behind).
+
+## Note, 2026-12-19: the filing of what was sent, in a file of its own (#683)
+
+`turn.py` had grown to 3,122 lines. The filing of the text just sent (`turn_sent`, the first
+message, the short questions after Stage 1, the questions' feedback whole or item by item, and the
+first message a learner answered before it was filed) is now `scripts/turn_sent.py`, beside it.
+
+- **A pure move.** Every function has the source it had, but for the handle: `turn.py` compiles
+  and runs the file from beside it, as `cmd_turn` does `turn.py`, and sets `T` there, its own
+  names read when used. The functions still take `E`; what they use of the rest of the round's
+  turns (the phases, `step`, `call`, the helpers' briefs) they reach as `T.name`. `turn.py` binds
+  the five names it calls (`turn_sent`, `pieces_open`, `first_filed`, `file_first_late`,
+  `first_late_next`).
+- **Why a handle and no import order.** The part calls down into `turn.py` and is called from
+  it, so layers as in the engine (ADR 0024) would have needed a third file for what both use;
+  one handle, as `E`, moves the code and nothing else.
+- The two files ship together and neither runs alone; the helpers' briefs stay in `turn.py`,
+  where the reading-load test reads them.
