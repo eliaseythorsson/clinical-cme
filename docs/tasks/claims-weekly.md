@@ -176,7 +176,8 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    and reason; not written), `corroborated`, `contested`. Never copy a reading into `readings/`
    and never edit a standing by hand: the bank's check refuses a claim whose standing does not
    agree with its readings. Exit 2, or a bank whose `audit.py` has no `file` command: no branch
-   and no PR; say so in the report. Then `python3 check.py` and the unit tests pass; PR titled
+   and no PR; say so in the report. Exit 1 (files written, the check then failing): no PR; name
+   the check's problems in the report. Then `python3 check.py` and the unit tests pass; PR titled
    "Weekly audit $TODAY: N readings (clinical-cme#454)", body counts and the contested ids only;
    turn on auto-merge. A contested claim reaches the signing page with the next queue the inbox
    prompt republishes.
