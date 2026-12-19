@@ -1550,6 +1550,104 @@ def test_the_entry_check_refuses(fields, says):
     assert any(says in p for p in found), found
 
 
+# One submitted claim must not stop the inbox merge (#688): each of these passed the entry check
+# or raised in it, and the merge then crashed or wrote a bank file that no longer parsed.
+LINE_ENDS = ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]
+
+
+@pytest.mark.parametrize(
+    "fields, says",
+    [
+        ({"tier": []}, "tier:"),
+        ({"tier": {}}, "tier:"),
+        ({"tier": 1.0}, "tier:"),
+        ({"tier": "1"}, "tier:"),
+        ({"id": "c1\n"}, "id:"),
+        ({"point": "RHEUM-01b\n"}, "a sub-topic id"),
+        ({"point": "RHEUM-01b#2\n"}, "a sub-topic id"),
+        ({"url": "https://example.org/a\n"}, "a claim needs a url"),
+        ({"url": "https://example.org/a\x85"}, "a claim needs a url"),
+        ({"url": "https://example.org/a\ud800"}, "a claim needs a url"),
+        ({"fulltext_url": "https://example.org/a\n"}, "fulltext_url:"),
+        ({"round": "ab" * 8 + "\n"}, "round:"),
+        ({"checked": "2026-12-13\n"}, "checked:"),
+        ({"checked": "2026-99-99"}, "checked:"),
+        ({"checked": "2026-02-30"}, "checked:"),
+        ({"checked": "0000-01-01"}, "checked:"),
+        ({"standing": "signed", "signed": "2026-13-01"}, "signed:"),
+        ({"statement": "Colchicine is cleared \ud800 by CYP3A4."}, "plain text"),
+        ({"locator": "section 4\u2028table 2"}, "plain text"),
+        ({"anchor": "cleared by\x85CYP3A4"}, "plain text"),
+        ({"fact": "colchicine\u2029clearance"}, "plain text"),
+        ({"source": {"title": "A\u2028label", "body": "b", "year": 2020}}, "plain text"),
+        ({"source": {"title": "A label", "body": "b\udfff", "year": 2020}}, "plain text"),
+        ({"comments": [{"at": "2026-12-13", "note": "a\u2028note"}]}, "plain text"),
+        ({"comments": [{"at": "2026-12-13\n", "note": "a note"}]}, "comments 1: at"),
+        ({"comments": [{"at": "2026-99-99T10:00:00Z", "note": "a note"}]}, "comments 1: at"),
+    ],
+)
+def test_the_entry_check_refuses_what_would_stop_the_merge(fields, says):
+    found = problems(**fields)
+    assert any(says in p for p in found), found
+
+
+@pytest.mark.parametrize("char", LINE_ENDS)
+def test_no_text_holds_a_character_a_line_ends_on(char):
+    assert char.join("ab").splitlines() == ["a", "b"]  # the reader would break the line here
+    found = problems(statement="Colchicine is cleared%sby CYP3A4." % char)
+    assert any("statement is plain text" in p for p in found), found
+
+
+@pytest.mark.parametrize("char", ["\x7f", "\x80", "\x84", "\x85", "\x86", "\x9f"])
+def test_the_whole_c1_block_is_refused_not_only_its_line_end(char):
+    found = problems(statement="Colchicine is cleared%sby CYP3A4." % char)
+    assert any("statement is plain text" in p for p in found), found
+    assert any("a claim needs a url" in p for p in problems(url="https://example.org/a" + char))
+
+
+def test_the_first_character_after_the_c1_block_is_text():
+    assert problems(statement="Sodium 155\xa0mmol/L at admission.") == []  # U+00A0
+    assert (
+        problems(locator="section 4\xa0b", source={"title": "\xa1A", "body": "b", "year": 1}) == []
+    )
+
+
+def test_a_claim_that_passes_is_one_line_a_file_can_hold():
+    c = claim("c1", fact="colchicine clearance", statement="Sodium \u2265 155 mmol/L; \u00b5g.")
+    assert cme.claim_problems(c, points={"RHEUM-01b": 3}) == []
+    line = cme.claim_line(c)
+    assert line.splitlines() == [line] and line.encode("utf-8")
+    assert cme.read_bank_file(line + "\n", points={"RHEUM-01b": 3}) == ([c], [])
+
+
+def test_a_date_is_a_day_of_the_calendar_and_a_time_is_on_one():
+    assert cme.claim_date_ok("2026-12-13") and cme.claim_date_ok("2024-02-29")
+    for bad in ("2026-99-99", "2025-02-29", "2026-12-13\n", "2026-12-13T10:00", 20261213, None):
+        assert not cme.claim_date_ok(bad), bad
+    assert cme.claim_at_ok("2026-12-13") and cme.claim_at_ok("2026-12-13T10:00:00.5+01:00")
+    for bad in ("2026-99-99T10:00:00Z", "2026-12-13T10:00:00Z\n", "13 Dec 2026", None, []):
+        assert not cme.claim_at_ok(bad), bad
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["CLAIM_ID_RE", "CLAIM_POINT_RE", "CLAIM_DATE_RE", "CLAIM_AT_RE", "CLAIM_URL_RE"]
+    + ["CLAIM_ROUND_RE", "CLAIM_HOST_RE"],
+)
+def test_no_pattern_of_the_entry_check_takes_a_final_line_end(name):
+    good = {
+        "CLAIM_ID_RE": "c1",
+        "CLAIM_POINT_RE": "RHEUM-01b#2",
+        "CLAIM_DATE_RE": "2026-12-13",
+        "CLAIM_AT_RE": "2026-12-13T10:00:00Z",
+        "CLAIM_URL_RE": "https://example.org/a",
+        "CLAIM_ROUND_RE": "ab" * 8,
+        "CLAIM_HOST_RE": "example.org",
+    }[name]
+    rx = getattr(cme, name)
+    assert rx.match(good) and not rx.match(good + "\n")
+
+
 def test_a_submission_may_not_set_a_standing_above_checked():
     for standing in ("corroborated", "signed", "contested", "withdrawn", "lapsed"):
         c = claim("c1", standing=standing)

@@ -27,6 +27,9 @@ COUNTS = [
     ("Widget obesity (class III, BMI 42).", 0),
     ("Widget shock (class II shock).", 0),
     ("Spanners (Class III agents such as oil).", 0),
+    # a class followed by a level that is not one of evidence (#682): a class of drug
+    ("Spanners are Class III, level of care differs. Oil (class II, level of care 2).", 0),
+    ("Tune weekly: Class I, level B. Oil (class IIa, level of evidence C).", 2),
 ]
 
 
