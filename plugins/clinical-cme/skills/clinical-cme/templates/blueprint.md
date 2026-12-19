@@ -246,7 +246,7 @@ drafts an equivalent blueprint in the same format for you to check.
 - CARD-14  Lipids and cardiovascular prevention
   - CARD-14a  Risk estimation and targets  (aspects: prevention high, testing medium)
     - Which patients need no risk score because they are already high or very high risk, and which score to use for the rest (SCORE2, SCORE2-OP) [ESC CVD prevention 2021]
-    - LDL-cholesterol target by risk category [ESC/EAS dyslipidaemias 2019, focused update 2025]
+    - LDL-cholesterol target by risk category [ESC/EAS dyslipidaemias 2019]
     - Whether to measure lipoprotein(a), and what to do with the result [ESC/EAS dyslipidaemias focused update 2025]
   - CARD-14b  Statin intolerance and add-on therapy  (aspects: management high)
     - Whether muscle symptoms on a statin are true intolerance, and how to rechallenge [ESC/EAS dyslipidaemias focused update 2025]
@@ -1619,5 +1619,5 @@ drafts an equivalent blueprint in the same format for you to check.
     - Prevention and drug treatment of postoperative delirium [ESAIC postoperative delirium 2024]
   - PERIOP-03b  Co-managing the surgical patient  (aspects: management high, disposition medium)
     - Fluid and nephrotoxin decisions in postoperative acute kidney injury [KDIGO AKI 2012]
-    - Glucose targets and insulin adjustment in the surgical patient with diabetes [CPOC perioperative diabetes 2022]
+    - Glucose targets and insulin adjustment in the surgical patient with diabetes [JBDS/CPOC perioperative 2023]
     - When to restart held cardiovascular and diabetes medicines after surgery [ESC NCS 2022]

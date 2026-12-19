@@ -596,7 +596,7 @@
      "label": "Risk estimation and targets",
      "points": [
       "Which patients need no risk score because they are already high or very high risk, and which score to use for the rest (SCORE2, SCORE2-OP) [ESC CVD prevention 2021]",
-      "LDL-cholesterol target by risk category [ESC/EAS dyslipidaemias 2019, focused update 2025]",
+      "LDL-cholesterol target by risk category [ESC/EAS dyslipidaemias 2019]",
       "Whether to measure lipoprotein(a), and what to do with the result [ESC/EAS dyslipidaemias focused update 2025]"
      ],
      "aspects": {
@@ -4778,7 +4778,7 @@
      "label": "Co-managing the surgical patient",
      "points": [
       "Fluid and nephrotoxin decisions in postoperative acute kidney injury [KDIGO AKI 2012]",
-      "Glucose targets and insulin adjustment in the surgical patient with diabetes [CPOC perioperative diabetes 2022]",
+      "Glucose targets and insulin adjustment in the surgical patient with diabetes [JBDS/CPOC perioperative 2023]",
       "When to restart held cardiovascular and diabetes medicines after surgery [ESC NCS 2022]"
      ],
      "aspects": {
