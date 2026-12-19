@@ -2,7 +2,7 @@
 """The network log (issue #670, ADR 0038): each fetch of a job is one line of `network.jsonl` in
 the work folder (or a folder of it a helper writes into); the steps that end a job's parts take
 those lines into the ledger's `network` once each, so the log merges across devices as the
-ledger does; the sites refused or asked approval for more than once are suggested at the close
+ledger does; the sites the account refused more than once are suggested at the close
 (at most once a week) and at a progress review, never during a round. Made-up host names; no
 request is made, and no page text is ever read."""
 
@@ -27,6 +27,11 @@ def lines(*objs):
 
 def asked(host, outcome="approval", who="checker", **extra):
     return dict({"who": who, "tool": "web_fetch", "host": host, "outcome": outcome}, **extra)
+
+
+def refused_by_account(host, **extra):
+    """A fetch the account's Allowed websites refused: the one outcome suggested for (#680)."""
+    return asked(host, "not_allowed", **extra)
 
 
 def rows(st):
@@ -153,12 +158,13 @@ def test_network_add_of_a_file(w, tmp_path):
 
 def test_the_summary_writes_nothing(w):
     w.write(
-        "network.jsonl", lines(*[asked("beta-agency.eu")] * 2, asked("www.alpha-society.org", "ok"))
+        "network.jsonl",
+        lines(*[refused_by_account("beta-agency.eu")] * 2, asked("www.alpha-society.org", "ok")),
     )
     add(w, "--add")
     out = add(w)
     assert out["rows"] == 2 and out["wanted"] == ["beta-agency.eu"]
-    assert out["sites"]["beta-agency.eu"]["approval"] == 2
+    assert out["sites"]["beta-agency.eu"]["not_allowed"] == 2
     assert out["sites"]["www.alpha-society.org"]["ok"] == 1
     assert out["due"]["sites"] == ["beta-agency.eu"] and "files" not in out
 
@@ -226,14 +232,31 @@ def due(st, today=DAY, review=False):
     return cme.network_due(st, dt.date.fromisoformat(today), review=review, entries=LISTED)
 
 
-def test_suggested_once_refused_or_asked_twice():
-    assert due(ledger_with(asked("beta-agency.eu"))) is None
-    got = due(ledger_with(asked("beta-agency.eu"), asked("beta-agency.eu", "not_allowed")))
-    assert got["sites"] == ["beta-agency.eu"] and got["line"].startswith("This site")
+def test_suggested_once_the_account_refused_it_twice():
+    assert due(ledger_with(refused_by_account("beta-agency.eu"))) is None
+    got = due(ledger_with(*[refused_by_account("beta-agency.eu")] * 2))
+    assert got["sites"] == ["beta-agency.eu"] and "refused this site" in got["line"]
+    both = [refused_by_account(h) for h in ("beta-agency.eu", "www.alpha-society.org")] * 2
+    assert "refused these 2 sites" in due(ledger_with(*both))["line"]
 
 
-def test_a_site_that_answers_without_an_approval_since_is_dropped():
-    st = ledger_with(*[asked("beta-agency.eu")] * 2)
+def test_an_approval_is_counted_and_never_suggested_for():
+    """Issue #680: `WebFetch`'s prompt for a site is not silenced by Allowed websites (ADR 0038's
+    table), so a site that only asked approvals is never suggested, however often, and an
+    approval adds nothing to a refusal; the line claims nothing for approvals."""
+    st = ledger_with(*[asked("beta-agency.eu")] * 5)
+    assert due(st) is None and cme.network_wanted(st, LISTED) == []
+    sites = cme.network_sites(st, LISTED)["beta-agency.eu"]
+    assert (sites["approval"], sites["waits"]) == (5, 0)
+    one_each = ledger_with(asked("beta-agency.eu"), refused_by_account("beta-agency.eu"))
+    assert due(one_each) is None
+    mixed = ledger_with(*[asked("beta-agency.eu")] * 3, *[refused_by_account("beta-agency.eu")] * 2)
+    assert due(mixed)["sites"] == ["beta-agency.eu"]
+    assert "approval" not in cme.suggestion_line(["a"]) + cme.suggestion_line(["a", "b"])
+
+
+def test_a_site_that_answers_since_is_dropped():
+    st = ledger_with(*[refused_by_account("beta-agency.eu")] * 2)
     st["network"]["log"].append(
         ["k.1", DAY, None, "checker", "round", "shell", "beta-agency.eu", "ok", 1]
     )
@@ -248,19 +271,19 @@ def test_refused_by_the_plugins_list_or_failed_is_never_suggested():
 
 
 def test_a_declined_site_is_not_suggested_again():
-    st = ledger_with(*[asked("beta-agency.eu")] * 2, declined=["beta-agency.eu"])
+    st = ledger_with(*[refused_by_account("beta-agency.eu")] * 2, declined=["beta-agency.eu"])
     assert due(st) is None
 
 
 def test_nothing_while_the_learner_declined_the_websites_setup():
-    assert due(ledger_with(*[asked("beta-agency.eu")] * 2, reminder=False)) is None
+    assert due(ledger_with(*[refused_by_account("beta-agency.eu")] * 2, reminder=False)) is None
 
 
 def test_at_most_once_a_week_at_a_close_and_only_with_a_new_site():
-    two = [asked("beta-agency.eu")] * 2
+    two = [refused_by_account("beta-agency.eu")] * 2
     told = {"on": DAY, "sites": ["beta-agency.eu"]}
     assert due(ledger_with(*two, suggested=told), "2026-12-20") is None  # nothing new
-    more = two + [asked("www.alpha-society.org")] * 2
+    more = two + [refused_by_account("www.alpha-society.org")] * 2
     assert due(ledger_with(*more, suggested=told), "2026-12-05") is None  # within the week
     got = due(ledger_with(*more, suggested=told), "2026-12-08")
     assert got["sites"] == ["beta-agency.eu", "www.alpha-society.org"]  # the whole list
@@ -270,7 +293,7 @@ def test_at_most_once_a_week_at_a_close_and_only_with_a_new_site():
 
 def test_the_close_says_it_once_then_not_again_that_week(tmp_path):
     w = learner(tmp_path)
-    w.write("network.jsonl", lines(*[asked("beta-agency.eu")] * 2))
+    w.write("network.jsonl", lines(*[refused_by_account("beta-agency.eu")] * 2))
     assert "network" not in w.save_round(DAY)  # never during a round
     out = w.close_round(DAY)
     assert out["network"]["sites"] == ["beta-agency.eu"]
@@ -312,8 +335,13 @@ def test_two_devices_both_rows_kept_after_a_rebase(tmp_path):
     b = Device(tmp_path / "phone", shared)
     a.open(today=DAY)
     b.open(today=DAY)
-    a.write("network.jsonl", lines(asked("beta-agency.eu")))
-    b.write("network.jsonl", lines(asked("www.alpha-society.org"), asked("www.alpha-society.org")))
+    a.write("network.jsonl", lines(refused_by_account("beta-agency.eu")))
+    b.write(
+        "network.jsonl",
+        lines(
+            refused_by_account("www.alpha-society.org"), refused_by_account("www.alpha-society.org")
+        ),
+    )
     add(a, "--add")
     add(b, "--add")
     b.push()
@@ -336,7 +364,10 @@ HUGE = json.dumps(asked("beta-agency.eu", note="x" * 10000))
 @pytest.mark.parametrize("bad", [DEEP, DEEP_SHORT, HUGE, "{", '"text"', "\x00\xff"])
 def test_a_bad_line_in_a_helpers_folder_never_blocks_save_and_save_again(tmp_path, bad):
     w = learner(tmp_path)
-    w.write(os.path.join("next", "network.jsonl"), bad + "\n" + lines(asked("beta-agency.eu")))
+    w.write(
+        os.path.join("next", "network.jsonl"),
+        bad + "\n" + lines(refused_by_account("beta-agency.eu")),
+    )
     w.save_round(DAY)
     w.save_round(DAY)  # run again: it reads the same kept lines, and goes on
     got = rows(w.read_json("publish", "data", "state.json"))
@@ -362,7 +393,7 @@ def test_a_deeply_nested_line_never_blocks_the_other_steps(tmp_path, cmd):
 
 
 def test_a_bad_line_never_blocks_finish_prepare():
-    text = "\n".join((DEEP, DEEP_SHORT, HUGE)) + "\n" + lines(asked("beta-agency.eu"))
+    text = "\n".join((DEEP, DEEP_SHORT, HUGE)) + "\n" + lines(refused_by_account("beta-agency.eu"))
     counts, skipped = cme.read_lines([(text, "prepare", None)])
     assert skipped == 3 and list(counts.values()) == [1]
 
@@ -380,7 +411,10 @@ def test_take_network_is_best_effort(monkeypatch, tmp_path):
 def test_a_site_off_the_plugins_list_is_counted_never_named(w):
     w.write(
         "network.jsonl",
-        lines(*[asked("anything.example", "not_allowed")] * 3, *[asked("beta-agency.eu")] * 2),
+        lines(
+            *[asked("anything.example", "not_allowed")] * 3,
+            *[refused_by_account("beta-agency.eu")] * 2,
+        ),
     )
     add(w, "--add")
     out = add(w)
@@ -399,7 +433,10 @@ def test_a_www_host_is_named_as_itself_never_as_its_bare_name(tmp_path):
     w.open(today=DAY)
     w.write(
         "network.jsonl",
-        lines(*[asked("www.delta-society.org")] * 2, *[asked("epsilon-journal.com")] * 2),
+        lines(
+            *[refused_by_account("www.delta-society.org")] * 2,
+            *[refused_by_account("epsilon-journal.com")] * 2,
+        ),
     )
     add(w, "--add")
     assert add(w)["wanted"] == ["epsilon-journal.com", "www.delta-society.org"]
@@ -407,7 +444,7 @@ def test_a_www_host_is_named_as_itself_never_as_its_bare_name(tmp_path):
 
 
 def test_a_host_under_a_listed_tree_is_named_by_the_tree(w):
-    w.write("network.jsonl", lines(*[asked("www.gamma-journal.com")] * 2))
+    w.write("network.jsonl", lines(*[refused_by_account("www.gamma-journal.com")] * 2))
     add(w, "--add")
     assert add(w)["wanted"] == ["*.gamma-journal.com"]
 
@@ -430,7 +467,7 @@ def test_bad_inner_types_do_not_crash_the_close(tmp_path):
     st = w.read_ledger()
     st["network"] = {
         "log": [
-            ["t.1", DAY, None, "checker", "round", "web_fetch", "beta-agency.eu", "approval", 2],
+            ["t.1", DAY, None, "checker", "round", "web_fetch", "beta-agency.eu", "not_allowed", 2],
             ["t.2", 5, None, "x", "y", "z", 7, None, "n"],
             "junk",
         ],
@@ -449,8 +486,10 @@ def test_bad_inner_types_do_not_crash_the_close(tmp_path):
 
 def test_save_files_the_next_rounds_preparation_lines_as_preparation(tmp_path):
     w = learner(tmp_path)
-    w.write("network.jsonl", lines(asked("beta-agency.eu")))
-    w.write(os.path.join("next", "network.jsonl"), lines(asked("www.alpha-society.org")))
+    w.write("network.jsonl", lines(refused_by_account("beta-agency.eu")))
+    w.write(
+        os.path.join("next", "network.jsonl"), lines(refused_by_account("www.alpha-society.org"))
+    )
     w.save_round(DAY)
     got = {r["host"]: r for r in rows(w.read_json("publish", "data", "state.json"))}
     assert (got["beta-agency.eu"]["phase"], got["beta-agency.eu"]["round"]) == ("round", "S0001")
@@ -466,12 +505,14 @@ def test_a_rebase_takes_no_new_lines_for_a_step_applied_again(tmp_path):
     b = Device(tmp_path / "phone", shared)
     a.open(today=DAY)
     b.open(today=DAY)
-    a.write("network.jsonl", lines(asked("beta-agency.eu")))
+    a.write("network.jsonl", lines(refused_by_account("beta-agency.eu")))
     add(a, "--add")
     for name in os.listdir(a.p("steps")):  # as if the step had kept nothing
         if name.startswith("network-"):
             os.remove(a.p("steps", name))
-    a.write("network.jsonl", lines(asked("www.alpha-society.org")))  # written after the step
+    a.write(
+        "network.jsonl", lines(refused_by_account("www.alpha-society.org"))
+    )  # written after the step
     add(b, "--decline", "x.example.org")
     b.push()
     assert a.push().get("rebased")
@@ -488,6 +529,6 @@ def test_any_failure_on_one_line_skips_that_line(monkeypatch):
         return real(obj, phase)
 
     monkeypatch.setattr(cme, "fetch_row", deep)
-    text = lines(asked("deep.example.org"), asked("beta-agency.eu"))
+    text = lines(refused_by_account("deep.example.org"), refused_by_account("beta-agency.eu"))
     counts, skipped = cme.read_lines([(text, "round", None)])
     assert skipped == 1 and [k[3] for k in counts] == ["beta-agency.eu"]

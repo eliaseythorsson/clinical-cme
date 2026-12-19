@@ -46,9 +46,12 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # are counted, never named.
 #
 # Suggesting (network_due): only at the close and at a progress review, never during a round.
-# A site is suggested when it was refused by the account (`not_allowed`) or needed an approval
-# more than once (NETWORK_TIMES) since it last answered without one, and the learner has not
-# declined it (`network --decline`). The suggestion comes when at least one such site was not in
+# A site is suggested when it was refused by the account (`not_allowed`) more than once
+# (NETWORK_TIMES) since it last answered, and the learner has not declined it
+# (`network --decline`). An approval (`approval`) is logged and counted per site, never
+# suggested for (issue #680): it is `WebFetch`'s prompt for the site, which "Allowed websites"
+# does not silence (ADR 0038's table of the three controls), and the helpers fetch by `WebFetch`
+# until #601, so adding the site would change nothing. The suggestion comes when at least one such site was not in
 # the last one, at most once every NETWORK_PERIOD_DAYS at a close (a review: once a day), never
 # while the learner declined the websites' setup (`config.websites_reminder` false). The step
 # that made it (`suggested.step`), run again, says it again.
@@ -56,7 +59,7 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 NETWORK_FILE = "network.jsonl"  # in the work folder, or a folder of it: one fetch a line
 NETWORK_ROWS_MAX = 200  # rows the ledger keeps, the latest
 NETWORK_DAYS = 180  # rows older than this go
-NETWORK_TIMES = 2  # a site suggested once refused or asked approval for this often
+NETWORK_TIMES = 2  # a site suggested once the account refused it this often
 NETWORK_PERIOD_DAYS = 7  # at a close, at most one suggestion in this many days (owner's choice)
 NETWORK_LINES_MAX = 2000  # lines read from one step's files
 NETWORK_LINE_MAX = 2048  # characters of one line: a longer one is skipped unread
@@ -67,7 +70,9 @@ WHO = ("examiner", "author", "checker", "tag_checker", "other")
 PHASES = ("round", "prepare", "review", "backfill", "other")
 TOOLS = ("web_fetch", "shell", "artifact", "other")
 OUTCOMES = ("ok", "not_allowed", "approval", "refused", "failed")
-WANTED = ("not_allowed", "approval")  # what adding the site to Allowed websites would spare
+# what adding the site to Allowed websites would spare: the account's refusal alone, not
+# `approval` (issue #680, see the section's head)
+WANTED = ("not_allowed",)
 # the first line of scripts/fetch_source.py: `<outcome>: <host> …` (ADR 0038); `no gate:` and
 # `not written:` are decided before any request, so they are no fetch
 READER_LINE = re.compile(r"^(read|not allowed|refused|not reached):\s+(\S+)")
@@ -307,8 +312,8 @@ def site_of(host, entries):
 
 
 def network_sites(st, entries):
-    """{site: counts of each outcome, `last` (the date), `waits` (refusals and approvals since
-    it last answered without one), `listed` (on the plugin's list)}, the rows in the order they
+    """{site: counts of each outcome, `last` (the date), `waits` (the account's refusals
+    since it last answered), `listed` (on the plugin's list)}, the rows in the order they
     were added."""
     out = {}
     net = st.get("network") if isinstance(st.get("network"), dict) else {}
@@ -338,8 +343,8 @@ def network_sites(st, entries):
 
 def network_wanted(st, entries):
     """The sites to suggest now, sorted: on the plugin's list (`entries`, plugin_sites: none when
-    there is no list), refused or asked approval for NETWORK_TIMES times since they last answered
-    without one, and not declined. A site off the list is counted, never named."""
+    there is no list), refused by the account NETWORK_TIMES times since they last answered, and not
+    declined (an approval never counts: issue #680). A site off the list is counted, never named."""
     net = st.get("network") if isinstance(st.get("network"), dict) else {}
     declined = set(_strings(net.get("declined")))
     return sorted(
@@ -352,13 +357,13 @@ def network_wanted(st, entries):
 def suggestion_line(sites):
     if len(sites) == 1:
         return (
-            "This site needed an approval or was refused more than once in your recent rounds; "
-            "adding it under Settings > Capabilities > Allowed websites would cut the waits:"
+            "Your account's settings refused this site more than once in your recent rounds; "
+            "adding it under Settings > Capabilities > Allowed websites would let it be read:"
         )
     return (
-        "These %d sites needed an approval or were refused more than once in your recent rounds; "
-        "adding them under Settings > Capabilities > Allowed websites, one at a time, would cut "
-        "the waits:" % len(sites)
+        "Your account's settings refused these %d sites more than once in your recent rounds; "
+        "adding them under Settings > Capabilities > Allowed websites, one at a time, would let "
+        "them be read:" % len(sites)
     )
 
 
