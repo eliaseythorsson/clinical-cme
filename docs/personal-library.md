@@ -71,6 +71,37 @@ The summary then lists it under `checked`. The mark holds for that file only: re
 and it is looked at again (flagged, if it still reads short, with a note that the mark was for
 another file).
 
+### What the build screens (issues #684 to #686)
+
+- **A character lost at extraction.** Where a PDF's font has no mapping for a symbol (often a
+  comparison sign), the text holds a control character. The build writes each as one visible
+  mark, U+FFFD (`�`), and never guesses which sign it was: a threshold beside the mark is read
+  from the page, not from the passage. A passage that is mostly such text (10 or more, and
+  over 3% of it) is left out. A row keeps its wording and is counted. The summary's `screen`
+  has the counts; `check` lists a document with 10 or more lost characters directly before a
+  number, with unreadable passages left out, or with a row that holds one. Another copy of
+  the document (the publisher's HTML) may read whole.
+- **A tag and no year.** A document with a guideline tag and no year (none in the file's name
+  or in `library.json`) is listed under `check`: edition matching skips it until it has one.
+- **Two documents sharing passages.** Two documents that share at least 5 and at least 30% of
+  the long passages (over 300 characters) of the one with fewer are listed under `check`
+  (`with` names the other) and under `shared_passages`: one document held twice in two
+  printings, or two editions whose tags the edition check cannot pair. Which it is, is yours
+  to say.
+- **Repeats and short passages.** A passage that repeats another of its own document word for
+  word is left out (`screen.repeats_dropped`); passages under 40 characters are kept and
+  counted (`screen.short`).
+- **`url` and `licence`.** A document's `url` is what its entry in `library.json` gives, else
+  null; `licence` is always null in a library of one's own (it is the open index's field, and
+  the summary's `licences` stays `{}`). The build looks no address up: for the library to carry
+  one, give it in `library.json`.
+- **A long list.** `check` lists at most 60 entries of a kind; `check_count` is all that was
+  found and `check_not_listed` how many the list leaves out.
+- **File names.** The summary names its files (`out`, `db`, `cards.out`) without their folders.
+- **Before the files go anywhere:** `python3 evidence_index.py verify <folder with the built
+  files>` reads each archive to its end, runs SQLite's integrity check and the full-text
+  indexes' own, and compares the counts with `summary.json`; it exits 1 on a problem.
+
 ### Updating an existing library (8.13.0)
 
 From version 8.13.0 the build reads the library's format from a third file,

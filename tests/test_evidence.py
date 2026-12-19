@@ -569,7 +569,7 @@ def test_a_file_kept_twice_is_indexed_once_and_a_file_that_is_not_the_document_i
     said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert [c["document"] for c in said["check"]] == ["EAN CIDP 2021.txt"]
     if ei.has_fts5():
-        assert said["db"] == str(tmp_path / "out" / "library.db") and said["db_bytes"] > 0
+        assert said["db"] == "library.db" and said["db_bytes"] > 0  # the name alone (#686)
         db, read = cme.open_db(str(tmp_path / "out"))
         found, _ = cme.match_passages(
             [cme.DbIndex("personal", read, db)], ["fluids", "sodium"], tag="ESC PH 2022"

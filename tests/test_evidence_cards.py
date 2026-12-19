@@ -165,7 +165,7 @@ def test_the_library_command_writes_the_cards_beside_the_index(tmp_path, capsys)
     assert ei.main(argv + ["--blueprint", str(blueprint), "--if-changed"]) == 0
     said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     cards = out.parent / "cards.jsonl"
-    assert said["cards"]["out"] == str(cards) and cards.exists()
+    assert said["cards"]["out"] == "cards.jsonl" and cards.exists()  # the name alone (#686)
     head = json.loads(cards.read_text().splitlines()[0])
     assert head["kind"] == "topic_cards" and head["blueprint"] == ei.file_sha(str(blueprint))
     # a text file gives no rows: every pair is counted, none gets a card

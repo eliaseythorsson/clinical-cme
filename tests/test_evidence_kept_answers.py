@@ -362,9 +362,10 @@ def test_a_library_build_without_evidence_rows_makes_passages_alone_and_says_so(
     said = json.loads(done.stdout)
     assert said["documents"] == 1 and "cards" not in said
     assert "evidence_rows.py is not beside" in said["cards_note"]
-    assert os.path.isfile(said["db"]) and not (out / er.lf.CARDS_FILE).exists()
+    db = str(out / said["db"])  # the summary names the file alone (#686)
+    assert os.path.isfile(db) and not (out / er.lf.CARDS_FILE).exists()
     todo = subprocess.run(
-        run + ["card-todo", said["db"], "--blueprint", str(tmp_path / "blueprint.json")],
+        run + ["card-todo", db, "--blueprint", str(tmp_path / "blueprint.json")],
         capture_output=True,
         text=True,
         cwd=str(tmp_path),
