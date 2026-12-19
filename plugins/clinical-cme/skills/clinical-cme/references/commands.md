@@ -4,8 +4,8 @@ Every command of `scripts/cme.py` with its options; the list is generated from t
 one command reads, writes and prints is its own file, `commands/<command>.md` (`commands/save.md`):
 read that one file, and this one only for a command's options. The work folder's files are in
 `work_folder.md`, the round's clock in `round_clock.md`.
-Section numbers are those of the old single `state_schema.md` (now an index of these files), kept
-so that pointers stay stable; a § without a file name is a section of this file.
+Section numbers are those of the old single `state_schema.md` (now an index), kept so that
+pointers stay stable; a § without a file name is a section of this file.
 
 ## 6. Commands
 
@@ -44,6 +44,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
 | `testing-note --work W --feedback J` |
+| `usage-note --work W [--usage J] [--session ID]` |
 | `stats --work W` |
 | `review --work W --review REVIEW.json` |
 | `review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]` |
@@ -68,7 +69,7 @@ Maintenance tools, outside the protocol; they take their own files and folders:
 
 The maintainer's tools (the tables pasted here and into `standards.md` rule 9, converting a
 Markdown blueprint, the central guideline checks) are not the engine's: they are `maintain.py` at
-the root of the plugin's repo, which does not ship (issue #134).
+the root of the plugin's repo, which does not ship.
 
 Add `--today YYYY-MM-DD` (before the command) to `open`, `start` and `init` to set the job's
 date, the learner's local date (`state_layout.md` §1, the learner's date); later commands of the job read it from

@@ -705,7 +705,10 @@ def scrub(x):
 
 
 def normal_ledger(t):
-    return scrub(t.read_json("publish", "data", "state.json"))
+    st = t.read_json("publish", "data", "state.json")
+    for s in st["sessions"]:  # what `turn` noted of the round's usage (#669): only `turn` notes it
+        s.pop("usage", None)
+    return scrub(st)
 
 
 def normal_doc(t):

@@ -67,4 +67,6 @@ whole tables before it, and the round as recorded): `close` puts the tables back
 the round with the reflection, once, writing the entry in the current shape; `save` of the next
 session drops them and marks the reflection skipped.
 
+`usage`, optional, is the round's usage record (`state_usage.md` §1.3).
+
 Teaching points are the `key_learning` lines, identified as `<id>.<n>` (`S0021.2`).

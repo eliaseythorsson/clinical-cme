@@ -57,7 +57,7 @@ def ledger_without_noise(n):
     ]:  # set at the learner's setup, by the clock
         st["config"].pop(key)
     for s in st["sessions"]:
-        for key in ("minutes", "timing", "job"):
+        for key in ("minutes", "timing", "job", "usage"):  # usage: what `turn` noted (#669)
             s.pop(key, None)
     return st
 

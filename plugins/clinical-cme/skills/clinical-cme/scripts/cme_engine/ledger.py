@@ -557,6 +557,8 @@ def to_previous(sess):
     }
     if isinstance(sess.get("timing"), dict):
         out["timing"] = sess["timing"]
+    if isinstance(sess.get("usage"), dict):  # the round's usage (#669): the trend reads it
+        out["usage"] = sess["usage"]
     if sess.get("case"):
         out["case"] = {
             k: sess["case"].get(k)

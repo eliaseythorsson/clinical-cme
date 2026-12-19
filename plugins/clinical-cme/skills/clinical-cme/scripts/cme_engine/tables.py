@@ -464,7 +464,8 @@ COMMANDS = (
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "
-        "closing message. The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
+        "closing message. Files the round's `usage`, the engine's counts so far "
+        "(`state_usage.md` §1.3). The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
         "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), "
         "and "
         "never again (the same close run again prints it again); while that pass may run and has "
@@ -1085,11 +1086,20 @@ COMMANDS = (
         "a round written at the session or prepared without a checker; issue #573).",
     ),
     (
+        "`usage-note --work W [--usage J] [--session ID]`",
+        "Files a round's `usage` (`state_usage.md` §1.3; default: this job's round, else the "
+        "last): `J`, what the app reports (requests, tokens, model, `phases`, `helpers`), merged "
+        "over what was filed; the engine's own counts again when the work folder's `times.json` "
+        "is that round's. A content-neutral write: a prepared round stands.",
+    ),
+    (
         "`stats --work W`",
         "Review figures: period, previous period, all time; gaps, calibration, teaching points "
         "unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, "
         "waiting, reading; the pace; the hint); `positions`, the notes in force with their topic's "
-        "`label` and the day each `lapses`; `guidelines`, what the guideline tags' check records "
+        "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
+        "`by_settings`, `note`: what is and is not counted; null with none); `guidelines`, "
+        "what the guideline tags' check records "
         "say "
         "(as `tag-checks` alone prints it). Writes nothing.",
     ),
@@ -1242,7 +1252,7 @@ WORK_FILES = (
         "the ledger as read (`read`: its `gen`, `sha`, settings), the store version, the session "
         "ID, "
         "the page settings, the job's date (`started`: the learner's date, fixed for the job); "
-        "`save`, `close`: the round each recorded (`saved`, `closed`), so that either can be run "
+        "`save`, `close`: the round each recorded (`saved`, `closed`), so either can run "
         "again in this job; every command that writes: itself, as one of the job's `steps` (a "
         "rebase"
         " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
@@ -1308,7 +1318,7 @@ WORK_FILES = (
     (
         "`next/library_reach.txt`",
         "the line `turn --prepare` hands over (`fetch`) to bring in a library repository's small "
-        "files: `reached` when the repository answered, else `unreachable` (issue #497). No "
+        "files: `reached` if the repository answered, else `unreachable` (issue #497). No "
         "library text. Never published",
         "`turn --prepare` (the prepare-only line)",
     ),
@@ -1320,8 +1330,8 @@ WORK_FILES = (
     ),
     (
         "`evidence_open.jsonl.gz`",
-        "the examiner, at the start of a check: the open-text evidence index, downloaded as it "
-        "is (`evidence_library.md`; issue #243)",
+        "the examiner, at the start of a check: the open-text evidence index, as downloaded "
+        "(`evidence_library.md`; issue #243)",
         "`evidence-match`",
     ),
     (
@@ -1349,7 +1359,7 @@ WORK_FILES = (
     ),
     (
         "`episodes.jsonl.gz`",
-        "the examiner, after grading with listening on: the episode index, downloaded as it is "
+        "the examiner, after grading with listening on: the episode index, as downloaded "
         "(`listening.md`; issue #238)",
         "`listen-match`",
     ),
@@ -1357,7 +1367,7 @@ WORK_FILES = (
         "`listening_picks.json`",
         '`listen-match`: the round\'s picks by item, `{"picks": [{"key", "topic", "show", '
         '"title", "minutes", "date", "rung", "segment", "apple", "link"}]}`',
-        "`save` (it completes the round's `listening` entries from it)",
+        "`save` (it completes the round's `listening` entries)",
     ),
     (
         "`round_claims.json`, `claims_submission.json`",
@@ -1456,9 +1466,9 @@ WORK_FILES = (
         "`times.json`",
         "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round "
         "happened"
-        " (§6.2); `turn` through them, and `end_round` when the learner ended the round (`turn "
-        "--label end-round`)",
-        "`save`, `close`",
+        " (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
+        "--label end-round`) and `load` (§1.3)",
+        "`save`, `close`, `usage-note`",
     ),
     (
         "`anki/`",

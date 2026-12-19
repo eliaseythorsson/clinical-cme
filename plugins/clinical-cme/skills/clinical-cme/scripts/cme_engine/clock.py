@@ -11,8 +11,22 @@ from .keys import parse_key_headers, parse_rubrics
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE
 from .scheduling import evidence_depth, sibling_of
+from .store import NEUTRAL, commit
 from .themed_blocks import round_timing
-from .utilities import CmeError, die, load_json, now_ts, parse_stamp, read_text, save_json
+from .usage import claims_first, speed_settings, usage_mode
+from .utilities import (
+    CmeError,
+    die,
+    iso,
+    load_json,
+    load_json_arg,
+    now_ts,
+    parse_date,
+    parse_stamp,
+    read_text,
+    save_json,
+    today_from,
+)
 from .work import (
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
@@ -22,6 +36,8 @@ from .work import (
     TIMES_FILE,
     current_ledger,
     in_work,
+    job,
+    job_session,
     work_info,
 )
 
@@ -233,3 +249,238 @@ def answer_siblings(keys):
     headers, _, st = keys
     out = {kid: sibling_of(st, h.get("topic"), h.get("subtopic")) for kid, h in headers.items()}
     return {k: v for k, v in out.items() if v} or None
+
+
+# ---------------------------------------------------------------- a round's usage (issue #669)
+#
+# What a round cost, so that rounds can be compared over time and across the presets: the
+# session entry's optional `usage` (references/state_usage.md §1.3). Two kinds of figure, kept
+# apart. `host`: what the app reports of the conversation (requests and tokens, the model, the
+# helpers'), given to `usage-note` by whoever can see it; never estimated. `engine`: proxies the
+# engine knows itself, noted by `turn` in times.json as the round goes (`load`): the words of
+# the messages given to `turn --sent`, the bytes of the reference files `next.read` named (each
+# file once a phase) and the helpers `next.helpers` asked for, per phase. `close` files the
+# engine's part as it stands then; `usage-note` files the host's and the engine's again later
+# (the close message and the preparation are counted only then).
+
+USAGE_PHASES = ("start", "questions", "case", "close", "preparation")
+USAGE_COUNTS = ("requests", "input", "cache_read", "cache_write", "output")
+USAGE_HELPER_KEYS = ("count", "tokens")
+USAGE_ENGINE = ("words_sent", "messages_sent", "reference_bytes", "helpers_started")
+USAGE_MODEL_MAX = 80
+USAGE_RECORD = ("filed", "settings", "engine", "host")
+USAGE_SETTINGS = ("usage", "claims_first", "helpers")
+
+
+def _count(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def usage_host_problems(host, where="usage"):
+    """What in a host record does not have its shape: plain sentences, [] when it fits. Every
+    part is optional: the counts (USAGE_COUNTS, whole numbers ≥ 0), `model` (text), `phases`
+    ({phase: {count: n}}, a phase of USAGE_PHASES) and `helpers` ({"count", "tokens", "model"})."""
+    if not isinstance(host, dict):
+        return ["%s is not an object" % where]
+    out = []
+    allowed = USAGE_COUNTS + ("model", "phases", "helpers")
+    for k, v in host.items():
+        if k not in allowed:
+            out.append("%s.%s is not a usage field (%s)" % (where, k, ", ".join(allowed)))
+        elif k in USAGE_COUNTS and not _count(v):
+            out.append("%s.%s is not a whole number of 0 or more" % (where, k))
+        elif k == "model" and not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_MODEL_MAX):
+            out.append("%s.model is not a model's name" % where)
+    phases = host.get("phases")
+    if phases is not None and not isinstance(phases, dict):
+        out.append("%s.phases is not an object" % where)
+    for ph, counts in (phases or {}).items() if isinstance(phases, dict) else ():
+        if ph not in USAGE_PHASES:
+            out.append("%s.phases.%s is not a phase (%s)" % (where, ph, ", ".join(USAGE_PHASES)))
+        elif not isinstance(counts, dict):
+            out.append("%s.phases.%s is not an object" % (where, ph))
+        else:
+            out += [
+                "%s.phases.%s.%s is not a whole number of 0 or more" % (where, ph, k)
+                if k in USAGE_COUNTS
+                else "%s.phases.%s.%s is not a usage count" % (where, ph, k)
+                for k, v in counts.items()
+                if k not in USAGE_COUNTS or not _count(v)
+            ]
+    helpers = host.get("helpers")
+    if helpers is not None and not isinstance(helpers, dict):
+        out.append("%s.helpers is not an object" % where)
+    elif isinstance(helpers, dict):
+        for k, v in helpers.items():
+            if k == "model":
+                if not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_MODEL_MAX):
+                    out.append("%s.helpers.model is not a model's name" % where)
+            elif k not in USAGE_HELPER_KEYS:
+                out.append("%s.helpers.%s is not count, tokens or model" % (where, k))
+            elif not _count(v):
+                out.append("%s.helpers.%s is not a whole number of 0 or more" % (where, k))
+    return out
+
+
+def usage_problems(rec, where="usage"):
+    """What in a session's stored `usage` does not have its shape (validate): [] when it fits."""
+    if not isinstance(rec, dict):
+        return ["%s is not an object" % where]
+    out = [
+        "%s.%s is not a usage field (%s)" % (where, k, ", ".join(USAGE_RECORD))
+        for k in rec
+        if k not in USAGE_RECORD
+    ]
+    if "filed" in rec and not (isinstance(rec["filed"], str) and parse_date(rec["filed"])):
+        out.append("%s.filed is not a date" % where)
+    out += usage_host_problems(rec["host"], where + ".host") if "host" in rec else []
+    eng = rec.get("engine")
+    if eng is not None and not isinstance(eng, dict):
+        out.append("%s.engine is not an object" % where)
+    for k, v in (eng or {}).items() if isinstance(eng, dict) else ():
+        if k not in USAGE_ENGINE or not isinstance(v, dict):
+            out.append("%s.engine.%s is not a count per phase" % (where, k))
+        elif not all(p in USAGE_PHASES and _count(n) for p, n in v.items()):
+            out.append("%s.engine.%s holds a phase or count it should not" % (where, k))
+    sets = rec.get("settings")
+    if "settings" in rec and not isinstance(sets, dict):
+        out.append("%s.settings is not an object" % where)
+    elif isinstance(sets, dict):
+        out += [
+            "%s.settings.%s is not a setting it records (%s)"
+            % (where, k, ", ".join(USAGE_SETTINGS))
+            for k in sets
+            if k not in USAGE_SETTINGS
+        ]
+    return out
+
+
+def note_turn_load(work, phase, nxt, words=None):
+    """`turn` notes what one of its steps cost, in times.json's `load` under `phase` (one of
+    USAGE_PHASES): the words of a message given to `turn --sent` (`words`), the reference files
+    `next.read` names (bytes, each file once a phase) and the helpers `next.helpers` asks for.
+    Only for a round's times (a work folder with no round open notes nothing); never fails."""
+    try:
+        doc = read_times(work)
+        if not doc.get("session") or phase not in USAGE_PHASES:
+            return
+        load = doc.get("load") if isinstance(doc.get("load"), dict) else {}
+        here = load.get(phase) if isinstance(load.get(phase), dict) else {}
+        reads = here.get("reads") if isinstance(here.get("reads"), dict) else {}
+        for r in (nxt or {}).get("read") or []:
+            path = r.get("file") if isinstance(r, dict) else None
+            if path and os.path.isfile(path):
+                reads[os.path.basename(path)] = os.path.getsize(path)
+        if reads:
+            here["reads"] = reads
+        if words is not None:
+            here["words"] = int(here.get("words") or 0) + words
+            here["messages"] = int(here.get("messages") or 0) + 1
+        helpers = len((nxt or {}).get("helpers") or [])
+        if helpers:
+            here["helpers"] = int(here.get("helpers") or 0) + helpers
+        if here:
+            load[phase] = here
+            doc["load"] = load
+            save_json(doc, os.path.join(work, TIMES_FILE))
+    except (CmeError, OSError, ValueError, TypeError, AttributeError):
+        return
+
+
+def usage_engine(times, sid):
+    """The engine's part of a round's usage from its times.json `load`: {"words_sent",
+    "messages_sent", "reference_bytes", "helpers_started"}, each {phase: n} for the phases with
+    any; None when the times are not this round's or noted nothing."""
+    load = times.get("load") if sid and times.get("session") == sid else None
+    if not isinstance(load, dict):
+        return None
+    out = {k: {} for k in USAGE_ENGINE}
+    for ph in USAGE_PHASES:
+        here = load.get(ph)
+        if not isinstance(here, dict):
+            continue
+        reads = here.get("reads") if isinstance(here.get("reads"), dict) else {}
+        for key, n in (
+            ("words_sent", here.get("words")),
+            ("messages_sent", here.get("messages")),
+            ("reference_bytes", sum(v for v in reads.values() if _count(v))),
+            ("helpers_started", here.get("helpers")),
+        ):
+            if _count(n) and n:
+                out[key][ph] = n
+    out = {k: v for k, v in out.items() if v}
+    return out or None
+
+
+def usage_settings(st):
+    """The settings a round's usage is compared by: the usage preset, claims first, helpers."""
+    return {
+        "usage": usage_mode(st["config"]),
+        "claims_first": claims_first(st),
+        "helpers": speed_settings(st)["helpers"],
+    }
+
+
+def merge_host(old, new):
+    """A host record with `new`'s figures over `old`'s; `phases` and `helpers` merged per key."""
+    out = dict(old) if isinstance(old, dict) else {}
+    for k, v in (new or {}).items():
+        if k == "phases":
+            phases = dict(out["phases"]) if isinstance(out.get("phases"), dict) else {}
+            for ph, counts in v.items():
+                was = phases.get(ph) if isinstance(phases.get(ph), dict) else {}
+                phases[ph] = dict(was, **counts)
+            out["phases"] = phases
+        elif k == "helpers":
+            was = out.get("helpers") if isinstance(out.get("helpers"), dict) else {}
+            out["helpers"] = dict(was, **v)
+        else:
+            out[k] = v.strip() if isinstance(v, str) else v
+    return out
+
+
+def round_usage(st, sess, times, today, host=None):
+    """File a round's usage on its session entry `sess`: the engine's part from `times` (kept as
+    it was when the times are not this round's), `host` merged over what was filed, the settings
+    as first filed. Nothing is written when there is nothing to file. Returns the record or None."""
+    old = sess.get("usage") if isinstance(sess.get("usage"), dict) else {}
+    rec = dict(old)
+    eng = usage_engine(times, sess.get("id"))
+    if eng:
+        rec["engine"] = eng
+    if host:
+        rec["host"] = merge_host(old.get("host"), host)
+    if not rec.get("engine") and not rec.get("host"):
+        return None
+    rec.setdefault("settings", usage_settings(st))
+    rec["filed"] = iso(today)
+    sess["usage"] = rec
+    return rec
+
+
+def cmd_usage_note(args):
+    """File a round's usage (default: this job's round, else the last): what the app reports,
+    from --usage, with the engine's own counts from the work folder when they are this round's.
+    The ledger goes into the publish set; a content-neutral write (a prepared round stands)."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    host = load_json_arg(args.usage) if args.usage else None
+    if host is not None:
+        problems = usage_host_problems(host, "--usage")
+        if problems:
+            die("; ".join(problems))
+    sid = job_session(work, info, st, args.session)
+    sess = next((s for s in st["sessions"] + st["previous"] if s.get("id") == sid), None)
+    if sess is None:
+        die("round %s is not in the ledger" % sid)
+    stored = usage_problems(sess["usage"], "%s usage" % sid) if "usage" in sess else []
+    if stored:  # a hand-edited record: said plainly, never merged into
+        die("the usage %s holds cannot be added to: %s" % (sid, "; ".join(stored)))
+    rec = round_usage(st, sess, read_times(work), today, host)
+    if rec is None:
+        die(
+            "nothing to file for %s: give what the app reports with --usage, or run it in the "
+            "round's work folder (the engine's counts are noted there by `turn`)" % sid
+        )
+    commit(work, info, {"ok": True, "session": sid, "usage": rec}, st, today, NEUTRAL, indent=1)

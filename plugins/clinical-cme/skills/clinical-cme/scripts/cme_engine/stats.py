@@ -7,6 +7,7 @@ import json
 import re
 
 from .blueprint import bp_weights, significant_tokens
+from .clock import USAGE_COUNTS, USAGE_ENGINE
 from .constants import (
     ART_LABELS,
     ART_MAX,
@@ -296,6 +297,77 @@ def timing_stats(st):
     }
 
 
+USAGE_SHOWN = 12  # the last rounds `stats` lists one by one
+USAGE_NOTE = (
+    "Two kinds of figure, never added together. Host figures (requests, tokens, model, helpers) "
+    "are what the app reported for the conversation and were filed by hand: a round without them "
+    "had none to file, and a helper's own use counts only where it was given. Engine counts are "
+    "proxies the engine noted itself: the words of the messages filed as sent, the bytes of the "
+    "reference files it named to read (each once a phase; SKILL.md, the app's instructions and "
+    "the round's own files not at all) and the helpers it asked for. Counts filed at the close "
+    "stop there: the close message and the preparation count only when filed again after them."
+)
+
+
+def _usage_row(s):
+    u = s["usage"]
+    eng = u.get("engine") or {}
+    row = {
+        "session": s.get("id"),
+        "date": s.get("date"),
+        "items": len(s.get("items") or []),
+        "settings": u.get("settings"),
+        "engine": {k: sum(v.values()) for k, v in eng.items() if isinstance(v, dict)},
+    }
+    host = u.get("host") or {}
+    if host:
+        row["host"] = {k: host[k] for k in USAGE_COUNTS + ("model",) if k in host}
+        if host.get("helpers"):
+            row["host"]["helpers"] = host["helpers"]
+    return row
+
+
+def usage_stats(st):
+    """The rounds' usage records on record (#669), this period's and earlier ones: the last
+    USAGE_SHOWN one by one, medians per round by the settings in force, and what is and is not
+    counted. None when no round has one."""
+    rows = [
+        _usage_row(s)
+        for s in st["previous"] + st["sessions"]
+        if isinstance(s, dict) and isinstance(s.get("usage"), dict)
+    ]
+    if not rows:
+        return None
+    groups = {}
+    for r in rows:
+        cfg = r.get("settings") or {}
+        name = "%s%s%s" % (
+            cfg.get("usage") or "full",
+            ", claims first" if cfg.get("claims_first") else "",
+            ", helpers" if cfg.get("helpers") else ", no helpers",
+        )
+        groups.setdefault(name, []).append(r)
+    by = {}
+    for name, rs in groups.items():
+        med = {"rounds": len(rs)}
+        for k in USAGE_ENGINE:
+            v = [r["engine"][k] for r in rs if k in r["engine"]]
+            if v:
+                med[k] = median(v)
+        for k in ("requests", "output", "cache_read"):
+            v = [r["host"][k] for r in rs if k in (r.get("host") or {})]
+            if v:
+                med["host_" + k] = median(v)
+        by[name] = med
+    return {
+        "rounds": len(rows),
+        "with_host_figures": sum(1 for r in rows if r.get("host")),
+        "last": rows[-USAGE_SHOWN:],
+        "by_settings": by,
+        "note": USAGE_NOTE,
+    }
+
+
 def cmd_stats(args):
     today = today_from(args)
     work, info = job(args)
@@ -363,6 +435,7 @@ def cmd_stats(args):
         + (len(log) - len(minutes)) * int(cfg["session_minutes"]),
         "reading_minutes_reported": sum(reading),
         "timing": timing_stats(st),
+        "usage": usage_stats(st),
         "items": {
             "cases": sum(1 for s in log for it in s.get("items") or [] if is_case(it)),
             "focused": len(focused_m),

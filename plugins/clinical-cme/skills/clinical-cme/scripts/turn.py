@@ -125,6 +125,34 @@ AFTER = {
     LATE_CLOSING: "turn",
     LATE_CLOSED: "turn",
 }
+# the phase of a round's usage (issue #669) each phase's steps count under (MARKING: by its part)
+USAGE_PHASE = {
+    START: "start",
+    WRITING: "start",
+    LATE: "start",
+    LATE_CLOSING: "start",
+    LATE_CLOSED: "start",
+    ASKED: "questions",
+    QUESTIONS: "questions",
+    QFEEDBACK: "questions",
+    CASE: "case",
+    STAGE2: "case",
+    FINAL: "case",
+    FEEDBACK: "case",
+    SAVING: "close",
+    REFLECTION: "close",
+    CLOSING: "close",
+    CLOSED: "close",
+    ENDED: "close",
+}
+
+
+def usage_phase(ph):
+    if ph["phase"] == MARKING:
+        return "questions" if ph.get("part") == "questions" else "case"
+    return USAGE_PHASE.get(ph["phase"], "start")
+
+
 # the labels a learner's message may carry in each phase (`takes` narrows them by what the round
 # holds: a dispute or a score set once a grade has gone out, no answer or end-round once the learner
 # ended the round)
@@ -489,6 +517,10 @@ def run(E, args):
     nxt.setdefault("then", AFTER[now["phase"]])
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
         nxt.setdefault("expect", takes(E, work, now))
+    if args.sent:  # the round's usage (#669): the words sent, under the phase they went out in
+        first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
+        E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
+    E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -2462,6 +2494,7 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
+    E.note_turn_load(work, "preparation", nxt)  # the round's usage (#669), its preparation
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
 

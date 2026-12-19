@@ -327,6 +327,7 @@ STEP_COMMANDS = (
     "close",
     "addendum",
     "testing-note",
+    "usage-note",
     "finish-prepare",
     "tag-checks",
     "finish-backfill",
@@ -473,6 +474,7 @@ def read_summary(st, path):
 
 STEP_FILE_ARGS = (
     "--md",
+    "--usage",
     "--feedback",
     "--review",
     "--reflection",

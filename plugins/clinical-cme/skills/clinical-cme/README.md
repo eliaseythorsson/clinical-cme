@@ -69,6 +69,7 @@ references/state_schema.md    the index of the ledger and command files below, b
 references/state_layout.md    §1, the ledger's layout and top-level fields
 references/state_settings.md  §1.1, the fields of config and profile
 references/state_session.md   §1.2, a session entry
+references/state_usage.md     §1.3, a round's usage record
 references/round_forms.md     §2, the grading form and the round record
 references/reflection_form.md §3, the reflection form, applying a round again
 references/spacing.md         §4–5, spacing rules, evidence depth, the caps

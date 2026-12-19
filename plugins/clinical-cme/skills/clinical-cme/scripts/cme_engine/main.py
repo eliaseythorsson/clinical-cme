@@ -60,7 +60,7 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_signing import claims_signing_status
-from .clock import SENT_PARTS, cmd_sent
+from .clock import SENT_PARTS, cmd_sent, cmd_usage_note
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
@@ -584,6 +584,9 @@ def build_parser():
     s.add_argument("--to")
     s = command("testing-note", cmd_testing_note)
     s.add_argument("--feedback", required=True)
+    s.add_argument("--session")
+    s = command("usage-note", cmd_usage_note)
+    s.add_argument("--usage")
     s.add_argument("--session")
     s = command("stats", cmd_stats)
     s.add_argument("--all", action="store_true")
