@@ -76,6 +76,13 @@ def test_a_good_reading_has_no_problems():
         ({"point": "gout"}, "point:"),
         ({"learner": "anna"}, "fields not in the format: learner"),
         ({"says": "It says otherwise."}, "only a reading that disagrees"),
+        ({"date": "2026-99-99"}, "date:"),  # a day of the calendar (#688)
+        ({"date": "2026-12-14\n"}, "date:"),
+        ({"claim": "c1\n"}, "claim: the id"),
+        ({"point": "RHEUM-01b\n"}, "point:"),
+        ({"round": "ab" * 8 + "\n"}, "never a name"),
+        ({"verdict": "disagree", "says": "It says\u2028otherwise."}, "plain text"),
+        ({"verdict": "disagree", "says": "It says \ud800 otherwise."}, "plain text"),
     ],
 )
 def test_the_reading_check_refuses(fields, says):
