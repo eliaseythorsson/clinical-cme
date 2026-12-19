@@ -605,6 +605,9 @@ def cmd_finish_prepare(args):
         out["fetch_not_allowed"] = not_allowed
         if not args.no_evidence:
             plan["prepared"] = dict(plan["prepared"], fetch_not_allowed=not_allowed)
+    # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
+    # engine that prepared them (kits_in_statement_form, ADR 0039)
+    plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)

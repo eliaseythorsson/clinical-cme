@@ -808,6 +808,32 @@ SOURCE_INVERSIONS = [
         "    if code == EXIT_READ and args.out:",
         "    if args.out:",
     ),
+    # ---- issue #662: an older --out never stands for a page not read
+    (
+        "reader: an older --out is kept when no page is read",
+        "                write_out(args.out, None, folder)\n",
+        "                pass\n",
+    ),
+    (
+        "reader: an older --out that cannot be emptied is passed over",
+        '                stdout.write("not written: --out could not be emptied\\n")\n                return EXIT_USAGE\n',
+        "                pass\n",
+    ),
+    (
+        "reader: emptying --out makes a file",
+        "    if text is None:\n        flags &= ~os.O_CREAT\n",
+        "",
+    ),
+    (
+        "reader: emptying --out writes a line",
+        "        if text is not None:\n            fh.write(text",
+        '        if True:\n            fh.write((text or "")',
+    ),
+    (
+        "reader: a missing older --out is a fault",
+        "        if text is None:  # no older file: nothing to empty\n            return\n",
+        "",
+    ),
     (
         "reader: the text printed beside --out",
         "    if code == EXIT_READ and not args.out:",
@@ -1033,8 +1059,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --out is refused only after the request",
-        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        return _main(',
-        '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        return _main(',
+        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        if args.out:',
+        '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        if args.out:',
     ),
     (
         "reader: --out is written by its path, not into the open folder",

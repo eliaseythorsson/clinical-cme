@@ -24,6 +24,12 @@ began with, refined. This supersedes the card form of #201; ADR 0017's two track
 - **Older cards stay.** A learner's statements stay in the deck with their reviews and their
   keys in `card_facts`. A statement listed for a rewrite is written as single cards keyed under
   it; they are new cards, and the deck lays the statement to rest (`replaces`).
+- **A round prepared before 8.16.0 keeps its statements.** Its kits passed the lint of the engine
+  that prepared them, so `save` releases a statement as a statement, never leaves it out as
+  malformed. `finish-prepare` records its engine in the plan (`prepared.engine`); a prepared round
+  without one, or from before 8.16.0, is read in the statement form, any other round in this one.
+  Sending such a kit back at `start` was rejected: the round is sealed and ready, and rewriting
+  its cards then would cost the learner the prepared round.
 
 Rejected:
 

@@ -270,7 +270,7 @@ def test_the_examiner_reads_one_brief_before_grading():
         "### D. Gap summary",
         "### Figures",
         "### 4.2 The sibling line",
-        "**Tailoring always wins over speed.**",
+        "**Tailoring goes into the live parts**",
     ):
         assert heading in live, heading
     assert "feedback_live.md" not in read(os.path.join(REFERENCES, "author.md"))

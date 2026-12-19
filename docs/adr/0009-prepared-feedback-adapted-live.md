@@ -61,3 +61,15 @@ listening picks.
   `session_log.md` §3 1,484, the grading form's guide 4,558); after, about 63,500 (the brief
   50,180, the form's guide about 4,900, `store.md` §4 and `session_log.md` §3 as before). The
   examiner then reads the draft instead of the kits.
+
+## Amendment (2026-12-18, #553, #667)
+
+Rules 2 and 4 change. A finished block is sent as it stands unless a check line flags it, the
+key was corrected, or the feedback's length (`feedback_live.md` §5) needs it cut; where the
+answer already showed what it says, it is dropped whole. What the answer calls for goes into the live parts, which the draft
+cuts to one per item around the blocks (the verdict, and credit or a corrected key only where
+needed). Teaching blocks (claims first) are still written from. The target is the release
+criterion: first words within about 30 seconds of the answers, the whole within two minutes;
+tailoring goes into the live parts rather than into rewriting blocks. #553's diagnosis found no
+block rewritten because it misfit the answer, and `prepared_feedback` now counts the teaching
+blocks apart, so the finished blocks used as prepared can be read.

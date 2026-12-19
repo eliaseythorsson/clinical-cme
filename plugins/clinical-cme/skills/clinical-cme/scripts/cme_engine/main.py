@@ -507,6 +507,7 @@ def build_parser():
     s = command("turn", cmd_turn)
     s.add_argument("--label", choices=TURN_LABELS)
     s.add_argument("--sent", action="store_true")
+    s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
     s.add_argument("--store")
     s.add_argument("--version")
     s.add_argument("--prefs")

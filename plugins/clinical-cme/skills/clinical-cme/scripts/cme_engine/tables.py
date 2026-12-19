@@ -189,7 +189,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
@@ -250,7 +250,8 @@ COMMANDS = (
         "sent (on standard input): the first message and the "
         "questions after Stage 1 are checked to hold the text as presented, the questions' "
         "feedback is "
-        "written as `W/feedback_questions.md` without the case that follows it, Stage 2 as "
+        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
         "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
         "neither "
@@ -861,7 +862,7 @@ COMMANDS = (
         "own; a tag found changed or superseded keeps the day of that finding (`since`); a "
         "`current` on no page read (no source, `search:` or `blocked:`, or a note saying so) is "
         "filed `uncertain`, marked `not_read` and due again at the next check (`not_read`, the "
-        "tags; issue #579); no erratum is "
+        "tags; issue #579), by its date once not read twice in a row (#660); no erratum is "
         "written. `--sweep N`: the rolling sweep's share, 1/N, N from 12 to 16. Either writes the "
         "records "
         "and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused "
