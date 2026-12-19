@@ -39,6 +39,14 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `evidence_rows.read_settled`) is confirmed, with the wording and grade the page gives
         (source `page` where they are the other reading's), or left out; the summary's
         `rows_settled` counts what the answers did, and which were stale.
+        The build screens what it read (issues #684 to #686, `screen_passages`): a control
+        character (what a PDF font without a mapping leaves where a sign stood) becomes the
+        mark `LOST`, never a guess at the sign; a passage that is mostly such text is left
+        out; so is a passage that repeats another of its document. The summary counts them
+        (`screen`) and lists under `check` the documents with lost characters before a
+        number, the documents with a tag and no year, and two documents that share a large
+        part of their long passages (`shared_passages`). The summary names its files without
+        their folders.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
         process of its own (by default as many as the computer has CPUs); the index is the same.
@@ -67,6 +75,14 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
     python3 evidence_index.py cards LIBRARY.db [--blueprint B] [--bank BANK] [--out cards.jsonl]
         The topic cards written again from a built database and the pass's answers, without
         building the library.
+
+    python3 evidence_index.py verify FOLDER
+        The files of a built library, checked before they are pushed anywhere (issue #686):
+        FOLDER holds `summary.json`, `library.jsonl.gz`, `library.db` or `library.db.gz`, and
+        `cards.jsonl` where the summary names cards. Each archive reads to its end, the
+        database passes SQLite's integrity check and its full-text indexes theirs, and the
+        counts of documents, passages and rows agree between the summary, the lines and the
+        database. One JSON line; exit 1 with `problems` when anything fails.
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
@@ -116,6 +132,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from html.parser import HTMLParser
 
 INDEX_VERSION = 1
@@ -253,6 +270,121 @@ def _pieces(para, size):
         else:
             current = (current + " " + sentence).strip()
     return out + ([current] if current else [])
+
+
+# ---------------------------------------------------------------- screening what was read
+
+SCREEN_VERSION = 1  # in the folder's fingerprint: a changed screen rebuilds
+# What a PDF font without a mapping to Unicode leaves in the text: C0 and C1 control characters
+# and DEL; tab, line feed and carriage return are white space, not these (issue #684).
+CONTROL = r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+CONTROL_RE = re.compile(CONTROL)
+# The one visible mark a control character becomes (U+FFFD, which a decoder also writes for a
+# byte it cannot read): it says a character was lost at extraction and never which. A reader
+# takes no sign or figure from beside it without the page.
+LOST = "\ufffd"
+LOST_RE = re.compile(CONTROL + "|" + LOST)
+LOST_BEFORE_NUMBER_RE = re.compile("(?:" + CONTROL + "|" + LOST + r") ?(?=\d)")
+UNREADABLE_COUNT = 10  # a passage with at least this many lost characters ...
+UNREADABLE_SHARE = 0.03  # ... that are over this share of it is unmapped text: left out
+SHORT_PASSAGE = 40  # characters: shorter passages are counted (issue #686), not left out
+CHECK_LOST = 10  # lost characters before a number that list a document under `check`
+SHARED_LONG = 300  # characters: a passage longer than this counts for `shared_passages`
+SHARED_SHARE = 0.3  # of the long passages of the document with fewer of them
+SHARED_MIN = 5  # shared long passages below this are never a pair
+SHARED_DOCUMENTS = 4  # a long passage in more documents than this is boilerplate, not counted
+SHARED_LISTED = 40  # pairs the summary lists at most
+BIG_DB = 45 * 1024 * 1024  # bytes: `verify` notes a packed database over this (GitHub: 50 MB)
+REFUSED_DB = 100 * 1024 * 1024  # bytes: GitHub refuses a file of this size
+
+
+def mark_lost(text):
+    """`text` with each control character as LOST. Done to a page before its lines are read:
+    several control characters count as white space or a line end there (U+001C to U+001F,
+    U+0085), and would vanish without a trace."""
+    return CONTROL_RE.sub(LOST, text)
+
+
+def lost_count(text):
+    return len(LOST_RE.findall(text or ""))
+
+
+def is_unreadable(text):
+    """Whether a passage is text from a font with no mapping (issue #684): at least
+    UNREADABLE_COUNT lost characters, and over UNREADABLE_SHARE of its characters."""
+    n = lost_count(text)
+    return n >= UNREADABLE_COUNT and n > UNREADABLE_SHARE * len(text)
+
+
+def screen_passages(found):
+    """(kept, counts) of a document's passages [(locator, text)] (issues #684, #686). A passage
+    that is unreadable (`is_unreadable`) is left out. In any other, each control character
+    becomes LOST (`mark_lost`): which sign it stood for is never guessed. A passage that then
+    repeats, word for word, one already kept of this document is left out. `counts` holds only
+    what is not zero: `lost` (`characters`, the `passages` that hold them and how many stand
+    directly `before_number`), `unreadable_dropped`, `repeats_dropped`, `short` (kept passages
+    under SHORT_PASSAGE characters). Counts only, never wording."""
+    kept, seen = [], set()
+    lost = {"characters": 0, "passages": 0, "before_number": 0}
+    counts = {"unreadable_dropped": 0, "repeats_dropped": 0, "short": 0}
+    for locator, text in found:
+        if is_unreadable(text):
+            counts["unreadable_dropped"] += 1
+            continue
+        locator, text = mark_lost(locator), mark_lost(text)
+        if text in seen:
+            counts["repeats_dropped"] += 1
+            continue
+        seen.add(text)
+        n = lost_count(text)
+        if n:
+            lost["characters"] += n
+            lost["passages"] += 1
+            lost["before_number"] += len(LOST_BEFORE_NUMBER_RE.findall(text))
+        if len(text) < SHORT_PASSAGE:
+            counts["short"] += 1
+        kept.append((locator, text))
+    counts = {k: v for k, v in counts.items() if v}
+    if lost["characters"]:
+        counts["lost"] = lost
+    return kept, counts
+
+
+def shared_passages(docs, lines):
+    """Pairs of documents that share a large part of their long passages word for word (issue
+    #685): neither the file's hash nor the editions' tags find one document held twice in two
+    printings, or two editions whose tags share no stem. `lines`: the index's passages. A
+    pair is listed when the long passages (over SHARED_LONG characters) both hold are at least
+    SHARED_MIN and at least SHARED_SHARE of the long passages of the one with fewer; a passage
+    in more than SHARED_DOCUMENTS documents counts for no pair. [{"documents": [file, file],
+    "shared", "long": [n, n]}], the largest share first. Which of the two it is stays the
+    person's to say."""
+    held, long_of = {}, {}
+    for line in lines:
+        doc, text = line[0], line[2]
+        if len(text) > SHARED_LONG:
+            key = hashlib.sha256(text.encode("utf-8")).digest()[:12]
+            if doc not in held.setdefault(key, set()):
+                held[key].add(doc)
+                long_of[doc] = long_of.get(doc, 0) + 1
+    pairs = {}
+    for where in held.values():
+        if 2 <= len(where) <= SHARED_DOCUMENTS:
+            for pair in itertools.combinations(sorted(where), 2):
+                pairs[pair] = pairs.get(pair, 0) + 1
+    out = []
+    for (a, b), n in pairs.items():
+        fewer = min(long_of[a], long_of[b])
+        if n >= SHARED_MIN and n >= SHARED_SHARE * fewer:
+            out.append((-n / fewer, a, b, n))
+    return [
+        {
+            "documents": [docs[a].get("file"), docs[b].get("file")],
+            "shared": n,
+            "long": [long_of[a], long_of[b]],
+        }
+        for _, a, b, n in sorted(out)
+    ]
 
 
 # ---------------------------------------------------------------- reading a document
@@ -406,11 +538,13 @@ def jats_blocks(data):
 
 def document_blocks(path, run=subprocess.run, module=None, reading=None):
     """[(page or None, heading or None, paragraph)] of one document, by its file type (a PDF's
-    pages read by `pdf_pages`, with `module`'s sign fixes where it is given)."""
+    pages read by `pdf_pages`, with `module`'s sign fixes where it is given). A control
+    character in a page or a text file is read as LOST (`mark_lost`, issue #684)."""
     kind = os.path.splitext(path)[1].lower()
     if kind == ".pdf":
         out = []
-        for n, page in enumerate(strip_running_lines(pdf_pages(path, run, module, reading)), 1):
+        pages = [mark_lost(page) for page in pdf_pages(path, run, module, reading)]
+        for n, page in enumerate(strip_running_lines(pages), 1):
             heading = out[-1][1] if out else None
             for h, para in paragraphs(page, numbered_only=True):
                 heading = h or heading
@@ -422,7 +556,7 @@ def document_blocks(path, run=subprocess.run, module=None, reading=None):
         raise ValueError("larger than %d MB" % (MAX_BYTES // 2**20))
     if kind == ".xml":
         return jats_blocks(data)
-    text = data.decode("utf-8", "replace")
+    text = mark_lost(data.decode("utf-8", "replace"))
     if kind in (".html", ".htm"):
         return html_blocks(text)
     if kind == ".md":
@@ -1492,10 +1626,12 @@ def library_files(folder, ignore=()):
 def library_fingerprint(folder):
     """What a library folder holds, as one short string: it changes when a document is added,
     taken away or replaced (by path, size and time of change), when `library.json` changes, and
-    when this script writes its index or database in another form, or `evidence_rows.py`
-    beside it or the library's format (`library_format.py`) changes."""
+    when this script writes its index or database in another form or screens its passages by
+    another rule (SCREEN_VERSION), or `evidence_rows.py` beside it or the library's format
+    (`library_format.py`) changes."""
     told = hashlib.sha256()
     told.update(("%d %d %d\n" % (INDEX_VERSION, lf.DB_VERSION, lf.FOLD_VERSION)).encode())
+    told.update(("screen %d\n" % SCREEN_VERSION).encode())
     # the row parsers as they are now: a new family, or a parser that reads better, rebuilds
     rows_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
     # and the library's format as it is now (ADR 0029): a row that holds more rebuilds
@@ -1533,22 +1669,27 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     the header: `doc` (its header entry, with its `sha`) with what its reading found, its
     passages as the index's lines, its rows' lines as the library holds them (`module`'s
     `read_guideline`, with the folder's `kept` answers, issue #372; none without `module`) and
-    the database's `abbreviations` entries. The passages and the rows share one reading of the
+    the database's `abbreviations` entries. The passages are screened (`screen_passages`: the
+    document's `screen` holds the counts). The passages and the rows share one reading of the
     file (`module.Reading`, by `run`). What takes the build's time, one document at a time;
     `build_library` runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
     reading = module.Reading(run) if module is not None else None
     try:
         blocks = document_blocks(path, run, module, reading)
-        found = passages(blocks)
+        found, screen = screen_passages(passages(blocks))
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]
         return doc, [], [], []
+    if screen:
+        doc["screen"] = screen
     doc["passages"] = len(found)
     pages = max([b[0] for b in blocks if b[0]] or [0])
     if pages:
         doc["pages"] = pages
-    if not found:
+    if not found and screen.get("unreadable_dropped"):
+        doc["error"] = "no readable text (its fonts have no mapping: it needs text recognition)"
+    elif not found:
         doc["error"] = "no text found (a scanned PDF has none: it needs text recognition first)"
     flag = looks_wrong(doc, found)
     if flag:
@@ -1559,6 +1700,11 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     lines, report = module.read_guideline(path, doc["tag"], kept, reading, doc["sha"], n)
     entries = report.pop("abbreviations")
     doc.update(report)
+    # a row keeps its wording (its answers are kept by it): one with a lost character is
+    # counted, for the person to read on its page (issue #684)
+    lost = sum(1 for line in lines if lost_count(line[2]))
+    if lost:
+        doc.setdefault("screen", {})["rows_lost"] = lost
     return doc, texts, lines, entries
 
 
@@ -1935,6 +2081,73 @@ def smoke_sources(get, count=4):
 # ---------------------------------------------------------------- the command line
 
 
+def screen_summary(docs, shared):
+    """What the build's screen found in a library (issues #684 to #686), for the summary:
+    (`screen`, the entries it adds to `check`). `screen`: the characters lost at extraction
+    (`lost`: documents, passages, characters, how many directly before a number, and the rows
+    that hold one), the unreadable passages left out per document, the repeats left out, the
+    short passages kept. `check` gets a document with CHECK_LOST or more lost characters before
+    a number, unreadable passages or a row with one; a document with a guideline tag and no
+    year; and each pair of `shared` (`shared_passages`). Counts and file names, never wording."""
+    told = [(d, d["screen"]) for d in docs if d.get("screen")]
+    lost = [(d, s["lost"]) for d, s in told if s.get("lost")]
+    screen = {
+        "lost": {
+            "documents": len(lost),
+            "passages": sum(c["passages"] for _, c in lost),
+            "characters": sum(c["characters"] for _, c in lost),
+            "before_number": sum(c["before_number"] for _, c in lost),
+            "rows": sum(s.get("rows_lost", 0) for _, s in told),
+        },
+        "unreadable_dropped": {
+            "passages": sum(s.get("unreadable_dropped", 0) for _, s in told),
+            "documents": [
+                {"document": d.get("file"), "passages": s["unreadable_dropped"]}
+                for d, s in told
+                if s.get("unreadable_dropped")
+            ],
+        },
+        "repeats_dropped": sum(s.get("repeats_dropped", 0) for _, s in told),
+        "short": sum(s.get("short", 0) for _, s in told),
+    }
+    listed = []
+    for d, s in told:
+        c = s.get("lost") or {}
+        why = []
+        if c.get("before_number", 0) >= CHECK_LOST:
+            why.append(
+                "%d characters lost at extraction in %d passages, %d directly before a number "
+                "(each reads as the mark U+FFFD: the sign is on the page, not in the passage)"
+                % (c["characters"], c["passages"], c["before_number"])
+            )
+        if s.get("unreadable_dropped"):
+            why.append("%d unreadable passages left out" % s["unreadable_dropped"])
+        if s.get("rows_lost"):
+            why.append("%d rows hold a lost character" % s["rows_lost"])
+        if why:
+            listed.append((-c.get("before_number", 0), d.get("file") or "", "; ".join(why)))
+    check = [{"document": name, "why": why} for _, name, why in sorted(listed)][:60]
+    check += [
+        {
+            "document": d.get("file"),
+            "why": "a guideline tag and no year: give the year in the file's name or in "
+            + MANIFEST,
+        }
+        for d in docs
+        if d.get("tag") and d.get("year") is None
+    ][:60]
+    check += [
+        {
+            "document": pair["documents"][0],
+            "with": pair["documents"][1],
+            "why": "they share %d of their long passages (of %d and %d): one document held "
+            "twice, or two editions?" % ((pair["shared"],) + tuple(pair["long"])),
+        }
+        for pair in shared[:SHARED_LISTED]
+    ]
+    return screen, check
+
+
 def summary(header, lines, out, data):
     docs = header["documents"]
     rows, recs = split_lines(lines)
@@ -1946,7 +2159,9 @@ def summary(header, lines, out, data):
             f["rows"] += d["rows"]
     said = {
         "ok": True,
-        "out": out,
+        # a library's summary is pushed with its index: the file's name, not the path of the
+        # session that built it (issue #686)
+        "out": os.path.basename(out) if header["source"] == "personal" else out,
         "source": header["source"],
         "built": header["built"],
         "documents": len(docs),
@@ -1978,6 +2193,11 @@ def summary(header, lines, out, data):
         ),
     }
     if header["source"] == "personal":
+        said["shared_passages"] = shared_passages(docs, rows)
+        said["screen"], more = screen_summary(docs, said["shared_passages"])
+        said["check"] += more
+        said["check_count"] = len(said["check"])
+        del said["shared_passages"][SHARED_LISTED:]
         # recommendation rows (issue #266): by family, and the parsers that failed on a file
         said["rows"] = len(recs)
         said["rows_by_family"] = dict(sorted(families.items()))
@@ -2119,6 +2339,152 @@ def report(header):
     return "\n".join(lines) + "\n"
 
 
+SUMMARY_FILE = "summary.json"
+
+
+def _gunzip(path):
+    """A gzip file's bytes read to its end, as `gzip -t` reads it; ValueError when damaged."""
+    try:
+        with gzip.open(path, "rb") as f:
+            return f.read()
+    except (OSError, EOFError, zlib.error) as e:
+        raise ValueError("%s: %s" % (type(e).__name__, e)) from e
+
+
+def _db_counts(path, fts):
+    """(problems, counts) of a library database: SQLite's integrity check, each full-text
+    index's own (with `fts`), and how many documents, passages and rows it holds."""
+    problems, counts = [], {}
+    db = sqlite3.connect(path)
+    try:
+        said = [r[0] for r in db.execute("pragma integrity_check")]
+        if said != ["ok"]:
+            problems.append("integrity_check: %s" % "; ".join(str(x) for x in said[:3]))
+        for table in ("passages_fts", "rows_fts") if fts else ():
+            db.execute("insert into %s(%s) values('integrity-check')" % (table, table))
+        for table in ("documents", "passages", "rows"):
+            counts[table] = db.execute("select count(*) from %s" % table).fetchone()[0]
+        meta = dict(db.execute("select key, value from meta"))
+        for key in ("passages", "rows"):
+            if str(meta.get(key)) != str(counts[key]):
+                problems.append(
+                    "meta says %s %s, the table holds %d" % (meta.get(key), key, counts[key])
+                )
+    except sqlite3.Error as e:
+        problems.append("%s: %s" % (type(e).__name__, e))
+    finally:
+        db.close()
+    return problems, counts
+
+
+def verify_files(folder):
+    """The files of a built library in `folder`, checked before they are pushed (issue #686):
+    {"ok", "problems", "notes", "files": {name: bytes}, "counts"}. `summary.json` is a build's
+    (not "unchanged"); the lines file reads to its end, each line JSON; the database (packed as
+    `library.db.gz` where it is there, else `library.db`) unpacks, passes SQLite's integrity
+    check and its full-text indexes theirs; the cards file reads where the summary names cards;
+    and the documents, passages and rows of the summary, the lines and the database agree. A
+    packed database over BIG_DB is a note, one of REFUSED_DB a problem. The files are only
+    read: the database is checked in a copy."""
+    problems, notes, files, counts = [], [], {}, {}
+
+    def at(name):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            files[name] = os.path.getsize(path)
+            return path
+        return None
+
+    said = {}
+    path = at(SUMMARY_FILE)
+    if path is None:
+        problems.append("%s: not there" % SUMMARY_FILE)
+    else:
+        try:
+            with open(path, encoding="utf-8") as f:
+                said = json.load(f)
+        except (OSError, ValueError) as e:
+            problems.append("%s: %s" % (SUMMARY_FILE, e))
+        if not isinstance(said, dict) or not said.get("ok") or said.get("unchanged"):
+            problems.append("%s: not the summary of a build" % SUMMARY_FILE)
+            said = {}
+    for key in ("documents", "passages", "rows"):
+        if isinstance(said.get(key), int):
+            counts.setdefault("summary", {})[key] = said[key]
+    path = at(lf.LINES_FILE)
+    if path is None:
+        problems.append("%s: not there" % lf.LINES_FILE)
+    else:
+        try:
+            _gunzip(path)
+            with open(path, "rb") as f:
+                header, lines = read_index(f.read())
+            texts, recs = split_lines(lines)
+            counts["lines"] = {
+                "documents": len(header["documents"]),
+                "passages": len(texts),
+                "rows": len(recs),
+            }
+        except (ValueError, KeyError, TypeError) as e:
+            problems.append("%s: %s" % (lf.LINES_FILE, str(e)[:160]))
+    packed, plain = at(lf.DB_FILE + ".gz"), at(lf.DB_FILE)
+    if packed is None and plain is None:
+        problems.append("%s: not there, packed or plain" % lf.DB_FILE)
+    else:
+        scratch = tempfile.mkdtemp(prefix="evidence-verify-")
+        try:
+            copy = os.path.join(scratch, lf.DB_FILE)
+            if packed is not None:
+                size = files[lf.DB_FILE + ".gz"]
+                if size >= REFUSED_DB:
+                    problems.append("%s.gz: %d bytes, GitHub refuses 100 MB" % (lf.DB_FILE, size))
+                elif size > BIG_DB:
+                    notes.append("%s.gz: %d bytes, GitHub warns at 50 MB" % (lf.DB_FILE, size))
+                with open(copy, "wb") as f:
+                    f.write(_gunzip(packed))
+            else:
+                shutil.copyfile(plain, copy)
+            fts = has_fts5()
+            if not fts:
+                notes.append("this Python's sqlite3 has no FTS5: the full-text indexes unchecked")
+            found, counts["db"] = _db_counts(copy, fts)
+            problems += ["%s: %s" % (lf.DB_FILE, x) for x in found]
+        except ValueError as e:
+            problems.append("%s.gz: %s" % (lf.DB_FILE, str(e)[:160]))
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    path = at(lf.CARDS_FILE)
+    told = said.get("cards") if isinstance(said.get("cards"), dict) else None
+    if told is not None and path is None:
+        problems.append("%s: not there, and the summary names cards" % lf.CARDS_FILE)
+    elif path is not None:
+        try:
+            cards = lf.read_cards_file(path)[1]
+            counts["cards"] = len(cards)
+            if told is not None and told.get("cards") != len(cards):
+                problems.append(
+                    "%s: %d cards, the summary says %s"
+                    % (lf.CARDS_FILE, len(cards), told.get("cards"))
+                )
+        except (OSError, EOFError, ValueError) as e:
+            problems.append("%s: %s" % (lf.CARDS_FILE, str(e)[:160]))
+    for where in ("lines", "db"):
+        for key, n in sorted((counts.get(where) or {}).items()):
+            want = (counts.get("summary") or {}).get(key)
+            if want is not None and want != n:
+                problems.append(
+                    "%s: the summary says %d, the %s holds %d"
+                    % (key, want, "database" if where == "db" else "lines file", n)
+                )
+    return {
+        "ok": not problems,
+        "problems": problems,
+        "notes": notes,
+        "files": files,
+        "counts": counts,
+    }
+
+
 BANK_HELP = (
     "a clone of the claims bank: the topic cards follow the owner's rows in its successors.json "
     "too (issue #548)"
@@ -2253,6 +2619,10 @@ def main(argv=None):
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
         p.add_argument("--today")
+    s = sub.add_parser("verify")  # the built files, before they are pushed (issue #686)
+    s.add_argument(
+        "folder", help="holds summary.json, library.jsonl.gz, library.db(.gz), cards.jsonl"
+    )
     for name in ("cards", "card-todo"):  # the card pass (issue #310), from a built database
         s = sub.add_parser(name)
         s.add_argument("db", help="the library's database (_index/library.db)")
@@ -2272,6 +2642,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.command in ("cards", "card-todo"):
         return main_card_pass(args)
+    if args.command == "verify":
+        said = verify_files(args.folder)
+        print(json.dumps(said, ensure_ascii=False))
+        return 0 if said["ok"] else 1
     today = args.today or dt.date.today().isoformat()
     if args.command == "library":
         if not os.path.isdir(args.folder):
@@ -2291,7 +2665,11 @@ def main(argv=None):
         if args.if_changed and os.path.exists(args.out) and os.path.exists(mark):
             with open(mark, encoding="utf-8") as f:
                 if f.read().strip() == now:
-                    print(json.dumps({"ok": True, "unchanged": True, "out": args.out}))
+                    print(
+                        json.dumps(
+                            {"ok": True, "unchanged": True, "out": os.path.basename(args.out)}
+                        )
+                    )
                     return 0
         kept = []
         header, rows = build_library(
@@ -2335,7 +2713,7 @@ def main(argv=None):
     if args.command == "library" and not args.no_db:
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
-            said["db"], said["db_bytes"] = db, write_db(db, header, rows, kept)
+            said["db"], said["db_bytes"] = os.path.basename(db), write_db(db, header, rows, kept)
             if bp and rows_module() is not None:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
@@ -2356,7 +2734,8 @@ def main(argv=None):
                     said["cards"]["pass"].update(answers=len(answers), problems=problems[:20])
                 lines[0]["blueprint"] = file_sha(bp)
                 out = args.cards or os.path.join(os.path.dirname(args.out) or ".", lf.CARDS_FILE)
-                said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
+                said["cards"]["bytes"] = write_cards(out, lines)
+                said["cards"]["out"] = os.path.basename(out)
             elif bp:  # passages alone: no rows, so no card to make
                 said["cards_note"] = (
                     "%s is not beside evidence_index.py: no rows, no topic cards" % (ROWS_FILE)

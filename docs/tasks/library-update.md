@@ -34,18 +34,39 @@ holds file names, counts and tags only.
 4. **Stage the four files** in `T`: `summary.json` (step 3), and from `<library folder>/_index/`
    `library.jsonl.gz`, `cards.jsonl`, and `library.db` packed as `library.db.gz`
    (`gzip -c library.db > $T/library.db.gz`). Nothing else.
-5. **Push to `index`.** The branch holds one commit with those four files. No clone of the
-   repo: in a new empty folder, `git init`, copy the four files in, `git add` them, commit
-   ("Library index, built <date>: N documents, P passages, C topic cards"), then
-   `git push --force https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
-6. **Report** (counts and names, never wording): documents indexed; the summary's `check` (files
-   that read as an erratum or a summary, or are short, to replace with the full document);
-   `not_indexed`; the summary's `cards.followed` (topic cards read from a newer edition's
+5. **Verify the four files** (#686): `python3 $T/evidence_index.py verify $T`. It reads each
+   archive to its end, runs SQLite's integrity check and each full-text index's own, and
+   compares the documents, passages and rows of the summary, the lines and the database. It
+   prints one JSON line and exits 1 on a problem: then report its `problems` and stop, nothing
+   is pushed and the branch keeps the last good index. Its `notes` (the packed database over
+   45 MB: GitHub warns at 50 MB and refuses 100 MB) go into the report.
+6. **Push to `index`**, keeping the way back. The branch holds one commit with those four
+   files, and the push replaces it, so first move the tag `index-previous` to the commit about
+   to be replaced (one tag, moved each time; the first time it is made):
+   `old=$(gh api repos/eliaseythorsson/cme-library/git/ref/heads/index --jq .object.sha)`, then
+   `gh api -X PATCH repos/eliaseythorsson/cme-library/git/refs/tags/index-previous -f sha=$old
+   -F force=true`, or where that says there is no such tag `gh api
+   repos/eliaseythorsson/cme-library/git/refs -f ref=refs/tags/index-previous -f sha=$old`. No
+   branch `index` yet (a first push): no tag, go on. Then, with no clone of the repo: in a new
+   empty folder, `git init`, copy the four files in, `git add` them, commit ("Library index,
+   built <date>: N documents, P passages, C topic cards"), and `git push --force
+   https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
+   **The way back**, only when the owner asks for it: `gh api -X PATCH
+   repos/eliaseythorsson/cme-library/git/refs/heads/index -f sha=<the tag's commit> -F
+   force=true` puts the branch on the index before this push.
+7. **Report** (counts and names, never wording): documents indexed; the summary's `check` (files
+   that read as an erratum or a summary, or are short, to replace with the full document;
+   documents with characters lost at extraction before a number, unreadable passages left out
+   or a row with a lost character, #684; documents with a tag and no year, to rename or give
+   a year in `library.json`; and two documents that share a large part of their long passages,
+   `with`, for the owner to say whether it is one document twice or two editions, #685) and
+   its `check_count`; the summary's `screen` (characters lost, unreadable passages and repeats
+   left out, short passages); `not_indexed`; the summary's `cards.followed` (topic cards read from a newer edition's
    document, #548); and the bank's sources this library holds a newer edition of: `python3
    $T/passage_claims.py editions <library folder> --bank $T/bank` (the clone of step 2), and name each pair of
    `to_confirm` (`old → new`, its claims) and each tag of `not_in_library`. On "library unchanged"
    (step 3) this still runs.
-7. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms
+8. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms
    it, and a confirmation is recorded in one place, the bank's `successors.json` (#517): for
    each pair he confirms, follow the bank's `FORMAT.md`, "Confirming an edition" (a row with
    today's date, the bank's tests, a pull request with auto-merge on). It needs push access to
