@@ -1536,6 +1536,56 @@ def test_a_current_line_without_a_page_read_is_filed_uncertain_and_comes_due_aga
     assert central(copy_, "--validate")["valid"]
 
 
+def test_a_tag_not_read_twice_in_a_row_is_due_by_its_date_at_the_next_run(copy_):
+    """#660: a site that always refuses the checker cannot hold the head of the list: a tag filed
+    `not_read` at two runs in a row is due and sorted by its date (central_stale and central_age are
+    the engine's), where a tag filed `not_read` once is retried right after the never-checked."""
+    gc = copy_ / "gc.json"
+    a, b, c = sorted(records(gc, "Europe"))[:3]
+    later = cme.iso(TODAY + dt.timedelta(days=40))
+    blocked = "Tag: %s | current | - | blocked: https://example.org/x | latest edition\n"
+    for run in ("r1", "r2"):
+        (copy_ / run).mkdir()
+    Path(copy_ / "r1" / "editions_results_1.md").write_text(blocked % a)
+    central(copy_, "--results", str(copy_ / "r1" / "editions_results_1.md"))
+    assert records(gc, "Europe")[a]["not_read_since"] == DAY
+    Path(copy_ / "r2" / "editions_results_1.md").write_text(blocked % a + blocked % b)
+    central_on(later, copy_, "--results", str(copy_ / "r2" / "editions_results_1.md"))
+    for name in ("International", "Europe"):
+        r = records(gc, name)
+        assert r[a]["not_read_since"] == DAY and r[a]["last_checked"] == later
+        assert r[b]["not_read_since"] == later and r[b]["not_read"] is True
+    out = central_on(later, copy_, "--list", str(copy_ / "l2"), "--searches", "500")
+    listed_now = [t for c in out["checkers"] for t in listed(c["list"])]
+    assert b in listed_now and a not in listed_now
+    doc = json.loads(gc.read_text())
+    day = dt.date.fromisoformat(later)
+    _, due = maintain.edition_due(doc["sets"], cme.blueprint_tags(default_state()), day, 90)
+    assert b in due and a not in due
+    day += dt.timedelta(days=31)  # due a month on: b retried first, a after c (read on DAY)
+    _, due = maintain.edition_due(doc["sets"], cme.blueprint_tags(default_state()), day, 30)
+    assert due.index(b) < due.index(c) < due.index(a)
+    assert central_on(later, copy_, "--validate")["valid"]
+
+
+def test_a_not_read_since_out_of_place_is_a_problem(copy_):
+    gc = copy_ / "gc.json"
+    a, b, c, d = sorted(records(gc, "Europe"))[:4]
+
+    def change(name, idx):
+        if name == "Europe":
+            idx[a]["not_read_since"] = DAY  # without the mark
+            idx[b].update(status="uncertain", not_read=True, not_read_since="2099-01-01")
+            idx[c].update(status="uncertain", not_read=True, not_read_since="soon")
+            idx[d].update(status="uncertain", not_read=True, not_read_since=DAY)
+            idx[d]["last_checked"] = "2026-10-01"  # the run began after its last check
+
+    edit_records(gc, change)
+    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    for t, since in ((a, DAY), (b, "2099-01-01"), (c, "soon"), (d, DAY)):
+        assert "%s: not_read_since %r" % (t, since) in err
+
+
 def test_a_finding_from_a_search_is_not_downgraded(copy_):
     out = central(copy_, "--list", str(copy_ / "lists"))
     ch = out["checkers"][0]

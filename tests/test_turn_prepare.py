@@ -303,6 +303,25 @@ def test_without_helpers_you_write_it_and_it_is_stashed_unchecked(tmp_path):
     assert o["phase"] == "prepared" and o["next"]["result"]["evidence"] == "not checked"
 
 
+def test_without_helpers_a_library_is_still_brought_in_before_the_round_is_written(tmp_path):
+    """Issue #663: the author's brief joins the library's pointer instead of replacing it."""
+    learner = Learner(tmp_path / "w").setup(tmp_path, config={"helpers": False})
+    learner.open(today=DAY)
+    library = tmp_path / "library"
+    library.mkdir()
+    learner.run(
+        "settings", "--work", learner.path, "--profile", json.dumps({"library": str(library)})
+    )
+    learner.publish()
+    learner.forget_job()
+    o = turn(learner, "--store", learner.store())
+    assert "helpers" not in o["next"]
+    assert [os.path.basename(r["file"]) for r in o["next"]["read"]] == [
+        "evidence_library.md",
+        "author.md",
+    ]
+
+
 def test_no_evidence_skips_the_checkers_in_a_session_that_runs_none(learner):
     turn(learner, "--store", learner.store())
     learner.draft()
