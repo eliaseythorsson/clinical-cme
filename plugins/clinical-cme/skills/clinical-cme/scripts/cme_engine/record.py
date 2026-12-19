@@ -45,7 +45,7 @@ from .scheduling import (
 )
 from .spacing import spacing_policy
 from .store import ROUND, commit, count_write
-from .themed_blocks import advance_block, round_timing
+from .themed_blocks import TIMING_MORE, TIMING_PARTS, advance_block, round_timing
 from .usage import agg_overrides
 from .utilities import (
     clip,
@@ -903,9 +903,8 @@ def _session_entry(rnd, refl, by_topic, sid, rdate, started, ended, minutes, tim
         "drill": rnd.get("drill"),
     }
     if timing is not None:
-        entry["timing"] = {
-            k: timing.get(k) for k in ("answering", "waiting", "reading", "idle_cut")
-        }
+        entry["timing"] = {k: timing.get(k) for k in TIMING_PARTS}
+        entry["timing"].update({k: timing[k] for k in TIMING_MORE if timing.get(k) is not None})
     # the basis question (rule 14): planned (`why`, from the plan) and whether an item asked it;
     # basis_owed and basis_question_eligible read these records
     asked = any(it.get("basis") is True for it in rnd["items"])
