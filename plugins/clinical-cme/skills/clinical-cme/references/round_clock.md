@@ -21,7 +21,7 @@ Each of these commands takes `--at <ISO time>` for another time than now (a step
 late, tests); with `--at` the files' own times are not used, and `sent --part … --at …` gives
 them. A command run again keeps its first time. The questions' feedback sent item by item
 (`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (the case's piece);
-the time between counts as answering. A first message never filed gets, when its answer is
+the time between is `delivering` (below). A first message never filed gets, when its answer is
 labelled, its earliest print time.
 
 From the stamps in time order: after a message **arrived**, the time until the next one goes
@@ -31,8 +31,15 @@ feedback and the case go out together, so the time after that message is answeri
 time its words take to read (200 words a minute, at most half of it), which is reading. Any
 stretch between two stamps longer than 15 minutes counts as 15 and the rest is `idle_cut`
 (nothing tells a long answer from a break, so a long stretch is neither dropped nor counted
-whole). The round ends when the reflection arrives. `minutes` is answering + waiting + reading.
-A round in which no `answer` was filed as it went has no `timing`.
+whole). The round ends when the reflection arrives. `minutes` is answering + waiting + reading
+(+ delivering). A round in which no `answer` was filed as it went has no `timing`.
+
+**First words and complete (#681).** For feedback sent item by item, the time from its first
+piece to `complete_at` is `delivering`, a part of its own (only in such a round); answering and
+the reading of its words start at `complete_at`. `timing.questions_feedback` is `{"first_words",
+"complete"}`: the minutes from the questions' last answer to the feedback's first piece and to
+its last (equal for one message), to two places, not cut. `stats` gives the medians of both:
+the feedback's speed is read from these, not from `waiting` (a round's whole wait).
 
 **Pace.** A round is *timed* when it has `timing` and at least 3 minutes. Minutes are measured
 per round, not per item, so they are not shared out among item types: each timed round gives

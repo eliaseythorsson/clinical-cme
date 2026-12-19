@@ -47,7 +47,13 @@ ROUND_STAMPS = stamps(
 def test_a_round_is_split_into_answering_waiting_and_reading_and_idle_time_is_cut():
     t = cme.round_timing(ROUND_STAMPS)
     assert t["started_at"] == at("08:00") and t["ended_at"] == at("10:31")
-    assert t["timing"] == {"answering": 25.0, "waiting": 6.0, "reading": 15.0, "idle_cut": 105.0}
+    assert t["timing"] == {
+        "answering": 25.0,
+        "waiting": 6.0,
+        "reading": 15.0,
+        "idle_cut": 105.0,
+        "questions_feedback": {"first_words": 2.0, "complete": 2.0},
+    }
     assert t["minutes"] == 46  # not 151, and not capped at 180 either
 
 
@@ -87,6 +93,7 @@ def test_a_round_without_a_case_reads_its_only_feedback_and_the_order_of_stamps_
         "waiting": 2.0,
         "reading": 8.0,
         "idle_cut": 0.0,
+        "questions_feedback": {"first_words": 2.0, "complete": 2.0},
     }
 
 
@@ -110,6 +117,112 @@ def test_without_a_stamp_for_the_final_feedback_the_save_stands_for_it():
     s = [e for e in ROUND_STAMPS if e["what"] != "sent:feedback"]
     t = cme.round_timing(s)["timing"]
     assert t["waiting"] == 7.0 and t["reading"] == 15.0
+
+
+# ---- the questions' feedback sent item by item (#681) ------------------------------------------
+
+# the issue's probe: answers 08:00, first piece 08:01, the last (with the case) 08:09
+PIECES = [
+    {"what": "start", "at": at("07:50")},
+    {"what": "sent:questions", "at": at("07:51")},
+    {"what": "answer:questions", "at": at("08:00")},
+    {"what": "sent:questions_feedback", "at": at("08:01"), "complete_at": at("08:09"), "pieces": 3},
+    {"what": "answer:case", "at": at("08:20")},
+    {"what": "sent:feedback", "at": at("08:22")},
+    {"what": "close", "at": at("08:25")},
+]
+
+
+def test_feedback_sent_in_pieces_keeps_first_words_and_complete_apart():
+    t = cme.round_timing(PIECES)
+    # the wait ends at the first piece (1 + 1 + 2), the 8 minutes to the last are delivering, and
+    # only the 11 after it are the learner's answering (with the 9 on the questions)
+    assert t["timing"] == {
+        "answering": 20.0,
+        "waiting": 4.0,
+        "reading": 3.0,
+        "idle_cut": 0.0,
+        "delivering": 8.0,
+        "questions_feedback": {"first_words": 1.0, "complete": 9.0},
+    }
+    assert t["minutes"] == 35  # delivering is part of the round's active time
+
+
+def test_the_feedbacks_words_are_read_after_its_last_piece_not_while_it_is_delivered():
+    s = copy.deepcopy(PIECES)
+    s[3]["words"] = 400  # 2 minutes at 200 words a minute, out of the 11 after the last piece
+    t = cme.round_timing(s)["timing"]
+    assert t["delivering"] == 8.0 and t["reading"] == 5.0 and t["answering"] == 18.0
+
+
+def test_one_message_has_no_delivering_and_the_same_first_words_and_complete():
+    s = copy.deepcopy(PIECES)
+    del s[3]["complete_at"]
+    t = cme.round_timing(s)["timing"]
+    assert "delivering" not in t and t["waiting"] == 4.0
+    assert t["questions_feedback"] == {"first_words": 1.0, "complete": 1.0}
+    # a `complete_at` that is not after the first piece, or no time at all, is no delivery
+    for bad in (at("08:01"), at("07:59"), "soon", 7):
+        s[3]["complete_at"] = bad
+        assert cme.round_timing(s)["timing"] == t
+
+
+def test_the_wait_runs_from_the_last_answer_before_the_feedback_and_needs_one():
+    s = copy.deepcopy(PIECES)
+    s.insert(2, {"what": "answer:questions", "at": at("07:56")})  # answered in two messages
+    assert cme.round_timing(s)["timing"]["questions_feedback"] == {
+        "first_words": 1.0,
+        "complete": 9.0,
+    }
+    # an answer filed after the feedback went out is not what it waited for
+    late = [e for e in PIECES if e["what"] != "answer:questions"]
+    late.insert(3, {"what": "answer:questions", "at": at("08:15")})
+    assert "questions_feedback" not in cme.round_timing(late)["timing"]
+    same = copy.deepcopy(PIECES)
+    same[2]["at"] = same[3]["at"]  # in the very second the first piece went out: it counts
+    assert cme.round_timing(same)["timing"]["questions_feedback"] == {
+        "first_words": 0.0,
+        "complete": 8.0,
+    }
+    none = [e for e in PIECES if e["what"] != "answer:questions"]
+    assert "questions_feedback" not in cme.round_timing(none)["timing"]
+    # to two places, and not cut at the idle gap: 08:00:00 to 08:00:21 and to 08:30
+    quick = copy.deepcopy(PIECES)
+    quick[3].update(at="%sT08:00:21Z" % DAY, complete_at=at("08:30"))
+    for e, when in zip(quick[4:], ("08:40", "08:42", "08:45")):
+        e["at"] = at(when)
+    assert cme.round_timing(quick)["timing"]["questions_feedback"] == {
+        "first_words": 0.35,
+        "complete": 30.0,
+    }
+
+
+def test_the_ledger_keeps_the_parts_a_round_has_and_stats_reports_both(work):
+    work.init(today="2026-11-01")
+    st = work.read_ledger()
+    day = cme.parse_date(DAY)
+    cme.record_round(st, dict(copy.deepcopy(ROUND), stamps=PIECES, reflection=REFLECTION), day)
+    s = st["sessions"][-1]
+    assert s["minutes"] == 35 and s["timing"]["delivering"] == 8.0
+    assert s["timing"]["questions_feedback"] == {"first_words": 1.0, "complete": 9.0}
+    out = cme.timing_stats(st)
+    assert out["median_delivering"] == 8.0 and out["median_waiting"] == 4.0
+    assert out["questions_feedback"] == {"median_first_words": 1.0, "median_complete": 9.0}
+    # a part that is not a pair of numbers (a hand-edited ledger) is left out, never a crash
+    s["timing"]["questions_feedback"] = {"first_words": "soon", "complete": True}
+    assert cme.timing_stats(st)["questions_feedback"] == {
+        "median_first_words": None,
+        "median_complete": None,
+    }
+    s["timing"]["questions_feedback"] = "soon"
+    assert cme.timing_stats(st)["questions_feedback"]["median_complete"] is None
+    # a round without pieces has no `delivering` in the ledger
+    one = [dict(e) for e in PIECES]
+    one[3].pop("complete_at")
+    again = work.read_ledger()
+    cme.record_round(again, dict(copy.deepcopy(ROUND), stamps=one, reflection=REFLECTION), day)
+    assert "delivering" not in again["sessions"][-1]["timing"]
+    assert again["sessions"][-1]["timing"]["questions_feedback"]["complete"] == 1.0
 
 
 def test_round_json_may_carry_its_own_stamps(work):
@@ -195,6 +308,7 @@ def test_save_and_close_record_the_time_nobody_typed(timed):
         "waiting": 6.0,
         "reading": 15.0,
         "idle_cut": 105.0,
+        "questions_feedback": {"first_words": 2.0, "complete": 2.0},
     }
     st = timed.read_json("publish", "data", "state.json")
     s = st["sessions"][-1]
@@ -536,6 +650,9 @@ def test_close_prints_the_hint_and_the_page_file_carries_it(timed):
     stats = timed.cmd("stats", *w)["timing"]
     assert stats["timed_rounds"] == 5 and stats["median_minutes"] == 56 and stats["hint"] == hint
     assert stats["budget_minutes"] == 30 and stats["median_answering"] == 28.0
+    # only the fifth round timed its questions' feedback (the four stored ones carry no such part)
+    assert stats["questions_feedback"] == {"median_first_words": 1.0, "median_complete": 1.0}
+    assert stats["median_delivering"] == 0.0
 
 
 # ---- the page -----------------------------------------------------------------------------------

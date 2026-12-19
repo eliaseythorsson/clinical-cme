@@ -33,7 +33,10 @@ A session entry:
 
 `minutes` is the round's **active time** and `timing` its parts, in minutes, measured by the
 engine (`round_clock.md` §6.2): the learner `answering`, `waiting` for the examiner and `reading` feedback; a
-stretch of more than 15 minutes without a step counts as 15 and the rest is `idle_cut`. A
+stretch of more than 15 minutes without a step counts as 15 and the rest is `idle_cut`. Two
+parts only some rounds have: `delivering` (feedback sent item by item: first piece to last) and
+`questions_feedback` (`{"first_words", "complete"}`: minutes from the answers to the questions'
+feedback). A
 session without `timing` is from an older version, whose `minutes` were the time from start to
 end capped at 180 (sessions left open show exactly 180): it counts in no median and no estimate.
 `reading_minutes` is something else: the further reading the learner reports in the reflection.
