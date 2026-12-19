@@ -68,6 +68,7 @@ from .layout import session_path
 from .lint import (
     KIT_HOOD,
     VERIFY_MARK_RE,
+    graded_paragraphs,
     hood_parts,
     internal_terms,
     is_hood_block,
@@ -641,7 +642,8 @@ def _save_target(work, info, cur, rnd):
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
     """Warnings on the feedback as sent: the skill's own machinery named, a pointer back where
-    the feedback should restate (#554), or the draft's comment lines left in. Logged as sent;
+    the feedback should restate (#554), a paragraph with more than one graded recommendation
+    (#668), or the draft's comment lines left in. Logged as sent;
     next time, written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
@@ -659,6 +661,13 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
             warnings.append(
                 "the %s as sent points back instead of restating (%s): feedback_guide.md "
                 "section 6.3 (rule 11)" % (label, ", ".join(back))
+            )
+        graded = graded_paragraphs(read_text(path)) if path and label != "Stage 2" else 0
+        if graded:  # a grade at most once a point (#668)
+            warnings.append(
+                "the %s as sent has %d paragraph%s with more than one graded recommendation: "
+                "teach the point, a grade at most once (feedback_guide.md section 3)"
+                % (label, graded, "" if graded == 1 else "s")
             )
         if path and LEFTOVER_RE.search(read_text(path)):
             warnings.append(

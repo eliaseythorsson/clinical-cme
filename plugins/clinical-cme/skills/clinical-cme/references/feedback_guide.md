@@ -106,7 +106,8 @@ the learner replies. One reflection covers the whole round.
 
 ## 3. The evidence briefing
 
-For each missed or uncertain point, typically 120–300 words:
+For each missed or uncertain point, typically 120–300 words: an argument for this patient,
+not a run of citations.
 
 - **The rule**: the decision, threshold or step, stated plainly. ("With unknown duration,
   treat hyponatraemia as chronic: limit the rise to 8 mmol/L in 24 h, and to 6 mmol/L in
@@ -114,16 +115,17 @@ For each missed or uncertain point, typically 120–300 words:
 - **Why**: the physiological or clinical reasoning in two or three sentences, only as
   much as needed to make the rule stick.
 - **The evidence**, granular and verified:
-  - Guidelines: society, year, the specific section, table, figure or recommendation
-    number, and the class of recommendation and level of evidence where the guideline
-    uses them. Summarise what the recommendation says.
+  - Guidelines: what the recommendation says, in your words, its number on the source line;
+    its grade only where it changes how firmly to hold the point (strong on very low-quality
+    evidence), as a short parenthesis: one graded recommendation a point, no numbers in a row.
   - Trials: name, journal and year, population (n and key inclusion), intervention vs
     comparator, primary outcome with the effect size (absolute rates, HR or RR with 95%
     CI), and the main limitation or the population it does not apply to.
   - Diagnostic tests: sensitivity/specificity or likelihood ratios when they drive the
     decision, and the threshold used.
   - Where evidence is weak, conflicting or extrapolated, say so.
-- **Applied to this case**: one or two sentences linking back to what the learner wrote.
+- **Applied to this case**: one or two sentences linking back to what the learner wrote,
+  and what would change the answer.
 - **Source line**: a precise citation with a working link (DOI, PubMed or the society's
   guideline page), and the section to look at.
 
@@ -143,9 +145,8 @@ so this opening is always yours (§7).
 
 Two things set what an item's feedback holds: how it was answered today, and how often the
 learner has answered that topic well before (the **evidence depth**, §4.1). The prepared blocks
-follow this table: per rubric element a full briefing for *missed*, a shorter one for
-*partial*, two or three lines for *hit*; per MCQ the full briefing (`missed`) and the two or
-three lines (`hit`). The draft picks by your marks.
+follow this table: a full briefing for *missed*, a shorter one for *partial* (none for an MCQ),
+two or three lines for *hit*. The draft picks by your marks.
 
 | Learner's answer today | Feedback |
 |---|---|

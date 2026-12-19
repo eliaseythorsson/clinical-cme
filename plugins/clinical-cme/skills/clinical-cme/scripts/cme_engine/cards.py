@@ -148,6 +148,17 @@ STATEMENT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*/[a-z0-9]+(?:[-_.+
 CARD_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){1,2}$")
 CARD_BLANKS_MAX = 1
 CARD_SENTENCES_MAX = 2
+# A round prepared before one fact, one blank (ADR 0039) and played after it: its kits passed the
+# lint of the engine that prepared them, in #201's statement form (a statement key, up to
+# STATEMENT_BLANKS_MAX blanks c1..cN, up to STATEMENT_SENTENCES_MAX sentences). `save` releases
+# them in that form, as statements, rather than leave them out as malformed: older statements are
+# still cards of the deck (ADR 0039), and the checker verified these. A kit prepared from
+# ONE_BLANK_SINCE on carries the engine's version (`finish-prepare`: the plan's
+# `prepared.engine`) and is held to the new form; a prepared round without one was linted before
+# this was recorded (kits_in_statement_form).
+ONE_BLANK_SINCE = "8.16.0"
+STATEMENT_BLANKS_MAX = 6
+STATEMENT_SENTENCES_MAX = 3
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
 # the end of a sentence: . ! or ? (a closing quote or bracket after it) before a space and a
 # capital or an opening bracket, or at the end; a decimal point (7.5 mg) or "e.g. a" is not one
@@ -216,21 +227,25 @@ def parse_cards(text, where="kit"):
     return cards, problems
 
 
-def card_flaws(card):
-    """What is wrong with one parsed card, in words that name no content."""
+def card_flaws(card, statements=False):
+    """What is wrong with one parsed card, in words that name no content. With `statements` (a kit
+    prepared before ONE_BLANK_SINCE, kits_in_statement_form) a card may also be in #201's
+    statement form (statement_flaws)."""
     flaws = list(card.get("_bad") or [])
     missing = [f for f in CARD_REQUIRED if not card.get(f)]
     if missing:
         flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
-    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
+    if statements:
+        flaws.extend(statement_flaws(card))
+    elif card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
         flaws.append(
             "'fact' is not a fact key '<subject>/<context>/<what>' "
             "(levetiracetam/status-epilepticus/dose), in lower case: one fact, one card (a "
             "statement key '<subject>/<setting>' is an older card's)"
         )
-    if card.get("cloze"):
+    if card.get("cloze") and not statements:
         flaws.extend(cloze_flaws(card["cloze"]))
-    if card.get("context"):
+    if card.get("context") and not statements:
         flaws.extend(context_flaws(card["context"]))
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
@@ -364,6 +379,61 @@ def cloze_flaws(text):
     return flaws
 
 
+def statement_flaws(card):
+    """What is wrong with the key and cloze of a card by #201's rules, the form a kit prepared
+    before ONE_BLANK_SINCE was linted in: a fact key or a statement key; one to
+    STATEMENT_BLANKS_MAX blanks numbered c1..cN, each once and not empty, every blank closed, at
+    most STATEMENT_SENTENCES_MAX sentences; more than one blank only under a statement key. In
+    words that name no content."""
+    key, text, flaws = card.get("fact"), card.get("cloze"), []
+    if key and not CARD_KEY_RE.match(key):
+        flaws.append(
+            "'fact' is not a fact key '<subject>/<context>/<what>' or a statement key "
+            "'<subject>/<setting>', in lower case"
+        )
+    if not text:
+        return flaws
+    blanks = cloze_blanks(text)
+    nums = [n for n, _ in blanks]
+    if (
+        not blanks
+        or sorted(nums) != list(range(1, len(nums) + 1))
+        or any(not a.strip() for _, a in blanks)
+    ):
+        flaws.append("'cloze' needs its blanks numbered from 1, each number once and none empty")
+    elif len(blanks) > STATEMENT_BLANKS_MAX:
+        flaws.append(
+            "'cloze' has %d blanks: a statement has at most %d"
+            % (len(blanks), STATEMENT_BLANKS_MAX)
+        )
+    elif "{{" in CLOZE_RE.sub("", text) or "}}" in CLOZE_RE.sub("", text):
+        flaws.append("'cloze' has a blank that is not closed")
+    elif len(blanks) > 1 and not STATEMENT_KEY_RE.match(key or ""):
+        flaws.append("'cloze' has %d blanks under a key that is not a statement's" % len(blanks))
+    if cloze_sentences(text) > STATEMENT_SENTENCES_MAX:
+        flaws.append("'cloze' has more than %d sentences" % STATEMENT_SENTENCES_MAX)
+    return flaws
+
+
+def kits_in_statement_form(plan):
+    """Whether the round's kits may hold #201's statements: a round prepared ahead (the plan's
+    `prepared`, taken at `start`) whose kits were linted by an engine before ONE_BLANK_SINCE, or by
+    one that did not record its version (`prepared.engine`, recorded since)."""
+    meta = (plan or {}).get("prepared") if isinstance(plan, dict) else None
+    if not isinstance(meta, dict) or not meta.get("used"):
+        return False
+    engine = meta.get("engine")
+    return not isinstance(engine, str) or version_tuple(engine) < version_tuple(ONE_BLANK_SINCE)
+
+
+def in_statement_form(c):
+    """A released or kit card in #201's statement form: a statement key, or more than one blank."""
+    return (
+        bool(STATEMENT_KEY_RE.match(c.get("fact") or ""))
+        or len(cloze_blanks(c.get("cloze") or "")) > 1
+    )
+
+
 def context_flaws(text):
     """What is wrong with a card's `context` (#664), in words that name no content: one to
     CONTEXT_SENTENCES_MAX sentences, with no blank."""
@@ -392,7 +462,16 @@ def with_replaces(out, c):
     return out
 
 
-def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded=None, plan=None):
+def round_cards(
+    files,
+    headers=None,
+    caps=None,
+    known=None,
+    rewrite=None,
+    graded=None,
+    plan=None,
+    statements=False,
+):
     """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
     item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
     13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
@@ -407,7 +486,9 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     `plan` (#108, the lint): a card's `guideline` checked against the tags its item's sub-topic
     cites; without it (`save`) only its form. When `files` holds the learner's requested cards
     (REQUEST_FILE, #109), they follow the kits' cards, checked by `requested_cards` against the
-    items `graded` (None: every item) and, with `known`, by the same `card_repeat`."""
+    items `graded` (None: every item) and, with `known`, by the same `card_repeat`. With
+    `statements` (`save`, a kit prepared before ONE_BLANK_SINCE: kits_in_statement_form) the kits'
+    cards may be in #201's statement form; the learner's requests, written at the session, never."""
     problems, cards = [], []
     cited = plan_subtopic_tags(plan)
     rewrites = (
@@ -442,7 +523,7 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
         for c in parsed:
             c["kit"] = kit
             h = headers.get(c["item"])
-            flaws = card_flaws(c)
+            flaws = card_flaws(c, statements)
             if (
                 c["item"] == REWRITE_ITEM
             ):  # a suspended card rewritten (#106, #108): no item, no cap
@@ -917,8 +998,16 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if isinstance((plan or {}).get("cards_rewrite"), list)
         else None
     )
+    # a round prepared before one fact, one blank keeps its statements (ADR 0039): released as
+    # statements, never left out as malformed
+    statements = kits_in_statement_form(plan)
     cards, _ = round_cards(
-        files, caps=caps, known=known_fact_keys(work, st, sid), rewrite=rewrite, graded=graded
+        files,
+        caps=caps,
+        known=known_fact_keys(work, st, sid),
+        rewrite=rewrite,
+        graded=graded,
+        statements=statements,
     )
     if not cards:
         return None
@@ -966,6 +1055,13 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     n["left_out"] += len(over)
     _cap_card_figures(released, card_figure_room(st, figures_given), warnings)
     _release_warnings(n, warnings)
+    kept = sum(1 for c in released if in_statement_form(c)) if statements else 0
+    if kept:
+        warnings.append(
+            "%d card(s) released as statements (several blanks under one key): the round was "
+            "prepared before one fact, one blank (%s); the deck keeps them as older cards "
+            "(ADR 0039)" % (kept, ONE_BLANK_SINCE)
+        )
     counts = {
         "released": len(released),
         "sealed": n["sealed"],

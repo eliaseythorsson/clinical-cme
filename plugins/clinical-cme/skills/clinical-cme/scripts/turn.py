@@ -2534,7 +2534,10 @@ def planning(E, args, flags):
         ]
     more = prep_writing(E, work, flags, first=True)
     nxt["result"].update(more.pop("result", None) or {})  # the claims' counts, when written now
+    read = nxt.get("read", []) + more.pop("read", [])  # the library's pointer stays (#663)
     nxt.update(more)
+    if read:
+        nxt["read"] = read
     return nxt
 
 
