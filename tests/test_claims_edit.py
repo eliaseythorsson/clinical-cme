@@ -77,6 +77,8 @@ def test_the_demote_rule_counts_only_readings_after_the_latest_signature():
         (edit({"statement": "<b>bold</b>"}), "plain text"),
         (edit({"statement": "w" * 501}), "at most 500"),
         (edit({"statement": "x"}, at="yesterday"), "an edit is dated"),
+        (edit({"statement": "x"}, at="2026-99-99T10:00:00Z"), "an edit is dated"),  # no such day
+        (edit({"statement": "x"}, at="2026-12-15\n"), "an edit is dated"),  # a final line end
     ],
 )
 def test_an_edit_that_would_not_pass_the_check_is_refused(action, says):
