@@ -29,7 +29,9 @@ their own, so that the ledger does not grow (ADR 0011):
   read (no source, a source that is not a URL such as `s`, `search:` or `blocked:`, or a note
   saying the page was not read), so it was filed `uncertain`, its note saying why; such a tag is
   due again at the next check, right after the never-checked tags, and a later `current` read
-  from a page drops the mark (issue #579). `region`: the guideline region the records were checked for; after the learner changes it,
+  from a page drops the mark (issue #579). `not_read_since`: the first day of its run of
+  `not_read` filings; from the second in a row the tag is due and sorted by its date, as a tag
+  read (issue #660). `region`: the guideline region the records were checked for; after the learner changes it,
   every record counts as never checked (its supersessions stay).
 - **Overlay, never rewrite.** A superseded tag stays in the learner's copy of the blueprint;
   wherever the engine hands decision points to the author (the plan `prepare` writes) the
