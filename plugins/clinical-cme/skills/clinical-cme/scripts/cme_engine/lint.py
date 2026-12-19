@@ -405,12 +405,14 @@ def rank_problems(files, plan=None, statements=None, revised=False):
 # a short parenthesis, once a point. A strength mark names one graded recommendation; a sentence
 # with none counts once for its quality marks ("level of evidence B", "low-quality evidence").
 GRADE_STRENGTH_RE = re.compile(
-    r"\(\s*class\s+(?:I{1,3}|II[ab]|[123][ab]?)\s*(?:\)|,\s*(?:level|(?-i:LOE)))"
-    r"|\bclass\s+(?:I{1,3}|II[ab]|[123][ab]?)\b,?\s*(?:recommendation|level|(?-i:LOE))"
+    r"\(\s*class\s+(?:I{1,3}|II[ab]|[123][ab]?)\s*(?:\)|,\s*(?:%(level)s|(?-i:LOE)))"
+    r"|\bclass\s+(?:I{1,3}|II[ab]|[123][ab]?)\b,?\s*(?:recommendation|%(level)s|(?-i:LOE))"
     r"|(?-i:\bCOR)\s*:?\s*(?:[123][ab]?|I{1,3}|II[ab])\b"
     r"|\b(?:strong|weak|conditional|discretionary)\s+recommendation"
     r"|\((?:strong|weak|conditional)\s*[,;]"
-    r"|\bgrade\s+(?-i:[12][A-D])\b|(?-i:\(\s*[12][A-D]\s*\)|\(\s*[A-E]-?I{1,3}\s*\))",
+    r"|\bgrade\s+(?-i:[12][A-D])\b|(?-i:\(\s*[12][A-D]\s*\)|\(\s*[A-E]-?I{1,3}\s*\))"
+    # a class's "level" is one of evidence (level A, level of evidence B), never a level of care
+    % {"level": r"level\s+(?:of\s+evidence\b|(?-i:[A-C])\b)"},
     re.I,
 )
 GRADE_QUALITY_RE = re.compile(
