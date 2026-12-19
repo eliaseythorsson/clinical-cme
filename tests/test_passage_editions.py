@@ -315,6 +315,20 @@ def test_a_regions_supersession_is_left_out_of_the_every_set_vote(tmp_path):
     assert "t 2030" not in found and "T 2030" in listed
 
 
+def test_a_tag_whose_sets_name_different_successors_waits_for_the_owner(tmp_path):
+    """#663: every set says superseded, but by two successors: neither is taken (the first set's
+    used to be); the tag is listed for the owner. Successors that differ only by the fold agree."""
+    checks = checks_file(
+        tmp_path,
+        [("A 2030", "A 2034"), ("B 2030", "B/2034"), ("C 2030", "C 2034")],
+        [("A 2030", "A 2035"), ("B 2030", "b 2034"), ("C 2030", "C 2034")],
+    )
+    found, listed = pe.read_checks(str(checks))
+    assert found == {"b 2030": ("B 2030", "B/2034"), "c 2030": ("C 2030", "C 2034")}
+    assert listed == ["A 2030"]
+    assert pe.successors(None, str(checks)) == {"b 2030": "B/2034", "c 2030": "C 2034"}
+
+
 RECORD = {"tag": "A 2030", "status": "superseded", "superseded_by": "A 2034"}
 MALFORMED_CHECKS = [  # (a guideline_checks.json the lapse refuses, the words the refusal names)
     ("{", "JSONDecodeError"),
@@ -388,12 +402,16 @@ def checks_file(tmp_path, first, second=()):
 
 
 # The cases both readers of the successors on record are run on: (the checks' two sets, the
-# owner's rows). Tags are made up; the successor is the first set's, and the owner's row holds.
+# owner's rows). Tags are made up; the sets must agree on the successor, and the owner's row holds.
 PARITY = [
     ([("A 2030", "A 2034")], [("A 2030", "A 2034")], []),  # every set: lapses
     ([("A 2030", "A 2034")], [("A 2030", None)], []),  # one set only: waits for the owner
     ([("A 2030", "A 2034")], [], []),  # the one set that holds it
-    ([("A 2030", "A 2034")], [("A 2030", "A 2035")], []),  # two successors: the first set's
+    (
+        [("A 2030", "A 2034")],
+        [("A 2030", "A 2035")],
+        [],
+    ),  # two successors: waits for the owner (#663)
     ([("A/2030", "a 2030")], [], []),  # its own successor, by the fold
     ([("A 2030", "")], [("A 2030", "A 2034")], []),  # a blank successor
     ([("A 2030", " ")], [("A 2030", " ")], []),

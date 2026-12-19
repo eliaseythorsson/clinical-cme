@@ -14,7 +14,9 @@ Two messages, each sent the moment its part is graded, each opening with the glo
 - **Part 1, after the short questions are answered**: glossary line, A (for these items
   only), B, B2. It closes with one line on the score so far and "The case follows." No gap
   summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
-  `standards.md`). The case is sent straight after it.
+  `standards.md`). The case is sent straight after it. A session that can send mid-turn sends
+  it item by item, each the moment it is written and given to `turn --sent --piece`; the case
+  goes with the last, given to `turn --sent`.
 - **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
   **whole round** (short questions included), E, E2, E3, F.
 
@@ -100,8 +102,8 @@ page lists them under "Reading, listening & figures". None given → an empty li
 
 The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits_hood.md`),
 last before the reflection prompt, prepared and source-checked like the other blocks: send it
-under its heading, adapted only where the answers or the evidence check call for it; drop it
-only where the learner's own answer already explained the mechanism. A round whose author
+under its heading as it stands (`grading.md` §2.3); drop it only where the learner's own answer
+already explained the mechanism. A round whose author
 skipped it, or the questions' message of a round with a case, has none; a round stopped
 before its case has it only when it serves a question answered (the draft leaves a note on the
 case out: the case comes back unread). `save` keeps the note as
@@ -131,7 +133,7 @@ for shorter sessions. Each focused question takes about 150–300 words of it. S
 where the gaps are. Use headings, short paragraphs and the tables above so it scans quickly. Do
 not pad correct answers to look thorough. No pointers back (§6.3).
 
-**Tailoring always wins over speed.** About 30 seconds from the answers to the feedback is the
-target for a typical answer, which the prepared text makes possible; an answer outside the key,
-a defensible alternative or a key that needs correcting gets the time it needs. The round's
+**Tailoring goes into the live parts**; the finished blocks go as they stand. For a typical
+answer the first words come within about 30 seconds and the whole within two minutes; an answer
+outside the key, a defensible alternative or a key that needs correcting gets the time it needs. The round's
 clock measures the wait; nobody shortens the feedback to meet it.

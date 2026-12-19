@@ -13,7 +13,7 @@ from .layout import PREPARED_PATH
 from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
 from .podcasts import thin_coverage
-from .prepared import drop_round_claims, take_prepared
+from .prepared import drop_round_claims, not_allowed_line, take_prepared
 from .scheduling import review_status
 from .spacing import spacing_notice, spacing_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
@@ -40,6 +40,7 @@ from .utilities import (
     job_date,
     labels_needed,
     learner_today,
+    load_json,
     load_json_arg,
     mix_text,
     page_rewrites,
@@ -269,6 +270,11 @@ def cmd_start(args):
     if prepared["used"]:
         plan_out = prepared["summary"]
         status["present"] = prepared["present"]
+        # the sites its checkers found the account does not allow (issue #598), said once, here
+        kept = (load_json(plan_path).get("prepared") or {}).get("fetch_not_allowed")
+        line = not_allowed_line(kept)
+        if line:
+            status["fetch_not_allowed"] = line
     else:
         plan = plan_round(st, args, today)
         save_json(plan, plan_path)
