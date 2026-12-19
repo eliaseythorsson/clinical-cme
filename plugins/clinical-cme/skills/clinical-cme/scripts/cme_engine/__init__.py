@@ -157,5 +157,5 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the review's reading files -> review-files
 #   main.py
 #     open and publish, which run steps again (issue #57) -> open, publish
-#     the round's turns (scripts/turn.py, which loads scripts/turn_sent.py) -> turn
+#     the round's turns (scripts/turn.py) -> turn
 #     main
