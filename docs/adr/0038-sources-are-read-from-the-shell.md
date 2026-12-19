@@ -38,6 +38,34 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   the article itself that time (80,153 characters), not with its browser check, so the check's
   detection is shown by tests only.
 
+## What was measured for every listed host (2026-12-19, #593)
+
+`python3 maintain.py fetch-survey` (`fetch_survey.py`, the maintainer's) asked every entry of
+`hooks/fetch_hosts.txt` through the reader, from the same kind of session, after the owner had
+added the journal hosts to his "Allowed websites": 186 addresses, each from the plugin's data
+or the claims bank's sources, a host's front page, or built by the reader.
+`docs/fetch-survey.md` holds the table (host names, outcome lines and counts only).
+
+- **43 hosts answered with a page of content**: the two program interfaces
+  (`eutils.ncbi.nlm.nih.gov`, `www.ebi.ac.uk`), `pmc.ncbi.nlm.nih.gov`, DailyMed, the
+  regulators and public bodies, the societies, two edited references, and of the journal hosts
+  only `mja.com.au` and `clinician.nejm.org` (front pages).
+- **No DOI of the data reached a page**: 73 DOIs, one for each prefix and journal, were
+  followed through `doi.org`; every landing was a publisher's 403, a page that needs a
+  browser (`linkinghub.elsevier.com`), a sign-in host the gate does not list (Springer,
+  Nature), or a host not on the list. So `doi.org` earns no place in a learner's list: a
+  paper is read by the reader's forms (`pmid:`, `doi:`, `pmc:`), not by its landing page.
+- **Left out, with their reason in the table**: every journal host but the two above; the
+  pages of `pubmed.` and `www.ncbi.nlm.nih.gov` (status 203, a browser check; the front pages
+  read, the records do not); `europepmc.org` (403; its interface on `www.ebi.ac.uk` reads);
+  `eur-lex.europa.eu` (202); `esmo.org` (the data's three addresses 404, the front page 591
+  characters); `accessdata.fda.gov` and `escardio.org` without `www.` (no answer: a
+  certificate the shell does not accept); the Thieme hosts (379 characters, a front door).
+- **A rule made on the way**: a host earns its place when a request to it was part of a run
+  that ended `read:` with at least the reader's `SHORT_TEXT` characters; where the data names
+  addresses of an entry, those decide, and a front page speaks only for an entry the data
+  does not name.
+
 ## Decision
 
 - **A helper reads a page with `python3 <skill>/scripts/fetch_source.py <address>`.** One

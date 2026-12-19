@@ -89,6 +89,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     `passage_misfiled.py` and `passage_editions.py` from beside it, so a run copies all five
   - `evidence_recall.py` — how often `evidence-match` finds the page a bank claim cites, on a
     library of one's own (#552); prints counts only
+  - `fetch_survey.py` — `maintain.py fetch-survey` (#593): asks every host of
+    `hooks/fetch_hosts.txt` through the shell reader and writes `docs/fetch-survey.md` (hosts,
+    outcomes and counts only) and, with `--websites`, the list a learner enters
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
   synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change)
 - `sim/` — simulation harness, run with `/simulate` (`sim/README.md`)

@@ -156,6 +156,7 @@ MOVED = (
 NEVER_IN_ENGINE = (
     "episode-index",
     "episode-snapshot",
+    "fetch-survey",  # issue #593
     "monthly-papers",  # issue #278
     "reading-load",  # docs/reading-load.md
 )  # the maintainer's from the start (issue #238)

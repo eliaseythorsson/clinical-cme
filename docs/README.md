@@ -15,6 +15,7 @@
 | [tasks/](tasks/) | The scheduled tasks: one table (when, model, access, inputs, outputs, budget) and one instruction file per task, with the preflight and the rules every task follows (issue #459, spec #454) |
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
+| [fetch-survey.md](fetch-survey.md) | Which hosts of the fetch gate's list answer the shell reader with a page, measured live: host names, outcome lines and counts, and the hosts left out with their reason (issue #593) |
 | [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading, 0034 one checker a round and teaching blocks, 0035 Opus for every helper and task, 0036 one generated file per command, 0037 the fetch gate, 0038 sources are read from the shell, 0039 one fact, one blank) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
 
