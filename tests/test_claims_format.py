@@ -1598,6 +1598,20 @@ def test_no_text_holds_a_character_a_line_ends_on(char):
     assert any("statement is plain text" in p for p in found), found
 
 
+@pytest.mark.parametrize("char", ["\x7f", "\x80", "\x84", "\x85", "\x86", "\x9f"])
+def test_the_whole_c1_block_is_refused_not_only_its_line_end(char):
+    found = problems(statement="Colchicine is cleared%sby CYP3A4." % char)
+    assert any("statement is plain text" in p for p in found), found
+    assert any("a claim needs a url" in p for p in problems(url="https://example.org/a" + char))
+
+
+def test_the_first_character_after_the_c1_block_is_text():
+    assert problems(statement="Sodium 155\xa0mmol/L at admission.") == []  # U+00A0
+    assert (
+        problems(locator="section 4\xa0b", source={"title": "\xa1A", "body": "b", "year": 1}) == []
+    )
+
+
 def test_a_claim_that_passes_is_one_line_a_file_can_hold():
     c = claim("c1", fact="colchicine clearance", statement="Sodium \u2265 155 mmol/L; \u00b5g.")
     assert cme.claim_problems(c, points={"RHEUM-01b": 3}) == []
