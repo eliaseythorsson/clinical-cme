@@ -672,6 +672,8 @@ def test_out_is_not_written_through_a_link_or_into_a_missing_folder_and_nothing_
         code, printed, asked = out_run(target)
         assert code == fs.EXIT_USAGE and printed.startswith("not written: ") and asked == []
         assert printed.count("\n") == 1 and str(tmp_path) not in printed
+        if target != tmp_path / "no-folder" / "page.txt":  # judged, not only left unemptied
+            assert printed == "not written: --out names a link or what is not a plain file\n"
     assert elsewhere.read_text(encoding="utf-8") == "kept\n"
     assert not (tmp_path / "not-there.txt").exists() and not (tmp_path / "no-folder").exists()
 
@@ -727,6 +729,83 @@ def test_out_is_written_only_for_a_page_read(tmp_path):
         assert not target.exists()
     assert fs.main(["https://example.com/", "--out", str(target)], io.StringIO(), {}, Web({})) == 3
     assert not target.exists()
+
+
+OLDER = "an older made-up page\n"
+NOT_READ = [  # (address, what the web answers, exit, the outcome's first word)
+    ("https://example.com/", {}, 3, "refused"),
+    (
+        "https://www.nice.org.uk/x",
+        {"https://www.nice.org.uk/x": OSError("Tunnel connection failed: 403 Forbidden")},
+        4,
+        "not allowed",
+    ),
+    (NICE, {NICE: (404, HTML, b"gone")}, 5, "not reached"),
+    (NICE, {NICE: (200, HTML, b"<p>please sign in</p>")}, 5, "not reached"),
+    (NICE, {NICE: OSError("x")}, 5, "not reached"),
+]
+
+
+@pytest.mark.parametrize("url, pages, exit_code, outcome", NOT_READ)
+def test_an_older_out_is_emptied_by_every_outcome_but_a_read(
+    tmp_path, url, pages, exit_code, outcome
+):
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+    out = io.StringIO()
+    assert fs.main([url, "--out", str(target)], out, {}, Web(pages)) == exit_code
+    assert out.getvalue().startswith(outcome + ": ") and out.getvalue().count("\n") == 1
+    assert target.read_text(encoding="utf-8") == ""  # emptied, never the earlier page
+
+
+def test_a_read_after_a_failure_still_writes_its_page(tmp_path):
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+    assert fs.main([NICE, "--out", str(target)], io.StringIO(), {}, Web({NICE: OSError("x")})) == 5
+    assert target.read_text(encoding="utf-8") == ""
+    code, printed, _asked = out_run(target)
+    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13\n")
+    assert target.read_text(encoding="utf-8") == "made-up words\n"
+
+
+def test_an_older_out_is_emptied_before_anything_is_asked(tmp_path):
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+    seen = []
+
+    def opener(url, end=None):
+        seen.append(target.read_text(encoding="utf-8"))
+        raise OSError("x")
+
+    assert fs.main([NICE, "--out", str(target)], io.StringIO(), {}, opener) == 5
+    assert seen and set(seen) == {""}
+
+
+def test_an_older_out_that_cannot_be_emptied_is_not_written_and_nothing_is_asked(
+    tmp_path, monkeypatch
+):
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+
+    def stuck(path, text, folder=None):
+        raise OSError("made-up")
+
+    monkeypatch.setattr(fs, "write_out", stuck)
+    web, out = Web({}), io.StringIO()
+    assert fs.main([NICE, "--out", str(target)], out, {}, web) == fs.EXIT_USAGE
+    assert out.getvalue() == "not written: --out could not be emptied\n" and web.asked == []
+
+
+def test_emptying_never_follows_a_link_nor_makes_a_file(tmp_path):
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text(OLDER, encoding="utf-8")
+    link = tmp_path / "link.txt"
+    os.symlink(str(elsewhere), str(link))
+    with pytest.raises(OSError):
+        fs.write_out(str(link), None)
+    assert elsewhere.read_text(encoding="utf-8") == OLDER
+    fs.write_out(str(tmp_path / "fresh.txt"), None)
+    assert not (tmp_path / "fresh.txt").exists()
 
 
 def test_a_bad_call_is_exit_2_and_asks_nothing():
@@ -946,7 +1025,8 @@ def test_out_never_writes_into_a_plugin_data_folder_that_no_variable_names(tmp_p
 
 def test_a_write_that_fails_is_one_line_and_no_page_is_called_read(tmp_path, monkeypatch):
     def full_disk(path, text, folder=None):
-        raise OSError("secret words")
+        if text is not None:  # an older file is emptied; the page is not written
+            raise OSError("secret words")
 
     monkeypatch.setattr(fs, "write_out", full_disk)
     code, printed, _asked = out_run(tmp_path / "page.txt")
@@ -1194,6 +1274,94 @@ def test_out_lands_in_the_folder_that_was_judged_though_another_takes_its_name(t
     assert (other / "page.txt").read_text(encoding="utf-8") == "kept\n"
     assert os.listdir(str(other)) == ["page.txt"]
     assert (tmp_path / "moved" / "page.txt").read_text(encoding="utf-8") == "made-up words\n"
+
+
+@needs_dir_fd
+def test_emptying_inside_the_opened_folder_never_follows_a_link_nor_makes_a_file(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text(OLDER, encoding="utf-8")
+    (work / "page.txt").write_text(OLDER, encoding="utf-8")
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    assert why is None and folder is not None
+    try:
+        fs.write_out(str(tmp_path / "not-here" / "page.txt"), None, folder)  # the open folder's
+        assert (work / "page.txt").read_text(encoding="utf-8") == ""
+        os.symlink(str(elsewhere), str(work / "link.txt"))
+        with pytest.raises(OSError):
+            fs.write_out("link.txt", None, folder)
+        fs.write_out("fresh.txt", None, folder)
+    finally:
+        os.close(folder)
+    assert elsewhere.read_text(encoding="utf-8") == OLDER
+    assert sorted(os.listdir(str(work))) == ["link.txt", "page.txt"]
+
+
+def swap_after_check(monkeypatch, swap):
+    """`out_check` as it is, then `swap` run before anything else: the race the open folder
+    and the checks of `write_out` stand against."""
+    check = fs.out_check
+
+    def checked(path, gate_, env):
+        answer = check(path, gate_, env)
+        swap()
+        return answer
+
+    monkeypatch.setattr(fs, "out_check", checked)
+
+
+@pytest.mark.parametrize("kind", ["hard link", "link", "dangling link", "pipe", "folder"])
+def test_a_judged_out_swapped_before_it_is_emptied_is_not_written_and_nothing_is_asked(
+    tmp_path, monkeypatch, kind
+):
+    if kind == "pipe" and not hasattr(os, "mkfifo"):
+        pytest.skip("no pipes here")
+    target = tmp_path / "page.txt"
+    target.write_text(OLDER, encoding="utf-8")
+    victim = tmp_path / "victim.txt"
+    victim.write_text("kept\n", encoding="utf-8")
+
+    def swap():
+        os.remove(str(target))
+        if kind == "hard link":
+            os.link(str(victim), str(target))
+        elif kind == "link":
+            os.symlink(str(victim), str(target))
+        elif kind == "dangling link":
+            os.symlink(str(tmp_path / "not-there.txt"), str(target))
+        elif kind == "pipe":
+            os.mkfifo(str(target))
+        else:
+            target.mkdir()
+
+    swap_after_check(monkeypatch, swap)
+    web, out = page(NICE, b"<p>made-up</p>"), io.StringIO()
+    assert fs.main([NICE, "--out", str(target)], out, {}, web) == fs.EXIT_USAGE
+    assert out.getvalue() == "not written: --out could not be emptied\n" and web.asked == []
+    assert victim.read_text(encoding="utf-8") == "kept\n"
+    assert not (tmp_path / "not-there.txt").exists()
+
+
+@needs_dir_fd
+def test_an_older_out_is_emptied_in_the_folder_that_was_judged_though_another_takes_its_name(
+    tmp_path, monkeypatch
+):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    (work / "page.txt").write_text(OLDER, encoding="utf-8")
+    (other / "page.txt").write_text("kept\n", encoding="utf-8")
+
+    def swap():
+        os.rename(str(work), str(tmp_path / "moved"))
+        os.symlink(str(other), str(work))
+
+    swap_after_check(monkeypatch, swap)
+    web = Web({NICE: OSError("x")})
+    assert fs.main([NICE, "--out", str(work / "page.txt")], io.StringIO(), {}, web) == 5
+    assert (other / "page.txt").read_text(encoding="utf-8") == "kept\n"
+    assert (tmp_path / "moved" / "page.txt").read_text(encoding="utf-8") == ""
 
 
 @needs_dir_fd
