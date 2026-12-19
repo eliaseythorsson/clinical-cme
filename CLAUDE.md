@@ -20,7 +20,7 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 ## Commands
 
 ```bash
-python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/{cme,turn}.py \
+python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/{cme,turn,turn_sent}.py \
   plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py maintain_engine.py \
   central_*.py
 python3 -m pytest -q -n auto tests   # CI also runs CME_TEST_SUBPROCESS=1 on main
@@ -50,7 +50,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `scripts/cme.py` — the engine entry point (Python 3.8+, standard library only); it only
     calls `main` of `scripts/cme_engine/`: one module per part, each importing only from modules
     above it, module map in its `__init__.py` (ADR 0024). `scripts/turn.py` — a round's steps
-    (ADR 0020). `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
+    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) from beside it, so
+    the two ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
     outcome line and the page's text out, under the fetch gate's list; it loads
     `hooks/fetch_gate.py` by path and imports nothing from the engine
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,

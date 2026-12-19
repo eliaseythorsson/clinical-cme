@@ -63,6 +63,7 @@ CHANGELOG.md                  what changed in each version and page update
 scripts/cme.py                the state engine (turn, start, present, save, close, prepare, finish-prepare, stats …)
 scripts/cme_engine/           the engine's code, one module per part (cme.py runs it)
 scripts/turn.py               a round's steps: `cme.py turn` reads the phase and prints `next`
+scripts/turn_sent.py          the part of turn.py that files what was sent (`turn --sent`)
 references/store.md           the store: documents, tools, kinds of store, setup, recovery, export
 references/publishing.md      reading the store and publishing what a job wrote (every job)
 references/state_schema.md    the index of the ledger and command files below, by section
