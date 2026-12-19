@@ -31,6 +31,7 @@ SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
+WEBSITES = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/websites.py"
 CHECK = "plugins/clinical-cme/skills/clinical-cme/scripts/check_sites.py"
 
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ""  # run only the inversions whose name holds this
@@ -3218,6 +3219,69 @@ COUNT_INVERSIONS = [
     ),
 ]
 
+# the sites the learner's account lacks (issue #598), and the line that names them at `start`
+NOT_ALLOWED_INVERSIONS = [
+    (
+        "not allowed: a name that runs on is cut down to a shorter host",
+        '{1,253})(?=$|[ \\t`,;)])"',
+        '{1,253})(?![A-Za-z0-9.:/@-])"',
+    ),
+    (
+        "not allowed: `not reached` counted too",
+        're.compile(r"\\bnot[ \\t]+allowed:[ \\t]*`?',
+        're.compile(r"\\bnot[ \\t]+(?:allowed|reached):[ \\t]*`?',
+    ),
+    (
+        "not allowed: never reported",
+        '    if not_allowed["count"]:  # issue #598',
+        "    if False:  # issue #598",
+    ),
+    (
+        "not allowed: not kept for start",
+        '            plan["prepared"] = dict(plan["prepared"], fetch_not_allowed=not_allowed)\n',
+        "            pass\n",
+    ),
+    (
+        "not allowed: the learner told of a host the plugin does not list",
+        "        entry = listed_entry(h, listed) if isinstance(h, str)",
+        "        entry = h if isinstance(h, str)",
+    ),
+    (
+        "not allowed: with no list to read, every host named",
+        "        entry = listed_entry(h, listed) if isinstance(h, str)",
+        "        entry = (listed_entry(h, listed) if listed else h) if isinstance(h, str)",
+    ),
+    (
+        "not allowed: any text named to the learner",
+        " if isinstance(h, str) and REFUSED_HOST_RE.match(h) else None",
+        " if isinstance(h, str) else None",
+    ),
+]
+
+# the plugin's list read for that line: the gate's list only while nothing is there (#598)
+WEBSITES_INVERSIONS = [
+    (
+        "not allowed: a `www.` host named as its bare entry",
+        '        elif host in (entry, "www." + entry):\n            return host',
+        '        elif host in (entry, "www." + entry):\n            return entry',
+    ),
+    (
+        "not allowed: a tree's bare name named as `*.name`",
+        "            if host == entry[2:]:\n                return host",
+        "            if host == entry[2:]:\n                return entry",
+    ),
+    (
+        "not allowed: a tree's bare name not on the list",
+        "            if host == entry[2:]:\n                return host\n",
+        "",
+    ),
+    (
+        "not allowed: an unreadable list falls back to the gate's",
+        "        if not os.path.lexists(path):",
+        "        if not websites_entries(path):",
+    ),
+]
+
 # the count kept with the prepared round and read by its testing note (issue #573)
 NOTE_INVERSIONS = [
     (
@@ -3532,6 +3596,9 @@ def main():
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
+        not_allowed = ["tests/test_fetch_not_allowed.py"]
+        open_ += run(copy, PREPARED, NOT_ALLOWED_INVERSIONS, not_allowed)
+        open_ += run(copy, WEBSITES, WEBSITES_INVERSIONS, not_allowed)
         open_ += run(copy, CHECK, CHECK_INVERSIONS, ["tests/test_check_sites.py"])
     every = (
         GATE_INVERSIONS
@@ -3540,6 +3607,8 @@ def main():
         + PDF_INVERSIONS
         + COUNT_INVERSIONS
         + NOTE_INVERSIONS
+        + NOT_ALLOWED_INVERSIONS
+        + WEBSITES_INVERSIONS
         + CHECK_INVERSIONS
     )
     total = sum(1 for name, _, _ in every if ONLY in name)

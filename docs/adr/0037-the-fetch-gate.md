@@ -30,6 +30,8 @@ ADR 0038: sources are read from the shell, under this gate's list.
 - **An entry is one host**: the name and `www.` + the name. A leading dot marks a tree (the
   name and everything under it), in the shipped list only, for a publisher that gives each
   journal a host; a test names the trees (two).
+  This is the gate's list only: an account's "Allowed websites" entry opens exactly the host
+  written, with no `www.` rule (ADR 0038).
 - **A learner's additions are one file**, `fetch_hosts.txt` in the plugin's data folder
   (`CLAUDE_PLUGIN_DATA`). Nothing in the hook's input can name a list. (The shell reader of
   ADR 0038 reads the shipped list alone: in a shell the caller's environment could name the

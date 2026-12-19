@@ -595,6 +595,8 @@ def started(E, args, out, resume=False, late=None):
                 "as": "in your words",
             }
         )
+    if (out.get("fetch_not_allowed") or {}).get("say"):  # the sites the account lacks (#598)
+        say.append({"line": out["fetch_not_allowed"]["say"], "as": "word for word"})
     for w in out.get("warnings") or []:
         say.append({"line": w, "as": "one line, in your words"})
     nxt["say"] = say
