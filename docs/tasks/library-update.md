@@ -46,8 +46,10 @@ holds file names, counts and tags only.
    `old=$(gh api repos/eliaseythorsson/cme-library/git/ref/heads/index --jq .object.sha)`, then
    `gh api -X PATCH repos/eliaseythorsson/cme-library/git/refs/tags/index-previous -f sha=$old
    -F force=true`, or where that says there is no such tag `gh api
-   repos/eliaseythorsson/cme-library/git/refs -f ref=refs/tags/index-previous -f sha=$old`. No
-   branch `index` yet (a first push): no tag, go on. Then, with no clone of the repo: in a new
+   repos/eliaseythorsson/cme-library/git/refs -f ref=refs/tags/index-previous -f sha=$old`.
+   Only a `404` to the first command (no branch `index` yet: a first push) goes on without a
+   tag. Any other failure of it (no network, no access, an empty `$old`), or a tag that could
+   be neither moved nor made: report it and stop, nothing is pushed. Then, with no clone of the repo: in a new
    empty folder, `git init`, copy the four files in, `git add` them, commit ("Library index,
    built <date>: N documents, P passages, C topic cards"), and `git push --force
    https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
@@ -59,8 +61,8 @@ holds file names, counts and tags only.
    documents with characters lost at extraction before a number, unreadable passages left out
    or a row with a lost character, #684; documents with a tag and no year, to rename or give
    a year in `library.json`; and two documents that share a large part of their long passages,
-   `with`, for the owner to say whether it is one document twice or two editions, #685) and
-   its `check_count`; the summary's `screen` (characters lost, unreadable passages and repeats
+   `with`, for the owner to say whether it is one document twice or two editions, #685) its
+   `check_count` and, where the list was cut, `check_not_listed`; the summary's `screen` (characters lost, unreadable passages and repeats
    left out, short passages); `not_indexed`; the summary's `cards.followed` (topic cards read from a newer edition's
    document, #548); and the bank's sources this library holds a newer edition of: `python3
    $T/passage_claims.py editions <library folder> --bank $T/bank` (the clone of step 2), and name each pair of

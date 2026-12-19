@@ -276,8 +276,9 @@ def _pieces(para, size):
 
 SCREEN_VERSION = 1  # in the folder's fingerprint: a changed screen rebuilds
 # What a PDF font without a mapping to Unicode leaves in the text: C0 and C1 control characters
-# and DEL; tab, line feed and carriage return are white space, not these (issue #684).
-CONTROL = r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+# and DEL; U+0009 to U+000D (tab, line feed, vertical tab, form feed, carriage return) are
+# white space and page breaks, not these (issue #684).
+CONTROL = r"[\x00-\x08\x0e-\x1f\x7f-\x9f]"
 CONTROL_RE = re.compile(CONTROL)
 # The one visible mark a control character becomes (U+FFFD, which a decoder also writes for a
 # byte it cannot read): it says a character was lost at extraction and never which. A reader
@@ -294,6 +295,7 @@ SHARED_SHARE = 0.3  # of the long passages of the document with fewer of them
 SHARED_MIN = 5  # shared long passages below this are never a pair
 SHARED_DOCUMENTS = 4  # a long passage in more documents than this is boilerplate, not counted
 SHARED_LISTED = 40  # pairs the summary lists at most
+CHECK_LISTED = 60  # entries of one kind `check` lists at most; `check_not_listed` counts the rest
 BIG_DB = 45 * 1024 * 1024  # bytes: `verify` notes a packed database over this (GitHub: 50 MB)
 REFUSED_DB = 100 * 1024 * 1024  # bytes: GitHub refuses a file of this size
 
@@ -2083,7 +2085,8 @@ def smoke_sources(get, count=4):
 
 def screen_summary(docs, shared):
     """What the build's screen found in a library (issues #684 to #686), for the summary:
-    (`screen`, the entries it adds to `check`). `screen`: the characters lost at extraction
+    (`screen`, the entries it adds to `check`, how many it found before the cut to CHECK_LISTED
+    of a kind). `screen`: the characters lost at extraction
     (`lost`: documents, passages, characters, how many directly before a number, and the rows
     that hold one), the unreadable passages left out per document, the repeats left out, the
     short passages kept. `check` gets a document with CHECK_LOST or more lost characters before
@@ -2126,8 +2129,8 @@ def screen_summary(docs, shared):
             why.append("%d rows hold a lost character" % s["rows_lost"])
         if why:
             listed.append((-c.get("before_number", 0), d.get("file") or "", "; ".join(why)))
-    check = [{"document": name, "why": why} for _, name, why in sorted(listed)][:60]
-    check += [
+    check = [{"document": name, "why": why} for _, name, why in sorted(listed)]
+    years = [
         {
             "document": d.get("file"),
             "why": "a guideline tag and no year: give the year in the file's name or in "
@@ -2135,17 +2138,19 @@ def screen_summary(docs, shared):
         }
         for d in docs
         if d.get("tag") and d.get("year") is None
-    ][:60]
-    check += [
+    ]
+    pairs = [
         {
             "document": pair["documents"][0],
             "with": pair["documents"][1],
             "why": "they share %d of their long passages (of %d and %d): one document held "
             "twice, or two editions?" % ((pair["shared"],) + tuple(pair["long"])),
         }
-        for pair in shared[:SHARED_LISTED]
+        for pair in shared
     ]
-    return screen, check
+    kinds = ((check, CHECK_LISTED), (years, CHECK_LISTED), (pairs, SHARED_LISTED))
+    found = sum(len(of) for of, _ in kinds)
+    return screen, [entry for of, most in kinds for entry in of[:most]], found
 
 
 def summary(header, lines, out, data):
@@ -2157,6 +2162,14 @@ def summary(header, lines, out, data):
             f = families.setdefault(d["rows_family"], {"documents": 0, "rows": 0})
             f["documents"] += 1
             f["rows"] += d["rows"]
+    flagged = [
+        {
+            "document": d.get("file"),
+            "why": "; ".join(d[k] for k in ("flag", "checked_error") if d.get(k)),
+        }
+        for d in docs
+        if d.get("flag") or d.get("checked_error")
+    ]
     said = {
         "ok": True,
         # a library's summary is pushed with its index: the file's name, not the path of the
@@ -2178,14 +2191,7 @@ def summary(header, lines, out, data):
         "unanswered": sum(
             1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
         ),
-        "check": [
-            {
-                "document": d.get("file"),
-                "why": "; ".join(d[k] for k in ("flag", "checked_error") if d.get(k)),
-            }
-            for d in docs
-            if d.get("flag") or d.get("checked_error")
-        ][:60],
+        "check": flagged[:CHECK_LISTED],
         # files the person said are the full document (issue #285), while their hash holds
         "checked": [d.get("file") for d in docs if d.get("checked")][:60],
         "licences": _count(
@@ -2194,9 +2200,13 @@ def summary(header, lines, out, data):
     }
     if header["source"] == "personal":
         said["shared_passages"] = shared_passages(docs, rows)
-        said["screen"], more = screen_summary(docs, said["shared_passages"])
+        said["screen"], more, found = screen_summary(docs, said["shared_passages"])
         said["check"] += more
-        said["check_count"] = len(said["check"])
+        # all that was found; `check` lists at most CHECK_LISTED of a kind, and
+        # `check_not_listed` says how many it leaves out
+        said["check_count"] = len(flagged) + found
+        if said["check_count"] > len(said["check"]):
+            said["check_not_listed"] = said["check_count"] - len(said["check"])
         del said["shared_passages"][SHARED_LISTED:]
         # recommendation rows (issue #266): by family, and the parsers that failed on a file
         said["rows"] = len(recs)

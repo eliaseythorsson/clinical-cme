@@ -110,6 +110,34 @@ def test_a_character_that_reads_as_white_space_is_marked_before_the_lines_are_re
     }
 
 
+def test_a_text_file_keeps_its_page_breaks_and_marks_what_would_vanish(tmp_path):
+    """U+0009 to U+000D are white space: a form feed or a vertical tab in a text file is a page
+    or line break, never a lost character. U+001F is one, and is marked in the file's text
+    before its lines are read (it reads as white space there too)."""
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    (folder / "pages 2031.txt").write_text(
+        "Widgets are counted on Mondays.\f12 gadgets follow on the next page,\x0b34 after a "
+        "vertical tab,\t56 after a tab,\r\n78 after a line end.\n"
+    )
+    (folder / "lost 2032.txt").write_text("Widgets aged \x1f65 units are counted.\n")
+    header, lines = ei.build_library(str(folder), "2026-12-19", rows=None)
+    by = {d["file"]: d for d in header["documents"]}
+    text = {by_n: t for by_n, _, t in lines}
+    assert "screen" not in by["pages 2031.txt"]
+    assert LOST not in text[1] and "12 gadgets" in text[1] and "78 after" in text[1]
+    assert text[0] == "Widgets aged %s65 units are counted." % LOST
+    assert by["lost 2032.txt"]["screen"]["lost"] == {
+        "characters": 1,
+        "passages": 1,
+        "before_number": 1,
+    }
+    for white in "\t\n\x0b\x0c\r":
+        assert not ei.CONTROL_RE.search(white) and ei.mark_lost(white) == white
+    for control in "\x00\x08\x0e\x1f\x7f\x9f":
+        assert ei.mark_lost(control) == LOST
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="needs pdftotext")
 def test_a_pdf_font_without_a_mapping_is_read_with_the_mark(tmp_path):
     folder = tmp_path / "lib"
@@ -345,9 +373,48 @@ def test_the_build_counts_a_row_with_a_control_character_and_leaves_its_wording(
 
 def test_a_row_with_a_control_character_is_counted_and_keeps_its_wording():
     docs = [{"file": "a 2031.pdf", "tag": "A 2031", "year": 2031, "screen": {"rows_lost": 2}}]
-    screen, check = ei.screen_summary(docs, [])
-    assert screen["lost"]["rows"] == 2
+    screen, check, found = ei.screen_summary(docs, [])
+    assert screen["lost"]["rows"] == 2 and found == 1
     assert check == [{"document": "a 2031.pdf", "why": "2 rows hold a lost character"}]
+
+
+def test_a_long_check_list_says_how_many_it_leaves_out():
+    most = ei.CHECK_LISTED
+    docs = [{"file": "n%03d.txt" % n, "tag": "N %d" % n, "year": None} for n in range(most + 2)]
+    docs += [
+        {"file": "l%03d 2031.txt" % n, "tag": "L", "year": 2031, "screen": {"rows_lost": 1}}
+        for n in range(most + 3)
+    ]
+    pairs = [
+        {"documents": ["a%d" % n, "b%d" % n], "shared": 9, "long": [9, 9]}
+        for n in range(ei.SHARED_LISTED + 4)
+    ]
+    _, check, found = ei.screen_summary(docs, pairs)
+    assert len(check) == 2 * most + ei.SHARED_LISTED
+    assert found == len(check) + 2 + 3 + 4
+    _, check, found = ei.screen_summary(docs[:most], pairs[: ei.SHARED_LISTED])
+    assert found == len(check) == most + ei.SHARED_LISTED  # at the cut: nothing left out
+
+
+def test_the_summary_counts_what_its_check_list_leaves_out():
+    def said(flagged, no_year):
+        docs = [
+            {"file": "f%03d 2031.txt" % n, "tag": "F", "year": 2031, "passages": 1, "flag": "x"}
+            for n in range(flagged)
+        ] + [
+            {"file": "n%03d.txt" % n, "tag": "N %d" % n, "year": None, "passages": 1}
+            for n in range(no_year)
+        ]
+        header = ei.header_of("personal", "2026-12-19", docs)
+        return ei.summary(header, [], "out/library.jsonl.gz", b"")
+
+    most = ei.CHECK_LISTED
+    cut = said(most + 5, most + 1)
+    assert len(cut["check"]) == 2 * most and cut["check_count"] == 2 * most + 6
+    assert cut["check_not_listed"] == 6
+    whole = said(most, 1)
+    assert whole["check_count"] == len(whole["check"]) == most + 1
+    assert "check_not_listed" not in whole
 
 
 # ---------------------------------------------------------------- verify (#686)
@@ -439,6 +506,26 @@ def test_verify_refuses_a_database_that_lost_passages(tmp_path, capsys):
     problems = verify(stage, capsys)["problems"]
     assert any("meta says" in p for p in problems)
     assert any("the database holds" in p for p in problems)
+
+
+def test_verify_refuses_what_the_integrity_check_reports(tmp_path, capsys):
+    """A database that opens, counts right and raises nothing, and that SQLite's integrity check
+    still faults: a column declared not null that holds a null."""
+    stage, _ = built(tmp_path, capsys)
+
+    def change(db):
+        db.execute("update passages set locator = null where id = 1")
+        db.execute("pragma writable_schema = on")
+        db.execute(
+            "update sqlite_master set sql = replace(sql, 'locator text', 'locator text not null') "
+            "where name = 'passages'"
+        )
+
+    repack(stage, change)
+    said = verify(stage, capsys)
+    assert not said["ok"] and len(said["problems"]) == 1
+    assert said["problems"][0].startswith("library.db: integrity_check: ")
+    assert said["counts"]["db"] == said["counts"]["lines"]  # nothing else is wrong with it
 
 
 def test_verify_refuses_a_damaged_database(tmp_path, capsys):

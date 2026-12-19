@@ -95,6 +95,8 @@ another file).
   null; `licence` is always null in a library of one's own (it is the open index's field, and
   the summary's `licences` stays `{}`). The build looks no address up: for the library to carry
   one, give it in `library.json`.
+- **A long list.** `check` lists at most 60 entries of a kind; `check_count` is all that was
+  found and `check_not_listed` how many the list leaves out.
 - **File names.** The summary names its files (`out`, `db`, `cards.out`) without their folders.
 - **Before the files go anywhere:** `python3 evidence_index.py verify <folder with the built
   files>` reads each archive to its end, runs SQLite's integrity check and the full-text
