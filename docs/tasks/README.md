@@ -47,19 +47,19 @@ makes, fires and deletes tasks.
 One command per repo, then one check per connector. Run them in this order; the first failure
 prints one line and the task stops. `<o>/<r>` is the owner and name.
 
-- **First, every scheduled task: no push to `clinical-cme`.** `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
-  must not print `true` (`false`, `null`, empty or an error all pass). Each scheduled task reads
-  untrusted text (web pages, submissions, bank files), and a session that reads it must not be
-  able to change the skill (#501, #520). The task's environment can attach and clone
-  `clinical-cme` whatever the prompt says, so this checks what the session got, not what it was
-  asked for. On `true`: `preflight failed: push access to clinical-cme; remove clinical-cme from
-  this task's repositories: see clinical-cme#455`. `library-update` is exempt: it runs in the
-  owner's chat on the Mac, reads no web page, and pushes only to `cme-library`.
-  `overnight-prep` warns instead of stopping (#589): the app gives a scheduled task no list of
+- **First, every scheduled task: no push to `clinical-cme`.** Run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
+  (`false`, `null`, empty or an error: nothing to note). Each scheduled task reads untrusted
+  text (web pages, submissions, bank files), and a session that reads it must not change the
+  skill (#501, #520). The task's environment can attach and clone `clinical-cme` whatever the
+  prompt says, so this checks what the session got, not what it was asked for. On `true` the
+  task warns and goes on (#589; owner, 2026-12-19): the app gives a scheduled task no list of
   repositories to remove `clinical-cme` from, and its access comes from the account's Claude
-  GitHub app, so the stop held every night. On `true` it goes on, never pushes, clones nothing
-  of this repository (it runs the installed skill), and its report ends `push: clinical-cme`.
-  Its helpers fetch only through the gate's list (ADR 0037).
+  GitHub app, so a stop here held every run. The task then never pushes, commits to, opens a PR
+  on or comments on `clinical-cme`; a read-only clone, where its file asks for one, stays
+  read-only; its helpers fetch only through the gate's list (ADR 0037); its report ends
+  `push: clinical-cme`. `overnight-prep` clones nothing of this repository (it runs the
+  installed skill). `library-update` is exempt: it runs in the owner's chat on the Mac, reads
+  no web page, and pushes only to `cme-library`.
 - **The checks decide, not the attach** (#516). A task names the access it needs; whether the
   session has it is what the check below shows. The task's environment may already have the repo
   in its scope, and `add_repo` may not be in the session at all (2026-12-15). So for each repo,
@@ -86,7 +86,7 @@ The line to print, one line only, in this form:
 > `preflight failed: <what is missing> on <repo or connector>; <the fix>: see clinical-cme#455`
 
 For example: `preflight failed: Claude GitHub App not installed on cme-library, or the repo not attached: see clinical-cme#455`.
-Other causes: `push access to clinical-cme` (the first check); `no push access to clinical-cme-claims`; `"Allow auto-merge" is off on clinical-cme-claims`;
+Other causes: `no push access to clinical-cme-claims`; `"Allow auto-merge" is off on clinical-cme-claims`;
 `Claude_Docs connector not connected`. #455 is the owner's settings ticket.
 
 ## Times
