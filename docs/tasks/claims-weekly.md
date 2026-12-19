@@ -168,10 +168,18 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    `audit-$RUN`: one round a run), `date` (`$TODAY`), `verdict` (`agree` or `disagree`), and, only for `disagree`, `says` in
    its own words (at most 500 characters, no quotation). A claim whose page it cannot find in the
    index gets no reading. Replies `done`.
-3. Put the readings into `readings/<DOMAIN>/<sub-topic>.jsonl`, the sub-topic of each claim's file,
-   one branch `audit/$RUN`; `python3 check.py` and the unit tests pass; PR titled "Weekly audit
-   $TODAY: N readings (clinical-cme#454)", body counts only; turn on auto-merge. The usual rules raise or
-   contest standings later; do not edit a standing by hand.
+3. On one branch `audit/$RUN`: `python3 tools/audit.py file --readings $B/audit_readings.jsonl`
+   (#687). It counts each reading on its claim by the format's own rules (one that agrees makes a
+   checked claim corroborated, one that disagrees makes it contested), appends the reading to
+   `readings/<DOMAIN>/<sub-topic>.jsonl` and writes the claims files whose standings changed. It
+   prints ids and counts: `filed`, `dropped` (a round's second reading), `refused` (claim, point
+   and reason; not written), `corroborated`, `contested`. Never copy a reading into `readings/`
+   and never edit a standing by hand: the bank's check refuses a claim whose standing does not
+   agree with its readings. Exit 2, or a bank whose `audit.py` has no `file` command: no branch
+   and no PR; say so in the report. Then `python3 check.py` and the unit tests pass; PR titled
+   "Weekly audit $TODAY: N readings (clinical-cme#454)", body counts and the contested ids only;
+   turn on auto-merge. A contested claim reaches the signing page with the next queue the inbox
+   prompt republishes.
 4. **Lapse.** In the same clone: `python3 tools/audit.py lapse --checks
    $W/cme/plugins/clinical-cme/skills/clinical-cme/templates/guideline_checks.json --date $TODAY
    --dry-run`. The command reads its two sources itself (#517): the bank's own `successors.json`
@@ -207,7 +215,7 @@ report is counts.
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
   held back, points left empty (recorded, of them short of a source; held back by `select`; taken again
   for a source with no claim; left empty twice, by id: the owner's list), pages that answer no point (point, tag, page), PRs;
-  (3) audit: readings, disagreements, lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
+  (3) audit: readings filed (and refused), corroborated, contested (ids), lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
   token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the session's own),
   how the repos were reached (`repos: scope` or `repos: attached <names>`, README "Preflight"),
   the times (README "Times"), open PRs, anything refused or skipped, and tags the owner
