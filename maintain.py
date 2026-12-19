@@ -368,7 +368,7 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     ("Lookup: the work folder", ("work_folder.md",), 12000),
-    ("Lookup: the round's clock", ("round_clock.md",), 4600),
+    ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
     ("Lookup: a block or the theme", ("spacing_theme.md",), 6500),
     ("Lookup: a spacing setting", ("spacing_policy.md",), 7000),

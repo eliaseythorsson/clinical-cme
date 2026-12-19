@@ -167,6 +167,33 @@ def test_one_message_has_no_delivering_and_the_same_first_words_and_complete():
         assert cme.round_timing(s)["timing"] == t
 
 
+def test_pieces_that_never_ended_have_first_words_and_no_complete(work):
+    s = copy.deepcopy(PIECES)
+    del s[3]["complete_at"]
+    s[3]["open"] = True  # the last piece, with the case, was never filed
+    t = cme.round_timing(s)["timing"]
+    assert t["questions_feedback"] == {"first_words": 1.0} and "delivering" not in t
+    # so it pulls no median of `complete` down, and counts for the first words
+    work.init(today="2026-11-01")
+    st = work.read_ledger()
+    day = cme.parse_date(DAY)
+    cme.record_round(st, dict(copy.deepcopy(ROUND), stamps=PIECES, reflection=REFLECTION), day)
+    more = dict(copy.deepcopy(ROUND), stamps=s, reflection=REFLECTION, log_id="S0002")
+    cme.record_round(st, more, day)
+    out = cme.timing_stats(st)
+    assert out["timed_rounds"] == 2
+    assert out["questions_feedback"] == {"median_first_words": 1.0, "median_complete": 9.0}
+    assert out["median_delivering"] == 8.0  # of the one round sent in pieces, not of both
+
+
+def test_a_second_stamp_of_the_questions_feedback_does_not_count_twice():
+    s = copy.deepcopy(PIECES)
+    s[3]["words"] = 400
+    once = cme.round_timing(s)
+    again = dict(s[3], at=at("08:12"), complete_at=at("08:15"))
+    assert cme.round_timing(s[:4] + [again] + s[4:]) == once
+
+
 def test_the_wait_runs_from_the_last_answer_before_the_feedback_and_needs_one():
     s = copy.deepcopy(PIECES)
     s.insert(2, {"what": "answer:questions", "at": at("07:56")})  # answered in two messages
@@ -652,7 +679,7 @@ def test_close_prints_the_hint_and_the_page_file_carries_it(timed):
     assert stats["budget_minutes"] == 30 and stats["median_answering"] == 28.0
     # only the fifth round timed its questions' feedback (the four stored ones carry no such part)
     assert stats["questions_feedback"] == {"median_first_words": 1.0, "median_complete": 1.0}
-    assert stats["median_delivering"] == 0.0
+    assert stats["median_delivering"] is None  # no round was sent in pieces
 
 
 # ---- the page -----------------------------------------------------------------------------------

@@ -437,11 +437,14 @@ def round_timing(stamps):
         for ev in events
         if not (ev[3] == "save" and "sent:feedback" in whats)
     )
-    seen, kept = set(), []
+    seen, kept, feedback = set(), [], None
     for ev in events:  # the first of each step counts: a command run again changes nothing
         w = ev[2]
         if w in seen and (w.startswith("sent:") or w in ("start", "save", "close")):
             continue
+        if w == QFEEDBACK_COMPLETE and ev[3] is not feedback:
+            continue  # of a stamp that does not count
+        feedback = ev[3] if w == QFEEDBACK_SENT else feedback
         seen.add(w)
         kept.append(ev)
         if w in ("close", "answer:reflection"):
@@ -495,16 +498,19 @@ def round_timing(stamps):
 def questions_feedback_wait(kept):
     """{"first_words", "complete"} of round_timing's events: the minutes from the short questions'
     answers (the last message of them before the feedback) to the feedback's first words and to
-    the whole of it, to two places and not cut; None without both stamps."""
+    the whole of it, to two places and not cut; None without both stamps. No "complete" for pieces
+    that never ended (the stamp still `open`): nothing says when the whole was out."""
     sent = next((ev for ev in kept if ev[2] == QFEEDBACK_SENT), None)
     asked = [ev[0] for ev in kept if ev[2] == "answer:questions" and sent and ev[0] <= sent[0]]
     if not asked:
         return None
-    done = next((ev[0] for ev in kept if ev[2] == QFEEDBACK_COMPLETE), sent[0])
-    return {
-        "first_words": round((sent[0] - asked[-1]).total_seconds() / 60.0, 2),
-        "complete": round((done - asked[-1]).total_seconds() / 60.0, 2),
-    }
+    done = next((ev[0] for ev in kept if ev[2] == QFEEDBACK_COMPLETE), None)
+    if done is None and not sent[3].get("open"):
+        done = sent[0]  # one message: complete with its first words
+    out = {"first_words": round((sent[0] - asked[-1]).total_seconds() / 60.0, 2)}
+    if done is not None:
+        out["complete"] = round((done - asked[-1]).total_seconds() / 60.0, 2)
+    return out
 
 
 def is_timed(sess):

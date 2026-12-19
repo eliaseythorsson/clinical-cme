@@ -295,7 +295,9 @@ def timing_stats(st):
         "median_answering": med("answering"),
         "median_waiting": med("waiting"),
         "median_reading": med("reading"),
-        "median_delivering": med("delivering"),
+        "median_delivering": median(  # only the rounds sent in pieces
+            [float(s["timing"]["delivering"]) for s in rounds if "delivering" in s["timing"]]
+        ),
         "questions_feedback": {
             "median_first_words": wait("first_words"),
             "median_complete": wait("complete"),
