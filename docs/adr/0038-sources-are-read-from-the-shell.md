@@ -210,10 +210,13 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   the reader reads no other host whatever the account allows, and a line a helper wrote after
   reading a page must not put that page's host before the learner. Taking the lines is best
   effort: a line too long, not JSON or too deep is skipped, and nothing in them stops a step.
-  A site refused by the account or asked approval for at least twice since it
-  last answered without one, and not declined (`network --decline`), is suggested at the close
+  A site refused by the account (`not_allowed`) at least twice since it last answered, and
+  not declined (`network --decline`), is suggested at the close
   (at most once a week, and only when one of them is new) and at a progress review, never
-  during a round: one line and the sites, ready to paste one at a time.
+  during a round: one line and the sites, ready to paste one at a time. An `approval` is
+  logged and counted, never suggested for (#680): by the table of the three controls it is
+  `WebFetch`'s prompt, which that setting does not silence, and helpers fetch by `WebFetch`
+  until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
   papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
