@@ -58,9 +58,15 @@ or the claims bank's sources, a host's front page, or built by the reader.
 - **Left out, with their reason in the table**: every journal host but the two above; the
   pages of `pubmed.` and `www.ncbi.nlm.nih.gov` (status 203, a browser check; the front pages
   read, the records do not); `europepmc.org` (403; its interface on `www.ebi.ac.uk` reads);
-  `eur-lex.europa.eu` (202); `esmo.org` (the data's three addresses 404, the front page 591
+  `eur-lex.europa.eu` (202); `esmo.org` (the site answers the reader 404 for the data's
+  three addresses, pages a web search finds in place, and its front page gives 591
   characters); `accessdata.fda.gov` and `escardio.org` without `www.` (no answer: a
   certificate the shell does not accept); the Thieme hosts (379 characters, a front door).
+- **The list a learner enters** is `hooks/allowed_websites.txt`: those 43 hosts, as
+  `fetch-survey --websites` wrote them (`tests/test_allowed_websites.py` ties the file to the
+  committed survey). With it the `websites` line of `open` and `start` is on; its words are
+  #599's. `thinkkidneys.nhs.uk` left the gate's list the same day: it lands on another body's
+  development host.
 - **A rule made on the way**: a host earns its place when a request to it was part of a run
   that ended `read:` with at least the reader's `SHORT_TEXT` characters; where the data names
   addresses of an entry, those decide, and a front page speaks only for an entry the data

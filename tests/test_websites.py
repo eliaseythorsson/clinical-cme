@@ -230,10 +230,11 @@ def test_no_list_shipped_open_says_nothing_and_a_result_is_refused(tmp_path):
     )
 
 
-def test_this_repository_ships_no_list_yet_so_open_says_nothing(work):
-    """Until #593 ships `allowed_websites.txt`, no learner is told about a setup."""
+def test_this_repository_ships_the_list_so_open_says_setup_until_a_check_is_stored(work):
+    """#593 ships `allowed_websites.txt`: a learner who never ran the check is told once there
+    is something to do, and is never refused a round for it."""
     work.init()
-    assert "websites" not in work.open(today=DAY)
+    assert work.open(today=DAY)["websites"] == {"state": "setup", "read": "onboarding.md"}
 
 
 # ---- the record the check prints, through the engine

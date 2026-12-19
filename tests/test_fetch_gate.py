@@ -1145,7 +1145,12 @@ def test_hooks_json_registers_the_gate_for_the_four_tools_it_reads():
 def test_nothing_is_left_beside_the_gate():
     """Loading and running the gate writes nothing into the plugin folder."""
     run(json.dumps(call("https://www.nice.org.uk/x")).encode())
-    assert sorted(os.listdir(HOOKS)) == ["fetch_gate.py", "fetch_hosts.txt", "hooks.json"]
+    assert sorted(os.listdir(HOOKS)) == [
+        "allowed_websites.txt",
+        "fetch_gate.py",
+        "fetch_hosts.txt",
+        "hooks.json",
+    ]
 
 
 def test_the_gate_is_standard_library_and_never_blocks():

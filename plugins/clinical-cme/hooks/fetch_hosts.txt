@@ -34,7 +34,7 @@
 #   - `www.ebi.ac.uk` is all of EMBL-EBI, not only Europe PMC's API (route 2 of checker_rules.md):
 #     it also serves datasets their submitters describe in free text;
 #   - `thalassaemia.org.cy` is a patients' federation that publishes the guideline the bank
-#     cites; `thinkkidneys.nhs.uk` was named in issue #555 and is a closed programme's site.
+#     cites.
 #
 # A learner's own hosts go in a file of the same name in the plugin's data folder
 # (plugins/clinical-cme/README.md says where), never in this file. There an entry is always one
@@ -55,7 +55,6 @@ fda.gov
 accessdata.fda.gov        # US product labels (bank)
 medicines.org.uk          # UK product information (eMC)
 nice.org.uk
-thinkkidneys.nhs.uk
 who.int
 
 # -- societies and guideline bodies

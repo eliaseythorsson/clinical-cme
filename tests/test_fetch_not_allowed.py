@@ -12,8 +12,8 @@ from test_fetch_refused import ref, with_tried
 from test_finish_prepare import evidence, nxt  # noqa: F401 - the fixture, imported by name
 from test_turn import load_turn
 
-# hosts on the gate's own list (hooks/fetch_hosts.txt), and one under one of its trees
-LISTED = ("pubmed.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov")
+# hosts on the list a learner enters (hooks/allowed_websites.txt, #593)
+LISTED = ("pmc.ncbi.nlm.nih.gov", "www.who.int")
 
 
 # ---- the count
@@ -136,11 +136,11 @@ def test_the_line_names_only_hosts_on_the_plugins_list():
     assert got["entries"] == [LISTED[0]]
     assert LISTED[0] in got["say"] and "unlisted" not in got["say"]
     assert cme.not_allowed_line({"count": 1, "hosts": ["unlisted.example.org"]}) is None
-    for bad in (None, {}, {"hosts": "pubmed.ncbi.nlm.nih.gov"}, [LISTED[0]]):
+    for bad in (None, {}, {"hosts": "pmc.ncbi.nlm.nih.gov"}, [LISTED[0]]):
         assert cme.not_allowed_line(bad) is None, bad
     # never `evil` + a listed name, nor a name under one that is not a tree
-    assert cme.not_allowed_line({"hosts": ["evilpubmed.ncbi.nlm.nih.gov"]}) is None
-    assert cme.not_allowed_line({"hosts": ["x.pubmed.ncbi.nlm.nih.gov"]}) is None
+    assert cme.not_allowed_line({"hosts": ["evilpmc.ncbi.nlm.nih.gov"]}) is None
+    assert cme.not_allowed_line({"hosts": ["x.pmc.ncbi.nlm.nih.gov"]}) is None
 
 
 def test_the_line_reads_the_list_as_the_gate_does(tmp_path):
@@ -199,16 +199,13 @@ def test_with_no_list_to_read_nothing_is_named(tmp_path, monkeypatch):
 
 
 def test_on_the_shipped_list_each_host_is_named_as_it_failed():
-    """`www.ebi.ac.uk` is not opened by `ebi.ac.uk` (measured, ADR 0038), nor `www.nejm.org` by
-    `nejm.org`; a journal's host under a tree is opened by the tree."""
-    for host, named in (
-        ("www.ebi.ac.uk", "www.ebi.ac.uk"),
-        ("www.nejm.org", "www.nejm.org"),
-        ("nejm.org", "nejm.org"),
-        ("bmcmedicine.biomedcentral.com", "*.biomedcentral.com"),
-        ("biomedcentral.com", "biomedcentral.com"),
-    ):
-        assert cme.not_allowed_line({"hosts": [host]})["entries"] == [named], host
+    """`www.ebi.ac.uk` is not opened by `ebi.ac.uk` (measured, ADR 0038), so each is named as
+    it failed. A host the survey left out of the learner's list (#593: the journals, whose
+    pages answer no program) is not named: adding it would read nothing."""
+    for host in ("www.ebi.ac.uk", "ebi.ac.uk", "kdigo.org", "www.nice.org.uk"):
+        assert cme.not_allowed_line({"hosts": [host]})["entries"] == [host], host
+    for host in ("www.nejm.org", "nejm.org", "bmcmedicine.biomedcentral.com", "doi.org"):
+        assert cme.not_allowed_line({"hosts": [host]}) is None, host
 
 
 def test_the_line_is_capped(tmp_path):
@@ -227,7 +224,7 @@ def test_a_prepared_round_tells_the_learner_once_at_start(nxt):  # noqa: F811
     out = nxt.start("2026-11-03")
     assert out["prepared"]["used"] is True
     line = out["fetch_not_allowed"]
-    # each as it failed: the entry `ncbi.nlm.nih.gov` would not open `www.ncbi.nlm.nih.gov`
+    # each as it failed, both on the learner's list
     assert line["entries"] == sorted(LISTED)
     assert "unlisted" not in line["say"] and "SECRET" not in line["say"]
     say = load_turn().started(None, None, out)["say"]
