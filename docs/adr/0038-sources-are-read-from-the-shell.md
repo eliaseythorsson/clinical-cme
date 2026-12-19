@@ -15,6 +15,9 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
 | Settings > "Site permissions" ("Allow all sites") | Claude in Chrome and the built-in browser | No effect on the shell or on `WebFetch`. |
 | The per-site prompt ("Allow once / Always for this site / Deny") | The `WebFetch` tool | Lasts one conversation. Silenced by neither setting above, nor by the fetch gate's `allow` (ADR 0037, "Measured in the app"). A session's home folder is new each time, so no saved rule lasts either. |
 
+The third row is as it was that day. On 2026-12-19 `WebFetch` no longer asked: "What was
+measured live for `WebFetch`" below.
+
 - **An entry of "Allowed websites" matches exactly the host written**: `ebi.ac.uk` did not open
   `www.ebi.ac.uk`; `*.biomedcentral.com` opened hosts under it, not the bare name. Entries are
   added one at a time. On the Free plan only package managers can be allowed; on Team or
@@ -65,6 +68,51 @@ or the claims bank's sources, a host's front page, or built by the reader.
   that ended `read:` with at least the reader's `SHORT_TEXT` characters; where the data names
   addresses of an entry, those decide, and a front page speaks only for an entry the data
   does not name.
+
+## What was measured live for `WebFetch` (2026-12-19, #600)
+
+The owner present, in a cloud session started from the Claude app on his phone, the same
+account. Made-up addresses on listed hosts and three front pages; no clinical content. Times
+are UTC.
+
+| Time | Who called `WebFetch` | Address | Outcome |
+|---|---|---|---|
+| 12:12 | the main chat | a listed host's front page, composed | `URL_NOT_ON_ALLOWLIST`, at once |
+| 12:14:35–39 | `clinical-cme:cme-checker`, background | a made-up page on `kdigo.org`, written in its brief | `URL_NOT_ON_ALLOWLIST`, 4 s |
+| 12:14:36–39 | a general-purpose helper, background | a made-up page on `goldcopd.org`, written in its brief | `URL_NOT_ON_ALLOWLIST`, 3 s |
+| 12:14:40 | a third helper, no fetch | none | ran beside the two, 3 s |
+| 12:16:18–25 | `clinical-cme:cme-checker`, background | a `kdigo.org` page that a web search of the main chat had listed | read, 7 s |
+| 12:25:12–18 | `clinical-cme:cme-checker`, background | three pages (`www.nice.org.uk`, `www.who.int`, `www.idsociety.org`) the owner had typed, in one parallel batch | all three read, 6 s |
+| 12:25:18–22 | the same helper | another page of `www.nice.org.uk`, composed | `URL_NOT_ON_ALLOWLIST`, 4 s |
+| 12:37:40–12:38:53 | a one-off scheduled task, nobody present: the main session and two helpers, five fetches | typed in its prompt, composed, and from its own search | the run ended in 73 s; nothing waited |
+
+The owner saw no prompt at any point.
+
+- **The per-site prompt of 2026-12-16 was not met.** `WebFetch` read or refused within
+  seconds; "Allow once / Always for this site / Deny" never showed. The refusal's own words:
+  the chat opens only links that a search result or the user gave, or that a fetched page
+  shows on its own site.
+- **The rule is by address, not by site.** Read: an address the learner typed, an address a
+  web search listed (a search of the main chat counted for a helper). Refused: any address
+  composed, also on a site read a moment before, and also when written in the helper's brief.
+- **The six measures of #600.** (1) Stopping a waiting helper, (3) one prompt or three and
+  "Always for this site", (4) an answer given late: nothing to measure, since no helper ever
+  waited. (2) The main chat kept working, ran another helper and delivered its reply. (5) An
+  unattended run did not wait: five fetches and two helpers in 73 s. (6) The plugin's own
+  helper and a general-purpose one were treated alike, so the gate's `allow` changes nothing
+  here; the gate still refuses an unlisted host before the tool is asked.
+- **Not measured**: a session started from the desktop app or on the owner's Mac, another
+  account or plan, a link followed from a fetched page, and whether the prompt can still
+  appear elsewhere. One session of one day: the product changed between 2026-12-16 and
+  2026-12-19 and can change again.
+
+**Decided (the owner, in that session): no-go for the leftovers helper as #602 describes it.**
+It was designed round a prompt that might hold a helper; there is no prompt to offer, so
+there is nothing for a learner to answer and nothing to stop. Decision 4 of the spec (#591)
+reads accordingly: a source the reader cannot read is "not verified". What the measurement
+opens instead is put to #601, not decided here: `WebFetch` no longer waits, so a helper
+could keep it as a second route for an address its own search listed, never for one it
+composed.
 
 ## Decision
 
