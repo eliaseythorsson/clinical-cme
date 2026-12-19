@@ -42,8 +42,9 @@ write ids, tags, years and links only.
 **Times** (README "Times", #507): write a line at the start of steps 1 to 3, named `preflight`
 (the first, which starts the file), `part-c` and `part-a`, and `end` just before the report.
 
-1. **Preflight** (`docs/tasks/README.md`): first, `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
-   must not print `true` (#501; the line to print is in the README); then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
+1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`.
+   On `true` do not stop (#589): note it for the report (step 4) and go on; never push, commit,
+   open a PR or comment on `clinical-cme` in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (on failure, attach
    it with `add_repo` for push if the tool is there and check once more); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
@@ -60,6 +61,7 @@ write ids, tags, years and links only.
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the
-   session's own) with `repos: scope` or `repos: attached <names>` (README "Preflight"), and the
-   times (README "Times"). A
+   session's own) with `repos: scope` or `repos: attached <names>` (README "Preflight"), the
+   times (README "Times"), and `push: clinical-cme` when step 1's first check printed `true`
+   (#589). A
    result of Part A is filed later in a session with the owner (Part B), not here.
