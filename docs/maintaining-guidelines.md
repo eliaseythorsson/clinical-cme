@@ -56,9 +56,9 @@ MAINTAIN="python3 maintain.py"
   passage pass reads the same rule): a new edition is one everywhere, a guideline that suits one
   region better is not. So the readers leave a record superseded by a region (`why: region`) out
   of that vote, and a set's own line (both questions, below; `why: set`) too, since it may be one
-  (#571, #583); the successor taken is the edition's, never a region's. A tag superseded only so
-  is listed under the lapse's `one_set_only` and waits for the owner (the bank's
-  `successors.json`). An edition line is filed into every set citing the tag whatever a region
+  (#571, #583); the successor taken is the edition's, never a region's. A tag superseded only so,
+  or whose edition answers name different successors (#663), is listed under the lapse's
+  `one_set_only` and waits for the owner (the bank's `successors.json`). An edition line is filed into every set citing the tag whatever a region
   said before it.
 - **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags, the
   never-checked and then the oldest first, so that each run is the same size. Without `--share`
@@ -83,7 +83,9 @@ MAINTAIN="python3 maintain.py"
 - **A `current` needs a page read** (#504): it rests a tag for 90 days. A line whose source is
   missing, marked `search:` (a search result only) or `blocked:` (refused, a login or a bot
   check), or whose note says the page was not read, is filed `uncertain`, marked `not_read`, and
-  listed again at the next run, right after the never-checked tags. `changed` and `superseded`
+  listed again at the next run, right after the never-checked tags; filed so at two runs in a row
+  (`not_read_since` before `last_checked`), it is due and sorted by its date (#660), so a site that
+  always refuses the checker does not take the head of every list. `changed` and `superseded`
   are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
   page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
