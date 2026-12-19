@@ -1517,15 +1517,21 @@ def test_a_current_line_without_a_page_read_is_filed_uncertain_and_comes_due_aga
         assert r[tags[0]]["status"] == "current" and "not_read" not in r[tags[0]]
         assert r[tags[1]]["status"] == "uncertain" and r[tags[1]]["not_read"] is True
         assert r[tags[1]]["note"].startswith("Not read (the source was a search result): ")
-    # the next run lists them again, though checked today: after the never-checked (84 left)
-    # and before older due tags (20 made a year old here); 90 checks reach exactly them
+    # the next run lists them again, though checked today: after the never-checked (as many as
+    # the default blueprint holds past the first 300 and these seven) and before older due tags
+    # (20 made a year old here); just enough searches for the never-checked and the six reach
+    # exactly them
+    reach = central(copy_)["sets"]["Europe"]["never_checked"] + 6
     old = sorted(t for t in records(copy_ / "gc.json", "Europe") if t not in tags)[-20:]
     edit_records(
         copy_ / "gc.json", lambda n, idx: [idx[t].update(last_checked="2025-11-01") for t in old]
     )
-    again = central(copy_, "--list", str(copy_ / "l2"), "--searches", "135", "--region-checks", "0")
+    searches = str(-(-reach * 3 // 2))  # 1.5 searches a tag, rounded up
+    again = central(
+        copy_, "--list", str(copy_ / "l2"), "--searches", searches, "--region-checks", "0"
+    )
     listed_again = [t for c in again["checkers"] for t in listed(c["list"])]
-    assert len(listed_again) == 90 and set(tags[1:]) <= set(listed_again)
+    assert len(listed_again) == reach and set(tags[1:]) <= set(listed_again)
     assert tags[0] not in listed_again and not set(old) & set(listed_again)
     # a line that reads the page clears the mark
     Path(copy_ / "editions_results_1.md").write_text(
