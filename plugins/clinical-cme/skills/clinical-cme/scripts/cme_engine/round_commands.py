@@ -140,13 +140,19 @@ def shingles(text, n=3):
     return {tuple(words[i : i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
 
 
-def block_use(block, sent):
-    """How a prepared block reached the feedback as sent: "as_prepared", "changed" or "discarded",
-    by the share of its three-word runs that are in the message."""
+def block_share(block, sent):
+    """The share of a prepared block's three-word runs that are in the feedback as sent, to two
+    places (1.0 for a block with none: nothing to compare)."""
     mine = shingles(VERIFY_MARK_RE.sub("", block))
     if not mine:
-        return "as_prepared"
-    share = len(mine & sent) / float(len(mine))
+        return 1.0
+    return round(len(mine & sent) / float(len(mine)), 2)
+
+
+def block_use(block, sent):
+    """How a prepared block reached the feedback as sent: "as_prepared", "changed" or "discarded",
+    by its share (block_share)."""
+    share = block_share(block, sent)
     return "as_prepared" if share >= 0.9 else "changed" if share >= 0.2 else "discarded"
 
 
@@ -154,8 +160,10 @@ def prepared_feedback(work, warnings):
     """What `save` records in the session document of the prepared text: the blocks each draft
     offered, sorted by how they reached the feedback as sent, and `teaching`, how many of those
     offered are teaching blocks (claims first), so that the finished blocks used as prepared can be
-    read apart. None when no draft was made."""
-    out, any_draft = {"offered": 0, "as_prepared": [], "changed": [], "discarded": []}, False
+    read apart, and `shares`, each block's share as a number (block_share, #706). None when no draft
+    was made."""
+    out = {"offered": 0, "as_prepared": [], "changed": [], "discarded": [], "shares": {}}
+    any_draft = False
     for name, sent_name in DRAFT_SENT.items():
         dp = in_work(work, name)
         if not dp:
@@ -167,6 +175,7 @@ def prepared_feedback(work, warnings):
         sent = shingles(read_text(sp)) if sp else set()
         for bid, text in parse_blocks(read_text(dp), name)[0].items():
             out["offered"] += 1
+            out["shares"][bid] = block_share(text, sent)
             out[block_use(text, sent)].append(bid)
             if bid.endswith(" teach"):  # written from, never sent as it stands (#553)
                 out["teaching"] = out.get("teaching", 0) + 1
@@ -585,8 +594,10 @@ def cmd_save(args):
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:
-            rec["prepared_feedback"] = {
-                k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()
+            rec["prepared_feedback"] = {  # counts only: the shares stay in the session document
+                k: (v if isinstance(v, int) else len(v))
+                for k, v in adapted.items()
+                if k != "shares"
             }
         save_json(
             rnd, os.path.join(work, RECORD_FILE)

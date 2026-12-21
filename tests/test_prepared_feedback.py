@@ -336,6 +336,9 @@ def test_save_records_which_blocks_were_used_changed_or_left_out(rnd):
         == pf["offered"]
         == len(pf["as_prepared"] + pf["changed"] + pf["discarded"])
     )
+    assert (
+        "shares" not in counts and pf["shares"]["Q1 model"] == 1.0
+    )  # the shares: the log's (#706)
     assert any("[live: …]" in w and "final feedback" in w for w in out["warnings"])
     # the log only: not in the feedback, not in the ledger
     assert "prepared_feedback" not in json.dumps(rnd.read_json("publish", "data", "state.json"))

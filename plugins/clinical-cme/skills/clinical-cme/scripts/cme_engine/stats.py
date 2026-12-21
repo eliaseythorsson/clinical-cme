@@ -282,8 +282,8 @@ def timing_stats(st):
     def med(k):
         return median([float((s["timing"].get(k)) or 0) for s in rounds])
 
-    def wait(k):  # the questions' feedback: only the rounds that timed it (#681)
-        got = [s["timing"].get("questions_feedback") for s in rounds]
+    def wait(k, message="questions_feedback"):  # only the rounds that timed it (#681, #706)
+        got = [s["timing"].get(message) for s in rounds]
         got = [w.get(k) for w in got if isinstance(w, dict)]
         return median([float(v) for v in got if type(v) in (int, float)])
 
@@ -301,6 +301,10 @@ def timing_stats(st):
         "questions_feedback": {
             "median_first_words": wait("first_words"),
             "median_complete": wait("complete"),
+        },
+        "feedback": {
+            "median_first_words": wait("first_words", "feedback"),
+            "median_complete": wait("complete", "feedback"),
         },
         "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0) for s in rounds), 1),
         "pace": p["own"],

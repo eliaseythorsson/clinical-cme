@@ -130,7 +130,15 @@ def test_the_questions_feedback_can_go_out_item_by_item_and_the_wait_ends_at_the
     # and the round's timing reads both (#681): 08:10 the answers, 08:11 first words, 08:13 complete
     timing = cme_engine.round_timing(t.read_json("times.json")["stamps"])["timing"]
     assert timing["delivering"] == 2.0
-    assert timing["questions_feedback"] == {"first_words": 1.0, "complete": 3.0}
+    assert timing["questions_feedback"] == {
+        "first_words": 1.0,
+        "complete": 3.0,
+        "words": len(log.split()),
+        # drafted by `turn --at 08:11` (#706): a minute after the answers, as the first piece
+        "marking_seconds": 60,
+        "composing_seconds": 0,
+        "writing_seconds": 120,
+    }
 
 
 def test_the_questions_feedback_in_one_message_is_filed_as_before(tmp_path):

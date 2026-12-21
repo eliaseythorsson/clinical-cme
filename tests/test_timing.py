@@ -53,6 +53,7 @@ def test_a_round_is_split_into_answering_waiting_and_reading_and_idle_time_is_cu
         "reading": 15.0,
         "idle_cut": 105.0,
         "questions_feedback": {"first_words": 2.0, "complete": 2.0},
+        "feedback": {"first_words": 3.0, "complete": 3.0},  # the final feedback's own (#706)
     }
     assert t["minutes"] == 46  # not 151, and not capped at 180 either
 
@@ -76,7 +77,13 @@ def test_an_idle_stretch_counts_for_fifteen_minutes_wherever_it_falls():
         ("close", "09:07"),
     )
     t = cme.round_timing(late)
-    assert t["timing"] == {"answering": 15.0, "waiting": 2.0, "reading": 5.0, "idle_cut": 45.0}
+    assert t["timing"] == {
+        "answering": 15.0,
+        "waiting": 2.0,
+        "reading": 5.0,
+        "idle_cut": 45.0,
+        "feedback": {"first_words": 2.0, "complete": 2.0},
+    }
     assert t["minutes"] == 22
 
 
@@ -144,6 +151,7 @@ def test_feedback_sent_in_pieces_keeps_first_words_and_complete_apart():
         "idle_cut": 0.0,
         "delivering": 8.0,
         "questions_feedback": {"first_words": 1.0, "complete": 9.0},
+        "feedback": {"first_words": 2.0, "complete": 2.0},
     }
     assert t["minutes"] == 35  # delivering is part of the round's active time
 
@@ -335,7 +343,8 @@ def test_save_and_close_record_the_time_nobody_typed(timed):
         "waiting": 6.0,
         "reading": 15.0,
         "idle_cut": 105.0,
-        "questions_feedback": {"first_words": 2.0, "complete": 2.0},
+        "questions_feedback": {"first_words": 2.0, "complete": 2.0, "words": 4},
+        "feedback": {"first_words": 3.0, "complete": 3.0, "words": 2},
     }
     st = timed.read_json("publish", "data", "state.json")
     s = st["sessions"][-1]

@@ -399,7 +399,7 @@ def median(values):
 QFEEDBACK_SENT = "sent:questions_feedback"
 QFEEDBACK_COMPLETE = "complete:questions_feedback"  # no stamp: the stamp's `complete_at` (#681)
 TIMING_PARTS = ("answering", "waiting", "reading", "idle_cut")
-TIMING_MORE = ("delivering", "questions_feedback")  # only in a round that has them
+TIMING_MORE = ("delivering", "questions_feedback", "feedback")  # only in a round that has them
 
 
 def round_timing(stamps):
@@ -411,7 +411,9 @@ def round_timing(stamps):
     at its first piece, and the time until it was complete is **delivering**, a part of its own
     and of `minutes`; the timing then has `delivering`. With an answer before it, the timing has
     `questions_feedback` too: {"first_words", "complete"}, the minutes from the answers' arrival
-    to the first piece and to the last (the same without pieces), not cut.
+    to the first piece and to the last (the same without pieces), not cut; and the final
+    feedback's own, `feedback`, alike (#706). Each also has its words and, with a `draft:` stamp,
+    the seconds of marking, composing and writing (feedback_wait).
 
     A stamp is a message from the learner arriving (`start`, `answer:<part>`, `close`), a
     message going out (`sent:<part>`) or another step (`save`, `answer:notes`). The time
@@ -484,9 +486,10 @@ def round_timing(stamps):
         secs[mode] += counted
     active = sum(v for k, v in secs.items() if k != "idle_cut")
     timing = {k: round(v / 60.0, 1) for k, v in secs.items()}
-    wait = questions_feedback_wait(kept)
-    if wait:
-        timing["questions_feedback"] = wait
+    for message in FEEDBACK_MESSAGES:
+        wait = feedback_wait(kept, message)
+        if wait:
+            timing[message] = wait
     return {
         "started_at": kept[0][3]["at"],
         "ended_at": kept[-1][3]["at"],
@@ -495,21 +498,52 @@ def round_timing(stamps):
     }
 
 
-def questions_feedback_wait(kept):
-    """{"first_words", "complete"} of round_timing's events: the minutes from the short questions'
-    answers (the last message of them before the feedback) to the feedback's first words and to
-    the whole of it, to two places and not cut; None without both stamps. No "complete" for pieces
-    that never ended (the stamp still `open`): nothing says when the whole was out."""
-    sent = next((ev for ev in kept if ev[2] == QFEEDBACK_SENT), None)
-    asked = [ev[0] for ev in kept if ev[2] == "answer:questions" and sent and ev[0] <= sent[0]]
-    if not asked:
+FEEDBACK_MESSAGES = ("questions_feedback", "feedback")  # each with a wait of its own (#706)
+NOT_AWAITED = ("answer:notes", "answer:reflection")  # messages no feedback waits on
+
+
+def feedback_wait(kept, message):
+    """{"first_words", "complete", "words", "marking_seconds", "composing_seconds",
+    "writing_seconds"} of round_timing's events for one feedback message (FEEDBACK_MESSAGES): the
+    minutes from the learner's answers (the last answer since the message before it) to its first
+    words and to the whole of it, to two places and not cut; its words; and, from its `draft:`
+    stamp (#706), the seconds from the answers to the draft (marking), from the draft to the first
+    words (composing) and to the whole (writing). None without the message's stamp and an answer
+    before it. No "complete", "words" or "writing_seconds" for pieces that never ended (the stamp
+    still `open`): nothing says when the whole was out. No seconds without a draft stamp between
+    the answers and the first words (an older round, a draft run by hand at another time)."""
+    sent = next((ev for ev in kept if ev[2] == "sent:" + message), None)
+    if sent is None:
         return None
-    done = next((ev[0] for ev in kept if ev[2] == QFEEDBACK_COMPLETE), None)
+    asked = None
+    for ev in kept:
+        if ev is sent:
+            break
+        if ev[2].startswith("sent:"):
+            asked = None  # an answer before an earlier message is not what this one waited on
+        elif ev[2].startswith("answer:") and ev[2] not in NOT_AWAITED:
+            asked = ev[0]
+    if asked is None:
+        return None
+    done = None
+    if message == "questions_feedback":
+        done = next((ev[0] for ev in kept if ev[2] == QFEEDBACK_COMPLETE), None)
     if done is None and not sent[3].get("open"):
         done = sent[0]  # one message: complete with its first words
-    out = {"first_words": round((sent[0] - asked[-1]).total_seconds() / 60.0, 2)}
+    out = {"first_words": round((sent[0] - asked).total_seconds() / 60.0, 2)}
     if done is not None:
-        out["complete"] = round((done - asked[-1]).total_seconds() / 60.0, 2)
+        out["complete"] = round((done - asked).total_seconds() / 60.0, 2)
+        words = sent[3].get("words")
+        if isinstance(words, int) and not isinstance(words, bool) and words >= 0:
+            out["words"] = words
+    drafted = next(
+        (ev[0] for ev in kept if ev[2] == "draft:" + message and asked <= ev[0] <= sent[0]), None
+    )
+    if drafted is not None:
+        out["marking_seconds"] = int((drafted - asked).total_seconds())
+        out["composing_seconds"] = int((sent[0] - drafted).total_seconds())
+        if done is not None:
+            out["writing_seconds"] = int((done - drafted).total_seconds())
     return out
 
 
