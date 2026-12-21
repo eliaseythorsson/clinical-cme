@@ -11,7 +11,13 @@ import re
 import secrets
 import shlex
 
-from .cards import CARDS_SIGNED_FILE, cards_still_waiting, signature_claim, waiting_subtopics
+from .cards import (
+    CARDS_SIGNED_FILE,
+    cards_still_waiting,
+    signature_claim,
+    waiting_all,
+    waiting_subtopics,
+)
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -425,16 +431,16 @@ def cmd_claims(args):
 
 
 def claims_cards_signed(bank, st, path):
-    """The waiting cards (#711) whose claims may all carry a card in `bank` (its signatures
-    applied): their fact keys into `path` (CARDS_SIGNED_FILE, which `finish-prepare` reads), and
-    counts, {"waiting", "signed"}; None when no card waits."""
+    """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
+    a card in `bank` (its signatures applied): their fact keys into `path` (CARDS_SIGNED_FILE,
+    which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits."""
     pending = cards_still_waiting(st)
     if not pending:
         return None
     have = {c["id"] for c in bank["claims"]}
     facts = []
     for e in pending:
-        ids = [signature_claim(x)[0] for x in e["claims"]]
+        ids = [signature_claim(x)[0] for x in waiting_all(e)]
         if all(cid in have and claim_uses(bank, cid)["card"] for cid in ids):
             facts.append(e["card"]["fact"])
     save_json({"facts": facts}, path)

@@ -107,9 +107,12 @@ from .work import (
 # `waiting`, with its source and date and the bank's ids of those claims (#711):
 #
 #   - levetiracetam/status-epilepticus/dose | waiting | NICE NG217, section 1.4 | 2022 |
-#     signature: rnd-0123456789abcdef@NEURO-04b#2   (one line in the file)
+#     signature: rnd-0123456789abcdef@NEURO-04b#2 | claims: rnd-0123456789abcdef@NEURO-04b#2
+#     (one line in the file)
 #
-# (each claim as `<id>@<point>`: its sub-topic is the bank file its signature is read from)
+# (each claim as `<id>@<point>`: its sub-topic is the bank file its signature is read from;
+# `signature` the claims it waits for, `claims` every claim of the card the bank holds, all of
+# which must carry a card when it is released)
 # `save` keeps such a card in the ledger (`cards_waiting`) and releases it when they are signed.
 # A part goes back to its checker once when more than this share of its claims is not verified.
 NOT_VERIFIED_MAX = (1, 3)
@@ -149,6 +152,7 @@ FIGURE_NONE = "none found"
 # `waiting` one (the engine's, #711) waits in the ledger for its claims' signature
 CARD_VERDICTS = ("verified", "dropped", "waiting")
 SIGNATURE_RE = re.compile(r"^signature[ \t]*:[ \t]*(\S.*)$", re.I)
+HELD_RE = re.compile(r"^claims[ \t]*:[ \t]*(\S.*)$", re.I)
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
 # One fact, one blank (#664, ADR 0039): every card written now is one self-contained fact, keyed
 # `<subject>/<context>/<what>`, with exactly one blank and at most CARD_SENTENCES_MAX sentences.
@@ -900,8 +904,8 @@ def card_verdict(text, fact, card=None):
     """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
     (evidence_check.md §8; the last line for that key, if the file was written twice):
     {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
-    {"verdict": "waiting", "source", "date", "claims": [the claims to be signed, `<id>@<point>`]}
-    (#711),
+    {"verdict": "waiting", "source", "date", "claims": [the claims to be signed, `<id>@<point>`],
+    "all": [every claim of the card the bank holds]} (#711),
     or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
     `tried:` part: no other route was attempted). With the `card`, a verified source whose
     `(not in <tag>)` mark does not name the card's guideline tag is out of form (#132)."""
@@ -918,12 +922,15 @@ def card_verdict(text, fact, card=None):
         if card is not None and not_in_flaw(parts[1], card_guideline(card)):
             return {"verdict": None, "problem": "out of form"}
         return {"verdict": "verified", "source": parts[1], "date": parts[2]}
-    if verdict == "waiting" and len(parts) == 4 and parts[1] and CARD_DATE_RE.match(parts[2]):
+    if verdict == "waiting" and len(parts) in (4, 5) and parts[1] and CARD_DATE_RE.match(parts[2]):
         sig = SIGNATURE_RE.match(parts[3])
         ids = [x.strip() for x in sig.group(1).split(",")] if sig else []
+        held = HELD_RE.match(parts[4]) if len(parts) == 5 else None
+        every = [x.strip() for x in held.group(1).split(",")] if held else list(ids)
         if (
             ids
-            and all(signature_claim(x) for x in ids)
+            and len(parts) == 4 + bool(held)
+            and all(signature_claim(x) for x in ids + every)
             and (card is None or not not_in_flaw(parts[1], card_guideline(card)))
         ):
             return {
@@ -931,6 +938,7 @@ def card_verdict(text, fact, card=None):
                 "source": parts[1],
                 "date": parts[2],
                 "claims": list(dict.fromkeys(ids)),
+                "all": list(dict.fromkeys(every + ids)),
             }
         return {"verdict": None, "problem": "out of form"}
     if verdict == "dropped" and len(parts) >= 2 and parts[1]:
@@ -1098,7 +1106,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 held = _released_card(
                     c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
                 )
-                waiting.append(dict(held, claims=verdict["claims"]))
+                waiting.append(dict(held, claims=verdict["claims"], all=verdict["all"]))
             continue
         if verdict["verdict"] != "verified":
             n["unchecked"] += 1
@@ -1444,23 +1452,31 @@ def cards_waiting(st):
             and isinstance(e["card"].get("fact"), str)
             and isinstance(e.get("claims"), list)
             and e["claims"]
-            and all(signature_claim(x) for x in e["claims"])
+            and all(signature_claim(x) for x in e["claims"] + waiting_all(e))
             and isinstance(e.get("round"), str)
         ):
             out.append(e)
     return out
 
 
+def waiting_all(e):
+    """Every claim of a waiting card the bank holds (`all`; an entry without one: its `claims`)."""
+    got = e.get("all")
+    return list(got) if isinstance(got, list) and got else list(e.get("claims") or [])
+
+
 def cards_still_waiting(st):
-    """The waiting cards whose claims are not yet found signed."""
-    return [e for e in cards_waiting(st) if not e.get("signed")]
+    """The waiting cards whose claims are not yet found signed, but for a fact the learner has a
+    card for meanwhile (dropped from the list at the next save)."""
+    known = card_fact_keys(st)
+    return [e for e in cards_waiting(st) if not e.get("signed") and e["card"]["fact"] not in known]
 
 
 def waiting_subtopics(st):
     """The sub-topics whose bank files hold the claims the waiting cards wait for."""
     out = []
     for e in cards_still_waiting(st):
-        for x in e["claims"]:
+        for x in waiting_all(e):
             sid = signature_claim(x)[1].split("#", 1)[0]
             if sid not in out:
                 out.append(sid)
@@ -1471,12 +1487,29 @@ def note_waiting_cards(st, sid, waiting, today):
     """`save`: round `sid` holds back the cards `waiting` (CARD_SHAPE, each with `claims`) for a
     signature. A save run again first takes out the round's own entries; a card on a fact already
     waiting takes its place; a card released by an earlier round's save leaves the list."""
-    keep = [e for e in cards_waiting(st) if e["round"] != sid and e.get("released") in (None, sid)]
+    known = card_fact_keys(st, exclude=sid)  # a fact the learner has meanwhile waits no more
+    keep = [
+        e
+        for e in cards_waiting(st)
+        if e["round"] != sid
+        and e.get("released") in (None, sid)
+        and (e.get("released") or e["card"]["fact"] not in known)
+    ]
     for c in waiting or []:
-        keep = [e for e in keep if e["card"]["fact"] != c["fact"] or e.get("released")]
+        if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
+            continue  # one already signed is released first; this one is not kept twice
+        keep = [e for e in keep if e["card"]["fact"] != c["fact"]]
         card = {k: c.get(k) for k in CARD_SHAPE + (CARD_FIGURE, CARD_REPLACES) if k in c}
         card.update(status="waiting", released=None)
-        keep.append({"card": card, "claims": list(c["claims"]), "round": sid, "since": iso(today)})
+        keep.append(
+            {
+                "card": card,
+                "claims": list(c["claims"]),
+                "all": list(c.get("all") or c["claims"]),
+                "round": sid,
+                "since": iso(today),
+            }
+        )
     keep = keep[-CARDS_WAITING_MAX:]
     if keep or CARDS_WAITING_KEY in st:
         st[CARDS_WAITING_KEY] = keep

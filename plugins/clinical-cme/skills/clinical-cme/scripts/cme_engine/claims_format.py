@@ -1320,6 +1320,9 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 
 
 CLAIM_DISPUTE_WHY = "open dispute"
+CLAIM_DEMOTED_WHY = "demoted from signed: only what a corroborated claim may, until signed again"
+CLAIM_REREAD_WHY = "marked for a second look"
+CLAIM_UNSIGNED_WHY_END = "keyed and carded only once a physician has signed it"
 # a reason that holds back a key only, never a card (a card's verdict names another, #711)
 CLAIM_KEY_ONLY_WHY = (
     "a key rests on a tier 3 claim only with a second independent source and a "
@@ -1345,9 +1348,7 @@ def claim_uses(bank, cid, round=None):
             level = "corroborated"
         elif c.get("demoted"):
             level = "corroborated"
-            out["why"].append(
-                "demoted from signed: only what a corroborated claim may, until signed again"
-            )
+            out["why"].append(CLAIM_DEMOTED_WHY)
         else:
             out["why"].append(
                 "contested: read differently by a later round; read it again before any use"
@@ -1385,8 +1386,17 @@ def claim_uses(bank, cid, round=None):
     out["key"] = twin and signed and (c["tier"] <= 2 or expert) and not c["dispute"]
     out["card"] = twin and signed and not c["dispute"]
     if c["reread"]:
-        out["why"].append("marked for a second look")
+        out["why"].append(CLAIM_REREAD_WHY)
     return out
+
+
+def claim_why_waits(why):
+    """Whether a reason `claim_uses` gives leaves a card waiting for a signature alone (#711): the
+    signature itself (a dose, threshold or figure; demoted), the key-only tier 3 rule, or a
+    second look, which holds back nothing."""
+    return why in (CLAIM_DEMOTED_WHY, CLAIM_REREAD_WHY, CLAIM_KEY_ONLY_WHY) or str(why).endswith(
+        CLAIM_UNSIGNED_WHY_END
+    )
 
 
 def claim_card_waits(bank, cid, round=None):

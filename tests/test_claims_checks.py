@@ -692,6 +692,9 @@ def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path
     waiting = cme.card_verdict(text, "widget/tuning/0")
     assert waiting["verdict"] == "waiting" and "Widget society" in waiting["source"]
     assert waiting["claims"] == ["%s@WID-01a" % cme.checks_claim_id(dose)]
+    # every claim of the card the bank will hold (this card cites qc1 alone), gated again when
+    # the card is released
+    assert waiting["all"] == waiting["claims"]
     assert waiting["date"] == "2025"
     verified = cme.card_verdict(text, "widget/tuning/1")
     assert verified["verdict"] == "verified" and "Widget society" in verified["source"]
@@ -743,6 +746,29 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
     text = compose_one_card(tmp_path / "e", [b1], verdicts={"b1": "changed"}, plan_claims=[b1])
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    # a tier 3 bank dose whose only second source is this round's own new claim: the bank (and
+    # so the owner's signature) does not count that twin, so the card does not wait (#729 review)
+    lone = "a dose from a review article needs a second, independent source"
+    t3 = bank("b1", "corroborated", kind="dose", tier=3, fact="widget tuning interval")
+    t3["uses"] = {
+        "key": False,
+        "teach": False,
+        "card": False,
+        "why": [lone, unsigned, cme.CLAIM_KEY_ONLY_WHY],
+    }
+    twin = claim(
+        "qc3",
+        kind="dose",
+        fact="widget tuning interval",
+        url="https://example.org/other",
+        source={"title": "Another widget text", "body": "Widget guild", "year": 2025},
+    )
+    text = compose_one_card(tmp_path / "f", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    # the same bank dose with a twin in the bank: the plan says only the signature lacks
+    t3["uses"] = dict(t3["uses"], teach=True, why=[unsigned, cme.CLAIM_KEY_ONLY_WHY])
+    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "waiting"
 
 
 def test_a_tier_3_key_without_a_second_source_is_marked(tmp_path):

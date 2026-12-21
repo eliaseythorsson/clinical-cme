@@ -10,7 +10,6 @@ import re
 
 from .cards import CARD_RE, parse_cards
 from .claims_format import (
-    CLAIM_DISPUTE_WHY,
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
@@ -25,6 +24,7 @@ from .claims_format import (
     claim_reading_problems,
     claim_record,
     claim_uses,
+    claim_why_waits,
     new_bank,
 )
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
@@ -446,9 +446,9 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
     what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
-    id: "<the id the bank holds it under>@<its point>"} for each claim whose card waits only for a
-    signature (claim_card_waits, #711): a round's own claim by checks_claim_id, a bank claim by
-    its id."""
+    id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
+    signature: claim_card_waits, #711)} for each claim the bank holds or will hold: a round's own
+    claim by checks_claim_id, a bank claim by its id."""
     records = []
     for cid, c in bank.items():
         rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
@@ -476,16 +476,24 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         }
         bank_ids.update((cid, (cid, c.get("point"))) for cid, c in bank.items())
         for cid, (to, point) in bank_ids.items():
-            verdict = (verdicts.get(cid) or {}).get("verdict")
-            # a bank claim's dispute is in its `uses` only (claims_plan.json): never a wait
-            said = (bank.get(cid) or {}).get("if_confirmed" if verdict == "confirmed" else "uses")
-            if isinstance(said, dict) and CLAIM_DISPUTE_WHY in (said.get("why") or []):
-                continue
             if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
                 continue  # no sub-topic to read its signature from
+            waits[cid] = ("%s@%s" % (to, point), False)
+            verdict = (verdicts.get(cid) or {}).get("verdict")
+            if cid in bank:
+                # a bank claim waits only as the whole bank judged it (claims_plan.json): a
+                # dispute, or a twin that is only this round's own claim (the pool counts it,
+                # the bank does not), keep it from waiting
+                said = bank[cid].get("if_confirmed" if verdict == "confirmed" else "uses")
+                if not (
+                    isinstance(said, dict)
+                    and said.get("teach") is True
+                    and all(claim_why_waits(w) for w in said.get("why") or [])
+                ):
+                    continue
             try:
                 if claim_card_waits(pool, cid):
-                    waits[cid] = "%s@%s" % (to, point)
+                    waits[cid] = (waits[cid][0], True)
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
@@ -523,6 +531,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
     unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
+    held = [(waits or {})[cid][0] for cid in ids if cid in (waits or {})]  # all, re-gated later
     for cid in ids:
         st = status.get(cid, ("unknown",))[0]
         if st == "changed":
@@ -533,8 +542,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         if st != "confirmed":
             return "- %s | dropped | claim %s %s | tried: claims check" % (fact, cid, st)
         u = uses.get(cid) or {}
-        if not u.get("card") and (waits or {}).get(cid):
-            unsigned.append(waits[cid])
+        if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
+            unsigned.append(waits[cid][0])
             continue
         if not u.get("card"):
             # the first reason that holds back a card: the key's tier 3 rule is no card's (#711)
@@ -561,7 +570,10 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         year if isinstance(year, int) else today,
     )
     if unsigned:
-        line += " | signature: %s" % ", ".join(dict.fromkeys(unsigned))
+        line += " | signature: %s | claims: %s" % (
+            ", ".join(dict.fromkeys(unsigned)),
+            ", ".join(dict.fromkeys(held)),
+        )
     return line
 
 

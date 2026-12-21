@@ -94,12 +94,18 @@ def test_a_waiting_line_is_read_with_its_source_date_and_claims():
         "source": CHECKED_SOURCE,
         "date": "2021",
         "claims": [CLAIM, "lib-widget-7@WID-01a"],
+        "all": [CLAIM, "lib-widget-7@WID-01a"],
     }
+    # with every claim of the card the bank holds: all of them are gated again at release
+    both = waiting_line(FACT).rstrip("\n") + " | claims: %s, p1@WID-01a\n" % CLAIM
+    v = cme.card_verdict("## Cards\n\n" + both, FACT)
+    assert v["claims"] == [CLAIM] and v["all"] == [CLAIM, "p1@WID-01a"]
     for bad in (
         "- %s | waiting | %s | 2021\n" % (FACT, CHECKED_SOURCE),  # no claims
         "- %s | waiting | %s | 2021 | signature: rnd-1\n" % (FACT, CHECKED_SOURCE),  # no point
         "- %s | waiting | %s | 2021 | signature: a b@WID-01a\n" % (FACT, CHECKED_SOURCE),
         "- %s | waiting | %s | soon | signature: %s\n" % (FACT, CHECKED_SOURCE, CLAIM),
+        "- %s | waiting | %s | 2021 | signature: %s | x: y\n" % (FACT, CHECKED_SOURCE, CLAIM),
     ):
         assert cme.card_verdict(bad, FACT) == {"verdict": None, "problem": "out of form"}
 
@@ -233,6 +239,12 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
         [
             dict(entry("widget/humming/interval"), claims=["d9@ZZZ-09a#1"]),
             dict(entry("widget/humming/torque"), claims=["d8@ZZZ-09a"]),
+            # signed, but another claim of the card, not one it waited for, is disputed now
+            dict(
+                entry("widget/humming/pitch"),
+                claims=["d9@ZZZ-09a#1"],
+                all=["d9@ZZZ-09a#1", "p7@ZZZ-09a"],
+            ),
         ],
     )
     w.open(today=DAY)
@@ -246,11 +258,15 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
         [
             claim("d9", "ZZZ-09a#1", "corroborated", kind="dose"),
             claim("d8", "ZZZ-09a", "corroborated", kind="dose"),
+            claim("p7", "ZZZ-09a", "corroborated"),
         ],
     )
-    signed_file(w, [sig("d9", "ZZZ-09a#1", "sign")])
+    signed_file(
+        w,
+        [sig("d9", "ZZZ-09a#1", "sign"), sig("p7", "ZZZ-09a", "dispute", note="Another value.")],
+    )
     out = claims(w, "--fetched")
-    assert out["cards_waiting"] == {"waiting": 2, "signed": 1}
+    assert out["cards_waiting"] == {"waiting": 3, "signed": 1}
     got = w.read_json("next", cme.CARDS_SIGNED_FILE)
     assert got == {"facts": ["widget/humming/interval"]}
     claims(w)  # a new fetch: the earlier fetch's list is gone
@@ -293,3 +309,26 @@ def test_only_a_signature_lacking_makes_a_claim_wait():
     assert cme.claim_card_waits(bank_of(dose("signed", signed="2026-12-01")), "d1") is False
     plain = claim("p1", "WID-01a", "corroborated", kind="mechanism")  # needs no signature
     assert cme.claim_card_waits(bank_of(plain), "p1") is False
+
+
+def test_a_new_waiting_card_never_replaces_one_signed_and_not_yet_released():
+    st = {"cards_waiting": [entry("w/x/y", signed="2026-12-10")]}
+    day = cme.parse_date("2026-12-21")
+    cme.note_waiting_cards(st, "S0002", [dict(entry("w/x/y")["card"], claims=[CLAIM])], day)
+    (kept,) = st["cards_waiting"]
+    assert kept["round"] == "S0000" and kept["signed"] == "2026-12-10"
+    # one not signed yet is replaced by the newer card
+    st = {"cards_waiting": [entry("w/x/y")]}
+    cme.note_waiting_cards(st, "S0002", [dict(entry("w/x/y")["card"], claims=[CLAIM])], day)
+    (kept,) = st["cards_waiting"]
+    assert kept["round"] == "S0002"
+
+
+def test_a_fact_the_learner_has_meanwhile_waits_no_more():
+    st = {
+        "cards_waiting": [entry("w/x/y"), entry("w/x/z")],
+        "card_facts": {"w/x/y": ["S0001"]},
+    }
+    assert [e["card"]["fact"] for e in cme.cards_still_waiting(st)] == ["w/x/z"]
+    cme.note_waiting_cards(st, "S0002", [], cme.parse_date("2026-12-21"))
+    assert [e["card"]["fact"] for e in st["cards_waiting"]] == ["w/x/z"]
