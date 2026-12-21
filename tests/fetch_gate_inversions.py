@@ -121,11 +121,6 @@ GATE_INVERSIONS = [
         '    if listed(host, hosts):\n        return True, "listed", host',
         '    if not listed(host, hosts):\n        return True, "listed", host',
     ),
-    (
-        "own hosts not told apart in the log",
-        '        return True, "listed-own", host',
-        '        return True, "listed", host',
-    ),
     # ---- the address
     (
         "userinfo allowed",
@@ -252,28 +247,13 @@ GATE_INVERSIONS = [
     ),
     (
         "an entry with a trailing dot accepted",
-        '        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):',
-        "        if host is None or (tree and own) or refused_entry(host):",
-    ),
-    (
-        "a learner's file may hold a tree",
-        '        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):',
         '        if host is None or name.endswith(".") or refused_entry(host):',
-    ),
-    (
-        "the shipped list may hold no tree",
-        '        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):',
-        '        if host is None or name.endswith(".") or tree or refused_entry(host):',
+        "        if host is None or refused_entry(host):",
     ),
     (
         "registry names and open hosts accepted",
-        '        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):',
-        '        if host is None or name.endswith(".") or (tree and own):',
-    ),
-    (
-        "refused only in a learner's file",
-        '        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):',
-        '        if host is None or name.endswith(".") or (tree and own) or (own and refused_entry(host)):',
+        '        if host is None or name.endswith(".") or refused_entry(host):',
+        '        if host is None or name.endswith("."):',
     ),
     (
         "a country registry accepted",
@@ -299,34 +279,9 @@ GATE_INVERSIONS = [
     (
         "a tree marked entry read as a name",
         "        elif tree:\n            trees.add(host)\n",
-        "        elif tree and own:\n            trees.add(host)\n",
+        "        elif False:\n            trees.add(host)\n",
     ),
-    # ---- the learner's own file
-    (
-        "the learner's file ignored",
-        "                own, bad = read_hosts(os.path.join(folder, HOSTS_NAME), own=True)",
-        "                own, bad = None, []",
-    ),
-    (
-        "the learner's file read as a shipped list",
-        "                own, bad = read_hosts(os.path.join(folder, HOSTS_NAME), own=True)",
-        "                own, bad = read_hosts(os.path.join(folder, HOSTS_NAME))",
-    ),
-    (
-        "the learner's file replaces the shipped list",
-        "        _allowed, code, host = judge(url, hosts, own)\n    decision",
-        "        _allowed, code, host = judge(url, hosts, own)\n        hosts = own or hosts\n    decision",
-    ),
-    (
-        "a fault in the learner's file not caught",
-        "            except (OSError, ValueError):\n                own = None",
-        "            except KeyError:\n                own = None",
-    ),
-    (
-        "unread lines not noted",
-        '        if bad:  # lines of the learner\'s file that were not read\n            _log(folder, "note", "bad-entry", None, agent)\n',
-        "",
-    ),
+    # ---- the data folder
     (
         "a relative data folder accepted",
         "    if isinstance(folder, str) and os.path.isabs(folder) and os.path.isdir(folder):",
@@ -435,14 +390,14 @@ GATE_INVERSIONS = [
     ),
     (
         "the guard waits for the list",
-        '    hosts, own, code, host, bad = hosts_of([])[0], None, "guarded", None, []\n    if tool == "WebFetch":',
-        '    hosts, own, code, host, bad = hosts_of([])[0], None, "guarded", None, []\n    read_hosts(os.path.join(here, HOSTS_NAME))\n    if tool == "WebFetch":',
+        '    hosts, code, host = hosts_of([])[0], "guarded", None\n    if tool == "WebFetch":',
+        '    hosts, code, host = hosts_of([])[0], "guarded", None\n    read_hosts(os.path.join(here, HOSTS_NAME))\n    if tool == "WebFetch":',
     ),
     # ---- the log
     (
         "the log holds the address",
-        "        _allowed, code, host = judge(url, hosts, own)\n    decision",
-        "        _allowed, code, host = judge(url, hosts, own)\n        host = url\n    decision",
+        "        _allowed, code, host = judge(url, hosts)\n    decision",
+        "        _allowed, code, host = judge(url, hosts)\n        host = url\n    decision",
     ),
     (
         "a failing log changes the decision",
@@ -869,7 +824,7 @@ SOURCE_INVERSIONS = [
     (
         "reader: a learner's own list is read from the caller's environment",
         "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    return hosts",
-        "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    folder = gate.data_folder(os.environ)\n    if folder:\n        try:\n            own = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)[0]\n            hosts = (hosts[0] | own[0], hosts[1])\n        except (OSError, ValueError):\n            pass\n    return hosts",
+        "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    folder = gate.data_folder(os.environ)\n    if folder:\n        try:\n            own = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME))[0]\n            hosts = (hosts[0] | own[0], hosts[1])\n        except (OSError, ValueError):\n            pass\n    return hosts",
     ),
     (
         "reader: the whole answer is read",

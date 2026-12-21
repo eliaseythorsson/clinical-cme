@@ -30,7 +30,6 @@ CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
 # asked on its `last_checked`.
 EDITIONS = "editions"  # the file prefix of the edition lists
 REGION_PREFIX = "region-"  # region-<set slug>_checks_<n>.md
-REGION_DAYS = 365  # the region is asked again after this, or when it never was
 
 REGION_STATUSES = ("current", "superseded", "uncertain")
 
@@ -245,27 +244,25 @@ def edition_due(sets, tags, today, days, share=None):
     return pool, due
 
 
-def region_due(sets, tags, today):
+def region_due(sets, tags):
     """[(set, tag)] whose region question is due, in order: a tag the set cites now whose edition it
-    has checked, its region never asked or not within REGION_DAYS; never asked first, then the
-    oldest, then by the sets' order and the tag."""
+    has checked and whose region was never asked (asked once, #614); by the sets' order and the
+    tag."""
     out = []
     for i, (name, s) in enumerate(sets.items()):
         idx = cme.guideline_records(s)
         for t in central_now(s, tags):
             r = idx.get(t)
-            if not r or not r.get("last_checked"):
+            if not r or not r.get("last_checked") or region_date(r):
                 continue
-            d = cme.parse_date(region_date(r))
-            if d is None or (today - d).days > REGION_DAYS:
-                out.append(((d is not None, cme.iso(d) if d else ""), i, t, name))
-    return [(name, t) for _, _, t, name in sorted(out)]
+            out.append((i, t, name))
+    return [(name, t) for _, t, name in sorted(out)]
 
 
 def central_summary(doc, tags, today, days):
     out = {}
     sets = cme.central_sets(doc)
-    regional = region_due(sets, tags, today)
+    regional = region_due(sets, tags)
     for name, s in sets.items():
         idx = cme.guideline_records(s)
         now, due = central_due(s, tags, today, days)

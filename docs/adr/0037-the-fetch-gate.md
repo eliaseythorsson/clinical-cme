@@ -35,14 +35,13 @@ what the shell reader applies. The fetch decision is kept for a fetching helper 
   journal a host; a test names the trees (two).
   This is the gate's list only: an account's "Allowed websites" entry opens exactly the host
   written, with no `www.` rule (ADR 0038).
-- **A learner's additions are one file**, `fetch_hosts.txt` in the plugin's data folder
-  (`CLAUDE_PLUGIN_DATA`). Nothing in the hook's input can name a list. (The shell reader of
-  ADR 0038 reads the shipped list alone: in a shell the caller's environment could name the
-  folder, so a learner's own list waits there for #573.)
+- **No list but the shipped one** (#573, owner 2026-12-21). A learner's own `fetch_hosts.txt` in
+  the data folder was read until then; it was empty at every new cloud session, and the shell
+  reader never read it. A learner asks for a host to join the shipped list.
 - **No list can hold a registry's name or an open host.** A two-label name under a country
   code whose first label is a general second level (`co.uk`, `org.au`), a private registry
   (`eu.com`), and a name on or under one of the gate's `OPEN_HOSTS` (`github.io`,
-  `pastebin.com`, the preprint servers …) add nothing, in either file.
+  `pastebin.com`, the preprint servers …) add nothing.
 - **The address is read by the gate's own strict rules**, not a URL library: `https` only, no
   user-info, no port but 443, a plain host name ending in letters (so no IP address in any
   spelling), printable ASCII without a backslash, at most 2,048 characters, of which at most
@@ -93,9 +92,8 @@ So a hook is the one route a plugin has, and it fails safe.
   a write there asks in the default mode, but is decided by the classifier in auto mode and
   allowed where all permissions are skipped, which is why the guard exists. What remains: a
   helper misled by a page, in a run that approves shell commands on its own, could still add a
-  host by a disguised shell command; the host is then one name (no tree, no registry, no open
-  host), the log marks every fetch it allows as `listed-own`, and the same shell could have
-  fetched directly.
+  change the shipped list by a disguised shell command, until the plugin is next updated; the
+  same shell could have fetched directly.
 - **Not for the examiner's own fetches.** A part graded without an evidence file is checked in
   the main chat (`grading_verify.md`), where the gate says nothing: the learner's permissions
   decide, and the learner is asked.
