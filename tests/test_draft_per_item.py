@@ -1,0 +1,188 @@
+"""Issue #717, step 1: the questions' feedback drafted item by item while a case follows, so the
+first item's feedback goes out before the last short question is marked. The examiner still marks
+every item; only the draft waits less: `draft --part questions --item Q1` is refused only while
+that item's marks are blank."""
+
+import json
+import os
+import re
+
+from test_forms import answered, fill, form, item
+from test_prepared_feedback import draft, kits, marked, read, text_of
+from test_turn import at
+from test_work_folder import rnd  # noqa: F401  (the fixture)
+
+BLOCK_RE = re.compile(r"<!-- block: ([^>]+?) -->")
+
+
+def item_draft(rnd, key, ok=True, part="questions", at_=None):
+    argv = ["--item", key] + (["--at", at_] if at_ else [])
+    r = rnd.run("draft", "--work", rnd.path, "--part", part, *argv, ok=False)
+    out = json.loads(r.stdout)
+    assert (r.returncode == 0) == ok, r.stdout
+    return out
+
+
+def only_q1_marked(rnd):
+    f = marked(rnd)
+    for e in item(f, "Q2")["rubric"]:
+        e["mark"], e["quote"] = None, ""
+    rnd.write("round.json", f)
+    return f
+
+
+def stamps(rnd):
+    return [e for e in rnd.read_json("times.json")["stamps"] if e["what"].startswith("draft:")]
+
+
+def test_the_first_item_is_drafted_while_the_next_is_still_unmarked(rnd):
+    answered(rnd, "questions")
+    kits(rnd)
+    only_q1_marked(rnd)
+    assert "Q2: 2 rubric element(s)" in draft(rnd, "questions", ok=False)["error"]
+    out = item_draft(rnd, "Q1")
+    assert out["file"] == "draft_items/Q1.md" and out["sent_as"] == "feedback_questions.md"
+    assert out["first"] is True and out["last"] is False and "whole" not in out
+    text = read(rnd, os.path.join("draft_items", "Q1.md"))
+    # the first piece opens the message: the glossary line for the part's prepared text, every reveal
+    assert "the prepared text uses DOAC" in text.splitlines()[1]
+    assert BLOCK_RE.findall(text)[:2] == ["Q1 reveal", "Q2 reveal"]
+    assert "<!-- block: Q1 missed -->" in text and text_of("Q1 model") in text
+    assert "**Q2 (focused)**" not in text and "Q2 model" not in text
+    assert "The case follows." not in text
+    assert not os.path.exists(os.path.join(rnd.path, "draft_questions.md"))
+    assert [e["what"] for e in stamps(rnd)] == ["draft:questions_feedback"]
+
+
+def test_an_items_draft_is_refused_only_while_its_own_marks_are_blank(rnd):
+    answered(rnd, "questions")
+    kits(rnd)
+    f = only_q1_marked(rnd)
+    item(f, "Q1")["correct"] = None
+    rnd.write("round.json", f)
+    out = item_draft(rnd, "Q1", ok=False)
+    assert "Q1 correct" in out["error"] and "Q2" not in out["error"]
+    # the last item's draft writes the whole one too, so it needs every mark
+    out = item_draft(rnd, "Q2", ok=False)
+    assert "Q1 correct" in out["error"] and "Q2: 2 rubric element(s)" in out["error"]
+    assert not os.path.exists(os.path.join(rnd.path, "draft_items", "Q2.md"))
+
+
+def test_the_last_items_draft_closes_the_part_and_writes_the_whole_draft(rnd):
+    answered(rnd, "questions")
+    kits(rnd)
+    only_q1_marked(rnd)
+    item_draft(rnd, "Q1", at_=at("08:11"))
+    marked(rnd)
+    out = item_draft(rnd, "Q2", at_=at("08:13"))
+    assert out["first"] is False and out["last"] is True and out["whole"] == "draft_questions.md"
+    q2 = read(rnd, os.path.join("draft_items", "Q2.md"))
+    assert "no glossary line here" in q2 and "reveal" not in " ".join(BLOCK_RE.findall(q2))
+    assert q2.rstrip().endswith("The case follows.")
+    # the pieces joined hold the whole draft's blocks in its order: the log reads as before
+    q1 = read(rnd, os.path.join("draft_items", "Q1.md"))
+    whole = read(rnd, "draft_questions.md")
+    assert BLOCK_RE.findall(q1) + BLOCK_RE.findall(q2) == BLOCK_RE.findall(whole)
+    # marking ends at the first item's draft: the stamp keeps its first time
+    assert [e["at"] for e in stamps(rnd)] == [at("08:11")]
+
+
+def test_a_per_item_draft_is_only_for_the_questions_with_a_case_to_follow(rnd):
+    answered(rnd, "questions", "case", "final")
+    kits(rnd)
+    rnd.write("round.json", fill(form(rnd)))
+    assert "--part questions" in item_draft(rnd, "case", ok=False, part="case")["error"]
+    assert "one of Q1, Q2" in item_draft(rnd, "Q9", ok=False)["error"]
+
+
+def test_a_round_without_a_case_has_no_per_item_draft(rnd):
+    answered(rnd, "questions")
+    kits(rnd)
+    plan = rnd.read_json("plan.json")
+    plan["counts"] = dict(plan.get("counts") or {}, case=0, mcq=1)
+    rnd.write("plan.json", plan)
+    marked(rnd)
+    assert "final feedback, one message" in item_draft(rnd, "Q1", ok=False)["error"]
+
+
+# ---------------------------------------------------------------- `turn`: mark, draft, send, the next
+
+
+def to_marking(t):
+    """A round with the short questions and a one-step case, the answers filed at 08:10."""
+    from test_turn_case import authored
+
+    begun = t.begin("--at", at("08:00"))
+    written = authored(t)
+    t.write("sealed_questions.md", written["sealed_questions.md"])
+    present = t.turn("--at", at("08:01"))
+    say = [s["line"] for s in begun["next"]["say"]]
+    t.turn("--sent", "--at", at("08:01"), input="\n\n".join(say + [present["next"]["present"]]))
+    for name in ("sealed_case.md", "kit_case.md"):
+        t.write(name, written[name])
+    return t.turn("--label", "answer", "--at", at("08:10"), input="Q1 B sure\nQ2: lumbar puncture")
+
+
+def mark_only(t, *keys):
+    f = fill(t.read_json("round.json"))
+    for it in f["items"]:
+        if it["key"] not in keys:
+            for e in it.get("rubric") or []:
+                e["mark"] = None
+            if it["type"] == "mcq":
+                it["correct"] = None
+    t.write("round.json", f)
+
+
+def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_piece(tmp_path):
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    answers = to_marking(t)
+    assert "item by item" in answers["next"]["mark"]["what"]
+    first = t.turn("--at", at("08:11"))  # nothing marked: Q1's marks asked for, nothing drafted
+    assert first["phase"] == "marking" and "Q1 correct" in first["next"]["fix"][0]
+    mark_only(t, "Q1")
+    q1 = t.turn("--at", at("08:11"))
+    assert q1["phase"] == "marking" and q1["next"]["draft"] == t.p("draft_items/Q1.md")
+    assert q1["next"]["then"] == "turn --sent --piece" and "present" not in q1["next"]
+    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\nQ1.")
+    assert piece["phase"] == "marking" and piece["next"]["then"] == "turn"
+    assert "Q2" in piece["next"]["mark"]["what"]
+    refused = t.turn("--at", at("08:13"))  # Q2 not marked yet
+    assert "Q2" in refused["next"]["fix"][0] and refused["phase"] == "marking"
+    mark_only(t, "Q1", "Q2")
+    q2 = t.turn("--at", at("08:14"))
+    assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q2.md")
+    case = q2["next"]["present"]
+    assert q2["next"]["then"] == "turn --sent" and "The case follows." in q2["next"]["send"]
+    last = t.turn(
+        "--sent", "--at", at("08:16"), input="Q2.\n\nThe case follows.\n\n" + case
+    )
+    assert last["phase"] == "case" and "fix" not in last["next"]
+    timing = t.read_json("times.json")["stamps"]
+    from examples import cme as cme_engine
+
+    qf = cme_engine.round_timing(timing)["timing"]["questions_feedback"]
+    # the first words waited on Q1's marks only: answers 08:10, Q1 drafted 08:11, sent 08:12
+    assert qf["first_words"] == 2.0 and qf["complete"] == 6.0
+    assert qf["marking_seconds"] == 60 and qf["composing_seconds"] == 60
+    assert os.path.exists(t.p("draft_questions.md"))  # the whole draft, for save's comparison
+
+
+def test_turn_with_every_mark_in_drafts_the_whole_part_as_before(tmp_path):
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q1", "Q2")
+    out = t.turn("--at", at("08:11"))
+    assert out["phase"] == "questions_feedback" and out["next"]["draft"] == t.p("draft_questions.md")
+    assert not os.path.exists(t.p("draft_items"))
+
+
+def test_a_round_without_a_case_is_marked_whole(rnd):
+    """The final feedback goes as one message: no per-item draft, and no piece in marking."""
+    answered(rnd, "questions")
+    out = rnd.run("draft", "--work", rnd.path, "--part", "case", "--item", "Q1", ok=False)
+    assert "--part questions" in out.stdout
