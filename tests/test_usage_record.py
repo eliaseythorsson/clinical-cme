@@ -441,19 +441,19 @@ def test_helpers_sharing_a_role_are_all_counted(tmp_path):
         ]
     }
     T = load_turn()
-    T.helper_ids(nxt, "preparation")
+    T.helper_ids(E, nxt, "preparation")
     ids = [h["id"] for h in nxt["helpers"]]
     assert len(set(ids)) == 3 and ids[2].startswith("preparation:tag-checker:")
     assert [E.helper_figure("%s=1" % i)[0] for i in ids] == ids  # each is a name turn takes
     again = {"helpers": [{k: v for k, v in h.items() if k != "id"} for h in nxt["helpers"]]}
-    T.helper_ids(again, "preparation")
+    T.helper_ids(E, again, "preparation")
     assert [h["id"] for h in again["helpers"]] == ids  # the same call run again: the same ids
     start = {"helpers": [{"role": "author", "brief": "Parts: all."}]}
-    T.helper_ids(start, "start")
+    T.helper_ids(E, start, "start")
     E.note_turn_load(t.path, "start", None, helper_tokens=[(start["helpers"][0]["id"], 300000)])
     E.note_turn_load(t.path, "questions", None, helper_tokens=[("questions:checker:q", 30000)])
     prep = {"helpers": [{"role": "author", "brief": "Parts: revise."}]}
-    T.helper_ids(prep, "preparation")
+    T.helper_ids(E, prep, "preparation")
     figures = [(prep["helpers"][0]["id"], 400000), (ids[0], 90000), (ids[1], 80000)]
     E.note_turn_load(t.path, "preparation", None, helper_tokens=figures)
     E.note_turn_load(t.path, "preparation", None, helper_tokens=figures[1:2])  # run again

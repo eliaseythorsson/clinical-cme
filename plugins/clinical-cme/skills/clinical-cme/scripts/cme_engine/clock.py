@@ -4,8 +4,10 @@
 """The round's clock (issue #47)."""
 
 import datetime as dt
+import hashlib
 import json
 import os
+import re
 
 from .keys import parse_key_headers, parse_rubrics
 from .record import position_for_round, standing_positions
@@ -391,6 +393,14 @@ def usage_problems(rec, where="usage"):
             if k not in USAGE_SETTINGS
         ]
     return out
+
+
+def helper_id(phase, role, brief):
+    """A helper's id in `next.helpers` (#730): its phase, its role and a digest of its brief, so
+    unique within the round and the same when a call is run again."""
+    role = re.sub(r"[^a-z0-9]+", "-", str(role or "helper").lower()).strip("-") or "helper"
+    digest = hashlib.sha1(str(brief or "").encode("utf-8")).hexdigest()[:8]
+    return "%s:%s:%s" % (phase, role, digest)
 
 
 def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
