@@ -99,7 +99,7 @@ def test_every_brief_cites_the_rulebook():
         ("one `field: value` per line", "standards.md"),  # rule 9
         # issue #554's four rules, each written once
         ("where the source does not say, the text says so", "feedback_guide.md"),  # rule 11
-        ("never pointed back to", "feedback_guide.md"),  # rule 11: author and examiner
+        ('never by "above" or "earlier"', "feedback_guide.md"),  # rule 11: author and examiner
         ("a record, a letter or a form", "standards.md"),  # rule 4.1
         ("and judgement calls", "standards_cards.md"),  # rule 13
     ],
@@ -330,13 +330,15 @@ def test_a_round_without_a_case_keeps_its_reading_pointers_in_the_questions_kit(
 
 
 def test_blocking_problems_are_all_named_and_no_revision_gets_past_them(nxt):
-    edit(nxt, "kit_case.md", "## Pearls\n", "")
+    edit(nxt, "kit_case.md", "## Briefing\n", "")
     edit(nxt, "sealed_questions.md", "stem_summary: Example stem Q1\n", "")
     for extra in ((), ("--revised",), ("--no-evidence",)):
         error = refused(nxt, *extra)
-        assert "key Q1: 'stem_summary' is missing" in error and "section 'Pearls' missing" in error
+        assert (
+            "key Q1: 'stem_summary' is missing" in error and "section 'Briefing' missing" in error
+        )
     # corrected, the same command stashes
-    edit(nxt, "kit_case.md", "## Reading\n", "## Pearls\n## Reading\n")
+    edit(nxt, "kit_case.md", "## Reading\n", "## Briefing\n## Reading\n")
     edit(nxt, "sealed_questions.md", "type: mcq\n", "type: mcq\nstem_summary: Example stem Q1\n")
     _, out = nxt.finish()
     assert out["stashed"] is True
@@ -347,7 +349,7 @@ def test_headings_may_be_of_any_level_and_longer_than_the_name(nxt):
     text = text.replace("## Differential\n", "### Differential — Stage 1 and Stage 2\n").replace(
         "## Reading\n", "# Reading pointers:\n"
     )
-    text = text.replace("## Briefing\n", "## Briefings\n").replace("## Pearls\n", "## **Pearl**\n")
+    text = text.replace("## Briefing\n", "## Briefings\n").replace("## Reveal\n", "## **Reveal**\n")
     nxt.write(os.path.join("next", "kit_case.md"), text)
     _, out = nxt.finish()
     assert out["stashed"] is True
@@ -465,12 +467,12 @@ def test_the_lint_prints_nothing_of_the_content(nxt):
 
 def test_the_authors_check_runs_the_same_lint(nxt):
     with_abbreviations(nxt)
-    edit(nxt, "kit_case.md", "## Pearls\n", "")
+    edit(nxt, "kit_case.md", "## Briefing\n", "")
     r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"), ok=False)
     out = json.loads(r.stdout)
     assert r.returncode == 1 and out["ok"] is False
     assert out["problems"] == [
-        "kit_case.md: section 'Pearls' missing (a heading for each: '## Pearls')"
+        "kit_case.md: section 'Briefing' missing (a heading for each: '## Briefing')"
     ]
     assert out["review"] == [
         "sealed_questions.md: 2 abbreviations not spelled out at first use "
@@ -478,7 +480,7 @@ def test_the_authors_check_runs_the_same_lint(nxt):
     ]
     assert out["details"] == nxt.p("next", "lint.md") and "DOAC" not in r.stdout
     # judgement calls alone do not fail the author's check, and a kit not written yet is no problem there
-    edit(nxt, "kit_case.md", "## Reading\n", "## Pearls\n## Reading\n")
+    edit(nxt, "kit_case.md", "## Reading\n", "## Briefing\n## Reading\n")
     os.remove(nxt.p("next", "kit_questions.md"))
     out = nxt.run_json("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"))
     assert out["ok"] is True and out["problems"] == [] and len(out["review"]) == 1
@@ -805,7 +807,7 @@ def test_save_warns_on_a_pointer_back_in_the_feedback_as_sent(tmp_path):
     warnings = []
     cme._sent_text_warnings(str(clean), str(sent), None, warnings)
     assert warnings == [
-        "the final feedback as sent points back instead of restating (the four conditions "
+        "the final feedback as sent points back instead of naming the point (the four conditions "
         "above): feedback_guide.md section 6.3 (rule 11)"
     ]
 

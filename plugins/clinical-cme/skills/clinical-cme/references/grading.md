@@ -72,7 +72,7 @@ the checked evidence:
   `knowledge_type` `missing`, `numeric` or `outdated` (`coding_cause.md`), whether the main
   decision was right or the fact made it wrong, the facts are carried by that item's cards,
   released queued first, not by a retest (a wrong decision brings the topic back sooner all the
-  same). Write the gap summary and the `gaps` as you would; `save` drops a gap of yours on such
+  same). Write the `gaps` as you would; `save` drops a gap of yours on such
   a topic and says so in a warning (a basis question's miss, a confident error, a transfer gap
   and the learner's own report keep theirs). Switch off: gaps as before.
 
@@ -91,12 +91,14 @@ patient does not have it, and grade the reasoning without it.
 with `case_first`; in a round `turn` runs it) refuses while a mark or a cause is blank (`next.fix`). Then it writes
 `draft_questions.md` (the questions' feedback, with a case still to come) or `draft.md` (the
 final feedback), and prints counts only. The draft holds, in the order of `feedback_live.md` §2:
-the reveal blocks; per item the **rubric as marked** (✓ ◐ ✗ with the learner's words, ready to
-send) and the blocks its marks call for (`missed` also for an MCQ right but unsure or guessed;
+the reveal blocks; per item the **answer step by step as marked** (✓ ◐ ✗, a miss with its
+point's number), then its numbered points with the blocks their marks call for (none for an
+element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
 figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
-`[live: …]` where only you can write; and a `<!-- check: … -->` line above a block that states a
-claim the evidence file does not confirm, or when a key was contradicted.
+`[live: …]` where only you can write; a `<!-- check: … -->` line above a block that states a
+claim the evidence file does not confirm, or when a key was contradicted; and a
+`<!-- repeat: … -->` line above a block whose claims an earlier block carries.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
@@ -108,9 +110,10 @@ Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the
 Live, in every message: the parts `feedback_guide.md` §7 lists. What the answer calls for goes
 there, around the blocks.
 
-A finished block is sent as it stands unless it fails one of three tests: a `check` line flags it
-(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), or the length
-(`feedback_live.md` §5) or the cause of the miss (§4 there) needs it cut. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
+A finished block is sent as it stands unless it fails one of four tests: a `check` line flags it
+(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), the cause of
+the miss (`feedback_live.md` §4) needs it cut, or it says again what an earlier part of this
+message says (a `repeat` line, or your own reading): keep what is new, or drop it. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
 its line says. Send the message without the comment lines and with no `[live: …]` left, and
 write it as sent (§4). The feedback never says what was prepared or adapted.
 

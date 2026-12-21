@@ -1215,7 +1215,7 @@ def drafted(E, work, part="questions", at=None):
         told = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
         nxt["send"] = (
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
-            'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the gap '
+            'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the round '
             "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
             "one, the reflection prompt (feedback_live.md §2)"
             % (
@@ -1228,9 +1228,9 @@ def drafted(E, work, part="questions", at=None):
     elif out.get("final"):
         nxt["send"] = (
             "the final feedback, written from the draft: its [live: …] parts written, each finished "
-            "block as it stands (grading.md §2.3), without the draft's comment lines; the gap summary "
-            "for the whole round and the reflection prompt included (feedback_live.md §2%s)"
-            % (" part 2" if part != "questions" else "")
+            "block as it stands (grading.md §2.3), without the draft's comment lines; each rule "
+            "explained once, in its numbered point; the round summary and the reflection prompt "
+            "included (feedback_live.md §2%s)" % (" part 2" if part != "questions" else "")
         )
     else:  # a case follows: the questions' feedback, then the case in the same message
         code, text = call(E, ["present", "--work", work, "--block", "case"])

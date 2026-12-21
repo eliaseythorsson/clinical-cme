@@ -187,9 +187,9 @@ In this order:
 ### `kit_questions.md` and `kit_case.md`
 
 The feedback's finished text, in prepared blocks: which blocks, how they are written and the
-headings they sit under is rule 8. A focused question or the case gets three blocks for every
-element of its rubric block (missed, partial, hit), so write the rubric first and number its
-elements as you go. This is most of the round's writing; it is done while nobody waits.
+headings they sit under is rule 8. A focused question or the case gets two blocks for every
+element of its rubric block (missed, partial), so write the rubric first, each element with its
+step (rule 9), and number its elements as you go. This is most of the round's writing; it is done while nobody waits.
 
 Each kit also holds its items' **cards** under `## Cards`, before `## Listening` (rule 13): a
 cloze card for every important fact each item touches (a dose per kg, its maximum, a rate, how a

@@ -159,3 +159,30 @@ def test_cme_py_finds_its_package_when_python_runs_isolated(tmp_path, flag):
         [sys.executable, flag, CME, "--help"], cwd=str(tmp_path), capture_output=True, text=True
     )
     assert r.returncode == 0 and "usage: cme.py" in r.stdout, r.stderr
+
+
+# the names two modules defined when this guard was written (2026-12-21, #749): none since
+SHARED_NAMES = {"_listed", "_release_warnings", "newer_line", "topic_domain"}
+
+
+def test_no_new_name_is_defined_in_two_modules():
+    """The engine's modules are also read as one flat namespace (`E` in turn.py, `cme` in the
+    tests: main.engine_names, conftest.EngineView). There a name two modules define is one name:
+    the later module's wins in `E`, and a test that patches it rebinds it in both modules, also
+    after the test (#749: a new `step_lines` in draft.py beside network.py's)."""
+    homes = {}
+    for name in sorted(os.listdir(ENGINE)):
+        if not name.endswith(".py"):
+            continue
+        for node in ast.parse(read(os.path.join(ENGINE, name))).body:
+            if isinstance(node, ast.Assign):
+                defined = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                defined = [node.name]
+            else:
+                continue
+            for d in defined:
+                homes.setdefault(d, set()).add(name)
+    shared = {d for d, where in homes.items() if len(where) > 1}
+    assert shared - SHARED_NAMES == set(), sorted(shared - SHARED_NAMES)
+    assert SHARED_NAMES - shared == set()  # one renamed since: take it off the list

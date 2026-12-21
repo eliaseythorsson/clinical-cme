@@ -48,7 +48,6 @@ from .constants import (
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
-    FEEDBACK_WORDS_TARGET,
     LISTEN_PICKS_FILE,
     PAPER_KINDS_LEADING,
     STOP_SCORE,
@@ -66,6 +65,13 @@ from .evidence import (
     papers_to_show,
     read_papers,
     write_papers,
+)
+from .feedback_text import (
+    REPEATS_WARNED,
+    feedback_parts,
+    feedback_words,
+    repeated_sentences,
+    unresolved_points,
 )
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .keys import fill_round_from_keys, key_headers
@@ -557,6 +563,7 @@ def cmd_save(args):
         read_text(stage2) if stage2 else None,
     )
     _sent_text_warnings(feedback_questions, feedback, stage2, warnings)
+    sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
     hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
@@ -570,6 +577,8 @@ def cmd_save(args):
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    if sent_words:
+        doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
     deck, sent_deck, fed = _save_deck(args, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
@@ -600,6 +609,14 @@ def cmd_save(args):
         save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
+        if sent_words:  # counts only: the parts stay in the session document (issue #749)
+            rec["feedback_words"] = {
+                name: {
+                    "words": sum(p["words"] for p in parts),
+                    "repeated": sum(p["repeated"] for p in parts),
+                }
+                for name, parts in sent_words.items()
+            }
         if adapted is not None:
             rec["prepared_feedback"] = {  # counts only: the shares stay in the session document
                 k: (v if isinstance(v, int) else len(v))
@@ -661,57 +678,57 @@ def _save_target(work, info, cur, rnd):
     return sid, again
 
 
-FEEDBACK_HEADING_RE = re.compile(r"^#{1,4}\s+(.+?)\s*#*\s*$")
-
-
-def feedback_parts(text):
-    """The words of a feedback as sent, part by part: [(heading, words)], the text before the
-    first heading as "(opening)"; a heading's own words count in its part (#704)."""
-    parts = []
-    for line in (text or "").splitlines():
-        m = FEEDBACK_HEADING_RE.match(line)
-        if m:
-            parts.append([m.group(1), len(m.group(1).split())])
-            continue
-        n = len(line.split())
-        if n:
-            if not parts:
-                parts.append(["(opening)", 0])
-            parts[-1][1] += n
-    return [(h, n) for h, n in parts]
-
-
-def _length_warning(feedback_questions, feedback, warnings):
-    """A feedback over the owner's length target, with the words per part: a record, never a
-    stop, and not a reason to cut (feedback_live.md section 5, #704)."""
-    found = [
-        (label, feedback_parts(read_text(path)))
-        for label, path in (
-            ("questions' feedback", feedback_questions),
-            ("final feedback", feedback),
-        )
+def sent_feedback_words(feedback_questions, feedback):
+    """The words of the feedback as sent, message by message and part by part, with the words of
+    each part that an earlier part of the same message already said (issue #749; the measure #704
+    asked for): {"questions_feedback": [{"part", "words", "repeated"}], "feedback": […]}, a
+    message that was not sent left out. The session document keeps it; nothing is cut by it."""
+    return {
+        name: feedback_words(read_text(path))
+        for name, path in (("questions_feedback", feedback_questions), ("feedback", feedback))
         if path
-    ]
-    total = sum(n for _, parts in found for _, n in parts)
-    if total <= FEEDBACK_WORDS_TARGET:
-        return
-    warnings.append(
-        f"the feedback as sent is {total:,} words over both messages, beyond the about {FEEDBACK_WORDS_TARGET:,} of "
-        "feedback_live.md section 5 (a record, not a cut); words per part: "
-        + "; ".join(
-            "%s: %s" % (label, ", ".join("%s %s" % (h, f"{n:,}") for h, n in parts))
-            for label, parts in found
-            if parts
+    }
+
+
+def _repeat_warning(label, text, warnings):
+    """One home per point (issue #749): a message that says the same thing in more than one of its
+    parts, from REPEATS_WARNED sentences, with where the first few sit; and a step that sends the
+    learner to a numbered point the message does not hold. Logged as sent."""
+    repeats = repeated_sentences(text)
+    if len(repeats) >= REPEATS_WARNED:
+        parts = [h for h, _ in feedback_parts(text)]
+        warnings.append(
+            "the %s as sent says the same thing in more than one part: %d sentences, %d words (%s): "
+            "each rule is explained once, in its point, and elsewhere named by the point's number "
+            "(feedback_guide.md section 2)"
+            % (
+                label,
+                len(repeats),
+                sum(r["words"] for r in repeats),
+                "; ".join(
+                    '"%s…" in %s after %s' % (r["text"], parts[r["part"]], parts[r["of"]])
+                    for r in repeats[:REPEATS_SHOWN]
+                ),
+            )
         )
-    )
+    lost = unresolved_points(text)
+    if lost:
+        warnings.append(
+            "the %s as sent sends the learner to a point it does not hold (%s): a step's arrow "
+            "names the number its point opens with (feedback_guide.md section 2)"
+            % (label, ", ".join(lost))
+        )
+
+
+REPEATS_SHOWN = 3  # how many repeated sentences a warning quotes
 
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
-    """Warnings on the feedback as sent: over the owner's length target (#704, a record), the
-    skill's own machinery named, a pointer back where the feedback should restate (#554), a
-    paragraph with more than one graded recommendation (#668), or the draft's comment lines left
-    in. Logged as sent; next time, written for the learner."""
-    _length_warning(feedback_questions, feedback, warnings)
+    """Warnings on the feedback as sent: the same thing said in more than one part of a message,
+    or a point's number that leads nowhere (#749), the skill's own machinery named, a pointer
+    back where the feedback should name the point (#554), a paragraph with more than one graded
+    recommendation (#668), or the draft's comment lines left in. Logged as sent; next time,
+    written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
         ("final feedback", feedback),
@@ -723,10 +740,12 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
                 "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
                 "section 6.3" % (label, ", ".join(found))
             )
+        if path and label != "Stage 2":  # the results bank's Stage 2 is no feedback
+            _repeat_warning(label, read_text(path), warnings)
         back = pointers_back(read_text(path)) if path and label != "Stage 2" else []
-        if back:  # the results bank's Stage 2 is no feedback
+        if back:
             warnings.append(
-                "the %s as sent points back instead of restating (%s): feedback_guide.md "
+                "the %s as sent points back instead of naming the point (%s): feedback_guide.md "
                 "section 6.3 (rule 11)" % (label, ", ".join(back))
             )
         graded = graded_paragraphs(read_text(path)) if path and label != "Stage 2" else 0

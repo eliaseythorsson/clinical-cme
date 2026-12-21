@@ -217,7 +217,8 @@ def test_a_kit_without_deeper_notes_for_a_deep_item_blocks_the_stash(tmp_path, k
         % kid
     )
     if kid == "case":
-        text = text.replace("## Pearls", "## Deeper\n%s\n## Pearls" % block)
+        assert "## Reading" in text
+        text = text.replace("## Reading", "## Deeper\n%s\n## Reading" % block, 1)
     else:
         text = text.replace("## Q2", "%s\n## Q2" % block)
     nxt.write(os.path.join("next", kit), text)
