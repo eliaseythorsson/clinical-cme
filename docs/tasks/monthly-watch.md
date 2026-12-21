@@ -58,10 +58,14 @@ write ids, tags, years and links only.
    which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
-4. **Report.** First leave the run record (README "Run records"), with `prs` empty:
+4. **Report.** First leave the run record (README "Run records"), with `prs` empty, but only if
+   the task's prompt names `task-reports` among the library repo's branches: if it does not, push
+   nothing to that branch, leave no record and end the report `no run record`. Write the record to
+   `/tmp/run-record.json`, then:
 
    ```
    set -e
+   rm -rf /tmp/tr-push
    git init -q /tmp/tr-push && cd /tmp/tr-push
    git remote add origin https://github.com/<library>
    seen=0; git ls-remote --exit-code --heads origin task-reports >/dev/null || seen=$?
@@ -70,7 +74,8 @@ write ids, tags, years and links only.
      git checkout -q -b task-reports FETCH_HEAD
    elif [ "$seen" = 2 ]; then git checkout -q --orphan task-reports
    else echo "cannot read the library repo"; false; fi
-   mkdir -p monthly-watch    # then write monthly-watch/<run's date>.json
+   mkdir -p monthly-watch
+   cp /tmp/run-record.json "monthly-watch/<run's date>.json"
    git add monthly-watch
    git -c user.name="Monthly watch" -c user.email="monthly-watch@users.noreply.github.com" \
      commit -qm "Run record <run's date>"
