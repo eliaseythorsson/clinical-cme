@@ -9,6 +9,10 @@ request is made, and no page text is ever read."""
 import datetime as dt
 import json
 import os
+import shlex
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -308,7 +312,38 @@ def test_the_close_turn_says_the_line_and_the_sites():
     turn = load_script("turn_670", "plugins/clinical-cme/skills/clinical-cme/scripts/turn.py")
     clause = turn.network_log("/w/next", "checker")
     assert "/w/next/network.jsonl" in clause and '"who": "checker"' in clause
-    assert "host only" in clause
+    # #601: the helpers have no WebFetch; the clause names the reader by its full path, the only
+    # way a helper reads a page, with its short forms, and logs its first line
+    reader = os.path.join(turn.SKILL, "scripts", "fetch_source.py")
+    assert "`python3 %s '<https address" % turn.shell_quote(reader) in clause
+    assert os.path.isfile(reader) and "the address in single quotes" in clause
+    for form in ("pmid:", "doi:", "pmc:", "title:"):
+        assert form in clause, form
+    assert "only with" in clause and "first line" in clause
+    # a skill folder copied without its plugin has no gate: the reader prints `no gate:` and
+    # reads nothing, so there, and only there, the helper reads with WebFetch as before
+    head, _, tail = clause.partition("Its `no gate:` means the skill runs outside its plugin")
+    assert tail.startswith(": then read with WebFetch as before.")
+    assert "WebFetch" not in head and tail.count("WebFetch") == 2
+    assert '(by WebFetch: {"who": "checker", "tool": "web_fetch"' in tail
+    # the path is quoted for the shell, as shlex.quote would
+    assert turn.shell_quote("/a b/it's") == shlex.quote("/a b/it's")
+
+
+def test_the_reader_says_no_gate_outside_its_plugin(tmp_path):
+    """The no-gate branch the clause above relies on: a copy of the skill folder alone (no
+    hooks/ beside it) prints `no gate:` and reads nothing."""
+    skill = os.path.join(os.path.dirname(cme.__file__), "..")
+    copy = tmp_path / "skills" / "clinical-cme" / "scripts"
+    copy.mkdir(parents=True)
+    for name in ("fetch_source.py", "pdf_text.py"):
+        shutil.copy(os.path.join(skill, "scripts", name), str(copy / name))
+    proc = subprocess.run(
+        [sys.executable, str(copy / "fetch_source.py"), "https://www.nice.org.uk/x"],
+        capture_output=True,
+        timeout=60,
+    )
+    assert proc.stdout.decode().startswith("no gate:"), proc.stdout
 
 
 def test_review_takes_the_lines_and_prints_the_suggestion(w):

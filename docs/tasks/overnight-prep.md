@@ -8,7 +8,7 @@ the learner's library (`profile.library` in the ledger, the owner's `cme-library
 round is written from the library's topic cards and confirmed rows (#497). Its environment may
 still attach `clinical-cme` (#520), and the app gives the task no way to drop it, so the session
 may be able to push to it. The run then goes on and says so in its report (#589): it never
-pushes, never clones this repository, and its helpers fetch only through the gate's list.
+pushes, never clones this repository, and its helpers read pages only with the shell reader, under the gate's list (#601).
 
 **Trial** (README "Trial runs"): the steps as written; one round is the unit, nothing smaller.
 When a round is already prepared, the run only reports it, unless the prompt names `--replace`

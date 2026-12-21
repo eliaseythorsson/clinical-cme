@@ -11,7 +11,7 @@ Re-check the point, in this order, stopping once it is settled (#719):
    date and how firm it is (signed, corroborated, checked, expert opinion not yet signed, not
    verified).
 2. **`cme.py evidence-match`** for the disputed point: the bank and the learner's library, no web.
-3. **The web** (the primary source), whenever the learner cites a source or says guidance has
+3. **The web** (the primary source, read as SKILL.md's tools row says), whenever the learner cites a source or says guidance has
    changed; the claim is not signed or corroborated, is not verified, or its source may have a
    newer edition; steps 1 and 2 are empty or disagree; or the learner argues from something the
    claim does not address. Such a learner is never answered from the record alone.

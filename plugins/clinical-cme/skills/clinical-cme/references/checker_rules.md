@@ -24,20 +24,21 @@ evidence itself, for §2.
 
 ## 2. Before "not verified": other routes
 
-A page that shows a browser check ("verify you are human"; usual on PubMed Central,
-`pmc.ncbi.nlm.nih.gov`, and NCBI Bookshelf), a login, an error, or a guideline landing page or
-PDF without the recommendation's text was **not reached**. It is never evidence, and never a
-reason to stop: do not fetch it again, take the next route. A **refused** fetch is a
-route tried, written `refused: <host>`: never go round it by a mirror, a cached copy or a shell
-fetch. A claim is "not verified" only after every route for its kind of source was tried, in
-this order:
+**Fetch** means the reader your brief names, `fetch_source.py`, never another command that
+reaches the network. Its first line is the outcome. A `not reached:` line (a browser check among
+them), or a page read that shows a login, an error, or a guideline landing page or PDF without
+the recommendation's text, was **not reached**: never evidence, never a reason to stop; do not
+fetch it again, take the next route. `refused: <host>` and `not allowed: <host>` are routes
+tried, written in **Tried** as they are: never go round one by a mirror, a cached copy or another
+shell command. A claim is "not verified" only after every route for its kind of source was tried,
+in this order:
 
 | The claim rests on | Routes, in order |
 |---|---|
-| A trial or paper | 1. the PubMed abstract page (`pubmed.ncbi.nlm.nih.gov/<PMID>`) · 2. Europe PMC (`www.ebi.ac.uk/europepmc/webservices/rest/search?query=<PMID, DOI:"…" or title>&resultType=core&format=json`, spaces as `%20`: the abstract) · 3. the publisher's open-access page (Elsevier: `sciencedirect.com/science/article/pii/<PII>`), or a copy in HAL or a university repository · 4. `pubmed.ncbi.nlm.nih.gov/?term=<DOI>`, then `doi.org/<DOI>` |
-| A guideline recommendation | 1. the society's own guideline page or document (the body rule 2 (`standards_region.md`) names for the learner's region first) · 2. the PubMed record of the guideline paper, then routes 2–4 above for its text · 3. the society's or a journal's published summary of the guideline (executive summary, pocket version, "ten points") |
+| A trial or paper | 1. `pmid:<PMID>` or `doi:<DOI>` (the record and abstract) · 2. `pmc:<PMCID>` when the record names one (open full text) · 3. `title:<words>` when no number is known, then 1–2 |
+| A guideline recommendation | 1. the society's own page or document (a PDF: `--out` a file in your folder, then read it), the body rule 2 (`standards_region.md`) names for the learner's region first · 2. the guideline paper by routes 1–3 above · 3. the body's or a journal's published summary (executive summary, pocket version) |
 | A drug fact (dose, indication, contraindication, interaction, approval) | 1. the regulator's product text: the SmPC on eMC (`medicines.org.uk`) or from the EMA, the label on DailyMed · 2. the national formulary or medicines agency of the learner's region |
-| A reading pointer's section (rule 8) | 1. the document's own contents page · 2. its PubMed or publisher abstract page, for the section headings |
+| A reading pointer's section (rule 8) | 1. the document's own contents page · 2. its record, for the section headings |
 
 A search result's extract that quotes the abstract or the recommendation with the figure in
 question counts as reached: cite the record it quotes, and say under **Source** that it was

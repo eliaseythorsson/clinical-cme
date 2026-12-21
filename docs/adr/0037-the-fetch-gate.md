@@ -3,7 +3,10 @@
 Status: accepted (2026-12-16; issue #555). The owner's check (below) was run on 2026-12-16 in
 a cloud session from the Claude app: the hook runs and decides as designed, but the app asks
 the learner about each new site all the same (§ Measured in the app). Amended 2026-12-16 by
-ADR 0038: sources are read from the shell, under this gate's list.
+ADR 0038: sources are read from the shell, under this gate's list. Since #601 (2026-12-21,
+the owner's option A) no agent of the plugin has `WebFetch`, so `HELPERS` is empty and the gate
+decides no fetch: its live part is the guard on its own files, and its list and `judge` are
+what the shell reader applies. The fetch decision is kept for a fetching helper added later.
 
 ## Decision
 

@@ -50,8 +50,9 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # (NETWORK_TIMES) since it last answered, and the learner has not declined it
 # (`network --decline`). An approval (`approval`) is logged and counted per site, never
 # suggested for (issue #680): it is `WebFetch`'s prompt for the site, which "Allowed websites"
-# does not silence (ADR 0038's table of the three controls), and the helpers fetch by `WebFetch`
-# until #601, so adding the site would change nothing. The suggestion comes when at least one such site was not in
+# does not silence (ADR 0038's table of the three controls), and the helpers fetched by
+# `WebFetch` until #601 (since then they read with the shell reader), so adding the site would
+# change nothing. The suggestion comes when at least one such site was not in
 # the last one, at most once every NETWORK_PERIOD_DAYS at a close (a review: once a day), never
 # while the learner declined the websites' setup (`config.websites_reminder` false). The step
 # that made it (`suggested.step`), run again, says it again.

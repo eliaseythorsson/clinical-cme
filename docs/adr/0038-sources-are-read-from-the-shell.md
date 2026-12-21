@@ -2,7 +2,12 @@
 
 Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersedes one line of
 ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
-is landed here: no brief, agent or learner-facing text names it yet (#601, #599).
+is landed here: no brief, agent or learner-facing text names it yet (#601, #599). Since #601
+(the owner's option A, 2026-12-21) it is the helpers' one way to read a page: they have no
+`WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`). Since #603
+the examiner's own checks in the main chat read by it too: its tools cannot be taken away, so
+`SKILL.md`'s tools table says it once, with the reason (a website prompt would stop the round),
+and keeps `WebFetch` for a link the learner gives.
 
 ## What was measured (2026-12-16)
 
@@ -306,7 +311,7 @@ for one it composed or was handed.
   (at most once a week, and only when one of them is new) and at a progress review, never
   during a round: one line and the sites, ready to paste one at a time. An `approval` is
   logged and counted, never suggested for (#680): by the table of the three controls it is
-  `WebFetch`'s prompt, which that setting does not silence, and helpers fetch by `WebFetch`
+  `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
   papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each

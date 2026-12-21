@@ -1,5 +1,5 @@
 {
-  "description": "clinical-cme fetch gate (issue #555): for WebFetch calls of the plugin's own helpers, allow the listed source hosts and refuse the rest without a prompt; refuse those helpers' Write, Edit and Bash calls on the gate's own files; silent for every other call.",
+  "description": "clinical-cme fetch gate (issues #555, #601): refuse the plugin's agents' Write, Edit and Bash calls on the gate's own files; for WebFetch calls of a fetching helper of the plugin, of which there is none since #601 (the helpers read pages with scripts/fetch_source.py, under the same list), allow the listed source hosts and refuse the rest without a prompt; silent for every other call.",
   "hooks": {
     "PreToolUse": [
       {
