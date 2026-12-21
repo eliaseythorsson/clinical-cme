@@ -201,7 +201,7 @@ COMMANDS = (
         "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
-        "[--helper-tokens NAME=N]`",
+        "[--helper-tokens ID=N]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
         "questions, a "
         "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
@@ -273,7 +273,7 @@ COMMANDS = (
         "`send`, `attach` (files that go with the message `send` describes, never to the store: "
         "the close's Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a "
         "gap in the "
-        "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `after` for one "
+        "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `id`, `after` for one "
         "that waits on another), `publish` (`files`, "
         "`store`, `run` for a folder), `submit` (the save's, with `claims_inbox`: the round's "
         "submission to post to the claims inbox after the publish, `claims_submit.md`), "
@@ -312,12 +312,12 @@ COMMANDS = (
         "(a bank file it refuses removed, unnamed: the items go on without its claims), so that "
         "`next/claims_plan.json` is there before the author starts, #401; that call's "
         "`result.bank_claims`: the claims `offered` and `usable` by use, `key`, `teach`, `card`, "
-        "issue #523), "
+        "#523), "
         "`prepare_checking` (a checker per sealed file without its "
         "evidence file and a tag checker per list, waited for; the review sweep's in the "
         "background; "
         "with `claims_first` on, no split and no checker per part: one checker for the round "
-        "(`round_check.md`, issue #452) running, for each written part, the three checks of issue "
+        "(`round_check.md`, #452) running, for each written part, the three checks of issue "
         "#404 "
         "in order: the blind solve (`solver.md`) on `next/stems_<part>.md` only, the claims "
         "(`claims_check.md`) on `next/claims_to_check_<part>.jsonl` (the part's new claims and the "
@@ -355,7 +355,7 @@ COMMANDS = (
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
         "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum. `--helper-tokens NAME=N`: a finished helper's name and tokens (`state_usage.md`).",
+        "checksum. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",

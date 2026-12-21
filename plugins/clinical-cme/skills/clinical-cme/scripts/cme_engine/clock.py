@@ -264,8 +264,8 @@ def answer_siblings(keys):
 # engine's part as it stands then; `usage-note` files the host's and the engine's again later
 # (the close message and the preparation are counted only then). The helpers' tokens (#712): the
 # figure each finished helper's result gave, handed to the next `turn` call (`--helper-tokens
-# NAME=N`), noted in `load` under that call's phase by the helper's name, so that a call run
-# again notes it once (#730), and filed as the host's `helpers`, every round.
+# ID=N`, the id `next.helpers` gave it), noted in `load` under that call's phase by that id, so
+# that a call run again notes it once (#730), and filed as the host's `helpers`, every round.
 
 USAGE_PHASES = ("start", "questions", "case", "close", "preparation")
 USAGE_COUNTS = ("requests", "input", "cache_read", "cache_write", "output")
@@ -302,7 +302,9 @@ def usage_host_problems(host, where="usage"):
             out.append("%s.%s is not a whole number of 0 or more" % (where, k))
         elif k == "model" and not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_MODEL_MAX):
             out.append("%s.model is not a model's name" % where)
-        elif k == "note" and not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_NOTE_MAX):
+        elif k == "note" and not (
+            isinstance(v, str) and 0 < len(v.strip()) <= USAGE_NOTE_MAX and "\n" not in v
+        ):
             out.append("%s.note is not a line of %d characters at most" % (where, USAGE_NOTE_MAX))
     phases = host.get("phases")
     if phases is not None and not isinstance(phases, dict):
@@ -396,7 +398,7 @@ def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
     USAGE_PHASES): the words of a message given to `turn --sent` (`words`), the reference files
     `next.read` names (bytes, each file once a phase), the helpers `next.helpers` asks for, and
     the tokens of the helpers that finished, as their results gave them (`helper_tokens`, one
-    (name, figure) a helper, #712): a name already noted this round, in any phase, has its figure
+    (id, figure) a helper, #712): an id already noted this round, in any phase, has its figure
     replaced where it was, never added again (a call run again, #730). Only for a round's times
     (a work folder with no round open notes nothing); never fails."""
     try:
@@ -432,8 +434,9 @@ def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
                 continue
             named = here.get(USAGE_HELPER_NAMED)
             here[USAGE_HELPER_NAMED] = dict(named if isinstance(named, dict) else {}, **{name: n})
-        if here or helper_tokens:
+        if here:  # a phase with nothing noted is not written (a figure replaced elsewhere)
             load[phase] = here
+        if here or helper_tokens:
             doc["load"] = load
             save_json(doc, os.path.join(work, TIMES_FILE))
     except (CmeError, OSError, ValueError, TypeError, AttributeError):

@@ -481,14 +481,12 @@ HELPER_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
 
 
 def helper_figure(text):
-    """`--helper-tokens NAME=N` (argparse type): a finished helper's name (its id or role, as
-    the app gives it) and its tokens, (name, n); the name keeps a call run again from adding
-    the same figure twice (#730)."""
+    """`--helper-tokens ID=N` (argparse type): a finished helper's id (as `next.helpers` gave
+    it, or the agent id the app returned) and its tokens, (id, n); the id keeps a call run again
+    from adding the same figure twice (#730)."""
     name, sep, n = text.partition("=")
     if not sep or not HELPER_NAME_RE.match(name.strip()):
-        raise argparse.ArgumentTypeError(
-            "%r is not NAME=N (the helper's name, then its tokens)" % text
-        )
+        raise argparse.ArgumentTypeError("%r is not ID=N (the helper's id, then its tokens)" % text)
     return name.strip(), whole_number(n.strip())
 
 

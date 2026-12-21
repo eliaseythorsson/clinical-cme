@@ -12,7 +12,7 @@ import pytest
 from conftest import load_engine
 from test_resume import Round, fill
 from test_store import Device, ledger
-from test_turn import DAY, Turns, prepared_store
+from test_turn import DAY, Turns, load_turn, prepared_store
 
 E = load_engine()
 
@@ -289,15 +289,22 @@ def test_turn_files_the_helpers_tokens_per_phase_as_they_finish(tmp_path):
     part = "questions"  # the short questions are marked first, then the case
     t.write("round.json", fill(t.read_json("round.json")))
     out = t.turn(
-        "--at", r.tick(), "--helper-tokens", "marker=120000", "--helper-tokens", "checker=30000"
+        "--at",
+        r.tick(),
+        "--helper-tokens",
+        "questions:marker:1=120000",
+        "--helper-tokens",
+        "questions:checker:2=30000",
     )
     r.play(out)
     host = entry(t)["usage"]["host"]
     assert host == {
         "helpers": {"count": 2, "tokens": 150000, "phases": {part: {"count": 2, "tokens": 150000}}}
     }
-    t.turn("--prepare", "--helper-tokens", "author=400000")
-    t.turn("--prepare", "--helper-tokens", "author=400000")  # its output lost: run again
+    t.turn("--prepare", "--helper-tokens", "preparation:author:a1=400000")
+    t.turn(
+        "--prepare", "--helper-tokens", "preparation:author:a1=400000"
+    )  # its output lost: run again
     t.run_json("usage-note", "--work", t.path, "--usage", '{"requests": 30}')
     t.publish()
     u = entry(t)["usage"]
@@ -329,7 +336,7 @@ def test_turn_refuses_a_helper_figure_it_cannot_read(tmp_path):
 def test_a_helper_figure_needs_its_name():
     assert E.helper_figure(" checker = 30 ") == ("checker", 30)
     for bad in ("120000", "checker 30"):
-        with pytest.raises(E.argparse.ArgumentTypeError, match="NAME=N"):
+        with pytest.raises(E.argparse.ArgumentTypeError, match="ID=N"):
             E.helper_figure(bad)
 
 
@@ -384,7 +391,7 @@ def test_main_counts_found_only_by_the_fallback_are_refused(tmp_path):
 
 def test_a_note_says_why_the_main_counts_are_blank():
     assert E.usage_host_problems({"note": "explain-usage not in this app"}) == []
-    for bad in ("", "  ", 5, "x" * (E.USAGE_NOTE_MAX + 1)):
+    for bad in ("", "  ", 5, "x" * (E.USAGE_NOTE_MAX + 1), "two\nlines"):
         assert any("note" in p for p in E.usage_host_problems({"note": bad})), bad
 
 
@@ -411,3 +418,55 @@ def test_explicit_helpers_without_phases_drop_the_old_phases():
     assert E.merge_host(old, {"helpers": {"model": "m"}})["helpers"] == dict(  # totals unchanged
         old["helpers"], model="m"
     )
+
+
+def test_helpers_sharing_a_role_are_all_counted(tmp_path):
+    """Review of #744: helpers are keyed by the id `next.helpers` gives each, so two of one role,
+    in different phases or in one, are each counted; an id given again is counted once."""
+    t = Turns(str(tmp_path))
+    t.setup()
+    r = Round(t)
+    out = r.begin()
+    printed = []
+    while out["phase"] != "closed":
+        printed += out["next"].get("helpers") or []
+        out = r.step(out)
+    assert printed and all(E.helper_figure("%s=1" % h["id"]) for h in printed)
+    sid = t.read_json("times.json")["session"]
+    nxt = {
+        "helpers": [
+            {"role": "checker", "brief": "Follow x. List: a."},
+            {"role": "checker", "brief": "Follow x. List: b."},
+            {"role": "tag checker", "brief": "Follow y."},
+        ]
+    }
+    T = load_turn()
+    T.helper_ids(nxt, "preparation")
+    ids = [h["id"] for h in nxt["helpers"]]
+    assert len(set(ids)) == 3 and ids[2].startswith("preparation:tag-checker:")
+    assert [E.helper_figure("%s=1" % i)[0] for i in ids] == ids  # each is a name turn takes
+    again = {"helpers": [{k: v for k, v in h.items() if k != "id"} for h in nxt["helpers"]]}
+    T.helper_ids(again, "preparation")
+    assert [h["id"] for h in again["helpers"]] == ids  # the same call run again: the same ids
+    start = {"helpers": [{"role": "author", "brief": "Parts: all."}]}
+    T.helper_ids(start, "start")
+    E.note_turn_load(t.path, "start", None, helper_tokens=[(start["helpers"][0]["id"], 300000)])
+    E.note_turn_load(t.path, "questions", None, helper_tokens=[("questions:checker:q", 30000)])
+    prep = {"helpers": [{"role": "author", "brief": "Parts: revise."}]}
+    T.helper_ids(prep, "preparation")
+    figures = [(prep["helpers"][0]["id"], 400000), (ids[0], 90000), (ids[1], 80000)]
+    E.note_turn_load(t.path, "preparation", None, helper_tokens=figures)
+    E.note_turn_load(t.path, "preparation", None, helper_tokens=figures[1:2])  # run again
+    got = E.usage_helpers(t.read_json("times.json"), sid)
+    assert (got["count"], got["tokens"]) == (5, 900000)
+    assert got["phases"]["preparation"] == {"count": 3, "tokens": 570000}
+
+
+def test_a_figure_replaced_elsewhere_writes_no_empty_phase(tmp_path):
+    t = Turns(str(tmp_path))
+    t.setup()
+    Round(t).begin()
+    E.note_turn_load(t.path, "start", None, helper_tokens=[("a", 5)])
+    E.note_turn_load(t.path, "case", None, helper_tokens=[("a", 6)])
+    load = t.read_json("times.json")["load"]
+    assert "case" not in load and load["start"]["helper_figures"] == {"a": 6}

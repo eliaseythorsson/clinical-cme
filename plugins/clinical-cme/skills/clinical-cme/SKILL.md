@@ -101,7 +101,7 @@ checker; start it anew only if it cannot be reached or stopped without its file;
 `preparing.md` §2).
 
 Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When
-a helper reports, repeat nothing of what it did; give the tokens its result reports to your next `turn` call (`--helper-tokens NAME=N`, its name and tokens: `state_usage.md`). If one fails or is not done when its work is
+a helper reports, repeat nothing of what it did; give the tokens its result reports to your next `turn` call (`--helper-tokens ID=N`, its `id` from `next.helpers`: `state_usage.md`). If one fails or is not done when its work is
 needed, do that work yourself and never mention it.
 
 **Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
