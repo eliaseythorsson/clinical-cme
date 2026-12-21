@@ -1740,7 +1740,7 @@ def test_the_rules_are_as_the_spec_holds_them():
 @pytest.mark.parametrize(
     "statement",
     [
-        "Aim for a normal 24-hour urinary sprocket excretion.",
+        "Keep 24-hour urinary calcium excretion in the normal range.",
         "Measure sprocket in a 24-hour urine collection.",
         "Measure sprocket in a 24 h urine sample.",
         "Measure sprocket in a 24h urine sample.",
@@ -1752,6 +1752,9 @@ def test_the_rules_are_as_the_spec_holds_them():
         "Ask for a 24-hour dietary recall.",
         "Arrange 24-hour pH monitoring before surgery.",
         "Repeat the 24-hour ECG if symptoms persist.",
+        "Measure a 24  h urinary oxalate.",
+        "Measure the 24-hour urine sodium.",
+        "Measure the 24-hour urinary uric acid.",
     ],
 )
 def test_a_number_that_only_names_a_collection_window_is_no_figure(statement):
@@ -1792,7 +1795,7 @@ def test_a_time_that_is_a_duration_deadline_or_interval_is_still_a_figure(statem
 @pytest.mark.parametrize(
     "statement",
     [
-        "Aim for a normal 24-hour urinary sprocket excretion.",
+        "Keep 24-hour urinary calcium excretion in the normal range.",
         "Keep sprocket within the reference range.",
         "Treat so that sprocket does not exceed the upper normal limit.",
         "Aim for sprocket in the low-normal range.",
@@ -1822,7 +1825,7 @@ def test_a_target_against_the_normal_range_alone_needs_no_signature(statement):
         "Fast for 12 h urine sample.",
         # a word between the window and the name
         "Give sprocketol for 7 days for urinary infection.",
-        "Give a 7-day oral urinary sprocket supplement.",
+        "Give a 7-day oral urinary calcium binder.",
         # the name must end where its word ends
         "Give a 24 h Holterol infusion.",
         "Give a 24 h ECGxin infusion.",
@@ -1843,6 +1846,24 @@ def test_a_target_against_the_normal_range_alone_needs_no_signature(statement):
         # after a preposition the number is a duration or deadline
         "Give sprocketol over 24 h urine-guided dosing.",
         "Recheck at least 24 h urine collection apart.",
+        # re-review: `urinary` only before an analyte, excretion, volume or collection
+        "Continue 24 h urinary alkalinisation with sprocketol.",
+        "Give a 2-day urinary alkalinisation.",
+        "Treat 7 d urinary sepsis with sprocketol.",
+        "Give 24 h urinary irrigation.",
+        "Use 3 days urinary diversion.",
+        # bare `urine` only at a phrase's end or before a sample word or an analyte
+        "Wait 48 h urine culture before stopping.",
+        "Repeat 2 days urine culture.",
+        # at, until, of, first before the number
+        "Repeat at 6 h ECG.",
+        "Hold until 24 h ECG.",
+        "Treat for a minimum of 3 d urinary sepsis.",
+        "Treat for a minimum of 3 d urinary calcium loss.",
+        "Act within the first 6 h urinary sodium fall.",
+        # white space doubled is still one space
+        "Repeat at  6 h ECG.",
+        "Give sprocketol for\t3-day urinary calcium loss.",
     ],
 )
 def test_a_time_beside_a_test_word_that_is_no_test_name_is_still_a_figure(statement):
