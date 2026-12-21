@@ -61,17 +61,25 @@ write ids, tags, years and links only.
 4. **Report.** First leave the run record (README "Run records"), with `prs` empty:
 
    ```
+   set -e
    git init -q /tmp/tr-push && cd /tmp/tr-push
    git remote add origin https://github.com/<library>
-   if git fetch -q --depth 1 origin task-reports; then git checkout -q -b task-reports FETCH_HEAD
-   else git checkout -q --orphan task-reports; fi
+   seen=0; git ls-remote --exit-code --heads origin task-reports >/dev/null || seen=$?
+   if [ "$seen" = 0 ]; then
+     git fetch -q --depth 1 origin task-reports || git fetch -q --depth 1 origin task-reports
+     git checkout -q -b task-reports FETCH_HEAD
+   elif [ "$seen" = 2 ]; then git checkout -q --orphan task-reports
+   else echo "cannot read the library repo"; false; fi
    mkdir -p monthly-watch    # then write monthly-watch/<run's date>.json
-   git add monthly-watch && git commit -qm "Run record <run's date>"
+   git add monthly-watch
+   git -c user.name="Monthly watch" -c user.email="monthly-watch@users.noreply.github.com" \
+     commit -qm "Run record <run's date>"
    git push -q origin task-reports
    ```
 
-   `<library>` is the ledger's `profile.library`. If `git ls-remote` shows the branch and the fetch
-   failed, fetch again rather than starting a new one; never force-push. Then, as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
+   `<library>` is the ledger's `profile.library`. The branch starts afresh (`--orphan`) only when
+   `ls-remote` answers that it does not exist (exit 2); otherwise a failed read stops the script
+   and the record counts as not written. Never force-push. Then, as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the

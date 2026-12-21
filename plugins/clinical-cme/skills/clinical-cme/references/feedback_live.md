@@ -3,8 +3,8 @@
 The parts of the feedback that only the examiner writes, once the answers are in: the order of
 the messages, the scores, the gap summary, the figure links, the sibling line, and the
 feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
-feedback says and which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
-where each part moved here leaves a pointer; a letter or § without a file name is a section there.
+feedback says and which the author reads too. Letters A–F and a § without a file name are
+`feedback_guide.md`'s, where each part moved here leaves a pointer.
 
 ## 2. Structure of the feedback
 
@@ -15,8 +15,8 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   only), B, B2. It closes with one line on the score so far and "The case follows." No gap
   summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
   `standards.md`). The case is sent straight after it. A session that can send mid-turn sends
-  it item by item, each the moment it is written and given to `turn --sent --piece`; the case
-  goes with the last, given to `turn --sent`.
+  it item by item, each once drafted (`turn --sent --piece`), the first with
+  the glossary line and A; the case goes with the last, given to `turn --sent` without the case.
 - **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
   **whole round** (short questions included), E, E2, E3, F.
 
@@ -48,7 +48,8 @@ an answer only for not matching the wording of the key.
 ### D. Gap summary
 - New gaps, written precisely enough to re-test: the decision point, the correct rule,
   and what the learner did instead.
-- Prior gaps re-tested: resolved, partly resolved or persisting. A gap counts as re-tested
+- Prior gaps re-tested: resolved, partly resolved or persisting, against the gap's own text
+  (`given.record`). A gap counts as re-tested
   only if an item asked about its decision point; that item carries `retests` in the form,
   and only then can the gap close.
 - Transfer gaps: knowledge shown in one item but not applied in another.
@@ -109,9 +110,21 @@ before its case has it only when it serves a question answered (the draft leaves
 case out: the case comes back unread). `save` keeps the note as
 sent in the session document, and the learner's page lists it under "Reading, listening & figures".
 
-## 4. Scale feedback to the answer
+## 4. Scale feedback to the answer, and to the cause of a miss
 
-In `feedback_guide.md` §4, with the evidence depth (§4.1).
+By the mark: `feedback_guide.md` §4. A missed or partial element, or a wrong MCQ, then follows
+its `cause` (`coding_cause.md`): the draft's line for it names the cause and what it holds, and a
+finished block is cut to that. Only a rule not known is taught again:
+
+| Cause | The feedback holds |
+|---|---|
+| `knowledge:missing`, `unclassified` | the full briefing (`feedback_guide.md` §3) |
+| `knowledge:outdated` | what changed and when, then the current rule |
+| `knowledge:numeric` | the figure, and something to hold it by, in a few lines |
+| `knowledge:misapplied` | where the rule applies, and why not to this patient |
+| `data_gathering` | what in the stem should have prompted the request, and what the result would have changed |
+| `synthesis` | where the answer shows the rule was known, then the step where the reasoning turned |
+| `slip` | one line naming the slip and stating the right value or step, the block dropped |
 
 ### 4.2 The sibling line (two-level blueprint)
 
@@ -125,15 +138,31 @@ therapy is kept short"). The draft marks it `[live: the sibling line …]`. It l
 not re-teach: no second briefing, and nothing of the sibling's key the learner has not seen
 in its own feedback. No `sibling`: no line.
 
+### 4.3 The record line
+
+Where the form gives `record` under `given` (the learner's record on the topic before today),
+write **one or two sentences** tying today's result to it, where the draft
+marks `[live: the record line …]`. It links, it does not re-teach; a pattern is stated only as
+the record shows it, with dates and counts, never as a judgement of the person, and no machinery
+is named (`feedback_guide.md` §6.3). Improvement is said as plainly as repetition ("in October
+the threshold was the miss; today you had it"). No `record`: no line.
+
+### 4.4 The invitation
+
+Where the draft asks for it (a mark down on a key that rests on expert opinion or an unconfirmed
+source), one plain sentence: how firm that point's evidence is, and that a reasoned disagreement
+is welcome. Never elsewhere, never as a formula.
+
 ## 5. Length and time
 
-Aim for feedback the learner can read in roughly a third of their session time
-(`session_minutes`): about 1,200–2,000 words for a 20–30 minute session over both parts, less
-for shorter sessions. Each focused question takes about 150–300 words of it. Spend the words
-where the gaps are. Use headings, short paragraphs and the tables above so it scans quickly. Do
-not pad correct answers to look thorough. No pointers back (§6.3).
+Aim for about 4,500 words over both parts for a round of about 55 minutes (owner, #704), less
+for a shorter one; `save` notes a feedback over it, with the words per part. The figure is depth
+to give, not a cap: spend the words where the gaps are, on what this learner missed. Use
+headings, short paragraphs and the tables above so it scans quickly. Do not pad correct answers
+to look thorough. No pointers back (§6.3).
 
 **Tailoring goes into the live parts**; the finished blocks go as they stand. For a typical
 answer the first words come within about 30 seconds and the whole within two minutes; an answer
 outside the key, a defensible alternative or a key that needs correcting gets the time it needs. The round's
-clock measures the wait; nobody shortens the feedback to meet it.
+clock measures the wait; it is met by writing each message once and starting sooner (#705),
+never by cutting: nobody shortens the feedback to meet the clock or the figure.

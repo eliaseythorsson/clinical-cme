@@ -870,12 +870,12 @@ def test_a_region_answer_keeps_its_own_status(copy_):
     assert r["status"] == "changed" and r["since"] == DAY  # the edition's, as it was
     assert r["region_status"] == "uncertain" and r["region_note"] == "pending"
     assert r["region_checked"] == DAY
-    # the region is asked again only after REGION_DAYS, or when it never was
-    assert maintain.REGION_DAYS >= 365
-    year = (TODAY + dt.timedelta(days=maintain.REGION_DAYS)).isoformat()
-    assert central_on(year, copy_, "--list", str(copy_ / "l3"))["regional"]["Europe"] == 1
-    after = (TODAY + dt.timedelta(days=maintain.REGION_DAYS + 1)).isoformat()
-    assert sum(central_on(after, copy_, "--list", str(copy_ / "l3"))["regional"].values()) == 10
+    # the region is asked once (#614): an answered tag is not listed again, however long after
+    later = (TODAY + dt.timedelta(days=3650)).isoformat()
+    central_on(later, copy_, "--list", str(copy_ / "l3"))
+    assert not any(
+        a in listed(p) for p in map(str, (copy_ / "l3").glob("region-international_checks_*.md"))
+    )
     out = central(copy_, "--list", str(copy_ / "l2"))
     assert out["regional"] == {"International": 0, "Europe": 1}
     # an edition line keeps the region's answer
@@ -1194,8 +1194,8 @@ def test_the_order_of_the_checks_due():
     # D never checked in S2 comes first; C's oldest record (S2) before B's (S1); A is fresh in both
     assert due == ["D 2020", "C 2020", "B 2020"]
     sets["S1"]["records"][0]["region_checked"] = None  # A: region never asked in S1
-    sets["S2"]["records"][0]["region_checked"] = "2026-01-01"  # A: asked over a year ago in S2
-    assert maintain.region_due(sets, tags, today)[:2] == [("S1", "A 2020"), ("S2", "A 2020")]
+    sets["S2"]["records"][0]["region_checked"] = "2026-01-01"  # A: asked in S2, however long ago
+    assert maintain.region_due(sets, tags) == [("S1", "A 2020")]  # asked once (#614)
     # an edition list does not show a set's record of a tag it has superseded
     sets["S2"]["records"][1].update(status="superseded", superseded_by="B 2027")
     assert maintain.edition_said(sets, "B 2020") == "last checked 2027-01-10: current"
@@ -1685,10 +1685,20 @@ def hosts_in(text):
     return {h.lower() for h in HOST_RE.findall(text) if not h.lower().endswith(FILE_SUFFIXES)}
 
 
+# The shell reader's short forms for a paper (#595), as §2 and BLOCKED_ROUTES write them (#601).
+READER_FORMS = ("pmid:", "doi:", "pmc:", "title:")
+FORM_RE = re.compile(r"(?<![\w-])(pmid|doi|pmc|title):<", re.I)
+
+
+def routes_in(text):
+    """The hosts and the reader's short forms a text names."""
+    return hosts_in(text) | {f.lower() + ":" for f in FORM_RE.findall(text)}
+
+
 def guideline_route_hosts(rules):
-    """The hosts checker_rules.md §2 gives for a guideline: its row's own, and those of the routes
-    it sends the reader to in the row above ("routes 2–4 above"). Fails when §2 has no table, no
-    single such row, a route it names, or any host, so a rewrite of §2 (#601) is met here."""
+    """The hosts and short forms checker_rules.md §2 gives for a guideline: its row's own, and
+    those of the routes it sends the reader to in the row above ("routes 1–3 above"). Fails when
+    §2 has no table, no single such row, a route it names, or any host or form."""
     m = re.search(r"^## 2\..*?(?=^## |\Z)", rules, re.M | re.S)
     assert m, "checker_rules.md has no §2"
     table = [r.strip() for r in m.group(0).splitlines() if r.startswith("|")]
@@ -1699,25 +1709,27 @@ def guideline_route_hosts(rules):
     at = [i for i, c in enumerate(cells) if c[0].lower().startswith("a guideline")]
     assert len(at) == 1, "checker_rules.md §2 has no single row for a guideline recommendation"
     row = cells[at[0]][1]
-    hosts = hosts_in(row)
+    hosts = routes_in(row)
     for first, last in re.findall(r"routes? (\d+)(?:\s*[–-]\s*(\d+))? above", row):
         assert at[0] > 0, "§2 sends a guideline to routes above, and no row is above it"
         above = cells[at[0] - 1][1]
         routes = dict(re.findall(r"(?:^|·)\s*(\d+)\.\s+(.*?)(?=\s*·\s*\d+\.\s|$)", above))
         for n in range(int(first), int(last or first) + 1):
             assert str(n) in routes, "§2 sends a guideline to route %d above, which it lacks" % n
-            hosts |= hosts_in(routes[str(n)])
-    assert hosts, "checker_rules.md §2 names no host for a guideline"
+            hosts |= routes_in(routes[str(n)])
+    assert hosts, "checker_rules.md §2 names no host or form for a guideline"
     return hosts
 
 
 def test_blocked_routes_name_the_hosts_of_checker_rules_section_2():
     """#608: a tag checker's blocked routes are the routes checker_rules.md §2 gives for a
-    guideline, so the two name the same hosts: a host §2 drops (europepmc.org, #590) or adds
-    fails here until BLOCKED_ROUTES follows."""
+    guideline, so the two name the same hosts and reader forms: a host or form §2 drops
+    (europepmc.org, #590; the PubMed pages, #601) or adds fails here until BLOCKED_ROUTES
+    follows."""
     rules = (Path(cme.__file__).parent.parent / "references" / "checker_rules.md").read_text()
     section = guideline_route_hosts(rules)
-    listed = hosts_in(" ".join(maintain.BLOCKED_ROUTES))
+    assert set(READER_FORMS) <= section  # #601: a paper by the reader's forms
+    listed = routes_in(" ".join(maintain.BLOCKED_ROUTES))
     assert listed == section, "only in BLOCKED_ROUTES: %s; only in §2: %s" % (
         sorted(listed - section),
         sorted(section - listed),
@@ -1736,7 +1748,7 @@ def test_blocked_route_hosts_pass_the_fetch_gate():
     assert bad == []
     urls = ["https://%s/" % h for h in sorted(hosts_in(" ".join(maintain.BLOCKED_ROUTES)))]
     urls.append(maintain.blocked_route("NICE NG234 2023"))
-    assert len(urls) >= 5
+    assert urls  # since #601 a paper is named by a form the reader turns into a listed address
     for url in urls:
         assert gate.judge(url, hosts)[:2] == (True, "listed"), url
 

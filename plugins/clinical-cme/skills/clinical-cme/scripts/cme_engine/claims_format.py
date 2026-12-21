@@ -425,9 +425,15 @@ CLAIM_MARKUP_RE = re.compile(
     r"|\]\(|\*\*|__|`"  # a Markdown link, emphasis or code
     r"|[" + CLAIM_UNWRITABLE + r"]"  # a line end, another control character, a lone surrogate
 )
+# a scheme, or a name before a common top-level domain; each is tried only where a run of the
+# characters it is made of starts, so that a long text with no space reads in linear time (it was
+# quadratic: 200 kB of letters took minutes, #700), and refuses what the plainer pattern refused:
+# a letter, then scheme characters, then ://; a word boundary in a run of letters, digits and
+# hyphens just before a dot and a domain
 CLAIM_LINK_RE = re.compile(
-    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
-    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
+    r"(?<![A-Za-z0-9+.-])[0-9+.-]*[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
+    r"|(?<![A-Za-z0-9-])(?:\b[A-Za-z0-9-]|[A-Za-z0-9]+-|-+[A-Za-z0-9])[A-Za-z0-9-]*"
+    r"\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
     re.I,
 )
 CLAIM_INSTRUCTION_RE = re.compile(
@@ -900,6 +906,96 @@ def bank_submission_problems(size, count, today=0):
     return out
 
 
+# A submission may also carry, beside its claims and readings, the examiner's live findings
+# (clinical-cme#713) and the claims a learner's dispute put in doubt (#719). Neither enters the
+# bank's claims: the bank keeps them as candidates until its weekly task has read each against
+# its page. A finding is a fact the examiner read on a page while grading, in its own words: a
+# claim's fields without a standing, an origin, a checked date or an anchor, with the date it was
+# read; its id starts CLAIM_FINDING_PREFIX. It never carries an anchor: words of a page would
+# reach the public bank before anyone checked whose they are (a library's are private, #406); the
+# weekly reader gives one from the page it read when it files the finding. A disputed entry
+# names a bank claim and how the dispute on the point it rests on was settled, never a word of
+# the debate.
+
+CLAIM_FINDING_PREFIX = "exm-"
+CLAIM_FINDING_FIELDS = (
+    "id",
+    "point",
+    "statement",
+    "kind",
+    "tier",
+    "source",
+    "url",
+    "locator",
+    "date",
+)
+CLAIM_FINDING_OPTIONAL = ("round", "fulltext_url")
+CLAIM_DISPUTED_FIELDS = ("claim", "point", "round", "date", "outcome")
+CLAIM_DISPUTED_OUTCOMES = ("learner_right", "both_defensible")
+
+
+def claim_finding_problems(finding, points=None):
+    """What is wrong with one live finding, as a list of lines (empty when nothing is). `points`
+    as in `claim_problems`: the claim the finding would become must pass the entry check of a
+    submitted claim."""
+    if not isinstance(finding, dict):
+        return ["a finding is a JSON object"]
+    out = []
+    unknown = sorted(set(finding) - set(CLAIM_FINDING_FIELDS) - set(CLAIM_FINDING_OPTIONAL))
+    if unknown:
+        out.append("fields not in the format: %s" % ", ".join(unknown))
+    missing = [f for f in CLAIM_FINDING_FIELDS if f not in finding]
+    if missing:
+        out.append("missing: %s" % ", ".join(missing))
+    fid = finding.get("id")
+    if isinstance(fid, str) and not fid.startswith(CLAIM_FINDING_PREFIX):
+        out.append("id: a finding's id starts %s" % CLAIM_FINDING_PREFIX)
+    if "date" in finding and not claim_date_ok(finding["date"]):
+        out.append("date: the date it was read, YYYY-MM-DD")
+    if out:
+        return out
+    return claim_problems(claim_from_finding(finding, library=True), points=points, submission=True)
+
+
+def claim_from_finding(finding, checked=None, anchor=None, library=False):
+    """The claim a finding becomes once a checker has read it against its page: its fields, with
+    standing checked and `checked` the day of that check (default: the day it was read). With
+    `anchor` (a few words the checker took from the page) its origin is round; with `library`
+    (a library document, whose wording stays private, #406) its origin is library and it has no
+    anchor. Neither is guessed: without an anchor and not `library` the claim lacks its anchor and
+    fails `claim_problems`; ValueError for both."""
+    if library and anchor is not None:
+        raise ValueError("a library claim has no anchor")
+    claim = {k: v for k, v in finding.items() if k not in ("date", "anchor")}
+    claim.update(standing="checked", checked=checked or finding.get("date"))
+    claim["origin"] = "library" if library else "round"
+    if anchor is not None:
+        claim["anchor"] = anchor
+    return claim
+
+
+def claim_disputed_problems(entry, points=None):
+    """What is wrong with one disputed entry, as a list of lines (empty when nothing is)."""
+    if not isinstance(entry, dict):
+        return ["a disputed entry is a JSON object"]
+    out = []
+    unknown = sorted(set(entry) - set(CLAIM_DISPUTED_FIELDS))
+    if unknown:
+        out.append("fields not in the format: %s" % ", ".join(unknown))
+    missing = [f for f in CLAIM_DISPUTED_FIELDS if f not in entry]
+    if missing:
+        out.append("missing: %s" % ", ".join(missing))
+    reading = {k: entry[k] for k in ("claim", "point", "round", "date") if k in entry}
+    out.extend(
+        p
+        for p in claim_reading_problems(dict(reading, verdict="agree"), points=points)
+        if not p.startswith("missing: ")
+    )
+    if "outcome" in entry and entry["outcome"] not in CLAIM_DISPUTED_OUTCOMES:
+        out.append("outcome: one of %s" % ", ".join(CLAIM_DISPUTED_OUTCOMES))
+    return out
+
+
 # ---------------------------------------------------------------- standing
 #
 # The bank as the job that files submissions holds it: {"claims": [record…], "log": [{"kind":
@@ -1319,6 +1415,17 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 # teaching goes on.
 
 
+CLAIM_DISPUTE_WHY = "open dispute"
+CLAIM_DEMOTED_WHY = "demoted from signed: only what a corroborated claim may, until signed again"
+CLAIM_REREAD_WHY = "marked for a second look"
+CLAIM_UNSIGNED_WHY_END = "keyed and carded only once a physician has signed it"
+# a reason that holds back a key only, never a card (a card's verdict names another, #711)
+CLAIM_KEY_ONLY_WHY = (
+    "a key rests on a tier 3 claim only with a second independent source and a "
+    "physician's signature"
+)
+
+
 def claim_uses(bank, cid, round=None):
     """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
     the round asking, whose own reading of the claim (in the record's readings) counts for it."""
@@ -1337,9 +1444,7 @@ def claim_uses(bank, cid, round=None):
             level = "corroborated"
         elif c.get("demoted"):
             level = "corroborated"
-            out["why"].append(
-                "demoted from signed: only what a corroborated claim may, until signed again"
-            )
+            out["why"].append(CLAIM_DEMOTED_WHY)
         else:
             out["why"].append(
                 "contested: read differently by a later round; read it again before any use"
@@ -1371,17 +1476,40 @@ def claim_uses(bank, cid, round=None):
         )
     expert = c["tier"] == 3 and level == "signed" and bool(_claim_twins(bank, c))
     if c["tier"] == 3 and not expert:
-        out["why"].append(
-            "a key rests on a tier 3 claim only with a second independent source and a "
-            "physician's signature"
-        )
+        out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
-        out["why"].append("open dispute")
+        out["why"].append(CLAIM_DISPUTE_WHY)
     out["key"] = twin and signed and (c["tier"] <= 2 or expert) and not c["dispute"]
     out["card"] = twin and signed and not c["dispute"]
     if c["reread"]:
-        out["why"].append("marked for a second look")
+        out["why"].append(CLAIM_REREAD_WHY)
     return out
+
+
+def claim_why_waits(why):
+    """Whether a reason `claim_uses` gives leaves a card waiting for a signature alone (#711): the
+    signature itself (a dose, threshold or figure; demoted), the key-only tier 3 rule, or a
+    second look, which holds back nothing."""
+    return why in (CLAIM_DEMOTED_WHY, CLAIM_REREAD_WHY, CLAIM_KEY_ONLY_WHY) or str(why).endswith(
+        CLAIM_UNSIGNED_WHY_END
+    )
+
+
+def claim_card_waits(bank, cid, round=None):
+    """True when claim `cid` may not carry a card now only for want of a physician's signature
+    (#711): a dose, threshold or figure, corroborated (or demoted, or read again by `round`), with
+    the second source a tier 3 one needs and no open dispute, so that signing it alone lets it
+    carry a card. A claim that is checked only, contested and unread, withdrawn, or read
+    differently waits for more than a signature."""
+    c = _bank_find(bank, cid)
+    if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
+        return False
+    now = claim_uses(bank, cid, round)
+    if now["card"] or not now["teach"]:
+        return False
+    signed = dict(c, standing="signed", demoted=False)
+    after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
+    return claim_uses(after, cid, round)["card"]
 
 
 # ---------------------------------------------------------------- reading again

@@ -43,9 +43,8 @@ never asked about again.
 What it does, and nothing else:
 
 - the address is judged by the fetch gate's own rules and its shipped list
-  (`hooks/fetch_gate.py`, `hooks/fetch_hosts.txt`): only a listed host is requested. A
-  learner's own list is not read here: a shell's caller could name its folder (ADR 0038;
-  #573 decides how it is found);
+  (`hooks/fetch_gate.py`, `hooks/fetch_hosts.txt`): only a listed host is requested. There is
+  no list of a learner's own (#573);
 - a redirect is never followed blindly: each next address is judged the same way, at most
   `MAX_HOPS` of them, and one to plain http is asked as https. A `Refresh` header and a page's
   own "meta refresh" are not followed at all;
@@ -293,8 +292,7 @@ def read_pdf(raw, host, end, reader=None):
 
 def load_hosts(gate):
     """The shipped hosts, read as the gate reads them from beside it (a fault there is raised,
-    never an empty list). The learner's own list is not read: in a shell the caller's
-    environment could name its folder, and the plugin's list is the guard (ADR 0038)."""
+    never an empty list). No other list is read (#573)."""
     hooks = os.path.dirname(os.path.abspath(gate.__file__))
     hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))
     return hosts

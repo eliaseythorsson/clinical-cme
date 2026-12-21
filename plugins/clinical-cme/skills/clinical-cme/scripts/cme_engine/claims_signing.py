@@ -7,8 +7,10 @@ import json
 import os
 import re
 
+from .cards import cards_still_waiting
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE, claim_subtopic, claims_reduce
 from .constants import CLAIMS_BANK_DIR
+from .page import ARTIFACT_LINK
 from .utilities import die
 
 # ---------------------------------------------------------------- the owner's signatures (issue #427)
@@ -226,3 +228,40 @@ def claims_private_passages(work, st, bank):
         if isinstance(passage, str) and passage.strip() and len(passage) <= CLAIMS_PASSAGE_MAX:
             out[cid] = passage.strip()
     return out
+
+
+def cards_waiting_at_close(st, sid):
+    """What `close` prints as `cards_waiting` (#711), or None when no card waits: `count` (the
+    cards still waiting for a signature), `new` (of them, this round's), `sign` (where: the owner's
+    signing page, `page` and `link`, or the claims bank, `bank`) and `line`, the close's one line."""
+    pending = cards_still_waiting(st)
+    if not pending:
+        return None
+    n, new = len(pending), sum(1 for e in pending if e["round"] == sid)
+    head = (
+        "%d card%s wait%s for a signature on the dose, threshold or figure %s on (%d from this round)"
+        % (
+            n,
+            "" if n == 1 else "s",
+            "s" if n == 1 else "",
+            "it rests" if n == 1 else "they rest",
+            new,
+        )
+    )
+    slug = claims_signing(st)
+    if slug:
+        link = ARTIFACT_LINK % slug
+        return {
+            "count": n,
+            "new": new,
+            "sign": {"page": slug, "link": link},
+            "line": "%s: sign those claims on your signing page (%s), and the next round "
+            "prepared after it releases them with its cards." % (head, link),
+        }
+    return {
+        "count": n,
+        "new": new,
+        "sign": {"bank": "the claims bank"},
+        "line": "%s: once a physician signs those claims in the claims bank, a later round "
+        "releases them with its cards." % head,
+    }

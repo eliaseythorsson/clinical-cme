@@ -2,7 +2,12 @@
 
 Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersedes one line of
 ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
-is landed here: no brief, agent or learner-facing text names it yet (#601, #599).
+is landed here: no brief, agent or learner-facing text names it yet (#601, #599). Since #601
+(the owner's option A, 2026-12-21) it is the helpers' one way to read a page: they have no
+`WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`). Since #603
+the examiner's own checks in the main chat read by it too: its tools cannot be taken away, so
+`SKILL.md`'s tools table says it once, with the reason (a website prompt would stop the round),
+and keeps `WebFetch` for a link the learner gives.
 
 ## What was measured (2026-12-16)
 
@@ -144,14 +149,9 @@ for one it composed or was handed.
   asks `judge` about the first address and about every redirect before requesting it. A host
   in the learner's "Allowed websites" but not on the plugin's list is refused, and never
   requested.
-- **A learner's own list is not read by the reader, for now.** The gate takes it from
-  `CLAUDE_PLUGIN_DATA`, which Claude Code sets for a hook; a program run from a shell would
-  take that variable from its caller, and `CLAUDE_PLUGIN_DATA=<a folder>` before the command
-  would then be the one way to a `read:` for a host the plugin never listed (found by the
-  security review of pull request #621; a Bash shell of a cloud session was measured to carry
-  no such variable, so an honest caller never brought a list anyway). It waits for #573, which
-  decides how a learner's own hosts are found in a cloud session; the owner may want it back,
-  and it then comes back with a way to find the folder that the caller cannot name.
+- **A learner's own list is not read.** A program run from a shell would take the data folder
+  from its caller (security review of pull request #621), and since #573 (owner, 2026-12-21)
+  neither the gate nor the reader has a list but the shipped one.
 - **Redirects**: at most 5, each judged; one to plain http is asked as https (the gate reads
   https only); the opener follows none itself. A `Refresh` header and a page's meta refresh are
   not followed.
@@ -311,7 +311,7 @@ for one it composed or was handed.
   (at most once a week, and only when one of them is new) and at a progress review, never
   during a round: one line and the sites, ready to paste one at a time. An `approval` is
   logged and counted, never suggested for (#680): by the table of the three controls it is
-  `WebFetch`'s prompt, which that setting does not silence, and helpers fetch by `WebFetch`
+  `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
   papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
@@ -334,8 +334,6 @@ brief will name.
   damage to hosts already allowed there. That setting is account-wide: every shell of every
   conversation can reach those hosts, which is why the gate's four listing conditions decide
   what a learner is asked to enter.
-- **Not a reader of a learner's own hosts**, until #573 (see the decision above). A host a
-  learner added for the gate is `refused:` here.
 - **Not a query filter.** A query string can carry 512 characters to a listed host, as with the
   gate. An address never holds learner data or a round's sealed content.
 - **Not a way round a refusal.** The proxy's refusal is final: no relay, reader service, cache

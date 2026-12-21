@@ -1096,6 +1096,29 @@ def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not
     assert pc.find_dups([dict(kept)], [rec, kept]) == []
 
 
+def test_an_id_held_by_another_claims_file_is_a_duplicate():
+    # the bank's check refuses an id held by two claims files (#689): dups says so first
+    src = {"title": "WS widgets 2031", "body": "WS", "year": 2031}
+    mine = claim(
+        "WID-01a#1", "Adults lacking widgets take 5 mg of sprocket therapy daily.", 4, src, "u1"
+    )
+    elsewhere = claim(
+        "WID-02b#1", "Gizmo levels are counted twice a year by the warden.", 2, src, "u1"
+    )
+    elsewhere["id"] = mine["id"]
+    found = pc.find_dups([mine], [elsewhere])
+    assert [(x[1], x[3]["point"], x[4]) for x in found] == [
+        ("DUP", "WID-02b#1", "bank, same id in another claims file: reword")
+    ]
+    # two batch claims for two files under one id: one fault, not two
+    found = pc.find_dups([mine, elsewhere], [])
+    assert [(x[1], x[4]) for x in found] == [
+        ("DUP", "batch, same id in another claims file: reword")
+    ]
+    # a batch claim the bank already merged meets itself
+    assert pc.find_dups([mine], [dict(mine)]) == []
+
+
 def test_lapsed_claims_hold_no_room_under_the_cap():
     assert pc.passage_count(lapsed_bank()) == {"WID-01a#1": 1}
 

@@ -9,7 +9,8 @@ import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, checks_flags
-from .clock import answer_blocks, read_times
+from .clock import answer_blocks, read_times, stamp, stamp_time
+from .constants import CAUSES
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
 from .lint import (
@@ -34,6 +35,7 @@ from .round_text import key_id
 from .utilities import die, load_json, read_text
 from .work import (
     ANSWERS_FILE,
+    DRAFT_ITEMS_DIR,
     EVIDENCE_FOR,
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
@@ -58,6 +60,7 @@ from .work import (
 
 DRAFT_FILES = {"questions": "draft_questions.md", "final": "draft.md"}
 DRAFT_SENT = {"draft_questions.md": FEEDBACK_QUESTIONS_FILE, "draft.md": FEEDBACK_FILE}
+DRAFT_MESSAGE = {"draft_questions.md": "questions_feedback", "draft.md": "feedback"}  # its stamp
 DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -142,10 +145,42 @@ VERDICT_LIVE = (
 # examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
 TEACH_LIVE = (
     "%s on %s: write the feedback on this mark from the teaching block below (its facts, with "
-    "their claims), in feedback_guide.md's form: for a miss the full briefing, for a partial what "
-    "the answer lacked, for a hit two lines. Add no figure, dose or source the block, the key or "
-    "the answer does not hold"
+    "their claims), %s. Add no figure, dose or source the block, the key or the answer does not "
+    "hold"
 )
+TEACH_BY_MARK = (
+    "in feedback_guide.md's form: for a miss the full briefing, for a partial what the answer "
+    "lacked, for a hit two lines"
+)
+TEACH_BY_CAUSE = "in the form the cause line above gives"  # a miss with its cause (#716)
+
+# the cause of a miss, given at the marks (issue #716, coding_cause.md): what the feedback on it
+# holds, as feedback_live.md §4's table has it; only a rule not known is taught again
+CAUSE_FEEDBACK = {
+    "knowledge:missing": "the full briefing",
+    "unclassified": "the full briefing",
+    "knowledge:outdated": "what changed and when, then the current rule",
+    "knowledge:numeric": "the figure, and something to hold it by, in a few lines",
+    "knowledge:misapplied": "where the rule applies, and why not to this patient",
+    "data_gathering": "what in the stem should have prompted the request, and what the result "
+    "would have changed",
+    "synthesis": "where the answer shows the rule was known, then the step where the reasoning "
+    "turned",
+    "slip": "one line naming the slip and stating the right value or step, the block dropped",
+}
+
+
+def cause_line(where, mark, cause, block=True):
+    """The live line above a miss's feedback: its cause and what the feedback on it holds."""
+    full = cause in ("knowledge:missing", "unclassified")
+    holds = "what the answer lacked" if full and mark == "partial" else CAUSE_FEEDBACK[cause]
+    tail = ""
+    if block and not full and cause != "slip":
+        tail = "; the block below cut to that, its facts only as they serve it"
+    return live(
+        "%s (%s), cause %s: the feedback on it holds %s%s" % (where, mark, cause, holds, tail)
+    )
+
 
 # claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
 # block, headed by this line
@@ -153,6 +188,43 @@ PARTIAL_FROM_MISSED = (
     "partial mark on %s.%d: the block below (%s) is the briefing written for a miss; cut it to "
     "what the answer lacked"
 )
+
+
+# the one line inviting a challenge (issue #719): where an item was marked down on a key that rests
+# on the weakest evidence the round holds, at most once a message, never on a signed or
+# corroborated key
+INVITE_LIVE = (
+    "%s was marked down on a key that rests on %s: say so in one plain sentence, naming the kind "
+    "of evidence (never how the skill keeps it), and say a reasoned disagreement is welcome "
+    "(feedback_live.md section 4.4)"
+)
+INVITED = "reasoned disagreement is welcome"  # how a draft's invitation line is found
+WEAK_KEY = (
+    ("expert opinion, not yet signed", "expert opinion"),
+    ("check: not verified", "a source not yet confirmed"),
+)
+
+
+def marked_down(it):
+    """Was the item marked down: an MCQ answered wrong, or any rubric element partial or missed?"""
+    if it.get("type") == "mcq":
+        return it.get("correct") is False
+    return any(
+        isinstance(e, dict) and e.get("mark") in ("partial", "missed")
+        for e in it.get("rubric") or []
+    )
+
+
+def weak_key(it, flags):
+    """What the item's key rests on when it is the weakest standing the round holds (a key on
+    expert opinion not yet signed, a claim not verified), from the flags on its `model` block; or
+    None."""
+    for f in flags.get(block_id(it.get("key"), None, "model"), []):
+        text = f if isinstance(f, str) else "check: %s" % f[1]
+        for mark, said in WEAK_KEY:
+            if mark in text:
+                return said
+    return None
 
 
 def draft_item(it, blocks, flags, used, claims_first=False):
@@ -193,8 +265,11 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         put("model")
         put("distractors")
         mark = "hit" if answered_well_today(it) else "missed"
+        if it.get("correct") is False:
+            out.append(cause_line(kid, "wrong", it.get("cause")))
         if claims_first and not blocks.get(block_id(kid, None, mark)):
-            out.append(live(TEACH_LIVE % (mark, kid)))
+            how = TEACH_BY_CAUSE if it.get("correct") is False else TEACH_BY_MARK
+            out.append(live(TEACH_LIVE % (mark, kid, how)))
             put("teach")
         else:
             put(mark)
@@ -209,8 +284,11 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         for n, e in enumerate(it.get("rubric") or [], 1):
             if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
                 continue
+            if e["mark"] != "hit":
+                out.append(cause_line("%s.%d" % (kid, n), e["mark"], e.get("cause")))
             if claims_first and blocks.get(block_id(kid, n, "teach")):
-                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n))))
+                how = TEACH_BY_MARK if e["mark"] == "hit" else TEACH_BY_CAUSE
+                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n), how)))
                 put("teach", n)
             elif (
                 claims_first
@@ -235,6 +313,17 @@ def draft_item(it, blocks, flags, used, claims_first=False):
                 % (sib.get("label") or sib.get("subtopic"), sib.get("date"))
             )
         )
+    rec = given.get("record")
+    if rec:  # feedback_live.md §4.3: the learner's record on the topic, read and not sent
+        out += [
+            "<!-- notes: record, %s -->" % kid,
+            json.dumps(rec, ensure_ascii=False),
+            "<!-- /notes -->",
+            live(
+                "the record line: one or two sentences tying today's result to the learner's "
+                "record on this topic, as the notes above show it, with its dates and counts"
+            ),
+        ]
     return out
 
 
@@ -281,12 +370,32 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     return found[0] if found else None
 
 
-def write_draft(work, part):
-    """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
-    the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
+DRAFT_HEAD = (
+    "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
+    "answer calls for goes there. Send each finished block as it stands unless a check line "
+    "flags it, the key was corrected, or the length (feedback_live.md section 5) needs it "
+    "cut; drop one whole where the answer already showed what it says. Send it without "
+    "these comment lines (grading.md section 2.3). -->"
+)
+CONTRADICTED_LINE = (
+    "<!-- check: the evidence check found %d key(s) contradicted (an MCQ flagged pure "
+    "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
+    "guidance, and correct a contradicted key and its blocks -->"
+)
+CLOSING_LINE = live("one line on the score so far") + " The case follows."
+# a later piece of the questions' feedback drafted item by item (#717): the first piece's line
+# covered the abbreviations of the part's prepared text
+LATER_PIECE_GLOSSARY = live(
+    "no glossary line here: the first piece's covers the prepared text; spell out at its first "
+    "use an abbreviation your own text adds"
+)
+
+
+def _draft_context(work, part):
+    """What every draft of `part` reads: the grading form, its items of the part, the plan, the
+    round's shape, the kits' blocks and flags (stops while there is no form or no item)."""
     rnd = _grading_form(work)
     items = _draft_items(work, rnd, part)
-    _require_marks(items)
     plan_path = in_work(work, PLAN_FILE)
     plan = (load_json(plan_path) if plan_path else None) or {}
     has_case = (
@@ -303,26 +412,37 @@ def write_draft(work, part):
     blocks, flags, contradicted = _draft_blocks(
         work, final, set_aside, answered, cited=plan.get("claims_first") is True
     )
+    return {
+        "rnd": rnd,
+        "items": items,
+        "plan": plan,
+        "has_case": has_case,
+        "set_aside": set_aside,
+        "final": final,
+        "answered": answered,
+        "blocks": blocks,
+        "flags": flags,
+        "contradicted": contradicted,
+    }
+
+
+def write_draft(work, part, at=None):
+    """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
+    the kits' blocks, and stamp when the message was drafted (`draft:<message>`, once: a draft
+    run again keeps its first time; `at` for another time than now), the end of marking (#706).
+    Returns what `draft` prints: file, blocks used, live parts, flags."""
+    stamp_time(at)  # a bad --at stops here, before anything is written
+    c = _draft_context(work, part)
+    rnd, items, plan, blocks, flags = c["rnd"], c["items"], c["plan"], c["blocks"], c["flags"]
+    set_aside, final = c["set_aside"], c["final"]
+    _require_marks(items)
     told = set_aside and bool(
         in_work(work, FEEDBACK_QUESTIONS_FILE)
     )  # the questions' feedback went out already
     name = DRAFT_FILES["final" if final else "questions"]
-    used, lines = (
-        [],
-        [
-            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
-            "answer calls for goes there. Send each finished block as it stands unless a check line "
-            "flags it, the key was corrected, or the length (feedback_live.md section 5) needs it "
-            "cut; drop one whole where the answer already showed what it says. Send it without "
-            "these comment lines (grading.md section 2.3). -->"
-        ],
-    )
-    if contradicted:
-        lines.append(
-            "<!-- check: the evidence check found %d key(s) contradicted (an MCQ flagged pure "
-            "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
-            "guidance, and correct a contradicted key and its blocks -->" % contradicted
-        )
+    used, lines = [], [DRAFT_HEAD]
+    if c["contradicted"]:
+        lines.append(CONTRADICTED_LINE % c["contradicted"])
     glossary = len(lines)
     lines.append("")
     # stopped after the questions' feedback: the closing parts of the final feedback only
@@ -330,28 +450,111 @@ def write_draft(work, part):
     lines += _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used)
     lines.append("")
     if not final:
-        lines.append(live("one line on the score so far") + " The case follows.")
+        lines.append(CLOSING_LINE)
     else:
-        lines += _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags, used)
+        lines += _draft_closing(
+            work, rnd, plan, c["has_case"], set_aside, c["answered"], blocks, flags, used
+        )
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    out = {
-        "ok": True,
-        "file": name,
-        "part": part,
-        "final": final,
-        "blocks": len(used),
-        "sent_as": DRAFT_SENT[name],
-        "live": sum(line.count("[live:") for line in lines),
-    }
+    stamp(work, "draft:" + DRAFT_MESSAGE[name], at, once=True)
+    out = _draft_counts(work, {"file": name, "part": part, "final": final}, lines, used, flags)
+    out["sent_as"] = DRAFT_SENT[name]
     if set_aside:
         out["case_set_aside"] = True
+    return _cards_owed(work, items, out)
+
+
+def write_item_draft(work, key, at=None):
+    """The questions' feedback drafted item by item while a case follows (#717): the draft of one
+    item, `DRAFT_ITEMS_DIR/<key>.md`, refused only while that item's marks are blank, so its
+    feedback can go out (`turn --sent --piece`) while the next is marked. The first item in the
+    feedback's order carries the glossary line for the part's prepared text and every reveal; the
+    last, the closing line, and with it the whole draft (draft_questions.md, all marks needed) is
+    written as `draft --part questions` writes it, for `save`'s comparison. The first item drafted
+    stamps `draft:questions_feedback` (once), so a round's marking seconds end at the first item's
+    draft. Returns what `draft` prints."""
+    stamp_time(at)
+    c = _draft_context(work, "questions")
+    if c["final"]:
+        die(
+            "--item drafts one item of the questions' feedback while a case follows, sent item by "
+            "item; this draft is the final feedback, one message: run draft without --item"
+        )
+    rnd, plan, blocks, flags = c["rnd"], c["plan"], c["blocks"], c["flags"]
+    order = _feedback_order(c["items"], "questions", plan, rnd)
+    keys = [it["key"] for it in order]
+    key = key_id(key)
+    if key not in keys:
+        die(
+            "no item %s among the short questions of the grading form: one of %s"
+            % (key, ", ".join(keys))
+        )
+    it = order[keys.index(key)]
+    first, last = key == keys[0], key == keys[-1]
+    _require_marks(order if last else [it])  # the last item's draft writes the whole one too
+    used, lines = [], [DRAFT_HEAD]
+    if c["contradicted"]:
+        lines.append(CONTRADICTED_LINE % c["contradicted"])
+    if first:  # one glossary line for the message, so every abbreviation of the part's blocks
+        lines.append(_glossary_line(blocks, [b for b in blocks if _block_item(b) in keys]))
+        lines += [""] + _draft_reveals(order, blocks, used)
+    else:
+        lines.append(LATER_PIECE_GLOSSARY)
+    # one invitation a message (#719): none here if an earlier piece of the message holds it
+    invited = any(
+        INVITED in read_text(os.path.join(work, DRAFT_ITEMS_DIR, k + ".md"))
+        for k in keys[: keys.index(key)]
+        if os.path.isfile(os.path.join(work, DRAFT_ITEMS_DIR, k + ".md"))
+    )
+    lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
+    if last:
+        lines += ["", CLOSING_LINE]
+    os.makedirs(os.path.join(work, DRAFT_ITEMS_DIR), exist_ok=True)
+    name = "%s/%s.md" % (DRAFT_ITEMS_DIR, key)
+    with open(os.path.join(work, DRAFT_ITEMS_DIR, key + ".md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    stamp(work, "draft:" + DRAFT_MESSAGE[DRAFT_FILES["questions"]], at, once=True)
+    out = _draft_counts(
+        work, {"file": name, "part": "questions", "final": False}, lines, used, flags
+    )
+    out.update(item=key, first=first, last=last, sent_as=FEEDBACK_QUESTIONS_FILE)
+    if last:
+        out["whole"] = write_draft(work, "questions", at)["file"]
+    return _cards_owed(work, [it], out)
+
+
+def question_order(work):
+    """The short questions' key ids in the feedback's order: the order their pieces go out (#717)."""
+    rnd = _grading_form(work)
+    plan_path = in_work(work, PLAN_FILE)
+    plan = (load_json(plan_path) if plan_path else None) or {}
+    items = _draft_items(work, rnd, "questions")
+    return [it["key"] for it in _feedback_order(items, "questions", plan, rnd)]
+
+
+def _block_item(bid):
+    """The item a block id belongs to: `Q2` of `Q2.1 hit`, `case` of `case pearls`."""
+    return bid.split(" ")[0].split(".")[0]
+
+
+def _draft_counts(work, out, lines, used, flags):
+    """What `draft` prints of a draft's lines: blocks used, live parts, missing text, flags."""
+    out = dict({"ok": True}, **out)
+    out["blocks"] = len(used)
+    out["live"] = sum(line.count("[live:") for line in lines)
+    if any(INVITED in line for line in lines):
+        out["invitation"] = True  # a key on the weakest evidence, marked down (#719)
     missing = [line for line in lines if line.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
     if flags:
         out["checks"] = sum(1 for b in used if b in flags)
+    return out
+
+
+def _cards_owed(work, items, out):
     unsettled = (
         unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
     )
@@ -399,11 +602,14 @@ def _draft_items(work, rnd, part):
 
 
 def _require_marks(items):
-    """Marks before text: stop while an MCQ or a rubric element is not marked."""
-    unmarked = []
+    """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
+    element marked partial or missed, a wrong MCQ) has no cause (issue #716)."""
+    unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
             unmarked.append("%s correct" % it["key"])
+        if it.get("type") == "mcq" and it.get("correct") is False and it.get("cause") not in CAUSES:
+            uncaused.append(it["key"])
         left = sum(
             1
             for e in it.get("rubric") or []
@@ -411,11 +617,41 @@ def _require_marks(items):
         )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
+        uncaused += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict)
+            and e.get("mark") in ("partial", "missed")
+            and e.get("cause") not in CAUSES
+        ]
+        # a slip or a synthesis error says where the knowledge was shown (coding_cause.md)
+        if it.get("type") == "mcq" and it.get("correct") is False and _unshown(it):
+            unshown.append(it["key"])
+        unshown += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict) and e.get("mark") in ("partial", "missed") and _unshown(e)
+        ]
+    if unshown:
+        unmarked.append(
+            "a `note` quoting where the knowledge was shown, for the slip or synthesis of %s"
+            % ", ".join(unshown)
+        )
+    if uncaused:
+        unmarked.append(
+            "the `cause` of %s, one of %s (coding_cause.md)"
+            % (", ".join(uncaused), " / ".join(CAUSES))
+        )
     if unmarked:
         die(
             "marks before text: mark the grading form first (%s); then run draft again"
             % "; ".join(unmarked)
         )
+
+
+def _unshown(entry):
+    """A cause of slip or synthesis with no `note` to show the knowledge was there."""
+    return entry.get("cause") in ("slip", "synthesis") and not str(entry.get("note") or "").strip()
 
 
 def _draft_blocks(work, final, set_aside, answered, cited=False):
@@ -454,11 +690,19 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
     return blocks, flags, contradicted
 
 
-def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
-    """The items' feedback: the reveals first, for every item of the part, then each item in the
-    round's order, with the figures' notes beside it. Returns its lines."""
+def _feedback_order(items, part, plan, rnd):
+    """The items in the feedback's order (feedback_live.md §2): MCQs, focused questions, the case
+    (first with `case_first`), each kind in the round's order."""
+    order = {"mcq": 0, "focused": 1, "case": 2}
+    if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
+        order["case"] = -1
+    return sorted(items, key=lambda x: order.get(x.get("type"), 3))
+
+
+def _draft_reveals(items, blocks, used):
+    """A. the reveal, for every item of the part. Returns its lines."""
     lines = []
-    for it in items_shown:  # A. the reveal, for every item of the part
+    for it in items:
         bid = block_id(it["key"], None, "reveal")
         if blocks.get(bid):
             lines += [
@@ -469,23 +713,37 @@ def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
             used.append(bid)
         else:
             lines.append(live("the reveal of %s: its topic and why it was chosen" % it["key"]))
-    order = {"mcq": 0, "focused": 1, "case": 2}
-    if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
-        order["case"] = -1
-    figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
-    for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
-        lines += [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
-        if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
-            notes = figure_notes.get(it["key"])
-            if notes:
-                lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
-                lines.append(
-                    live(
-                        "figures for %s: each verified link above beside the rubric row or briefing it "
-                        "belongs to, within the round's cap (feedback_live.md section 2, Figures); "
-                        "list each one given in round.json `figures`" % it["key"]
-                    )
+    return lines
+
+
+def _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited=False):
+    """One item's feedback, with the invitation to challenge its key (#719) unless the message
+    `invited` already, and the figures' notes beside it (ADR 0016). Returns its lines."""
+    lines = [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
+    weak = None if invited or not marked_down(it) else weak_key(it, flags)
+    if weak:  # one invitation a message, on the first item it fits (#719)
+        lines.append(live(INVITE_LIVE % (it["key"], weak)))
+    if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
+        notes = draft_figure_notes(work).get(it["key"])
+        if notes:
+            lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
+            lines.append(
+                live(
+                    "figures for %s: each verified link above beside the rubric row or briefing it "
+                    "belongs to, within the round's cap (feedback_live.md section 2, Figures); "
+                    "list each one given in round.json `figures`" % it["key"]
                 )
+            )
+    return lines
+
+
+def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
+    """The items' feedback: the reveals first, for every item of the part, then each item in the
+    feedback's order, with the figures' notes beside it. Returns its lines."""
+    lines = _draft_reveals(items_shown, blocks, used)
+    for it in _feedback_order(items_shown, part, plan, rnd):
+        invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
+        lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
     return lines
 
 
@@ -606,4 +864,9 @@ def cmd_draft(args):
     """Put together the draft of a feedback message from the marked grading form and the kits'
     prepared blocks (ADR 0009). Prints file name and counts only."""
     work, _ = job(args)
-    print(json.dumps(write_draft(work, args.part), ensure_ascii=False))
+    if getattr(args, "item", None):
+        if args.part != "questions":
+            die("--item goes with --part questions: one short question's feedback, ahead (#717)")
+        print(json.dumps(write_item_draft(work, args.item, args.at), ensure_ascii=False))
+        return
+    print(json.dumps(write_draft(work, args.part, args.at), ensure_ascii=False))

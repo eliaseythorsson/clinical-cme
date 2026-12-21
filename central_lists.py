@@ -22,7 +22,6 @@ from central_records import (  # noqa: E402
     central_due,
     central_slug,
     edition_due,
-    region_date,
     region_due,
 )
 from maintain_engine import cme  # noqa: E402
@@ -36,16 +35,15 @@ REGION_CHECKS = 10  # at most this many region checks a run (--region-checks), b
 
 # A page not reached: the routes a checker takes, in order, written into every list (#504; the
 # routes of checker_rules.md §2 for a guideline, and for a NICE guidance its own history page).
-# They name the hosts §2 names for a guideline, no more and no fewer: a test compares them (#608).
+# They name the hosts and the reader's short forms §2 names for a guideline, no more and no
+# fewer: a test compares them (#608). Since #601 a paper is named by the shell reader's short
+# forms (`scripts/fetch_source.py`), which build the addresses that read from the shell.
 BLOCKED_ROUTES = (
     "1. the body's own page on the guidance's history or updates (for NICE, beside the tag)",
-    "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov/<PMID>, or "
-    "pubmed.ncbi.nlm.nih.gov/?term=<DOI>)",
-    "3. Europe PMC's API, by PMID, DOI or title (www.ebi.ac.uk/europepmc/webservices/rest/search"
-    '?query=<PMID, DOI:"…" or title>&resultType=core&format=json, spaces as %20)',
-    "4. the publisher's open-access page (Elsevier: sciencedirect.com/science/article/pii/<PII>), "
-    "or doi.org/<DOI>",
-    "5. the body's or a journal's published summary of the guideline",
+    "2. the guideline paper's record and abstract with the reader: pmid:<PMID> or doi:<DOI>, "
+    "else title:<words>",
+    "3. its open full text: pmc:<PMCID> when the record names one",
+    "4. the body's or a journal's published summary of the guideline",
 )
 BLOCKED_NEVER = (
     "Never a cached copy, a web archive, a mirror, a proxy or another way round a bot check or a "
@@ -175,7 +173,7 @@ def list_central(args, sets, tags, today):
         held = {args.region: len(wanted) - len(due)}
     else:
         _, wanted = edition_due(sets, tags, today, args.days, args.share)
-        asked = region_due(sets, tags, today)
+        asked = region_due(sets, tags)
         cap = REGION_CHECKS if args.region_checks is None else max(0, args.region_checks)
         regional = asked[: min(cap, len(asked), cap if checks is None else checks)]
         editions = wanted if checks is None else wanted[: checks - len(regional)]
@@ -183,16 +181,7 @@ def list_central(args, sets, tags, today):
         add("editions", None, EDITIONS, "the edition, for every set", EDITION_QUESTION, items)
         for name, s in sets.items():
             idx = cme.guideline_records(s)
-            items = [
-                (
-                    t,
-                    "region last asked %s" % region_date(idx[t])
-                    if region_date(idx[t])
-                    else "region never asked",
-                )
-                for n, t in regional
-                if n == name
-            ]
+            items = [(t, "region never asked") for n, t in regional if n == name]
             title = "set %s: the region" % name
             add("regional", name, REGION_PREFIX + central_slug(name), title, REGION_QUESTION, items)
         out.update(

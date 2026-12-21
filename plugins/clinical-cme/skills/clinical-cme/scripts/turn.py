@@ -54,6 +54,12 @@ import sys
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CME = os.path.join(SKILL, "scripts", "cme.py")
 
+# A round starts from the store as just read (#708): a page store's copy older than this, by its
+# files' times as `cp -p` keeps them (SKILL.md "Starting a round"), gets one line in `next` (read
+# again before the first message), never a stop. A folder store is read in place: it has no age.
+STORE_READ_MAX_MINUTES = 10
+TRUSTED_SINCE = 946684800  # 2000-01-01: an earlier file time is a placeholder, not a read
+
 # ---------------------------------------------------------------- phases
 #
 # Read from the work folder (work.json, plan.json, times.json, answers.md and the files written
@@ -104,12 +110,16 @@ PHASES = (
     LATE_CLOSED,
 )
 
+# a message that is `present`'s text alone (the first, the short questions after Stage 1), filed
+# without being typed again: the engine has the text (#714)
+PRINTED = "turn --sent --printed"
+
 # what each phase waits for: the engine call that moves it on ("wait": a message from the learner)
 AFTER = {
     START: "turn --store",
     WRITING: "turn",
     ASKED: "wait",
-    QUESTIONS: "turn --sent",
+    QUESTIONS: PRINTED,
     CASE: "wait",
     STAGE2: "turn --sent",
     FINAL: "wait",
@@ -247,7 +257,7 @@ KEEP = (
     "library",
 )
 NOISE = ("files", "publish", "out", "bytes")
-AT_COMMANDS = ("start", "answer", "sent", "present", "save", "close")
+AT_COMMANDS = ("start", "answer", "sent", "present", "draft", "save", "close")
 
 
 def ref(name, why, section=None):
@@ -460,6 +470,11 @@ def run(E, args):
     """`cme.py turn`: file what was given, take the round's next step, print `next`."""
     work = args.work
     message = None
+    if args.store and inside_plugin(work):
+        E.die(
+            "the work folder %s is inside the plugin's folder, which an update of the plugin replaces "
+            "(#709): use a scratch folder outside it" % work
+        )
     if getattr(args, "prepare", False):  # the next round, prepared ahead (#143)
         return run_prepare(E, args)
     if getattr(args, "no_evidence", False):
@@ -468,7 +483,13 @@ def run(E, args):
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
         E.die("--piece goes with --sent: one item's feedback sent ahead of the rest")
-    if args.label or args.sent:
+    printed = getattr(args, "printed", False)
+    if printed and (not args.sent or getattr(args, "piece", False)):
+        E.die(
+            "--printed goes with --sent alone: a message that is `present`'s text, filed without "
+            "being typed again"
+        )
+    if args.label or (args.sent and not printed):
         message = sys.stdin.read()
         if not message.strip():
             E.die(
@@ -476,10 +497,12 @@ def run(E, args):
                 % ("--label " + args.label if args.label else "--sent")
             )
     ph = read_phase(E, work)
+    if not args.store:
+        older_engine(E, work)
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
-        if message is not None:
+        if message is not None or args.sent:
             E.die(
                 "--store starts a round: give the learner's message or the sent text in a later turn"
             )
@@ -500,7 +523,14 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
+        age = store_read_age(E, args)
         filed, nxt = None, turn_start(E, args)
+        note_engine(E, work, nxt, start=True)
+        if age is not None and age > STORE_READ_MAX_MINUTES:
+            nxt["store_age"] = (
+                "store copy %d minutes old: read the store again and start from the new copy before "
+                "the first message if another chat may have saved since (#708)" % age
+            )
     elif ph["phase"] == START:
         E.die(
             "no round is open in the work folder %s: start one with `turn --work %s --store DIR` (a round that "
@@ -510,17 +540,27 @@ def run(E, args):
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
     elif args.sent:
+        if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
+            message = SENT.printed(E, args, ph)
         filed, nxt = turn_sent(E, args, ph, message)
     else:
         filed, nxt = None, turn_on(E, args, ph)
+    if not args.store:
+        note_engine(E, work, nxt)
     now = read_phase(E, work)
     nxt.setdefault("then", AFTER[now["phase"]])
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
         nxt.setdefault("expect", takes(E, work, now))
     if args.sent:  # the round's usage (#669): the words sent, under the phase they went out in
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
-        E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
+        words = len(message.split()) + len((getattr(args, "also_sent", None) or "").split())
+        E.note_turn_load(work, "start" if first else usage_phase(ph), None, words)
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
+    if getattr(
+        args, "helper_tokens", None
+    ):  # the helpers that finished (#712), by the phase given in
+        given = "start" if args.store else usage_phase(ph)
+        E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -530,6 +570,132 @@ def run(E, args):
 
 
 # ---------------------------------------------------------------- start
+
+
+def store_read_age(E, args):
+    """How many minutes ago a page store's copy was read (#708), by the newest of its files' times
+    as `cp -p` keeps them; None for a folder store (read in place) or when no time can be trusted.
+    The read tool's client writes those times, so one before 2000 (a zip's 1980) or in the future
+    is not a time of reading: never a reason to stop a round, only a line in `next`."""
+    if getattr(args, "version", None) is None or not os.path.isdir(args.store):
+        return None
+    now = E.parse_stamp(E.stamp_time(getattr(args, "at", None))).timestamp()
+    newest = None
+    for folder, _, names in os.walk(args.store):
+        for name in names:
+            try:
+                m = os.path.getmtime(os.path.join(folder, name))
+            except OSError:
+                continue
+            if TRUSTED_SINCE <= m <= now + 300:
+                newest = m if newest is None else max(newest, m)
+    return None if newest is None else int((now - newest) // 60)
+
+
+def plugin_root():
+    """The folder an update of the plugin replaces: the plugin's (its manifest beside `skills/`), or
+    the skill's own folder when it was installed without a plugin."""
+    root = os.path.dirname(os.path.dirname(SKILL))
+    if os.path.isfile(os.path.join(root, ".claude-plugin", "plugin.json")):
+        return root
+    return SKILL
+
+
+def inside_plugin(path):
+    """True when `path` is the plugin's folder or inside it (#709)."""
+    root = os.path.realpath(plugin_root())
+    p = os.path.realpath(os.path.abspath(path))
+    return p == root or p.startswith(root + os.sep)
+
+
+# The finder `keep.relocate` runs (#709): the folders beside the plugin's that hold this skill, less
+# those the app's manifest.json lists as `staleDirs`; of the rest, the one marked `.in_use`, then the
+# newest `.claude-plugin` folder. Never by cme.py's time: the app writes every file at 1980.
+FINDER = (
+    r"""import json,os;p=%s;t=%s;m=os.path.join(p,"manifest.json");s=[];"""
+    r"""exec("try:\n s=json.load(open(m)).get(\"staleDirs\") or []\nexcept Exception:\n pass");"""
+    r"""w=lambda d,f:os.path.join(p,d,f);"""
+    r"""c=[d for d in os.listdir(p) if d not in s and os.path.isfile(w(d,t))];"""
+    r"""k=lambda d:(os.path.isdir(w(d,".in_use")),"""
+    r"""os.path.getmtime(w(d,".claude-plugin")) if os.path.isdir(w(d,".claude-plugin")) else 0);"""
+    r"""print(w(max(c,key=k),t) if c else "")"""
+)
+
+
+def relocate_command():
+    """The command that runs the engine wherever an update of the plugin put it (#709), as a prefix
+    in place of `python3 <skill>/scripts/cme.py` (FINDER). None without a plugin."""
+    root = plugin_root()
+    if root == SKILL:
+        return None
+    tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
+    code = FINDER % (json.dumps(os.path.dirname(root)), json.dumps(tail))
+
+    return 'python3 "$(python3 -c %s)"' % shell_quote(code)
+
+
+def shell_quote(text):
+    """`text` for the shell, as shlex.quote does: turn.py imports only what the engine allows."""
+    return "'" + text.replace("'", "'\"'\"'") + "'"
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in str(v or "").split(".") if x.isdigit())
+
+
+def older_engine(E, work):
+    """Refuse to run an engine older than the one the round started with (#709): the folder found
+    after an update is a stale copy. Nothing is filed."""
+    was = E.work_info(work).get("engine") if os.path.isdir(work) else None
+    if isinstance(was, dict) and version_tuple(E.SKILL_VERSION) < version_tuple(was.get("version")):
+        E.die(
+            "this engine (%s, in %s) is older than the one this round started with (%s, in %s): a "
+            "stale copy of the plugin. Nothing was filed: run the command from the current skill "
+            "folder" % (E.SKILL_VERSION, SKILL, was.get("version"), was.get("dir"))
+        )
+
+
+def note_engine(E, work, nxt, start=False):
+    """The engine's folder and version in work.json (#709): noted at the start; a later `turn` run
+    from another folder or version records the move and says so in one line of `next`. The round
+    goes on."""
+    info = E.work_info(work)
+    if not info:
+        return
+    here = {"version": E.SKILL_VERSION, "dir": SKILL}
+    was = info.get("engine")
+    if start or not isinstance(was, dict):
+        info["engine"] = here
+        E.save_json(info, os.path.join(work, E.WORK_FILE))
+        if start and isinstance(nxt.get("keep"), dict) and relocate_command():
+            nxt["keep"]["relocate"] = relocate_command()
+        return
+    if was == here:
+        return
+    info.setdefault("engine_moves", []).append(
+        {
+            "from": was.get("dir"),
+            "to": here["dir"],
+            "version_from": was.get("version"),
+            "version_to": here["version"],
+            "at": E.now_ts(),
+        }
+    )
+    info["engine"] = here
+    E.save_json(info, os.path.join(work, E.WORK_FILE))
+    same = was.get("version") == here["version"]
+    nxt["engine"] = (
+        "the skill's folder is now %s (was %s; %s): every path printed earlier is under the new "
+        "folder; the round goes on, nothing to tell the learner"
+        % (
+            here["dir"],
+            was.get("dir"),
+            "same version %s" % here["version"]
+            if same
+            else "version %s, was %s: recorded in work.json"
+            % (here["version"], was.get("version")),
+        )
+    )
 
 
 def store_options(args):
@@ -635,7 +801,7 @@ def started(E, args, out, resume=False, late=None):
     if out.get("present"):
         nxt["present"] = out["present"]
         nxt["send"] = "the lines in `say`, then `present` exactly as printed"
-        nxt["then"] = "turn --sent"
+        nxt["then"] = PRINTED
     else:  # a round written now: the first part before anything is sent (unprepared.md)
         first = E.read_times(args.work).get("first_block") or "questions"
         nxt.update(
@@ -831,23 +997,32 @@ def writing(E, work, first, helpers, model):
 # The plugin's own agent types (plugins/clinical-cme/agents/, issue #452): each carries only the
 # tools its job needs, so it starts at a fraction of a general-purpose helper's cost (most of which
 # is the session's whole tool list). A session without them starts a general-purpose helper. The
-# claims-first author fetches its pages (`author_claims.md` §1), so it has a type of its own with
-# the fetch tools; the default author has none, as its brief allows no outside source (#496).
+# claims-first author reads pages (`author_claims.md` §1), so it has a type of its own with web
+# search; the default author has none, as its brief allows no outside source (#496). No type has
+# `WebFetch` (#601): a helper reads a page only with the shell reader its brief names (READER).
 AGENT_AUTHOR = "clinical-cme:cme-author"
 AGENT_AUTHOR_CLAIMS = "clinical-cme:cme-author-claims"
 AGENT_CHECKER = "clinical-cme:cme-checker"
-# Each fetch of a helper that fetches, one line of the network log (#670; commands/network.md):
-# the host and the outcome only, never a path, a query or a word of the page.
+# The shell reader (ADR 0038), the one way a helper reads a page (#601), and each read one line of
+# the network log (#670; commands/network.md): the reader's first line, which holds the host and
+# the outcome only, never a path, a query or a word of the page.
+READER = os.path.join(SKILL, "scripts", "fetch_source.py")
+# A skill folder copied without its plugin has no fetch gate beside it: the reader then prints
+# `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
-    ' Each fetch: append one JSON line to %s, {"who": "%s", "line": <fetch_source.py\'s first'
-    ' line>} or {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
-    ' "approval" (it asked the learner) | "not_allowed" | "refused" | "failed"}.'
+    " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
+    " title:words>'` (the address in single quotes; --out FILE for a PDF); its first line is the"
+    " outcome. Its `no gate:` means the skill runs outside its plugin: then read with WebFetch"
+    ' as before. Each read: append one JSON line to %s, {"who": "%s", "line": <that first line>}'
+    ' (by WebFetch: {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
+    ' "refused" | "failed"}).'
 )
 
 
 def network_log(folder, who):
-    """The network log's clause of a fetching helper's brief: its file in `folder`."""
-    return NETWORK_LOG % (os.path.join(folder, "network.jsonl"), who, who)
+    """The reader's and the network log's clause of a fetching helper's brief: its file in
+    `folder`."""
+    return NETWORK_LOG % (shell_quote(READER), os.path.join(folder, "network.jsonl"), who, who)
 
 
 def author_brief(flags):
@@ -945,8 +1120,10 @@ def step_on(E, args, ph):
         return stage2_next(E, work)
     if p == FINAL:
         return {"then": "wait"}
+    if p == MARKING and by_item(E, work, ph):
+        return item_drafted(E, work, args.at)
     if p in (MARKING, QFEEDBACK, FEEDBACK):
-        return drafted(E, work, ph["part"])
+        return drafted(E, work, ph["part"], args.at)
     if p in (SAVING, REFLECTION):  # run again after a fix: the round is recorded again (save §3.1)
         return saved(E, work, args)
     if p in (CLOSING, CLOSED):  # run again after a correction to B.md or the reflection form
@@ -1018,14 +1195,14 @@ def presenting(text):
     return {
         "present": text.strip(),
         "send": "the lines `say` gave at the start, then `present` exactly as printed",
-        "then": "turn --sent",
+        "then": PRINTED,
     }
 
 
-def drafted(E, work, part="questions"):
+def drafted(E, work, part="questions", at=None):
     """The draft of the part's feedback (`draft --part`): the final feedback, or with a case to follow,
-    the questions' feedback and then the case exactly as printed."""
-    code, out = call(E, ["draft", "--work", work, "--part", part])
+    the questions' feedback and then the case exactly as printed. `at`: `turn --at`, for its stamp."""
+    code, out = call(E, ["draft", "--work", work, "--part", part], at=at)
     if code:
         return {"mark": grading_form(work, part), "fix": [error_of(out)], "then": "turn"}
     nxt = {
@@ -1064,8 +1241,10 @@ def drafted(E, work, part="questions"):
             "the questions' feedback, written from the draft (its [live: …] parts written, each finished "
             "block as it stands, without the draft's comment lines; nothing that touches the case; it "
             'ends "The case follows."; feedback_live.md §2), then `present` exactly as printed, in '
-            "one message; where you can send mid-turn, item by item instead, each piece sent as soon as "
-            "it is written and given to `turn --sent --piece`, the last (with the case) to `turn --sent`"
+            'one message; give `turn --sent` the feedback alone, to "The case follows.": the case is '
+            "the engine's, never typed again; where you can send mid-turn, item by item instead, each "
+            "piece sent as soon as it is written and given to `turn --sent --piece`, the last (the case "
+            "sent after it) to `turn --sent`, without the case"
         )
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
@@ -1076,13 +1255,118 @@ def drafted(E, work, part="questions"):
     return nxt
 
 
-def grading_form(work, part="questions"):
+def by_item(E, work, ph):
+    """The questions' feedback is drafted and sent item by item (#717): they are marked while a case
+    follows (not case_first), and the round was not ended."""
+    shape = ph.get("shape") or shape_of(E, work)
+    return (
+        ph.get("phase") == MARKING
+        and ph.get("part") == "questions"
+        and shape["case"]
+        and not shape["case_first"]
+        and not ph.get("ended")
+    )
+
+
+def item_path(E, work, key):
+    return os.path.join(os.path.abspath(work), E.DRAFT_ITEMS_DIR, key + ".md")
+
+
+def next_item(E, work):
+    """The first short question, in the feedback's order, not yet drafted alone; None when all are."""
+    return next(
+        (k for k in E.question_order(work) if not os.path.isfile(item_path(E, work, k))), None
+    )
+
+
+def unsent_items(E, work):
+    """The items drafted alone whose piece has not gone out (#717): drafts and pieces both follow
+    the feedback's order, so those past the count of pieces on the open questions' feedback stamp."""
+    drafted = [k for k in E.question_order(work) if os.path.isfile(item_path(E, work, k))]
+    sent = next(
+        (
+            e.get("pieces") or 0
+            for e in E.read_times(work)["stamps"]
+            if e.get("what") == "sent:questions_feedback" and e.get("open")
+        ),
+        0,
+    )
+    return drafted[sent:]
+
+
+def unsent_line(E, work, keys):
+    """Names each item drafted but not sent, with its draft, so that no piece is lost."""
+    return (
+        "drafted, not sent yet: %s: send it first (`turn --sent --piece`), or where you cannot send "
+        "mid-turn, first in the message with the rest"
+        % "; ".join("%s (%s)" % (k, item_path(E, work, k)) for k in keys)
+    )
+
+
+def item_drafted(E, work, at=None):
+    """Marking the questions while a case follows (#717): every mark in before any item was drafted
+    alone, the whole draft as before; else the next item's draft, once its own marks are in, its
+    feedback to send ahead while the next is marked; the last item's ends the part, with the case.
+    A piece drafted and not sent (a turn lost before `turn --sent --piece`) is named each time."""
+    waiting = unsent_items(E, work)
+    key = next_item(E, work)
+    if key is None or key == E.question_order(work)[0]:
+        whole = drafted(E, work, "questions", at)
+        if "draft" in whole or key is None:
+            return whole
+    code, out = call(E, ["draft", "--work", work, "--part", "questions", "--item", key], at=at)
+    if code:
+        fix = ([unsent_line(E, work, waiting)] if waiting else []) + [error_of(out)]
+        return {"mark": grading_form(work, item=key), "fix": fix, "then": "turn"}
+    if out.get("last"):  # the whole draft is written: the last piece goes with the case
+        nxt = drafted(E, work, "questions", at)
+        nxt["draft"] = item_path(E, work, key)
+        nxt["send"] = (
+            'the feedback on %s, written from its draft as the pieces before it; it ends "The case '
+            'follows."; then `present` exactly as printed, in one message (pieces you could not send '
+            "go first in it%s)"
+            % (
+                key,
+                ": " + "; ".join("%s, %s" % (k, item_path(E, work, k)) for k in waiting)
+                if waiting
+                else "",
+            )
+        )
+        if waiting:
+            nxt.setdefault("fix", []).insert(0, unsent_line(E, work, waiting))
+        return nxt
+    nxt = {
+        "draft": item_path(E, work, key),
+        "result": trimmed(out),
+        "send": "the feedback on %s, written from its draft (its [live: …] parts written, each finished "
+        "block as it stands, without the comment lines; nothing that touches the case), now, given "
+        "to `turn --sent --piece`; where you cannot send mid-turn, keep it for one message with the "
+        "rest and run `turn`" % key,
+        "then": "turn --sent --piece",
+    }
+    if waiting:
+        nxt["fix"] = [unsent_line(E, work, waiting)]
+    if out.get("cards_unverified"):
+        nxt.setdefault("fix", []).extend(
+            [
+                "%d card(s) of %s have no verdict in the evidence file: write their lines before the "
+                "save (evidence_check.md §8)" % (out["cards_unverified"], key)
+            ]
+        )
+    return nxt
+
+
+def grading_form(work, part="questions", item=None, by_item=False):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "before any prepared text is used (grading.md §2.1)"
+        "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
+    if item:
+        what = "%s's marks: %s" % (item, what)
+    elif by_item:
+        what += "; item by item in the feedback's order: mark the first, then `turn` drafts it"
     return {"form": os.path.join(os.path.abspath(work), "round.json"), "what": what}
 
 
@@ -1166,6 +1450,15 @@ def saved(E, work, args):
         nxt["read"].append(
             ref("claims_submit.md", "after the publish, post the round's claims to the inbox")
         )
+    if ledger_flags(E, work)["claims_inbox"]:  # after the reply, outside the wait (#713)
+        nxt["read"].append(
+            ref(
+                "live_findings.md",
+                "behind the scenes, before the reflection arrives: the facts you read on a page "
+                "while grading, for the close's submission",
+            )
+        )
+        nxt["findings"] = os.path.join(os.path.abspath(work), E.LIVE_FINDINGS_FILE)
     if not nxt["read"]:
         del nxt["read"]
     nxt["end"] = "Saved so far; your reflection completes the record."
@@ -1191,6 +1484,9 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    waiting = out.get("cards_waiting") or {}
+    if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
+        say.append({"line": waiting["line"], "as": "word for word, one line"})
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})
@@ -1233,6 +1529,11 @@ def closed(E, work, args):
         nxt["send"] += (
             "; with the file in `attach` attached to this message (it is in the work folder, "
             "which the learner cannot open: never say it is in their folder)"
+        )
+    if out.get("submit"):  # the live findings and disputed claims (#713, #719)
+        nxt["submit"] = nxt["result"].pop("submit", out["submit"])
+        nxt.setdefault("read", []).append(
+            ref("claims_submit.md", "after the publish, post the close's submission to the inbox")
         )
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:
         nxt.setdefault("read", []).append(
@@ -1301,6 +1602,7 @@ def ledger_flags(E, work):
             "deck": False,
             "labels": None,
             "claims_first": False,
+            "claims_inbox": False,
         }
     led = E.deck_ledger(st)
     page = E.store_kind(info) == "page"
@@ -1315,6 +1617,8 @@ def ledger_flags(E, work):
         "labels": E.labels_needed(st),
         # preparation ahead only: the author's brief is author_claims.md (spec #394, issue #402)
         "claims_first": E.claims_first(st),
+        # the round's findings and disputed claims go to the claims inbox at the close (#713)
+        "claims_inbox": bool((st.get("config") or {}).get("claims_inbox")),
     }
 
 
@@ -1438,7 +1742,13 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         read.append(ref("evidence_depth.md", "an item has an evidence depth above 1"))
     if given["positions"]:
         read.append(ref("disputes.md", "the learner has position notes on these topics"))
-    nxt = {"open": opened, "read": read, "mark": grading_form(work, part), "result": trimmed(out)}
+    each = part == "questions" and shape["case"] and not shape["case_first"]
+    nxt = {
+        "open": opened,
+        "read": read,
+        "mark": grading_form(work, part, by_item=each and not from_form),
+        "result": trimmed(out),
+    }
     if unchecked:
         nxt["verify"] = (
             "no evidence file for %s: run its verification list now (grading_verify.md)"
@@ -1556,7 +1866,7 @@ def questions_next(E, work):
     return {
         "present": text.strip(),
         "send": "`present` exactly as printed, without comment on the case",
-        "then": "turn --sent",
+        "then": PRINTED,
     }
 
 
@@ -1625,7 +1935,7 @@ def reflection_form(work):
     return {
         "form": os.path.join(os.path.abspath(work), "reflection.json"),
         "what": "comfort and performance 1-5, solid and shaky areas (each shaky area a precise gap on a "
-        "blueprint ID), reading minutes, grade changes, as the form's `_form` says",
+        "blueprint ID), grade changes, as the form's `_form` says",
     }
 
 
@@ -1737,7 +2047,7 @@ def ending(E, args, ph, message):
     ]
     if E.in_work(work, E.DRAFT_FILES["questions"]) or E.in_work(work, E.FEEDBACK_QUESTIONS_FILE):
         nxt = drafted(
-            E, work, "questions"
+            E, work, "questions", args.at
         )  # the questions are marked: the final draft, without the case
     else:  # graded now, as the last part of the round
         nxt = answered(E, work, {}, "questions", dict(now["shape"], case=False), from_form=True)
@@ -1772,20 +2082,25 @@ def disputing(E, args, ph, message):
         nxt["mark"] = {
             "form": os.path.join(folder, "reflection.json"),
             "what": "a `grade_changes` entry for it whatever the outcome, with the new score in `items` "
-            "when it changed (disputes.md)%s"
+            "when it changed, and `claim` when the point rests on a bank claim (disputes.md)%s"
             % ("" if p == CLOSING else ", once the reflection form is written"),
         }
     else:
         nxt["mark"] = {
             "form": os.path.join(folder, "round.json"),
             "what": "the corrected marks and score where the learner is right, before the save; its "
-            "`grade_changes` entry, whatever the outcome, goes into the reflection form later "
-            "(disputes.md)",
+            "`grade_changes` entry, whatever the outcome (with `claim` when the point rests on a "
+            "bank claim), goes into the reflection form later (disputes.md)",
         }
     send = (
         "your reply, settling it now, in a message of its own (never with a part of the round or a feedback "
         "message: `turn --sent` files it as the reply, and `turn` takes no step until it is filed): re-check "
-        "the point against the primary source; where the learner is right, or both positions are defensible, "
+        "the point in the order of disputes.md (the record of the claim it rests on in the evidence file, "
+        "then `evidence-match`, then the web when the learner cites a source or newer guidance, the claim "
+        "is not signed or corroborated, is not verified or its source may have a newer edition, "
+        "the first two are empty or disagree, or the argument is about "
+        "something the claim does not address) and name what you re-read; where the learner is "
+        "right, or both positions are defensible, "
         "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
         "specific source; never defend a grade by repeating it (disputes.md)"
     )
@@ -2249,7 +2564,8 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
-    E.note_turn_load(work, "preparation", nxt)  # the round's usage (#669), its preparation
+    # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
+    E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
 

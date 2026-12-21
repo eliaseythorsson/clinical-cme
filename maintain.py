@@ -59,8 +59,7 @@ try:
         edition_said,
         list_central,
     )
-    from central_records import (  # noqa: F401 - the tests read REGION_DAYS, region_due, ... here
-        REGION_DAYS,
+    from central_records import (  # noqa: F401 - the tests read region_due, ... here
         central_problems,
         central_summary,
         edition_due,
@@ -301,8 +300,15 @@ LARGEST_COMMAND_FILE = "commands/<the largest>.md"
 READING_LOAD = (
     (
         "Examiner, turn 1",
-        ("grading.md", "feedback_guide.md", "feedback_live.md", "publishing.md"),
-        40000,
+        (
+            "grading.md",
+            "feedback_guide.md",
+            "feedback_live.md",
+            "coding_cause.md",
+            "publishing.md",
+        ),
+        # +2,500 (#716): the cause rules moved here from coding.md (turn 2), read before marking
+        42500,
     ),
     (
         "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
@@ -311,14 +317,16 @@ READING_LOAD = (
             "grading.md",
             "feedback_guide.md",
             "feedback_live.md",
+            "coding_cause.md",
             "publishing.md",
             "publishing_stores.md",
             "publishing_page_update.md",
             "grading_verify.md",
         ),
-        44500,
+        47000,  # +2,500 as turn 1 (#716)
     ),
-    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 15000),
+    # -2,000 (#716): the cause rules went to turn 1
+    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13000),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",
@@ -393,9 +401,10 @@ READING_LOAD = (
             "review_guideline_check.md",
             "analysis_framework.md",
             "coding.md",
+            "coding_cause.md",
             "publishing.md",
         ),
-        36500,
+        37000,  # +500 (#716): coding.md's cause rules are a file of their own, with its heading
     ),
 )
 # the helper briefs the engine starts (scripts/turn.py): each must be in a role above
@@ -489,7 +498,7 @@ def cmd_central_checks(args):
     --list DIR: the checks due, as lists of at most 40 in DIR, each beside its results file (#502):
     the edition once a tag for every set (editions_checks_<n>.md: not checked within --days, 90, in a
     set citing it; never-checked first, then the oldest; at most ceil(N / --share) when given), and
-    the region per set (region-<set>_checks_<n>.md: never asked or not within REGION_DAYS; at most
+    the region per set (region-<set>_checks_<n>.md: never asked, once (#614); at most
     --region-checks, REGION_CHECKS, a run). With --region SET: that set alone, both questions on one
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),

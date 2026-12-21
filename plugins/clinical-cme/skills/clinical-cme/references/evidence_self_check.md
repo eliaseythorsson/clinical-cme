@@ -7,7 +7,8 @@ When the assistant running a round checks the evidence itself: no checker ran (n
 Same steps, the indexes first (`evidence_check.md` §0), and the same routes (`evidence_check.md`
 §3), run only **after that part's answers are in** (a search names the topic, and the learner can
 see your searches): one batch of searches, one batch of fetches, then grade. With `usage.evidence`
-`keys`, `evidence_check.md` §1.1's scope and caps hold for you too. Cite from what you fetched.
+`keys`, `evidence_check.md` §1.1's scope and caps hold for you too. Fetch with the reader, never
+`WebFetch` (SKILL.md's tools table). Cite from what you fetched.
 Record the claims in the part's evidence file (create it) in a short form, so that the round's log
 shows which step of the ladder settled each (`evidence_check.md` §4): per claim its heading,
 **Status:**, **Settled by:** and **Source:** in one line (**Tried:** when not verified), then the

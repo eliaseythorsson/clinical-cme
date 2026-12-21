@@ -19,7 +19,13 @@ def t(tmp_path):
     return Turns(tmp_path).setup()
 
 
-EXAMINER = ["grading.md", "feedback_guide.md", "feedback_live.md", "publishing.md"]
+EXAMINER = [
+    "grading.md",
+    "feedback_guide.md",
+    "feedback_live.md",
+    "coding_cause.md",
+    "publishing.md",
+]
 
 
 def stamps(t):
@@ -45,7 +51,7 @@ def test_an_answer_to_a_first_message_never_filed_files_it_at_the_time_it_was_pr
     assert s["sent:questions"]["at"] == at("08:01") and s["sent:questions"]["by"] == "sent"
     assert s["answer:questions"]["at"] == at("08:10")
     # what the first message's filing names comes with the answer, first, to read at once
-    assert files(out["next"])[:4] == EXAMINER
+    assert files(out["next"])[: len(EXAMINER)] == EXAMINER
     assert "the answer is in" in out["next"]["read"][0]["why"]
     assert "coding.md" in files(out["next"])
     # filed once: a `turn --sent` for it now is refused, and moves no stamp
@@ -130,7 +136,15 @@ def test_the_questions_feedback_can_go_out_item_by_item_and_the_wait_ends_at_the
     # and the round's timing reads both (#681): 08:10 the answers, 08:11 first words, 08:13 complete
     timing = cme_engine.round_timing(t.read_json("times.json")["stamps"])["timing"]
     assert timing["delivering"] == 2.0
-    assert timing["questions_feedback"] == {"first_words": 1.0, "complete": 3.0}
+    assert timing["questions_feedback"] == {
+        "first_words": 1.0,
+        "complete": 3.0,
+        "words": len(log.split()),
+        # drafted by `turn --at 08:11` (#706): a minute after the answers, as the first piece
+        "marking_seconds": 60,
+        "composing_seconds": 0,
+        "writing_seconds": 120,
+    }
 
 
 def test_the_questions_feedback_in_one_message_is_filed_as_before(tmp_path):
@@ -229,3 +243,72 @@ def test_a_last_piece_with_the_case_edited_is_flagged_not_held(tmp_path):
     assert "open" not in s and s["pieces"] == 2 and s["complete_at"] == at("08:13")
     with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
         assert "Altered" not in fh.read()
+
+
+# ---------------------------------------------------------------- #714: nothing printed is typed again
+
+
+def test_the_first_message_is_filed_from_presents_own_text_with_nothing_given(t):
+    t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", Q_KEYS)
+    present = t.turn("--at", at("08:01"))
+    assert present["next"]["then"] == "turn --sent --printed"
+    out = t.turn("--sent", "--printed", "--at", at("08:02"), input="")
+    assert out["filed"] == "sent:questions" and "fix" not in out["next"]
+    assert out["next"]["then"] == "wait" and stamps(t)["sent:questions"]["by"] == "sent"
+    load = t.read_json("times.json")["load"]["start"]
+    assert load == dict(load, words=len(present["next"]["present"].split()), messages=1)
+
+
+def test_printed_is_refused_where_the_message_is_not_presents_text_alone(t):
+    """#714: `--printed` only for the first message and the short questions after Stage 1; refused,
+    naming those, everywhere else, and never with --piece or without --sent, nor to start a round."""
+    r = t.turn("--store", t.store(), "--version", "3", "--sent", "--printed", input="", ok=False)
+    assert r.returncode == 2 and "--store starts a round" in r.stdout
+    t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", Q_KEYS)
+    t.turn("--at", at("08:01"))
+    for bad in (("--printed",), ("--sent", "--printed", "--piece")):
+        r = t.turn(*bad, input="", ok=False)
+        assert r.returncode == 2 and "--printed goes with --sent" in r.stdout
+    assert "by" not in stamps(t)["sent:questions"]  # nothing filed
+    t.turn("--sent", "--printed", input="")
+    r = t.turn("--sent", "--printed", input="", ok=False)  # filed already: phase asked, no more
+    assert r.returncode == 2 and "phase asked" in r.stdout and "phase questions" in r.stdout
+    t.turn("--label", "answer", input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    assert t.turn()["phase"] == "feedback"
+    r = t.turn("--sent", "--printed", input="", ok=False)
+    assert r.returncode == 2 and "not phase feedback" in r.stdout
+    assert "sent:feedback" not in stamps(t)
+
+
+def test_the_questions_feedback_given_without_the_case_is_filed_as_the_whole_message_was(
+    tmp_path,
+):
+    """#714: the copy ends at "The case follows."; no fix, the file as the form before wrote it, and
+    the case's words still counted as sent (#669)."""
+    t = learner(tmp_path, "questions_one_step")
+    case = to_questions_feedback(t)["next"]["present"]
+    feedback = "Q1 — correct.\n\nQ2 — sound.\n\nThe case follows."
+    out = t.turn("--sent", "--at", at("08:12"), input=feedback + "\n")
+    assert out["phase"] == "case" and "fix" not in out["next"]
+    with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
+        assert fh.read() == feedback + "\n"
+    load = t.read_json("times.json")["load"]["questions"]
+    assert load["words"] == len(feedback.split()) + len(case.split()) and load["messages"] == 1
+
+
+def test_the_last_piece_given_without_the_case_closes_the_feedback(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    case = to_questions_feedback(t)["next"]["present"]
+    t.turn("--sent", "--piece", "--at", at("08:11"), input="Q1 — correct.")
+    out = t.turn("--sent", "--at", at("08:13"), input="Q2 — sound.\n\nThe case follows.")
+    assert out["phase"] == "case" and "fix" not in out["next"]
+    s = stamps(t)["sent:questions_feedback"]
+    assert "open" not in s and s["pieces"] == 2 and s["complete_at"] == at("08:13")
+    with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
+        log = fh.read()
+    assert log == "Q1 — correct.\n\nQ2 — sound.\n\nThe case follows.\n"
+    words = t.read_json("times.json")["load"]["questions"]["words"]
+    assert words == len(log.split()) + len(case.split())

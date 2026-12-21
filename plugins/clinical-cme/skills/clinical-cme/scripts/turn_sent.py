@@ -6,7 +6,8 @@
 A part of turn.py (ADR 0020) in a file of its own: `turn_sent` files the message the assistant has
 just sent by the round's phase (the first message, the short questions after Stage 1, the
 questions' feedback whole or item by item with `--piece`, Stage 2, the final feedback, the close,
-the reply to a dispute), and the late first message is here with it: one the learner answered
+the reply to a dispute; with `--printed`, `present`'s text in place of a copy typed again: `printed`,
+#714), and the late first message is here with it: one the learner answered
 before it was filed (`first_filed`, `file_first_late`, `first_late_next`, `first_reads`).
 
 turn.py loads this file from beside it and sets `T`, its own names read when used, as cme.py
@@ -31,10 +32,19 @@ def turn_sent(E, args, ph, message):
     """File what the assistant has just sent: the log's copy where the round keeps one, and the
     round's clock from it."""
     p, work = ph["phase"], args.work
-    if getattr(args, "piece", False) and (p != T.QFEEDBACK or T.dispute_pending(E, work)):
+    ahead = p == T.MARKING and T.by_item(E, work, ph)  # drafted item by item (#717)
+    if getattr(args, "piece", False) and (
+        p != T.QFEEDBACK and not ahead or T.dispute_pending(E, work)
+    ):
         E.die(
-            "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
-            "not phase %s: give the message to `turn --sent` alone" % p
+            "--piece is for the questions' feedback sent item by item (phase questions_feedback, or "
+            "marking once an item's draft is written), not phase %s: give the message to `turn "
+            "--sent` alone" % p
+        )
+    if ahead and getattr(args, "piece", False) and not T.unsent_items(E, work):
+        E.die(
+            "--piece in phase marking follows an item's draft (#717), and none waits to be sent: "
+            "run `turn`, which drafts the next item once its marks are in"
         )
     if T.dispute_pending(E, work):  # the reply to a dispute: filed with it, the exchange in the log
         T.step(
@@ -68,6 +78,8 @@ def turn_sent(E, args, ph, message):
         return "sent:questions", questions_sent(E, work, args, message)
     if p == T.QFEEDBACK:
         return "sent:questions_feedback", questions_feedback_sent(E, work, args, message)
+    if ahead and getattr(args, "piece", False):
+        return "sent:questions_feedback", feedback_piece(E, work, args, message, marking=True)
     if p == T.STAGE2:
         write(work, E.STAGE2_FILE, message)
         T.step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
@@ -103,12 +115,41 @@ def write(work, name, text):
         fh.write(text)
 
 
+def printed(E, args, ph):
+    """`turn --sent --printed` (#714): the message is `present`'s text alone (with the opening's
+    `say` lines, the engine's too), so the engine files its own print and nothing is typed again:
+    the first message, or the short questions after Stage 1. Refused in any other phase."""
+    p, work = ph["phase"], args.work
+    if T.dispute_pending(E, work):  # `present`'s text is never the reply to a dispute
+        E.die(
+            "--printed is refused while a dispute waits for its reply: send the reply in a message of "
+            "its own and give it, as sent, to `turn --sent` on standard input"
+        )
+    part = None
+    if p in (T.ASKED, T.CASE) and not first_filed(E, work, ph["first"]):
+        part = ph["first"] or "questions"
+    elif p == T.QUESTIONS:  # no grade is out before them, so no dispute's reply to file instead
+        part = "questions"
+    if part is None:
+        E.die(
+            "--printed files a message that is `present`'s text alone: the first message (phase asked or "
+            "case, before it is filed) or the short questions after Stage 1 (phase questions); not phase "
+            "%s: give the message as sent to `turn --sent` on standard input" % p
+        )
+    code, text = T.call(E, ["present", "--work", work, "--block", part])
+    if code:
+        E.die(T.error_of(text))
+    return text.strip()
+
+
 CASE_FOLLOWS = "The case follows."  # the questions' feedback's last line, the case after it
 
 
 def questions_feedback_sent(E, work, args, message):
     """The questions' feedback and the case went out in one message: the feedback is filed as sent
-    (feedback_questions.md), without the case, which the log takes from its present block."""
+    (feedback_questions.md), without the case, which the log takes from its present block. Given
+    to `turn --sent` up to "The case follows." (#714); a message with the case after it, the form
+    before, is still taken, and the case in it compared with `present`'s."""
     code, case = T.call(E, ["present", "--work", work, "--block", "case"])
     case = case.strip() if not code else ""
     head = case.splitlines()[0].strip() if case else ""
@@ -122,6 +163,9 @@ def questions_feedback_sent(E, work, args, message):
                 "the case as sent differs from what `present` printed: send nothing again; grade what "
                 "the learner saw"
             ]
+    elif message.rstrip().endswith(CASE_FOLLOWS):  # the feedback alone (#714): the case went out
+        feedback = message  # after it, as `present` printed it, and is not typed again
+        args.also_sent = case  # the learner's words sent all the same (#669)
     elif getattr(args, "piece", False) and CASE_FOLLOWS not in message:
         return feedback_piece(E, work, args, message)  # one item's, ahead (feedback_live.md §2)
     else:  # the case missing, or (a last piece saying it follows) not as printed
@@ -146,6 +190,17 @@ def questions_feedback_sent(E, work, args, message):
     else:
         write(work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
         T.step(E, ["sent", "--work", work, "--part", "questions_feedback"], at=args.at)
+    lost = lost_items(E, work, (pieces or {}).get("pieces", 0) + 1)
+    if lost:
+        nxt.setdefault("fix", []).append(
+            "the feedback on %s was drafted (%s) but is not in what was sent: send it now, in a "
+            "message of its own, and add it as sent to the end of %s"
+            % (
+                ", ".join(lost),
+                ", ".join(T.item_path(E, work, k) for k in lost),
+                os.path.join(os.path.abspath(work), E.FEEDBACK_QUESTIONS_FILE),
+            )
+        )
     nxt["mark"] = {
         "form": os.path.join(os.path.abspath(work), "round.json"),
         "what": "the questions' scores and coding (coding.md), to be finished after the case",
@@ -153,6 +208,19 @@ def questions_feedback_sent(E, work, args, message):
     nxt["end"] = "Answer when ready."
     nxt["then"] = "wait"
     return nxt
+
+
+def lost_items(E, work, pieces):
+    """Items drafted alone (#717) whose feedback is not in what was sent: fewer pieces went out than
+    items were drafted, and the item's heading (`**Q2`, as its draft writes it) is not in
+    feedback_questions.md: the first piece's reveals name every item, so the bare id says nothing."""
+    if not os.path.isdir(os.path.join(work, E.DRAFT_ITEMS_DIR)):
+        return []
+    drafted = [k for k in E.question_order(work) if os.path.isfile(T.item_path(E, work, k))]
+    if pieces >= len(drafted):
+        return []
+    text = E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE))
+    return [k for k in drafted if not re.search(r"\*\*%s\b" % re.escape(k), text)]
 
 
 def pieces_open(E, work, doc=None):
@@ -165,9 +233,10 @@ def pieces_open(E, work, doc=None):
     )
 
 
-def feedback_piece(E, work, args, message):
+def feedback_piece(E, work, args, message, marking=False):
     """Part of the questions' feedback, sent ahead of the rest: kept in the log's copy, the learner's
-    wait ended by the first piece; the phase stays until the piece that holds the case."""
+    wait ended by the first piece; the phase stays until the piece that holds the case. `marking`:
+    drafted item by item (#717), so the next item is marked and drafted next."""
     path = os.path.join(work, E.FEEDBACK_QUESTIONS_FILE)
     doc = E.read_times(work)
     e = pieces_open(E, work, doc)
@@ -183,10 +252,13 @@ def feedback_piece(E, work, args, message):
     e["pieces"] += 1
     e["words"] = len(E.read_text(path).split())
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+    key = T.next_item(E, work) if marking else None
+    if key:
+        return {"mark": T.grading_form(work, item=key), "then": "turn"}
     nxt = {
         "send": "the next item's feedback as soon as it is written (`turn --sent --piece`); the last "
-        'ends "The case follows.", with `present` exactly as printed in the same message, given '
-        "to `turn --sent`",
+        'ends "The case follows.", with `present` exactly as printed after it in the same message, '
+        "and goes to `turn --sent` without the case",
         "then": "turn --sent",
     }
     code, case = T.call(E, ["present", "--work", work, "--block", "case"])
@@ -262,6 +334,7 @@ def first_reads(E, work, flags, now=False):
         T.ref("grading.md", "the examiner's brief, before grading: read it %s" % when),
         T.ref("feedback_guide.md", "what the feedback says"),
         T.ref("feedback_live.md", "what the examiner writes live"),
+        T.ref("coding_cause.md", "the cause of a miss, given with its mark"),
         T.ref("publishing.md", "publishing the save"),
     ]
     if E.store_kind(E.work_info(work)) == "folder":
