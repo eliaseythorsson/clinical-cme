@@ -3488,7 +3488,7 @@
      "points": [
       "Whether a patient taking a DOAC, or one who wakes with symptoms, can receive thrombolysis [ESO IVT 2021; AHA/ASA AIS 2026]",
       "Tenecteplase or alteplase, and at which dose [ESO tenecteplase expedited recommendation 2023; AHA/ASA AIS 2026]",
-      "Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019, expedited update 2023; AHA/ASA AIS 2026]",
+      "Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019; AHA/ASA AIS 2026]",
       "The blood pressure threshold before and after reperfusion [ESO BP in AIS and ICH 2025; AHA/ASA AIS 2026]"
      ],
      "aspects": {
@@ -4033,7 +4033,7 @@
      "label": "Paracetamol",
      "points": [
       "Whether a staggered or unknown-time ingestion is treated regardless of the level [MHRA paracetamol 2012]",
-      "Which acetylcysteine regimen, and how to manage an infusion reaction [UK TOXBASE; SNAP regimen]",
+      "Which acetylcysteine regimen, and how to manage an infusion reaction [UK TOXBASE; RCEM SNAP regimen 2023]",
       "Whether acetylcysteine continues past the standard course (ALT, INR, level) [UK TOXBASE]"
      ],
      "aspects": {
@@ -4087,7 +4087,7 @@
       "Whether fever and rigidity on an antipsychotic is NMS rather than serotonin syndrome or sepsis [NMS international consensus 2011]",
       "Whether dantrolene or bromocriptine has a place in NMS [NMS international consensus 2011]",
       "When an antipsychotic may be restarted after NMS [NMS international consensus 2011]",
-      "Dantrolene and referral for testing after suspected malignant hyperthermia [EMHG 2020]"
+      "Dantrolene and referral for testing after suspected malignant hyperthermia [Association of Anaesthetists malignant hyperthermia 2020]"
      ],
      "aspects": {
       "diagnosis": 1.0,

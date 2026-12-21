@@ -16,7 +16,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
+
+import pytest
 
 from conftest import ROOT, SKILL, run_script
 from test_turn import DAY, Turns, load_turn
@@ -36,38 +39,57 @@ def age_store(t, minutes):
 # ---------------------------------------------------------------- #708: a store read hours old
 
 
-def test_a_page_store_read_hours_ago_is_refused_and_nothing_starts(tmp_path):
+def test_a_page_store_read_hours_ago_still_starts_with_one_line_to_read_again(tmp_path):
+    """Never a stop: the read tool's client writes the files, so their times are only a hint."""
     t = Turns(tmp_path).setup()
     age_store(t, 281)  # S0049: read at 14:50, started at 19:31
-    r = t.turn("--store", t.store(), "--version", "3", ok=False, today=DAY)
-    assert r.returncode == 2
-    msg = r.stderr + r.stdout
-    assert re.search(r"read 28[01] minutes ago", msg) and "read the store again" in msg
-    assert not os.path.exists(t.p("work.json")) and not os.path.exists(t.p("plan.json"))
-    age_store(t, 0)  # read again: the round starts
-    assert t.begin()["ok"]
+    out = t.begin()
+    assert out["phase"] == "writing"
+    assert re.search(
+        r"store copy 28[01] minutes old: read the store again", out["next"]["store_age"]
+    )
+    assert "store_age" not in json.dumps(out["next"].get("say"))
 
 
-def test_a_read_a_few_minutes_old_starts(tmp_path):
+def test_a_read_a_few_minutes_old_has_no_line(tmp_path):
     t = Turns(tmp_path).setup()
     age_store(t, TURN.STORE_READ_MAX_MINUTES - 2)
-    assert t.begin()["phase"] == "writing"
+    out = t.begin()
+    assert out["phase"] == "writing" and "store_age" not in out["next"]
 
 
 def test_the_newest_file_of_the_copy_is_the_time_of_the_read(tmp_path):
-    """A file the read did not refresh (a missing one, an older copy left beside it) does not make a
-    fresh read look old: the newest file says when the store was read."""
+    """A file the read did not refresh does not make a fresh read look old."""
     t = Turns(tmp_path).setup()
     age_store(t, 600)
     os.utime(t.ledger, None)
-    assert t.begin()["ok"]
+    assert "store_age" not in t.begin()["next"]
+
+
+@pytest.mark.parametrize("ahead", [None, 86400], ids=["1980", "future"])
+def test_file_times_from_1980_or_the_future_are_not_times_of_reading(tmp_path, ahead):
+    t = Turns(tmp_path).setup()
+    when = 315532800 if ahead is None else time.time() + ahead
+    for folder, _, names in os.walk(t.store()):
+        for name in names:
+            os.utime(os.path.join(folder, name), (when, when))
+    out = t.begin()
+    assert out["phase"] == "writing" and "store_age" not in out["next"]
+
+
+def test_a_file_dated_in_the_future_does_not_hide_an_old_read(tmp_path):
+    t = Turns(tmp_path).setup()
+    age_store(t, 281)
+    ahead = time.time() + 86400
+    os.utime(t.ledger, (ahead, ahead))
+    assert "store_age" in t.begin()["next"]
 
 
 def test_a_folder_store_is_read_in_place_and_has_no_age(tmp_path):
     t = Turns(tmp_path).setup()
     t.page = False
     age_store(t, 60 * 24 * 5)  # last saved five days ago
-    assert t.begin()["ok"]
+    assert "store_age" not in t.begin()["next"]
 
 
 def test_skill_md_starts_from_one_read_copied_with_its_times():
@@ -173,3 +195,87 @@ def test_the_record_lives_in_the_work_folder_not_the_learners_store(tmp_path):
     assert t.read_json("work.json")["engine"]["version"]
     with open(t.ledger, encoding="utf-8") as fh:
         assert '"engine"' not in fh.read()
+
+
+def relocated(relocate):
+    """The path `keep.relocate` runs, without running it."""
+    found = subprocess.run(
+        ["bash", "-c", relocate.replace("python3 ", "echo ", 1)], capture_output=True, text=True
+    )
+    assert found.returncode == 0, found.stderr
+    return found.stdout.strip()
+
+
+def sync_layout(tmp_path, manifest=True, in_use=True):
+    """The app's plugin sync after an update (seen live): the old folder left in place and listed in
+    manifest.json's `staleDirs`, the new one marked `.in_use`, every file of both at 1980, so the
+    stale one sorts first by name and ties on time."""
+    old = copy_plugin(tmp_path, "clinical-cme")
+    new = copy_plugin(tmp_path, "clinical-cme~g2")
+    cache = os.path.dirname(old)
+    if manifest:
+        with open(os.path.join(cache, "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump({"plugins": [], "staleDirs": ["clinical-cme"]}, fh)
+    if in_use:
+        os.makedirs(os.path.join(new, ".in_use"))
+    for root in (old, new):
+        for folder, _, names in os.walk(root):
+            for name in names:
+                os.utime(os.path.join(folder, name), (315532800, 315532800))
+    return old, new
+
+
+def relocate_from(plugin):
+    """`keep.relocate` as a round started from `plugin`'s engine prints it."""
+    code = (
+        "import runpy,sys;sys.argv=['x'];g=runpy.run_path(%r);print(g['relocate_command']())"
+        % os.path.join(plugin, "skills", "clinical-cme", "scripts", "turn.py")
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "manifest,in_use", [(True, True), (True, False), (False, True)], ids=["both", "stale", "in_use"]
+)
+def test_relocate_skips_the_stale_folder_when_times_tie_and_names_favour_it(
+    tmp_path, manifest, in_use
+):
+    old, new = sync_layout(tmp_path, manifest, in_use)
+    if not in_use:  # the manifest alone: the stale folder is skipped whatever its time
+        os.utime(os.path.join(old, ".claude-plugin"), None)
+    path = relocated(relocate_from(old))
+    assert path == os.path.join(new, "skills", "clinical-cme", "scripts", "cme.py")
+
+
+def test_relocate_without_marks_takes_the_newest_plugin_folder(tmp_path):
+    old, new = sync_layout(tmp_path, manifest=False, in_use=False)
+    os.utime(os.path.join(old, ".claude-plugin"), (time.time() - 3600,) * 2)
+    os.utime(os.path.join(new, ".claude-plugin"), None)
+    assert relocated(relocate_from(old)).startswith(new + os.sep)
+
+
+def test_an_engine_older_than_the_rounds_is_refused_and_nothing_is_filed(tmp_path):
+    t = Turns(tmp_path).setup()
+    t.begin()
+    info = t.read_json("work.json")
+    info["engine"] = dict(info["engine"], version="99.0.0")
+    t.write("work.json", info)
+    before = sorted(os.listdir(t.path))
+    r = t.turn("--label", "notes", input="a remark", ok=False)
+    assert r.returncode == 2 and "older than the one this round started with" in r.stderr + r.stdout
+    assert sorted(os.listdir(t.path)) == before
+    assert "engine_moves" not in t.read_json("work.json")
+
+
+def test_only_the_version_changed_in_the_same_folder(tmp_path):
+    t = Turns(tmp_path).setup()
+    t.begin()
+    info = t.read_json("work.json")
+    info["engine"] = dict(info["engine"], version="8.0.0")
+    t.write("work.json", info)
+    line = t.turn()["next"]["engine"]
+    assert "was 8.0.0" in line
+    move = t.read_json("work.json")["engine_moves"][0]
+    assert move["from"] == move["to"] and move["version_from"] == "8.0.0"

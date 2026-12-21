@@ -101,7 +101,7 @@ checker; start it anew only if it cannot be reached or stopped without its file;
 `preparing.md` §2).
 
 Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When
-a helper reports, repeat nothing of what it did. If one fails or is not done when its work is
+a helper reports, repeat nothing of what it did; give the tokens its result reports to your next `turn` call (`--helper-tokens N`, once a helper: `state_usage.md`). If one fails or is not done when its work is
 needed, do that work yourself and never mention it.
 
 **Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
@@ -144,8 +144,9 @@ message, only filing the learner's and what that message needs; the rest behind 
 
 **A plugin update can move the skill's folder mid-round.** A `cme.py` path that is gone ("No such
 file or directory"): run the same command once more with `keep.relocate` in place of `python3
-<old path>/scripts/cme.py`, and go on from the folder it finds; `next.engine` then says so once.
-Paths printed earlier are under the new folder. Nothing is said to the learner.
+<old path>/scripts/cme.py`, and go on from the folder it finds; `next.engine` then says so once
+(an engine older than the round's refuses, filing nothing). Paths printed earlier are under the
+new folder. Nothing is said to the learner.
 
 ### Starting a round
 
@@ -160,7 +161,8 @@ request → `requests.md`.
    the conversation, noting the version read; and the page's settings document `cme/prefs`.
    All but the ledger may be missing. No store → ask once (`store.md` §3) or `onboarding.md`.
 2. **One shell call**, right after step 1: a read from an earlier message or before a pause is
-   read again (`turn` refuses a page's copy over 10 minutes old). Copy the saved files once, as
+   read again (`next.store_age` says when the copy looks old: then read again before the first
+   message if another chat may have saved). Copy the saved files once, as
    saved, with `cp -p` (their times kept; a `data/` folder stays one; any names), into an empty
    `<work>/store/` (`<work>` a scratch folder, never inside the skill's) and run `python3
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
@@ -236,7 +238,7 @@ for the reflection), then the same message as `reflection`.
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
   written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
   that line word for word, once. No reminders, no other
-  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. If the app shows this session's usage (requests, tokens), file it after that with `cme.py usage-note` (`state_usage.md`) and publish its `files`. A discussion after
+  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. After that, every round, file its usage with `cme.py usage-note` and publish its `files`; the conversation's own figures only as `state_usage.md` says. A discussion after
   the close is appended (`session_log.md` §4).
 
 ### Publishing

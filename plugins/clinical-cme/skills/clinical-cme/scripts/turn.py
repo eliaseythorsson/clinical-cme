@@ -55,9 +55,10 @@ SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CME = os.path.join(SKILL, "scripts", "cme.py")
 
 # A round starts from the store as just read (#708): a page store's copy older than this, by its
-# files' times as `cp -p` keeps them (SKILL.md "Starting a round"), is read again first, since
-# another device may have saved since. A folder store is read in place: it has no such age.
+# files' times as `cp -p` keeps them (SKILL.md "Starting a round"), gets one line in `next` (read
+# again before the first message), never a stop. A folder store is read in place: it has no age.
 STORE_READ_MAX_MINUTES = 10
+TRUSTED_SINCE = 946684800  # 2000-01-01: an earlier file time is a placeholder, not a read
 
 # ---------------------------------------------------------------- phases
 #
@@ -486,6 +487,8 @@ def run(E, args):
                 % ("--label " + args.label if args.label else "--sent")
             )
     ph = read_phase(E, work)
+    if not args.store:
+        older_engine(E, work)
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
@@ -510,9 +513,14 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
-        check_store_read(E, args)
+        age = store_read_age(E, args)
         filed, nxt = None, turn_start(E, args)
         note_engine(E, work, nxt, start=True)
+        if age is not None and age > STORE_READ_MAX_MINUTES:
+            nxt["store_age"] = (
+                "store copy %d minutes old: read the store again and start from the new copy before "
+                "the first message if another chat may have saved since (#708)" % age
+            )
     elif ph["phase"] == START:
         E.die(
             "no round is open in the work folder %s: start one with `turn --work %s --store DIR` (a round that "
@@ -535,6 +543,11 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
+    if getattr(
+        args, "helper_tokens", None
+    ):  # the helpers that finished (#712), by the phase given in
+        given = "start" if args.store else usage_phase(ph)
+        E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -546,11 +559,14 @@ def run(E, args):
 # ---------------------------------------------------------------- start
 
 
-def check_store_read(E, args):
-    """Refuse a page store's copy read longer ago than STORE_READ_MAX_MINUTES (#708): the newest of
-    its files says when it was read. A folder store (no `--version`) is read in place."""
+def store_read_age(E, args):
+    """How many minutes ago a page store's copy was read (#708), by the newest of its files' times
+    as `cp -p` keeps them; None for a folder store (read in place) or when no time can be trusted.
+    The read tool's client writes those times, so one before 2000 (a zip's 1980) or in the future
+    is not a time of reading: never a reason to stop a round, only a line in `next`."""
     if getattr(args, "version", None) is None or not os.path.isdir(args.store):
-        return
+        return None
+    now = E.parse_stamp(E.stamp_time(getattr(args, "at", None))).timestamp()
     newest = None
     for folder, _, names in os.walk(args.store):
         for name in names:
@@ -558,17 +574,9 @@ def check_store_read(E, args):
                 m = os.path.getmtime(os.path.join(folder, name))
             except OSError:
                 continue
-            newest = m if newest is None else max(newest, m)
-    if newest is None:
-        return
-    now = E.parse_stamp(E.stamp_time(getattr(args, "at", None))).timestamp()
-    minutes = int((now - newest) // 60)
-    if minutes > STORE_READ_MAX_MINUTES:
-        E.die(
-            "the store copy in %s was read %d minutes ago, and another device may have saved since "
-            "(#708): read the store again (Starting a round, step 1) into a new copy and start from it. "
-            "Nothing was started" % (args.store, minutes)
-        )
+            if TRUSTED_SINCE <= m <= now + 300:
+                newest = m if newest is None else max(newest, m)
+    return None if newest is None else int((now - newest) // 60)
 
 
 def plugin_root():
@@ -587,19 +595,49 @@ def inside_plugin(path):
     return p == root or p.startswith(root + os.sep)
 
 
+# The finder `keep.relocate` runs (#709): the folders beside the plugin's that hold this skill, less
+# those the app's manifest.json lists as `staleDirs`; of the rest, the one marked `.in_use`, then the
+# newest `.claude-plugin` folder. Never by cme.py's time: the app writes every file at 1980.
+FINDER = (
+    r"""import json,os;p=%s;t=%s;m=os.path.join(p,"manifest.json");s=[];"""
+    r"""exec("try:\n s=json.load(open(m)).get(\"staleDirs\") or []\nexcept Exception:\n pass");"""
+    r"""w=lambda d,f:os.path.join(p,d,f);"""
+    r"""c=[d for d in os.listdir(p) if d not in s and os.path.isfile(w(d,t))];"""
+    r"""k=lambda d:(os.path.isdir(w(d,".in_use")),"""
+    r"""os.path.getmtime(w(d,".claude-plugin")) if os.path.isdir(w(d,".claude-plugin")) else 0);"""
+    r"""print(w(max(c,key=k),t) if c else "")"""
+)
+
+
 def relocate_command():
-    """The command that runs the engine wherever an update of the plugin put it (#709): the newest
-    `cme.py` of a folder beside the plugin's with this skill in it. None without a plugin."""
+    """The command that runs the engine wherever an update of the plugin put it (#709), as a prefix
+    in place of `python3 <skill>/scripts/cme.py` (FINDER). None without a plugin."""
     root = plugin_root()
     if root == SKILL:
         return None
     tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
+    code = FINDER % (json.dumps(os.path.dirname(root)), json.dumps(tail))
 
     def quote(text):  # for the shell, as shlex.quote: turn.py imports only what the engine allows
         return "'" + text.replace("'", "'\"'\"'") + "'"
 
-    pattern = "%s/*/%s" % (quote(os.path.dirname(root)), quote(tail))
-    return 'python3 "$(ls -t %s | head -1)"' % pattern
+    return 'python3 "$(python3 -c %s)"' % quote(code)
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in str(v or "").split(".") if x.isdigit())
+
+
+def older_engine(E, work):
+    """Refuse to run an engine older than the one the round started with (#709): the folder found
+    after an update is a stale copy. Nothing is filed."""
+    was = E.work_info(work).get("engine") if os.path.isdir(work) else None
+    if isinstance(was, dict) and version_tuple(E.SKILL_VERSION) < version_tuple(was.get("version")):
+        E.die(
+            "this engine (%s, in %s) is older than the one this round started with (%s, in %s): a "
+            "stale copy of the plugin. Nothing was filed: run the command from the current skill "
+            "folder" % (E.SKILL_VERSION, SKILL, was.get("version"), was.get("dir"))
+        )
 
 
 def note_engine(E, work, nxt, start=False):
@@ -2362,7 +2400,8 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
-    E.note_turn_load(work, "preparation", nxt)  # the round's usage (#669), its preparation
+    # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
+    E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
 
