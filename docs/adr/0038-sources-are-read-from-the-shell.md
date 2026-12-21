@@ -318,6 +318,22 @@ for one it composed or was handed.
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 
+## Where it holds (#605)
+
+For each kind of session: whether sources are read without a prompt, measured (with the date) or
+not yet covered (and why). Started 2026-12-21; rows marked open wait for #605's other runs.
+
+| Session | Reads without a prompt? | Evidence |
+|---|---|---|
+| Cloud chat started from the app on a computer | Yes, measured 2026-12-16 and 2026-12-19 | this record's sections above; #596's first run, `websites: 43 of 43 allowed` |
+| Cloud chat started from the phone app | Yes, measured 2026-12-21 | `check_sites.py`: `websites: 43 of 43 allowed`, exit 0, at 15:00 UTC; the same account's "Allowed websites" apply |
+| Skill copied alone, without the plugin's `hooks/` | Refuses plainly, fetches nothing; measured 2026-12-21 | `fetch_source.py`: `no gate: the reader works only inside the clinical-cme plugin`, exit 6; `check_sites.py` the same, for the check |
+| Overnight prep (scheduled, unattended, cloud) | Not yet measured | needs one real run by its schedule, then its report's `fetch_refused` and `fetch_not_allowed` (#605 point 1) |
+| Claims weekly (scheduled) | Not applicable: reads no web page | its readers and checker read the private library's index text (`docs/tasks/claims-weekly.md`, `docs/passage-claims-pass.md`); network only for git |
+| Monthly watch (scheduled) | Not covered: does not use the reader | Part C uses web search only. Part A's tag checkers search, then fetch a page where a result does not settle a tag (`tag_check.md` step 2) with their own fetch tool, not the shell reader; whether that prompts or is refused unattended is not measured (#605 point 2) |
+| Library update (the owner's chat on the Mac) | Not applicable: reads no web page | `docs/tasks/README.md` |
+| The owner's Mac (desktop app, terminal): no cloud proxy | Not yet measured | #605 point 3 |
+
 ## Why
 
 The app's approval of a site for `WebFetch` lasts one conversation, and a plugin can make it

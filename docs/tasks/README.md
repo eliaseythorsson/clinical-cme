@@ -59,7 +59,9 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   read-only; its helpers read pages only with the shell reader, under the gate's list (ADR 0038, #601); its report ends
   `push: clinical-cme`. `overnight-prep` clones nothing of this repository (it runs the
   installed skill). `library-update` is exempt: it runs in the owner's chat on the Mac, reads
-  no web page, and pushes only to `cme-library`.
+  no web page, and pushes only to `cme-library`. How each task reads sources, and where that is measured: ADR 0038,
+  "Where it holds". `claims-weekly` reads no web page (the library's index text); `monthly-watch`
+  searches, and its tag checkers fetch with their own tool, not the shell reader (#605).
 - **The checks decide, not the attach** (#516). A task names the access it needs; whether the
   session has it is what the check below shows. The task's environment may already have the repo
   in its scope, and `add_repo` may not be in the session at all (2026-12-15). So for each repo,
