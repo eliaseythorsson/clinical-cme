@@ -165,16 +165,17 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    contested one is read, against its page (its reading goes into `$B/audit_readings.jsonl` like
    the others: an agreeing reading is not a rubber stamp, so read what the learner's dispute
    could have been right about, and disagree when the page does not hold the claim); then
-   **every** finding (no sample: they are few) against its `url`, writing `{"id", "verdict":
-   "pass" | "fail", "anchor"}` a line into `$B/candidate_verdicts.jsonl`: pass only when the page
-   holds the statement as written, at the locator, with the kind, tier and point right; `anchor`
-   on a pass, at most 12 words of that page to find the place, left out (filed as a library
-   claim, no anchor) when the page is a library document, whose wording stays private (#406). A
-   finding carries no anchor of its own. A disputed claim the sample also draws is read once. On
-   the audit's branch, after step 3: `python3 tools/candidates.py file --verdicts
-   $B/candidate_verdicts.jsonl --date $TODAY --audit-round <the readings' round>` (a disputed
-   entry leaves the file only on this audit's reading of it, a disagreeing reading or a
-   signature after it), then `check.py` and the tests; the same PR. Its
+   **every** finding (no sample: they are few) against its `url`, writing one line a finding
+   into `$B/candidate_verdicts.jsonl`: `{"id", "verdict": "fail"}`, or, only when the page holds
+   the statement as written, at the locator, with the kind, tier and point right, a pass with
+   exactly one of `"anchor"` (at most 12 words of that page to find the place) or `"library":
+   true` (the page is a library document, whose wording stays private, #406: filed with no
+   anchor). A pass with neither, or with both, is refused and the finding stays. A finding
+   carries no anchor of its own. A disputed claim the sample also draws is read once. On the
+   audit's branch, after step 3: `python3 tools/candidates.py file --verdicts
+   $B/candidate_verdicts.jsonl --date $TODAY --audit-round $(printf 'audit-%s' "$RUN" |
+   sha256sum | cut -c1-16)` (the audit readings' round: a disputed entry leaves the file only on
+   this audit's reading of it, a disagreeing reading or a signature after it), then `check.py` and the tests; the same PR. Its
    `no_point` ids (filed with no decision point: a blueprint gap) go on report line 3 for the
    owner, with the counts (`filed`, `failed`, `disputed_read`).
 1. `python3 tools/audit.py sample --n 50 --seed $TODAY --out $B/audit_sample.json --date $TODAY`.

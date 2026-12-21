@@ -274,9 +274,16 @@ def test_a_finding_keeps_the_claim_format_and_its_prefix():
     assert claim["standing"] == "checked" and claim["checked"] == "2026-11-08"
     assert claim["origin"] == "round" and claim["anchor"] == "oil the widget first"
     assert "date" not in claim and cme.claim_problems(claim, points, submission=True) == []
-    lib = cme.claim_from_finding(f, checked="2026-11-08")  # a library page: no anchor
+    lib = cme.claim_from_finding(f, checked="2026-11-08", library=True)  # a library page
     assert lib["origin"] == "library" and "anchor" not in lib
     assert cme.claim_problems(lib, points, submission=True) == []
+    # neither guessed: a web claim without its anchor fails, a library one with one is refused
+    bare = cme.claim_from_finding(f, checked="2026-11-08")
+    assert bare["origin"] == "round" and any(
+        "anchor" in p for p in cme.claim_problems(bare, points, submission=True)
+    )
+    with pytest.raises(ValueError):
+        cme.claim_from_finding(f, anchor="x", library=True)
 
 
 def test_a_disputed_entry_names_a_claim_and_an_outcome_only():
