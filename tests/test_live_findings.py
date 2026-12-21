@@ -152,6 +152,7 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
     ]
     # the learner's words and what prompted a finding never leave the work folder
     assert LEARNER not in text and "prompted" not in text and "read" not in doc["findings"][0]
+    assert "anchor" not in doc["findings"][0] and finding(1)["anchor"] not in text  # never sent
     sub = out["submit"]
     assert sub["file"] == nxt.p(cme.CLAIMS_CLOSE_FILE) and sub["inbox"] == INBOX
     assert (sub["findings"], sub["readings"], sub["disputed"]) == (1, 1, 1)
@@ -194,6 +195,15 @@ def test_a_close_run_again_writes_the_same_document(tmp_path):
     close(nxt, [finding(1)])
     again, _ = close_doc(nxt)
     assert first == again
+
+
+def test_a_late_reflection_sends_nothing_from_this_folder(tmp_path):
+    nxt = played(tmp_path)
+    info = nxt.read_json("work.json")
+    info["saved"]["session"] = "S9999"  # the folder's saved round is another session's
+    nxt.write("work.json", info)
+    out, _ = close(nxt, [finding(1)], ok=False)
+    assert "submit" not in out and close_doc(nxt)[0] is None
 
 
 @pytest.mark.parametrize("inbox", [None, ""])
@@ -246,10 +256,12 @@ def test_a_new_round_drops_the_last_rounds_findings(tmp_path):
 
 
 def test_a_finding_keeps_the_claim_format_and_its_prefix():
-    f = {k: v for k, v in finding(1).items() if k not in ("read", "prompted")}
+    f = {k: v for k, v in finding(1).items() if k not in ("read", "prompted", "anchor")}
     f.update(id="exm-0123456789abcdef", date="2026-11-03")
     points = cme.checks_bank_points()
     assert cme.claim_finding_problems(f, points=points) == []
+    # words of a page never travel with a finding: the weekly reader gives the anchor (#406)
+    assert any("anchor" in p for p in cme.claim_finding_problems(dict(f, anchor="x y"), points))
     assert any("exm-" in p for p in cme.claim_finding_problems(dict(f, id="rnd-1"), points))
     assert any(
         "missing" in p
@@ -258,9 +270,13 @@ def test_a_finding_keeps_the_claim_format_and_its_prefix():
     assert any("prompted" in p for p in cme.claim_finding_problems(dict(f, prompted="x"), points))
     assert any("standing" in p for p in cme.claim_finding_problems(dict(f, standing="signed")))
     assert cme.claim_finding_problems(dict(f, point="RHEUM-01b"), points) == []  # no point: owner
-    claim = cme.claim_from_finding(f, checked="2026-11-08")
+    claim = cme.claim_from_finding(f, checked="2026-11-08", anchor="oil the widget first")
     assert claim["standing"] == "checked" and claim["checked"] == "2026-11-08"
+    assert claim["origin"] == "round" and claim["anchor"] == "oil the widget first"
     assert "date" not in claim and cme.claim_problems(claim, points, submission=True) == []
+    lib = cme.claim_from_finding(f, checked="2026-11-08")  # a library page: no anchor
+    assert lib["origin"] == "library" and "anchor" not in lib
+    assert cme.claim_problems(lib, points, submission=True) == []
 
 
 def test_a_disputed_entry_names_a_claim_and_an_outcome_only():

@@ -12,7 +12,7 @@ that sent you to the web: add its finding before the close.
 
 **What goes in: only a fact from a page you actually read** (owner, #713). Not one seen only in
 a search result's snippet, not one behind a fetch that was refused or failed, not one from your
-own knowledge: the feedback may still say it, but it is `"read": false` here (the engine counts
+own knowledge, the evidence file, `evidence-match` or a library's text (never a page here): the feedback may still say it, but it is `"read": false` here (the engine counts
 these and sends none). One finding for each fact you read and used; no cap.
 
 Write `findings` (the path `next` gives) as `{"findings": [ … ]}`, one object a fact:
@@ -24,7 +24,6 @@ Write `findings` (the path `next` gives) as `{"findings": [ … ]}`, one object 
 | `url` | the https page it was read on |
 | `source` | `{"title", "body", "year"}`: the document's title, who published it, its year (or null) |
 | `locator` | where on the page: section, table or paragraph |
-| `anchor` | at most 12 words from the page, to find the place |
 | `kind` | `recommendation`, `dose`, `threshold`, `test_accuracy`, `trial_result`, `mechanism` or `epidemiology` |
 | `tier` | 1 guideline or product text; 2 trial or systematic review; 3 review or society page |
 | `point` | the nearest decision point of the blueprint (`RHEUM-01b#2`), or the sub-topic alone when no point fits (the owner sees those as a blueprint gap) |

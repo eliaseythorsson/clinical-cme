@@ -1374,7 +1374,6 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
             "source": f.get("source"),
             "url": f.get("url"),
             "locator": _finding_text(f.get("locator")),
-            "anchor": _finding_text(f.get("anchor")),
             "date": date,
             "round": rnd,
         }
