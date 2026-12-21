@@ -487,7 +487,6 @@ def checks_uses(bank, new, verdicts, today, waits=None):
                 said = bank[cid].get("if_confirmed" if verdict == "confirmed" else "uses")
                 if not (
                     isinstance(said, dict)
-                    and said.get("teach") is True
                     and all(claim_why_waits(w) for w in said.get("why") or [])
                 ):
                     continue

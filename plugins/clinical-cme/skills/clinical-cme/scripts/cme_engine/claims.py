@@ -432,16 +432,30 @@ def cmd_claims(args):
 
 def claims_cards_signed(bank, st, path):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
-    a card in `bank` (its signatures applied): their fact keys into `path` (CARDS_SIGNED_FILE,
+    a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
+    checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
     which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits."""
     pending = cards_still_waiting(st)
     if not pending:
         return None
-    have = {c["id"] for c in bank["claims"]}
+    have = {c["id"]: c for c in bank["claims"]}
+
+    def carries(cid, waited):
+        if cid not in have:
+            return False
+        if waited or not cid.startswith("rnd-"):
+            return claim_uses(bank, cid)["card"]
+        # a round's own claim it did not wait for: corroborated within its round, it enters the
+        # bank only as checked, so it needs only to stand (not withdrawn, lapsed, contested or
+        # disputed)
+        c = have[cid]
+        return c["standing"] not in ("withdrawn", "lapsed", "contested") and not c.get("dispute")
+
     facts = []
     for e in pending:
+        waited = {signature_claim(x)[0] for x in e.get("claims") or []}
         ids = [signature_claim(x)[0] for x in waiting_all(e)]
-        if all(cid in have and claim_uses(bank, cid)["card"] for cid in ids):
+        if all(carries(cid, cid in waited) for cid in ids):
             facts.append(e["card"]["fact"])
     save_json({"facts": facts}, path)
     return {"waiting": len(pending), "signed": len(facts)}

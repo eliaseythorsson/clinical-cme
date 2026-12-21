@@ -332,3 +332,45 @@ def test_a_fact_the_learner_has_meanwhile_waits_no_more():
     assert [e["card"]["fact"] for e in cme.cards_still_waiting(st)] == ["w/x/z"]
     cme.note_waiting_cards(st, "S0002", [], cme.parse_date("2026-12-21"))
     assert [e["card"]["fact"] for e in st["cards_waiting"]] == ["w/x/z"]
+
+
+def test_a_card_on_a_dose_and_another_round_claim_is_released_when_the_dose_is_signed(tmp_path):
+    """The reviewer's case (#729): the card rests on the round's dose (waiting) and on another of
+    the round's own claims, corroborated within the round but entered in the bank as checked."""
+    dose, plain = "rnd-00000000000000d1", "rnd-00000000000000p1"
+    e = dict(
+        entry("widget/humming/interval"),
+        claims=[dose + "@WID-01a"],
+        all=[dose + "@WID-01a", plain + "@WID-01a"],
+    )
+    path = str(tmp_path / cme.CARDS_SIGNED_FILE)
+
+    def bank(standing="checked"):
+        return bank_of(
+            claim(dose, "WID-01a", "signed", kind="dose", signed="2026-12-20"),
+            claim(plain, "WID-01a", standing, kind="recommendation"),
+        )
+
+    st = {"cards_waiting": [e]}
+    assert cme.claims_cards_signed(bank(), st, path) == {"waiting": 1, "signed": 1}
+    # the dose not signed yet: it keeps waiting
+    unsigned = bank_of(
+        claim(dose, "WID-01a", "corroborated", kind="dose"),
+        claim(plain, "WID-01a", "checked", kind="recommendation"),
+    )
+    assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0}
+    # the other claim withdrawn, lapsed, contested, disputed or missing: it is not released
+    for standing in ("withdrawn", "lapsed", "contested"):
+        assert cme.claims_cards_signed(bank(standing), st, path)["signed"] == 0, standing
+    disputed = bank()
+    disputed["claims"][1]["dispute"] = {"who": "S0003"}
+    assert cme.claims_cards_signed(disputed, st, path)["signed"] == 0
+    alone = bank_of(claim(dose, "WID-01a", "signed", kind="dose", signed="2026-12-20"))
+    assert cme.claims_cards_signed(alone, st, path)["signed"] == 0
+    # a claim held in the bank before the round (not `rnd-`) still needs the full gate
+    held = dict(e, all=[dose + "@WID-01a", "p7@WID-01a"])
+    other = bank_of(
+        claim(dose, "WID-01a", "signed", kind="dose", signed="2026-12-20"),
+        claim("p7", "WID-01a", "checked", kind="recommendation"),
+    )
+    assert cme.claims_cards_signed(other, {"cards_waiting": [held]}, path)["signed"] == 0
