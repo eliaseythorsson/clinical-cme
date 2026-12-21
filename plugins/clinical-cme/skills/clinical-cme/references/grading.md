@@ -34,12 +34,10 @@ them.
 
 ## 1. Before writing feedback: verify
 
-Feedback comes in two parts — the short questions' as soon as they are answered, the case's
-after its last answer — and each rests on evidence checked for that part
-(`evidence_check.md`). Where a checker has done the check — when the round was
-prepared, or while the learner was answering — its file (`evidence_questions.md`,
-`evidence_case.md`) is ready: read it and grade, **without running the verification list
-again** — the checker has already retried what it could not reach. Its `Checked:` line gives
+Each part's feedback rests on evidence checked for that part (`evidence_check.md`). Where a
+checker has done it (at preparation, or while the learner answered), its file
+(`evidence_questions.md`, `evidence_case.md`) is ready: read it and grade,
+**without running the verification list again** (the checker retried what it could not reach). Its `Checked:` line gives
 the date and how many claims are not verified; a prepared round can be up to 30 days old, so if
 you know or suspect that guidance on a point has changed since then, search that point once the
 answers are in. Only where a part has **no evidence file** do you check for yourself, now that
@@ -130,8 +128,8 @@ A finished block is sent as it stands unless it fails one of three tests: a `che
 its line says. Send the message without the comment lines and with no `[live: …]` left, and
 write it as sent (§4). The feedback never says what was prepared or adapted.
 
-A round prepared before prepared blocks existed has none: the draft says so where a block is
-missing, and you write that part from the kit's notes, as before.
+Where the draft says a block is missing (a round prepared before blocks existed), write that
+part from the kit's notes.
 
 ### 2.4 The grader is not the author
 
@@ -170,8 +168,8 @@ on the list for this week."
 
 ## 4. The log needs the feedback verbatim
 
-Part A of the log copies both feedback messages exactly as sent (`session_log.md` §2): give each
-to `turn --sent` right after sending it, while the learner reads; it writes part 1 to
+Part A of the log copies both feedback messages as sent (`session_log.md` §2): give each to
+`turn --sent` right after sending it; it writes part 1 to
 `feedback_questions.md` (without the case that follows it) and part 2 to `feedback.md` in the
 work folder, where `cme.py save` finds them. Keep tables and headings
 in plain Markdown so the copy renders well on the page.

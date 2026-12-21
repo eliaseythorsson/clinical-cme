@@ -1166,6 +1166,15 @@ def saved(E, work, args):
         nxt["read"].append(
             ref("claims_submit.md", "after the publish, post the round's claims to the inbox")
         )
+    if ledger_flags(E, work)["claims_inbox"]:  # after the reply, outside the wait (#713)
+        nxt["read"].append(
+            ref(
+                "live_findings.md",
+                "behind the scenes, before the reflection arrives: the facts you read on a page "
+                "while grading, for the close's submission",
+            )
+        )
+        nxt["findings"] = os.path.join(os.path.abspath(work), E.LIVE_FINDINGS_FILE)
     if not nxt["read"]:
         del nxt["read"]
     nxt["end"] = "Saved so far; your reflection completes the record."
@@ -1234,6 +1243,11 @@ def closed(E, work, args):
             "; with the file in `attach` attached to this message (it is in the work folder, "
             "which the learner cannot open: never say it is in their folder)"
         )
+    if out.get("submit"):  # the live findings and disputed claims (#713, #719)
+        nxt["submit"] = nxt["result"].pop("submit", out["submit"])
+        nxt.setdefault("read", []).append(
+            ref("claims_submit.md", "after the publish, post the close's submission to the inbox")
+        )
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:
         nxt.setdefault("read", []).append(
             ref("requests.md", "testing mode: the close's check", "§2")
@@ -1301,6 +1315,7 @@ def ledger_flags(E, work):
             "deck": False,
             "labels": None,
             "claims_first": False,
+            "claims_inbox": False,
         }
     led = E.deck_ledger(st)
     page = E.store_kind(info) == "page"
@@ -1315,6 +1330,8 @@ def ledger_flags(E, work):
         "labels": E.labels_needed(st),
         # preparation ahead only: the author's brief is author_claims.md (spec #394, issue #402)
         "claims_first": E.claims_first(st),
+        # the round's findings and disputed claims go to the claims inbox at the close (#713)
+        "claims_inbox": bool((st.get("config") or {}).get("claims_inbox")),
     }
 
 
@@ -1772,20 +1789,24 @@ def disputing(E, args, ph, message):
         nxt["mark"] = {
             "form": os.path.join(folder, "reflection.json"),
             "what": "a `grade_changes` entry for it whatever the outcome, with the new score in `items` "
-            "when it changed (disputes.md)%s"
+            "when it changed, and `claim` when the point rests on a bank claim (disputes.md)%s"
             % ("" if p == CLOSING else ", once the reflection form is written"),
         }
     else:
         nxt["mark"] = {
             "form": os.path.join(folder, "round.json"),
             "what": "the corrected marks and score where the learner is right, before the save; its "
-            "`grade_changes` entry, whatever the outcome, goes into the reflection form later "
-            "(disputes.md)",
+            "`grade_changes` entry, whatever the outcome (with `claim` when the point rests on a "
+            "bank claim), goes into the reflection form later (disputes.md)",
         }
     send = (
         "your reply, settling it now, in a message of its own (never with a part of the round or a feedback "
         "message: `turn --sent` files it as the reply, and `turn` takes no step until it is filed): re-check "
-        "the point against the primary source; where the learner is right, or both positions are defensible, "
+        "the point in the order of disputes.md (the record of the claim it rests on in the evidence file, "
+        "then `evidence-match`, then the web when the learner cites a source or newer guidance, the claim "
+        "is not signed or corroborated, the first two are empty or disagree, or the argument is about "
+        "something the claim does not address) and name what you re-read; where the learner is "
+        "right, or both positions are defensible, "
         "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
         "specific source; never defend a grade by repeating it (disputes.md)"
     )

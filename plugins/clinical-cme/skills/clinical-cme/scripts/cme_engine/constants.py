@@ -312,6 +312,11 @@ CLAIMS_INBOX_RE = re.compile(
 # the round's submission to the inbox, which `save` writes from them once the answers are in.
 ROUND_CLAIMS_FILE = "round_claims.json"
 CLAIMS_SUBMISSION_FILE = "claims_submission.json"
+# What the examiner read on a page while grading (issue #713), written after the save, and the
+# close's own submission to the inbox (its live findings, their readings of bank claims and the
+# claims a dispute put in doubt, #719), which `close` writes from it and the reflection.
+LIVE_FINDINGS_FILE = "live_findings.json"
+CLAIMS_CLOSE_FILE = "claims_close.json"
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

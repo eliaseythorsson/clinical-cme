@@ -3,8 +3,8 @@
 The parts of the feedback that only the examiner writes, once the answers are in: the order of
 the messages, the scores, the gap summary, the figure links, the sibling line, and the
 feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
-feedback says and which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
-where each part moved here leaves a pointer; a letter or § without a file name is a section there.
+feedback says and which the author reads too. Letters A–F and a § without a file name are
+`feedback_guide.md`'s, where each part moved here leaves a pointer.
 
 ## 2. Structure of the feedback
 
@@ -124,6 +124,12 @@ bleeding-risk trade-off; here the stent adds a second antiplatelet, which is why
 therapy is kept short"). The draft marks it `[live: the sibling line …]`. It links, it does
 not re-teach: no second briefing, and nothing of the sibling's key the learner has not seen
 in its own feedback. No `sibling`: no line.
+
+### 4.3 The invitation
+
+Where the draft asks for it (a mark down on a key that rests on expert opinion or an unconfirmed
+source), one plain sentence: how firm that point's evidence is, and that a reasoned disagreement
+is welcome. Never elsewhere, never as a formula.
 
 ## 5. Length and time
 

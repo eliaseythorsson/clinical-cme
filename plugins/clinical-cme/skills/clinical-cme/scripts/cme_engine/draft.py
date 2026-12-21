@@ -155,6 +155,42 @@ PARTIAL_FROM_MISSED = (
 )
 
 
+# the one line inviting a challenge (issue #719): where an item was marked down on a key that rests
+# on the weakest evidence the round holds, at most once a message, never on a signed or
+# corroborated key
+INVITE_LIVE = (
+    "%s was marked down on a key that rests on %s: say so in one plain sentence, naming the kind "
+    "of evidence (never how the skill keeps it), and say a reasoned disagreement is welcome "
+    "(feedback_live.md section 4.3)"
+)
+WEAK_KEY = (
+    ("expert opinion, not yet signed", "expert opinion"),
+    ("check: not verified", "a source not yet confirmed"),
+)
+
+
+def marked_down(it):
+    """Was the item marked down: an MCQ answered wrong, or any rubric element partial or missed?"""
+    if it.get("type") == "mcq":
+        return it.get("correct") is False
+    return any(
+        isinstance(e, dict) and e.get("mark") in ("partial", "missed")
+        for e in it.get("rubric") or []
+    )
+
+
+def weak_key(it, flags):
+    """What the item's key rests on when it is the weakest standing the round holds (a key on
+    expert opinion not yet signed, a claim not verified), from the flags on its `model` block; or
+    None."""
+    for f in flags.get(block_id(it.get("key"), None, "model"), []):
+        text = f if isinstance(f, str) else "check: %s" % f[1]
+        for mark, said in WEAK_KEY:
+            if mark in text:
+                return said
+    return None
+
+
 def draft_item(it, blocks, flags, used, claims_first=False):
     """The draft of one item's feedback, in the order of feedback_live.md §2. With the plan's
     `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8)."""
@@ -347,6 +383,8 @@ def write_draft(work, part):
     }
     if set_aside:
         out["case_set_aside"] = True
+    if any("reasoned disagreement is welcome" in line for line in lines):
+        out["invitation"] = True  # a key on the weakest evidence, marked down (#719)
     missing = [line for line in lines if line.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
@@ -473,8 +511,13 @@ def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
     if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
         order["case"] = -1
     figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
+    invited = False
     for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
         lines += [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
+        weak = None if invited or not marked_down(it) else weak_key(it, flags)
+        if weak:  # one invitation a message, on the first item it fits (#719)
+            lines.append(live(INVITE_LIVE % (it["key"], weak)))
+            invited = True
         if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
             notes = figure_notes.get(it["key"])
             if notes:

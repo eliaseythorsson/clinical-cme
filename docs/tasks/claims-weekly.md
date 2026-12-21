@@ -159,6 +159,20 @@ the bank's claims of the neighbouring points, #511). The doc's step 1 clone of t
 
 In a fresh clone of the bank's `main` (after the PRs above have merged, or as it is):
 
+0. **Candidates first** (#713, #719; the bank's `FORMAT.md`, "Candidates"), when the bank has
+   `tools/candidates.py`: `python3 tools/candidates.py list --out $B/candidates.json` (ids and
+   counts). The audit reader (step 2) reads them **before** its 50: each disputed claim, as a
+   contested one is read, against its page (its reading goes into `$B/audit_readings.jsonl` like
+   the others: an agreeing reading is not a rubber stamp, so read what the learner's dispute
+   could have been right about, and disagree when the page does not hold the claim); then
+   **every** finding (no sample: they are few) against its `url`, or the index text where the
+   source is a library document, writing `{"id", "verdict": "pass" | "fail"}` a line into
+   `$B/candidate_verdicts.jsonl`: pass only when the page holds the statement as written, at
+   the locator, with the kind, tier and point right. A disputed claim the sample also draws is
+   read once. On the audit's branch, after step 3: `python3 tools/candidates.py file --verdicts
+   $B/candidate_verdicts.jsonl --date $TODAY`, then `check.py` and the tests; the same PR. Its
+   `no_point` ids (filed with no decision point: a blueprint gap) go on report line 3 for the
+   owner, with the counts (`filed`, `failed`, `disputed_read`).
 1. `python3 tools/audit.py sample --n 50 --seed $TODAY --out $B/audit_sample.json --date $TODAY`.
    It prints ids and counts only. The file is that printed object with one key more, `claims`: one
    entry a claim (`id`, `point`, `kind`, `source`, `url`, `locator`), in the order of `ids`. The
@@ -219,7 +233,7 @@ report is counts.
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
   held back, points left empty (recorded, of them short of a source; held back by `select`; taken again
   for a source with no claim; left empty twice, by id: the owner's list), pages that answer no point (point, tag, page), PRs;
-  (3) audit: readings filed (and refused), corroborated, contested (ids), lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
+  (3) audit: candidates (disputed read, findings filed, failed, no point by id), readings filed (and refused), corroborated, contested (ids), lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
   token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the session's own),
   how the repos were reached (`repos: scope` or `repos: attached <names>`, README "Preflight"),
   the times (README "Times"), `push: clinical-cme` when the first check printed `true` (#589),
