@@ -68,6 +68,26 @@ def test_an_items_draft_is_refused_only_while_its_own_marks_are_blank(rnd):
     assert not os.path.exists(os.path.join(rnd.path, "draft_items", "Q2.md"))
 
 
+def test_an_items_miss_needs_its_cause_and_a_slips_note_before_its_draft(rnd):
+    """#728's rule holds per item: the cause of each miss (and, for a slip or synthesis error, the
+    note quoting where the knowledge was shown) is in before that item's draft."""
+    answered(rnd, "questions")
+    kits(rnd)
+    f = only_q1_marked(rnd)
+    i1 = item(f, "Q1")
+    i1["correct"], i1["cause"] = False, None
+    rnd.write("round.json", f)
+    out = item_draft(rnd, "Q1", ok=False)
+    assert "the `cause` of Q1" in out["error"] and "Q2" not in out["error"]
+    i1["cause"] = "slip"
+    rnd.write("round.json", f)
+    assert "a `note` quoting" in item_draft(rnd, "Q1", ok=False)["error"]
+    assert not os.path.exists(os.path.join(rnd.path, "draft_items", "Q1.md"))
+    i1["cause"] = "knowledge:missing"
+    rnd.write("round.json", f)
+    assert item_draft(rnd, "Q1")["first"] is True
+
+
 def test_the_last_items_draft_closes_the_part_and_writes_the_whole_draft(rnd):
     answered(rnd, "questions")
     kits(rnd)
@@ -140,7 +160,9 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     t = learner(tmp_path, "questions_one_step")
     answers = to_marking(t)
     assert "item by item" in answers["next"]["mark"]["what"]
-    first = t.turn("--at", at("08:11"))  # nothing marked: the MCQ's (Q2) marks asked for, nothing drafted
+    first = t.turn(
+        "--at", at("08:11")
+    )  # nothing marked: the MCQ's (Q2) marks asked for, nothing drafted
     assert first["phase"] == "marking" and "Q2 correct" in first["next"]["fix"][0]
     mark_only(t, "Q2")
     q1 = t.turn("--at", at("08:11"))
@@ -156,9 +178,7 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q1.md")
     case = q2["next"]["present"]
     assert q2["next"]["then"] == "turn --sent" and "The case follows." in q2["next"]["send"]
-    last = t.turn(
-        "--sent", "--at", at("08:16"), input="Q1.\n\nThe case follows.\n\n" + case
-    )
+    last = t.turn("--sent", "--at", at("08:16"), input="Q1.\n\nThe case follows.\n\n" + case)
     assert last["phase"] == "case" and "fix" not in last["next"]
     timing = t.read_json("times.json")["stamps"]
     from examples import cme as cme_engine
@@ -177,6 +197,7 @@ def test_turn_with_every_mark_in_drafts_the_whole_part_as_before(tmp_path):
     to_marking(t)
     mark_only(t, "Q1", "Q2")
     out = t.turn("--at", at("08:11"))
-    assert out["phase"] == "questions_feedback" and out["next"]["draft"] == t.p("draft_questions.md")
+    assert out["phase"] == "questions_feedback" and out["next"]["draft"] == t.p(
+        "draft_questions.md"
+    )
     assert not os.path.exists(t.p("draft_items"))
-

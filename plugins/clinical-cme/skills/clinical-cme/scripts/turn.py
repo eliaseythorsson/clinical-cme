@@ -1123,8 +1123,8 @@ def item_drafted(E, work, at=None):
         nxt = drafted(E, work, "questions", at)
         nxt["draft"] = item_path(E, work, key)
         nxt["send"] = (
-            "the feedback on %s, written from its draft as the pieces before it; it ends \"The case "
-            "follows.\"; then `present` exactly as printed, in one message (pieces you could not send "
+            'the feedback on %s, written from its draft as the pieces before it; it ends "The case '
+            'follows."; then `present` exactly as printed, in one message (pieces you could not send '
             "go first in it)" % key
         )
         return nxt
