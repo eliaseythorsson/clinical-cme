@@ -192,7 +192,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens N]`",
@@ -251,13 +251,12 @@ COMMANDS = (
         "written once an item is graded, then checked as `request-card` "
         "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the "
         "text just "
-        "sent (on standard input): the first message and the "
-        "questions after Stage 1 are checked to hold the text as presented, the questions' "
-        "feedback is "
-        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "sent (standard input): the first message and the "
+        "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
+        'feedback, given up to "The case follows.", as `W/feedback_questions.md` (`--piece`: one '
         "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
+        "the final feedback as `W/feedback.md`, and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
