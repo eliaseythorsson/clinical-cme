@@ -90,7 +90,9 @@ class Round:
         if p == "writing":  # a round written now: the author writes its first part
             t.write("sealed_questions.md", Q_KEYS)
             return t.turn("--at", self.tick())
-        if p in ("asked", "case") and nxt.get("then") == "turn --sent":  # the first message
+        if (
+            p in ("asked", "case") and nxt.get("then") == "turn --sent --printed"
+        ):  # the first message
             first = "\n\n".join([s for s in self.say if s not in lines.all()] + [nxt["present"]])
             return self.send(first)
         if p == "asked":
@@ -218,7 +220,7 @@ def test_a_prepared_round_stopped_before_its_save_comes_back_whole_and_the_answe
         assert not set(s["line"] for s in nxt["say"][1:]) & lines.all(), (
             "one line on the stopped round"
         )
-        assert nxt["then"] == "turn --sent"
+        assert nxt["then"] == "turn --sent --printed"
 
         # the learner gives again what they gave there: the round records what the whole one did
         again = Round(n, replay=r.log)
