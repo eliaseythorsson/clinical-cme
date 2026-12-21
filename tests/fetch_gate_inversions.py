@@ -41,6 +41,11 @@ TIMEOUT = 240  # seconds for one run of a test file; the gate's tests take about
 GATE_INVERSIONS = [
     # ---- who the gate speaks for
     (
+        "a former helper given its fetch back",  # #601: no agent of the plugin has WebFetch
+        "HELPERS = frozenset()\n",
+        'HELPERS = frozenset({"cme-checker"})\n',
+    ),
+    (
         "fetch decided for anyone but a helper",
         '    if tool != "WebFetch" or not is_helper(agent):\n        return None\n',
         '    if tool != "WebFetch" or is_helper(agent):\n        return None\n',

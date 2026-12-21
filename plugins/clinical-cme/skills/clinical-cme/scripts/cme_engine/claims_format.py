@@ -425,9 +425,15 @@ CLAIM_MARKUP_RE = re.compile(
     r"|\]\(|\*\*|__|`"  # a Markdown link, emphasis or code
     r"|[" + CLAIM_UNWRITABLE + r"]"  # a line end, another control character, a lone surrogate
 )
+# a scheme, or a name before a common top-level domain; each is tried only where a run of the
+# characters it is made of starts, so that a long text with no space reads in linear time (it was
+# quadratic: 200 kB of letters took minutes, #700), and refuses what the plainer pattern refused:
+# a letter, then scheme characters, then ://; a word boundary in a run of letters, digits and
+# hyphens just before a dot and a domain
 CLAIM_LINK_RE = re.compile(
-    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
-    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
+    r"(?<![A-Za-z0-9+.-])[0-9+.-]*[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
+    r"|(?<![A-Za-z0-9-])(?:\b[A-Za-z0-9-]|[A-Za-z0-9]+-|-+[A-Za-z0-9])[A-Za-z0-9-]*"
+    r"\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
     re.I,
 )
 CLAIM_INSTRUCTION_RE = re.compile(
@@ -1319,6 +1325,17 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 # teaching goes on.
 
 
+CLAIM_DISPUTE_WHY = "open dispute"
+CLAIM_DEMOTED_WHY = "demoted from signed: only what a corroborated claim may, until signed again"
+CLAIM_REREAD_WHY = "marked for a second look"
+CLAIM_UNSIGNED_WHY_END = "keyed and carded only once a physician has signed it"
+# a reason that holds back a key only, never a card (a card's verdict names another, #711)
+CLAIM_KEY_ONLY_WHY = (
+    "a key rests on a tier 3 claim only with a second independent source and a "
+    "physician's signature"
+)
+
+
 def claim_uses(bank, cid, round=None):
     """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
     the round asking, whose own reading of the claim (in the record's readings) counts for it."""
@@ -1337,9 +1354,7 @@ def claim_uses(bank, cid, round=None):
             level = "corroborated"
         elif c.get("demoted"):
             level = "corroborated"
-            out["why"].append(
-                "demoted from signed: only what a corroborated claim may, until signed again"
-            )
+            out["why"].append(CLAIM_DEMOTED_WHY)
         else:
             out["why"].append(
                 "contested: read differently by a later round; read it again before any use"
@@ -1371,17 +1386,40 @@ def claim_uses(bank, cid, round=None):
         )
     expert = c["tier"] == 3 and level == "signed" and bool(_claim_twins(bank, c))
     if c["tier"] == 3 and not expert:
-        out["why"].append(
-            "a key rests on a tier 3 claim only with a second independent source and a "
-            "physician's signature"
-        )
+        out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
-        out["why"].append("open dispute")
+        out["why"].append(CLAIM_DISPUTE_WHY)
     out["key"] = twin and signed and (c["tier"] <= 2 or expert) and not c["dispute"]
     out["card"] = twin and signed and not c["dispute"]
     if c["reread"]:
-        out["why"].append("marked for a second look")
+        out["why"].append(CLAIM_REREAD_WHY)
     return out
+
+
+def claim_why_waits(why):
+    """Whether a reason `claim_uses` gives leaves a card waiting for a signature alone (#711): the
+    signature itself (a dose, threshold or figure; demoted), the key-only tier 3 rule, or a
+    second look, which holds back nothing."""
+    return why in (CLAIM_DEMOTED_WHY, CLAIM_REREAD_WHY, CLAIM_KEY_ONLY_WHY) or str(why).endswith(
+        CLAIM_UNSIGNED_WHY_END
+    )
+
+
+def claim_card_waits(bank, cid, round=None):
+    """True when claim `cid` may not carry a card now only for want of a physician's signature
+    (#711): a dose, threshold or figure, corroborated (or demoted, or read again by `round`), with
+    the second source a tier 3 one needs and no open dispute, so that signing it alone lets it
+    carry a card. A claim that is checked only, contested and unread, withdrawn, or read
+    differently waits for more than a signature."""
+    c = _bank_find(bank, cid)
+    if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
+        return False
+    now = claim_uses(bank, cid, round)
+    if now["card"] or not now["teach"]:
+        return False
+    signed = dict(c, standing="signed", demoted=False)
+    after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
+    return claim_uses(after, cid, round)["card"]
 
 
 # ---------------------------------------------------------------- reading again

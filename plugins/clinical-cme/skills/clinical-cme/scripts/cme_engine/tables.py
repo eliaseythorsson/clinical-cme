@@ -198,7 +198,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens N]`",
@@ -257,13 +257,12 @@ COMMANDS = (
         "written once an item is graded, then checked as `request-card` "
         "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the "
         "text just "
-        "sent (on standard input): the first message and the "
-        "questions after Stage 1 are checked to hold the text as presented, the questions' "
-        "feedback is "
-        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "sent (standard input): the first message and the "
+        "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
+        'feedback, given up to "The case follows.", as `W/feedback_questions.md` (`--piece`: one '
         "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
+        "the final feedback as `W/feedback.md`, and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
@@ -412,7 +411,14 @@ COMMANDS = (
         "`unchecked`; `repeated`, `updated` when any; `requested`: the learner's requested cards "
         "among those "
         "released, when there were any; `deck`: a page store, whose close sends them to the "
-        "flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, "
+        "flashcard deck; `waiting` and `signed` when any, below). A card whose verdict is "
+        "`waiting` (held back only for a physician's signature on a claim it rests on, issue #711, "
+        "ADR 0033) is not released: it goes, whole, into the ledger's `cards_waiting` "
+        "(`state_layout.md` §1; run again, the round's own entries are written anew); a waiting "
+        "card that a preparation since found signed is released with this round's cards (its "
+        "`session` this round, beyond the round's budget; `signed`: how many), unless the learner "
+        "has its fact key already, and with flashcards off it keeps waiting. A card whose fact "
+        "key the learner already has (ledger `card_facts`, "
         "`state_layout.md` §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released "
         "in the "
@@ -547,7 +553,10 @@ COMMANDS = (
         "PAPERS_PER_MONTH a calendar month; with `changed`, the file goes back beside the "
         "library's "
         "index (`evidence_library.md`, Papers worth adding). It takes the job's network lines "
-        "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due.",
+        "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due. With cards "
+        "still waiting for a signature (ledger `cards_waiting`, issue #711) it prints "
+        "`cards_waiting` (`count`, `new`: this round's, `sign`: `page` and `link` of the owner's "
+        "signing page, else `bank`, and `line`, the close's one line).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -703,7 +712,8 @@ COMMANDS = (
         "verdicts, "
         "and a re-check not begun is such an error too): a block per claim, a block per finding, "
         "the "
-        "cards' verdicts from their claims, the end lines; it prints `checks` (`claims` by status, "
+        "cards' verdicts from their claims (or `waiting`, #711), the end lines; it prints "
+        "`checks` (`claims` by status, "
         "`bank`: the bank's claims not read again, `bank_claims`: the bank's claims `cited`, "
         "`reread` (on a claims checker's list), `confirmed`, `disputed`, `unreachable` and `extra` "
         "(read again as due, #422), `offered` and `usable` (`key`, `teach`, `card`; issue "
@@ -716,17 +726,15 @@ COMMANDS = (
         "re-check still finds "
         "unsupported or overstated is taken out of the kit where it reads as quoted (`cut`; not "
         "the "
-        "block's only sentence), every other finding is shown to the examiner in the draft, a "
-        "key's "
-        "word of rank or comparison its claims do not hold among them, never a stop (warnings, "
-        "counts only). When the round is stashed (#405), the round's own "
+        "block's only sentence), every other finding is shown to the examiner in the draft (a "
+        "key's unheld word of rank or comparison), never a stop (warnings, counts only). "
+        "When the round is stashed (#405), the round's own "
         "claims (`origin` `round`) that the claims checker confirmed as it read them are written "
         "out, "
         "standing `checked`, on the job's date, ids `rnd-<16 hex>` from their point, statement and "
         "url, "
-        "the author's own fields left out, `round` the round's name in the bank (the HMAC below, "
-        "so that "
-        "the bank never counts a reading of a claim by the round that wrote it), into "
+        "the author's own fields left out, `round` the round's HMAC name (below: the bank never "
+        "counts a reading by the round that wrote the claim), into "
         "`data/claims/<round id>.jsonl` (`store.md` §1), for a "
         "later step to submit to the claims bank; nothing is sent. A claim with another verdict or "
         "none, "
@@ -734,8 +742,8 @@ COMMANDS = (
         "is not "
         "in it. The round prepared again under the same id (`--replace`, or set aside and "
         "prepared anew; #522): the earlier preparation's claims are kept, a claim of the "
-        "same id written anew; they come from the store's `data/prepared.json`, which carries the "
-        "claims and readings packed (`prepared_round.md` §8), so no step reads `data/claims/`. "
+        "same id written anew; they come packed in the store's `data/prepared.json` (`prepared_round.md` §8), so "
+        "no step reads `data/claims/`. "
         "Prints `claims_out` "
         "(`written`, `not_confirmed`, `out_of_form`, `kept`, `file`: null when none was written). "
         "Beside it (#422, ADR 0033), every bank claim the claims checker read in this round "
@@ -760,7 +768,8 @@ COMMANDS = (
         "whose "
         "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
         "write); prints "
-        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is.",
+        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: marks the "
+        "waiting cards of `next/cards_signed.json` (`cards_signed`, #711).",
     ),
     (
         "`backfill --work W [--gaps] [--read] [--lint]`",
@@ -1046,7 +1055,12 @@ COMMANDS = (
         "claim's private passage from `private.json` does, as `private_passage` (the owner's "
         "verified source text, evidence for the author, never quoted; a file that is not JSON "
         "costs the passages only); and it prints `signed` (`file`, null when none was saved, "
-        "`applied`, `merged`, `skipped`, `private_passages`). Writes nothing to the publish set.",
+        "`applied`, `merged`, `skipped`, `private_passages`). With cards waiting for a signature "
+        "(ledger `cards_waiting`, issue #711) the fetch also takes the bank files of the "
+        "sub-topics their claims are in, and `--fetched` writes `next/cards_signed.json` "
+        "(`{facts}`: the waiting cards each of whose claims may now carry a card, its signatures "
+        "applied; an older one is removed by the fetch) and prints `cards_waiting` (`waiting`, "
+        "`signed`). Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
@@ -1449,9 +1463,10 @@ WORK_FILES = (
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch "
-        "the bank's files; `claims_plan.json`, the items' claims from the bank, issue #401), "
+        "the bank's files; `claims_plan.json`, the items' claims from the bank, #401; "
+        "`cards_signed.json`, #711), "
         "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
-        "issue #404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
+        "#404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them "
         "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "

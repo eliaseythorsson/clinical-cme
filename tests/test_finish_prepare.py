@@ -373,10 +373,10 @@ def test_the_checker_brief_requires_other_routes_before_not_verified():
         rules = fh.read()
     assert "Read `checker_rules.md` first and whole" in brief
     for route in (
-        "pubmed.ncbi.nlm.nih.gov",
-        "www.ebi.ac.uk/europepmc",
-        "HAL",
-        "doi.org",
+        "`pmid:<PMID>`",  # #601: a paper by the shell reader's short forms
+        "`doi:<DOI>`",
+        "`pmc:<PMCID>`",
+        "`title:<words>`",
         "medicines.org.uk",
         "EMA",
         "DailyMed",

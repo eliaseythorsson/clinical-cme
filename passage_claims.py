@@ -115,7 +115,8 @@ edition's document, or none when the library does not hold it (the successor is 
 missing source: nothing more is written from an edition whose claims lapse). Its claims take
 the new document's source; the old edition's card rows are not used; lapsed claims are not listed
 among those to avoid, since they are what is written again. `dups` faults a claim that takes a
-lapsed claim's id (the same point and words): reword it.
+lapsed claim's id (the same point and words), or an id that another claims file (sub-topic)
+holds in the bank or the batch, which the bank's check refuses (#689): reword it.
 
 Each input also lists the point's neighbours: the other points of its sub-topic and those whose
 decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
@@ -1088,6 +1089,11 @@ def _src_keys(c):
     }
 
 
+def _subtopic(c):
+    """The sub-topic whose claims file holds a claim: RHEUM-01b of RHEUM-01b#2."""
+    return str(c.get("point") or "").split("#", 1)[0]
+
+
 def find_dups(new, bank):
     """[(score, "DUP"|"NEAR", claim, other, where)] over the whole batch at once: every new
     claim against every bank claim and every other new claim of the same source (fault 9:
@@ -1108,6 +1114,19 @@ def find_dups(new, bank):
         o = gone.get((c.get("point"), c["id"]))
         if o is not None:
             out.append((1.0, "DUP", c, o, "bank, lapsed, same id: reword"))
+    # an id is one claim's in the whole bank: the bank's check refuses an id held by two claims
+    # files, since its tools find and patch a claim by id alone (#689)
+    files = collections.defaultdict(dict)  # {id: {sub-topic: (where, claim)}}
+    for where, group in (("bank", bank), ("batch", new)):
+        for c in group:
+            files[c["id"]].setdefault(_subtopic(c), (where, c))
+    told = set()
+    for c in new:
+        for sub, (where, o) in sorted(files[c["id"]].items()):
+            pair = (c["id"], frozenset((sub, _subtopic(c))))
+            if sub != _subtopic(c) and pair not in told:
+                told.add(pair)
+                out.append((1.0, "DUP", c, o, where + ", same id in another claims file: reword"))
     for c in new:
         for k in _src_keys(c):
             for where, o in by_src[k]:

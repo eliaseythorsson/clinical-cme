@@ -144,7 +144,8 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
      what the other lacks (one marked "lapsed, same id" took a lapsed claim's exact words: it
-     is reworded and kept, never dropped), every NEAR read (`--show` prints the statements, into the work folder's session only);
+     is reworded and kept, never dropped; so is one marked "same id in another claims file",
+     whose id another sub-topic's file holds, #689), every NEAR read (`--show` prints the statements, into the work folder's session only);
    - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/clinical-cme-claims-main`: the
      points over the 10-claim cap (cut to the ten a clinician needs most; a point of another
      batch that is over it only by this batch's neighbour claims loses those, the bank already

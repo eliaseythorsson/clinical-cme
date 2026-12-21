@@ -110,12 +110,16 @@ PHASES = (
     LATE_CLOSED,
 )
 
+# a message that is `present`'s text alone (the first, the short questions after Stage 1), filed
+# without being typed again: the engine has the text (#714)
+PRINTED = "turn --sent --printed"
+
 # what each phase waits for: the engine call that moves it on ("wait": a message from the learner)
 AFTER = {
     START: "turn --store",
     WRITING: "turn",
     ASKED: "wait",
-    QUESTIONS: "turn --sent",
+    QUESTIONS: PRINTED,
     CASE: "wait",
     STAGE2: "turn --sent",
     FINAL: "wait",
@@ -479,7 +483,13 @@ def run(E, args):
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
         E.die("--piece goes with --sent: one item's feedback sent ahead of the rest")
-    if args.label or args.sent:
+    printed = getattr(args, "printed", False)
+    if printed and (not args.sent or getattr(args, "piece", False)):
+        E.die(
+            "--printed goes with --sent alone: a message that is `present`'s text, filed without "
+            "being typed again"
+        )
+    if args.label or (args.sent and not printed):
         message = sys.stdin.read()
         if not message.strip():
             E.die(
@@ -492,7 +502,7 @@ def run(E, args):
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
-        if message is not None:
+        if message is not None or args.sent:
             E.die(
                 "--store starts a round: give the learner's message or the sent text in a later turn"
             )
@@ -530,6 +540,8 @@ def run(E, args):
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
     elif args.sent:
+        if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
+            message = SENT.printed(E, args, ph)
         filed, nxt = turn_sent(E, args, ph, message)
     else:
         filed, nxt = None, turn_on(E, args, ph)
@@ -541,7 +553,8 @@ def run(E, args):
         nxt.setdefault("expect", takes(E, work, now))
     if args.sent:  # the round's usage (#669): the words sent, under the phase they went out in
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
-        E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
+        words = len(message.split()) + len((getattr(args, "also_sent", None) or "").split())
+        E.note_turn_load(work, "start" if first else usage_phase(ph), None, words)
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     if getattr(
         args, "helper_tokens", None
@@ -618,10 +631,12 @@ def relocate_command():
     tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
     code = FINDER % (json.dumps(os.path.dirname(root)), json.dumps(tail))
 
-    def quote(text):  # for the shell, as shlex.quote: turn.py imports only what the engine allows
-        return "'" + text.replace("'", "'\"'\"'") + "'"
+    return 'python3 "$(python3 -c %s)"' % shell_quote(code)
 
-    return 'python3 "$(python3 -c %s)"' % quote(code)
+
+def shell_quote(text):
+    """`text` for the shell, as shlex.quote does: turn.py imports only what the engine allows."""
+    return "'" + text.replace("'", "'\"'\"'") + "'"
 
 
 def version_tuple(v):
@@ -786,7 +801,7 @@ def started(E, args, out, resume=False, late=None):
     if out.get("present"):
         nxt["present"] = out["present"]
         nxt["send"] = "the lines in `say`, then `present` exactly as printed"
-        nxt["then"] = "turn --sent"
+        nxt["then"] = PRINTED
     else:  # a round written now: the first part before anything is sent (unprepared.md)
         first = E.read_times(args.work).get("first_block") or "questions"
         nxt.update(
@@ -982,23 +997,32 @@ def writing(E, work, first, helpers, model):
 # The plugin's own agent types (plugins/clinical-cme/agents/, issue #452): each carries only the
 # tools its job needs, so it starts at a fraction of a general-purpose helper's cost (most of which
 # is the session's whole tool list). A session without them starts a general-purpose helper. The
-# claims-first author fetches its pages (`author_claims.md` §1), so it has a type of its own with
-# the fetch tools; the default author has none, as its brief allows no outside source (#496).
+# claims-first author reads pages (`author_claims.md` §1), so it has a type of its own with web
+# search; the default author has none, as its brief allows no outside source (#496). No type has
+# `WebFetch` (#601): a helper reads a page only with the shell reader its brief names (READER).
 AGENT_AUTHOR = "clinical-cme:cme-author"
 AGENT_AUTHOR_CLAIMS = "clinical-cme:cme-author-claims"
 AGENT_CHECKER = "clinical-cme:cme-checker"
-# Each fetch of a helper that fetches, one line of the network log (#670; commands/network.md):
-# the host and the outcome only, never a path, a query or a word of the page.
+# The shell reader (ADR 0038), the one way a helper reads a page (#601), and each read one line of
+# the network log (#670; commands/network.md): the reader's first line, which holds the host and
+# the outcome only, never a path, a query or a word of the page.
+READER = os.path.join(SKILL, "scripts", "fetch_source.py")
+# A skill folder copied without its plugin has no fetch gate beside it: the reader then prints
+# `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
-    ' Each fetch: append one JSON line to %s, {"who": "%s", "line": <fetch_source.py\'s first'
-    ' line>} or {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
-    ' "approval" (it asked the learner) | "not_allowed" | "refused" | "failed"}.'
+    " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
+    " title:words>'` (the address in single quotes; --out FILE for a PDF); its first line is the"
+    " outcome. Its `no gate:` means the skill runs outside its plugin: then read with WebFetch"
+    ' as before. Each read: append one JSON line to %s, {"who": "%s", "line": <that first line>}'
+    ' (by WebFetch: {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
+    ' "refused" | "failed"}).'
 )
 
 
 def network_log(folder, who):
-    """The network log's clause of a fetching helper's brief: its file in `folder`."""
-    return NETWORK_LOG % (os.path.join(folder, "network.jsonl"), who, who)
+    """The reader's and the network log's clause of a fetching helper's brief: its file in
+    `folder`."""
+    return NETWORK_LOG % (shell_quote(READER), os.path.join(folder, "network.jsonl"), who, who)
 
 
 def author_brief(flags):
@@ -1171,7 +1195,7 @@ def presenting(text):
     return {
         "present": text.strip(),
         "send": "the lines `say` gave at the start, then `present` exactly as printed",
-        "then": "turn --sent",
+        "then": PRINTED,
     }
 
 
@@ -1217,8 +1241,10 @@ def drafted(E, work, part="questions", at=None):
             "the questions' feedback, written from the draft (its [live: …] parts written, each finished "
             "block as it stands, without the draft's comment lines; nothing that touches the case; it "
             'ends "The case follows."; feedback_live.md §2), then `present` exactly as printed, in '
-            "one message; where you can send mid-turn, item by item instead, each piece sent as soon as "
-            "it is written and given to `turn --sent --piece`, the last (with the case) to `turn --sent`"
+            'one message; give `turn --sent` the feedback alone, to "The case follows.": the case is '
+            "the engine's, never typed again; where you can send mid-turn, item by item instead, each "
+            "piece sent as soon as it is written and given to `turn --sent --piece`, the last (the case "
+            "sent after it) to `turn --sent`, without the case"
         )
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
@@ -1449,6 +1475,9 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    waiting = out.get("cards_waiting") or {}
+    if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
+        say.append({"line": waiting["line"], "as": "word for word, one line"})
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})
@@ -1820,7 +1849,7 @@ def questions_next(E, work):
     return {
         "present": text.strip(),
         "send": "`present` exactly as printed, without comment on the case",
-        "then": "turn --sent",
+        "then": PRINTED,
     }
 
 

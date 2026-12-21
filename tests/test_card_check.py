@@ -247,6 +247,7 @@ def test_a_round_whose_cards_are_all_verified_is_stashed_with_their_counts(nxt):
         "cards": n,
         "verified": n,
         "dropped": 0,
+        "waiting": 0,
         "missing": 0,
         "out_of_form": 0,
         "untried": 0,
