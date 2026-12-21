@@ -1319,6 +1319,14 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 # teaching goes on.
 
 
+CLAIM_DISPUTE_WHY = "open dispute"
+# a reason that holds back a key only, never a card (a card's verdict names another, #711)
+CLAIM_KEY_ONLY_WHY = (
+    "a key rests on a tier 3 claim only with a second independent source and a "
+    "physician's signature"
+)
+
+
 def claim_uses(bank, cid, round=None):
     """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
     the round asking, whose own reading of the claim (in the record's readings) counts for it."""
@@ -1371,17 +1379,31 @@ def claim_uses(bank, cid, round=None):
         )
     expert = c["tier"] == 3 and level == "signed" and bool(_claim_twins(bank, c))
     if c["tier"] == 3 and not expert:
-        out["why"].append(
-            "a key rests on a tier 3 claim only with a second independent source and a "
-            "physician's signature"
-        )
+        out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
-        out["why"].append("open dispute")
+        out["why"].append(CLAIM_DISPUTE_WHY)
     out["key"] = twin and signed and (c["tier"] <= 2 or expert) and not c["dispute"]
     out["card"] = twin and signed and not c["dispute"]
     if c["reread"]:
         out["why"].append("marked for a second look")
     return out
+
+
+def claim_card_waits(bank, cid, round=None):
+    """True when claim `cid` may not carry a card now only for want of a physician's signature
+    (#711): a dose, threshold or figure, corroborated (or demoted, or read again by `round`), with
+    the second source a tier 3 one needs and no open dispute, so that signing it alone lets it
+    carry a card. A claim that is checked only, contested and unread, withdrawn, or read
+    differently waits for more than a signature."""
+    c = _bank_find(bank, cid)
+    if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
+        return False
+    now = claim_uses(bank, cid, round)
+    if now["card"] or not now["teach"]:
+        return False
+    signed = dict(c, standing="signed", demoted=False)
+    after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
+    return claim_uses(after, cid, round)["card"]
 
 
 # ---------------------------------------------------------------- reading again

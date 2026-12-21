@@ -13,6 +13,7 @@ import os
 import re
 
 from .blueprint import bp_live_topics, bp_topics
+from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
 from .constants import CLIP_GAP, FIGURE_SIGN_IN
 from .guidelines import (
     NOT_READ,
@@ -101,6 +102,15 @@ from .work import (
 #
 # An author may not write a card's status (a `status` line in a kit is a blocking problem); `save`
 # releases only a card verified there, with the checker's source and date, and never a dropped one.
+# With claims first the engine writes these lines from the claims check, and a card held back only
+# because a claim it rests on is not yet signed (a dose, threshold or figure; ADR 0033) is
+# `waiting`, with its source and date and the bank's ids of those claims (#711):
+#
+#   - levetiracetam/status-epilepticus/dose | waiting | NICE NG217, section 1.4 | 2022 |
+#     signature: rnd-0123456789abcdef@NEURO-04b#2   (one line in the file)
+#
+# (each claim as `<id>@<point>`: its sub-topic is the bank file its signature is read from)
+# `save` keeps such a card in the ledger (`cards_waiting`) and releases it when they are signed.
 # A part goes back to its checker once when more than this share of its claims is not verified.
 NOT_VERIFIED_MAX = (1, 3)
 
@@ -135,8 +145,10 @@ CARD_REPLACES = "replaces"
 CARD_FIGURE = "figure"
 FIGURE_NONE = "none found"
 # the source check's verdict on a card, written by the checker in its evidence file (never in the
-# kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
-CARD_VERDICTS = ("verified", "dropped")
+# kit): `save` releases a card only when it is `verified` there, and never a `dropped` one; a
+# `waiting` one (the engine's, #711) waits in the ledger for its claims' signature
+CARD_VERDICTS = ("verified", "dropped", "waiting")
+SIGNATURE_RE = re.compile(r"^signature[ \t]*:[ \t]*(\S.*)$", re.I)
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
 # One fact, one blank (#664, ADR 0039): every card written now is one self-contained fact, keyed
 # `<subject>/<context>/<what>`, with exactly one blank and at most CARD_SENTENCES_MAX sentences.
@@ -888,6 +900,8 @@ def card_verdict(text, fact, card=None):
     """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
     (evidence_check.md §8; the last line for that key, if the file was written twice):
     {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
+    {"verdict": "waiting", "source", "date", "claims": [the claims to be signed, `<id>@<point>`]}
+    (#711),
     or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
     `tried:` part: no other route was attempted). With the `card`, a verified source whose
     `(not in <tag>)` mark does not name the card's guideline tag is out of form (#132)."""
@@ -904,6 +918,21 @@ def card_verdict(text, fact, card=None):
         if card is not None and not_in_flaw(parts[1], card_guideline(card)):
             return {"verdict": None, "problem": "out of form"}
         return {"verdict": "verified", "source": parts[1], "date": parts[2]}
+    if verdict == "waiting" and len(parts) == 4 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        sig = SIGNATURE_RE.match(parts[3])
+        ids = [x.strip() for x in sig.group(1).split(",")] if sig else []
+        if (
+            ids
+            and all(signature_claim(x) for x in ids)
+            and (card is None or not not_in_flaw(parts[1], card_guideline(card)))
+        ):
+            return {
+                "verdict": "waiting",
+                "source": parts[1],
+                "date": parts[2],
+                "claims": list(dict.fromkeys(ids)),
+            }
+        return {"verdict": None, "problem": "out of form"}
     if verdict == "dropped" and len(parts) >= 2 and parts[1]:
         tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
         contradicted = bool(re.match(r"contradicted\b", parts[1], re.I))
@@ -913,12 +942,21 @@ def card_verdict(text, fact, card=None):
     return {"verdict": None, "problem": "out of form"}
 
 
+def signature_claim(text):
+    """(id, point) of a waiting card's claim written `<id>@<point>` (#711), or None."""
+    cid, _, point = str(text).partition("@")
+    if CLAIM_ID_RE.match(cid) and CLAIM_POINT_RE.match(point):
+        return cid, point
+    return None
+
+
 def card_checks(cards, text):
     """How the checker's evidence file `text` settled the cards `cards` (one part's): counts only,
-    {"cards", "verified", "dropped", "missing", "out_of_form", "untried", "unreached"}, where
-    `unreached` counts the drops for any reason but a contradiction (their source not reached)."""
+    {"cards", "verified", "dropped", "waiting", "missing", "out_of_form", "untried", "unreached"},
+    where `unreached` counts the drops for any reason but a contradiction (their source not
+    reached) and `waiting` the cards that wait for a signature (#711)."""
     out = dict.fromkeys(
-        ("verified", "dropped", "missing", "out_of_form", "untried", "unreached"), 0
+        ("verified", "dropped", "waiting", "missing", "out_of_form", "untried", "unreached"), 0
     )
     out["cards"] = len(cards)
     for c in cards:
@@ -949,6 +987,7 @@ def cards_line(name, counts):
     """A warning on a part's cards that will not be released: counts only."""
     held = []
     for key, words in (
+        ("waiting", "waiting for a physician's signature"),
         ("dropped", "dropped by the source check"),
         ("missing", "without a verdict"),
         ("out_of_form", "with a verdict out of form"),
@@ -964,7 +1003,7 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0):
+def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0, waiting=None):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -984,7 +1023,9 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     and not when its fact is already one of the round's released cards. With a figure cap on the
     round (Economy, #232) a card keeps its figure only as far as the cap leaves room after the
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
-    without theirs (a warning)."""
+    without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
+    released: it goes into `waiting` when a list is given, with its claims (counted in `counts`'s
+    `waiting` when any)."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -1021,7 +1062,18 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     gap_topics |= carded_fact_topics(rnd.get("items"), spacing_policy(st))
     taken, released, facts_out = {}, [], set()
     n = dict.fromkeys(
-        ("sealed", "left_out", "dropped", "unchecked", "repeated", "asked", "asked_out", "twice"), 0
+        (
+            "sealed",
+            "left_out",
+            "dropped",
+            "unchecked",
+            "repeated",
+            "asked",
+            "asked_out",
+            "twice",
+            "waiting",
+        ),
+        0,
     )
     for c in cards:
         # one fact key, one card, within the round too: a card on a fact key already released in
@@ -1039,6 +1091,14 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
+            continue
+        if verdict["verdict"] == "waiting" and not c.get("requested"):
+            n["waiting"] += 1
+            if waiting is not None:
+                held = _released_card(
+                    c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
+                )
+                waiting.append(dict(held, claims=verdict["claims"]))
             continue
         if verdict["verdict"] != "verified":
             n["unchecked"] += 1
@@ -1069,7 +1129,17 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         "unchecked": n["unchecked"],
     }
     updated = sum(1 for c in released if c["update"])
-    counts.update({k: v for k, v in (("repeated", n["repeated"]), ("updated", updated)) if v})
+    counts.update(
+        {
+            k: v
+            for k, v in (
+                ("repeated", n["repeated"]),
+                ("updated", updated),
+                ("waiting", n["waiting"]),
+            )
+            if v
+        }
+    )
     if n["asked"]:
         counts["requested"] = sum(1 for c in released if c["requested"])
     return released, counts
@@ -1340,6 +1410,127 @@ def anki_text(cards):
             tags.append("clinical-cme::gap")
         row([flat(c.get("cloze")), back, " ".join(tags), deck_card_id(c.get("fact"))])
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- cards waiting for a signature (#711)
+#
+# A card held back only because a claim it rests on is not yet signed (its verdict `waiting`; a
+# dose, threshold or figure, ADR 0033 as amended) is not lost. `save` keeps it in the ledger's
+# `cards_waiting`, as it would be released, with the claims it waits for (`<id>@<point>`). The next
+# preparation with claims first reads those claims' bank files too, with the owner's signatures
+# from his signing page (`claims`, claims_signing.py), and names each card whose claims may all
+# carry a card now (CARDS_SIGNED_FILE); `finish-prepare` marks those cards `signed` in the ledger;
+# the next `save` releases them with its round's cards (beyond that round's budget: they were
+# within their own round's), so they reach the Anki file and the deck as the round's cards do. A
+# card whose fact the learner has a card for meanwhile is dropped from the list. The close says
+# how many still wait and where they are signed. Each entry: {"card": the card in CARD_SHAPE,
+# "claims": [...], "round": the round that wrote it, "since": its save's date, and "signed": the
+# date its claims were found signed, "released": the round that released it}. An old ledger has
+# no list: nothing waits.
+
+CARDS_WAITING_KEY = "cards_waiting"
+CARDS_WAITING_MAX = 200  # the cards kept waiting; beyond it the oldest go
+CARDS_SIGNED_FILE = "cards_signed.json"  # W/next: the waiting cards `claims --fetched` found signed
+
+
+def cards_waiting(st):
+    """The ledger's waiting cards, each entry in form (the rest are left out)."""
+    got = st.get(CARDS_WAITING_KEY) if isinstance(st, dict) else None
+    out = []
+    for e in got if isinstance(got, list) else []:
+        if (
+            isinstance(e, dict)
+            and isinstance(e.get("card"), dict)
+            and isinstance(e["card"].get("fact"), str)
+            and isinstance(e.get("claims"), list)
+            and e["claims"]
+            and all(signature_claim(x) for x in e["claims"])
+            and isinstance(e.get("round"), str)
+        ):
+            out.append(e)
+    return out
+
+
+def cards_still_waiting(st):
+    """The waiting cards whose claims are not yet found signed."""
+    return [e for e in cards_waiting(st) if not e.get("signed")]
+
+
+def waiting_subtopics(st):
+    """The sub-topics whose bank files hold the claims the waiting cards wait for."""
+    out = []
+    for e in cards_still_waiting(st):
+        for x in e["claims"]:
+            sid = signature_claim(x)[1].split("#", 1)[0]
+            if sid not in out:
+                out.append(sid)
+    return out
+
+
+def note_waiting_cards(st, sid, waiting, today):
+    """`save`: round `sid` holds back the cards `waiting` (CARD_SHAPE, each with `claims`) for a
+    signature. A save run again first takes out the round's own entries; a card on a fact already
+    waiting takes its place; a card released by an earlier round's save leaves the list."""
+    keep = [e for e in cards_waiting(st) if e["round"] != sid and e.get("released") in (None, sid)]
+    for c in waiting or []:
+        keep = [e for e in keep if e["card"]["fact"] != c["fact"] or e.get("released")]
+        card = {k: c.get(k) for k in CARD_SHAPE + (CARD_FIGURE, CARD_REPLACES) if k in c}
+        card.update(status="waiting", released=None)
+        keep.append({"card": card, "claims": list(c["claims"]), "round": sid, "since": iso(today)})
+    keep = keep[-CARDS_WAITING_MAX:]
+    if keep or CARDS_WAITING_KEY in st:
+        st[CARDS_WAITING_KEY] = keep
+
+
+def mark_signed_cards(st, facts, today):
+    """`finish-prepare`: the waiting cards on `facts` (what `claims --fetched` found signed) are
+    marked signed, for the next `save` to release. Returns how many were marked now."""
+    facts, n = set(facts or ()), 0
+    entries = cards_waiting(st)
+    for e in entries:
+        if not e.get("signed") and e["card"]["fact"] in facts:
+            e["signed"] = iso(today)
+            n += 1
+    if n:
+        st[CARDS_WAITING_KEY] = entries
+    return n
+
+
+def release_signed_cards(st, sid, today, have=()):
+    """`save` of round `sid`: the waiting cards marked signed (or released by this round's save
+    before, when it runs again), released as the round's cards; a card on a fact the learner has
+    from another round, or among `have` (this round's), leaves the list unreleased."""
+    known = card_fact_keys(st, exclude=sid) | set(have)
+    out, keep = [], []
+    for e in cards_waiting(st):
+        if not e.get("signed") or e.get("released") not in (None, sid):
+            keep.append(e)
+            continue
+        if e["card"]["fact"] in known:
+            continue  # the learner has it already: nothing to release
+        card = dict(e["card"], status="verified", session=sid, released=iso(today))
+        out.append(card)
+        keep.append(dict(e, released=sid))
+    if out or CARDS_WAITING_KEY in st:
+        st[CARDS_WAITING_KEY] = keep
+    return out
+
+
+def waiting_at_save(st, sid, today, cards, waiting):
+    """`save` (#711): the round's cards that wait for a signature (`waiting`) go into the ledger,
+    and the earlier rounds' cards found signed since are released with the round's (`cards`, as
+    `release_cards` returned it, or None); with flashcards off none is released and they keep
+    waiting. Returns the round's cards and counts, `released` with them and `signed` their number
+    when any."""
+    note_waiting_cards(st, sid, waiting, today)
+    if caps_off(card_caps(st)):
+        return cards
+    signed = release_signed_cards(st, sid, today, [c["fact"] for c in (cards or ([],))[0]])
+    if not signed:
+        return cards
+    released, counts = cards or ([], {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 0})
+    counts = dict(counts, released=counts["released"] + len(signed), signed=len(signed))
+    return released + signed, counts
 
 
 # ---------------------------------------------------------------- the deck (#104, ADR 0017)

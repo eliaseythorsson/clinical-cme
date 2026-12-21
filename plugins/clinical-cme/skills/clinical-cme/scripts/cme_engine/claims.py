@@ -11,6 +11,7 @@ import re
 import secrets
 import shlex
 
+from .cards import CARDS_SIGNED_FILE, cards_still_waiting, signature_claim, waiting_subtopics
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -282,10 +283,14 @@ def cmd_claims(args):
     out_path = os.path.join(folder, CLAIMS_PLAN_FILE)
     items = [(n, it, claims_item_subtopic(it)) for n, it in enumerate(plan.get("items") or [], 1)]
     sids = list(dict.fromkeys(sid for _, _, sid in items if sid))
+    # the sub-topics of the claims the waiting cards wait for (#711): their signatures are read too
+    sids += [sid for sid in waiting_subtopics(st) if sid not in sids]
+    signed_path = os.path.join(folder, CARDS_SIGNED_FILE)
 
     if not args.fetched:
-        if os.path.isfile(out_path):  # the claims of an earlier fetch: not these
-            os.remove(out_path)
+        for old in (out_path, signed_path):  # an earlier fetch's: not these
+            if os.path.isfile(old):
+                os.remove(old)
         fetch, lines = claims_fetch_lines(work, sids)
         script = os.path.join(folder, CLAIMS_FETCH_FILE)
         with open(script, "w", encoding="utf-8") as fh:
@@ -413,4 +418,24 @@ def cmd_claims(args):
     }
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
+    waiting = claims_cards_signed(bank, st, signed_path)
+    if waiting:
+        out["cards_waiting"] = waiting
     print(json.dumps(out))
+
+
+def claims_cards_signed(bank, st, path):
+    """The waiting cards (#711) whose claims may all carry a card in `bank` (its signatures
+    applied): their fact keys into `path` (CARDS_SIGNED_FILE, which `finish-prepare` reads), and
+    counts, {"waiting", "signed"}; None when no card waits."""
+    pending = cards_still_waiting(st)
+    if not pending:
+        return None
+    have = {c["id"] for c in bank["claims"]}
+    facts = []
+    for e in pending:
+        ids = [signature_claim(x)[0] for x in e["claims"]]
+        if all(cid in have and claim_uses(bank, cid)["card"] for cid in ids):
+            facts.append(e["card"]["fact"])
+    save_json({"facts": facts}, path)
+    return {"waiting": len(pending), "signed": len(facts)}

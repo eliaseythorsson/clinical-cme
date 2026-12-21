@@ -28,8 +28,10 @@ from .cards import (
     note_card_sources,
     release_cards,
     requested_at_close,
+    waiting_at_save,
     write_deck,
 )
+from .claims_signing import cards_waiting_at_close
 from .clock import (
     answer_blocks,
     answer_depth,
@@ -521,6 +523,7 @@ def cmd_save(args):
     prefs_changes = apply_prefs(st, info.get("prefs"), warnings)
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
+    waiting = []  # the cards that wait for a signature (#711)
     cards = release_cards(
         work,
         rnd,
@@ -530,7 +533,10 @@ def cmd_save(args):
         warnings,
         st,
         len(figures or []),
+        waiting,
     )
+    # the round's waiting cards into the ledger, and earlier ones signed since released with it
+    cards = waiting_at_save(st, sid, today, cards, waiting)
     md = assemble_part_a(
         sealed,
         answers,
@@ -839,6 +845,9 @@ def cmd_close(args):
     papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
     if papers:
         res["papers"] = papers
+    waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
+    if waiting_cards:
+        res["cards_waiting"] = waiting_cards
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")

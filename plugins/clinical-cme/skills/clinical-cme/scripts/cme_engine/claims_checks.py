@@ -10,11 +10,15 @@ import re
 
 from .cards import CARD_RE, parse_cards
 from .claims_format import (
+    CLAIM_DISPUTE_WHY,
     CLAIM_FIELDS,
+    CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
+    CLAIM_POINT_RE,
     CLAIM_STATEMENT_MAX,
     CLAIMS_LIVE,
     bank_points,
+    claim_card_waits,
     claim_line,
     claim_problems,
     claim_reading_line,
@@ -80,7 +84,10 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # `<!-- check: … -->` line above the block it names (never to the learner). Never a second
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
 # threshold not signed, a tier 3 claim without a second source and a signature) is marked "expert
-# opinion, not yet signed", and a card on such a claim is not released.
+# opinion, not yet signed", and a card on such a claim is not released. A card held back only
+# because a claim it rests on waits for a physician's signature (claim_card_waits, #711) is not
+# dropped: its verdict is `waiting`, with the ids under which the bank will hold those claims (a
+# round's own claim by checks_claim_id), and `save` keeps it in the ledger until they are signed.
 #
 # A round's own claims, read and confirmed here, count as read on a second account (corroborated)
 # for what the round may do with them. A bank claim read again and confirmed may do what its
@@ -434,11 +441,14 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
-def checks_uses(bank, new, verdicts, today):
+def checks_uses(bank, new, verdicts, today, waits=None):
     """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
-    what its `uses` says (claims_plan.json, issue #422)."""
+    what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
+    id: "<the id the bank holds it under>@<its point>"} for each claim whose card waits only for a
+    signature (claim_card_waits, #711): a round's own claim by checks_claim_id, a bank claim by
+    its id."""
     records = []
     for cid, c in bank.items():
         rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
@@ -460,6 +470,24 @@ def checks_uses(bank, new, verdicts, today):
             out[r["id"]] = claim_uses(pool, r["id"])
         except (KeyError, TypeError):  # a claim out of form: it may do nothing
             out[r["id"]] = {"key": False, "teach": False, "card": False, "why": ["out of form"]}
+    if waits is not None:
+        bank_ids = {
+            c["id"]: (checks_claim_id(c), c.get("point")) for c in new if c.get("origin") == "round"
+        }
+        bank_ids.update((cid, (cid, c.get("point"))) for cid, c in bank.items())
+        for cid, (to, point) in bank_ids.items():
+            verdict = (verdicts.get(cid) or {}).get("verdict")
+            # a bank claim's dispute is in its `uses` only (claims_plan.json): never a wait
+            said = (bank.get(cid) or {}).get("if_confirmed" if verdict == "confirmed" else "uses")
+            if isinstance(said, dict) and CLAIM_DISPUTE_WHY in (said.get("why") or []):
+                continue
+            if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
+                continue  # no sub-topic to read its signature from
+            try:
+                if claim_card_waits(pool, cid):
+                    waits[cid] = "%s@%s" % (to, point)
+            except (KeyError, TypeError):  # a claim out of form: it waits for nothing
+                pass
     for cid, c in bank.items():
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
@@ -490,10 +518,11 @@ def checks_status(cid, bank, verdicts, revised):
     )
 
 
-def _card_line(card, ids, claims, status, uses, flagged, today):
+def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     fact = card.get("fact")
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
+    unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
     for cid in ids:
         st = status.get(cid, ("unknown",))[0]
         if st == "changed":
@@ -504,8 +533,13 @@ def _card_line(card, ids, claims, status, uses, flagged, today):
         if st != "confirmed":
             return "- %s | dropped | claim %s %s | tried: claims check" % (fact, cid, st)
         u = uses.get(cid) or {}
+        if not u.get("card") and (waits or {}).get(cid):
+            unsigned.append(waits[cid])
+            continue
         if not u.get("card"):
-            why = (u.get("why") or ["not for a card"])[-1]
+            # the first reason that holds back a card: the key's tier 3 rule is no card's (#711)
+            whys = [w for w in u.get("why") or [] if w != CLAIM_KEY_ONLY_WHY]
+            why = (whys or ["not for a card"])[0]
             return "- %s | dropped | not released: %s | tried: claims check" % (
                 fact,
                 checks_text(why),
@@ -520,11 +554,15 @@ def _card_line(card, ids, claims, status, uses, flagged, today):
     where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
     source = checks_text("%s — %s" % (where or "source", c.get("url") or ""))
-    return "- %s | verified | %s | %s" % (
+    line = "- %s | %s | %s | %s" % (
         fact,
+        "waiting" if unsigned else "verified",
         source.replace("(not in", "(in"),
         year if isinstance(year, int) else today,
     )
+    if unsigned:
+        line += " | signature: %s" % ", ".join(dict.fromkeys(unsigned))
+    return line
 
 
 def checks_compose(folder, plan, today, revised=False):
@@ -561,7 +599,8 @@ def checks_compose(folder, plan, today, revised=False):
     for s in parts:
         verdicts.update(checks_verdicts(folder, s))
     all_new = [c for s in parts for c in new[s]]
-    uses = checks_uses(bank, all_new, verdicts, today)
+    waits = {}
+    uses = checks_uses(bank, all_new, verdicts, today, waits)
     claims = dict(bank, **{c["id"]: c for c in all_new})
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
@@ -577,7 +616,7 @@ def checks_compose(folder, plan, today, revised=False):
     }
     for s in parts:
         part = _compose_part(
-            folder, s, plan, bank, new[s], claims, verdicts, uses, today, revised, out
+            folder, s, plan, bank, new[s], claims, verdicts, uses, today, revised, out, waits
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -688,7 +727,9 @@ def checks_bank_counts(folder, parts, bank, verdicts):
     }
 
 
-def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out):
+def _compose_part(
+    folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out, waits=None
+):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
     out["cut"] = out.get("cut", 0) + len(cut)
@@ -780,7 +821,14 @@ def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today
             ids = citation_ids("[%s]" % (card.get("claims") or ""))
             lines.append(
                 _card_line(
-                    card, ids, claims, status, uses, card.get("fact") in flagged_cards, today
+                    card,
+                    ids,
+                    claims,
+                    status,
+                    uses,
+                    card.get("fact") in flagged_cards,
+                    today,
+                    waits,
                 )
             )
         lines.append("")
