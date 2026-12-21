@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -476,6 +477,19 @@ def whole_number(text):
     return n
 
 
+HELPER_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
+
+
+def helper_figure(text):
+    """`--helper-tokens ID=N` (argparse type): a finished helper's id, as `next.helpers` gave it
+    (a helper started anew: its id with `.2`), and its tokens, (id, n); the id keeps a call run
+    again from adding the same figure twice (#730)."""
+    name, sep, n = text.partition("=")
+    if not sep or not HELPER_NAME_RE.match(name.strip()):
+        raise argparse.ArgumentTypeError("%r is not ID=N (the helper's id, then its tokens)" % text)
+    return name.strip(), whole_number(n.strip())
+
+
 def build_parser():
     """The command line: every command with its options (the table of them: COMMANDS)."""
     ap = argparse.ArgumentParser(
@@ -534,8 +548,8 @@ def build_parser():
     s.add_argument("--prepare", action="store_true")  # the next round, prepared ahead (#143)
     s.add_argument("--no-evidence", action="store_true")  # with --prepare: no checker runs here
     s.add_argument("--replace", action="store_true")  # with --prepare --store: a new round (#390)
-    # a finished helper's tokens, as its result gave them, one figure a helper (#712)
-    s.add_argument("--helper-tokens", type=whole_number, action="append")
+    # a finished helper's name and tokens, as its result gave them, one a helper (#712, #730)
+    s.add_argument("--helper-tokens", type=helper_figure, action="append")
     round_options(s)  # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save)

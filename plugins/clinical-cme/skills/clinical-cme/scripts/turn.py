@@ -555,6 +555,7 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         words = len(message.split()) + len((getattr(args, "also_sent", None) or "").split())
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, words)
+    helper_ids(E, nxt, usage_phase(now))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     if getattr(
         args, "helper_tokens", None
@@ -2564,10 +2565,19 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
+    helper_ids(E, nxt, "preparation", again=now == PREP_REVISING)  # the revision's pass
     # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
     E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
+
+
+def helper_ids(E, nxt, phase, again=False):
+    """Each helper `next.helpers` asks for gets an `id` (E.helper_id, #730), by which its tokens go
+    back to `turn --helper-tokens ID=N`: two helpers of one role are never one figure."""
+    for h in nxt.get("helpers") or []:
+        if isinstance(h, dict) and "id" not in h:
+            h["id"] = E.helper_id(phase, h.get("role"), h.get("brief"), again)
 
 
 def prep_step(E, args, ph, flags):
