@@ -425,9 +425,15 @@ CLAIM_MARKUP_RE = re.compile(
     r"|\]\(|\*\*|__|`"  # a Markdown link, emphasis or code
     r"|[" + CLAIM_UNWRITABLE + r"]"  # a line end, another control character, a lone surrogate
 )
+# a scheme, or a name before a common top-level domain; each is tried only where a run of the
+# characters it is made of starts, so that a long text with no space reads in linear time (it was
+# quadratic: 200 kB of letters took minutes, #700), and refuses what the plainer pattern refused:
+# a letter, then scheme characters, then ://; a word boundary in a run of letters, digits and
+# hyphens just before a dot and a domain
 CLAIM_LINK_RE = re.compile(
-    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
-    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
+    r"(?<![A-Za-z0-9+.-])[0-9+.-]*[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
+    r"|(?<![A-Za-z0-9-])(?:\b[A-Za-z0-9-]|[A-Za-z0-9]+-|-+[A-Za-z0-9])[A-Za-z0-9-]*"
+    r"\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
     re.I,
 )
 CLAIM_INSTRUCTION_RE = re.compile(
