@@ -414,3 +414,13 @@ def test_setup_says_what_claims_first_shares_and_that_rereading_can_be_turned_of
     assert "'{\"claims_reread\": false}'" in requests and "claims_inbox" in requests
     # without an inbox page claims first still runs, locally: nothing is sent (ADR 0033)
     assert "Without an inbox page" in requests and "nothing is sent to the bank" in requests
+
+
+def test_the_reflection_does_not_ask_for_reading_minutes():
+    # #710 (owner, 2026-12-21, option A): reading is reported, if at all, by a done mark on the page
+    grading = read(os.path.join(REFERENCES, "grading.md"))
+    section = grading.split("## 3. Reflection prompt", 1)[1].split("\n## 4.", 1)[0]
+    prompt = "\n".join(line for line in section.splitlines() if line.startswith(">"))
+    assert "Quick reflection" in prompt
+    assert "reading" not in prompt.lower() and "4." not in prompt
+    assert "reading minutes" not in flat(read(SKILL_MD))

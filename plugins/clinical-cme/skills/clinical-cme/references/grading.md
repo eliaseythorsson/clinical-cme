@@ -153,7 +153,6 @@ Use this wording, adapted to the round's topics:
 > 2. **How you think you did** today overall, 1–5: _
 > 3. **In a sentence or two**: what do you feel solid on in these areas, and where do you
 >    feel shaky? Name anything you'd like to see come back.
-> 4. *(Optional)* Minutes spent on any further reading: _
 >
 > A short reply like "3, 4, 2, 5, 3 · 3 · solid on X, shaky on Y" is plenty. Reply **skip** to
 > save without a reflection.

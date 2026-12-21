@@ -62,8 +62,8 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, and `cod
 **Relationship and headline.** One screen:
 
 **Your last N weeks**
-- Sessions: *n* (≈ *x* per week; target *y*). Time: about *m* minutes in sessions plus *r*
-  minutes of reading reported (say when timings are estimates). With timed rounds (`stats`
+- Sessions: *n* (≈ *x* per week; target *y*). Time: about *m* minutes in sessions, plus *r*
+  of reading where older rounds reported it (say when timings are estimates). With timed rounds (`stats`
   `timing`): the median round against the budget, split into answering, waiting and reading,
   and its `hint`; the sessions it leaves out are older ones without measured time.
 - Usage, with `stats` `usage`: the trend of its `last` rounds and `by_settings`, and its
