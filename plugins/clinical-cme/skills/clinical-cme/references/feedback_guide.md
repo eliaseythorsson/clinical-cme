@@ -4,7 +4,7 @@ What the feedback on a round says and how it is written. Two readers: the **exam
 `grading.md` and `feedback_live.md` (the parts only it writes, live), and the **author**, who
 writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).
 
-The learner is a busy clinician with 20–30 minutes in total, including any reading. The
+The learner is a busy clinician who reads the feedback in the round, not later. The
 feedback therefore teaches the missing point itself — the decision rule, the numbers and the
 evidence behind them — rather than send the learner to a 40-page guideline.
 
