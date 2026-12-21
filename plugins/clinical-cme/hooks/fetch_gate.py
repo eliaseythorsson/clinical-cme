@@ -11,7 +11,7 @@ What it does, and nothing else:
   - anything else: **deny** with a reason, so no prompt is shown either. The helper is told to
     mark the claim not verified and go on. The gate never asks.
 - **`Write`, `Edit` or `Bash`, called by one of the plugin's agents**, on the gate's own files
-  (the lists, the log, the plugin's folder and its data folder): **deny**. So a helper misled by
+  (the list, the log, the plugin's folder and its data folder): **deny**. So a helper misled by
   a page cannot add a host for later sessions. For `Bash` this is a match on the command's
   text: a help, not a wall. Every other such call: nothing.
 - **Every other call** (the learner's own, any other tool, any other agent, a helper's bare name
@@ -22,16 +22,13 @@ What it does, and nothing else:
   the normal prompt appears. The gate has no path that exits with another code, so it can never
   block a call (exit code 2), and no fault can turn into an allow.
 
-The lists. The shipped one is `fetch_hosts.txt` beside this file. A learner's own is one file,
-`fetch_hosts.txt` in the plugin's data folder (`CLAUDE_PLUGIN_DATA`, which Claude Code sets for
-hook processes and keeps across plugin updates: `~/.claude/plugins/data/<plugin id>/`). Nothing
-in the hook's input can name a list.
+The list is `fetch_hosts.txt` beside this file, and no other: a learner cannot add to it (issue
+#573). Nothing in the hook's input can name a list.
 
 - An entry is a plain host name and covers that name and `www.` + that name
   (`nice.org.uk`: also `www.nice.org.uk`; never `x.nice.org.uk`, never `evil-nice.org.uk`).
-- In the shipped list a leading dot marks a tree, the name and every name under it. A learner's
-  file cannot hold one.
-- No list can hold a registry's own name (`co.uk`, `eu.com`) or a name on or under a host where
+- A leading dot marks a tree, the name and every name under it.
+- The list cannot hold a registry's own name (`co.uk`, `eu.com`) or a name on or under a host where
   anyone can publish (`OPEN_HOSTS`): such a line adds nothing (`refused_entry`).
 
 The address is read by the strict rules below, not by a URL library: a lenient parser and the
@@ -57,9 +54,8 @@ returns the new address, which is a new call, judged here on its own): the gate 
 A query string is not inspected: it can only go to a listed host, `MAX_AFTER_HOST` at a time.
 
 The log (`fetch_gate.log` in the data folder, when there is one) holds one line per decision:
-time, decision, reason code, host, agent. `listed-own` marks a host allowed from the learner's
-own file; `bare-name` a fetch by an agent with a helper's bare name (no decision); `bad-entry`
-lines of the learner's file that were not read. Never a path or a query. It is the learner's
+time, decision, reason code, host, agent; `bare-name` marks a fetch by an agent with a helper's
+bare name (no decision). Never a path or a query. It is the learner's
 alone (mode 0600), never written through a link, and stops at `LOG_LIMIT`.
 """
 
@@ -89,7 +85,7 @@ _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 _LAST_LABEL = re.compile(r"(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})\Z")
 _PRINTABLE = re.compile(r"[\x21-\x7e]*\Z")
 
-# No list, the shipped one or a learner's, can hold these (`refused_entry`).
+# The list cannot hold these (`refused_entry`).
 # General second levels under a country code: `co.uk`, `org.au`, `ac.jp` are registries, not sites.
 REGISTRY_SECOND = frozenset(
     [
@@ -249,17 +245,17 @@ def refused_entry(host):
     return any(host == name or host.endswith("." + name) for name in OPEN_HOSTS)
 
 
-def hosts_of(entries, own=False):
+def hosts_of(entries):
     """((names, trees), the entries not read) for a list's entries as written. A name covers
     itself and `www.` + itself. An entry with a leading dot is a tree: the name and every name
-    under it; a learner's own list (`own`) cannot hold one. An entry is written in plain form
-    (no scheme, no wildcard, no trailing dot), and `refused_entry` holds for every list."""
+    under it. An entry is written in plain form (no scheme, no wildcard, no trailing dot), and
+    `refused_entry` holds."""
     names, trees, bad = set(), set(), []
     for entry in entries:
         tree = isinstance(entry, str) and entry.startswith(".")
         name = entry[1:] if tree else entry
         host = normalise_host(name)
-        if host is None or name.endswith(".") or (tree and own) or refused_entry(host):
+        if host is None or name.endswith(".") or refused_entry(host):
             bad.append(entry)
         elif tree:
             trees.add(host)
@@ -279,20 +275,17 @@ def listed(host, hosts):
     return any(".".join(parts[i:]) in trees for i in range(len(parts) - 1))
 
 
-def judge(url, hosts, own=None):
-    """(allowed, reason code, host or None) for one address: `listed` from the shipped list,
-    `listed-own` from the learner's own."""
+def judge(url, hosts):
+    """(allowed, reason code, host or None) for one address."""
     host, fault = host_of(url)
     if fault:
         return False, fault, None
     if listed(host, hosts):
         return True, "listed", host
-    if own is not None and listed(host, own):
-        return True, "listed-own", host
     return False, "not-listed", host
 
 
-def read_hosts(path, own=False):
+def read_hosts(path):
     """(hosts, the lines not read) of a list file, as `hosts_of` reads its entries. `#` starts a
     comment. Raises when the path is not a regular file of at most MAX_LIST bytes of UTF-8."""
     if not stat.S_ISREG(os.stat(path).st_mode):  # never a pipe or a device: reading could hang
@@ -302,7 +295,7 @@ def read_hosts(path, own=False):
     if len(data) > MAX_LIST:
         raise ValueError("host list too large")
     lines = [line.split("#", 1)[0].strip() for line in data.decode("utf-8").splitlines()]
-    return hosts_of([line for line in lines if line], own=own)
+    return hosts_of([line for line in lines if line])
 
 
 def is_helper(agent_type):
@@ -371,7 +364,7 @@ def guarded(tool, tool_input, places, cwd=None):
     return any(_inside(form, folder) for form in _forms(path) for folder in root + data)
 
 
-def decide(payload, hosts, own=None, places=()):
+def decide(payload, hosts, places=()):
     """None (no decision), or ("allow" | "deny", reason) for one hook input. Only a WebFetch call
     can be allowed; a Write, Edit or Bash call is refused or left alone."""
     if not isinstance(payload, dict) or payload.get("hook_event_name") != "PreToolUse":
@@ -385,7 +378,7 @@ def decide(payload, hosts, own=None, places=()):
     if tool != "WebFetch" or not is_helper(agent):
         return None
     url = tool_input.get("url") if isinstance(tool_input, dict) else None
-    allowed, code, host = judge(url, hosts, own)
+    allowed, code, host = judge(url, hosts)
     if allowed:
         return "allow", "clinical-cme fetch gate: %s is on the list of source hosts" % host
     # every code but "not-listed" has its sentence in WHY, and none of them names the address
@@ -449,20 +442,15 @@ def _run(stdin, stdout, env):
     if not is_own_agent(agent):
         return
     here = os.path.dirname(os.path.abspath(__file__))
-    hosts, own, code, host, bad = hosts_of([])[0], None, "guarded", None, []
+    hosts, code, host = hosts_of([])[0], "guarded", None
     if tool == "WebFetch":
         if not is_helper(agent):
             return
         hosts, _unread = read_hosts(os.path.join(here, HOSTS_NAME))
-        if folder:
-            try:
-                own, bad = read_hosts(os.path.join(folder, HOSTS_NAME), own=True)
-            except (OSError, ValueError):
-                own = None  # no file of additions, or one that cannot be read
         tool_input = payload.get("tool_input")
         url = tool_input.get("url") if isinstance(tool_input, dict) else None
-        _allowed, code, host = judge(url, hosts, own)
-    decision = decide(payload, hosts, own, places=(os.path.dirname(here), folder))
+        _allowed, code, host = judge(url, hosts)
+    decision = decide(payload, hosts, places=(os.path.dirname(here), folder))
     if decision is None:
         return
     kind, reason = decision
@@ -476,8 +464,6 @@ def _run(stdin, stdout, env):
         }
     )
     if folder:
-        if bad:  # lines of the learner's file that were not read
-            _log(folder, "note", "bad-entry", None, agent)
         _log(folder, kind, code, host, agent)
     stdout.write(answer + "\n")
 
