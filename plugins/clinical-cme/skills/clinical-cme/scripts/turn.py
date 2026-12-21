@@ -1357,6 +1357,9 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    waiting = out.get("cards_waiting") or {}
+    if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
+        say.append({"line": waiting["line"], "as": "word for word, one line"})
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})

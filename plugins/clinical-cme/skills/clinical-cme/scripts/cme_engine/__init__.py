@@ -108,6 +108,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   cards.py
 #     cards (rule 13; issue #102, ADR 0017)
 #     cards the learner asks for (#109) -> request-card
+#     cards waiting for a signature (#711)
 #     the deck (#104, ADR 0017)
 #     reviews feed back (#106, ADR 0017)
 #     changed sources (#108, ADR 0017) -> tag-checks
