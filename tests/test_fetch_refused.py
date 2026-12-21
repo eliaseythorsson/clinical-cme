@@ -200,10 +200,17 @@ def test_every_fetching_brief_says_a_refused_fetch_is_not_gone_round():
         text = " ".join(ref(name).split())
         assert "refused" in text, name
         assert "`refused: <host>`" in text, name
-        for word in ("mirror", "cached copy", "shell"):
+        for word in ("mirror", "cached copy", "other shell command"):
             assert word in text, (name, word)
+        # #601: a fetch is the reader the brief names (turn.py's network_log), and nothing else
+        assert "the reader your brief names" in text, name
+    for name in ("checker_rules.md", "author_claims.md"):
+        text = " ".join(ref(name).split())
+        assert "**Fetch** means the reader your brief names" in text, name
+        assert "other command that reaches the network" in text, name
     rules = " ".join(ref("checker_rules.md").split())
-    assert "A **refused** fetch is a route tried" in rules and "take the next route" in rules
+    assert "`refused: <host>` and `not allowed: <host>` are routes tried" in rules
+    assert "written in **Tried** as they are" in rules and "take the next route" in rules
     # a refusal is a route tried: it does not end the ladder, and it is not "untried"
     assert cme.checked_counts(
         with_tried(evidence(claims=3, not_verified=1), "**Tried:** refused: repo.example.net")
@@ -212,46 +219,35 @@ def test_every_fetching_brief_says_a_refused_fetch_is_not_gone_round():
 
 def test_the_routes_the_briefs_name_are_on_the_gates_list():
     """A brief must not send a helper to a host the gate refuses: every host name written in the
-    route rules is allowed. (A university repository, route 3 for a paper, names no host: there
-    the gate refuses, which the rule above turns into "take the next route".)"""
+    route rules is allowed. Since #601 a paper is named by the reader's short forms, and no route
+    names a page that did not read from the shell (#591's table): no PubMed or PubMed Central
+    page, no `?term=`, no publisher's address, no `doi.org` of its own."""
     hosts = shipped_hosts()
     named = set()
     for name in ("checker_rules.md", "claims_check.md"):
         named.update(re.findall(r"`((?:[a-z0-9-]+\.)+[a-z]{2,})(?:/[^`]*)?`", ref(name)))
     named = {n for n in named if not n.endswith(".md")}
-    assert {"pubmed.ncbi.nlm.nih.gov", "www.ebi.ac.uk", "medicines.org.uk", "doi.org"} <= named
+    assert "medicines.org.uk" in named
     for host in sorted(named):
         assert gate.judge("https://%s/x" % host, hosts)[0], host
+    rules = ref("checker_rules.md") + ref("claims_check.md") + " ".join(maintain.BLOCKED_ROUTES)
+    for gone in ("pubmed.ncbi", "pmc.ncbi", "?term=", "sciencedirect", "doi.org", "europepmc"):
+        assert gone not in rules, gone
+    for form in ("`pmid:<PMID>`", "`doi:<DOI>`", "`pmc:<PMCID>`", "`title:<words>`"):
+        assert form in ref("checker_rules.md"), form
 
 
-# Europe PMC's search, as a route writes it: the address up to the query, the query's
-# placeholder, the rest of the address, and what follows up to the next route.
-EUROPE_PMC = re.compile(
-    r"(www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?query=)<([^>]*)>([^`)\s,]*)([^·;]*)"
-)
-
-
-def test_a_title_search_is_written_as_the_gate_reads_it():
-    """#607: the gate reads no space, so a search by title written with its spaces is refused,
-    and a refusal ends the route. Both places that give the route (checker_rules.md §2 and the
-    tag lists' blocked routes) say how a space is written, and the route's own address, with a
-    made-up title of several words written so, is allowed."""
-    hosts = shipped_hosts()
-    title = "a made up title of several words"
+def test_a_title_search_is_the_readers_form():
+    """#607 wrote Europe PMC's title search with its spaces as %20, for the gate reads no space.
+    Since #601 both places that give the route (checker_rules.md §2 and the tag lists' blocked
+    routes) name it by the reader's `title:` form, which sends only letters, digits and dashes
+    (test_fetch_papers.py), so no helper writes that address by hand."""
     for name, text in (
         ("checker_rules.md", " ".join(ref("checker_rules.md").split())),
         ("BLOCKED_ROUTES", " ".join(maintain.BLOCKED_ROUTES)),
     ):
-        found = EUROPE_PMC.findall(text)
-        assert len(found) == 1, name
-        start, placeholder, rest, after = found[0]
-        assert "title" in placeholder, name
-        assert "spaces as %20" in after.replace("`", ""), name
-        url = "https://" + start + "%s" + rest
-        assert gate.judge(url % title.replace(" ", "%20"), hosts)[:2] == (True, "listed"), name
-        assert gate.judge(url % ('DOI:"10.1234/made.up"'), hosts)[:2] == (True, "listed"), name
-        # as written before #607: the gate refuses it, for its spaces
-        assert gate.judge(url % title, hosts)[:2] == (False, "characters"), name
+        assert "title:<words>" in text, name
+        assert "%20" not in text and "query=" not in text, name
 
 
 # ---- preparation off the chat

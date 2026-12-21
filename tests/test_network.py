@@ -308,7 +308,14 @@ def test_the_close_turn_says_the_line_and_the_sites():
     turn = load_script("turn_670", "plugins/clinical-cme/skills/clinical-cme/scripts/turn.py")
     clause = turn.network_log("/w/next", "checker")
     assert "/w/next/network.jsonl" in clause and '"who": "checker"' in clause
-    assert "host only" in clause
+    # #601: the helpers have no WebFetch; the clause names the reader by its full path, the only
+    # way a helper reads a page, with its short forms, and logs its first line
+    reader = os.path.join(turn.SKILL, "scripts", "fetch_source.py")
+    assert "`python3 %s " % reader in clause and os.path.isfile(reader)
+    for form in ("pmid:", "doi:", "pmc:", "title:"):
+        assert form in clause, form
+    assert "only with" in clause and "first line" in clause
+    assert "web_fetch" not in clause and "WebFetch" not in clause
 
 
 def test_review_takes_the_lines_and_prints_the_suggestion(w):

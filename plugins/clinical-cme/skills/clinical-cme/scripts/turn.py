@@ -831,23 +831,27 @@ def writing(E, work, first, helpers, model):
 # The plugin's own agent types (plugins/clinical-cme/agents/, issue #452): each carries only the
 # tools its job needs, so it starts at a fraction of a general-purpose helper's cost (most of which
 # is the session's whole tool list). A session without them starts a general-purpose helper. The
-# claims-first author fetches its pages (`author_claims.md` §1), so it has a type of its own with
-# the fetch tools; the default author has none, as its brief allows no outside source (#496).
+# claims-first author reads pages (`author_claims.md` §1), so it has a type of its own with web
+# search; the default author has none, as its brief allows no outside source (#496). No type has
+# `WebFetch` (#601): a helper reads a page only with the shell reader its brief names (READER).
 AGENT_AUTHOR = "clinical-cme:cme-author"
 AGENT_AUTHOR_CLAIMS = "clinical-cme:cme-author-claims"
 AGENT_CHECKER = "clinical-cme:cme-checker"
-# Each fetch of a helper that fetches, one line of the network log (#670; commands/network.md):
-# the host and the outcome only, never a path, a query or a word of the page.
+# The shell reader (ADR 0038), the one way a helper reads a page (#601), and each read one line of
+# the network log (#670; commands/network.md): the reader's first line, which holds the host and
+# the outcome only, never a path, a query or a word of the page.
+READER = os.path.join(SKILL, "scripts", "fetch_source.py")
 NETWORK_LOG = (
-    ' Each fetch: append one JSON line to %s, {"who": "%s", "line": <fetch_source.py\'s first'
-    ' line>} or {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
-    ' "approval" (it asked the learner) | "not_allowed" | "refused" | "failed"}.'
+    " Read a web page only with `python3 %s <https address | pmid:N | doi:D | pmc:PMCn |"
+    " title:words>` (--out FILE for a PDF); its first line is the outcome. Each read: append one"
+    ' JSON line to %s, {"who": "%s", "line": <that first line>}.'
 )
 
 
 def network_log(folder, who):
-    """The network log's clause of a fetching helper's brief: its file in `folder`."""
-    return NETWORK_LOG % (os.path.join(folder, "network.jsonl"), who, who)
+    """The reader's and the network log's clause of a fetching helper's brief: its file in
+    `folder`."""
+    return NETWORK_LOG % (READER, os.path.join(folder, "network.jsonl"), who)
 
 
 def author_brief(flags):

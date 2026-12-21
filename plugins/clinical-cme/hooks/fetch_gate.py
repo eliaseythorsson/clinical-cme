@@ -2,6 +2,11 @@
 """The fetch gate: a `PreToolUse` hook that answers the web-permission request for the pages
 the clinical-cme helpers read (issue #555, ADR 0037). Python 3.8+, standard library only.
 
+Since #601 no helper of the plugin has `WebFetch` (`HELPERS` is empty): the helpers read pages
+with the shell reader, `scripts/fetch_source.py`, which judges every address by this file's
+`judge` and list (ADR 0038). So the gate now decides no fetch, and its one live part is the
+guard on its own files; the fetch decision below stays for a fetching helper added later.
+
 What it does, and nothing else:
 
 - **`WebFetch`, called by one of the plugin's fetching helpers** (`HELPERS`, by their
@@ -71,8 +76,10 @@ import sys
 import time
 
 PLUGIN = "clinical-cme"
-# The plugin's agents whose tools include WebFetch (a test compares this with `agents/`).
-HELPERS = frozenset({"cme-checker", "cme-author-claims"})
+# The plugin's agents whose tools include WebFetch (a test compares this with `agents/`): none
+# since #601 (the owner's option A, 2026-12-21), as the helpers read pages with the shell reader
+# (`scripts/fetch_source.py`, ADR 0038). The decision stays for a fetching helper added later.
+HELPERS = frozenset()
 # The tools the hook is registered for (hooks.json): WebFetch is decided, the other three are
 # only guarded (a helper may not write the gate's files).
 TOOLS = ("WebFetch", "Write", "Edit", "Bash")

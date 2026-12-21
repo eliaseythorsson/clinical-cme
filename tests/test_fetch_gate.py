@@ -11,7 +11,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -39,6 +38,17 @@ def _load():
 
 
 gate = _load()
+
+# No agent of the plugin has `WebFetch` since #601 (the owner's option A, 2026-12-21): a helper
+# reads a page only through the shell reader, so the shipped gate decides no fetch
+# (`test_the_shipped_gate_decides_no_fetch`). Its fetch decision stays, for a fetching helper a
+# later issue may add, and is pinned below with the two former helpers standing in (`STAND_IN`):
+# in this process, and in every copy of the program `hosts_file()` makes.
+SHIPPED_HELPERS = gate.HELPERS
+STAND_IN = frozenset({"cme-checker", "cme-author-claims"})
+gate.HELPERS = STAND_IN
+SHIPPED_LINE = "HELPERS = frozenset()\n"
+STAND_IN_LINE = 'HELPERS = frozenset({"cme-checker", "cme-author-claims"})\n'
 
 # entries as the list file writes them: a name covers itself and `www.` + itself; a leading dot
 # marks a name that also covers everything under it
@@ -103,7 +113,8 @@ def decision_of(proc):
 
 def test_the_helpers_are_the_plugin_agents_that_can_fetch():
     """The gate's helper names are exactly the plugin's agent files whose tools include WebFetch,
-    so a new fetching helper cannot be added without the gate knowing it (or the reverse)."""
+    so a new fetching helper cannot be added without the gate knowing it (or the reverse). Since
+    #601 that is none: the checker and the claims-first author read pages with the shell reader."""
     fetching = set()
     for name in sorted(os.listdir(AGENTS)):
         with open(os.path.join(AGENTS, name), encoding="utf-8") as fh:
@@ -111,8 +122,20 @@ def test_the_helpers_are_the_plugin_agents_that_can_fetch():
         tools = re.search(r"^tools:(.*)$", front, re.M).group(1)
         if "WebFetch" in [t.strip() for t in tools.split(",")]:
             fetching.add(re.search(r"^name:(.*)$", front, re.M).group(1).strip())
-    assert fetching == {"cme-checker", "cme-author-claims"}
-    assert frozenset(fetching) == gate.HELPERS
+    assert fetching == set()
+    assert frozenset(fetching) == SHIPPED_HELPERS
+    with open(GATE, encoding="utf-8") as fh:
+        assert fh.read().count(SHIPPED_LINE) == 1
+
+
+def test_the_shipped_gate_decides_no_fetch():
+    """The program as shipped: a fetch by any agent, the former helpers' names included, gets no
+    decision, for a listed host and an unlisted one alike; the guard on its own files still
+    answers (test_the_guard_runs_in_the_program)."""
+    for agent in sorted(STAND_IN) + ["cme-author"]:
+        for url in ("https://www.nice.org.uk/x", "https://example.org/x"):
+            proc = run(json.dumps(call(url, agent="clinical-cme:" + agent)).encode())
+            assert proc.returncode == 0 and proc.stdout == b"", (agent, url)
 
 
 @pytest.mark.parametrize("agent", ["clinical-cme:cme-checker", "clinical-cme:cme-author-claims"])
@@ -676,10 +699,14 @@ def test_the_shipped_list_refuses_what_lies_beside_its_entries(host):
 
 
 def hosts_file(tmp_path, text="nice.org.uk\ndoi.org\n"):
-    """A copy of the gate in its own folder with a made-up list beside it; returns the copy."""
+    """A copy of the gate in its own folder with a made-up list beside it, the former helpers
+    standing in as its fetching helpers (`STAND_IN`); returns the copy."""
     folder = tmp_path / "hooks"
-    folder.mkdir()
-    shutil.copy(GATE, str(folder / "fetch_gate.py"))
+    folder.mkdir(parents=True)
+    with open(GATE, encoding="utf-8") as fh:
+        source = fh.read()
+    assert source.count(SHIPPED_LINE) == 1
+    (folder / "fetch_gate.py").write_text(source.replace(SHIPPED_LINE, STAND_IN_LINE), "utf-8")
     if text is not None:
         (folder / "fetch_hosts.txt").write_text(text, encoding="utf-8")
     return str(folder / "fetch_gate.py")
@@ -701,9 +728,13 @@ def test_program_allows_refuses_and_stays_silent(tmp_path):
         assert silent.returncode == 0 and silent.stdout == b"" and silent.stderr == b""
 
 
-def test_program_uses_the_shipped_list_by_default():
-    assert decision_of(run(json.dumps(call("https://www.nice.org.uk/x")).encode())) == "allow"
-    assert decision_of(run(json.dumps(call("https://example.org/x")).encode())) == "deny"
+def test_program_uses_the_shipped_list_by_default(tmp_path):
+    with open(HOSTS_FILE, encoding="utf-8") as fh:
+        copy = hosts_file(tmp_path, text=fh.read())
+    allow = run(json.dumps(call("https://www.nice.org.uk/x")).encode(), hosts_file=copy)
+    assert decision_of(allow) == "allow"
+    deny = run(json.dumps(call("https://example.org/x")).encode(), hosts_file=copy)
+    assert decision_of(deny) == "deny"
 
 
 @pytest.mark.parametrize(
@@ -778,7 +809,9 @@ def test_nothing_in_the_input_or_the_environment_can_name_another_list(tmp_path)
     env = {"CME_FETCH_HOSTS": str(tmp_path / "x.txt"), "CLAUDE_PLUGIN_ROOT": str(tmp_path)}
     (tmp_path / "hooks").mkdir()
     (tmp_path / "hooks" / "fetch_hosts.txt").write_text("example.org\n", encoding="utf-8")
-    assert decision_of(run(json.dumps(payload).encode(), env=env)) == "deny"
+    with open(HOSTS_FILE, encoding="utf-8") as fh:
+        copy = hosts_file(tmp_path / "copy", text=fh.read())
+    assert decision_of(run(json.dumps(payload).encode(), env=env, hosts_file=copy)) == "deny"
 
 
 # ---- the learner's own additions ----
