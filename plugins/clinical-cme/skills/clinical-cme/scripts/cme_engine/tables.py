@@ -153,7 +153,8 @@ COMMANDS = (
     (
         "`draft --work W --part questions\\|case\\|all`",
         "Once the grading form is marked (every rubric element hit, partial or missed with the "
-        "learner's words, every MCQ's `correct`; refused while one is blank: marks before text), "
+        "learner's words, every MCQ's `correct`, the `cause` of each miss; refused while one is "
+        "blank: marks before text), "
         "put "
         "together the draft of a feedback message from the kits' prepared blocks "
         "(`standards_kits.md` "

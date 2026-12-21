@@ -21,8 +21,8 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
  "items": [
   {"key": "Q2", "type": "focused", "topic": "HEME-04", "label": "Anticoagulation reversal", "aspect": "management",
    "given": {"depth": {"level": 2, "name": "studies", "in_a_row": 1}},
-   "rubric": [{"id": "Q2.1", "element": "the decision: …", "mark": null, "quote": "", "note": ""},
-              {"id": "Q2.2", "element": "the decisive reason: …", "mark": null, "quote": "", "note": ""}],
+   "rubric": [{"id": "Q2.1", "element": "the decision: …", "mark": null, "quote": "", "note": "", "cause": null},
+              {"id": "Q2.2", "element": "the decisive reason: …", "mark": null, "quote": "", "note": "", "cause": null}],
    "mastery": null, "confidence": null,
    "coding": {"art": {"DG": null, "PR": null, "DDX": null, "TEST": null, "META": null, "MGMT": null}, "errors": []}}],
  "gaps": [], "resolved": [], "key_learning": [], "grade_changes": [], "errata": [], "reading": [], "listening": [],
@@ -32,13 +32,14 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
 - Filled in from the key header (rule 9): `key`, `type`, `topic`, `label`, `aspect`, `retests`;
   the case's rubric elements carry their `stage`. From the ledger, under `given` (read, not
   edited): `depth` (`spacing.md` §4.2) and `positions` (`standards_positions.md` rule 12), as `answer` printed them,
-  and `basis` on the round's basis question (`standards.md` rule 14).
+  `record` (the learner's record on the topic, `feedback_live.md` §4.3) and `basis` on the round's basis question (`standards.md` rule 14).
   From the plan: `drill` with its `code` when the item carries one; `pending_errata_logged:
   "all"` when errata are pending. `listening` only with listening on, `figures` only with figures on.
 - The rubric is the author's rubric block (`standards.md` rule 9), one element per line, `id`
   numbered down the block as the kit's prepared blocks are (rule 8), each to be marked `hit`,
-  `partial` or `missed` with the learner's words in `quote`, **before** the draft
-  (`grading.md` §2.1): `draft` refuses while a mark or an MCQ's `correct` is blank, and
+  `partial` or `missed` with the learner's words in `quote` and a miss's `cause` (as a wrong
+  MCQ's, `coding_cause.md`), **before** the draft (`grading.md` §2.1): `draft` refuses while a
+  mark, a cause or an MCQ's `correct` is blank (`save` fills a blank error `category` from the cause), and
   `answer` prints, under `form`, the `draft` part to give it. A key without a block (a round written before rubric
   blocks) gets an empty list and `answer` names it under `rubric_missing`: mark the rubric the
   key or the kit holds, as before.

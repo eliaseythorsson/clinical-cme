@@ -48,7 +48,8 @@ an answer only for not matching the wording of the key.
 ### D. Gap summary
 - New gaps, written precisely enough to re-test: the decision point, the correct rule,
   and what the learner did instead.
-- Prior gaps re-tested: resolved, partly resolved or persisting. A gap counts as re-tested
+- Prior gaps re-tested: resolved, partly resolved or persisting, against the gap's own text
+  (`given.record`). A gap counts as re-tested
   only if an item asked about its decision point; that item carries `retests` in the form,
   and only then can the gap close.
 - Transfer gaps: knowledge shown in one item but not applied in another.
@@ -109,9 +110,21 @@ before its case has it only when it serves a question answered (the draft leaves
 case out: the case comes back unread). `save` keeps the note as
 sent in the session document, and the learner's page lists it under "Reading, listening & figures".
 
-## 4. Scale feedback to the answer
+## 4. Scale feedback to the answer, and to the cause of a miss
 
-In `feedback_guide.md` §4, with the evidence depth (§4.1).
+By the mark: `feedback_guide.md` §4. A missed or partial element, or a wrong MCQ, then follows
+its `cause` (`coding_cause.md`): the draft's line for it names the cause and what it holds, and a
+finished block is cut to that. Only a rule not known is taught again:
+
+| Cause | The feedback holds |
+|---|---|
+| `knowledge:missing`, `unclassified` | the full briefing (`feedback_guide.md` §3) |
+| `knowledge:outdated` | what changed and when, then the current rule |
+| `knowledge:numeric` | the figure, and something to hold it by, in a few lines |
+| `knowledge:misapplied` | where the rule applies, and why not to this patient |
+| `data_gathering` | what in the stem should have prompted the request, and what the result would have changed |
+| `synthesis` | where the answer shows the rule was known, then the step where the reasoning turned |
+| `slip` | one line naming the slip and stating the right value or step, the block dropped |
 
 ### 4.2 The sibling line (two-level blueprint)
 
@@ -124,6 +137,15 @@ bleeding-risk trade-off; here the stent adds a second antiplatelet, which is why
 therapy is kept short"). The draft marks it `[live: the sibling line …]`. It links, it does
 not re-teach: no second briefing, and nothing of the sibling's key the learner has not seen
 in its own feedback. No `sibling`: no line.
+
+### 4.3 The record line
+
+Where the form gives `record` under `given` (the learner's record on the topic before today),
+write **one or two sentences** tying today's result to it, where the draft
+marks `[live: the record line …]`. It links, it does not re-teach; a pattern is stated only as
+the record shows it, with dates and counts, never as a judgement of the person, and no machinery
+is named (`feedback_guide.md` §6.3). Improvement is said as plainly as repetition ("in October
+the threshold was the miss; today you had it"). No `record`: no line.
 
 ## 5. Length and time
 

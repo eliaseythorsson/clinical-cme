@@ -241,7 +241,7 @@ Live, in every message:
 - the glossary line (§6.1), the verdict lines and the score so far;
 - **the opening in the learner's own words**: what they wrote or doubted, answered first (§3);
 - calibration, transfer between items, the gap summary and the coding line (`feedback_live.md` §2 D);
-- the sibling line, where the item has a `sibling` (`feedback_live.md` §4.2);
+- the sibling line and the record line, where the form gives them (`feedback_live.md` §4.2, §4.3);
 - **credit for a defensible answer outside the key**, and **corrections to the key** (`grading.md` §2.4);
 - the reading and listening picks (§2 E, `listening.md`), the figure links and any figure found
   for a gap the answer showed (`feedback_live.md` §2, Figures), and the reflection prompt.
