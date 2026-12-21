@@ -220,7 +220,7 @@ for the reflection), then the same message as `reflection`.
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
   `next.say` gives on it (never "sealed": rule 11); with nothing answered, only that line.
-- **Reflection** (comfort and performance 1–5, solid and shaky areas, reading minutes,
+- **Reflection** (comfort and performance 1–5, solid and shaky areas,
   `podcast_sources`): each shaky area becomes a precise gap on a blueprint ID in the reflection
   form; part B as `next.write` says. A dispute is settled first; never defend a grade by repeating it.
 - **The close**, one message as `next.send` says (topics tested, score, session ID, the number

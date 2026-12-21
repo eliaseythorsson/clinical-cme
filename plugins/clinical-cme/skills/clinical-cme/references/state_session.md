@@ -9,7 +9,7 @@ a § without a file name is a section of this file.
 A session entry:
 
 ```json
-{"id": "S0021", "date": "2026-10-26", "started_at": "…", "ended_at": "…", "minutes": 41, "reading_minutes": 10,
+{"id": "S0021", "date": "2026-10-26", "started_at": "…", "ended_at": "…", "minutes": 41, "reading_minutes": null,
  "timing": {"answering": 22.5, "waiting": 6.0, "reading": 12.5, "idle_cut": 48.0},
  "title": "Confusion after a marathon — exercise-associated hyponatraemia", "summary": "…", "tags": ["RENAL-02", "…"],
  "topics": ["RENAL-02", "CARD-03", "TOX-03", "NEURO-01"], "format": "unfolding", "mcqs": 3, "mcq_correct": 2, "focused": 1, "score": 3.4,
@@ -39,7 +39,7 @@ parts only some rounds have: `delivering` (feedback sent item by item: first pie
 feedback; no `complete` if its pieces never ended). A
 session without `timing` is from an older version, whose `minutes` were the time from start to
 end capped at 180 (sessions left open show exactly 180): it counts in no median and no estimate.
-`reading_minutes` is something else: the further reading the learner reports in the reflection.
+`reading_minutes`: further reading reported in the reflection (no longer asked, #710).
 
 `undo` is the round's **undo record**: only what the round changed, so that it can be taken
 out and applied again (`reflection_form.md` §3.1). Per topic on which the round is still the latest: the values it
