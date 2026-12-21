@@ -4,8 +4,7 @@ Every command of `scripts/cme.py` with its options; the list is generated from t
 one command reads, writes and prints is its own file, `commands/<command>.md`:
 read that one file, and this one only for a command's options. The work folder's files are in
 `work_folder.md`, the round's clock in `round_clock.md`.
-Section numbers are those of the old single `state_schema.md` (now an index), kept for
-stable pointers; a § without a file name is a section of this file.
+Section numbers are those of the old single `state_schema.md`, kept for stable pointers; a § without a file name is a section of this file.
 
 ## 6. Commands
 

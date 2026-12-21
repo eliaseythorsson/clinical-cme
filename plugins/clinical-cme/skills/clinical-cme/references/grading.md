@@ -101,8 +101,7 @@ figure notes; the Under the hood block, last before the reflection prompt (§2 E
 claim the evidence file does not confirm, or when a key was contradicted.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
-each (`--item`, refused only while its own marks are blank) and its piece goes out before you
-mark the next; the last one's draft closes the part.
+each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
 Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
 
