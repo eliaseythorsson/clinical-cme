@@ -265,10 +265,14 @@ LEDGER_OPTIONAL = {
 # printed, never on the page. An older engine carries it and only a newer one reads it.
 # `network`: the network log (#670), {log: rows of the sites a job asked for and how each answered,
 # declined, suggested}: only the steps that take it append to it; an older engine carries it.
+# `cards_waiting`: the cards held back only for a signature on a claim they rest on (#711,
+# cards.py), each {card, claims, round, since, signed, released}: a newer engine's `save` adds
+# and releases them; an older engine carries the list and releases none (they keep waiting).
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
+    "cards_waiting": list,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

@@ -687,10 +687,88 @@ def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path
     text = read(folder, "evidence_questions.md")
     flags = cme.checks_flags(text)
     assert "expert opinion, not yet signed" in flags["Q1 model"][0]
-    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    # #711: held back for the signature alone, the card waits, under the id the bank will hold
+    # the round's claim by, with its point (the sub-topic its signature is read from)
+    waiting = cme.card_verdict(text, "widget/tuning/0")
+    assert waiting["verdict"] == "waiting" and "Widget society" in waiting["source"]
+    assert waiting["claims"] == ["%s@WID-01a" % cme.checks_claim_id(dose)]
+    # every claim of the card the bank will hold (this card cites qc1 alone), gated again when
+    # the card is released
+    assert waiting["all"] == waiting["claims"]
+    assert waiting["date"] == "2025"
     verified = cme.card_verdict(text, "widget/tuning/1")
     assert verified["verdict"] == "verified" and "Widget society" in verified["source"]
     assert verified["date"] == "2025"
+
+
+def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=()):
+    """A part whose first card rests on the first of `claims` (qc2, a plain one, carries the
+    second card), every claim confirmed unless `verdicts` says otherwise: the evidence text."""
+    tmp_path.mkdir()
+    folder = folder_with(
+        tmp_path,
+        claims + [claim("qc2")],
+        card_claims=(claims[0]["id"], "qc2"),
+        plan_claims=plan_claims,
+    )
+    new = [c for c in claims + [claim("qc2")] if c["id"].startswith("qc")]
+    verdicts = dict({c["id"]: "confirmed" for c in new}, **(verdicts or {}))
+    rows = [{"id": i, "verdict": v} for i, v in verdicts.items()]
+    for r in rows:
+        if r["verdict"] != "confirmed":
+            r["says"] = "the page says widgets are tuned once a month"
+    write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    cme.checks_compose(folder, {}, "2026-12-13")
+    return read(folder, "evidence_questions.md")
+
+
+def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
+    """#711: a card waits only when signing its claim alone would release it. A tier 3 dose with
+    no second source is dropped, named by the card's own reason (not the key's tier 3 rule); a
+    library claim, which the bank never holds, is dropped; a bank dose corroborated waits under
+    its bank id; a bank dose under an open dispute is dropped."""
+    text = compose_one_card(tmp_path / "a", [claim("qc1", kind="dose", tier=3)])
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "dropped" and "second, independent source" in v["reason"]
+    text = compose_one_card(tmp_path / "b", [claim("qc1", kind="dose", origin="library")])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    unsigned = "a dose or threshold is keyed and carded only once a physician has signed it"
+    b1 = bank("b1", "corroborated", kind="dose")
+    b1["uses"] = {"key": False, "teach": True, "card": False, "why": [unsigned]}
+    text = compose_one_card(tmp_path / "c", [b1], plan_claims=[b1])
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "waiting" and v["claims"] == ["b1@WID-01a"]
+    # an open dispute reaches the round only in the claim's `uses`: the card does not wait
+    disputed = dict(b1, uses=dict(b1["uses"], why=[unsigned, "open dispute"]))
+    text = compose_one_card(tmp_path / "d", [disputed], plan_claims=[disputed])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    text = compose_one_card(tmp_path / "e", [b1], verdicts={"b1": "changed"}, plan_claims=[b1])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    # a tier 3 bank dose whose only second source is this round's own new claim: the bank (and
+    # so the owner's signature) does not count that twin, so the card does not wait (#729 review)
+    lone = "a dose from a review article needs a second, independent source"
+    t3 = bank("b1", "corroborated", kind="dose", tier=3, fact="widget tuning interval")
+    t3["uses"] = {
+        "key": False,
+        "teach": False,
+        "card": False,
+        "why": [lone, unsigned, cme.CLAIM_KEY_ONLY_WHY],
+    }
+    twin = claim(
+        "qc3",
+        kind="dose",
+        fact="widget tuning interval",
+        url="https://example.org/other",
+        source={"title": "Another widget text", "body": "Widget guild", "year": 2025},
+    )
+    text = compose_one_card(tmp_path / "f", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    # the same bank dose with a twin in the bank: the plan says only the signature lacks
+    t3["uses"] = dict(t3["uses"], teach=True, why=[unsigned, cme.CLAIM_KEY_ONLY_WHY])
+    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "waiting"
 
 
 def test_a_tier_3_key_without_a_second_source_is_marked(tmp_path):
