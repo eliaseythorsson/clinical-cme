@@ -1,5 +1,5 @@
 {
-  "description": "clinical-cme fetch gate (issues #555, #601): refuse the plugin's agents' Write, Edit and Bash calls on the gate's own files; for WebFetch calls of a fetching helper of the plugin, of which there is none since #601 (the helpers read pages with scripts/fetch_source.py, under the same list), allow the listed source hosts and refuse the rest without a prompt; silent for every other call.",
+  "description": "clinical-cme fetch gate (issues #555, #601): refuse the plugin's agents' Write, Edit and Bash calls on the gate's own files; for WebFetch calls of a fetching helper of the plugin, of which there is none since #601 (the helpers read pages with scripts/fetch_source.py, under the same list), allow the listed source hosts and refuse the rest without a prompt; silent for every other call. Also, until #705 is decided: hooks/hook_probe.py on UserPromptSubmit, Stop and PostToolUse of a message-sending tool, which does nothing unless its marker is switched on, and then records only event names, key names and byte counts, never text.",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,40 @@
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/fetch_gate.py\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/hook_probe.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*[Mm]essage.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/hook_probe.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/hook_probe.py\"",
+            "timeout": 5
           }
         ]
       }
