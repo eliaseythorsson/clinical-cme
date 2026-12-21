@@ -642,6 +642,29 @@ def test_the_tools_tab_links_only_https(tmp_path):
     assert "javascript:" not in out["ids"]["tl-pages"] and "None noted" in out["ids"]["tl-tasks"]
 
 
+# ---- websites to add (issue #733) -------------------------------------------------------------
+
+
+def test_websites_to_add_are_hidden_when_there_are_none(rendered):
+    assert rendered["hidden"]["sites-card"] is True and rendered["ids"].get("sites", "") == ""
+
+
+def test_websites_to_add_list_each_site_alone_with_a_copy_button(tmp_path):
+    doc = load_cme().page_doc(load_cme().make_current(copy.deepcopy(STATE)))
+    doc["websites"] = ["www.alpha-society.org", "*.gamma-journal.com", "<img src=x>", 7]
+    out = render(store_with(tmp_path, page=doc))
+    assert out["hidden"]["sites-card"] is False
+    sites = out["ids"]["sites"]
+    assert sites.count('class="site-row"') == 2 and "<img" not in sites and "&lt;img" not in sites
+    for i, site in enumerate(["www.alpha-society.org", "*.gamma-journal.com"]):
+        assert '<code id="site-%d">%s</code>' % (i, site) in sites
+        assert 'id="site-copy-%d" aria-label="Copy %s"' % (i, site) in sites
+    assert "Allowed websites" in visible_template()
+    # one site's own button copies that site alone (here no clipboard: it is selected instead)
+    clicked = render(store_with(tmp_path, page=doc), "--click", "site-copy-1")
+    assert clicked["ids"]["sites-status"] == "Selected *.gamma-journal.com: copy it from there."
+
+
 def test_every_tab_listens_for_clicks_a_hidden_one_too():
     # the Your tools tab is hidden when the listeners are attached and shown once the page file
     # is read: listeners on the shown tabs alone left it deaf to a click (review of #441)

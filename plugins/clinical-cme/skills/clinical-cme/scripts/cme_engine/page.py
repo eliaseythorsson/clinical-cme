@@ -6,6 +6,7 @@
 import datetime as dt
 import json
 import os
+import re
 
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
@@ -49,6 +50,9 @@ from .utilities import LIBRARY_REPO_RE, id_num, parse_date
 # of the page is decided here and tested in Python: past sessions, topics already tested, the
 # round mix, the block's theme, reviews and settings. Never an open gap, a topic's due date, a
 # topic not yet tested, an active drill, the reason for a theme or the prepared round.
+
+
+PAGE_SITE_RE = re.compile(r"^(\*\.)?[a-z0-9.-]{1,253}$")  # a site the page lists (#733)
 
 
 def position_lapses(p):
@@ -290,7 +294,21 @@ def page_doc(st, lists=None):
         # the learner's pages, repositories, settings that bear on them, scheduled tasks and what
         # to say in chat (issue #439); null for a learner who has set none of them up
         "tools": page_tools(st),
+        # the sites to add to the account's Allowed websites (issue #733), as the ledger last
+        # noted them (network.note_wanted): host names only, [] when there are none
+        "websites": page_websites(st),
     }
+
+
+def page_websites(st):
+    """The ledger's `network.wanted`: host names (or `*.name`), each once, in its order."""
+    net = st.get("network") if isinstance(st.get("network"), dict) else {}
+    wanted = net.get("wanted") if isinstance(net.get("wanted"), list) else []
+    out = []
+    for site in wanted:
+        if isinstance(site, str) and PAGE_SITE_RE.match(site) and site not in out:
+            out.append(site)
+    return out
 
 
 # ---- page_doc's parts

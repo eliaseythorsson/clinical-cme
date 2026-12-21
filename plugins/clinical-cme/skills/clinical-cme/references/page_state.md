@@ -43,7 +43,8 @@ and review documents the learner opens, and the ledger when the learner exports.
               "case_style": "unfolding", "order": "mcqs_first", "feedback": "detailed", "coding_line": true,
               "review_every_days": 42, "reminders": false, "emphasis": {}, "self_ratings": {},
               "level": {"label": "attending", "text": "Hospitalist for eight years; …"},
-              "aim": {"tags": ["keep up to date"], "text": "Stay current, and …"}}}
+              "aim": {"tags": ["keep up to date"], "text": "Stay current, and …"}},
+ "tools": null, "websites": ["www.example-society.org"]}
 ```
 
 - `sessions` (newest first) and `reviews` list the past; a session's `url` is there when its
@@ -119,6 +120,9 @@ and review documents the learner opens, and the ledger when the learner exports.
   helpers, evidence depth, library), `tasks` (`{name, when, what, mac}`) and `say` (`{phrase,
   what}`: what to say in a chat, from `requests.md`; the claims, signing page and library
   phrases only when those are set). The page makes a link only of an https address.
+- `websites` (#733): the sites to add to the account's Allowed websites, as the close's hint
+  picks them (`commands/network.md`; the ledger's last note), `[]` when none: the Settings tab's
+  **Websites to add**, one a line with a Copy button, hidden when empty.
 - `positions`: the learner's position notes in force, in their own words, with the topic and
   its label (shown under the topics tested). They say what the learner holds, never what a
   round will test; the day a note lapses is not in the file.

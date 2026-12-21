@@ -56,6 +56,10 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # the last one, at most once every NETWORK_PERIOD_DAYS at a close (a review: once a day), never
 # while the learner declined the websites' setup (`config.websites_reminder` false). The step
 # that made it (`suggested.step`), run again, says it again.
+#
+# Found later (issue #733): the sites to add, by the same bar, are kept in the ledger as
+# `network.wanted` whenever the log or the declined sites change (note_wanted), so the page
+# lists them under "Websites to add"; `network` alone answers "which websites should I add?".
 
 NETWORK_FILE = "network.jsonl"  # in the work folder, or a folder of it: one fetch a line
 NETWORK_ROWS_MAX = 200  # rows the ledger keeps, the latest
@@ -252,8 +256,8 @@ def _strings(value):
 
 def network_of(st):
     """The ledger's `network` record, made when absent and its parts repaired: `log` (rows of
-    NETWORK_ROW), `declined` (sites the learner will not add) and `suggested` (the last
-    suggestion: `on`, `sites`, `step`)."""
+    NETWORK_ROW), `declined` (sites the learner will not add), `wanted` (the sites to add, for
+    the page: note_wanted) and `suggested` (the last suggestion: `on`, `sites`, `step`)."""
     net = st.get("network")
     if not isinstance(net, dict):
         net = st["network"] = {}
@@ -292,6 +296,7 @@ def _take(work, info, st, today, phase, round_id, given):
         net["log"].append([token, iso(today), rid, who, ph, tool, host, outcome, n])
     cut = iso(today - dt.timedelta(days=NETWORK_DAYS))
     net["log"] = [r for r in net["log"] if _row(r) and _row(r)["date"] >= cut][-NETWORK_ROWS_MAX:]
+    note_wanted(st)
     return {"rows": len(counts), "skipped": skipped}
 
 
@@ -353,6 +358,16 @@ def network_wanted(st, entries):
         for site, s in network_sites(st, entries).items()
         if s["listed"] and s["waits"] >= NETWORK_TIMES and site not in declined
     )
+
+
+def note_wanted(st, entries=None):
+    """The sites to add as of now kept in the ledger (`network.wanted`, issue #733), for the
+    page's "Websites to add": the page file is made from the ledger alone, so the bar is applied
+    here, whenever the log or the declined sites change (network_wanted: a site leaves once it
+    answers or is declined). Not gated by `websites_reminder`: the page only lists, never asks."""
+    net = network_of(st)
+    net["wanted"] = network_wanted(st, plugin_sites() if entries is None else entries)
+    return net["wanted"]
 
 
 def suggestion_line(sites):
@@ -450,6 +465,7 @@ def cmd_network(args):
     for site in declined:
         if site not in net["declined"]:
             net["declined"].append(site)
+    note_wanted(st, entries)
 
     def report():
         return {
