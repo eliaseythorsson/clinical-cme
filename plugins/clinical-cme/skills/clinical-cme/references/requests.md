@@ -43,6 +43,7 @@ the changed ledger.
 | **Always-ready rounds** ("prepare my rounds overnight", and off again) | `prepare_only.md` §2. |
 | **Prepare my next round** | `prepare_only.md` §1. |
 | **Testing mode on or off** | `settings --config '{"testing": true}'` (or false); then §2 applies to every round. |
+| **Websites to add** ("which websites should I add?") | `network --work <work>` (writes nothing): its `wanted`, one a line, to add under Settings > Capabilities > Allowed websites one at a time; none: say so. The page's Settings tab lists them too. One they will not add: `network --decline <site>` → publish its `files`. |
 | **Reminders on or off** | Create or delete a scheduled task (`onboarding.md` §4) and set `config.reminders`. If this session cannot schedule tasks, say so. |
 | **Progress review** ("how am I doing?", or when due) | `progress_review.md`. |
 | **Finding past cases** ("find my cases on sepsis", "which sessions had anchoring?") | The page file (`data/page.json`, `sessions`) has titles, tags, topics and dates, and is safe to read (it is what the page shows); for words inside transcripts, read the session files into local files and search them. Answer with a short table (ID, date, title). Read-only. |

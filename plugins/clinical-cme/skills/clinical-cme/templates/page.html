@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.12.0">
+<meta name="cme-page-version" content="5.13.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -229,6 +229,10 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 .tool a{color:var(--accent);overflow-wrap:anywhere;text-underline-offset:2px}
 .tool .s{color:var(--muted);font-size:.86rem;overflow-wrap:anywhere}
 .tool .chip{font-family:var(--sans);align-self:flex-start}
+/* websites to add (#733): one site a row, the name selected whole by one tap */
+.site-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.site-row:first-child{border-top:0}
+.site-row code{font-family:var(--mono);font-size:.86rem;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;min-width:0}
 /* reading, listening & figures: one simple list per session, a done mark kept with the page (every device) */
 .lib-group{display:flex;flex-direction:column;gap:8px}
 .lib-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:.84rem;color:var(--muted);padding:0 4px}
@@ -446,6 +450,12 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
           <div class="para-foot"><span class="mix-status" id="aim-status" role="status" aria-live="polite"></span><button class="btn primary" id="aim-save" type="button">Save</button></div>
         </div>
       </div>
+    </section>
+    <section class="card" id="sites-card" aria-labelledby="sites-h" hidden>
+      <h2 id="sites-h">Websites to add</h2>
+      <p class="lead">Your account’s settings refused these sites more than once in your recent rounds. Add each under Settings &gt; Capabilities &gt; Allowed websites in the Claude app, one at a time, so rounds can read them. A site leaves this list once it is read, or once you tell your assistant you will not add it.</p>
+      <div id="sites"></div>
+      <span class="mix-status" id="sites-status" role="status" aria-live="polite"></span>
     </section>
     <section class="card" aria-labelledby="set-h">
       <h2 id="set-h">Current settings</h2>
@@ -876,6 +886,28 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     $("settings").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || "–")}</dd>`).join("");
   }
 
+  // ---- websites to add (#733) ---------------------------------------------------------------
+  // The file's `websites`: the sites the account refused more than once since they were last
+  // read, not declined. One a row, its name selectable whole and a Copy button of its own.
+  const siteName = (x) => typeof x === "string" && /^(\*\.)?[a-z0-9.-]{1,253}$/.test(x) ? x : "";
+  function renderWebsites(){
+    const list = (page && Array.isArray(page.websites) ? page.websites : []).map(siteName).filter(Boolean);
+    $("sites-card").hidden = !list.length;
+    $("sites").innerHTML = list.map((x, i) => `<div class="site-row"><code id="site-${i}">${esc(x)}</code>`
+      + `<button class="btn" type="button" id="site-copy-${i}" aria-label="Copy ${esc(x)}">Copy</button></div>`).join("");
+    list.forEach((x, i) => $("site-copy-" + i).addEventListener("click", () => copySite(x, i)));
+    $("sites-status").textContent = "";
+  }
+  async function copySite(site, i){
+    try {
+      await navigator.clipboard.writeText(site);
+      $("sites-status").textContent = "Copied " + site + ".";
+    } catch (e) {  // no clipboard here: select the name, ready to copy by hand
+      try { const r = document.createRange(); r.selectNodeContents($("site-" + i)); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e2) {}
+      $("sites-status").textContent = "Selected " + site + ": copy it from there.";
+    }
+  }
+
   // ---- your tools (#439) -------------------------------------------------------------------------
   // The file's `tools`: the learner's pages, repositories, the settings that bear on them, the
   // scheduled tasks their assistant noted and what to say in a chat. Null for a learner who has
@@ -1247,7 +1279,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     let ok = false;
     try { ok = await loadFiles(); } catch (e) { ok = false; }
     if (!ok) { page = null; $("s-list").innerHTML = `<div class="empty">No ledger yet. Say “set up clinical CME” in a chat with your assistant to create it.</div>`; }
-    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout(); renderDeck(); renderCards(); renderTools();
+    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout(); renderDeck(); renderCards(); renderTools(); renderWebsites();
     if (ok) renderList();
     renderReviews(); renderLibrary();
     loadPrefs();
