@@ -195,7 +195,7 @@ PARTIAL_FROM_MISSED = (
 INVITE_LIVE = (
     "%s was marked down on a key that rests on %s: say so in one plain sentence, naming the kind "
     "of evidence (never how the skill keeps it), and say a reasoned disagreement is welcome "
-    "(feedback_live.md section 4.3)"
+    "(feedback_live.md section 4.4)"
 )
 WEAK_KEY = (
     ("expert opinion, not yet signed", "expert opinion"),

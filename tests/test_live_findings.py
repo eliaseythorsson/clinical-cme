@@ -166,6 +166,27 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
     assert doc["created"] != saved["created"]
 
 
+def test_a_disagreeing_finding_says_what_was_read_and_a_rounds_own_claim_is_no_reading(tmp_path):
+    nxt = played(tmp_path)
+    saved, _ = save_submission(nxt)
+    saved["readings"] = [r for r in saved["readings"] if r["claim"] != BANK_C]
+    nxt.write(cme.CLAIMS_SUBMISSION_FILE, saved)
+    own = saved["claims"][0]["id"]  # written by this round's author: not a bank claim it held
+    held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
+    assert all(own not in (part.get("held") or {}) for part in held["parts"].values())
+    out, _ = close(
+        nxt,
+        [
+            finding(3, claim=BANK_C, verdict="disagree"),
+            finding(4, claim=own, verdict="agree"),
+        ],
+    )
+    doc, _ = close_doc(nxt)
+    (reading,) = doc["readings"]
+    assert reading["verdict"] == "disagree" and reading["says"] == finding(3)["statement"]
+    assert out["submit"]["left_out"] == {"not_this_rounds": 1}
+
+
 def test_a_close_run_again_writes_the_same_document(tmp_path):
     nxt = played(tmp_path)
     close(nxt, [finding(1)])
@@ -343,12 +364,20 @@ WEAK = "<!-- check: key: expert opinion, not yet signed (Q1): rests on claim x â
 
 def items():
     return [
-        {"key": "Q1", "type": "mcq", "correct": False, "confidence": "sure"},
+        {
+            "key": "Q1",
+            "type": "mcq",
+            "correct": False,
+            "confidence": "sure",
+            "cause": "knowledge:missing",
+        },
         {"key": "Q2", "type": "mcq", "correct": True, "confidence": "sure"},
         {
             "key": "Q4",
             "type": "focused",
-            "rubric": [{"element": "e", "mark": "partial", "quote": "x"}],
+            "rubric": [
+                {"element": "e", "mark": "partial", "quote": "x", "cause": "knowledge:missing"}
+            ],
         },
     ]
 
