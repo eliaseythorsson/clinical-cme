@@ -659,6 +659,7 @@ def build_parser():
         "present",
         "save",
         "close",
+        "draft",
         "turn",
     ):  # the round's clock: another time than now
         sub.choices[name].add_argument("--at")

@@ -89,6 +89,9 @@ def marked(rnd, q1=(True, "unsure"), q2=("hit", "missed")):
     i1["correct"], i1["confidence"] = q1
     for e, m in zip(item(f, "Q2")["rubric"], q2):
         e["mark"], e["quote"] = m, "LP now" if m != "missed" else ""
+        e["cause"] = None if m == "hit" else "knowledge:missing"  # issue #716
+    if i1["correct"] is False:
+        i1["cause"] = "knowledge:missing"
     rnd.write("round.json", f)
     return f
 
@@ -257,7 +260,7 @@ def test_the_case_draft_is_the_final_message(rnd):
     answered(rnd, "questions", "case", "final")
     kits(rnd)
     f = fill(form(rnd))
-    item(f, "case")["rubric"][1]["mark"] = "partial"
+    item(f, "case")["rubric"][1].update(mark="partial", cause="knowledge:missing")
     rnd.write("round.json", f)
     out = draft(rnd, "case")
     assert out["file"] == "draft.md" and out["final"] is True and out["sent_as"] == "feedback.md"
@@ -336,6 +339,9 @@ def test_save_records_which_blocks_were_used_changed_or_left_out(rnd):
         == pf["offered"]
         == len(pf["as_prepared"] + pf["changed"] + pf["discarded"])
     )
+    assert (
+        "shares" not in counts and pf["shares"]["Q1 model"] == 1.0
+    )  # the shares: the log's (#706)
     assert any("[live: …]" in w and "final feedback" in w for w in out["warnings"])
     # the log only: not in the feedback, not in the ledger
     assert "prepared_feedback" not in json.dumps(rnd.read_json("publish", "data", "state.json"))
