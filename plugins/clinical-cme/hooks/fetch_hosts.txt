@@ -35,10 +35,6 @@
 #     it also serves datasets their submitters describe in free text;
 #   - `thalassaemia.org.cy` is a patients' federation that publishes the guideline the bank
 #     cites.
-#
-# A learner's own hosts go in a file of the same name in the plugin's data folder
-# (plugins/clinical-cme/README.md says where), never in this file. There an entry is always one
-# host: no tree.
 
 # -- resolver, indexes and public bodies
 doi.org                   # resolver only: it sends the reader on, and the next host is judged on its own

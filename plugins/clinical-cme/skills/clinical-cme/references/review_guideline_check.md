@@ -19,4 +19,4 @@
    - `uncertain` (could not verify)
 4. Record the results in the review JSON (`teaching_point_checks`). Each `changed` or
    `superseded` point becomes a pending erratum. The next session writes it into the log
-   (`session_log.md` §5), so the log is only ever written during sessions.
+   (`session_log.md` §5): only sessions write the log.

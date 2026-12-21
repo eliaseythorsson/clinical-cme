@@ -22,7 +22,6 @@ from central_records import (  # noqa: E402
     central_due,
     central_slug,
     edition_due,
-    region_date,
     region_due,
 )
 from maintain_engine import cme  # noqa: E402
@@ -174,7 +173,7 @@ def list_central(args, sets, tags, today):
         held = {args.region: len(wanted) - len(due)}
     else:
         _, wanted = edition_due(sets, tags, today, args.days, args.share)
-        asked = region_due(sets, tags, today)
+        asked = region_due(sets, tags)
         cap = REGION_CHECKS if args.region_checks is None else max(0, args.region_checks)
         regional = asked[: min(cap, len(asked), cap if checks is None else checks)]
         editions = wanted if checks is None else wanted[: checks - len(regional)]
@@ -182,16 +181,7 @@ def list_central(args, sets, tags, today):
         add("editions", None, EDITIONS, "the edition, for every set", EDITION_QUESTION, items)
         for name, s in sets.items():
             idx = cme.guideline_records(s)
-            items = [
-                (
-                    t,
-                    "region last asked %s" % region_date(idx[t])
-                    if region_date(idx[t])
-                    else "region never asked",
-                )
-                for n, t in regional
-                if n == name
-            ]
+            items = [(t, "region never asked") for n, t in regional if n == name]
             title = "set %s: the region" % name
             add("regional", name, REGION_PREFIX + central_slug(name), title, REGION_QUESTION, items)
         out.update(
