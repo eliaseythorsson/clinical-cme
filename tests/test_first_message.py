@@ -322,7 +322,7 @@ def test_turn_1_sends_the_questions_before_any_reference_reading():
         "state_session.md",
     ):
         assert name not in text, name
-    assert "`turn --sent`" in after and "behind the scenes" in after
+    assert "`turn --sent --printed`" in after and "behind the scenes" in after  # #714
     # before the message, a reference is named only for the cases that are not a prepared round
     assert "only if a step fails or the store is not the page" in before
     # what the message is made of comes from the one `turn --store` call
