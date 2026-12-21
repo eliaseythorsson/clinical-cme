@@ -250,6 +250,44 @@ def test_a_title_search_is_the_readers_form():
         assert "%20" not in text and "query=" not in text, name
 
 
+def test_the_main_chat_reads_sources_with_the_reader():
+    """#603: where the examiner checks a source itself (a part without an evidence file, a
+    requested card, a dispute, the review's guideline check), it reads the page with the shell
+    reader by checker_rules.md §2's routes, as the helpers do (#601). Its tool cannot be taken
+    away, so SKILL.md's tools table, loaded in every round, says it once with the reason, and
+    `WebFetch` is named only to rule it out for a source."""
+    with open(os.path.join(REFS, "..", "SKILL.md"), encoding="utf-8") as fh:
+        skill = fh.read()
+    row = next(line for line in skill.splitlines() if "scripts/fetch_source.py" in line)
+    assert row.startswith(
+        "| Web search, and pages read with `python3 <skill>/scripts/fetch_source.py"
+    )
+    for form in ("`pmid:`", "`doi:`", "`pmc:`", "`title:`", "`--out`"):
+        assert form in row, form
+    assert "by the routes of `checker_rules.md` §2" in row
+    assert "Never `WebFetch` for a source, since a website prompt would stop the round" in row
+    assert "only for a link the learner gives" in row
+    # without the setup the round goes on, and the setup is offered after it, never during
+    assert "`not allowed:` leaves the claim not verified and the round goes on" in row
+    assert "offer it after the round, never during" in row
+    assert skill.count("WebFetch") == 1 and skill.count("fetch_source.py") == 1
+    for name, pointer in (
+        ("grading_verify.md", "SKILL.md's tools table"),
+        ("evidence_self_check.md", "SKILL.md's tools table"),
+        ("review_guideline_check.md", "SKILL.md's tools row"),
+        ("disputes.md", "SKILL.md's tools row"),
+    ):
+        text = " ".join(ref(name).split())
+        assert pointer in text, name
+        # `WebFetch` appears only in "never `WebFetch`", never as a route
+        assert text.count("WebFetch") == text.count("never `WebFetch`"), name
+        if name.startswith(("grading", "evidence")):  # the others: the pointer alone
+            assert "never `WebFetch`" in text, name
+    assert "with the reader by the routes of `checker_rules.md` §2" in " ".join(
+        ref("grading_verify.md").split()
+    )
+
+
 # ---- preparation off the chat
 
 

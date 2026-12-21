@@ -22,7 +22,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Role and turn | Files read | Characters | Ceiling |
 |---|---|---|---|
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md` | 42,149 | 42,500 |
-| Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 46,809 | 47,000 |
+| Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 46,840 | 47,000 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 12,951 | 13,000 |
 | Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 18,936 | 20,000 |
 | Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 97,399 | 98,000 |
@@ -49,8 +49,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a session entry | `state_session.md` | 5,992 | 6,000 |
 | Lookup: a round's usage record | `state_usage.md` | 2,999 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,630 | 17,500 |
-| Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,471 | 16,500 |
-| Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,977 | 37,000 |
+| Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,485 | 16,500 |
+| Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,991 | 37,000 |
 <!-- /reading-load-table -->
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
