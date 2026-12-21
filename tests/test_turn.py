@@ -273,6 +273,7 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
         "grading.md",
         "feedback_guide.md",
         "feedback_live.md",
+        "coding_cause.md",
         "publishing.md",
     ]
     # no case follows: coding before the final feedback; listening is on for this learner; no checker
