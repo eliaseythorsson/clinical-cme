@@ -618,10 +618,12 @@ def relocate_command():
     tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
     code = FINDER % (json.dumps(os.path.dirname(root)), json.dumps(tail))
 
-    def quote(text):  # for the shell, as shlex.quote: turn.py imports only what the engine allows
-        return "'" + text.replace("'", "'\"'\"'") + "'"
+    return 'python3 "$(python3 -c %s)"' % shell_quote(code)
 
-    return 'python3 "$(python3 -c %s)"' % quote(code)
+
+def shell_quote(text):
+    """`text` for the shell, as shlex.quote does: turn.py imports only what the engine allows."""
+    return "'" + text.replace("'", "'\"'\"'") + "'"
 
 
 def version_tuple(v):
@@ -992,17 +994,22 @@ AGENT_CHECKER = "clinical-cme:cme-checker"
 # the network log (#670; commands/network.md): the reader's first line, which holds the host and
 # the outcome only, never a path, a query or a word of the page.
 READER = os.path.join(SKILL, "scripts", "fetch_source.py")
+# A skill folder copied without its plugin has no fetch gate beside it: the reader then prints
+# `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
-    " Read a web page only with `python3 %s <https address | pmid:N | doi:D | pmc:PMCn |"
-    " title:words>` (--out FILE for a PDF); its first line is the outcome. Each read: append one"
-    ' JSON line to %s, {"who": "%s", "line": <that first line>}.'
+    " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
+    " title:words>'` (the address in single quotes; --out FILE for a PDF); its first line is the"
+    " outcome. Its `no gate:` means the skill runs outside its plugin: then read with WebFetch"
+    ' as before. Each read: append one JSON line to %s, {"who": "%s", "line": <that first line>}'
+    ' (by WebFetch: {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
+    ' "refused" | "failed"}).'
 )
 
 
 def network_log(folder, who):
     """The reader's and the network log's clause of a fetching helper's brief: its file in
     `folder`."""
-    return NETWORK_LOG % (READER, os.path.join(folder, "network.jsonl"), who)
+    return NETWORK_LOG % (shell_quote(READER), os.path.join(folder, "network.jsonl"), who, who)
 
 
 def author_brief(flags):

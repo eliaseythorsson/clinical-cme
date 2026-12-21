@@ -250,6 +250,56 @@ def test_a_title_search_is_the_readers_form():
         assert "%20" not in text and "query=" not in text, name
 
 
+AGENTS = os.path.join(REFS, "..", "..", "..", "agents")
+AGENT_RULE = (
+    "A web page is read only with the skill's `fetch_source.py`, as your brief names it; never "
+    "with another command that reaches the network."
+)
+
+
+def test_the_fetching_agents_read_only_with_the_reader():
+    """#601: the two agents that read sources carry the rule in their own text, beside a tools
+    line without WebFetch; the default author reads no page at all."""
+    for name in ("cme-checker", "cme-author-claims"):
+        with open(os.path.join(AGENTS, name + ".md"), encoding="utf-8") as fh:
+            text = fh.read()
+        front, body = text.split("---")[1], " ".join(text.split("---", 2)[2].split())
+        assert AGENT_RULE in body, name
+        tools = re.search(r"^tools:(.*)$", front, re.M).group(1)
+        assert "WebFetch" not in tools and "WebSearch" in tools, name
+
+
+# The one place `WebFetch` may be named in a reference: ruled out ("never `WebFetch`").
+WEBFETCH_ALLOWED = re.compile(r"never\s+`WebFetch`")
+
+
+def test_no_reference_names_webfetch_as_a_route():
+    """#601, #603: no file under references/ (the generated command files included) names
+    `WebFetch` but to rule it out, so it cannot creep back as a route; the one way back, a skill
+    folder outside its plugin (`no gate:`), is SKILL.md's and the brief's alone."""
+    found = []
+    for folder, _, files in os.walk(REFS):
+        for name in sorted(files):
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                text = " ".join(fh.read().split())
+            if text.count("WebFetch") != len(WEBFETCH_ALLOWED.findall(text)):
+                found.append(name)
+    assert found == []
+
+
+def test_skill_md_reads_with_webfetch_only_outside_the_plugin():
+    """A skill folder copied without its plugin has no gate: the reader prints `no gate:` and
+    reads nothing, so SKILL.md's tools row says that then, and only then, WebFetch reads."""
+    with open(os.path.join(REFS, "..", "SKILL.md"), encoding="utf-8") as fh:
+        skill = fh.read()
+    clause = (
+        "`fetch_source.py`'s `no gate:` means the skill runs outside its plugin: read with "
+        "`WebFetch` as before"
+    )
+    rows = [line for line in skill.splitlines() if clause in line]
+    assert len(rows) == 1 and rows[0].startswith("| Web search")
+
+
 # ---- preparation off the chat
 
 
