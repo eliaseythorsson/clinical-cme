@@ -633,8 +633,6 @@ def test_a_learners_own_list_adds_nothing_to_the_reader(tmp_path, monkeypatch):
     web, out = page(url, b"<p>made-up</p>"), io.StringIO()
     assert fs.main([url], out, env, web) == fs.EXIT_REFUSED
     assert out.getvalue() == "refused: guideline.example.org\n" and web.asked == []
-    own = gate.read_hosts(str(tmp_path / "fetch_hosts.txt"), own=True)[0]
-    assert gate.judge(url, shipped_hosts(), own)[0]  # the gate itself would have allowed it
     assert fs.load_hosts(fs.load_gate()) == shipped_hosts()
     assert fs.main([NICE], io.StringIO(), env, page(NICE, b"made-up")) == fs.EXIT_READ
 

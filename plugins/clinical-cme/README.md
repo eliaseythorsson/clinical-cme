@@ -133,15 +133,9 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   verified. The list is `hooks/fetch_hosts.txt` in the plugin. The gate answers only for those
   helpers' page fetches: anything you fetch yourself, and every other tool, asks as before.
   Your own deny and ask rules still win; a host you allowed in your own settings is still
-  refused for the helpers until it is in one of the plugin's two lists. To add a host of your
-  own, write it on a line of a file named `fetch_hosts.txt` in the plugin's data folder (the
-  folder under `~/.claude/plugins/data/` whose name starts with `clinical-cme`): the plain host
-  name, such as `guidelines.example.org`, which covers that host and `www.` before it, nothing
-  else. Add only a host that one body answers for; a line that names a whole registry
-  (`co.uk`) or a place where anyone can publish is not read. The helpers themselves are refused
-  when they try to write that file. A session in Claude's cloud starts with an empty data
-  folder, so a host added there lasts for that session; tell the project about a host that
-  should be on the list. In a Cowork session of the desktop app the gate does not act, and
+  refused for the helpers until it is on the plugin's list. You cannot add hosts of your own:
+  if a source you need is missing, tell the project, and it can join the list at a later
+  version. The helpers are refused when they try to write the plugin's files. In a Cowork session of the desktop app the gate does not act, and
   Claude asks as before.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
