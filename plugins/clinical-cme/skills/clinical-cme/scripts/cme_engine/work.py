@@ -281,14 +281,23 @@ def publish_page(work, info, st, session=None, review=None, fresh=False):
     return publish_json(work, PAGE_PATH, page_doc(st, lists))
 
 
+def job_round(info, st):
+    """This job's own round when the ledger records it (the round started, else the round
+    closed, in this job); None when a note would fall back to the ledger's last (#730)."""
+    for sid in (info.get("session_id"), info.get("closed")):
+        if sid and has_session(st, sid):
+            return sid
+    return None
+
+
 def job_session(work, info, st, session=None):
     """The session a job's note or addendum belongs to: the one named, else this job's round
     when it is recorded, else the round closed in this job, else the last one in the ledger."""
     if session:
         return session
-    for sid in (info.get("session_id"), info.get("closed")):
-        if sid and has_session(st, sid):
-            return sid
+    own = job_round(info, st)
+    if own:
+        return own
     log = st["previous"] + st["sessions"]
     if not log:
         die("the ledger holds no session yet")

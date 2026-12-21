@@ -3,4 +3,4 @@
 
 `usage-note --work W [--usage J] [--session ID]`
 
-Files a round's `usage` (`state_usage.md` §1.3; default: this job's round, else the last), every round after the preparation: `J`, what the app reports (requests, tokens, model, `phases`, `helpers`), merged over what was filed; the engine's own counts and the helpers' tokens `turn --helper-tokens` noted, again, when the work folder's `times.json` is that round's. A content-neutral write: a prepared round stands.
+Files a round's `usage` (`state_usage.md` §1.3; default: this job's round, else the last), every round after the preparation: `J`, what the app reports (requests, tokens, model, `phases`, `helpers`), merged over what was filed; the engine's own counts and the helpers' tokens `turn --helper-tokens` noted, again, when the work folder's `times.json` is that round's. Main-conversation counts outside the round's job need `--session`. A content-neutral write: a prepared round stands.

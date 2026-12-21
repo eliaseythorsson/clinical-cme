@@ -37,6 +37,7 @@ from .work import (
     current_ledger,
     in_work,
     job,
+    job_round,
     job_session,
     work_info,
 )
@@ -262,13 +263,19 @@ def answer_siblings(keys):
 # file once a phase) and the helpers `next.helpers` asked for, per phase. `close` files the
 # engine's part as it stands then; `usage-note` files the host's and the engine's again later
 # (the close message and the preparation are counted only then). The helpers' tokens (#712): the
-# figure each finished helper's result gave, handed to the next `turn` call (`--helper-tokens`),
-# noted in `load` under that call's phase and filed as the host's `helpers`, every round.
+# figure each finished helper's result gave, handed to the next `turn` call (`--helper-tokens
+# NAME=N`), noted in `load` under that call's phase by the helper's name, so that a call run
+# again notes it once (#730), and filed as the host's `helpers`, every round.
 
 USAGE_PHASES = ("start", "questions", "case", "close", "preparation")
 USAGE_COUNTS = ("requests", "input", "cache_read", "cache_write", "output")
 USAGE_HELPER_KEYS = ("count", "tokens")
-USAGE_HELPER_LOAD = ("helpers_done", "helper_tokens")  # times.json `load`: (count, tokens)
+USAGE_HELPER_LOAD = (
+    "helpers_done",
+    "helper_tokens",
+)  # times.json `load` before #730: (count, tokens)
+USAGE_HELPER_NAMED = "helper_figures"  # times.json `load`: {helper's name: tokens} (#730)
+USAGE_NOTE_MAX = 200  # the host's `note`: why the main conversation's figures are blank (#730)
 USAGE_ENGINE = ("words_sent", "messages_sent", "reference_bytes", "helpers_started")
 USAGE_MODEL_MAX = 80
 USAGE_RECORD = ("filed", "settings", "engine", "host")
@@ -282,12 +289,12 @@ def _count(v):
 def usage_host_problems(host, where="usage"):
     """What in a host record does not have its shape: plain sentences, [] when it fits. Every
     part is optional: the counts (USAGE_COUNTS, whole numbers ≥ 0), `model` (text), `phases`
-    ({phase: {count: n}}, a phase of USAGE_PHASES) and `helpers` ({"count", "tokens", "model",
-    "phases": {phase: {"count", "tokens"}}})."""
+    ({phase: {count: n}}, a phase of USAGE_PHASES), `helpers` ({"count", "tokens", "model",
+    "phases": {phase: {"count", "tokens"}}}) and `note` (text: why the counts are blank)."""
     if not isinstance(host, dict):
         return ["%s is not an object" % where]
     out = []
-    allowed = USAGE_COUNTS + ("model", "phases", "helpers")
+    allowed = USAGE_COUNTS + ("model", "phases", "helpers", "note")
     for k, v in host.items():
         if k not in allowed:
             out.append("%s.%s is not a usage field (%s)" % (where, k, ", ".join(allowed)))
@@ -295,6 +302,8 @@ def usage_host_problems(host, where="usage"):
             out.append("%s.%s is not a whole number of 0 or more" % (where, k))
         elif k == "model" and not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_MODEL_MAX):
             out.append("%s.model is not a model's name" % where)
+        elif k == "note" and not (isinstance(v, str) and 0 < len(v.strip()) <= USAGE_NOTE_MAX):
+            out.append("%s.note is not a line of %d characters at most" % (where, USAGE_NOTE_MAX))
     phases = host.get("phases")
     if phases is not None and not isinstance(phases, dict):
         out.append("%s.phases is not an object" % where)
@@ -387,8 +396,9 @@ def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
     USAGE_PHASES): the words of a message given to `turn --sent` (`words`), the reference files
     `next.read` names (bytes, each file once a phase), the helpers `next.helpers` asks for, and
     the tokens of the helpers that finished, as their results gave them (`helper_tokens`, one
-    figure a helper, #712). Only for a round's times (a work folder with no round open notes
-    nothing); never fails."""
+    (name, figure) a helper, #712): a name already noted this round, in any phase, has its figure
+    replaced where it was, never added again (a call run again, #730). Only for a round's times
+    (a work folder with no round open notes nothing); never fails."""
     try:
         doc = read_times(work)
         if not doc.get("session") or phase not in USAGE_PHASES:
@@ -408,11 +418,21 @@ def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
         helpers = len((nxt or {}).get("helpers") or [])
         if helpers:
             here["helpers"] = int(here.get("helpers") or 0) + helpers
-        if helper_tokens:
-            done, tokens = USAGE_HELPER_LOAD
-            here[done] = int(here.get(done) or 0) + len(helper_tokens)
-            here[tokens] = int(here.get(tokens) or 0) + sum(helper_tokens)
-        if here:
+        for name, n in helper_tokens or ():
+            noted = [
+                v[USAGE_HELPER_NAMED]
+                for ph, v in load.items()
+                if ph != phase
+                and isinstance(v, dict)
+                and isinstance(v.get(USAGE_HELPER_NAMED), dict)
+                and name in v[USAGE_HELPER_NAMED]
+            ]
+            if noted:
+                noted[0][name] = n
+                continue
+            named = here.get(USAGE_HELPER_NAMED)
+            here[USAGE_HELPER_NAMED] = dict(named if isinstance(named, dict) else {}, **{name: n})
+        if here or helper_tokens:
             load[phase] = here
             doc["load"] = load
             save_json(doc, os.path.join(work, TIMES_FILE))
@@ -456,7 +476,14 @@ def usage_helpers(times, sid):
     for ph in USAGE_PHASES:
         here = load.get(ph) if isinstance(load.get(ph), dict) else {}
         count, tokens = (here.get(k) for k in USAGE_HELPER_LOAD)
-        if _count(count) and count and _count(tokens):
+        if not (_count(count) and _count(tokens)):
+            count, tokens = 0, 0
+        named = (
+            here.get(USAGE_HELPER_NAMED) if isinstance(here.get(USAGE_HELPER_NAMED), dict) else {}
+        )
+        figures = [n for n in named.values() if _count(n)]
+        count, tokens = count + len(figures), tokens + sum(figures)
+        if count:
             phases[ph] = {"count": count, "tokens": tokens}
     if not phases:
         return None
@@ -477,7 +504,9 @@ def usage_settings(st):
 
 
 def merge_host(old, new):
-    """A host record with `new`'s figures over `old`'s; `phases` and `helpers` merged per key."""
+    """A host record with `new`'s figures over `old`'s; `phases` and `helpers` merged per key.
+    New helpers' totals without `phases` drop the old `phases`, which would no longer add up to
+    them (#730)."""
     out = dict(old) if isinstance(old, dict) else {}
     for k, v in (new or {}).items():
         if k == "phases":
@@ -491,6 +520,8 @@ def merge_host(old, new):
             helpers = dict(was, **v)
             if isinstance(was.get("phases"), dict) and isinstance(v.get("phases"), dict):
                 helpers["phases"] = dict(was["phases"], **v["phases"])  # a phase at a time
+            elif "phases" not in v and any(k in v for k in USAGE_HELPER_KEYS):
+                helpers.pop("phases", None)
             out["helpers"] = helpers
         else:
             out[k] = v.strip() if isinstance(v, str) else v
@@ -539,6 +570,13 @@ def cmd_usage_note(args):
     stored = usage_problems(sess["usage"], "%s usage" % sid) if "usage" in sess else []
     if stored:  # a hand-edited record: said plainly, never merged into
         die("the usage %s holds cannot be added to: %s" % (sid, "; ".join(stored)))
+    main_counts = [k for k in USAGE_COUNTS + ("phases",) if k in (host or {})]
+    if main_counts and not args.session and not job_round(info, st):  # #730
+        die(
+            "%s is the ledger's last round, not this job's: give the main conversation's "
+            "figures (%s) with --session ID, so that they are not filed on another round"
+            % (sid, ", ".join(main_counts))
+        )
     rec = round_usage(st, sess, read_times(work), today, host)
     if rec is None:
         die(

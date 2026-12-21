@@ -201,7 +201,7 @@ COMMANDS = (
         "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
-        "[--helper-tokens N]`",
+        "[--helper-tokens NAME=N]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
         "questions, a "
         "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
@@ -284,7 +284,7 @@ COMMANDS = (
         "`next` "
         "carries that part's content beyond the text presented; before the case's last answer "
         "nothing names "
-        "its sealed file, kit or evidence file but a helper's brief. **`--prepare`** (issue #143): "
+        "its sealed file, kit or evidence file but a helper's brief. **`--prepare`** (#143): "
         "the next "
         "round prepared ahead, one step per call, as `preparing.md` §2 says; after a close (once "
         "`turn --sent` "
@@ -300,17 +300,17 @@ COMMANDS = (
         "a "
         "prepare-only job `--if-needed`, except with `--replace`, which plans a new round over the "
         "one "
-        "prepared, issue #390), "
+        "prepared, #390), "
         "`prepare_writing` (when the learner's library is a repository, first its fetch "
         "(`fetch`: its topic cards and confirmed rows into `next/`), and the next call notes in "
         "`next/library_reach.txt` whether it answered, so that a prepare-only `say` names a "
-        "library not reached or not fetched, issue #497; then the author, Parts `all`; with "
+        "library not reached or not fetched, #497; then the author, Parts `all`; with "
         "helpers, short questions and a case not "
         "first, Parts "
-        "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387; with "
+        "`questions+kit`, then Parts `case` while the questions' checker runs, #387; with "
         "`claims_first` on, first `claims`: its fetch to run (`fetch`), then `claims --fetched` "
         "(a bank file it refuses removed, unnamed: the items go on without its claims), so that "
-        "`next/claims_plan.json` is there before the author starts, issue #401; that call's "
+        "`next/claims_plan.json` is there before the author starts, #401; that call's "
         "`result.bank_claims`: the claims `offered` and `usable` by use, `key`, `teach`, `card`, "
         "issue #523), "
         "`prepare_checking` (a checker per sealed file without its "
@@ -355,7 +355,7 @@ COMMANDS = (
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
         "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum. `--helper-tokens N`: a finished helper's tokens (`state_usage.md`).",
+        "checksum. `--helper-tokens NAME=N`: a finished helper's name and tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",
@@ -1122,7 +1122,8 @@ COMMANDS = (
         "last), every round after the preparation: `J`, what the app reports (requests, tokens, "
         "model, `phases`, `helpers`), merged over what was filed; the engine's own counts and the "
         "helpers' tokens `turn --helper-tokens` noted, again, when the work folder's `times.json` "
-        "is that round's. A content-neutral write: a prepared round stands.",
+        "is that round's. Main-conversation counts outside the round's job need `--session`. "
+        "A content-neutral write: a prepared round stands.",
     ),
     (
         "`stats --work W`",

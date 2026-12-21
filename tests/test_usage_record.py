@@ -110,9 +110,10 @@ def test_usage_note_without_figures_needs_the_rounds_work_folder(work):
     assert "nothing to file" in json.loads(r.stdout)["error"]
     work.forget_job()
     work.open(today="2026-11-02")  # a later conversation: the app's figures alone
-    work.run_json(
-        "--today", "2026-11-02", "usage-note", "--work", work.path, "--usage", '{"requests": 9}'
-    )
+    late = ("--today", "2026-11-02", "usage-note", "--work", work.path, "--usage")
+    r = work.run(*late, '{"requests": 9}', ok=False)  # not this job's round: named, or refused
+    assert "--session" in json.loads(r.stdout)["error"]
+    work.run_json(*late, '{"requests": 9}', "--session", "S0001")
     work.publish()
     u = work.read_ledger()["sessions"][0]["usage"]
     assert u["host"] == {"requests": 9} and "engine" not in u and u["filed"] == "2026-11-02"
@@ -195,7 +196,17 @@ def test_usage_note_keeps_a_prepared_round(tmp_path):
     prepared_store(t)
     before = t.read_ledger()
     t.open(today=DAY)
-    out = t.run_json("--today", DAY, "usage-note", "--work", t.path, "--usage", '{"output": 9}')
+    out = t.run_json(
+        "--today",
+        DAY,
+        "usage-note",
+        "--work",
+        t.path,
+        "--usage",
+        '{"output": 9}',
+        "--session",
+        "S0001",
+    )
     assert "data/prepared.json" not in [f["as"] for f in out["files"]]
     t.publish()
     after = t.read_ledger()
@@ -277,13 +288,16 @@ def test_turn_files_the_helpers_tokens_per_phase_as_they_finish(tmp_path):
         out = r.step(out)
     part = "questions"  # the short questions are marked first, then the case
     t.write("round.json", fill(t.read_json("round.json")))
-    out = t.turn("--at", r.tick(), "--helper-tokens", "120000", "--helper-tokens", "30000")
+    out = t.turn(
+        "--at", r.tick(), "--helper-tokens", "marker=120000", "--helper-tokens", "checker=30000"
+    )
     r.play(out)
     host = entry(t)["usage"]["host"]
     assert host == {
         "helpers": {"count": 2, "tokens": 150000, "phases": {part: {"count": 2, "tokens": 150000}}}
     }
-    t.turn("--prepare", "--helper-tokens", "400000")
+    t.turn("--prepare", "--helper-tokens", "author=400000")
+    t.turn("--prepare", "--helper-tokens", "author=400000")  # its output lost: run again
     t.run_json("usage-note", "--work", t.path, "--usage", '{"requests": 30}')
     t.publish()
     u = entry(t)["usage"]
@@ -307,9 +321,16 @@ def test_turn_refuses_a_helper_figure_it_cannot_read(tmp_path):
     t = Turns(str(tmp_path))
     t.setup()
     Round(t).begin()
-    for bad in ("-5", "many"):
+    for bad in ("-5", "many", "author=-5", "author=many", "=5", "a b=5"):
         r = t.turn("--helper-tokens", bad, ok=False)
         assert r.returncode != 0
+
+
+def test_a_helper_figure_needs_its_name():
+    assert E.helper_figure(" checker = 30 ") == ("checker", 30)
+    for bad in ("120000", "checker 30"):
+        with pytest.raises(E.argparse.ArgumentTypeError, match="NAME=N"):
+            E.helper_figure(bad)
 
 
 def test_the_helpers_phases_are_validated_and_merged():
@@ -342,3 +363,51 @@ def test_the_helpers_are_read_from_this_rounds_notes_only():
     }
     assert E.usage_helpers({"session": "S0001", "load": load}, "S0002") is None
     assert E.usage_helpers({"session": "S0002", "load": {"case": {"words": 5}}}, "S0002") is None
+
+
+def test_main_counts_found_only_by_the_fallback_are_refused(tmp_path):
+    """Issue #730: in a job that is not the round's, the main conversation's counts would be filed
+    on the ledger's last round, which may not be the one `explain-usage` measured: refused unless
+    --session names it. The helpers' figures and a note need no round of this job's."""
+    t, _ = played(tmp_path)
+    t.forget_job()
+    t.open(today=DAY)
+    note = ("--today", DAY, "usage-note", "--work", t.path, "--usage")
+    for given in ({"output": 9}, {"phases": {"close": {"requests": 1}}}):
+        r = t.run(*note, json.dumps(given), ok=False)
+        assert "--session" in json.loads(r.stdout)["error"], given
+    out = t.run_json(*note, '{"note": "the chat held two rounds"}')
+    assert out["usage"]["host"]["note"] == "the chat held two rounds"
+    out = t.run_json(*note, '{"output": 9}', "--session", "S0001")
+    assert out["usage"]["host"]["output"] == 9
+
+
+def test_a_note_says_why_the_main_counts_are_blank():
+    assert E.usage_host_problems({"note": "explain-usage not in this app"}) == []
+    for bad in ("", "  ", 5, "x" * (E.USAGE_NOTE_MAX + 1)):
+        assert any("note" in p for p in E.usage_host_problems({"note": bad})), bad
+
+
+def test_a_helper_noted_again_by_name_is_not_added_twice(tmp_path):
+    t = Turns(str(tmp_path))
+    t.setup()
+    Round(t).begin()
+    sid = t.read_json("times.json")["session"]
+    E.note_turn_load(t.path, "start", None, helper_tokens=[("a", 5), ("b", 7)])
+    E.note_turn_load(t.path, "questions", None, helper_tokens=[("a", 5), ("c", 1)])
+    E.note_turn_load(t.path, "questions", None, helper_tokens=[("c", 2)])  # corrected
+    assert E.usage_helpers(t.read_json("times.json"), sid) == {
+        "count": 3,
+        "tokens": 14,
+        "phases": {"start": {"count": 2, "tokens": 12}, "questions": {"count": 1, "tokens": 2}},
+    }
+
+
+def test_explicit_helpers_without_phases_drop_the_old_phases():
+    old = {"helpers": {"count": 2, "tokens": 9, "phases": {"case": {"count": 2, "tokens": 9}}}}
+    assert E.merge_host(old, {"helpers": {"count": 3, "tokens": 20}}) == {
+        "helpers": {"count": 3, "tokens": 20}
+    }
+    assert E.merge_host(old, {"helpers": {"model": "m"}})["helpers"] == dict(  # totals unchanged
+        old["helpers"], model="m"
+    )
