@@ -1625,7 +1625,7 @@ def reflection_form(work):
     return {
         "form": os.path.join(os.path.abspath(work), "reflection.json"),
         "what": "comfort and performance 1-5, solid and shaky areas (each shaky area a precise gap on a "
-        "blueprint ID), reading minutes, grade changes, as the form's `_form` says",
+        "blueprint ID), grade changes, as the form's `_form` says",
     }
 
 
