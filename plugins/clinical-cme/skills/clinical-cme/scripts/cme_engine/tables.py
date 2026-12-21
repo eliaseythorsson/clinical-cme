@@ -153,7 +153,8 @@ COMMANDS = (
     (
         "`draft --work W --part questions\\|case\\|all`",
         "Once the grading form is marked (every rubric element hit, partial or missed with the "
-        "learner's words, every MCQ's `correct`; refused while one is blank: marks before text), "
+        "learner's words, every MCQ's `correct`, the `cause` of each miss; refused while one is "
+        "blank: marks before text), "
         "put "
         "together the draft of a feedback message from the kits' prepared blocks "
         "(`standards_kits.md` "
@@ -175,7 +176,9 @@ COMMANDS = (
         "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of "
         "these items with no verdict in the part's "
         "evidence file: check them and write their lines, `evidence_self_check.md` and `evidence_check.md` §8, before "
-        "`save`, which never releases them otherwise).",
+        "`save`, which never releases them otherwise). Stamps when the message was drafted "
+        "(`draft:questions_feedback` or `draft:feedback` in `W/times.json`, once: run again it "
+        "keeps its first time; `round_clock.md` §6.2).",
     ),
     (
         "`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close "
@@ -1105,8 +1108,9 @@ COMMANDS = (
         "`stats --work W`",
         "Review figures: period, previous period, all time; gaps, calibration, teaching points "
         "unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, "
-        "waiting, reading, delivering; `questions_feedback`, the medians of the minutes from the "
-        "answers to the feedback's first words and to its last; the pace; the hint); "
+        "waiting, reading, delivering; `questions_feedback` and `feedback` (the final feedback), "
+        "the medians of the minutes from the answers to the feedback's first words (sent in "
+        "pieces only) and to its last, each with its number of rounds; the pace; the hint); "
         "`positions`, the notes in force with their topic's "
         "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
         "`by_settings`, `note`: what is and is not counted; null with none); `guidelines`, "

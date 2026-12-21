@@ -262,6 +262,7 @@ def first_reads(E, work, flags, now=False):
         T.ref("grading.md", "the examiner's brief, before grading: read it %s" % when),
         T.ref("feedback_guide.md", "what the feedback says"),
         T.ref("feedback_live.md", "what the examiner writes live"),
+        T.ref("coding_cause.md", "the cause of a miss, given with its mark"),
         T.ref("publishing.md", "publishing the save"),
     ]
     if E.store_kind(E.work_info(work)) == "folder":

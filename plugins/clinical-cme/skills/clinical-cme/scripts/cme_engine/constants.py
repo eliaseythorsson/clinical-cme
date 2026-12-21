@@ -403,6 +403,9 @@ KNOWLEDGE_TYPES = ("missing", "outdated", "misapplied", "numeric")
 # The knowledge types that make a miss a fact miss (issue #196); `misapplied` is a transfer failure,
 # a reasoning miss like every other category.
 FACT_KNOWLEDGE_TYPES = ("missing", "numeric", "outdated")
+# The cause of a miss, given at the marks (issue #716, coding_cause.md): one code, the category or
+# `knowledge:<type>`; the error record's `category` and `knowledge_type` in one word
+CAUSES = tuple("knowledge:" + t for t in KNOWLEDGE_TYPES) + ERROR_CATEGORIES[1:]
 SEVERITIES = ("minor", "important", "critical")
 BIASES = (
     "anchoring",

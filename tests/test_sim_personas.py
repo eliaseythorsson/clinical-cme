@@ -79,7 +79,9 @@ class Weak(Script):
 
     def play(self):
         rnd = copy.deepcopy(ROUND)
-        rnd["items"][0].update(mastery=1, correct=False, confidence="sure")
+        rnd["items"][0].update(
+            mastery=1, correct=False, confidence="sure", cause="knowledge:missing"
+        )
         rnd["items"][2].update(mastery=2, confidence="sure")
         self.open_round()
         self.case()
