@@ -161,8 +161,8 @@ to give, not a cap: spend the words where the gaps are, on what this learner mis
 headings, short paragraphs and the tables above so it scans quickly. Do not pad correct answers
 to look thorough. No pointers back (§6.3).
 
-**Tailoring goes into the live parts**; the finished blocks go as they stand. For a typical
-answer the first words come within about 30 seconds and the whole within two minutes; an answer
-outside the key, a defensible alternative or a key that needs correcting gets the time it needs. The round's
-clock measures the wait; it is met by writing each message once and starting sooner (#705),
-never by cutting: nobody shortens the feedback to meet the clock or the figure.
+**Tailoring goes into the live parts**; the finished blocks go as they stand. First words within
+about 30 seconds, then no stall: each piece lands before the last is read (200 words a minute,
+#704). An answer outside the key, a defensible alternative or a key to correct gets the time it
+needs. The clock measures the wait; it is met by writing each message once and starting sooner
+(#705), never by cutting: nobody shortens the feedback to meet the clock or the figure.
