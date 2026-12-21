@@ -28,8 +28,8 @@ The coding is the assistant's judgement, made by one rater. The review report sa
 
 The examiner codes every item at grading time, in the grading form; the codes and how to give
 them are written once, in `coding.md` (ART domains §1, Revised-IDEA §2, errors with their
-category, knowledge type, severity and bias §3, the coding line in the feedback §4, focused
-questions §5). For the deep review, read that file with this one: the review counts those
+severity and bias §3, their category and knowledge type in `coding_cause.md`, the coding line in the feedback §4, focused
+questions §5). For the deep review, read those files with this one: the review counts those
 codes. How confidence and calibration are reported, and how focused questions are kept apart
 from the case, is below (§1.1–1.2).
 

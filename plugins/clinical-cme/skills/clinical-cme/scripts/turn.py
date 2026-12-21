@@ -1084,7 +1084,7 @@ def drafted(E, work, part="questions", at=None):
 def grading_form(work, part="questions"):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "before any prepared text is used (grading.md §2.1)"
+        "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
