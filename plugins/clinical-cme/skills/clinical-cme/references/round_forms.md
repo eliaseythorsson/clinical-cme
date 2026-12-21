@@ -151,17 +151,18 @@ The round record, as `save` writes it to `record.json`. A
   that is not complete, or a third one, with a warning naming what to correct. The feedback
   text keeps its Further reading section as before.
 - `listening`: the picks of the feedback's Listening section (`listening.md`), one entry per
-  pick, up to three a round: `{"key": "Q2", "why": "the one-line reason"}`. `save` completes
-  each from the picks `listen-match` wrote for the round (`listening_picks.json`): the blueprint
+  pick: `{"key": "Q2.1", "why": "the one-line reason"}`, `key` the pick's focus. `save` completes
+  each from the picks `listen-match` kept for the round (`listening_picks.json`): the blueprint
   ID, the `link` (the any-app link, or the episode's own page), the show, the title, the minutes
   (null when the feed gives none) and, when the pick has them, `apple` (its Apple Podcasts
-  page), `rung` (`specific`, `topic` or `broad`: how close to the gap the match was) and
-  `segment` (true: one part of the episode). An entry may carry those itself. An empty list
-  when no item got one; no key at all with listening off. `save` moves the list into the
-  session document as its `listening` list (the ledger and `record.json` never hold it), and
-  leaves out a pick that is not complete, a fourth one or the same episode twice, with a
+  page), `focus`, `fit` and `on` (how well it fitted and where its entity was found), `segment`
+  (true: one part of the episode) and `doubt`. An entry may carry those itself. An empty list
+  when none was given; no key at all with listening off. `save` moves the list into the
+  session document as its `listening` list (`record.json` never holds it; the ledger keeps each
+  as a case, `state_layout.md`), and
+  leaves out a pick that is not complete, an item's fifth or the same episode twice, with a
   warning naming what to correct. A session of an older version holds a Spotify episode link
-  as its `link`.
+  as its `link`, or a `rung`.
 - `figures`: the figure links the feedback gave (`feedback_live.md` §2, Figures), one entry
   each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`
   (`Q2.1`, `case.3` or `decisive`), the `finding` in a few words, the page's own http(s)

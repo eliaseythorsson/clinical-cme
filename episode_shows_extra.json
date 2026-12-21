@@ -1,11 +1,12 @@
 {
  "v": 1,
  "kind": "podcast_shows_extra",
- "about": "Shows whose episodes the episode index also holds (issue #238) without being on the shipped default list (plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json): shows learners have named as their own, and shows taken off the shipped list because the weekly job cannot read them (issue #287). Same shape as the shipped list's `shows`. `feed` null: the index builder (episode_index.py) looks the show up in Apple's directory by its name and reads the feed found there, so the name is the show's name as Apple lists it, or its beginning in whole words. `apple`: the show's id in Apple's directory. `cannot_read`: why the job cannot read the show, as found when it was checked; the job still tries, and the summary of a build gives it with the show's error. Does not ship with the plugin.",
+ "about": "Shows whose episodes the episode index also holds (issue #238) without being on the shipped default list (plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json): shows learners have named as their own, and shows taken off the shipped list because the weekly job cannot read them (issue #287). Same shape as the shipped list's `shows`. `feed` null: the index builder (episode_index.py) looks the show up in Apple's directory by its name and reads the feed found there, so the name is the show's name as Apple lists it, or its beginning in whole words. `apple`: the show's id in Apple's directory. `kind` \"digest\": a show that goes through a journal's issue or a week's papers (issue #751; see the shipped list). `cannot_read`: why the job cannot read the show, as found when it was checked; the job still tries, and the summary of a build gives it with the show's error. The last six (GeriPal to Blood Bank Guy) were added for blueprint domains that no listed show covered (issue #751): each is on Apple Podcasts under this name and id (checked 2026-12-21); whether the weekly job reads them shows in its summary. Does not ship with the plugin.",
  "shows": [
   {
    "name": "Infectious Disease Puscast",
    "area": "ID",
+   "kind": "digest",
    "feed": null
   },
   {
@@ -27,6 +28,7 @@
   {
    "name": "Eagle's Eye View",
    "area": "Cardiology",
+   "kind": "digest",
    "feed": null
   },
   {
@@ -37,11 +39,13 @@
   {
    "name": "JAMA Editors' Summary",
    "area": "Journal/news",
+   "kind": "digest",
    "feed": null
   },
   {
    "name": "NEJM This Week",
    "area": "Journal/news",
+   "kind": "digest",
    "feed": null
   },
   {
@@ -182,6 +186,43 @@
    "feed": null,
    "spotify": "https://open.spotify.com/show/0oR4qg0SOVCV3kSPcz9PXv",
    "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
+  },
+  {
+   "name": "GeriPal",
+   "area": "Geriatrics",
+   "feed": null,
+   "apple": 1164272877
+  },
+  {
+   "name": "Endocrine Feedback Loop",
+   "area": "Endocrinology",
+   "feed": "https://www.endocrine.org/-/media/endosociety/files/podcasts/efl/efl.xml",
+   "apple": 1736220650
+  },
+  {
+   "name": "Psychiatry & Psychotherapy Podcast",
+   "area": "Psychiatry",
+   "feed": null,
+   "apple": 1335892956
+  },
+  {
+   "name": "Dermasphere - The Dermatology Podcast",
+   "area": "Dermatology",
+   "kind": "digest",
+   "feed": null,
+   "apple": 1469274680
+  },
+  {
+   "name": "CREOGs Over Coffee",
+   "area": "Women's health",
+   "feed": null,
+   "apple": 1437744535
+  },
+  {
+   "name": "Blood Bank Guy Essentials Podcast",
+   "area": "Haematology/Oncology",
+   "feed": "https://bbguyessentials.libsyn.com/rss",
+   "apple": 1098058688
   }
  ]
 }

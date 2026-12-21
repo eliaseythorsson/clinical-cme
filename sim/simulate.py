@@ -1073,7 +1073,8 @@ def check_listening(rnd):
     (the any-app link and, when it has one, its Apple Podcasts page) are in the feedback as sent
     exactly as the engine gave them, and no podcast link was sent before the last answer. An
     item for which nothing suitable was found has no pick: that passes. The picks are counted
-    by how close the match was (issue #238). With listening turned off, nothing is expected."""
+    by where the episode holds its focus's entity (`on`, issue #751; `rungs` for a pick of an
+    older version, issue #238). With listening turned off, nothing is expected."""
     on = (
         rnd.plan.get("listening") is not False
         and ((rnd.start_state or rnd.state).get("config") or {}).get("listening", True) is not False
@@ -1084,6 +1085,7 @@ def check_listening(rnd):
         "picks": 0,
         "topics": len({it.get("topic") for it in rnd.items if it.get("topic")}),
         "rungs": {"specific": 0, "topic": 0, "broad": 0},
+        "where": {"title": 0, "lead": 0, "notes": 0, "broad": 0},
         "problems": [],
     }
     if not on:
@@ -1101,7 +1103,9 @@ def check_listening(rnd):
         problems.append("the final feedback has no Listening section")
     for p in picks if isinstance(picks, list) else []:
         out["picks"] += 1
-        if p.get("rung") in out["rungs"]:
+        if p.get("on") in out["where"]:
+            out["where"][p["on"]] += 1
+        elif p.get("rung") in out["rungs"]:
             out["rungs"][p["rung"]] += 1
         if not EPISODE_RE.match(str(p.get("link") or "")):
             problems.append("the pick for %s has no link to an episode" % p.get("topic"))
@@ -2365,6 +2369,16 @@ def report_markdown(rep):
                     "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
                     % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
                     if "from_kit" in d  # a report of before issue #238
+                    else "%d pick(s) for %d topic(s): %d titled on the point, %d that touch it, "
+                    "%d broader"
+                    % (
+                        d["picks"],
+                        d["topics"],
+                        d["where"]["title"],
+                        d["where"]["lead"] + d["where"]["notes"],
+                        d["where"]["broad"],
+                    )
+                    if sum((d.get("where") or {}).values())  # issue #751
                     else "%d pick(s) for %d topic(s): %d on the gap, %d on the topic, %d broader"
                     % (
                         d["picks"],

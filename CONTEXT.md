@@ -247,14 +247,21 @@ The prepared block (`deeper`) holding the checked studies for an item planned be
 _Avoid_: Deeper notes
 
 **Listening pick**:
-One of up to two podcast episodes a topic gets in the final feedback, chosen for the learner's gap, with a one-line reason.
+The podcast episode the examiner chose for one **focus**, given in the final feedback with a one-line reason.
 _Avoid_: recommendation, podcast link
 
-**Candidate episode**:
-One of up to three episodes per topic the checker finds at preparation, sealed in the kit; picks come from them.
+**Focus**:
+One point of an item that mattered, for which an episode is looked for: its **core** (the one entity an episode has to be about), its **points** (what the episode should cover) and its **broad** field. An item has up to four (issue #751).
+_Avoid_: gap keywords, ladder
+
+**Shortlist**:
+The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses one or none.
+
+**Verdict**:
+What the learner said of an episode they were given: good, weak or wrong, and a better one if they know it. Kept with the pick as a **case** in the ledger; the ranking learns from it.
 
 **Podcast sources**:
-The shows the learner trusts and the shows to avoid; asked once and always respected.
+The shows the learner trusts and the shows to avoid; asked once. An avoided show is never given; a trusted one comes first only among equal matches.
 
 **Reading pointer**:
 One of at most two further-reading items in the final feedback: a document, the exact section, the minutes and why it fits the gap.
@@ -499,9 +506,9 @@ A learner setting that adds a short feedback check and a store-integrity check a
 Every episode of the listed podcast shows in one file, built weekly on the `episode-index` branch; the plugin ships a cut-down **snapshot** (ADR 0027).
 _Avoid_: feed search, podcast search
 
-**Keyword ladder**:
-The three rungs by which a pick is matched: **specific** (the learner's gap, written after marking), **topic** (the kit's `names:`) and **broad** (the kit's `broad:`). A pick records its rung and whether the topic is only a **segment** of the episode (ADR 0027).
-_Avoid_: search terms, names to search by
+**Fit**:
+How well an episode matches a focus, 0 to 1: where it holds the core (title, opening lines, notes) times the share of the points it covers. A **round-up** (an episode on several subjects) fits less; an episode of a **digest** (a show that goes through a journal's issue) comes after every other. A pick records whether its focus is only a **segment** of the episode (ADR 0027).
+_Avoid_: rung, keyword ladder, search terms
 
 **Evidence index**:
 Passages of sources with their place, searched by a claim's keywords before the web (`evidence-match`, ADR 0028): the **open-text index** or a learner's **evidence library**.

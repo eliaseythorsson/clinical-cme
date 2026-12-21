@@ -227,7 +227,7 @@ for the reflection), then the same message as `reflection`.
   nothing that touches the case; it ends "The case follows." and the case follows in the same
   message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → round summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
-  `listening.on`, up to three episodes for the round (`listening.md`) → the Under the hood note, if the
+  `listening.on`, an episode for each point that mattered (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line

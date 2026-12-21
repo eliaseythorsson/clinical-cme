@@ -117,7 +117,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   feedback_text.py
 #     the feedback as sent: parts, repeats, points
 #   listen.py
-#     the listening picks (issue #238) -> listen-match
+#     the listening picks (issues #238, #751) -> listen-match
+#     what the learner said of an episode (issue #751)
 #   evidence.py
 #     the evidence indexes (issue #243)
 #     the ladder (issue #273) -> evidence-match

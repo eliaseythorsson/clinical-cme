@@ -76,14 +76,20 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `blueprints/` — checked blueprints for other specialties (`blueprints/README.md`)
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
-    `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238)
+    `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
+    `listen-eval` (#751)
     - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
       one load shared with `maintain.py`), then `central_records.py` (the records' problems,
       what is due), `central_seal.py` (`--seal`, the hash checked at `--results`),
       `central_lists.py` (`--list`) and `central_filing.py` (`--results`); each imports only
       from those above it, so a run copies all six
   - `episode_index.py` — the podcast episode index; `.github/workflows/episode-index.yml`
-    publishes it to the `episode-index` branch, never `main`
+    publishes it to the `episode-index` branch, never `main`, each build merged with the one
+    before
+  - `listen_eval.py` — the listening benchmark (#751): `listen_cases.json`, thirty foci with
+    the episodes worth giving, matched against an index as a round matches; the weekly index
+    job runs it on every build. With `--ledger`, what the matching learnt from a learner's
+    verdicts
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its

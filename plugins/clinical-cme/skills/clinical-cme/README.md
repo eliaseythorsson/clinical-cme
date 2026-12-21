@@ -105,7 +105,7 @@ references/feedback_guide.md  what the feedback says (examiner and author): guid
 references/feedback_live.md   what the examiner writes live: the messages' order, round summary,
                               figure links, sibling line, length
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
-references/listening.md       the final feedback's Listening section: up to three episodes a round
+references/listening.md       the final feedback's Listening section: an episode for each point that mattered
 references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)
 references/disputes.md        disputes, scores and gaps the learner sets, the learner's stop
 references/author.md          the author's brief: how a round's items and prepared feedback are written

@@ -11,6 +11,9 @@ on:
   pull_request:
     paths:
       - episode_index.py
+      - listen_eval.py
+      - listen_cases.json
+      - plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/listen.py
       - episode_shows_extra.json
       - plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json
       - .github/workflows/episode-index.yml
@@ -28,7 +31,13 @@ jobs:
       - name: Build the index
         run: |
           mkdir out
+          # the build before this one: its episodes that the feeds no longer give are kept
+          # (issue #751). Without it (the first build, or the branch not reached) nothing is.
+          curl -fsSL --max-time 120 -o previous.jsonl.gz \
+            "https://raw.githubusercontent.com/${{ github.repository }}/episode-index/episodes.jsonl.gz" \
+            || rm -f previous.jsonl.gz
           python maintain.py episode-index --out out/episodes.jsonl.gz --verbose \
+            $([ -f previous.jsonl.gz ] && echo "--previous previous.jsonl.gz") \
             ${{ github.event_name == 'pull_request' && '--apple-max 6 --apple-pause 2' || '' }} \
             | tee out/log.txt
           tail -n 1 out/log.txt > out/summary.json
@@ -39,6 +48,15 @@ jobs:
           assert s["ok"] and s["shows_read"] >= 70, "too few feeds were read"
           assert s["episodes"] > 5000, "too few episodes"
           PY
+      - name: The listening benchmark on this build
+        # issue #751: every case of listen_cases.json matched against the index just built, as a
+        # round matches (listen_eval.py). Published with the index; the build fails when fewer
+        # cases than these get a good episode first, or get one at all (on a pull request, where
+        # Apple is asked for a few shows only, the counts are printed and nothing fails).
+        run: |
+          python maintain.py listen-eval --index out/episodes.jsonl.gz \
+            ${{ github.event_name != 'pull_request' && '--min-first 24 --min-listed 28' || '' }} \
+            | tee out/listen_eval.json
       - uses: actions/upload-artifact@v4
         with:
           name: episode-index
@@ -66,6 +84,7 @@ jobs:
           Built by the `episode-index` workflow of the `main` branch (issue #238); this branch
           holds one commit, replaced at every build. `episodes.jsonl.gz`: the format is described
           at the top of `episode_index.py` on `main`. `summary.json`: what the build read.
+          `listen_eval.json`: the listening benchmark on this build (`listen_eval.py` on `main`).
           TXT
           git init -q -b episode-index
           git config user.name "github-actions[bot]"

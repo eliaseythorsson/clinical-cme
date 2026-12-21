@@ -39,8 +39,8 @@ reasoning) and a **full case**. In order:
 3. **The final feedback**: the case step by step as marked, a numbered point for each rule the
    answer got wrong (each explained once, [ADR 0040](adr/0040-one-home-per-point.md)), a round
    summary (a few lines to remember, mastery 0–5 per topic, a coding line), reading pointers and,
-   optionally, up to three podcast episodes and a short note on the mechanism behind one decision
-   ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
+   optionally, podcast episodes for the points missed and a short note on the mechanism behind one
+   decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
 4. **A one-minute reflection**: comfort with each topic (1–5), how the learner thinks they did,
    what felt solid and what felt shaky
    ([`grading.md` §3](../plugins/clinical-cme/skills/clinical-cme/references/grading.md)).
@@ -254,8 +254,9 @@ data ([ADR 0008](adr/0008-no-hosted-connector.md)).
 The engine makes no network calls. The model searches the web to check evidence and find
 figures; the queries name clinical topics, not the learner. Podcast episodes are not searched
 for: the model downloads the episode index, one file built weekly from the listed shows' feeds
-(`episode_index.py`, published on the repository's `episode-index` branch), and the engine
-matches the round's keywords against it locally (issue #238).
+(`episode_index.py`, published on the repository's `episode-index` branch), the engine lists
+the best few episodes for each point that mattered, and the examiner chooses among them (issues
+#238, #751). What the learner says of an episode is kept in the ledger and moves the ranking.
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. Nothing goes to the maintainer; there is no telemetry. Cases
 are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks

@@ -11,8 +11,9 @@ has `listening` false): the keywords by which the round's episodes are found onc
 
 - `points:` the point the item tests and its likely failure points (the tempting wrong turn,
   the rubric elements a learner may miss);
-- `names:` the topic's keywords: the disease, organism or drug the topic turns on, as an
-  episode's title would name it, with its synonyms, older names and usual abbreviation;
+- `names:` the one entity an episode has to be about: the disease, organism, drug or trial the
+  topic turns on, as short as an episode's title would name it (`sickle cell`), with its
+  synonyms, older names and usual abbreviation;
 - `broad:` the broader field's keywords, for when no episode is on the topic itself: the
   parent condition (neutropenia, for neutropenic fever), the organism's order or group
   (Mucorales, for mucormycosis), the drug's class, the syndrome the topic belongs to.
@@ -30,10 +31,9 @@ Q2 | points: … | names: mucormycosis; zygomycosis | broad: Mucorales; invasive
 2. A keyword is matched at the start of a word, so a plural or a longer form counts
    (`tubercul` is not needed for tuberculosis and tuberculous: write `tuberculosis`); a keyword
    of up to four letters is matched as a whole word (`TB`, `SAB`).
-3. `names:` is specific enough that an episode holding one of them is about the topic; `broad:`
-   is the next field out, not a word every episode holds ("infection", "treatment").
+3. `names:` is one entity: an episode holding any of its words is about the topic (for myositis
+   on a checkpoint inhibitor: the inhibitor, not `myositis`); `broad:` is the next field out,
+   not a word every episode holds ("infection", "treatment").
 4. The author searches for nothing (rule 1.3): naming the keywords is not searching. No
-   episode is named in a kit; the episodes are matched after grading, from the learner's gap.
-5. An episode is one of 5 to 120 minutes; length is no reason to prefer one over another. Shows
-   on the learner's `trusted` list come first among equal matches; a show on the `avoid` list is
-   never given.
+   episode is named in a kit; the examiner chooses them after grading, by the points missed.
+5. An episode may be of any length. A show on the `avoid` list is never given.

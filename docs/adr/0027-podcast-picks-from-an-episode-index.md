@@ -55,3 +55,71 @@ matches keywords against the index.
 - The any-app link depends on pod.link, a service run by one person. If it goes, the index
   still holds each episode's own page and Apple page.
 - The snapshot ages between releases; the section says its date when it is used.
+
+## Amended 2026-12-21 (issue #751): a shortlist, the examiner's choice, the learner's verdict
+
+In round S0052 the index held the right episode for each of three items and the round gave a
+news digest, an episode on another disease and an episode on one word of the gap. The index was
+not at fault; the matching was, in two ways. It ranked by where a keyword stood, not by how much
+of the item an episode covers: any one keyword was a match, a word of the gap in a title beat
+the topic in a title, and the learner's list of shows won ties before a list of segments lost
+them. And it gave one episode that nobody judged: the examiner saw a title, never a description,
+and could take it or give nothing. Measured on thirty items of seven rounds against the index of
+that day, a good episode was first for 16 and in the best five for 23; reordering the same
+ladder gave 17 and 27. Decided with the owner on 2026-12-21:
+
+- **A focus, not a ladder.** An episode is looked for per point that mattered, the case and
+  the questions alike, up to four an item: its **core** (the one entity an episode has to be
+  about, with its other names), its **points** (what the episode should cover: the decision, what
+  was missed, the trial the teaching rests on) and its **broad** field. The examiner writes the
+  foci after marking; the kit's `names:` (now one entity) and `broad:` fill a field left empty. A
+  point with a subject of its own (a penicillin allergy label in a sepsis case) has that as its
+  core: the old rule that a gap's words count only beside a topic word kept such episodes out.
+- **Fit.** 0 to 1: where the episode holds a core word (title 1, opening lines 0.6, notes 0.3)
+  times how much of the points it covers (0.55 with none, 1 with all; a rarer keyword counts for
+  more; a keyword no episode holds counts for nothing and is reported). Only the broad field's
+  words: a quarter of that. An episode on several subjects (a round-up, by its title) fits 0.6
+  as well. Among equal fits a newer episode and a title that is mostly the entity come first.
+- **Digests last.** A show that goes through a journal's issue or a week's papers (JAMA
+  Editors' Summary, NEJM This Week and their like) is listed after every other, whatever its
+  fit. The show lists say which (`kind`); for an index built before they did, a show most of
+  whose titles are round-ups is one.
+- **No length.** The 5 to 120 minute window is gone, and length is no part of the ranking: a
+  short episode on a point the learner missed is the highest yield there is.
+- **The learner's list of shows no longer ranks.** An avoided show is still never given. A
+  trusted one comes first only among equal matches: the owner's own list was the shows he had
+  asked to add to the index, a fifth of all episodes, and it won every tie.
+- **The examiner chooses.** `listen-match --focus …` lists the best five episodes of each
+  focus with the opening of their descriptions; `--pick` records the choice, one or none, and
+  the links are still copied by the engine. This gives up "no model in the loop" of the first
+  version: reading a shortlist costs about 600 tokens a focus (some 3,000 for a round with five
+  foci). The same index and keywords still give the same shortlist.
+- **Nothing rather than a weak episode, once weak is known.** The examiner may doubt a choice
+  (`--doubt`). A doubted choice, and one whose fit is under the learner's bar (below), is given
+  only in testing mode, marked as an unsure fit; otherwise it is withheld.
+- **The verdict.** Every episode given is kept in the ledger (`listening.cases`: its focus, its
+  fit, the show and title). In testing mode the close asks of each: good, weak or wrong, and a
+  better one if the learner knows it; a verdict may also come later, in any mode
+  (`testing-note`). The matching learns from the cases four ways: an episode given once is not
+  listed again; a show's standing moves its episodes up or down (between about 0.65 and 1.15,
+  slowly: three episodes' worth of prior); from eight verdicts on, the bar, the fit under which
+  the episodes were not worth giving, is read off them; and at every testing note the newest
+  judged cases are matched again against the index of the day, the counts kept in the note.
+- **The index keeps what it had.** Each weekly build is merged with the one before: an episode
+  a feed no longer lists, and the episodes of a show whose feed failed that week, stay. A busy
+  or slow host is asked again. Six shows were added for blueprint domains that had none.
+- **A benchmark.** `maintain.py listen-eval` matches thirty foci (`listen_cases.json`) against
+  an index and counts the cases with a good episode first and in the shortlist (28 and 30 of
+  30 on the index of 2026-12-21, by titles judged when it was written). The weekly job runs it
+  on every build and fails under 24 and 28.
+
+### Consequences
+
+- The kit's `names:` has to be one entity; a kit of an earlier version, with a second entity
+  among its names, still runs and lists that entity's episodes too, which the examiner passes
+  over.
+- A round's listening costs one download, two engine calls and the examiner's reading of the
+  shortlists: about two seconds of matching for eight foci on the full index.
+- What "good" means is the learner's own: with testing mode off nobody is asked, and the
+  matching learns only from verdicts the learner volunteers.
+- `rung` is no longer written; a session of an earlier version keeps it.

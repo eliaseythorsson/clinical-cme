@@ -39,9 +39,9 @@ are in, or attach your `state.json`."
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
 >   summarised in the feedback itself and precise pointers to the source.
-> - **Something to listen to.** Each round ends with up to three podcast episodes, chosen for
->   what you missed, with links that open your podcast app; you can name shows you trust, or
->   turn it off.
+> - **Something to listen to.** Each round ends with podcast episodes chosen for the points
+>   you missed, with links that open your podcast app; you can name shows to avoid, or turn it
+>   off.
 > - **One-minute reflection.** You rate your comfort and name what feels shaky; with your score,
 >   this decides when each topic comes back and which areas get more weight.
 > - **A full, searchable log.** Every session is saved word for word in your own private
@@ -146,7 +146,7 @@ offers it):
 > What should each round add? Untick anything you'd rather not have:
 > - **Flashcards**: cards for the facts each question touched, released when it is graded, to
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
-> - **Podcast picks**: up to three episodes at the end of a round, for what you missed, with a
+> - **Podcast picks**: episodes at the end of a round, one for each point you missed, with a
 >   link for Apple Podcasts and one that opens any podcast app.
 > - **Under the hood**: a short note at the end of the feedback on how something behind a decision
 >   works, and what it changes. About a minute to read.
@@ -409,12 +409,14 @@ or an older Opus) asks you first whether to go on or start again in a stronger m
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for
 a special round; otherwise it is written at the start.
 
-**What is the Listening section?** Up to three podcast episodes for the round, 5 to 120
-minutes, picked for what you missed: the closest match to your gap that exists, then to the
-topic, then to its wider field, and the section says which. Each comes with a link for Apple
-Podcasts and one that opens the episode in whichever podcast app you use. The episodes come
-from a list of about a hundred medical shows that is refreshed weekly; nothing is searched while
-you answer. Name shows you trust or want avoided at any time, or say "listening off".
+**What is the Listening section?** Podcast episodes for the round, one for each point that
+mattered, short or long: for each point the few episodes that fit it best are listed and the
+one that teaches it best is chosen, or none when none is good enough; the section says when an
+episode only touches the point. Each comes with a link for Apple Podcasts and one that opens
+the episode in whichever podcast app you use. The episodes come from a list of about a hundred
+medical shows that is refreshed weekly; nothing is searched while you answer. An episode is not
+given twice, and what you say of an episode ("that one was weak") is kept and moves its show up
+or down. Name shows you want avoided at any time, or say "listening off".
 
 **Whose guidelines does it use, and for which specialty?** The ones you chose at setup
 (International, meaning the major European and US societies, and internal/hospital medicine

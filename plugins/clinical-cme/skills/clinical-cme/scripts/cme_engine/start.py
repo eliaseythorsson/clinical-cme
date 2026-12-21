@@ -121,7 +121,7 @@ def status_dict(st, path, today):
         **guideline_context(st),  # what the examiner grades against
         # the learner's own paragraphs: the examiner pitches the feedback to them (standards.md rule 4)
         "pitch": {k: (st["profile"][k] or None) for k, _, _ in PARAGRAPHS},
-        # up to three podcast episodes in the final feedback: on or off, the shows to prefer and
+        # podcast episodes in the final feedback (listening.md): on or off, the shows to prefer and
         # to avoid, `ask_sources` while the learner has not been asked for them yet, and
         # `thin_coverage` when a block starts in a field the show list hardly covers (issue #238)
         "listening": start_listening(st),

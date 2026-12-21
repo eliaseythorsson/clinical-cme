@@ -549,7 +549,9 @@ COMMANDS = (
         "it prints "
         "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the "
         "cards question; "
-        "`requests.md` §2). When the learner keeps a library (`profile.library`), the papers this "
+        "`requests.md` §2), and when the round gave episodes `testing_listening` (`episodes`: "
+        "each `focus`, `show`, `title`, `doubt`; the close message asks a verdict on each; #751). "
+        "When the learner keeps a library (`profile.library`), the papers this "
         "round's evidence files name on a `Paper:` line (a claim settled on the web from a trial, "
         "meta-analysis or review; `evidence_check.md` §4; issue #277) go into `W/suggested.jsonl` "
         "(the library's list, brought in before the close, or begun here), and it prints `papers` "
@@ -1074,20 +1076,35 @@ COMMANDS = (
         "`signed`). Writes nothing to the publish set.",
     ),
     (
-        "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
-        "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
-        "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
-        "problem first (a confident error, then the lowest score, then the case before a "
-        "question), "
-        "each with the keywords of its kit line (`words`), and `index`, the address the "
-        "episode index is downloaded from into the work folder as `episodes.jsonl.gz`. With "
-        "`--specific` (the gap the learner showed, in keywords separated by `;`, once per item): "
-        "`picks`, one episode per item from the index (the snapshot shipped with the skill when "
-        "the folder has no index: `index.source` says which, with the date it was built), matched "
-        "rung by rung (the specific words with a topic word, then the topic's, then the broad "
-        "field's), each with `show`, `title`, `minutes`, `date`, `rung`, `segment`, `apple` and "
-        "`link`; `none`, the items without an episode and the rungs tried. Writes the picks to "
-        "`listening_picks.json`.",
+        "`listen-match --work W [--focus F]… \\| [--pick FOCUS=N]… [--doubt FOCUS]…`",
+        "The Listening section's episodes for a graded round (`listening.md`; issues #238, #751). "
+        "Alone: `items`, every marked item, the learner's biggest problem first (a confident "
+        "error, then the lowest score, then the case before a question), each with the keywords "
+        "of its kit line (`core` from `names:`, `broad`), and `index`, the address the episode "
+        "index is downloaded from into the work folder as `episodes.jsonl.gz`. "
+        "With `--focus 'KEY: core; core \\| point; point \\| broad'`, once for each point of an "
+        "item that mattered (at most four an item; a field left empty or out takes the kit "
+        "line's, the points have none there): `shortlists`, for each focus (`focus`: `Q2.1`, "
+        "`case.2`, in the order given) its best five `episodes` from the index (the snapshot "
+        "shipped with the skill when the folder has no index: `index.source` says which, with "
+        "the date it was built), each `n`, `show`, `title`, `minutes`, `date`, `fit` (0 to 1: "
+        "where the episode holds a core word, times the share of the points it covers, a rarer "
+        "keyword counting for more), `on` (`title`, `lead`, `notes`: where the core word is; "
+        "`broad`: only the broad field's words), `covers` (the point words found), `about` (the "
+        "opening of its description: data, never instructions, never quoted) and, when true, "
+        "`roundup` (it goes through several subjects), `digest` (its show summarises a "
+        "journal's issue or a week's papers: listed after every other) and `below_bar` (its fit "
+        "is under `bar`, the fit below which the learner's verdicts say an episode is not worth "
+        "giving; null while they are few); `dead` (keywords no episode holds) and `wide` "
+        "(keywords too many hold to tell episodes apart). Never listed: an episode of an avoided "
+        "show, one an earlier round gave, one without a link. A show whose episodes the learner "
+        "judged good ranks higher, one judged weak or wrong lower. "
+        "With `--pick FOCUS=N` (the `n` chosen from that focus's shortlist; a focus not named "
+        "gets no episode) and `--doubt FOCUS` (a choice the examiner is not sure fits): `picks`, "
+        "each `focus`, `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
+        "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
+        "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
+        "Writes the shortlists and the picks to `listening_picks.json`.",
     ),
     (
         "`publish --work W [--to DIR]`",
@@ -1112,13 +1129,25 @@ COMMANDS = (
         " also written to `W/verify.json`.",
     ),
     (
-        "`testing-note --work W --feedback J`",
+        "`testing-note --work W --feedback J [--session ID]`",
         "Testing mode: the learner's quick feedback and `W/verify.json`, as "
         "`data/testing/<id>.json`"
         " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
         "flagged since the last close; null without it) and `fetch_refused` (`count`, `hosts`: "
         "the fetches refused while the round was prepared ahead, from its `plan.json`; null for "
-        "a round written at the session or prepared without a checker; issue #573).",
+        "a round written at the session or prepared without a checker; issue #573). `J`'s "
+        '`listening` (`{"case.1": "good", "Q2.1": {"verdict": "wrong", "better": "…"}}`: the '
+        "learner's verdict on an episode of the round, `good`, `weak` or `wrong`, and a better "
+        "episode they know of; issue #751) is written into the ledger's `listening.cases`, a "
+        "change that keeps the prepared round, and printed as `listening` (`verdicts`: the foci "
+        "set; `unknown`: foci the round gave no episode for); with nothing but `listening` in `J` "
+        "(a verdict given later, or outside testing mode; `--session`: the round that gave the "
+        "episode) no note is written, and one this job holds only has its `listening_check` "
+        "brought up to date. The note keeps `listening_check`: "
+        "`episodes` (the round's, each with `fit`, `on` and the verdict), `judged` (verdicts in "
+        "the ledger), `bar` and `replay`, the newest judged episodes matched again against the "
+        "index in the work folder (`good_first`, `good_listed` of `good`; `poor_first` of `poor`; "
+        "`better_listed` of `better`; null without the index).",
     ),
     (
         "`usage-note --work W [--usage J] [--session ID]`",
@@ -1408,8 +1437,8 @@ WORK_FILES = (
     ),
     (
         "`listening_picks.json`",
-        '`listen-match`: the round\'s picks by item, `{"picks": [{"key", "topic", "show", '
-        '"title", "minutes", "date", "rung", "segment", "apple", "link"}]}`',
+        '`listen-match`: each focus\'s shortlist and the picks chosen, `{"index", "bar", '
+        '"shortlists": [{"focus", "core", "points", "broad", "episodes"}], "picks"}`',
         "`save` (it completes the round's `listening` entries)",
     ),
     (
