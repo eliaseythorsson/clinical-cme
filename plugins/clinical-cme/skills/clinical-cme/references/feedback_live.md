@@ -1,7 +1,7 @@
 # The feedback: what the examiner writes live
 
 The parts of the feedback that only the examiner writes, once the answers are in: the order of
-the messages, the scores, the gap summary, the figure links, the sibling line, and the
+the messages, the scores, the round summary, the figure links, the sibling line, and the
 feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
 feedback says and which the author reads too. Letters A–F and a § without a file name are
 `feedback_guide.md`'s, where each part moved here leaves a pointer.
@@ -12,7 +12,7 @@ Two messages, each sent the moment its part is graded, each opening with the glo
 (`feedback_guide.md` §6.1):
 
 - **Part 1, after the short questions are answered**: glossary line, A (for these items
-  only), B, B2. It closes with one line on the score so far and "The case follows." No gap
+  only), B, B2. It closes with one line on the score so far and "The case follows." No round
   summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
   `standards.md`). The case is sent straight after it. A session that can send mid-turn sends
   it item by item, each once drafted (`turn --sent --piece`), the first with
@@ -45,24 +45,31 @@ An answer outside the key that is defensible on current evidence is credited, an
 corrected in the feedback ("your answer is also acceptable because …"); never grade down
 an answer only for not matching the wording of the key.
 
-### D. Gap summary
-- New gaps, written precisely enough to re-test: the decision point, the correct rule,
-  and what the learner did instead.
+### D. Round summary
+The one part that repeats, in short form only:
+
+- **Remember**: three to five lines of at most 15 words each, the rules most worth keeping from
+  the round's points, the questions' included: no reasons, nothing new.
+- **Scores**: mastery 0–5 per topic tested, on one line (0 not seen, 1 major gaps, 2 important
+  gaps, 3 safe but incomplete, 4 sound with minor gaps, 5 expert).
+
+Then only what no part of the message said:
+
 - Prior gaps re-tested: resolved, partly resolved or persisting, against the gap's own text
   (`given.record`). A gap counts as re-tested
   only if an item asked about its decision point; that item carries `retests` in the form,
   and only then can the gap close.
 - Transfer gaps: knowledge shown in one item but not applied in another.
-- Calibration notes: confident and wrong (a misconception, highest priority), correct
-  but guessed (not yet mastered), unsure but correct (likely to be stronger than they
-  feel).
-- Mastery score 0–5 per topic tested (0 not seen, 1 major gaps, 2 important gaps,
-  3 safe but incomplete, 4 sound with minor gaps, 5 expert), with a one-line rationale.
+- Calibration notes: correct but guessed (not yet mastered), unsure but correct (likely to be
+  stronger than they feel); confident and wrong is said at its point.
 - **Coding** (when `config.show_coding` is true): one line classifying the round's errors
   (`coding.md` §4). The full coding goes in the form and the log.
 - **Errata**: if this round showed that something taught in an earlier session was wrong or
   has since changed, say so here in one line ("Correction to S0012: …"); it is logged as an
   erratum.
+
+A new gap is a point of the message, not listed again; its full text, precise enough to re-test
+(the decision point, the correct rule, what the learner did instead), goes into the form's `gaps`.
 
 ### E. Further reading: the form
 
@@ -75,9 +82,9 @@ form): `save` writes them into the session document and the learner's page lists
 A link to a real figure, so the learner sees the visual finding they read about (ADR 0016). Not
 a section of its own: each link sits **inline, beside what it belongs to**.
 
-- **Part 1**: beside the focused question's rubric row (B2, the rubric) or the MCQ's decisive data point (B)
-  the finding belongs to. **Part 2**: beside the case's rubric row (C, the rubric), or in that element's
-  teaching. Never in the reveal, and never in part 1 for anything of the case.
+- **Part 1**: beside the focused question's step (B2) or the MCQ's decisive data point (B)
+  the finding belongs to. **Part 2**: beside the case's step (C), or in that element's
+  point. Never in the reveal, and never in part 1 for anything of the case.
 - **Form**: a plain link, never an embedded image (no `![…](…)`): the finding, the source and
   one line on what to look at, e.g. "Figure: reversed halo sign, Radiopaedia — look at the
   ground glass inside a complete ring of consolidation: https://…". A source marked "(sign-in)"
@@ -114,7 +121,8 @@ sent in the session document, and the learner's page lists it under "Reading, li
 
 By the mark: `feedback_guide.md` §4. A missed or partial element, or a wrong MCQ, then follows
 its `cause` (`coding_cause.md`): the draft's line for it names the cause and what it holds, and a
-finished block is cut to that. Only a rule not known is taught again:
+finished block is cut to that. Only a rule not known is taught again; the depth goes to a wrong
+belief (misapplied, outdated, a confident error): name it, say where it would hold, and why not here.
 
 | Cause | The feedback holds |
 |---|---|
@@ -125,6 +133,10 @@ finished block is cut to that. Only a rule not known is taught again:
 | `data_gathering` | what in the stem should have prompted the request, and what the result would have changed |
 | `synthesis` | where the answer shows the rule was known, then the step where the reasoning turned |
 | `slip` | one line naming the slip and stating the right value or step, the block dropped |
+
+A slip's line sits on its step; every other cause is a numbered point (a miss before a partial,
+a wrong belief first). Move an unsafe or confident error to the top, merge points on one rule,
+renumber the steps' arrows.
 
 ### 4.2 The sibling line (two-level blueprint)
 
@@ -155,14 +167,14 @@ is welcome. Never elsewhere, never as a formula.
 
 ## 5. Length and time
 
-Aim for about 4,500 words over both parts for a round of about 55 minutes (owner, #704), less
-for a shorter one; `save` notes a feedback over it, with the words per part. The figure is depth
-to give, not a cap: spend the words where the gaps are, on what this learner missed. Use
-headings, short paragraphs and the tables above so it scans quickly. Do not pad correct answers
-to look thorough. No pointers back (§6.3).
+No word target: the length follows from the answer. The fixed parts are short by
+rule and the words go into the points, by the cause of each miss (§4): a round answered well is
+short. Use headings, short paragraphs and the tables above so it scans quickly. Do not pad
+correct answers to look thorough. `save` records each part's words and warns when a message
+repeats itself.
 
 **Tailoring goes into the live parts**; the finished blocks go as they stand. First words within
 about 30 seconds, then no stall: each piece lands before the last is read (200 words a minute,
 #704). An answer outside the key, a defensible alternative or a key to correct gets the time it
 needs. The clock measures the wait; it is met by writing each message once and starting sooner
-(#705), never by cutting: nobody shortens the feedback to meet the clock or the figure.
+(#705), never by cutting a point's teaching.

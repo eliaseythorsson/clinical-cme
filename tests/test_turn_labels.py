@@ -428,7 +428,7 @@ def test_a_stop_during_the_case_closes_the_round_on_the_questions_the_case_set_a
     draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
     assert (
         "<!-- block: Q1" not in draft
-        and "the gap summary" in draft
+        and "the round summary" in draft
         and "reflection prompt" in draft
     )
     seen = finish(t, out)

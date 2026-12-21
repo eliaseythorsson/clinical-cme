@@ -46,8 +46,20 @@ The sealed file beside an item file that holds its feedback's text: prepared blo
 _Avoid_: feedback notes
 
 **Prepared block**:
-One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, model answer, distractors, pearls, deeper evidence, or the teaching for one rubric element at one mark). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
+One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, the answer, distractors, the differential, deeper evidence, or the teaching for one rubric element marked down). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
 _Avoid_: template, canned feedback, snippet
+
+**Step**:
+The line the learner reads for one rubric element in the feedback: an action in at most 20 words, written by the author beside the element (rule 9). Read down, an item's steps are its model answer; the element itself is what the examiner marks against and is never shown (ADR 0040).
+_Avoid_: rubric row, label
+
+**Teaching point**:
+A numbered part of a feedback message (①, ②, …) that explains one rule the answer got wrong: the only place that rule is explained. One or more rubric elements marked down belong to it, and their steps send there (ADR 0040).
+_Avoid_: briefing per element, pearl
+
+**Round summary**:
+The closing part of the final feedback: three to five lines to remember, the scores, and only what no earlier part said. The one place a message repeats itself, in short form (ADR 0040).
+_Avoid_: gap summary (the gaps' full text is in the grading form)
 
 **Marks before text**:
 The examiner marks every rubric element (tied to the learner's words) and every MCQ before any prepared block is used: the marks choose the blocks, never the reverse.

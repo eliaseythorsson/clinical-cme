@@ -82,8 +82,8 @@ def test_a_partial_mark_drafts_under_both_values_of_the_setting(tmp_path, on):
     marked(rnd, q2=("partial", "hit"))
     out = draft(rnd, "questions")
     text = read(rnd, "draft_questions.md")
-    assert "- ◐ RUBRIC-DECISION: lumbar puncture" in text
-    assert "<!-- block: Q2.2 hit -->" in text
+    assert "- ◐ [live: this step" in text and '"RUBRIC-DECISION: lumbar puncture"] → ①' in text
+    assert "<!-- block: Q2.2 hit -->" not in text  # answered well: its step line (#749)
     if not on:  # as today: the prepared partial block, no line to cut
         assert "<!-- block: Q2.1 partial -->" in text and text_of("Q2.1 partial") in text
         assert "<!-- block: Q2.1 missed -->" not in text and CUT not in text
@@ -92,7 +92,7 @@ def test_a_partial_mark_drafts_under_both_values_of_the_setting(tmp_path, on):
         line = "[live: %s]" % (cme.PARTIAL_FROM_MISSED % ("Q2", 1, "Q2.1 missed"))
         assert line.startswith("[live: partial mark on Q2.1: ") and CUT in line and line in text
         assert text.index(line) < text.index("<!-- block: Q2.1 missed -->")
-        assert text_of("Q2.1 missed") in text and "Q2.1 partial" not in text
+        assert text_of("Q2.1 missed") in text and "<!-- block: Q2.1 partial -->" not in text
         assert "no_prepared_text" not in out
 
 

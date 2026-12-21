@@ -164,7 +164,7 @@ def test_the_questions_feedback_in_one_message_is_filed_as_before(tmp_path):
 def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_around_them(
     tmp_path,
 ):
-    """#553: the draft's first line sends each finished block as it stands, and an item's verdict,
+    """#553: the draft's first line sends each finished block as it stands, and an item's result,
     credit outside the key and a corrected key share one live slot."""
     t = learner(tmp_path, "questions_one_step")
     to_questions_feedback(t)
@@ -172,7 +172,8 @@ def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_aro
         draft = fh.read()
     first = draft.splitlines()[0]
     assert "as it stands" in first and "drop one whole" in first
-    verdicts = [line for line in draft.splitlines() if line.startswith("[live: the verdict")]
+    assert "an earlier part of this message" in first  # the fourth test (#749)
+    verdicts = [line for line in draft.splitlines() if line.startswith("[live: the result")]
     assert verdicts and all("outside the key" in line for line in verdicts)
     assert draft.count("outside the key") == len(verdicts)  # no slot of its own any more
 

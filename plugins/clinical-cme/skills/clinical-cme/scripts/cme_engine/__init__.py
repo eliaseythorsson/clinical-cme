@@ -114,6 +114,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
 #     the lint of a written round -> keys
+#   feedback_text.py
+#     the feedback as sent: parts, repeats, points
 #   listen.py
 #     the listening picks (issue #238) -> listen-match
 #   evidence.py

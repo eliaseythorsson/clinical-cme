@@ -1,9 +1,10 @@
 """Issue #78 (ADR 0009): the feedback is assembled from prepared, checked text and adapted live.
 The kits hold finished blocks (rule 8), one per part of an item's feedback and one per rubric
-element and mark; the lint requires them; once the examiner has marked the grading form (marks
-before text), `draft` puts the blocks the marks call for into the feedback's order, with the
-rubric as marked and the live parts left to write; `save` records in the session document only
-which blocks were used as prepared, changed or left out."""
+element and mark that costs marks; the lint requires them; once the examiner has marked the
+grading form (marks before text), `draft` puts the blocks the marks call for into the feedback's
+order, with the answer step by step as marked and the live parts left to write (issue #749: an
+element answered well has its step line and no block); `save` records in the session document
+only which blocks were used as prepared, changed or left out."""
 
 import json
 import os
@@ -41,7 +42,8 @@ def text_of(bid):
 
 
 def blocks(kid, typ, elements=0, deeper=False):
-    kinds = [(None, k) for k in cme.BLOCK_ITEM_KINDS[typ]]
+    """A kit as one written before issue #749 holds it: with the `n hit` blocks and the pearls."""
+    kinds = [(None, k) for k in cme.BLOCK_ITEM_KINDS[typ] + cme.BLOCK_ITEM_OPTIONAL.get(typ, ())]
     kinds += [(n, m) for n in range(1, elements + 1) for m in cme.RUBRIC_MARKS]
     if deeper:
         kinds.append((None, cme.BLOCK_DEEPER))
@@ -182,16 +184,16 @@ def test_a_form_entry_without_a_key_is_passed_over(rnd):
     f = marked(rnd)
     f["items"] += [{"type": "mcq", "correct": None}, "not an item"]
     rnd.write("round.json", f)
-    assert draft(rnd, "questions")["blocks"] == 9
+    assert draft(rnd, "questions")["blocks"] == 8  # Q2.1 answered well: no block (#749)
 
 
-def test_the_marks_choose_the_blocks_and_the_rubric_is_shown_with_the_learners_words(rnd):
+def test_the_marks_choose_the_blocks_and_the_answer_is_shown_step_by_step(rnd):
     answered(rnd, "questions")
     kits(rnd)
     marked(rnd)
     out = draft(rnd, "questions")
     assert out["file"] == "draft_questions.md" and out["sent_as"] == "feedback_questions.md"
-    assert out["final"] is False and out["blocks"] == 9
+    assert out["final"] is False and out["blocks"] == 8 and out["points"] == 1
     text = read(rnd, "draft_questions.md")
     for bid in (
         "Q1 reveal",
@@ -201,20 +203,34 @@ def test_the_marks_choose_the_blocks_and_the_rubric_is_shown_with_the_learners_w
         "Q1 missed",
         "Q2 model",
         "Q2 decisive",
-        "Q2.1 hit",
         "Q2.2 missed",
     ):
         assert "<!-- block: %s -->" % bid in text and text_of(bid) in text, bid
-    for bid in ("Q1 hit", "Q1 deeper", "Q2.1 missed", "Q2.1 partial", "Q2.2 hit"):
-        assert "<!-- block: %s -->" % bid not in text, bid  # right but unsure: the full briefing
-    assert '- ✓ RUBRIC-DECISION: lumbar puncture — "LP now"' in text
-    assert "- ✗ RUBRIC-REASON: CT sensitivity falls after six hours — not in your answer" in text
-    # the reveals first, then the MCQ, then the focused question; the case follows
+    # right but unsure: the full briefing; an element answered well: its step line, no block
+    for bid in ("Q1 hit", "Q1 deeper", "Q2.1 hit", "Q2.1 missed", "Q2.1 partial", "Q2.2 hit"):
+        assert "<!-- block: %s -->" % bid not in text, bid
+    # a rubric written before steps: the examiner writes each step, from its element
+    assert (
+        "- ✓ [live: this step as an action, in at most 20 words, from the element: "
+        '"RUBRIC-DECISION: lumbar puncture"]' in text
+    )
+    assert (
+        '"RUBRIC-REASON: CT sensitivity falls after six hours"] → ①' in text
+        and "LP now" not in text  # the learner's words stay in the grading form
+    )
+    # the reveals first, then the MCQ, then the focused question: its result, its answer line,
+    # the steps, the decisive point, the one teaching point; the case follows
     assert (
         text.index("Q2 reveal")
         < text.index("**Q1**")
         < text.index("**Q2 (focused)**")
-        < text.index("**Rubric**")
+        < text.index("[live: the result,")
+        < text.index("<!-- block: Q2 model -->")
+        < text.index("**The answer, step by step**")
+        < text.index("<!-- block: Q2 decisive -->")
+        < text.index("**What to take from it**")
+        < text.index("[live: point ① of Q2 (Q2.2 missed)")
+        < text.index("<!-- block: Q2.2 missed -->")
     )
     assert text.rstrip().endswith("The case follows.")
     assert "the prepared text uses DOAC" in text  # for the glossary line
@@ -271,18 +287,20 @@ def test_the_case_draft_is_the_final_message(rnd):
         < text.index("Stage 2")
         < text.index("RUBRIC-MGMT")
     )
-    for bid in (
-        "case reveal",
-        "case model",
-        "case.1 hit",
-        "case.2 partial",
-        "case.3 hit",
-        "case differential",
-        "case pearls",
-    ):
+    for bid in ("case reveal", "case model", "case.2 partial", "case differential"):
         assert "<!-- block: %s -->" % bid in text, bid
+    # answered well: the step line alone; and the case has no pearls (issue #749)
+    for bid in ("case.1 hit", "case.3 hit", "case pearls"):
+        assert "<!-- block: %s -->" % bid not in text, bid
+    assert (
+        text.index("**The case, step by step**")
+        < text.index("**What to take from it**")
+        < text.index("<!-- block: case.2 partial -->")
+        < text.index("<!-- block: case differential -->")
+    )
     assert "Q1 model" not in text  # the questions had their own message
-    assert "READING-POINTER" in text and "(verify)" not in text and "gap summary" in text
+    assert "READING-POINTER" in text and "(verify)" not in text
+    assert "[live: the round summary: under Remember," in text
     assert "the reflection prompt" in text
 
 
@@ -292,7 +310,7 @@ def test_a_round_prepared_before_blocks_drafts_with_the_gaps_marked(rnd):
     marked(rnd)
     out = draft(rnd, "questions")
     assert out["blocks"] == 0 and out["no_prepared_text"] >= 5
-    assert "[live: no prepared text for Q2.1 hit" in read(rnd, "draft_questions.md")
+    assert "[live: no prepared text for Q2.2 missed" in read(rnd, "draft_questions.md")
 
 
 # ---------------------------------------------------------------- the log records what was adapted
@@ -319,8 +337,6 @@ def test_save_records_which_blocks_were_used_changed_or_left_out(rnd):
                 text_of("Q1 distractors"),
                 text_of("Q1 hit"),
                 adapted,
-                text_of("Q2.1 hit"),
-                text_of("Q2.2 hit"),
                 "The case follows.",
             ]
         ),
@@ -331,7 +347,10 @@ def test_save_records_which_blocks_were_used_changed_or_left_out(rnd):
     counts = out["prepared_feedback"]
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     pf = doc["prepared_feedback"]
-    assert "Q1 model" in pf["as_prepared"] and "Q2.1 hit" in pf["as_prepared"]
+    assert "Q1 model" in pf["as_prepared"] and "Q1 hit" in pf["as_prepared"]
+    assert not any(
+        b.endswith((".1 hit", ".2 hit", "pearls")) for b in pf["shares"]
+    )  # never offered
     assert "Q2 model" in pf["changed"]
     assert "Q2 decisive" in pf["discarded"] and "case model" in pf["discarded"]
     assert (

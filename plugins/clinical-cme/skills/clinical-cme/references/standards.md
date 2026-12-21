@@ -271,12 +271,15 @@ one group, or none). An MCQ has none: its key is the correct option. The engine 
 elements into the grading form, where the examiner marks each hit, partial or missed, so
 write each as one line that can be marked against an answer (what makes a good element:
 `question_design.md` §11.3 for a focused question; for the case, the decisions of each stage).
+After ` :: ` each element carries its **step**: the line the learner reads for it, an action in
+at most 20 words that states nothing its element does not (its reason only where not obvious).
+Read down, the steps are the model answer; the element is never shown.
 
 ```
 <!-- rubric: Q4 -->
-- the decision: hold warfarin and give oral vitamin K
-- the decisive reason: INR above 9 with only minor bleeding
-- the safety element: no prothrombin complex concentrate without major bleeding
+- the decision: hold warfarin and give oral vitamin K :: Hold warfarin, give oral vitamin K
+- the decisive reason: INR above 9 with only minor bleeding :: Judge by the INR and the bleeding together
+- the safety element: no prothrombin complex concentrate without major bleeding :: Keep prothrombin complex concentrate for major bleeding
 <!-- /rubric -->
 
 <!-- rubric: case -->
@@ -290,8 +293,8 @@ Stage 2
 
 4. A rubric block starts `<!-- rubric: Q4 -->` (the key's own id) and ends `<!-- /rubric -->`;
    one per focused question and one for the case, each with at least one element. A missing,
-   empty or unclosed block, one for an MCQ or for a key with no header, or one inside a
-   `present` or `bank` block stops the round as a bad header does.
+   empty or unclosed block, one for an MCQ or for a key with no header, one inside a
+   `present` or `bank` block, or a step over 20 words stops the round as a bad header does.
 
 ## Rule 10. Results the learner did not see
 

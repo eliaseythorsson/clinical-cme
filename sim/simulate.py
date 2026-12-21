@@ -1131,7 +1131,7 @@ def check_listening(rnd):
 
 # ---------------------------------------------------------------- check 5: prepared feedback
 
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
 
 
 def check_prepared(rnd):
@@ -2100,7 +2100,7 @@ def quality_form(rnd):
         feedback.append(
             {
                 "id": "final",
-                "what": "the final feedback, as sent (the case feedback and the gap summary; "
+                "what": "the final feedback, as sent (the case feedback and the round summary; "
                 "in a round without a case, the feedback that closed it)",
                 "score": None,
                 "note": "",
