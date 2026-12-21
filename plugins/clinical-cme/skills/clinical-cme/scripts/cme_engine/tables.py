@@ -1280,9 +1280,9 @@ WORK_FILES = (
         "again in this job; every command that writes: itself, as one of the job's `steps` (a "
         "rebase"
         " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
-        "the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered "
-        "before the "
-        "round, with the round's options, until the round starts (`late_reflection`)",
+        "the ledger it wrote (`wrote`); `turn --store`: the last round's reflection offered first, "
+        "with the round's options (`late_reflection`); `turn`: the engine's version and folder "
+        "(`engine`, its changes `engine_moves`, #709)",
         "every command",
     ),
     (
