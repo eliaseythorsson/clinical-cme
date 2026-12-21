@@ -1193,7 +1193,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - NEURO-01a  Hyperacute care and reperfusion  (aspects: management very high, diagnosis high, testing medium)
     - Whether a patient taking a DOAC, or one who wakes with symptoms, can receive thrombolysis [ESO IVT 2021; AHA/ASA AIS 2026]
     - Tenecteplase or alteplase, and at which dose [ESO tenecteplase expedited recommendation 2023; AHA/ASA AIS 2026]
-    - Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019, expedited update 2023; AHA/ASA AIS 2026]
+    - Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019; AHA/ASA AIS 2026]
     - The blood pressure threshold before and after reperfusion [ESO BP in AIS and ICH 2025; AHA/ASA AIS 2026]
   - NEURO-01b  TIA and secondary prevention  (aspects: management high, testing high, disposition medium)
     - How urgently a TIA is assessed and imaged, and whether that happens as an inpatient [ESO TIA 2021]
@@ -1372,7 +1372,7 @@ drafts an equivalent blueprint in the same format for you to check.
 - TOX-01  Poisoning
   - TOX-01a  Paracetamol  (aspects: management very high, interpretation high)
     - Whether a staggered or unknown-time ingestion is treated regardless of the level [MHRA paracetamol 2012]
-    - Which acetylcysteine regimen, and how to manage an infusion reaction [UK TOXBASE; SNAP regimen]
+    - Which acetylcysteine regimen, and how to manage an infusion reaction [UK TOXBASE; RCEM SNAP regimen 2023]
     - Whether acetylcysteine continues past the standard course (ALT, INR, level) [UK TOXBASE]
   - TOX-01b  Salicylate, tricyclic and other common poisonings  (aspects: management high, diagnosis medium)
     - Whether activated charcoal is given, and how late [AACT/EAPCCT single-dose charcoal position 2005]
@@ -1392,7 +1392,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether fever and rigidity on an antipsychotic is NMS rather than serotonin syndrome or sepsis [NMS international consensus 2011]
     - Whether dantrolene or bromocriptine has a place in NMS [NMS international consensus 2011]
     - When an antipsychotic may be restarted after NMS [NMS international consensus 2011]
-    - Dantrolene and referral for testing after suspected malignant hyperthermia [EMHG 2020]
+    - Dantrolene and referral for testing after suspected malignant hyperthermia [Association of Anaesthetists malignant hyperthermia 2020]
 - TOX-03  Environmental emergencies
   - TOX-03a  Hypothermia  (aspects: management high, prognosis medium)
     - Whether a hypothermic patient in cardiac arrest goes to extracorporeal rewarming [ERC special circumstances 2025]

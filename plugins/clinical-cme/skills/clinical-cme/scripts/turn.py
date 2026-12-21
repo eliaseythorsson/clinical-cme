@@ -521,6 +521,11 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
+    if getattr(
+        args, "helper_tokens", None
+    ):  # the helpers that finished (#712), by the phase given in
+        given = "start" if args.store else usage_phase(ph)
+        E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -1625,7 +1630,7 @@ def reflection_form(work):
     return {
         "form": os.path.join(os.path.abspath(work), "reflection.json"),
         "what": "comfort and performance 1-5, solid and shaky areas (each shaky area a precise gap on a "
-        "blueprint ID), reading minutes, grade changes, as the form's `_form` says",
+        "blueprint ID), grade changes, as the form's `_form` says",
     }
 
 
@@ -2249,7 +2254,8 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
-    E.note_turn_load(work, "preparation", nxt)  # the round's usage (#669), its preparation
+    # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
+    E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
 

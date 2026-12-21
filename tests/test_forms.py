@@ -229,6 +229,23 @@ def test_the_reflection_brings_its_form(rnd):
     ]
     assert f["learner_stops"] == [] and "position" in f["_form"]["shapes"]["learner_stop"]
     assert f["performance"] is None and f["skipped"] is False
+    # #710: the reflection no longer asks for reading minutes; the form neither asks nor mentions it
+    assert "reading_minutes" not in f and "reading_minutes" not in json.dumps(f["_form"])
+
+
+def test_an_old_reflection_form_with_reading_minutes_still_closes(rnd):
+    # #710: a form written before the question was dropped may still carry the field
+    saved(rnd)
+    rnd.answer("reflection")
+    f = rnd.read_json("reflection.json")
+    f["performance"] = 3
+    f["reading_minutes"] = 12
+    rnd.write("reflection.json", f)
+    rnd.write("B.md", "### Discussion (verbatim)\n\nNone.\n")
+    out = rnd.run_json("--today", "2026-11-01", "close", "--work", rnd.path)
+    assert out["ok"] is True
+    st = rnd.read_json("publish", "data", "state.json")
+    assert st["sessions"][-1]["reading_minutes"] == 12 and st["agg"]["reading_minutes"] == 12
 
 
 def test_the_reflection_form_as_filled_is_applied_by_close(rnd):
