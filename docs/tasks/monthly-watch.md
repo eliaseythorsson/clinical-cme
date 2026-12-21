@@ -31,8 +31,9 @@ write ids, tags, years and links only.
 - `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
   must have no write access to it. The task's environment may attach it anyway (#501): the
   preflight's first check stops the run if the session can push to it.
-- `cme-library` (the ledger's `profile.library`): push access, used only by Part C step 7, and
-  only to write `suggested.jsonl`. The preflight's check decides; it is attached with `add_repo`
+- `cme-library` (the ledger's `profile.library`): push access, used for two things only: Part C
+  step 7 writes `suggested.jsonl`, and Part A step 5 pushes the results files and `results.digest`
+  to branch `guideline-checks` (#505), never `index`. The preflight's check decides; it is attached with `add_repo`
   only if that check fails (README "Preflight", #516).
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
@@ -52,7 +53,7 @@ write ids, tags, years and links only.
 2. **Part C, first.** Follow `docs/maintaining-guidelines.md`, "Part C: papers newer than the
    guideline", steps 1 to 8, with at most 40 web searches (step 5 counts them). No helper is
    started before Part C's step 5 has ended.
-3. **Part A.** Follow "Part A: the check", whole, including its one Claude Doc, with `--searches 150`
+3. **Part A.** Follow "Part A: the check", whole, including its push of the results and its one Claude Doc, with `--searches 150`
    in its step 2 and `--seal` in its step 4: the doc's first block is `results.digest`, without
    which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
