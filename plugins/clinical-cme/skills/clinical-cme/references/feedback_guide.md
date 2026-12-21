@@ -186,8 +186,8 @@ Each feedback message opens with a one-line glossary of the abbreviations it use
 ALT alanine aminotransferase; DOAC direct oral anticoagulant"), those on the rulebook's list of
 common abbreviations (rule 5.2) excepted: the draft names the ones its prepared text uses that
 are not on that list; add those your own text brings. The line starts with the word "Abbreviations:" and
-comes before the reveal. Each message's line is complete on its own: an abbreviation explained
-in the first message is explained again in the second if it is used there. It is part of the
+comes before the reveal (in pieces: the first's line covers the part's prepared text). Each
+message's line is complete on its own, the second repeating what it uses. It is part of the
 message as sent, so it is logged with it (`grading.md` §4). A message that uses no abbreviation has no line.
 
 ### 6.2 Results the learner did not see (rule 10)

@@ -33,7 +33,7 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `requested_cards.md`, `evidence_requests.md` | the examiner: the cards the learner asked for in the round (`requests.md` §4); the checker, or the examiner without helpers: their verdicts (`evidence_check.md` §8) | `request-card`, `save` and `close` (released with the round's cards when verified) |
 | `answers.md` | `answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`) | `save` (questions, case, final, notes), `close` (reflection) |
 | `feedback_questions.md`, `stage2.md`, `feedback.md` | the examiner: each message exactly as sent (`turn --sent`: `feedback.md`, as given) | `save` |
-| `draft_questions.md`, `draft.md` | `draft`: the feedback's prepared text chosen by the marks, with the live parts to write | the examiner; `save` (which blocks were used as prepared, changed or left out) |
+| `draft_questions.md`, `draft.md`, `draft_items/<item>.md` | `draft` (`--item`: one item's): the text the marks chose, live parts to write | the examiner; `save` (blocks used, changed or left out) |
 | `round.json` (`round_forms.md` §2) | `answer`: the grading form, one entry per key id, once a part's answers are in; the examiner fills it in | `save` |
 | `record.json` (`round_forms.md` §2), `A.md` | `save`: the round record, built from the key headers and `round.json`; part A as assembled | the simulation's checks; anyone who wants to see what was recorded |
 | `reflection.json` (`reflection_form.md` §3), `B.md` (`session_log.md` §3) | `answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the examiner | `close` |

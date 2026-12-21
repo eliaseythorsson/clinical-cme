@@ -151,7 +151,7 @@ COMMANDS = (
         "message arrives.",
     ),
     (
-        "`draft --work W --part questions\\|case\\|all`",
+        "`draft --work W --part questions\\|case\\|all [--item K]`",
         "Once the grading form is marked (every rubric element hit, partial or missed with the "
         "learner's words, every MCQ's `correct`, the `cause` of each miss; refused while one is "
         "blank: marks before text), "
@@ -178,7 +178,13 @@ COMMANDS = (
         "evidence file: check them and write their lines, `evidence_self_check.md` and `evidence_check.md` §8, before "
         "`save`, which never releases them otherwise). Stamps when the message was drafted "
         "(`draft:questions_feedback` or `draft:feedback` in `W/times.json`, once: run again it "
-        "keeps its first time; `round_clock.md` §6.2).",
+        "keeps its first time; `round_clock.md` §6.2). **`--item K`** (questions, a case to "
+        "follow; #717): the draft of short question K alone, `W/draft_items/K.md`, refused only "
+        "while K's marks are blank, so its feedback goes out (`turn --sent --piece`) while the "
+        "next is marked; the first item in the feedback's order carries the glossary line for "
+        "the part's prepared text and every reveal, the last the closing line, and with it the "
+        "whole `W/draft_questions.md` is written (every mark needed); the stamp is the first "
+        "item's draft. Prints `item`, `first`, `last` and, with the last, `whole`.",
     ),
     (
         "`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close "
@@ -1409,9 +1415,9 @@ WORK_FILES = (
         "`save`",
     ),
     (
-        "`draft_questions.md`, `draft.md`",
-        "`draft`: the feedback's prepared text chosen by the marks, with the live parts to write",
-        "the examiner; `save` (which blocks were used as prepared, changed or left out)",
+        "`draft_questions.md`, `draft.md`, `draft_items/<item>.md`",
+        "`draft` (`--item`: one item's): the text the marks chose, live parts to write",
+        "the examiner; `save` (blocks used, changed or left out)",
     ),
     (
         "`round.json` (`round_forms.md` §2)",

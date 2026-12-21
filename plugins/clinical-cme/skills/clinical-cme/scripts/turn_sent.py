@@ -31,7 +31,10 @@ def turn_sent(E, args, ph, message):
     """File what the assistant has just sent: the log's copy where the round keeps one, and the
     round's clock from it."""
     p, work = ph["phase"], args.work
-    if getattr(args, "piece", False) and (p != T.QFEEDBACK or T.dispute_pending(E, work)):
+    ahead = p == T.MARKING and T.by_item(E, work, ph)  # drafted item by item (#717)
+    if getattr(args, "piece", False) and (
+        p != T.QFEEDBACK and not ahead or T.dispute_pending(E, work)
+    ):
         E.die(
             "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
             "not phase %s: give the message to `turn --sent` alone" % p
@@ -68,6 +71,8 @@ def turn_sent(E, args, ph, message):
         return "sent:questions", questions_sent(E, work, args, message)
     if p == T.QFEEDBACK:
         return "sent:questions_feedback", questions_feedback_sent(E, work, args, message)
+    if ahead and getattr(args, "piece", False):
+        return "sent:questions_feedback", feedback_piece(E, work, args, message, marking=True)
     if p == T.STAGE2:
         write(work, E.STAGE2_FILE, message)
         T.step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
@@ -165,9 +170,10 @@ def pieces_open(E, work, doc=None):
     )
 
 
-def feedback_piece(E, work, args, message):
+def feedback_piece(E, work, args, message, marking=False):
     """Part of the questions' feedback, sent ahead of the rest: kept in the log's copy, the learner's
-    wait ended by the first piece; the phase stays until the piece that holds the case."""
+    wait ended by the first piece; the phase stays until the piece that holds the case. `marking`:
+    drafted item by item (#717), so the next item is marked and drafted next."""
     path = os.path.join(work, E.FEEDBACK_QUESTIONS_FILE)
     doc = E.read_times(work)
     e = pieces_open(E, work, doc)
@@ -183,6 +189,9 @@ def feedback_piece(E, work, args, message):
     e["pieces"] += 1
     e["words"] = len(E.read_text(path).split())
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+    key = T.next_item(E, work) if marking else None
+    if key:
+        return {"mark": T.grading_form(work, item=key), "then": "turn"}
     nxt = {
         "send": "the next item's feedback as soon as it is written (`turn --sent --piece`); the last "
         'ends "The case follows.", with `present` exactly as printed in the same message, given '

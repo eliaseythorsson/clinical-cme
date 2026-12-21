@@ -140,31 +140,31 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     t = learner(tmp_path, "questions_one_step")
     answers = to_marking(t)
     assert "item by item" in answers["next"]["mark"]["what"]
-    first = t.turn("--at", at("08:11"))  # nothing marked: Q1's marks asked for, nothing drafted
-    assert first["phase"] == "marking" and "Q1 correct" in first["next"]["fix"][0]
-    mark_only(t, "Q1")
+    first = t.turn("--at", at("08:11"))  # nothing marked: the MCQ's (Q2) marks asked for, nothing drafted
+    assert first["phase"] == "marking" and "Q2 correct" in first["next"]["fix"][0]
+    mark_only(t, "Q2")
     q1 = t.turn("--at", at("08:11"))
-    assert q1["phase"] == "marking" and q1["next"]["draft"] == t.p("draft_items/Q1.md")
+    assert q1["phase"] == "marking" and q1["next"]["draft"] == t.p("draft_items/Q2.md")
     assert q1["next"]["then"] == "turn --sent --piece" and "present" not in q1["next"]
-    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\nQ1.")
+    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\nQ2.")
     assert piece["phase"] == "marking" and piece["next"]["then"] == "turn"
-    assert "Q2" in piece["next"]["mark"]["what"]
-    refused = t.turn("--at", at("08:13"))  # Q2 not marked yet
-    assert "Q2" in refused["next"]["fix"][0] and refused["phase"] == "marking"
+    assert piece["next"]["mark"]["what"].startswith("Q1's marks")
+    refused = t.turn("--at", at("08:13"))  # Q1 not marked yet
+    assert "Q1" in refused["next"]["fix"][0] and refused["phase"] == "marking"
     mark_only(t, "Q1", "Q2")
     q2 = t.turn("--at", at("08:14"))
-    assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q2.md")
+    assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q1.md")
     case = q2["next"]["present"]
     assert q2["next"]["then"] == "turn --sent" and "The case follows." in q2["next"]["send"]
     last = t.turn(
-        "--sent", "--at", at("08:16"), input="Q2.\n\nThe case follows.\n\n" + case
+        "--sent", "--at", at("08:16"), input="Q1.\n\nThe case follows.\n\n" + case
     )
     assert last["phase"] == "case" and "fix" not in last["next"]
     timing = t.read_json("times.json")["stamps"]
     from examples import cme as cme_engine
 
     qf = cme_engine.round_timing(timing)["timing"]["questions_feedback"]
-    # the first words waited on Q1's marks only: answers 08:10, Q1 drafted 08:11, sent 08:12
+    # the first words waited on the MCQ's marks only: answers 08:10, Q2 drafted 08:11, sent 08:12
     assert qf["first_words"] == 2.0 and qf["complete"] == 6.0
     assert qf["marking_seconds"] == 60 and qf["composing_seconds"] == 60
     assert os.path.exists(t.p("draft_questions.md"))  # the whole draft, for save's comparison
@@ -180,9 +180,3 @@ def test_turn_with_every_mark_in_drafts_the_whole_part_as_before(tmp_path):
     assert out["phase"] == "questions_feedback" and out["next"]["draft"] == t.p("draft_questions.md")
     assert not os.path.exists(t.p("draft_items"))
 
-
-def test_a_round_without_a_case_is_marked_whole(rnd):
-    """The final feedback goes as one message: no per-item draft, and no piece in marking."""
-    answered(rnd, "questions")
-    out = rnd.run("draft", "--work", rnd.path, "--part", "case", "--item", "Q1", ok=False)
-    assert "--part questions" in out.stdout

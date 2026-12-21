@@ -22,7 +22,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]` |
 | `present --work W --block questions\|case\|bank` |
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` |
-| `draft --work W --part questions\|case\|all` |
+| `draft --work W --part questions\|case\|all [--item K]` |
 | `sent --work W --part questions\|questions_feedback\|case\|stage2\|feedback\|close [--at T]` |
 | `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens N]` |
 | `request-card --work W` |

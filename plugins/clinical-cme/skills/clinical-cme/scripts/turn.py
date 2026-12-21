@@ -950,6 +950,8 @@ def step_on(E, args, ph):
         return stage2_next(E, work)
     if p == FINAL:
         return {"then": "wait"}
+    if p == MARKING and by_item(E, work, ph):
+        return item_drafted(E, work, args.at)
     if p in (MARKING, QFEEDBACK, FEEDBACK):
         return drafted(E, work, ph["part"], args.at)
     if p in (SAVING, REFLECTION):  # run again after a fix: the round is recorded again (save §3.1)
@@ -1081,13 +1083,79 @@ def drafted(E, work, part="questions", at=None):
     return nxt
 
 
-def grading_form(work, part="questions"):
+def by_item(E, work, ph):
+    """The questions' feedback is drafted and sent item by item (#717): they are marked while a case
+    follows (not case_first), and the round was not ended."""
+    shape = ph.get("shape") or shape_of(E, work)
+    return (
+        ph.get("phase") == MARKING
+        and ph.get("part") == "questions"
+        and shape["case"]
+        and not shape["case_first"]
+        and not ph.get("ended")
+    )
+
+
+def item_path(E, work, key):
+    return os.path.join(os.path.abspath(work), E.DRAFT_ITEMS_DIR, key + ".md")
+
+
+def next_item(E, work):
+    """The first short question, in the feedback's order, not yet drafted alone; None when all are."""
+    return next(
+        (k for k in E.question_order(work) if not os.path.isfile(item_path(E, work, k))), None
+    )
+
+
+def item_drafted(E, work, at=None):
+    """Marking the questions while a case follows (#717): every mark in before any item was drafted
+    alone, the whole draft as before; else the next item's draft, once its own marks are in, its
+    feedback to send ahead while the next is marked; the last item's ends the part, with the case."""
+    key = next_item(E, work)
+    if key is None or key == E.question_order(work)[0]:
+        whole = drafted(E, work, "questions", at)
+        if "draft" in whole or key is None:
+            return whole
+    code, out = call(E, ["draft", "--work", work, "--part", "questions", "--item", key], at=at)
+    if code:
+        return {"mark": grading_form(work, item=key), "fix": [error_of(out)], "then": "turn"}
+    if out.get("last"):  # the whole draft is written: the last piece goes with the case
+        nxt = drafted(E, work, "questions", at)
+        nxt["draft"] = item_path(E, work, key)
+        nxt["send"] = (
+            "the feedback on %s, written from its draft as the pieces before it; it ends \"The case "
+            "follows.\"; then `present` exactly as printed, in one message (pieces you could not send "
+            "go first in it)" % key
+        )
+        return nxt
+    nxt = {
+        "draft": item_path(E, work, key),
+        "result": trimmed(out),
+        "send": "the feedback on %s, written from its draft (its [live: …] parts written, each finished "
+        "block as it stands, without the comment lines; nothing that touches the case), now, given "
+        "to `turn --sent --piece`; where you cannot send mid-turn, keep it for one message with the "
+        "rest and run `turn`" % key,
+        "then": "turn --sent --piece",
+    }
+    if out.get("cards_unverified"):
+        nxt["fix"] = [
+            "%d card(s) of %s have no verdict in the evidence file: write their lines before the "
+            "save (evidence_check.md §8)" % (out["cards_unverified"], key)
+        ]
+    return nxt
+
+
+def grading_form(work, part="questions", item=None, by_item=False):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
         "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
+    if item:
+        what = "%s's marks: %s" % (item, what)
+    elif by_item:
+        what += "; item by item in the feedback's order: mark the first, then `turn` drafts it"
     return {"form": os.path.join(os.path.abspath(work), "round.json"), "what": what}
 
 
@@ -1443,7 +1511,13 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         read.append(ref("evidence_depth.md", "an item has an evidence depth above 1"))
     if given["positions"]:
         read.append(ref("disputes.md", "the learner has position notes on these topics"))
-    nxt = {"open": opened, "read": read, "mark": grading_form(work, part), "result": trimmed(out)}
+    each = part == "questions" and shape["case"] and not shape["case_first"]
+    nxt = {
+        "open": opened,
+        "read": read,
+        "mark": grading_form(work, part, by_item=each and not from_form),
+        "result": trimmed(out),
+    }
     if unchecked:
         nxt["verify"] = (
             "no evidence file for %s: run its verification list now (grading_verify.md)"
