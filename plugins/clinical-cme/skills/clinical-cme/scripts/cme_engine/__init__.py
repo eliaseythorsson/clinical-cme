@@ -147,6 +147,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     cards from past rounds (#110) -> backfill, finish-backfill
 #   forms.py
 #     the grading and reflection forms
+#     the learner's record (issue #715)
 #   draft.py
 #     the draft: prepared text by the marks -> draft
 #   testing.py

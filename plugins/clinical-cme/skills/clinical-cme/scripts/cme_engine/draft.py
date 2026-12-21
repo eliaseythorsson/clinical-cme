@@ -9,7 +9,8 @@ import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, checks_flags
-from .clock import answer_blocks, read_times
+from .clock import answer_blocks, read_times, stamp, stamp_time
+from .constants import CAUSES
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
 from .lint import (
@@ -58,6 +59,7 @@ from .work import (
 
 DRAFT_FILES = {"questions": "draft_questions.md", "final": "draft.md"}
 DRAFT_SENT = {"draft_questions.md": FEEDBACK_QUESTIONS_FILE, "draft.md": FEEDBACK_FILE}
+DRAFT_MESSAGE = {"draft_questions.md": "questions_feedback", "draft.md": "feedback"}  # its stamp
 DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -142,10 +144,42 @@ VERDICT_LIVE = (
 # examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
 TEACH_LIVE = (
     "%s on %s: write the feedback on this mark from the teaching block below (its facts, with "
-    "their claims), in feedback_guide.md's form: for a miss the full briefing, for a partial what "
-    "the answer lacked, for a hit two lines. Add no figure, dose or source the block, the key or "
-    "the answer does not hold"
+    "their claims), %s. Add no figure, dose or source the block, the key or the answer does not "
+    "hold"
 )
+TEACH_BY_MARK = (
+    "in feedback_guide.md's form: for a miss the full briefing, for a partial what the answer "
+    "lacked, for a hit two lines"
+)
+TEACH_BY_CAUSE = "in the form the cause line above gives"  # a miss with its cause (#716)
+
+# the cause of a miss, given at the marks (issue #716, coding_cause.md): what the feedback on it
+# holds, as feedback_live.md §4's table has it; only a rule not known is taught again
+CAUSE_FEEDBACK = {
+    "knowledge:missing": "the full briefing",
+    "unclassified": "the full briefing",
+    "knowledge:outdated": "what changed and when, then the current rule",
+    "knowledge:numeric": "the figure, and something to hold it by, in a few lines",
+    "knowledge:misapplied": "where the rule applies, and why not to this patient",
+    "data_gathering": "what in the stem should have prompted the request, and what the result "
+    "would have changed",
+    "synthesis": "where the answer shows the rule was known, then the step where the reasoning "
+    "turned",
+    "slip": "one line naming the slip and stating the right value or step, the block dropped",
+}
+
+
+def cause_line(where, mark, cause, block=True):
+    """The live line above a miss's feedback: its cause and what the feedback on it holds."""
+    full = cause in ("knowledge:missing", "unclassified")
+    holds = "what the answer lacked" if full and mark == "partial" else CAUSE_FEEDBACK[cause]
+    tail = ""
+    if block and not full and cause != "slip":
+        tail = "; the block below cut to that, its facts only as they serve it"
+    return live(
+        "%s (%s), cause %s: the feedback on it holds %s%s" % (where, mark, cause, holds, tail)
+    )
+
 
 # claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
 # block, headed by this line
@@ -193,8 +227,11 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         put("model")
         put("distractors")
         mark = "hit" if answered_well_today(it) else "missed"
+        if it.get("correct") is False:
+            out.append(cause_line(kid, "wrong", it.get("cause")))
         if claims_first and not blocks.get(block_id(kid, None, mark)):
-            out.append(live(TEACH_LIVE % (mark, kid)))
+            how = TEACH_BY_CAUSE if it.get("correct") is False else TEACH_BY_MARK
+            out.append(live(TEACH_LIVE % (mark, kid, how)))
             put("teach")
         else:
             put(mark)
@@ -209,8 +246,11 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         for n, e in enumerate(it.get("rubric") or [], 1):
             if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
                 continue
+            if e["mark"] != "hit":
+                out.append(cause_line("%s.%d" % (kid, n), e["mark"], e.get("cause")))
             if claims_first and blocks.get(block_id(kid, n, "teach")):
-                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n))))
+                how = TEACH_BY_MARK if e["mark"] == "hit" else TEACH_BY_CAUSE
+                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n), how)))
                 put("teach", n)
             elif (
                 claims_first
@@ -235,6 +275,17 @@ def draft_item(it, blocks, flags, used, claims_first=False):
                 % (sib.get("label") or sib.get("subtopic"), sib.get("date"))
             )
         )
+    rec = given.get("record")
+    if rec:  # feedback_live.md §4.3: the learner's record on the topic, read and not sent
+        out += [
+            "<!-- notes: record, %s -->" % kid,
+            json.dumps(rec, ensure_ascii=False),
+            "<!-- /notes -->",
+            live(
+                "the record line: one or two sentences tying today's result to the learner's "
+                "record on this topic, as the notes above show it, with its dates and counts"
+            ),
+        ]
     return out
 
 
@@ -281,9 +332,12 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     return found[0] if found else None
 
 
-def write_draft(work, part):
+def write_draft(work, part, at=None):
     """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
-    the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
+    the kits' blocks, and stamp when the message was drafted (`draft:<message>`, once: a draft
+    run again keeps its first time; `at` for another time than now), the end of marking (#706).
+    Returns what `draft` prints: file, blocks used, live parts, flags."""
+    stamp_time(at)  # a bad --at stops here, before anything is written
     rnd = _grading_form(work)
     items = _draft_items(work, rnd, part)
     _require_marks(items)
@@ -336,6 +390,7 @@ def write_draft(work, part):
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
+    stamp(work, "draft:" + DRAFT_MESSAGE[name], at, once=True)
     out = {
         "ok": True,
         "file": name,
@@ -399,11 +454,14 @@ def _draft_items(work, rnd, part):
 
 
 def _require_marks(items):
-    """Marks before text: stop while an MCQ or a rubric element is not marked."""
-    unmarked = []
+    """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
+    element marked partial or missed, a wrong MCQ) has no cause (issue #716)."""
+    unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
             unmarked.append("%s correct" % it["key"])
+        if it.get("type") == "mcq" and it.get("correct") is False and it.get("cause") not in CAUSES:
+            uncaused.append(it["key"])
         left = sum(
             1
             for e in it.get("rubric") or []
@@ -411,11 +469,41 @@ def _require_marks(items):
         )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
+        uncaused += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict)
+            and e.get("mark") in ("partial", "missed")
+            and e.get("cause") not in CAUSES
+        ]
+        # a slip or a synthesis error says where the knowledge was shown (coding_cause.md)
+        if it.get("type") == "mcq" and it.get("correct") is False and _unshown(it):
+            unshown.append(it["key"])
+        unshown += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict) and e.get("mark") in ("partial", "missed") and _unshown(e)
+        ]
+    if unshown:
+        unmarked.append(
+            "a `note` quoting where the knowledge was shown, for the slip or synthesis of %s"
+            % ", ".join(unshown)
+        )
+    if uncaused:
+        unmarked.append(
+            "the `cause` of %s, one of %s (coding_cause.md)"
+            % (", ".join(uncaused), " / ".join(CAUSES))
+        )
     if unmarked:
         die(
             "marks before text: mark the grading form first (%s); then run draft again"
             % "; ".join(unmarked)
         )
+
+
+def _unshown(entry):
+    """A cause of slip or synthesis with no `note` to show the knowledge was there."""
+    return entry.get("cause") in ("slip", "synthesis") and not str(entry.get("note") or "").strip()
 
 
 def _draft_blocks(work, final, set_aside, answered, cited=False):
@@ -606,4 +694,4 @@ def cmd_draft(args):
     """Put together the draft of a feedback message from the marked grading form and the kits'
     prepared blocks (ADR 0009). Prints file name and counts only."""
     work, _ = job(args)
-    print(json.dumps(write_draft(work, args.part), ensure_ascii=False))
+    print(json.dumps(write_draft(work, args.part, args.at), ensure_ascii=False))

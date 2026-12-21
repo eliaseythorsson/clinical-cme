@@ -57,7 +57,7 @@ as a round's start has them, and later commands take only `--work <work>`. No le
 
 | Reference | Read when |
 |---|---|
-| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
+| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
 | `references/disputes.md` | The learner's words: a disputed grade or teaching point, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; never the learner ending the round). Label the message; `turn` names the section |
 | `references/requests.md` | "Make a card for …" in a round (§4: label it `card-request`); any request that is not a round (§1); testing mode (§2); case first, a topic or a mix for one round (§3) |
 | `references/store.md` | Before the first message only when a step of "Starting a round" fails or the store is not the page; setup, a failed save, recovery, export |
@@ -207,8 +207,8 @@ for the reflection), then the same message as `reflection`.
   comment, hint or reaction.
 - **Marking** (`grading.md` §2.1, before any prepared text is used): verify against the
   evidence (`next.verify`), then mark the grading form (`next.mark`): every MCQ's `correct` and
-  every rubric element hit, partial or missed with the learner's words (the case's by stage).
-  Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
+  every rubric element hit, partial or missed with the learner's words (the case's by stage),
+  and each miss's `cause` (`coding_cause.md`), which its feedback follows. Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
 - **Feedback** from the draft `next.draft` (`feedback_live.md` §2): write its `[live: …]` parts,
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
@@ -220,7 +220,7 @@ for the reflection), then the same message as `reflection`.
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
   `next.say` gives on it (never "sealed": rule 11); with nothing answered, only that line.
-- **Reflection** (comfort and performance 1–5, solid and shaky areas, reading minutes,
+- **Reflection** (comfort and performance 1–5, solid and shaky areas,
   `podcast_sources`): each shaky area becomes a precise gap on a blueprint ID in the reflection
   form; part B as `next.write` says. A dispute is settled first; never defend a grade by repeating it.
 - **The close**, one message as `next.send` says (topics tested, score, session ID, the number
