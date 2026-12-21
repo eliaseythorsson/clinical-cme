@@ -26,8 +26,8 @@ Offer the two parts in one question (as structured choices where the app offers 
 If some of the period's older sessions have no transcript (only scores, gaps and coding), say so.
 
 **What to read.** Every review: this file, `publishing.md` and `review_guideline_check.md`. Only
-once the learner has chosen the deep analysis: `analysis_framework.md`, and `coding.md` with it
-(the review counts its codes). A check-in alone reads neither.
+once the learner has chosen the deep analysis: `analysis_framework.md`, `coding.md` and
+`coding_cause.md` (the review counts their codes).
 
 ## 1. Gather
 

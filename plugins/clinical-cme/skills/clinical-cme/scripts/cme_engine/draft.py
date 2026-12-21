@@ -10,6 +10,7 @@ import re
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, checks_flags
 from .clock import answer_blocks, read_times
+from .constants import CAUSES
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
 from .lint import (
@@ -147,6 +148,34 @@ TEACH_LIVE = (
     "the answer does not hold"
 )
 
+# the cause of a miss, given at the marks (issue #716, coding_cause.md): what the feedback on it
+# holds, as feedback_live.md §4's table has it; only a rule not known is taught again
+CAUSE_FEEDBACK = {
+    "knowledge:missing": "the full briefing",
+    "unclassified": "the full briefing",
+    "knowledge:outdated": "what changed and when, then the current rule",
+    "knowledge:numeric": "the figure, and something to hold it by, in a few lines",
+    "knowledge:misapplied": "where the rule applies, and why not to this patient",
+    "data_gathering": "what in the stem should have prompted the request, and what the result "
+    "would have changed",
+    "synthesis": "where the answer shows the rule was known, then the step where the reasoning "
+    "turned",
+    "slip": "one line naming the slip, the block dropped",
+}
+
+
+def cause_line(where, mark, cause, block=True):
+    """The live line above a miss's feedback: its cause and what the feedback on it holds."""
+    full = cause in ("knowledge:missing", "unclassified")
+    holds = "what the answer lacked" if full and mark == "partial" else CAUSE_FEEDBACK[cause]
+    tail = ""
+    if block and not full and cause != "slip":
+        tail = "; the block below cut to that, its facts only as they serve it"
+    return live(
+        "%s (%s), cause %s: the feedback on it holds %s%s" % (where, mark, cause, holds, tail)
+    )
+
+
 # claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
 # block, headed by this line
 PARTIAL_FROM_MISSED = (
@@ -193,6 +222,8 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         put("model")
         put("distractors")
         mark = "hit" if answered_well_today(it) else "missed"
+        if it.get("correct") is False:
+            out.append(cause_line(kid, "wrong", it.get("cause")))
         if claims_first and not blocks.get(block_id(kid, None, mark)):
             out.append(live(TEACH_LIVE % (mark, kid)))
             put("teach")
@@ -209,6 +240,8 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         for n, e in enumerate(it.get("rubric") or [], 1):
             if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
                 continue
+            if e["mark"] != "hit":
+                out.append(cause_line("%s.%d" % (kid, n), e["mark"], e.get("cause")))
             if claims_first and blocks.get(block_id(kid, n, "teach")):
                 out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n))))
                 put("teach", n)
@@ -235,6 +268,17 @@ def draft_item(it, blocks, flags, used, claims_first=False):
                 % (sib.get("label") or sib.get("subtopic"), sib.get("date"))
             )
         )
+    rec = given.get("record")
+    if rec:  # feedback_live.md §4.3: the learner's record on the topic, read and not sent
+        out += [
+            "<!-- notes: record, %s -->" % kid,
+            json.dumps(rec, ensure_ascii=False),
+            "<!-- /notes -->",
+            live(
+                "the record line: one or two sentences tying today's result to the learner's "
+                "record on this topic, as the notes above show it, with its dates and counts"
+            ),
+        ]
     return out
 
 
@@ -399,11 +443,14 @@ def _draft_items(work, rnd, part):
 
 
 def _require_marks(items):
-    """Marks before text: stop while an MCQ or a rubric element is not marked."""
-    unmarked = []
+    """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
+    element marked partial or missed, a wrong MCQ) has no cause (issue #716)."""
+    unmarked, uncaused = [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
             unmarked.append("%s correct" % it["key"])
+        if it.get("type") == "mcq" and it.get("correct") is False and it.get("cause") not in CAUSES:
+            uncaused.append(it["key"])
         left = sum(
             1
             for e in it.get("rubric") or []
@@ -411,6 +458,18 @@ def _require_marks(items):
         )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
+        uncaused += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict)
+            and e.get("mark") in ("partial", "missed")
+            and e.get("cause") not in CAUSES
+        ]
+    if uncaused:
+        unmarked.append(
+            "the `cause` of %s, one of %s (coding_cause.md)"
+            % (", ".join(uncaused), " / ".join(CAUSES))
+        )
     if unmarked:
         die(
             "marks before text: mark the grading form first (%s); then run draft again"

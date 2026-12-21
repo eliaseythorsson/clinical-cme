@@ -2,20 +2,14 @@
 
 How the examiner grades a part once its answers are in: verifying, the marks, the draft and what
 is written live, the reflection prompt and the log. What the feedback says is in
-`feedback_guide.md`, and what only the examiner writes live in `feedback_live.md`. Read all three
-before grading (`next.read` names them once the first message is
+`feedback_guide.md`, what only the examiner writes live in `feedback_live.md`, and the cause of a
+miss in `coding_cause.md`. Read all four before grading (`next.read` names them once the first message is
 out), with the grading form the answers' filing writes (`round.json`, its `_form` says how to fill
 it); of the round's own files, the sealed file, the evidence file and the draft, as `next` names
-them (`open`, `draft`). In a round `turn` names each file below in `next.read` when its trigger
-holds:
-
-| Read | When |
-|---|---|
-| `evidence_depth.md` | `answer` prints a `depth` above 1 for an item: how far behind the recommendation its feedback goes |
-| `listening.md` | `listening.on` in the `start` output: the Listening section of the final feedback |
-| `coding.md` | coding the items, before the final feedback (its coding line): behind the scenes once the questions are answered when a case follows, else before the final feedback is written |
-| `grading_verify.md` | a part has no evidence file once its answers are in (`next.verify`): its verification list, run by you |
-| `disputes.md` | a disputed grade, a score or a gap the learner sets, "stop bringing it back", or `positions` printed for an item |
+them (`open`, `draft`). In a round `turn` names each further file in `next.read` when its
+trigger holds (`evidence_depth.md`, `listening.md`, `coding.md`, `grading_verify.md`). Read
+`disputes.md` for a disputed grade, a score or a gap the learner sets, "stop bringing it back",
+or `positions` printed for an item.
 
 The rules for writing items are in the rulebook (`standards.md`); the few that bind the
 feedback are written in `feedback_guide.md` (§1, §6) and here (§1), and the rulebook points to
@@ -25,7 +19,7 @@ them.
 
 1. **Verify** against the checked evidence (§1).
 2. **Mark the form before any prepared text is used** (§2.1): every rubric element hit, partial
-   or missed, each tied to the learner's words; an MCQ right or wrong.
+   or missed, each tied to the learner's words; an MCQ right or wrong; each miss with its cause.
 3. **`cme.py draft --work <work> --part questions|case|all`**, which `turn` runs once the form is
    marked (`next.draft` names the file), puts the prepared text your marks call for into the
    feedback's order (§2.2).
@@ -69,23 +63,21 @@ the checked evidence:
   they wrote instead); `note`, a few words of yours. A mark without words from the answer is
   not a mark; `save` warns about a hit or partial without a quote.
 - **Every MCQ**: `correct` and `confidence` as the learner gave it.
+- **Every element marked partial or missed, and every wrong MCQ**: its `cause`
+  (`coding_cause.md`), which the feedback on it follows (`feedback_live.md` §4).
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
-- An item with `given.basis` is a basis question (`standards.md` rule 14): marked, scored and
-  coded like any focused question. A miss is a gap on that item's own topic, written on the
-  decision and what it rests on (`save` opens one there if you write none). The feedback names
-  no kind of question.
 - **A fact-only miss opens no gap** when the ledger's `config.spacing.fact_misses_to_cards` is
   on (issue #228): on a topic where every error this round is coded `knowledge` with
-  `knowledge_type` `missing`, `numeric` or `outdated` (`coding.md` §3), whether the main
+  `knowledge_type` `missing`, `numeric` or `outdated` (`coding_cause.md`), whether the main
   decision was right or the fact made it wrong, the facts are carried by that item's cards,
   released queued first, not by a retest (a wrong decision brings the topic back sooner all the
   same). Write the gap summary and the `gaps` as you would; `save` drops a gap of yours on such
   a topic and says so in a warning (a basis question's miss, a confident error, a transfer gap
   and the learner's own report keep theirs). Switch off: gaps as before.
 
-Mastery and the coding may wait until after the draft, but not the marks.
+Mastery and the coding may wait until after the draft, but not the marks and causes.
 
 **A reason counts only if it is this patient's** (any item, the case's too). Before you credit
 or endorse a reason the learner gives (a comorbidity, a drug, a result, an age), check that it
@@ -98,23 +90,15 @@ patient does not have it, and grade the reasoning without it.
 
 `python3 cme.py draft --work <work> --part questions` (`case` for the case, `all` for one
 message with everything, as with `case_first`; in a round `turn` runs it, with the right part)
-refuses while a mark is blank (`next.fix`). Then it writes
+refuses while a mark or a cause is blank (`next.fix`). Then it writes
 `draft_questions.md` (the questions' feedback, with a case still to come) or `draft.md` (the
 final feedback), and prints counts only. The draft holds, in the order of `feedback_live.md` §2:
-
-- the reveal blocks;
-- per item: the **rubric as marked**, each element with ✓ ◐ ✗ and the learner's words, ready to
-  send; then, for an MCQ, the model block, the distractors and the `hit` or `missed` block
-  (`missed` also for a right answer given unsure or as a guess); for a focused question and the
-  case, the model block, the decisive point or the differential, one block per element chosen
-  by its mark, and the pearls; the `deeper` block only for an item answered well (`evidence_depth.md`);
-- the kit's reading pointers and listening keywords as notes, for the final message, and,
-  beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_live.md`
-  §2, Figures);
-- its Under the hood note as a block (`<!-- block: Q2 hood -->`), last in the final message before the
-  reflection prompt (`feedback_live.md` §2 E3);
-- `[live: …]` where only you can write, and a `<!-- check: … -->` line above a block that
-  states a claim the evidence file does not confirm, or when a key was contradicted.
+the reveal blocks; per item the **rubric as marked** (✓ ◐ ✗ with the learner's words, ready to
+send) and the blocks its marks call for (`missed` also for an MCQ right but unsure or guessed;
+`deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
+figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
+`[live: …]` where only you can write; and a `<!-- check: … -->` line above a block that states a
+claim the evidence file does not confirm, or when a key was contradicted.
 
 Prepared blocks are between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the
 draft, not the kit: it holds every block your marks call for.
@@ -126,12 +110,9 @@ there, around the blocks.
 
 A finished block is sent as it stands unless it fails one of three tests: a `check` line flags it
 (correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), or the length
-(`feedback_live.md` §5) needs it cut. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
+(`feedback_live.md` §5) or the cause of the miss (§4 there) needs it cut. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
 its line says. Send the message without the comment lines and with no `[live: …]` left, and
 write it as sent (§4). The feedback never says what was prepared or adapted.
-
-A round prepared before prepared blocks existed has none: the draft says so where a block is
-missing, and you write that part from the kit's notes, as before.
 
 ### 2.4 The grader is not the author
 
@@ -160,9 +141,7 @@ Use this wording, adapted to the round's topics:
 > A short reply like "3, 4, 2, 5, 3 · 3 · solid on X, shaky on Y" is plenty. Reply **skip** to
 > save without a reflection.
 
-How the reply is used is `close`'s work: comfort against the graded mastery, the domain
-self-ratings and the interval of a self-reported gap in `spacing.md` §4; each shaky area as a gap
-on a blueprint ID as the reflection form's `_form` says (`reflection_form.md` §3).
+How the reply is used: `reflection_form.md` §3.
 
 After the reply, say in one line how it changed the plan, without naming future dates
 per topic, for example: "Noted — the anticoagulation reversal question you raised is now
