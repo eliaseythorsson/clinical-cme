@@ -56,7 +56,7 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   repositories to remove `clinical-cme` from, and its access comes from the account's Claude
   GitHub app, so a stop here held every run. The task then never pushes, commits to, opens a PR
   on or comments on `clinical-cme`; a read-only clone, where its file asks for one, stays
-  read-only; its helpers fetch only through the gate's list (ADR 0037); its report ends
+  read-only; its helpers read pages only with the shell reader, under the gate's list (ADR 0038, #601); its report ends
   `push: clinical-cme`. `overnight-prep` clones nothing of this repository (it runs the
   installed skill). `library-update` is exempt: it runs in the owner's chat on the Mac, reads
   no web page, and pushes only to `cme-library`.

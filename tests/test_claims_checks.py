@@ -982,8 +982,8 @@ def test_every_helper_names_the_plugin_s_own_agent_type(tmp_path):
     agents = os.path.join(here, "..", "plugins", "clinical-cme", "agents")
     for name, tools in (
         ("cme-author", "Read, Write, Edit, Bash"),
-        ("cme-author-claims", "Read, Write, Edit, Bash, WebFetch, WebSearch"),
-        ("cme-checker", "Read, Write, Edit, Bash, WebFetch, WebSearch"),
+        ("cme-author-claims", "Read, Write, Edit, Bash, WebSearch"),  # #601: no WebFetch
+        ("cme-checker", "Read, Write, Edit, Bash, WebSearch"),
     ):
         with open(os.path.join(agents, name + ".md"), encoding="utf-8") as fh:
             head = fh.read().split("---")[1]

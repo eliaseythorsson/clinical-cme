@@ -23,25 +23,23 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
 `locator` (section, table or heading; for a claim from the learner's library, the row's id) and
 `anchor` (a few words copied from the page; none for a library claim).
 
-1. **Fetch every claim's `url`**, all in one parallel batch (one fetch per page, however many
-   claims it holds).
-2. **Ask what the page says at the place, never what you expect it to say.** The fetch tool
-   reads the page for you: ask it what the section the `locator` names (or the passage round the
-   `anchor`) says on the claim's point, with its figures and units, **without naming the
-   statement's figure, dose, threshold or direction**. Good: "What does section 4.2 say about the
-   dose in renal impairment, with figures?". Not: "Does it say 0.5 mg?". A question that names
-   the expected answer is answered yes too easily.
+1. **Fetch every claim's `url`** with the reader your brief names, all in one parallel batch
+   (one fetch per page, however many claims it holds; a long page or a PDF with `--out`).
+2. **Read what the page says at the place, never what you expect it to say.** Find the section
+   the `locator` names (or the passage round the `anchor`) and read what it says on the claim's
+   point, with its figures and units, **before you look at the statement's figure, dose,
+   threshold or direction**: a page searched for the expected answer seems to give it too easily.
 3. **Decide from the page alone**, never from memory, one verdict per claim:
    - `confirmed`: the page says what the statement says, figures, units and qualifiers included;
    - `changed`: the page says something different;
    - `overstated`: the page holds part of it, or a weaker or narrower version (a qualifier
      dropped or added, a "main" or "only" the page does not have);
-   - `unreachable`: the page did not load (a sign-in, a browser check, an error; or its fetch
-     was refused: `tried` says `refused: <host>`, and no mirror, cached copy or shell fetch
-     goes round it) or the place could not be found. Before writing this, try one other route
-     to the same document, all such claims in one batch: the regulator's own copy of a product
-     text (EMA, DailyMed, eMC), Europe PMC or the PubMed abstract of a paper, the society's own
-     page of a guideline.
+   - `unreachable`: the reader's first line is not `read:`, or the page read is a sign-in, a
+     browser check or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
+     cached copy or other shell command goes round it), or the place could not be found. Before
+     writing this, try one other route to the same document, all such claims in one batch: the
+     regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a
+     paper, the society's own page of a guideline.
 4. Do not search for other sources to rescue a claim: the question is whether **this** page
    says **this**.
 
