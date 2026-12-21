@@ -115,7 +115,7 @@ mix, always take precedence.
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
 | You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved, and offers the reflection first if it was still to come. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
-| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. The plugin's own helpers never ask (section 5). Preparing rounds overnight (say **prepare my rounds overnight**) keeps the work out of your chat. |
+| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. The plugin reads its own sources without asking (section 5); a link you give Claude yourself may still be asked about. Preparing rounds overnight (say **prepare my rounds overnight**) keeps the work out of your chat. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches
@@ -132,7 +132,7 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   publishers, PubMed), checks every redirect against the same list, and sends no cookies or
   sign-in; a host your account's network settings do not let through is not read either. A
   page it cannot read leaves its claim marked not verified. The helpers cannot change that
-  list.
+  list. Claude reads the sources it checks in your chat itself the same way.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round

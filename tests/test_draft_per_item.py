@@ -235,7 +235,9 @@ def test_a_piece_drafted_and_lost_is_named_until_it_is_sent(tmp_path):
     )
     assert "Q2" in last["next"]["fix"][0]
     case = last["next"]["present"]
-    out = t.turn("--sent", "--at", at("08:14"), input="Q1.\n\nThe case follows.\n\n" + case)
+    # the reveals of the first piece name every item: the bare id is no sign that Q2's piece went out
+    sent = "**Q1** (after Q2, the MCQ)\n\nThe case follows.\n\n" + case
+    out = t.turn("--sent", "--at", at("08:14"), input=sent)
     assert out["phase"] == "case" and "feedback on Q2 was drafted" in out["next"]["fix"][0]
 
 
@@ -284,3 +286,29 @@ def test_the_glossary_of_a_piece_keeps_to_the_questions_blocks(rnd, monkeypatch)
     cme.write_item_draft(rnd.path, "Q1")
     text = read(rnd, os.path.join("draft_items", "Q1.md"))
     assert "DOAC" in text and "XQZW" not in text
+
+
+def test_one_invitation_across_the_pieces_of_a_message(rnd, monkeypatch):
+    """#719's invitation is at most one a message: drafted item by item, two items marked down on
+    unsigned keys give one invitation in all, on the first, and the whole draft has the same one."""
+    from examples import cme
+
+    answered(rnd, "questions")
+    kits(rnd)
+    weak = "<!-- check: key: expert opinion, not yet signed (Q1): rests on claim x — correct it -->"
+    real = cme._draft_blocks
+
+    def unsigned(*a, **k):
+        blocks, flags, contradicted = real(*a, **k)
+        flags = dict(flags, **{"Q1 model": [weak], "Q2 model": [weak.replace("Q1", "Q2")]})
+        return blocks, flags, contradicted
+
+    monkeypatch.setattr(cme, "_draft_blocks", unsigned)
+    marked(rnd, q1=(False, "sure"))  # Q1 wrong, Q2 with a missed element: both marked down
+    one = cme.write_item_draft(rnd.path, "Q1")
+    two = cme.write_item_draft(rnd.path, "Q2")
+    assert one.get("invitation") is True and "invitation" not in two
+    pieces = [read(rnd, os.path.join("draft_items", k + ".md")) for k in ("Q1", "Q2")]
+    said = [p.count("reasoned disagreement is welcome") for p in pieces]
+    assert said == [1, 0]
+    assert read(rnd, "draft_questions.md").count("reasoned disagreement is welcome") == 1

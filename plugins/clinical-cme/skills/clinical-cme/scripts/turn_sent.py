@@ -212,14 +212,15 @@ def questions_feedback_sent(E, work, args, message):
 
 def lost_items(E, work, pieces):
     """Items drafted alone (#717) whose feedback is not in what was sent: fewer pieces went out than
-    items were drafted, and the item's key id is nowhere in feedback_questions.md."""
+    items were drafted, and the item's heading (`**Q2`, as its draft writes it) is not in
+    feedback_questions.md: the first piece's reveals name every item, so the bare id says nothing."""
     if not os.path.isdir(os.path.join(work, E.DRAFT_ITEMS_DIR)):
         return []
     drafted = [k for k in E.question_order(work) if os.path.isfile(T.item_path(E, work, k))]
     if pieces >= len(drafted):
         return []
     text = E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE))
-    return [k for k in drafted if not re.search(r"\b%s\b" % re.escape(k), text)]
+    return [k for k in drafted if not re.search(r"\*\*%s\b" % re.escape(k), text)]
 
 
 def pieces_open(E, work, doc=None):

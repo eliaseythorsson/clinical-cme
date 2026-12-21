@@ -4,7 +4,10 @@ Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersede
 ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
 is landed here: no brief, agent or learner-facing text names it yet (#601, #599). Since #601
 (the owner's option A, 2026-12-21) it is the helpers' one way to read a page: they have no
-`WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`).
+`WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`). Since #603
+the examiner's own checks in the main chat read by it too: its tools cannot be taken away, so
+`SKILL.md`'s tools table says it once, with the reason (a website prompt would stop the round),
+and keeps `WebFetch` for a link the learner gives.
 
 ## What was measured (2026-12-16)
 

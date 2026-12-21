@@ -190,6 +190,43 @@ PARTIAL_FROM_MISSED = (
 )
 
 
+# the one line inviting a challenge (issue #719): where an item was marked down on a key that rests
+# on the weakest evidence the round holds, at most once a message, never on a signed or
+# corroborated key
+INVITE_LIVE = (
+    "%s was marked down on a key that rests on %s: say so in one plain sentence, naming the kind "
+    "of evidence (never how the skill keeps it), and say a reasoned disagreement is welcome "
+    "(feedback_live.md section 4.4)"
+)
+INVITED = "reasoned disagreement is welcome"  # how a draft's invitation line is found
+WEAK_KEY = (
+    ("expert opinion, not yet signed", "expert opinion"),
+    ("check: not verified", "a source not yet confirmed"),
+)
+
+
+def marked_down(it):
+    """Was the item marked down: an MCQ answered wrong, or any rubric element partial or missed?"""
+    if it.get("type") == "mcq":
+        return it.get("correct") is False
+    return any(
+        isinstance(e, dict) and e.get("mark") in ("partial", "missed")
+        for e in it.get("rubric") or []
+    )
+
+
+def weak_key(it, flags):
+    """What the item's key rests on when it is the weakest standing the round holds (a key on
+    expert opinion not yet signed, a claim not verified), from the flags on its `model` block; or
+    None."""
+    for f in flags.get(block_id(it.get("key"), None, "model"), []):
+        text = f if isinstance(f, str) else "check: %s" % f[1]
+        for mark, said in WEAK_KEY:
+            if mark in text:
+                return said
+    return None
+
+
 def draft_item(it, blocks, flags, used, claims_first=False):
     """The draft of one item's feedback, in the order of feedback_live.md §2. With the plan's
     `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8)."""
@@ -465,7 +502,13 @@ def write_item_draft(work, key, at=None):
         lines += [""] + _draft_reveals(order, blocks, used)
     else:
         lines.append(LATER_PIECE_GLOSSARY)
-    lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used)
+    # one invitation a message (#719): none here if an earlier piece of the message holds it
+    invited = any(
+        INVITED in read_text(os.path.join(work, DRAFT_ITEMS_DIR, k + ".md"))
+        for k in keys[: keys.index(key)]
+        if os.path.isfile(os.path.join(work, DRAFT_ITEMS_DIR, k + ".md"))
+    )
+    lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
     if last:
         lines += ["", CLOSING_LINE]
     os.makedirs(os.path.join(work, DRAFT_ITEMS_DIR), exist_ok=True)
@@ -501,6 +544,8 @@ def _draft_counts(work, out, lines, used, flags):
     out = dict({"ok": True}, **out)
     out["blocks"] = len(used)
     out["live"] = sum(line.count("[live:") for line in lines)
+    if any(INVITED in line for line in lines):
+        out["invitation"] = True  # a key on the weakest evidence, marked down (#719)
     missing = [line for line in lines if line.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
@@ -671,9 +716,13 @@ def _draft_reveals(items, blocks, used):
     return lines
 
 
-def _draft_item_lines(work, rnd, plan, it, blocks, flags, used):
-    """One item's feedback, with the figures' notes beside it (ADR 0016). Returns its lines."""
+def _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited=False):
+    """One item's feedback, with the invitation to challenge its key (#719) unless the message
+    `invited` already, and the figures' notes beside it (ADR 0016). Returns its lines."""
     lines = [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
+    weak = None if invited or not marked_down(it) else weak_key(it, flags)
+    if weak:  # one invitation a message, on the first item it fits (#719)
+        lines.append(live(INVITE_LIVE % (it["key"], weak)))
     if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
         notes = draft_figure_notes(work).get(it["key"])
         if notes:
@@ -693,7 +742,8 @@ def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
     feedback's order, with the figures' notes beside it. Returns its lines."""
     lines = _draft_reveals(items_shown, blocks, used)
     for it in _feedback_order(items_shown, part, plan, rnd):
-        lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used)
+        invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
+        lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
     return lines
 
 
