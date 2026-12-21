@@ -1804,3 +1804,52 @@ def test_a_target_against_the_normal_range_alone_needs_no_signature(statement):
     no number of its own, is not a threshold and needs no signature (RENAL-04a#3, RENAL-05a#3)."""
     assert needs(statement) is False
     assert needs(statement, "mechanism") is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Give sprocketol for 3-day urinary tract infections in women.",
+        "Treat 7 d urinary tract infection with sprocketol.",
+        "Leave the catheter in for 3 d urinary drainage.",
+        "Start oseltamivir within 48 h ambulatory.",
+        "Discharge within 24 h ambulatory surgery patients.",
+        "Review in 2 d ambulatory care.",
+        "Drain within 24 h collections that are infected.",
+        "Continue antibiotics for 14 days collection drained.",
+        "Repeat the gas after 2 h pH monitoring.",
+        "Catheterise for 24 h urine output monitoring.",
+        "Fast for 12 h urine sample.",
+        # a word between the window and the name
+        "Give sprocketol for 7 days for urinary infection.",
+        "Give a 7-day oral urinary sprocket supplement.",
+        # the name must end where its word ends
+        "Give a 24 h Holterol infusion.",
+        "Give a 24 h ECGxin infusion.",
+        # only hours and days are windows
+        "Arrange a 2-week Holter recording.",
+        "Arrange a 1-year urine collection.",
+        "Arrange a 30-min urine collection.",
+        # `ambulatory` and `pH` only as part of a test's name
+        "Use a 3-day ambulatory sprocketol course.",
+        "Keep a 24 h pH of sprocket.",
+        # `urinary` before a word that is no analyte
+        "Treat 3-day urinary retention with sprocketol.",
+        "Expect 24-hour urinary output below normal.",
+        # `urine` before `output`, and `collection` without `urine`
+        "Expect a 24 h urine output below normal.",
+        "Drain the 24 h collections that are infected.",
+        "Drain any 2-day collection seen on imaging.",
+        # after a preposition the number is a duration or deadline
+        "Give sprocketol over 24 h urine-guided dosing.",
+        "Recheck at least 24 h urine collection apart.",
+    ],
+)
+def test_a_time_beside_a_test_word_that_is_no_test_name_is_still_a_figure(statement):
+    """#740 review: the screen is a gate, so it errs toward a figure. A duration or deadline
+    before `urinary`, `ambulatory`, `collection` or `pH` that is no test's name still needs a
+    signature; so does a window with a word between it and the name, a name that runs on into a
+    longer word, and a window in weeks, years or minutes."""
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
