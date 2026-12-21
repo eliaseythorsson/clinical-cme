@@ -29,7 +29,7 @@ from .work import current_ledger, job
 # names and counts are kept, never a page or a fault's words.
 
 WEBSITES_LIST = "allowed_websites.txt"  # the entries a learner adds, beside the fetch gate (#593)
-WEBSITES_READ = "onboarding.md"  # where the setup is (its section: issue #599)
+WEBSITES_READ = "websites_setup.md"  # where the setup is (issue #599)
 WEBSITES_LIST_MAX = 256 * 1024  # bytes of the list read, as the gate's own MAX_LIST
 NO_HOST_NAME = "an entry that is no host name"  # check_sites.py's name for such an entry
 CHECK_HASH_RE = re.compile(r"^sha256:[0-9a-f]{16}$")

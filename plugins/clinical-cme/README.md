@@ -82,6 +82,14 @@ Every answer has a sensible default, and everything can be changed later just by
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading
 and settings, and offers the first round.
 
+**Websites, once (two or three minutes, on a computer).** Claude then offers one more setting:
+a short list of medical websites it may read while it checks your answers against their
+sources. You add them yourself under **Settings → Capabilities → Allowed websites**, one at a
+time, as Claude shows them; then say **check my websites** and Claude names any you missed.
+Claude cannot remember from one chat to the next that you allowed a website, but this setting
+lasts. You can skip it: rounds work the same, and a source that cannot be read is marked "not
+verified".
+
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
@@ -115,7 +123,7 @@ mix, always take precedence.
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
 | You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved, and offers the reflection first if it was still to come. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
-| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. The plugin reads its own sources without asking (section 5); a link you give Claude yourself may still be asked about. Preparing rounds overnight (say **prepare my rounds overnight**) keeps the work out of your chat. |
+| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. Then say **check my websites**: a site missing from your **Allowed websites** is named, so you can add it once and not be asked again (section 3). A link you give Claude yourself may still be asked about. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches
@@ -130,8 +138,9 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   own page-fetch tool, so they never stop to ask you about a website. The program asks only
   hosts on the plugin's list, `hooks/fetch_hosts.txt` (regulators, medical societies, journal
   publishers, PubMed), checks every redirect against the same list, and sends no cookies or
-  sign-in; a host your account's network settings do not let through is not read either. A
-  page it cannot read leaves its claim marked not verified. The helpers cannot change that
+  sign-in; a host your account's **Allowed websites** do not let through is not read either
+  (the setup in section 3 adds them). A page it cannot read leaves its claim marked not
+  verified. The helpers cannot change that
   list. Claude reads the sources it checks in your chat itself the same way.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's

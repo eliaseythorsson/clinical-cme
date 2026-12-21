@@ -98,8 +98,8 @@ def site(tmp_path):
 
 def test_never_checked_open_says_setup_and_where_to_read(site):
     out = site.open(today=DAY)
-    assert out["websites"] == {"state": "setup", "read": "onboarding.md"}
-    assert site.start(DAY)["websites"] == {"state": "setup", "read": "onboarding.md"}
+    assert out["websites"] == {"state": "setup", "read": "websites_setup.md"}
+    assert site.start(DAY)["websites"] == {"state": "setup", "read": "websites_setup.md"}
 
 
 def test_checked_with_none_missing_and_the_list_unchanged_open_says_nothing(site):
@@ -127,7 +127,7 @@ def test_the_list_grown_since_open_says_changed_with_the_entries_added(site):
     assert out["websites"] == {
         "state": "changed",
         "added": ["delta-registry.org", "*.epsilon-index.net"],
-        "read": "onboarding.md",
+        "read": "websites_setup.md",
     }
     # an entry removed asks nothing of the learner
     with open(site.list_path, "w", encoding="utf-8") as fh:
@@ -142,7 +142,7 @@ def test_a_site_missing_keeps_setup_and_names_it_and_a_later_pass_clears_it(site
     assert out["stored"] == {"checked": DAY, "ok": False, "missing": ["beta-agency.eu"]}
     assert out["websites"] == {
         "state": "setup",
-        "read": "onboarding.md",
+        "read": "websites_setup.md",
         "missing": ["beta-agency.eu"],
     }
     assert site.websites(record())["websites"] is None
@@ -234,7 +234,7 @@ def test_this_repository_ships_the_list_so_open_says_setup_until_a_check_is_stor
     """#593 ships `allowed_websites.txt`: a learner who never ran the check is told once there
     is something to do, and is never refused a round for it."""
     work.init()
-    assert work.open(today=DAY)["websites"] == {"state": "setup", "read": "onboarding.md"}
+    assert work.open(today=DAY)["websites"] == {"state": "setup", "read": "websites_setup.md"}
 
 
 # ---- the record the check prints, through the engine
@@ -311,7 +311,7 @@ def _never_checked(st, tmp_path):
     assert cme.shape_problems(st) == []
     path = tmp_path / "allowed_websites.txt"
     path.write_text(LIST, encoding="utf-8")
-    assert cme.websites_status(st, str(path)) == {"state": "setup", "read": "onboarding.md"}
+    assert cme.websites_status(st, str(path)) == {"state": "setup", "read": "websites_setup.md"}
     assert cme.websites_status(st, str(tmp_path / "none.txt")) is None
 
 
