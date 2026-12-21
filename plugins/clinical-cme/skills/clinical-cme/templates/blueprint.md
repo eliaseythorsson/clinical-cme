@@ -269,7 +269,6 @@ drafts an equivalent blueprint in the same format for you to check.
   - HEME-01b  Iron deficiency and anaemia of chronic disease  (aspects: interpretation high, management high, testing medium)
     - Which ferritin and transferrin saturation thresholds establish iron deficiency when inflammation is present [BSG IDA 2021]
     - Oral versus intravenous iron, and oral dosing frequency, in the inpatient [BSG IDA 2021]
-    - Whether iron deficiency in heart failure calls for intravenous iron regardless of haemoglobin [ESC HF 2026]
   - HEME-01c  Macrocytic and megaloblastic anaemia  (aspects: diagnosis high, testing medium, management high)
     - Which test confirms B12 deficiency when serum B12 is indeterminate, and when to test for autoimmune gastritis [NICE NG239 2024]
     - Whether neurological signs change the intramuscular B12 loading schedule [NICE NG239 2024]
@@ -1603,6 +1602,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether to start or continue a beta-blocker before surgery [ESC NCS 2022]
     - How long before surgery to stop an SGLT2 inhibitor [ESC NCS 2022]
     - Whether to continue a GLP-1 receptor agonist through elective surgery [UK multidisciplinary consensus on GLP-1 RA and SGLT2i (Anaesthesia) 2025]
+    - Whether statins and diuretics are continued or held on the day of surgery [ESC NCS 2022]
 - PERIOP-02  Anticoagulants and antiplatelets around surgery
   - PERIOP-02a  Interrupting and bridging anticoagulation  (aspects: management very high)
     - How long before surgery to stop a DOAC, by bleeding risk and renal function [ESC NCS 2022]

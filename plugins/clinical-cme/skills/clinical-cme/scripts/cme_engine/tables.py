@@ -1272,9 +1272,9 @@ WORK_FILES = (
         "again in this job; every command that writes: itself, as one of the job's `steps` (a "
         "rebase"
         " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
-        "the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered "
-        "before the "
-        "round, with the round's options, until the round starts (`late_reflection`)",
+        "the ledger it wrote (`wrote`); `turn --store`: the last round's reflection offered first, "
+        "with the round's options (`late_reflection`); `turn`: the engine's version and folder "
+        "(`engine`, its changes `engine_moves`, #709)",
         "every command",
     ),
     (
@@ -1387,9 +1387,9 @@ WORK_FILES = (
     ),
     (
         "`round_claims.json`, `claims_submission.json`; `live_findings.json`, `claims_close.json`",
-        "`start`: a prepared round's claims; `save`: the inbox submission; the examiner after the "
-        "save: pages read (#713); `close`: its submission",
-        "`save`, `close`; the examiner once saved, closed",
+        "`start`: a prepared round's claims; `save`: the inbox submission; the examiner: pages "
+        "read (#713); `close`: its own",
+        "`save`, `close`; the examiner after each",
     ),
     (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",

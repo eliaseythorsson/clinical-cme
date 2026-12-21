@@ -25,7 +25,7 @@ late reflection closed first): `--today <date> start --work <work> --utc-offset 
 ## 1. The page
 
 - **Read** (one call): the read-files tool with the paths `data/state.json`, `data/page.json`,
-  `data/prepared.json` and `index.html`, as saved local files; copy them into an empty
+  `data/prepared.json` and `index.html`, as saved local files; copy them with `cp -p` into an empty
   `<work>/store/` under any names, and always pass `--version`. A path the store lacks (an older store) → repeat the read without it.
   To prepare a round (`preparing.md` §2, `prepare_only.md` §1) or for a review, read `data/guidelines.json` too
   (a store without it has none yet); a round's start never needs it. In
