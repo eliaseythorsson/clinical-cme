@@ -680,8 +680,7 @@
      "label": "Iron deficiency and anaemia of chronic disease",
      "points": [
       "Which ferritin and transferrin saturation thresholds establish iron deficiency when inflammation is present [BSG IDA 2021]",
-      "Oral versus intravenous iron, and oral dosing frequency, in the inpatient [BSG IDA 2021]",
-      "Whether iron deficiency in heart failure calls for intravenous iron regardless of haemoglobin [ESC HF 2026]"
+      "Oral versus intravenous iron, and oral dosing frequency, in the inpatient [BSG IDA 2021]"
      ],
      "aspects": {
       "interpretation": 1.0,
@@ -4730,7 +4729,8 @@
       "Whether to withhold ACE inhibitors and angiotensin-receptor blockers before surgery [ESC NCS 2022]",
       "Whether to start or continue a beta-blocker before surgery [ESC NCS 2022]",
       "How long before surgery to stop an SGLT2 inhibitor [ESC NCS 2022]",
-      "Whether to continue a GLP-1 receptor agonist through elective surgery [UK multidisciplinary consensus on GLP-1 RA and SGLT2i (Anaesthesia) 2025]"
+      "Whether to continue a GLP-1 receptor agonist through elective surgery [UK multidisciplinary consensus on GLP-1 RA and SGLT2i (Anaesthesia) 2025]",
+      "Whether statins and diuretics are continued or held on the day of surgery [ESC NCS 2022]"
      ],
      "aspects": {
       "management": 1.3

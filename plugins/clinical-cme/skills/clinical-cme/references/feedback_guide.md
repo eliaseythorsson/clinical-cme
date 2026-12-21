@@ -4,7 +4,7 @@ What the feedback on a round says and how it is written. Two readers: the **exam
 `grading.md` and `feedback_live.md` (the parts only it writes, live), and the **author**, who
 writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).
 
-The learner is a busy clinician with 20–30 minutes in total, including any reading. The
+The learner is a busy clinician who reads the feedback in the round, not later. The
 feedback therefore teaches the missing point itself — the decision rule, the numbers and the
 evidence behind them — rather than send the learner to a 40-page guideline.
 
@@ -241,7 +241,7 @@ Live, in every message:
 - the glossary line (§6.1), the verdict lines and the score so far;
 - **the opening in the learner's own words**: what they wrote or doubted, answered first (§3);
 - calibration, transfer between items, the gap summary and the coding line (`feedback_live.md` §2 D);
-- the sibling line, where the item has a `sibling` (`feedback_live.md` §4.2);
+- the sibling line and the record line, where the form gives them (`feedback_live.md` §4.2, §4.3);
 - **credit for a defensible answer outside the key**, and **corrections to the key** (`grading.md` §2.4);
 - the reading and listening picks (§2 E, `listening.md`), the figure links and any figure found
   for a gap the answer showed (`feedback_live.md` §2, Figures), and the reflection prompt.

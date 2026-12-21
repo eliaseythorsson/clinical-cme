@@ -465,6 +465,17 @@ def round_options(s):
 COMMAND_HELP = "What it reads, writes and prints: references/commands/%s.md in the skill's folder."
 
 
+def whole_number(text):
+    """An argument that is a whole number of 0 or more (argparse type)."""
+    try:
+        n = int(text)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError("%r is not a whole number of 0 or more" % text)
+    return n
+
+
 def build_parser():
     """The command line: every command with its options (the table of them: COMMANDS)."""
     ap = argparse.ArgumentParser(
@@ -520,6 +531,8 @@ def build_parser():
     s.add_argument("--prepare", action="store_true")  # the next round, prepared ahead (#143)
     s.add_argument("--no-evidence", action="store_true")  # with --prepare: no checker runs here
     s.add_argument("--replace", action="store_true")  # with --prepare --store: a new round (#390)
+    # a finished helper's tokens, as its result gave them, one figure a helper (#712)
+    s.add_argument("--helper-tokens", type=whole_number, action="append")
     round_options(s)  # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save)
@@ -646,6 +659,7 @@ def build_parser():
         "present",
         "save",
         "close",
+        "draft",
         "turn",
     ):  # the round's clock: another time than now
         sub.choices[name].add_argument("--at")

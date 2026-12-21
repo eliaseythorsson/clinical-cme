@@ -332,11 +332,11 @@ def tried_hosts(texts, found):
     return {"count": count, "hosts": sorted(hosts)[:FETCH_REFUSED_HOSTS_MAX]}
 
 
-# What a prepared round tells the learner of the sites their account lacks (issue #598). A
-# placeholder: issue #599 agrees the words.
+# What a prepared round tells the learner of the sites their account lacks (issue #598); the
+# words are the owner's (2026-12-21).
 NOT_ALLOWED_SAY = (
-    "Some sources for this round could not be checked because your Claude account does not "
-    'allow these websites yet: %s. You can add them under "Allowed websites" in your settings.'
+    "Some sources for this round could not be checked: your account doesn't yet allow these "
+    "websites: %s. You can add them in Settings > Capabilities > Allowed websites, one at a time."
 )
 
 
