@@ -54,6 +54,11 @@ import sys
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CME = os.path.join(SKILL, "scripts", "cme.py")
 
+# A round starts from the store as just read (#708): a page store's copy older than this, by its
+# files' times as `cp -p` keeps them (SKILL.md "Starting a round"), is read again first, since
+# another device may have saved since. A folder store is read in place: it has no such age.
+STORE_READ_MAX_MINUTES = 10
+
 # ---------------------------------------------------------------- phases
 #
 # Read from the work folder (work.json, plan.json, times.json, answers.md and the files written
@@ -460,6 +465,11 @@ def run(E, args):
     """`cme.py turn`: file what was given, take the round's next step, print `next`."""
     work = args.work
     message = None
+    if args.store and inside_plugin(work):
+        E.die(
+            "the work folder %s is inside the plugin's folder, which an update of the plugin replaces "
+            "(#709): use a scratch folder outside it" % work
+        )
     if getattr(args, "prepare", False):  # the next round, prepared ahead (#143)
         return run_prepare(E, args)
     if getattr(args, "no_evidence", False):
@@ -500,7 +510,9 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
+        check_store_read(E, args)
         filed, nxt = None, turn_start(E, args)
+        note_engine(E, work, nxt, start=True)
     elif ph["phase"] == START:
         E.die(
             "no round is open in the work folder %s: start one with `turn --work %s --store DIR` (a round that "
@@ -513,6 +525,8 @@ def run(E, args):
         filed, nxt = turn_sent(E, args, ph, message)
     else:
         filed, nxt = None, turn_on(E, args, ph)
+    if not args.store:
+        note_engine(E, work, nxt)
     now = read_phase(E, work)
     nxt.setdefault("then", AFTER[now["phase"]])
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
@@ -530,6 +544,105 @@ def run(E, args):
 
 
 # ---------------------------------------------------------------- start
+
+
+def check_store_read(E, args):
+    """Refuse a page store's copy read longer ago than STORE_READ_MAX_MINUTES (#708): the newest of
+    its files says when it was read. A folder store (no `--version`) is read in place."""
+    if getattr(args, "version", None) is None or not os.path.isdir(args.store):
+        return
+    newest = None
+    for folder, _, names in os.walk(args.store):
+        for name in names:
+            try:
+                m = os.path.getmtime(os.path.join(folder, name))
+            except OSError:
+                continue
+            newest = m if newest is None else max(newest, m)
+    if newest is None:
+        return
+    now = E.parse_stamp(E.stamp_time(getattr(args, "at", None))).timestamp()
+    minutes = int((now - newest) // 60)
+    if minutes > STORE_READ_MAX_MINUTES:
+        E.die(
+            "the store copy in %s was read %d minutes ago, and another device may have saved since "
+            "(#708): read the store again (Starting a round, step 1) into a new copy and start from it. "
+            "Nothing was started" % (args.store, minutes)
+        )
+
+
+def plugin_root():
+    """The folder an update of the plugin replaces: the plugin's (its manifest beside `skills/`), or
+    the skill's own folder when it was installed without a plugin."""
+    root = os.path.dirname(os.path.dirname(SKILL))
+    if os.path.isfile(os.path.join(root, ".claude-plugin", "plugin.json")):
+        return root
+    return SKILL
+
+
+def inside_plugin(path):
+    """True when `path` is the plugin's folder or inside it (#709)."""
+    root = os.path.realpath(plugin_root())
+    p = os.path.realpath(os.path.abspath(path))
+    return p == root or p.startswith(root + os.sep)
+
+
+def relocate_command():
+    """The command that runs the engine wherever an update of the plugin put it (#709): the newest
+    `cme.py` of a folder beside the plugin's with this skill in it. None without a plugin."""
+    root = plugin_root()
+    if root == SKILL:
+        return None
+    tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
+
+    def quote(text):  # for the shell, as shlex.quote: turn.py imports only what the engine allows
+        return "'" + text.replace("'", "'\"'\"'") + "'"
+
+    pattern = "%s/*/%s" % (quote(os.path.dirname(root)), quote(tail))
+    return 'python3 "$(ls -t %s | head -1)"' % pattern
+
+
+def note_engine(E, work, nxt, start=False):
+    """The engine's folder and version in work.json (#709): noted at the start; a later `turn` run
+    from another folder or version records the move and says so in one line of `next`. The round
+    goes on."""
+    info = E.work_info(work)
+    if not info:
+        return
+    here = {"version": E.SKILL_VERSION, "dir": SKILL}
+    was = info.get("engine")
+    if start or not isinstance(was, dict):
+        info["engine"] = here
+        E.save_json(info, os.path.join(work, E.WORK_FILE))
+        if start and isinstance(nxt.get("keep"), dict) and relocate_command():
+            nxt["keep"]["relocate"] = relocate_command()
+        return
+    if was == here:
+        return
+    info.setdefault("engine_moves", []).append(
+        {
+            "from": was.get("dir"),
+            "to": here["dir"],
+            "version_from": was.get("version"),
+            "version_to": here["version"],
+            "at": E.now_ts(),
+        }
+    )
+    info["engine"] = here
+    E.save_json(info, os.path.join(work, E.WORK_FILE))
+    same = was.get("version") == here["version"]
+    nxt["engine"] = (
+        "the skill's folder is now %s (was %s; %s): every path printed earlier is under the new "
+        "folder; the round goes on, nothing to tell the learner"
+        % (
+            here["dir"],
+            was.get("dir"),
+            "same version %s" % here["version"]
+            if same
+            else "version %s, was %s: recorded in work.json"
+            % (here["version"], was.get("version")),
+        )
+    )
 
 
 def store_options(args):
