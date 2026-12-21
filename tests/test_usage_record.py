@@ -280,7 +280,9 @@ def test_turn_files_the_helpers_tokens_per_phase_as_they_finish(tmp_path):
     out = t.turn("--at", r.tick(), "--helper-tokens", "120000", "--helper-tokens", "30000")
     r.play(out)
     host = entry(t)["usage"]["host"]
-    assert host == {"helpers": {"count": 2, "tokens": 150000, "phases": {part: {"count": 2, "tokens": 150000}}}}
+    assert host == {
+        "helpers": {"count": 2, "tokens": 150000, "phases": {part: {"count": 2, "tokens": 150000}}}
+    }
     t.turn("--prepare", "--helper-tokens", "400000")
     t.run_json("usage-note", "--work", t.path, "--usage", '{"requests": 30}')
     t.publish()
@@ -289,7 +291,10 @@ def test_turn_files_the_helpers_tokens_per_phase_as_they_finish(tmp_path):
     assert u["host"]["helpers"] == {
         "count": 3,
         "tokens": 550000,
-        "phases": {part: {"count": 2, "tokens": 150000}, "preparation": {"count": 1, "tokens": 400000}},
+        "phases": {
+            part: {"count": 2, "tokens": 150000},
+            "preparation": {"count": 1, "tokens": 400000},
+        },
     }
     assert E.usage_problems(u) == []
     # filed again from the same notes: the same figures, never counted twice

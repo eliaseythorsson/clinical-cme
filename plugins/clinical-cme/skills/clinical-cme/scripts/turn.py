@@ -521,7 +521,9 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
-    if getattr(args, "helper_tokens", None):  # the helpers that finished (#712), by the phase given in
+    if getattr(
+        args, "helper_tokens", None
+    ):  # the helpers that finished (#712), by the phase given in
         given = "start" if args.store else usage_phase(ph)
         E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
     out = {"ok": True, "phase": now["phase"]}
