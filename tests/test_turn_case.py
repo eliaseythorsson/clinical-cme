@@ -313,6 +313,7 @@ def test_a_case_first_round(tmp_path, shape, expected):
         t.p("draft_questions.md")
     )
     assert dict(o)["draft"]["next"]["result"]["part"] == "all"
+    assert not os.path.exists(t.p("draft_items"))  # case_first: no draft per item (#717)
     graded = [x for k, x in o if k in ("answer_questions", "answer_final")][-1]
     assert (
         t.p("sealed_questions.md") in graded["next"]["open"]

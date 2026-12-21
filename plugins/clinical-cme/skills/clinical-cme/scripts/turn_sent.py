@@ -36,8 +36,14 @@ def turn_sent(E, args, ph, message):
         p != T.QFEEDBACK and not ahead or T.dispute_pending(E, work)
     ):
         E.die(
-            "--piece is for the questions' feedback sent item by item (phase questions_feedback), "
-            "not phase %s: give the message to `turn --sent` alone" % p
+            "--piece is for the questions' feedback sent item by item (phase questions_feedback, or "
+            "marking once an item's draft is written), not phase %s: give the message to `turn "
+            "--sent` alone" % p
+        )
+    if ahead and getattr(args, "piece", False) and not T.unsent_items(E, work):
+        E.die(
+            "--piece in phase marking follows an item's draft (#717), and none waits to be sent: "
+            "run `turn`, which drafts the next item once its marks are in"
         )
     if T.dispute_pending(E, work):  # the reply to a dispute: filed with it, the exchange in the log
         T.step(
@@ -151,6 +157,17 @@ def questions_feedback_sent(E, work, args, message):
     else:
         write(work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
         T.step(E, ["sent", "--work", work, "--part", "questions_feedback"], at=args.at)
+    lost = lost_items(E, work, (pieces or {}).get("pieces", 0) + 1)
+    if lost:
+        nxt.setdefault("fix", []).append(
+            "the feedback on %s was drafted (%s) but is not in what was sent: send it now, in a "
+            "message of its own, and add it as sent to the end of %s"
+            % (
+                ", ".join(lost),
+                ", ".join(T.item_path(E, work, k) for k in lost),
+                os.path.join(os.path.abspath(work), E.FEEDBACK_QUESTIONS_FILE),
+            )
+        )
     nxt["mark"] = {
         "form": os.path.join(os.path.abspath(work), "round.json"),
         "what": "the questions' scores and coding (coding.md), to be finished after the case",
@@ -158,6 +175,18 @@ def questions_feedback_sent(E, work, args, message):
     nxt["end"] = "Answer when ready."
     nxt["then"] = "wait"
     return nxt
+
+
+def lost_items(E, work, pieces):
+    """Items drafted alone (#717) whose feedback is not in what was sent: fewer pieces went out than
+    items were drafted, and the item's key id is nowhere in feedback_questions.md."""
+    if not os.path.isdir(os.path.join(work, E.DRAFT_ITEMS_DIR)):
+        return []
+    drafted = [k for k in E.question_order(work) if os.path.isfile(T.item_path(E, work, k))]
+    if pieces >= len(drafted):
+        return []
+    text = E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE))
+    return [k for k in drafted if not re.search(r"\b%s\b" % re.escape(k), text)]
 
 
 def pieces_open(E, work, doc=None):

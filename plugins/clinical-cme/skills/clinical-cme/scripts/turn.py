@@ -1253,10 +1253,36 @@ def next_item(E, work):
     )
 
 
+def unsent_items(E, work):
+    """The items drafted alone whose piece has not gone out (#717): drafts and pieces both follow
+    the feedback's order, so those past the count of pieces on the open questions' feedback stamp."""
+    drafted = [k for k in E.question_order(work) if os.path.isfile(item_path(E, work, k))]
+    sent = next(
+        (
+            e.get("pieces") or 0
+            for e in E.read_times(work)["stamps"]
+            if e.get("what") == "sent:questions_feedback" and e.get("open")
+        ),
+        0,
+    )
+    return drafted[sent:]
+
+
+def unsent_line(E, work, keys):
+    """Names each item drafted but not sent, with its draft, so that no piece is lost."""
+    return (
+        "drafted, not sent yet: %s: send it first (`turn --sent --piece`), or where you cannot send "
+        "mid-turn, first in the message with the rest"
+        % "; ".join("%s (%s)" % (k, item_path(E, work, k)) for k in keys)
+    )
+
+
 def item_drafted(E, work, at=None):
     """Marking the questions while a case follows (#717): every mark in before any item was drafted
     alone, the whole draft as before; else the next item's draft, once its own marks are in, its
-    feedback to send ahead while the next is marked; the last item's ends the part, with the case."""
+    feedback to send ahead while the next is marked; the last item's ends the part, with the case.
+    A piece drafted and not sent (a turn lost before `turn --sent --piece`) is named each time."""
+    waiting = unsent_items(E, work)
     key = next_item(E, work)
     if key is None or key == E.question_order(work)[0]:
         whole = drafted(E, work, "questions", at)
@@ -1264,15 +1290,24 @@ def item_drafted(E, work, at=None):
             return whole
     code, out = call(E, ["draft", "--work", work, "--part", "questions", "--item", key], at=at)
     if code:
-        return {"mark": grading_form(work, item=key), "fix": [error_of(out)], "then": "turn"}
+        fix = ([unsent_line(E, work, waiting)] if waiting else []) + [error_of(out)]
+        return {"mark": grading_form(work, item=key), "fix": fix, "then": "turn"}
     if out.get("last"):  # the whole draft is written: the last piece goes with the case
         nxt = drafted(E, work, "questions", at)
         nxt["draft"] = item_path(E, work, key)
         nxt["send"] = (
             'the feedback on %s, written from its draft as the pieces before it; it ends "The case '
             'follows."; then `present` exactly as printed, in one message (pieces you could not send '
-            "go first in it)" % key
+            "go first in it%s)"
+            % (
+                key,
+                ": " + "; ".join("%s, %s" % (k, item_path(E, work, k)) for k in waiting)
+                if waiting
+                else "",
+            )
         )
+        if waiting:
+            nxt.setdefault("fix", []).insert(0, unsent_line(E, work, waiting))
         return nxt
     nxt = {
         "draft": item_path(E, work, key),
@@ -1283,11 +1318,15 @@ def item_drafted(E, work, at=None):
         "rest and run `turn`" % key,
         "then": "turn --sent --piece",
     }
+    if waiting:
+        nxt["fix"] = [unsent_line(E, work, waiting)]
     if out.get("cards_unverified"):
-        nxt["fix"] = [
-            "%d card(s) of %s have no verdict in the evidence file: write their lines before the "
-            "save (evidence_check.md §8)" % (out["cards_unverified"], key)
-        ]
+        nxt.setdefault("fix", []).extend(
+            [
+                "%d card(s) of %s have no verdict in the evidence file: write their lines before the "
+                "save (evidence_check.md §8)" % (out["cards_unverified"], key)
+            ]
+        )
     return nxt
 
 

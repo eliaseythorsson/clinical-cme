@@ -8,7 +8,7 @@ import os
 import re
 
 from test_forms import answered, fill, form, item
-from test_prepared_feedback import draft, kits, marked, read, text_of
+from test_prepared_feedback import KIT_CASE, draft, kits, marked, read, text_of
 from test_turn import at
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
@@ -86,6 +86,18 @@ def test_an_items_miss_needs_its_cause_and_a_slips_note_before_its_draft(rnd):
     i1["cause"] = "knowledge:missing"
     rnd.write("round.json", f)
     assert item_draft(rnd, "Q1")["first"] is True
+
+
+def test_the_first_pieces_glossary_names_nothing_of_the_sealed_case(rnd):
+    """Blinding: the first piece's glossary covers the questions' prepared text only, never an
+    abbreviation that only the case's kit uses."""
+    answered(rnd, "questions")
+    kits(rnd)
+    rnd.write("kit_case.md", KIT_CASE.replace(text_of("case reveal"), "XQZW reveal"))
+    only_q1_marked(rnd)
+    item_draft(rnd, "Q1")
+    text = read(rnd, os.path.join("draft_items", "Q1.md"))
+    assert "DOAC" in text and "XQZW" not in text and "case reveal" not in text
 
 
 def test_the_last_items_draft_closes_the_part_and_writes_the_whole_draft(rnd):
@@ -201,3 +213,74 @@ def test_turn_with_every_mark_in_drafts_the_whole_part_as_before(tmp_path):
         "draft_questions.md"
     )
     assert not os.path.exists(t.p("draft_items"))
+
+
+def test_a_piece_drafted_and_lost_is_named_until_it_is_sent(tmp_path):
+    """A turn lost between an item's draft and `turn --sent --piece` (#717 review): the next `turn`
+    names the drafted piece and its draft, the last item's send names it, and the last `turn --sent`
+    without it says so in `fix`."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    assert t.turn("--at", at("08:11"))["next"]["draft"] == t.p("draft_items/Q2.md")
+    # the turn is lost here: Q2's piece (glossary, reveals) never went out
+    again = t.turn("--at", at("08:12"))
+    assert "drafted, not sent yet: Q2 (%s)" % t.p("draft_items/Q2.md") in again["next"]["fix"][0]
+    mark_only(t, "Q1", "Q2")
+    last = t.turn("--at", at("08:13"))
+    assert (
+        last["phase"] == "questions_feedback" and t.p("draft_items/Q2.md") in last["next"]["send"]
+    )
+    assert "Q2" in last["next"]["fix"][0]
+    case = last["next"]["present"]
+    out = t.turn("--sent", "--at", at("08:14"), input="Q1.\n\nThe case follows.\n\n" + case)
+    assert out["phase"] == "case" and "feedback on Q2 was drafted" in out["next"]["fix"][0]
+
+
+def test_a_piece_in_marking_needs_an_items_draft_waiting(tmp_path):
+    """--piece while marking follows an item's draft: without one it would start the first words'
+    clock on nothing drafted."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    r = t.turn("--sent", "--piece", input="Q2.", ok=False)
+    assert r.returncode != 0 and "none waits to be sent" in r.stdout + r.stderr
+    assert not any(
+        e["what"] == "sent:questions_feedback" for e in t.read_json("times.json")["stamps"]
+    )
+
+
+def test_by_item_is_only_for_questions_marked_ahead_of_a_case():
+    """case_first sends one message for the whole round: no draft per item, whatever the part."""
+    from test_turn import load_turn
+
+    T = load_turn()
+    ph = {"phase": T.MARKING, "part": "questions"}
+    shape = {"case": True, "case_first": False}
+    assert T.by_item(None, None, dict(ph, shape=shape))
+    assert not T.by_item(None, None, dict(ph, shape=dict(shape, case_first=True)))
+    assert not T.by_item(None, None, dict(ph, shape=dict(shape, case=False)))
+    assert not T.by_item(None, None, dict(ph, shape=shape, ended=True))
+
+
+def test_the_glossary_of_a_piece_keeps_to_the_questions_blocks(rnd, monkeypatch):
+    """Blinding, at the draft itself: should any case block reach the draft's blocks, the first
+    piece's glossary still names only the abbreviations of the short questions' prepared text."""
+    from examples import cme
+
+    answered(rnd, "questions")
+    kits(rnd)
+    only_q1_marked(rnd)
+    real = cme._draft_blocks
+
+    def with_case(*a, **k):
+        blocks, flags, contradicted = real(*a, **k)
+        return dict(blocks, **{"case reveal": "XQZW is the case's"}), flags, contradicted
+
+    monkeypatch.setattr(cme, "_draft_blocks", with_case)
+    cme.write_item_draft(rnd.path, "Q1")
+    text = read(rnd, os.path.join("draft_items", "Q1.md"))
+    assert "DOAC" in text and "XQZW" not in text
