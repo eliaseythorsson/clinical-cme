@@ -247,7 +247,7 @@ KEEP = (
     "library",
 )
 NOISE = ("files", "publish", "out", "bytes")
-AT_COMMANDS = ("start", "answer", "sent", "present", "save", "close")
+AT_COMMANDS = ("start", "answer", "sent", "present", "draft", "save", "close")
 
 
 def ref(name, why, section=None):
@@ -521,6 +521,11 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, len(message.split()))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
+    if getattr(
+        args, "helper_tokens", None
+    ):  # the helpers that finished (#712), by the phase given in
+        given = "start" if args.store else usage_phase(ph)
+        E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -950,7 +955,7 @@ def step_on(E, args, ph):
     if p == FINAL:
         return {"then": "wait"}
     if p in (MARKING, QFEEDBACK, FEEDBACK):
-        return drafted(E, work, ph["part"])
+        return drafted(E, work, ph["part"], args.at)
     if p in (SAVING, REFLECTION):  # run again after a fix: the round is recorded again (save §3.1)
         return saved(E, work, args)
     if p in (CLOSING, CLOSED):  # run again after a correction to B.md or the reflection form
@@ -1026,10 +1031,10 @@ def presenting(text):
     }
 
 
-def drafted(E, work, part="questions"):
+def drafted(E, work, part="questions", at=None):
     """The draft of the part's feedback (`draft --part`): the final feedback, or with a case to follow,
-    the questions' feedback and then the case exactly as printed."""
-    code, out = call(E, ["draft", "--work", work, "--part", part])
+    the questions' feedback and then the case exactly as printed. `at`: `turn --at`, for its stamp."""
+    code, out = call(E, ["draft", "--work", work, "--part", part], at=at)
     if code:
         return {"mark": grading_form(work, part), "fix": [error_of(out)], "then": "turn"}
     nxt = {
@@ -1083,7 +1088,7 @@ def drafted(E, work, part="questions"):
 def grading_form(work, part="questions"):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "before any prepared text is used (grading.md §2.1)"
+        "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
@@ -1629,7 +1634,7 @@ def reflection_form(work):
     return {
         "form": os.path.join(os.path.abspath(work), "reflection.json"),
         "what": "comfort and performance 1-5, solid and shaky areas (each shaky area a precise gap on a "
-        "blueprint ID), reading minutes, grade changes, as the form's `_form` says",
+        "blueprint ID), grade changes, as the form's `_form` says",
     }
 
 
@@ -1741,7 +1746,7 @@ def ending(E, args, ph, message):
     ]
     if E.in_work(work, E.DRAFT_FILES["questions"]) or E.in_work(work, E.FEEDBACK_QUESTIONS_FILE):
         nxt = drafted(
-            E, work, "questions"
+            E, work, "questions", args.at
         )  # the questions are marked: the final draft, without the case
     else:  # graded now, as the last part of the round
         nxt = answered(E, work, {}, "questions", dict(now["shape"], case=False), from_form=True)
@@ -2253,7 +2258,8 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
-    E.note_turn_load(work, "preparation", nxt)  # the round's usage (#669), its preparation
+    # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
+    E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
 

@@ -57,7 +57,7 @@ as a round's start has them, and later commands take only `--work <work>`. No le
 
 | Reference | Read when |
 |---|---|
-| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
+| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
 | `references/disputes.md` | The learner's words: a disputed grade or teaching point, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; never the learner ending the round). Label the message; `turn` names the section |
 | `references/requests.md` | "Make a card for …" in a round (§4: label it `card-request`); any request that is not a round (§1); testing mode (§2); case first, a topic or a mix for one round (§3) |
 | `references/store.md` | Before the first message only when a step of "Starting a round" fails or the store is not the page; setup, a failed save, recovery, export |
@@ -101,7 +101,7 @@ checker; start it anew only if it cannot be reached or stopped without its file;
 `preparing.md` §2).
 
 Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When
-a helper reports, repeat nothing of what it did. If one fails or is not done when its work is
+a helper reports, repeat nothing of what it did; give the tokens its result reports to your next `turn` call (`--helper-tokens N`, once a helper: `state_usage.md`). If one fails or is not done when its work is
 needed, do that work yourself and never mention it.
 
 **Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
@@ -207,8 +207,8 @@ for the reflection), then the same message as `reflection`.
   comment, hint or reaction.
 - **Marking** (`grading.md` §2.1, before any prepared text is used): verify against the
   evidence (`next.verify`), then mark the grading form (`next.mark`): every MCQ's `correct` and
-  every rubric element hit, partial or missed with the learner's words (the case's by stage).
-  Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
+  every rubric element hit, partial or missed with the learner's words (the case's by stage),
+  and each miss's `cause` (`coding_cause.md`), which its feedback follows. Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
 - **Feedback** from the draft `next.draft` (`feedback_live.md` §2): write its `[live: …]` parts,
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
@@ -220,7 +220,7 @@ for the reflection), then the same message as `reflection`.
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
   `next.say` gives on it (never "sealed": rule 11); with nothing answered, only that line.
-- **Reflection** (comfort and performance 1–5, solid and shaky areas, reading minutes,
+- **Reflection** (comfort and performance 1–5, solid and shaky areas,
   `podcast_sources`): each shaky area becomes a precise gap on a blueprint ID in the reflection
   form; part B as `next.write` says. A dispute is settled first; never defend a grade by repeating it.
 - **The close**, one message as `next.send` says (topics tested, score, session ID, the number
@@ -229,7 +229,7 @@ for the reflection), then the same message as `reflection`.
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
   written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
   that line word for word, once. No reminders, no other
-  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. If the app shows this session's usage (requests, tokens), file it after that with `cme.py usage-note` (`state_usage.md`) and publish its `files`. A discussion after
+  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. After that, every round, file its usage with `cme.py usage-note` and publish its `files`; the conversation's own figures only as `state_usage.md` says. A discussion after
   the close is appended (`session_log.md` §4).
 
 ### Publishing
