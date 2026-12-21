@@ -33,12 +33,11 @@ A session entry:
 
 `minutes` is the round's active time and `timing` its parts, in minutes, measured by the
 engine (`round_clock.md` §6.2): the learner `answering`, `waiting` and `reading` feedback, and
-`idle_cut` (a stretch over 15 minutes counts as 15). Parts
-only some rounds have: `delivering` (first piece to last), and per
-feedback message (`questions_feedback`, `feedback`) its wait, in minutes from the answers:
-`complete` (none if pieces never ended), and `first_words` if sent in pieces, else
-`whole`; `words` (the case not counted); `marking_seconds` (answers→draft), `composing_seconds`
-(draft→first piece), `writing_seconds` (draft→complete). A
+`idle_cut` (over 15 minutes counts as 15). Parts only some rounds have: `delivering` (first
+piece to last), and per feedback message (`questions_feedback`, `feedback`) its wait, in
+minutes from the answers: `complete` (none if pieces never ended), and `first_words` if sent
+in pieces, else `whole`; `words` (not the case); `marking_seconds` (answers→draft; per
+item, the first's), `composing_seconds` (draft→first piece), `writing_seconds` (draft→complete). A
 session without `timing` (older: `minutes` from start to end, capped at 180) counts
 in no median or estimate.
 `reading_minutes`: further reading once reported in the reflection (#710).

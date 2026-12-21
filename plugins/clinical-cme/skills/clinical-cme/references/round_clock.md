@@ -14,7 +14,7 @@ Section numbers are those of the old single `state_schema.md`, kept so that poin
 | `sent:questions` (or `sent:case`) | `start` with a prepared round; else `present` of the first part | the first part went out |
 | `answer:questions`, `answer:case`, `answer:final`, `answer:reflection` | `answer --part …` | a message from the learner arrived (so `answer` runs first in a turn) |
 | `sent:questions_feedback`, `sent:stage2`, `sent:feedback` | `turn --sent`; else the next command, from the time its file (`feedback_questions.md`, `stage2.md`, `feedback.md`) was written | that message went out |
-| `draft:questions_feedback`, `draft:feedback` | `draft` | its draft written: marking done |
+| `draft:questions_feedback`, `draft:feedback` | `draft` | its (first item's) draft written |
 | `save`, `close` | `save`, `close` | the final feedback was filed; the reflection arrived |
 
 Each of these commands takes `--at <ISO time>` for another time than now (a step filed

@@ -518,6 +518,7 @@ def build_parser():
     s.add_argument("--block", required=True)
     s = command("draft", cmd_draft)
     s.add_argument("--part", required=True, choices=DRAFT_PARTS)
+    s.add_argument("--item")  # one short question's draft, while a case follows (#717)
     s = command("turn", cmd_turn)
     s.add_argument("--label", choices=TURN_LABELS)
     s.add_argument("--sent", action="store_true")

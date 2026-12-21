@@ -96,6 +96,7 @@ OLD_WORK_FILES = (
 )  # what 5.0 kept to run save and close again
 VERIFY_FILE = "verify.json"
 LEDGER_READ_FILE = "ledger_read.json"  # written by open/start on a folder store: the ledger as read
+DRAFT_ITEMS_DIR = "draft_items"  # the questions' feedback drafted item by item (#717)
 TIMES_FILE = "times.json"  # written by every step of a round: when it happened (issue #47)
 PUBLISH_DIR = "publish"
 PUBLISH_FILE = "publish.json"
@@ -120,6 +121,7 @@ ROUND_FILES = (
         PLAN_FILE,
         TIMES_FILE,
         NEXT_DIR,
+        DRAFT_ITEMS_DIR,
         ANKI_DIR,
         REQUEST_FILE,
         REQUEST_EVIDENCE,

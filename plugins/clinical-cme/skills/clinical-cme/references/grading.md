@@ -87,9 +87,8 @@ patient does not have it, and grade the reasoning without it.
 
 ### 2.2 The draft
 
-`python3 cme.py draft --work <work> --part questions` (`case` for the case, `all` for one
-message with everything, as with `case_first`; in a round `turn` runs it, with the right part)
-refuses while a mark or a cause is blank (`next.fix`). Then it writes
+`python3 cme.py draft --work <work> --part questions` (`case`, or `all` for one message, as
+with `case_first`; in a round `turn` runs it) refuses while a mark or a cause is blank (`next.fix`). Then it writes
 `draft_questions.md` (the questions' feedback, with a case still to come) or `draft.md` (the
 final feedback), and prints counts only. The draft holds, in the order of `feedback_live.md` §2:
 the reveal blocks; per item the **rubric as marked** (✓ ◐ ✗ with the learner's words, ready to
@@ -99,8 +98,10 @@ figure notes; the Under the hood block, last before the reflection prompt (§2 E
 `[live: …]` where only you can write; and a `<!-- check: … -->` line above a block that states a
 claim the evidence file does not confirm, or when a key was contradicted.
 
-Prepared blocks are between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the
-draft, not the kit: it holds every block your marks call for.
+With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
+each (`--item`) and its piece goes out before you mark the next; the last closes the part.
+
+Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
 
 ### 2.3 What you write live, and what you may change
 
