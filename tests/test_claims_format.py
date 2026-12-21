@@ -1735,3 +1735,72 @@ def test_the_rules_are_as_the_spec_holds_them():
     assert cme.CLAIM_STANDINGS[:3] == ("checked", "corroborated", "signed")
     assert cme.CLAIM_STATEMENT_MAX == 500 and cme.CLAIM_ANCHOR_MAX_WORDS == 12
     assert sorted(cme.CLAIM_TIERS) == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Aim for a normal 24-hour urinary sprocket excretion.",
+        "Measure sprocket in a 24-hour urine collection.",
+        "Measure sprocket in a 24 h urine sample.",
+        "Measure sprocket in a 24h urine sample.",
+        "Measure sprocket in a 24-hr urine.",
+        "Confirm with 24-hour ambulatory blood pressure monitoring.",
+        "Confirm with a 48-hour Holter recording.",
+        "Confirm with a 7-day Holter recording.",
+        "Record intake with a 3-day food diary.",
+        "Ask for a 24-hour dietary recall.",
+        "Arrange 24-hour pH monitoring before surgery.",
+        "Repeat the 24-hour ECG if symptoms persist.",
+    ],
+)
+def test_a_number_that_only_names_a_collection_window_is_no_figure(statement):
+    """#740: a number that names the window of a collection or a recording (`24-hour urine`,
+    `48-hour Holter`) is part of the test's name, not a dose or cut-off."""
+    assert needs(statement) is False
+    assert needs(statement, "mechanism") is False
+    assert by_form(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Give sprocketol for 7 days.",
+        "Give a 7-day course of sprocketol.",
+        "Give a 5-day sprocketol course.",
+        "Start sprocketol within 24 hours.",
+        "Start sprocketol within 24-hour of admission.",
+        "Give sprocketol at 24-hour intervals.",
+        "Monitor for 24-hour after the first dose.",
+        "Start sprocketol within the 72-hour window.",
+        "Use 30-day mortality to judge the service.",
+        "Treat if the 10-year risk is high.",
+        "Keep 24-hour urinary sprocket below 7.5 mmol.",
+        "Keep 24-hour urinary sprocket under 300.",
+        "Collect urine for 24 hours.",
+        "Collect a 24-hour urine sample 2 weeks after the change.",
+    ],
+)
+def test_a_time_that_is_a_duration_deadline_or_interval_is_still_a_figure(statement):
+    """#740: only a window that names a collection or a recording is taken out; a treatment's
+    length, a deadline, an interval, an outcome's horizon and any other number beside the
+    window still count."""
+    assert needs(statement) is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Aim for a normal 24-hour urinary sprocket excretion.",
+        "Keep sprocket within the reference range.",
+        "Treat so that sprocket does not exceed the upper normal limit.",
+        "Aim for sprocket in the low-normal range.",
+        "Stop sprocketol once sprocket is above the upper limit of normal.",
+    ],
+)
+def test_a_target_against_the_normal_range_alone_needs_no_signature(statement):
+    """#740, owner 2026-12-21: a target stated only against the normal or reference range, with
+    no number of its own, is not a threshold and needs no signature (RENAL-04a#3, RENAL-05a#3)."""
+    assert needs(statement) is False
+    assert needs(statement, "mechanism") is False
