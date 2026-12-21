@@ -44,7 +44,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   reader, which applies the same list. A host joins that list by its header's four conditions, as
   one host unless marked as a tree; `tests/test_fetch_gate.py` pins the gate, and
   `tests/fetch_gate_inversions.py` inverts each of its conditions, and the shell reader's and
-  the site check's, on a temporary copy.
+  the site check's, on a temporary copy. Until #705 is decided it also registers `hook_probe.py`
+  (`docs/hook-probe.md`): off unless switched on, it records event and key names and byte
+  counts only (`tests/test_hook_probe.py`).
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure

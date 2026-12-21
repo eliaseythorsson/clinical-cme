@@ -1097,7 +1097,9 @@ def test_hooks_json_registers_the_gate_for_the_four_tools_it_reads():
     with open(os.path.join(HOOKS, "hooks.json"), encoding="utf-8") as fh:
         config = json.load(fh)
     assert set(config) <= {"description", "hooks"}
-    assert set(config["hooks"]) == {"PreToolUse"}
+    # the gate is the one PreToolUse hook; the other events hold only the #705 probe
+    # (tests/test_hook_probe.py)
+    assert set(config["hooks"]) == {"PreToolUse", "UserPromptSubmit", "PostToolUse", "Stop"}
     (entry,) = config["hooks"]["PreToolUse"]
     # an exact list of names, no pattern: WebFetch for the decision, the three for the guard
     assert entry["matcher"] == "WebFetch|Write|Edit|Bash"
@@ -1117,6 +1119,7 @@ def test_nothing_is_left_beside_the_gate():
         "allowed_websites.txt",
         "fetch_gate.py",
         "fetch_hosts.txt",
+        "hook_probe.py",
         "hooks.json",
     ]
 
