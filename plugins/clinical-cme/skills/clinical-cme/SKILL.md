@@ -136,9 +136,11 @@ describes (with `say`'s lines as each `as` says, `present` exactly as printed, S
 `bank`, and the files in `attach` attached to that message; `say` without `send` is your whole
 reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
 marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
-message just sent, on standard input, exactly as sent, straight after sending), `wait` (the
-learner's next message; `expect` lists the labels it may take) or `done`. `keep` holds what the
-feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
+message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
+--printed` (nothing on standard input: the engine files its own `present` text; only for a message
+that held `present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix`
+fires), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
+`keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
 `start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
 
@@ -183,15 +185,16 @@ request → `requests.md`.
    scolding or enlarging the round), then `next.present` exactly as printed. Nothing else about
    content: not which questions are on the block's theme, not the domain of any other item. A
    round not prepared has its first part written first (`next.helpers`, `next.fix`); `say` waits for it.
-5. `turn --sent` with that message; then its `next`, behind the scenes: checkers, the examiner's
-   briefs, what the round still lacks.
+5. `turn --sent --printed` (nothing typed again; a message changed from `present` goes, as sent,
+   to plain `turn --sent`); then its `next`, behind the scenes: checkers, the examiner's briefs,
+   what the round still lacks.
 
 ### Every message from the learner: label it, file it first
 
 Read each message and give it one **label**; file it with `turn --label <label>` (the message on
 standard input, exactly as written) before anything else in the turn: it times the round. An
-answer to a first message never given to `turn --sent` files that message too, at the time it
-was printed: never give it to `turn --sent` once the answer has come.
+answer to a first message never filed with `turn --sent` files that message too, at the time it
+was printed: never file it with `turn --sent` once the answer has come.
 
 | Label | The message |
 |---|---|
