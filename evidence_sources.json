@@ -2014,13 +2014,13 @@
    "doi": "10.1093/europace/euab065"
   },
   {
-   "tag": "EMHG 2020",
+   "tag": "Association of Anaesthetists malignant hyperthermia 2020",
    "year": 2020,
    "expect": [
-    "European Malignant Hyperthermia Group",
-    "perioperative management"
+    "Association of Anaesthetists",
+    "Malignant hyperthermia 2020"
    ],
-   "doi": "10.1016/j.bja.2020.09.029"
+   "doi": "10.1111/anae.15317"
   },
   {
    "tag": "ENETS functioning pancreatic NET 2023",
@@ -2312,7 +2312,7 @@
    "doi": "10.1161/str.0000000000000513"
   },
   {
-   "tag": "ESO-ESMINT thrombectomy 2019, expedited update 2023",
+   "tag": "ESO-ESMINT thrombectomy 2019",
    "year": 2019,
    "expect": [
     "mechanical thrombectomy",
