@@ -120,9 +120,8 @@ only while there are some): the suspensions for a changed source last sent to th
 fact-key index, `{"<fact key>": ["<round id>", …]}`, the fact keys of every card released so far
 and the rounds that released one (an update adds its round). `save` keeps it from the cards it
 releases (run again, it takes its round out first), so preparation never reads the deck: the
-plan gives the author the keys as `card_facts`, grouped by subject (`{"levetiracetam":
-["status-epilepticus/dose"]}`), and the lint and `save` refuse a known key on a card not marked
-`update: yes` (rule 13). Keys only: never a card's text. The cards from past rounds (#110,
+plan gives the author the keys by subject (`card_facts`), and the lint and `save` refuse a known
+key on a card not marked `update: yes` (rule 13). Keys only: never a card's text. The cards from past rounds (#110,
 `backfill.md`) are listed under the round `backfill`.
 
 `card_backfill` (once the cards from past rounds were made, #110): `{"date", "items", "cards", "job"}`
@@ -138,12 +137,14 @@ while it is there `backfill --gaps` makes no more. Its cards are listed under th
 `claims_secret` (from the first round prepared with `claims_first`, issue #422): 64 random hex
 digits, made once (by `claims`, kept in `W/work.json` until `finish-prepare` puts it here) and
 never changed. A round's readings of bank claims name the round by the HMAC/SHA-256 of its id
-under this secret (its first 32 hex digits), so the bank can count a round's reading once while
-nobody without the secret can tell whose round it was by guessing store or round ids. Private:
-never in the bank, never printed by a command, never on the page; only the learner's own export
-(a full backup) holds it.
+under this secret (its first 32 hex digits): the bank counts a round's reading once, and nobody
+without the secret can tell whose round it was. Private: never in the bank, printed or on the
+page; only the learner's own export (a full backup) holds it.
 
 `network` (#670): the network log, the sites jobs fetched (`commands/network.md`).
+
+`cards_waiting` (#711): cards held back only for a signature, whole, with the claims,
+`signed`, `released` (`commands/save.md`); never on the page.
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",

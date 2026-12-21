@@ -16,12 +16,14 @@ from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
     CARDS_REWRITE_MAX,
+    CARDS_SIGNED_FILE,
     NOT_VERIFIED_MAX,
     card_checks,
     cards_line,
     cards_need_recheck,
     cards_rewrite,
     deck_input,
+    mark_signed_cards,
     moved_card_sources,
     round_cards,
     send_rewrites_at_prepare,
@@ -975,6 +977,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
+    # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
+    marked = _cards_signed(work, st, today_from(args)) if claims_out else 0
+    if marked:
+        out["cards_signed"] = marked
 
     def stashed(out, _):
         carry = own = None
@@ -997,11 +1003,30 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         st,
         today_from(args),
         None
-        if doc is None and not moved and sent is None and secret is None and taken is None
+        if doc is None
+        and not moved
+        and sent is None
+        and secret is None
+        and taken is None
+        and not marked
         else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )
+
+
+def _cards_signed(work, st, today):
+    """#711: mark the waiting cards that `claims --fetched` found signed (W/next's
+    CARDS_SIGNED_FILE, data: only its fact keys are read); returns how many were marked now."""
+    path = os.path.join(work, NEXT_DIR, CARDS_SIGNED_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            facts = json.load(fh).get("facts")
+    except (OSError, ValueError, AttributeError):
+        return 0
+    if not isinstance(facts, list):
+        return 0
+    return mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
 
 
 def carried_claims(work, info, sid):

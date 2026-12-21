@@ -11,6 +11,13 @@ import re
 import secrets
 import shlex
 
+from .cards import (
+    CARDS_SIGNED_FILE,
+    cards_still_waiting,
+    signature_claim,
+    waiting_all,
+    waiting_subtopics,
+)
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -282,10 +289,14 @@ def cmd_claims(args):
     out_path = os.path.join(folder, CLAIMS_PLAN_FILE)
     items = [(n, it, claims_item_subtopic(it)) for n, it in enumerate(plan.get("items") or [], 1)]
     sids = list(dict.fromkeys(sid for _, _, sid in items if sid))
+    # the sub-topics of the claims the waiting cards wait for (#711): their signatures are read too
+    sids += [sid for sid in waiting_subtopics(st) if sid not in sids]
+    signed_path = os.path.join(folder, CARDS_SIGNED_FILE)
 
     if not args.fetched:
-        if os.path.isfile(out_path):  # the claims of an earlier fetch: not these
-            os.remove(out_path)
+        for old in (out_path, signed_path):  # an earlier fetch's: not these
+            if os.path.isfile(old):
+                os.remove(old)
         fetch, lines = claims_fetch_lines(work, sids)
         script = os.path.join(folder, CLAIMS_FETCH_FILE)
         with open(script, "w", encoding="utf-8") as fh:
@@ -413,4 +424,39 @@ def cmd_claims(args):
     }
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
+    waiting = claims_cards_signed(bank, st, signed_path)
+    if waiting:
+        out["cards_waiting"] = waiting
     print(json.dumps(out))
+
+
+def claims_cards_signed(bank, st, path):
+    """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
+    a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
+    checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
+    which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits."""
+    pending = cards_still_waiting(st)
+    if not pending:
+        return None
+    have = {c["id"]: c for c in bank["claims"]}
+
+    def carries(cid, waited):
+        if cid not in have:
+            return False
+        c = have[cid]
+        if waited or not cid.startswith("rnd-") or claim_needs_signature(c):
+            return claim_uses(bank, cid)["card"]
+        # a round's own claim it did not wait for, and needing no signature (one that has become
+        # a dose, threshold or figure since takes the full gate): corroborated within its round,
+        # it enters the bank only as checked, so it needs only to stand (not withdrawn, lapsed,
+        # contested or disputed)
+        return c["standing"] not in ("withdrawn", "lapsed", "contested") and not c.get("dispute")
+
+    facts = []
+    for e in pending:
+        waited = {signature_claim(x)[0] for x in e.get("claims") or []}
+        ids = [signature_claim(x)[0] for x in waiting_all(e)]
+        if all(carries(cid, cid in waited) for cid in ids):
+            facts.append(e["card"]["fact"])
+    save_json({"facts": facts}, path)
+    return {"waiting": len(pending), "signed": len(facts)}
