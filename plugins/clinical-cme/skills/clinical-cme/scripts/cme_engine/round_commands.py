@@ -44,6 +44,7 @@ from .clock import (
     stamped,
 )
 from .constants import (
+    CLAIMS_CLOSE_FILE,
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
@@ -80,7 +81,7 @@ from .lint import (
     pointers_back,
 )
 from .network import suggest_network, take_network
-from .prepared import round_paper_notes, round_submission
+from .prepared import close_submission, round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -926,6 +927,7 @@ def cmd_close(args):
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
+    _close_submit(work, st, info, sid, refl, times, today, res)
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
@@ -970,6 +972,29 @@ def cmd_close(args):
 
 
 # ---- cmd_close's steps
+
+
+def _close_submit(work, st, info, sid, refl, times, today, res):
+    """The close's submission to the claims inbox (issues #713, #719): the live findings and the
+    disputed claims, written before the ledger (it may add the claims secret), as `submit`."""
+    if (info.get("saved") or {}).get("session") != sid:
+        return  # a late reflection: this work folder holds no live findings of that round
+    first = next((e["at"] for e in times["stamps"] if e.get("what") == "close"), None)
+    warnings = res.setdefault("warnings", [])
+    try:
+        submit = close_submission(work, st, info, sid, refl, first, today, warnings)
+    except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
+        submit = None
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(work, CLAIMS_CLOSE_FILE))
+        warnings.append(
+            "the close's claims submission was not written (%s): the round is closed; nothing "
+            "else depends on it (claims_submit.md)" % type(exc).__name__
+        )
+    if not warnings:
+        res.pop("warnings")
+    if submit:
+        res["submit"] = submit
 
 
 def _papers_at_close(work, info, st, sid, today):

@@ -471,6 +471,13 @@ COMMANDS = (
         "given inline. Can be run again after a "
         "correction to `B.md` or to the reflection (`reflection_form.md` §3.1), until `override` "
         "changes the round. "
+        "With the setting `claims_inbox`, writes the close's own submission to the inbox, "
+        "`W/claims_close.json` (`{round, created, claims, readings, findings, disputed, engine, "
+        "checksum}`; #713, #719): the examiner's live findings of `W/live_findings.json` (only "
+        "those read on a page; one on a bank claim of the round as its reading, the rest as "
+        "`exm-` candidates) and the bank claims of `grade_changes` settled `learner_right` or "
+        "`both_defensible` as `disputed`; prints `submit` as `save` does (counts, `left_out` by "
+        "why). "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "
@@ -1393,9 +1400,10 @@ WORK_FILES = (
         "`save` (it completes the round's `listening` entries)",
     ),
     (
-        "`round_claims.json`, `claims_submission.json`",
-        "`start`: a prepared round's claims; `save`: the inbox submission",
-        "`save`; the examiner once saved",
+        "`round_claims.json`, `claims_submission.json`; `live_findings.json`, `claims_close.json`",
+        "`start`: a prepared round's claims; `save`: the inbox submission; the examiner: pages "
+        "read; `close`: its own",
+        "`save`, `close`; the examiner after",
     ),
     (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",

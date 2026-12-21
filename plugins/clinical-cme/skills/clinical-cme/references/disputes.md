@@ -5,18 +5,34 @@ Read when the learner disputes a grade or a teaching point, sets a score or clos
 
 ## Disputes
 
-Re-check the point against the primary source, read as SKILL.md's tools row says. If the
-learner is right, or the evidence supports both positions, say so plainly, correct the model
-answer and adjust the score before recording. If the original grading stands, explain why
-with the specific source.
-Never defend a grade by repeating it.
+Re-check the point, in this order, stopping once it is settled (#719):
+
+1. **The record** of the claim the point rests on, in the part's evidence file: its source, its
+   date and how firm it is (signed, corroborated, checked, expert opinion not yet signed, not
+   verified).
+2. **`cme.py evidence-match`** for the disputed point: the bank and the learner's library, no web.
+3. **The web** (the primary source, read as SKILL.md's tools row says), whenever the learner cites a source or says guidance has
+   changed; the claim is not signed or corroborated, is not verified, or its source may have a
+   newer edition; steps 1 and 2 are empty or disagree; or the learner argues from something the
+   claim does not address. Such a learner is never answered from the record alone.
+
+The reply always names what was re-read (the guideline or paper and its date, in clinical
+language: rule 11). If the learner is right, or the evidence supports both positions, say so
+plainly, correct the model answer and adjust the score before recording. If the original
+grading stands, explain why with the specific source. Never defend a grade by repeating it:
+re-reading the record and showing it is not that.
+
+A page you read in step 3 is a live finding (`live_findings.md`, with the claims inbox).
 
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
 goes into `grade_changes` in the reflection JSON, one entry each, whatever the outcome (with
 the new score in `items` when it changed):
 `{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right"}`.
 Use `both_defensible` or `upheld` as appropriate; an upheld grade is recorded too, with `from`
-equal to `to`. A challenge to a teaching point rather than a mark ("correct it in the record")
+equal to `to`. Where the point rests on a bank claim (an id in the evidence file), add `"claim":
+"<its id>"`: with the claims inbox, the close lists a claim settled `learner_right` or
+`both_defensible` as disputed (its id and the outcome only), and the bank's weekly task reads it
+again first. A challenge to a teaching point rather than a mark ("correct it in the record")
 is a dispute as well: the item's score as `from` and `to`, the outcome saying who was right,
 and the corrected point in the Discussion. If the dispute changes the coding, code the final
 position.

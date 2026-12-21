@@ -3,8 +3,8 @@
 The parts of the feedback that only the examiner writes, once the answers are in: the order of
 the messages, the scores, the gap summary, the figure links, the sibling line, and the
 feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
-feedback says and which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
-where each part moved here leaves a pointer; a letter or § without a file name is a section there.
+feedback says and which the author reads too. Letters A–F and a § without a file name are
+`feedback_guide.md`'s, where each part moved here leaves a pointer.
 
 ## 2. Structure of the feedback
 
@@ -146,6 +146,12 @@ marks `[live: the record line …]`. It links, it does not re-teach; a pattern i
 the record shows it, with dates and counts, never as a judgement of the person, and no machinery
 is named (`feedback_guide.md` §6.3). Improvement is said as plainly as repetition ("in October
 the threshold was the miss; today you had it"). No `record`: no line.
+
+### 4.4 The invitation
+
+Where the draft asks for it (a mark down on a key that rests on expert opinion or an unconfirmed
+source), one plain sentence: how firm that point's evidence is, and that a reasoned disagreement
+is welcome. Never elsewhere, never as a formula.
 
 ## 5. Length and time
 
