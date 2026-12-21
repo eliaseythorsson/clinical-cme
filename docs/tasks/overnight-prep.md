@@ -50,7 +50,8 @@ is published over it and the round the learner would have played next is gone. T
    what the read saved into an empty `<work>/store/` once, as saved, the `data/` folder kept as
    a folder (SKILL.md, "Starting a round", step 2). §1's step 4 reply is replaced by step 3
    here. Never show or describe the round's content.
-3. **Report.** Reply in one line: the `next.say` line word for word, then the helpers' tokens:
+3. **Report.** First leave the run record (README "Run records"): `db_write` it to the learner's
+   store database, document `cme/task-run-<run's date>`, and no other document. Then reply in one line: the `next.say` line word for word, then the helpers' tokens:
    the sum of the `subagent_tokens` each helper's result gave (`helpers 766,823 tokens`), or
    `no helpers` when none ran, then the times (`times 02:32–02:51 UTC: preflight 1, prepare 18`),
    then `push: clinical-cme` when step 1's check printed `true` (#589).

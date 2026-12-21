@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from conftest import load_script
+from conftest import SKILL, load_script
 from examples import cme
 from test_store import Device, ledger
 from test_websites import SiteWork, plugin
@@ -567,3 +567,59 @@ def test_any_failure_on_one_line_skips_that_line(monkeypatch):
     text = lines(refused_by_account("deep.example.org"), refused_by_account("beta-agency.eu"))
     counts, skipped = cme.read_lines([(text, "round", None)])
     assert skipped == 1 and [k[3] for k in counts] == ["beta-agency.eu"]
+
+
+# ---- websites to add, found later (issue #733): the page and a chat, by the close's bar
+
+
+def test_the_sites_to_add_reach_the_page_file_and_leave_once_read_or_declined(w):
+    w.write(
+        "network.jsonl",
+        lines(
+            *[refused_by_account("beta-agency.eu")] * 2,
+            *[refused_by_account("www.alpha-society.org")] * 2,
+            refused_by_account("www.gamma-journal.com"),  # once: not yet
+            *[asked("anything.example", "not_allowed")] * 3,  # off the plugin's list: never named
+            *[asked("www.alpha-society.org")] * 3,  # an approval: never (#680)
+        ),
+    )
+    add(w, "--add")
+    st = w.read_json("publish", "data", "state.json")
+    page = w.read_json("publish", "data", "page.json")
+    assert st["network"]["wanted"] == ["beta-agency.eu", "www.alpha-society.org"]
+    assert page["websites"] == st["network"]["wanted"] == add(w)["wanted"]
+    w.write("network.jsonl", lines(asked("beta-agency.eu", "ok")))  # read since: it leaves
+    add(w, "--add")
+    assert w.read_json("publish", "data", "page.json")["websites"] == ["www.alpha-society.org"]
+    add(w, "--decline", "www.alpha-society.org")  # declined: it leaves
+    assert w.read_json("publish", "data", "page.json")["websites"] == []
+
+
+def test_the_page_lists_the_sites_whatever_the_reminder(tmp_path):
+    """The close's hint stays silent while the learner declined the websites' setup; the page
+    only lists, so the list is there for when they look."""
+    w = learner(tmp_path)
+    w.run_json("--today", DAY, "settings", "--work", w.path, "--config",
+               json.dumps({"websites_reminder": False}))  # fmt: skip
+    w.write("network.jsonl", lines(*[refused_by_account("beta-agency.eu")] * 2))
+    w.save_round(DAY)
+    assert "network" not in w.close_round(DAY)
+    assert w.read_json("publish", "data", "page.json")["websites"] == ["beta-agency.eu"]
+
+
+def test_the_page_file_takes_only_site_names_from_the_ledger():
+    st = cme.make_current(cme.new_state(cme.parse_date(DAY)))
+    st["network"] = {"wanted": ["beta-agency.eu", "*.gamma-journal.com", "beta-agency.eu",
+                                "<b>x</b>", "javascript:alert(1)", 7, None]}  # fmt: skip
+    assert cme.page_doc(st)["websites"] == ["beta-agency.eu", "*.gamma-journal.com"]
+    st["network"] = "junk"
+    assert cme.page_doc(st)["websites"] == []
+
+
+def test_a_chat_asking_which_websites_to_add_is_answered_by_the_same_list():
+    path = os.path.join(SKILL, "references", "requests.md")
+    with open(path, encoding="utf-8") as fh:
+        row = [r for r in fh if r.startswith("| **Websites to add**")]
+    assert len(row) == 1
+    assert "which websites should I add?" in row[0] and "`network --work <work>`" in row[0]
+    assert "`wanted`" in row[0] and "`network --decline" in row[0]

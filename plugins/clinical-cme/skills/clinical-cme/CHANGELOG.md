@@ -5,6 +5,15 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.13.0
+
+- **Websites to add (#733).** The Settings tab lists the sites your account's settings refused
+  more than once since they were last read, the same sites the close's hint names, so the list
+  is there when you have a moment to add them. Each site is on its own line with a Copy button,
+  ready to paste under Settings > Capabilities > Allowed websites. A site leaves the list once a
+  round reads it, or once you tell your assistant you will not add it. "Which websites should I
+  add?" in any chat gets the same list.
+
 ## What is new in version 8.16.0
 
 Flashcards are now one fact, one blank: shorter cards, more of them, each with room for a

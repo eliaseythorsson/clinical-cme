@@ -1207,7 +1207,9 @@ COMMANDS = (
         "not in the last suggestion (an `approval` is counted, never suggested for: Allowed "
         "websites does not silence it, #680); never during a round, never while `websites_reminder` is "
         "false. `--decline S`: sites (comma-separated) the learner will not add, never suggested "
-        "again. The ledger goes into the publish set; the prepared round is kept. Alone: per "
+        "again. The sites to add by that bar, declined ones out, whatever `websites_reminder`, are "
+        "kept as the ledger's `network.wanted` whenever the log or the declined sites change: the "
+        "page's Websites to add (#733). The ledger goes into the publish set; the prepared round is kept. Alone: per "
         "site the counts of each outcome and `listed`, `wanted`, `due` (what a close would say today), "
         "`declined` and `suggested`, writing nothing.",
     ),

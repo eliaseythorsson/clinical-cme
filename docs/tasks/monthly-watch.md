@@ -31,9 +31,9 @@ write ids, tags, years and links only.
 - `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
   must have no write access to it. The task's environment may attach it anyway (#501): the
   preflight's first check stops the run if the session can push to it.
-- `cme-library` (the ledger's `profile.library`): push access, used for two things only: Part C
+- `cme-library` (the ledger's `profile.library`): push access, used for three things only: Part C
   step 7 writes `suggested.jsonl`, and Part A step 5 pushes the results files and `results.digest`
-  to branch `guideline-checks` (#505), never `index`. The preflight's check decides; it is attached with `add_repo`
+  to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); never `index`. The preflight's check decides; it is attached with `add_repo`
   only if that check fails (README "Preflight", #516).
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
@@ -58,7 +58,33 @@ write ids, tags, years and links only.
    which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
-4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
+4. **Report.** First leave the run record (README "Run records"), with `prs` empty, but only if
+   the task's prompt names `task-reports` among the library repo's branches: if it does not, push
+   nothing to that branch, leave no record and end the report `no run record`. Write the record to
+   `/tmp/run-record.json`, then:
+
+   ```
+   set -e
+   rm -rf /tmp/tr-push
+   git init -q /tmp/tr-push && cd /tmp/tr-push
+   git remote add origin https://github.com/<library>
+   seen=0; git ls-remote --exit-code --heads origin task-reports >/dev/null || seen=$?
+   if [ "$seen" = 0 ]; then
+     git fetch -q --depth 1 origin task-reports || git fetch -q --depth 1 origin task-reports
+     git checkout -q -b task-reports FETCH_HEAD
+   elif [ "$seen" = 2 ]; then git checkout -q --orphan task-reports
+   else echo "cannot read the library repo"; false; fi
+   mkdir -p monthly-watch
+   cp /tmp/run-record.json "monthly-watch/<run's date>.json"
+   git add monthly-watch
+   git -c user.name="Monthly watch" -c user.email="monthly-watch@users.noreply.github.com" \
+     commit -qm "Run record <run's date>"
+   git push -q origin task-reports
+   ```
+
+   `<library>` is the ledger's `profile.library`. The branch starts afresh (`--orphan`) only when
+   `ls-remote` answers that it does not exist (exit 2); otherwise a failed read stops the script
+   and the record counts as not written. Never force-push. Then, as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the
