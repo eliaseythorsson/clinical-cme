@@ -669,6 +669,60 @@ def test_a_keyword_is_found_however_the_episode_writes_it(keyword, text, found):
     assert (cme.Keyword(keyword).where(text, "") == 0) is found
 
 
+@pytest.mark.parametrize(
+    "keyword,text,found",
+    [
+        # a last word of one or two letters is not the start of a longer one
+        ("group A", "group and critical care", False),
+        ("group A", "group a streptococcus", True),
+        ("influenza A", "influenza-associated encephalopathy", False),
+        ("vitamin D", "vitamin deficiency", False),
+        ("vitamin D", "vitamin d3 and falls", True),  # a digit may follow a letter
+        ("anti-Xa", "anti-xanthine", False),
+        ("penicillin G", "penicillin given early", False),
+        ("benzylpenicillin", "penicillin given early", False),  # its American name ends so
+        # a last digit is not the start of a longer number; a letter may follow it
+        ("stage 3", "stage 30", False),
+        ("stage 3", "stage 3a kidney disease", True),
+        ("type 1", "type 10", False),
+        ("QTc 500", "qtc 5000", False),
+        # a roman numeral is not the start of another; two or more may carry a to c
+        ("class I", "class iii", False),
+        ("class II", "class iii", False),
+        ("class II", "class iia", True),
+        ("factor VII", "factor viii", False),
+        ("factor VII", "recombinant factor viia", True),
+        ("factor X", "factor xa inhibitors", False),
+        ("factor XI", "factor xi, inhibited", True),
+        ("stage III", "stage iiia", True),
+        ("stage III", "stage iiiab", False),
+        # any other last word is read as before
+        ("red cell", "red cells", True),
+        ("blood gas", "blood gases", True),
+        ("heart rate", "heart rates", True),
+    ],
+)
+def test_a_short_last_word_or_a_number_is_not_the_start_of_another(keyword, text, found):
+    assert (cme.Rung([keyword]).where(text, "") == 0) is found
+    assert (cme.Keyword(keyword).where(text, "") == 0) is found
+
+
+@pytest.mark.parametrize(
+    "keyword,text",
+    [
+        ("brain tumours", "a brain tumour in a young adult"),
+        ("brain tumours", "brain tumor, or not?"),  # either spelling of the singular too
+        ("fibres", "dietary fiber"),
+        ("beta-blockers", "betablocker after infarction"),  # the hyphen still counts
+        ("biopsies", "liver biopsy"),
+        ("opioids", "opioid stewardship"),
+        ("inhibitors of SGLT2 cotransporters", "the sglt2 cotransporter and its inhibitor"),
+    ],
+)
+def test_a_plural_keyword_finds_the_singular(keyword, text):
+    assert cme.Keyword(keyword).where(text, "") == 0
+
+
 def test_the_words_of_a_keyword_may_stand_near_each_other_in_the_notes():
     k = cme.Keyword("sickle cell pain crisis")
     assert k.where("emergent issues", "the pain of a sickle cell crisis is undertreated") == 1
@@ -1230,6 +1284,21 @@ def test_the_testing_note_writes_the_verdicts_into_the_ledger_and_keeps_the_prep
     assert changed["listening"] == {"verdicts": ["case.1"], "unknown": []}
     assert "one of good, weak, wrong" in note(rnd, {"listening": {"case.1": "fine"}}, ok=False)
     assert "`listening` is" in note(rnd, {"listening": ["good"]}, ok=False)
+
+
+def test_a_changed_verdict_keeps_the_better_episode_named_before(tmp_path):
+    rnd, _ = played(tmp_path)
+
+    def said(value):
+        note(rnd, {"waiting": "fine", "listening": {"Q1.1": value}})
+        case = next(c for c in ledger(rnd)["listening"]["cases"] if c["focus"] == "Q1.1")
+        return case["verdict"], case["better"]
+
+    assert said({"verdict": "wrong", "better": "Febrile 104"}) == ("wrong", "Febrile 104")
+    assert said("weak") == ("weak", "Febrile 104")  # nothing said of it: it stands
+    assert said({"verdict": "good", "better": None}) == ("good", "Febrile 104")
+    assert said({"verdict": "good", "better": "Core IM 9"}) == ("good", "Core IM 9")
+    assert said({"verdict": "good", "better": " "}) == ("good", None)  # taken back
 
 
 def test_a_note_without_verdicts_writes_no_ledger_and_without_the_index_no_replay(tmp_path):

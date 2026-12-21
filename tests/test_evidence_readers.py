@@ -27,6 +27,7 @@ QUESTIONS = [  # a claim's keywords
     ["gadget", "cog test"],
     ["flange", "Fridays"],
     ["zebra"],
+    ["group A", "stage 3"],  # a short last word, a number
 ]
 
 
