@@ -32,15 +32,16 @@ A session entry:
 ```
 
 `minutes` is the round's active time and `timing` its parts, in minutes, measured by the
-engine (`round_clock.md` §6.2): the learner `answering`, `waiting` and `reading` feedback; a
-stretch of more than 15 minutes without a step counts as 15 and the rest is `idle_cut`. Parts
-only some rounds have: `delivering` (feedback sent in pieces: first to last), and per
-feedback message (`questions_feedback`, `feedback`) its wait: `first_words`, `complete` (minutes
-from the answers; none for pieces never ended), `words`, and `marking_seconds`,
-`composing_seconds`, `writing_seconds` (answers→draft, draft→first words, draft→complete). A
+engine (`round_clock.md` §6.2): the learner `answering`, `waiting` and `reading` feedback, and
+`idle_cut` (a stretch over 15 minutes counts as 15). Parts
+only some rounds have: `delivering` (first piece to last), and per
+feedback message (`questions_feedback`, `feedback`) its wait, in minutes from the answers:
+`complete` (none if pieces never ended) and `first_words`, only when sent in pieces, else
+`whole`; `words` (the case not counted); `marking_seconds` (answers→draft), `composing_seconds`
+(draft→first piece), `writing_seconds` (draft→complete). A
 session without `timing` (an older version: `minutes` from start to end, capped at 180) counts
 in no median or estimate.
-`reading_minutes` is something else: the further reading the learner reports.
+`reading_minutes`: further reading the learner reports.
 
 `undo` is the round's **undo record**: only what the round changed, so that it can be taken
 out and applied again (`reflection_form.md` §3.1). Per topic on which the round is still the latest: the values it

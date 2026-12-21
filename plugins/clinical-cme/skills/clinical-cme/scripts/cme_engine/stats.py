@@ -282,10 +282,19 @@ def timing_stats(st):
     def med(k):
         return median([float((s["timing"].get(k)) or 0) for s in rounds])
 
-    def wait(k, message="questions_feedback"):  # only the rounds that timed it (#681, #706)
+    def numbers(k, message):  # only the rounds that timed it (#681, #706)
         got = [s["timing"].get(message) for s in rounds]
         got = [w.get(k) for w in got if isinstance(w, dict)]
-        return median([float(v) for v in got if type(v) in (int, float)])
+        return [float(v) for v in got if type(v) in (int, float)]
+
+    def waits(message):  # each median with the number of rounds behind it
+        first, done = numbers("first_words", message), numbers("complete", message)
+        return {
+            "median_first_words": median(first),
+            "median_complete": median(done),
+            "rounds_first_words": len(first),
+            "rounds_complete": len(done),
+        }
 
     return {
         "timed_rounds": len(rounds),
@@ -298,14 +307,8 @@ def timing_stats(st):
         "median_delivering": median(  # only the rounds sent in pieces
             [float(s["timing"]["delivering"]) for s in rounds if "delivering" in s["timing"]]
         ),
-        "questions_feedback": {
-            "median_first_words": wait("first_words"),
-            "median_complete": wait("complete"),
-        },
-        "feedback": {
-            "median_first_words": wait("first_words", "feedback"),
-            "median_complete": wait("complete", "feedback"),
-        },
+        "questions_feedback": waits("questions_feedback"),
+        "feedback": waits("feedback"),
         "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0) for s in rounds), 1),
         "pace": p["own"],
         "estimate_factor": p["factor"],

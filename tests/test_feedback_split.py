@@ -39,20 +39,19 @@ ROUND = [
 
 def test_each_feedback_message_has_its_marking_and_writing_seconds_words_and_wait():
     t = cme.round_timing(ROUND)["timing"]
+    # each sent whole: its stamp says when it was complete, not when its first words went
     assert t["questions_feedback"] == {
-        "first_words": 2.0,
+        "whole": True,
         "complete": 2.0,
         "marking_seconds": 40,
-        "composing_seconds": 80,
         "writing_seconds": 80,
         "words": 600,
     }
     # the final feedback's own wait, from the last answer (08:28), no longer only in `waiting`
     assert t["feedback"] == {
-        "first_words": 3.0,
+        "whole": True,
         "complete": 3.0,
         "marking_seconds": 90,
-        "composing_seconds": 90,
         "writing_seconds": 90,
         "words": 900,
     }
@@ -67,7 +66,7 @@ def test_in_pieces_composing_ends_at_the_first_piece_and_writing_at_the_last():
     s = copy.deepcopy(ROUND)
     s[4].update(complete_at=at("08:15"), pieces=3)
     q = cme.round_timing(s)["timing"]["questions_feedback"]
-    assert q["first_words"] == 2.0 and q["complete"] == 6.0
+    assert q["first_words"] == 2.0 and q["complete"] == 6.0 and "whole" not in q
     assert q["marking_seconds"] == 40
     assert q["composing_seconds"] == 80 and q["writing_seconds"] == 320
 
@@ -75,8 +74,8 @@ def test_in_pieces_composing_ends_at_the_first_piece_and_writing_at_the_last():
 def test_without_a_draft_stamp_or_with_one_out_of_place_there_is_no_split():
     older = [e for e in ROUND if not e["what"].startswith("draft:")]
     t = cme.round_timing(older)["timing"]
-    assert t["questions_feedback"] == {"first_words": 2.0, "complete": 2.0, "words": 600}
-    assert t["feedback"] == {"first_words": 3.0, "complete": 3.0, "words": 900}
+    assert t["questions_feedback"] == {"whole": True, "complete": 2.0, "words": 600}
+    assert t["feedback"] == {"whole": True, "complete": 3.0, "words": 900}
     for when in (at("08:27"), at("08:32")):  # before the answers, or after the message went out
         s = copy.deepcopy(ROUND)
         s[8]["at"] = when
@@ -112,10 +111,9 @@ def test_the_final_feedback_waits_only_on_an_answer_since_the_message_before_it(
     t = cme.round_timing(only)["timing"]
     assert "questions_feedback" not in t
     assert t["feedback"] == {
-        "first_words": 3.0,
+        "whole": True,
         "complete": 3.0,
         "marking_seconds": 60,
-        "composing_seconds": 120,
         "writing_seconds": 120,
     }
 
@@ -132,8 +130,14 @@ def test_the_ledger_keeps_the_final_feedbacks_wait_and_stats_gives_its_medians(w
     s = st["sessions"][-1]
     assert s["timing"]["feedback"]["marking_seconds"] == 90
     out = cme.timing_stats(st)
-    assert out["feedback"] == {"median_first_words": 3.0, "median_complete": 3.0}
-    assert out["questions_feedback"] == {"median_first_words": 2.0, "median_complete": 2.0}
+    # whole messages: their completion, and no first words to hold against a target
+    assert out["feedback"] == {
+        "median_first_words": None,
+        "median_complete": 3.0,
+        "rounds_first_words": 0,
+        "rounds_complete": 1,
+    }
+    assert out["questions_feedback"]["rounds_complete"] == 1
 
 
 def test_draft_stamps_the_message_it_drafts_once_and_turn_gives_it_the_time(tmp_path):
@@ -152,8 +156,18 @@ def test_draft_stamps_the_message_it_drafts_once_and_turn_gives_it_the_time(tmp_
     )
     q = cme.round_timing(t.read_json("times.json")["stamps"])["timing"]["questions_feedback"]
     assert q["marking_seconds"] == 60 and q["writing_seconds"] == 120
+    assert q["whole"] is True and "first_words" not in q and "composing_seconds" not in q
     with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
-        assert q["words"] == len(fh.read().split())
+        log = fh.read()
+    # the words are the feedback's alone: the case that went out with it is not filed or counted
+    assert q["words"] == len(log.split()) == 6 and case.splitlines()[0] not in log
+
+
+def test_a_round_ended_early_stamps_its_final_draft_at_the_turns_time(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)  # the questions' draft is written: ending now drafts the final one
+    t.turn("--label", "end-round", "--at", turn_at("08:12"), input="Sorry, I have to stop here.")
+    assert stamps_of(t)["draft:feedback"]["at"] == turn_at("08:12")
 
 
 def test_draft_refuses_a_bad_time_before_it_writes_anything(tmp_path):

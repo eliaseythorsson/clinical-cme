@@ -1,7 +1,7 @@
 # The round's clock
 
-How the engine times a round, measures the learner's pace and gives the time hint (§6.2). The work
-folder's files are in `work_folder.md`. Section numbers are those of the old single `state_schema.md`, kept so that pointers stay stable.
+How the engine times a round, measures the learner's pace and gives the time hint (§6.2).
+Section numbers are those of the old single `state_schema.md`, kept so that pointers stay stable.
 
 ### 6.2 The round's clock, the learner's pace and the hint
 
@@ -23,8 +23,9 @@ them. A command run again keeps its first time. The questions' feedback sent in 
 (`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (the case's piece);
 the time between is `delivering`, a part of its own; answering starts at
 `complete_at`; `timing.questions_feedback`, `timing.feedback`: `state_session.md`. A first
-message never filed gets, when its answer is labelled, its earliest print time. An `answer:`
-stamp follows the typing of the learner's message for `turn --label`: waits are short by it.
+message never filed gets, when its answer is labelled, its earliest print time. A stamp of
+`turn` follows its typing of the message: `answer:` waits run short by it, and `sent:`
+completions late (first words only from pieces).
 
 From the stamps in time order: after a message **arrived**, the time until the next one goes
 out is `waiting`; after a message **went out**, the time until the next step is the learner's:

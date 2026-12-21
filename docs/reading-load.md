@@ -38,7 +38,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,496 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,979 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 11,994 | 12,000 |
-| Lookup: the round's clock | `round_clock.md` | 3,998 | 4,000 |
+| Lookup: the round's clock | `round_clock.md` | 3,990 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,188 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
@@ -46,7 +46,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: the reflection form | `reflection_form.md` | 5,607 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 16,972 | 17,000 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,431 | 18,500 |
-| Lookup: a session entry | `state_session.md` | 5,997 | 6,000 |
+| Lookup: a session entry | `state_session.md` | 5,989 | 6,000 |
 | Lookup: a round's usage record | `state_usage.md` | 2,966 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,630 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,476 | 16,500 |

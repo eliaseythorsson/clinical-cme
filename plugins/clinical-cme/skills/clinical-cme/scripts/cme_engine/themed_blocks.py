@@ -503,15 +503,18 @@ NOT_AWAITED = ("answer:notes", "answer:reflection")  # messages no feedback wait
 
 
 def feedback_wait(kept, message):
-    """{"first_words", "complete", "words", "marking_seconds", "composing_seconds",
-    "writing_seconds"} of round_timing's events for one feedback message (FEEDBACK_MESSAGES): the
+    """{"first_words", "complete", "whole", "words", "marking_seconds",
+    "composing_seconds", "writing_seconds"} of round_timing's events for one feedback message (FEEDBACK_MESSAGES): the
     minutes from the learner's answers (the last answer since the message before it) to its first
     words and to the whole of it, to two places and not cut; its words; and, from its `draft:`
     stamp (#706), the seconds from the answers to the draft (marking), from the draft to the first
     words (composing) and to the whole (writing). None without the message's stamp and an answer
-    before it. No "complete", "words" or "writing_seconds" for pieces that never ended (the stamp
+    before it. A message sent whole (`"whole": true`; the final feedback always) has no
+    "first_words" or "composing_seconds": its stamp is set once it is out, after it was typed
+    again for `turn --sent`, so it says only when the message was complete (and that late by the
+    typing). No "complete", "words" or "writing_seconds" for pieces that never ended (the stamp
     still `open`): nothing says when the whole was out. No seconds without a draft stamp between
-    the answers and the first words (an older round, a draft run by hand at another time)."""
+    the answers and the message's stamp (an older round, a draft run by hand at another time)."""
     sent = next((ev for ev in kept if ev[2] == "sent:" + message), None)
     if sent is None:
         return None
@@ -528,9 +531,12 @@ def feedback_wait(kept, message):
     done = None
     if message == "questions_feedback":
         done = next((ev[0] for ev in kept if ev[2] == QFEEDBACK_COMPLETE), None)
-    if done is None and not sent[3].get("open"):
-        done = sent[0]  # one message: complete with its first words
-    out = {"first_words": round((sent[0] - asked).total_seconds() / 60.0, 2)}
+    pieces = done is not None or bool(sent[3].get("open"))
+    out = {}
+    if pieces:  # its first piece is its first words
+        out["first_words"] = round((sent[0] - asked).total_seconds() / 60.0, 2)
+    else:  # one message, stamped once it was out: when its first words went is not known
+        done, out["whole"] = sent[0], True
     if done is not None:
         out["complete"] = round((done - asked).total_seconds() / 60.0, 2)
         words = sent[3].get("words")
@@ -541,7 +547,8 @@ def feedback_wait(kept, message):
     )
     if drafted is not None:
         out["marking_seconds"] = int((drafted - asked).total_seconds())
-        out["composing_seconds"] = int((sent[0] - drafted).total_seconds())
+        if pieces:
+            out["composing_seconds"] = int((sent[0] - drafted).total_seconds())
         if done is not None:
             out["writing_seconds"] = int((done - drafted).total_seconds())
     return out
