@@ -11,11 +11,12 @@ When the reflection arrives, `answer --part reflection` writes the **reflection 
 there is no `reflection.json` yet): `_form` with how to fill it, the round's items (`round`:
 key id where known, type, topic, label, for matching what the learner names) and the shape of
 each list entry; then the fields to fill. `close` takes `_form` off, and drops blanks (a null
-comfort rating, performance or reading time, an empty position note).
+comfort rating or performance, an empty position note). The reflection no longer asks for
+minutes of further reading (#710); a `reading_minutes` left in an older form is still recorded.
 
 ```json
 {"topic_comfort": {"RENAL-02": 5, "CARD-03": 4}, "performance": 3,
- "solid": "the learner's words", "gaps": "the learner's words", "reading_minutes": 10, "skipped": false,
+ "solid": "the learner's words", "gaps": "the learner's words", "skipped": false,
  "self_gaps": [{"topic": "ENDO-04", "gap": "Adrenal crisis management (self-reported)", "source": "self",
                 "domain": "ENDO", "label": "Adrenal insufficiency / crisis"}],
  "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible"}],

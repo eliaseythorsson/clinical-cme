@@ -45,6 +45,7 @@ from .constants import (
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
+    FEEDBACK_WORDS_TARGET,
     LISTEN_PICKS_FILE,
     PAPER_KINDS_LEADING,
     STOP_SCORE,
@@ -140,13 +141,19 @@ def shingles(text, n=3):
     return {tuple(words[i : i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
 
 
-def block_use(block, sent):
-    """How a prepared block reached the feedback as sent: "as_prepared", "changed" or "discarded",
-    by the share of its three-word runs that are in the message."""
+def block_share(block, sent):
+    """The share of a prepared block's three-word runs that are in the feedback as sent, to two
+    places (1.0 for a block with none: nothing to compare)."""
     mine = shingles(VERIFY_MARK_RE.sub("", block))
     if not mine:
-        return "as_prepared"
-    share = len(mine & sent) / float(len(mine))
+        return 1.0
+    return round(len(mine & sent) / float(len(mine)), 2)
+
+
+def block_use(block, sent):
+    """How a prepared block reached the feedback as sent: "as_prepared", "changed" or "discarded",
+    by its share (block_share)."""
+    share = block_share(block, sent)
     return "as_prepared" if share >= 0.9 else "changed" if share >= 0.2 else "discarded"
 
 
@@ -154,8 +161,10 @@ def prepared_feedback(work, warnings):
     """What `save` records in the session document of the prepared text: the blocks each draft
     offered, sorted by how they reached the feedback as sent, and `teaching`, how many of those
     offered are teaching blocks (claims first), so that the finished blocks used as prepared can be
-    read apart. None when no draft was made."""
-    out, any_draft = {"offered": 0, "as_prepared": [], "changed": [], "discarded": []}, False
+    read apart, and `shares`, each block's share as a number (block_share, #706). None when no draft
+    was made."""
+    out = {"offered": 0, "as_prepared": [], "changed": [], "discarded": [], "shares": {}}
+    any_draft = False
     for name, sent_name in DRAFT_SENT.items():
         dp = in_work(work, name)
         if not dp:
@@ -167,6 +176,7 @@ def prepared_feedback(work, warnings):
         sent = shingles(read_text(sp)) if sp else set()
         for bid, text in parse_blocks(read_text(dp), name)[0].items():
             out["offered"] += 1
+            out["shares"][bid] = block_share(text, sent)
             out[block_use(text, sent)].append(bid)
             if bid.endswith(" teach"):  # written from, never sent as it stands (#553)
                 out["teaching"] = out.get("teaching", 0) + 1
@@ -220,7 +230,7 @@ def reflection_guide(items, ask_sources):
         "Fill this file in place from the learner's reflection; `close` reads it. Skipped → set "
         "`skipped` true and leave the rest.",
         "`topic_comfort` 1-5 per topic as the learner rated it, `performance` 1-5, `solid` and `gaps` "
-        "in the learner's words, `reading_minutes` the further reading they report (null when none).",
+        "in the learner's words.",
         "`self_gaps`: each shaky area as a precise gap on a blueprint ID (source self); an ID the "
         "blueprint lacks gets `domain` and `label` too.",
         "`grade_changes`: every dispute settled now, one entry each, also when the grade stands "
@@ -346,7 +356,6 @@ def write_reflection_form(work):
         "performance": None,
         "solid": "",
         "gaps": "",
-        "reading_minutes": None,
         "skipped": False,
         "self_gaps": [],
         "grade_changes": [],
@@ -585,8 +594,10 @@ def cmd_save(args):
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:
-            rec["prepared_feedback"] = {
-                k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()
+            rec["prepared_feedback"] = {  # counts only: the shares stay in the session document
+                k: (v if isinstance(v, int) else len(v))
+                for k, v in adapted.items()
+                if k != "shares"
             }
         save_json(
             rnd, os.path.join(work, RECORD_FILE)
@@ -643,11 +654,57 @@ def _save_target(work, info, cur, rnd):
     return sid, again
 
 
+FEEDBACK_HEADING_RE = re.compile(r"^#{1,4}\s+(.+?)\s*#*\s*$")
+
+
+def feedback_parts(text):
+    """The words of a feedback as sent, part by part: [(heading, words)], the text before the
+    first heading as "(opening)"; a heading's own words count in its part (#704)."""
+    parts = []
+    for line in (text or "").splitlines():
+        m = FEEDBACK_HEADING_RE.match(line)
+        if m:
+            parts.append([m.group(1), len(m.group(1).split())])
+            continue
+        n = len(line.split())
+        if n:
+            if not parts:
+                parts.append(["(opening)", 0])
+            parts[-1][1] += n
+    return [(h, n) for h, n in parts]
+
+
+def _length_warning(feedback_questions, feedback, warnings):
+    """A feedback over the owner's length target, with the words per part: a record, never a
+    stop, and not a reason to cut (feedback_live.md section 5, #704)."""
+    found = [
+        (label, feedback_parts(read_text(path)))
+        for label, path in (
+            ("questions' feedback", feedback_questions),
+            ("final feedback", feedback),
+        )
+        if path
+    ]
+    total = sum(n for _, parts in found for _, n in parts)
+    if total <= FEEDBACK_WORDS_TARGET:
+        return
+    warnings.append(
+        f"the feedback as sent is {total:,} words over both messages, beyond the about {FEEDBACK_WORDS_TARGET:,} of "
+        "feedback_live.md section 5 (a record, not a cut); words per part: "
+        + "; ".join(
+            "%s: %s" % (label, ", ".join("%s %s" % (h, f"{n:,}") for h, n in parts))
+            for label, parts in found
+            if parts
+        )
+    )
+
+
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
-    """Warnings on the feedback as sent: the skill's own machinery named, a pointer back where
-    the feedback should restate (#554), a paragraph with more than one graded recommendation
-    (#668), or the draft's comment lines left in. Logged as sent;
-    next time, written for the learner."""
+    """Warnings on the feedback as sent: over the owner's length target (#704, a record), the
+    skill's own machinery named, a pointer back where the feedback should restate (#554), a
+    paragraph with more than one graded recommendation (#668), or the draft's comment lines left
+    in. Logged as sent; next time, written for the learner."""
+    _length_warning(feedback_questions, feedback, warnings)
     for label, path in (
         ("questions' feedback", feedback_questions),
         ("final feedback", feedback),

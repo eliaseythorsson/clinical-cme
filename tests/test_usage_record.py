@@ -10,7 +10,7 @@ import os
 import pytest
 
 from conftest import load_engine
-from test_resume import Round
+from test_resume import Round, fill
 from test_store import Device, ledger
 from test_turn import DAY, Turns, prepared_store
 
@@ -264,3 +264,81 @@ def test_validate_names_unknown_fields_and_a_bad_date():
     assert any("filed" in p for p in problems)
     assert any("colour" in p for p in problems)
     assert E.usage_problems({"filed": "2026-11-01", "settings": {"helpers": True}}) == []
+
+
+def test_turn_files_the_helpers_tokens_per_phase_as_they_finish(tmp_path):
+    """Issue #712: each finished helper's tokens, given to the next `turn` call, are filed with the
+    round's usage under the phase of that call, summed, every round, with no figure from the app."""
+    t = Turns(str(tmp_path))
+    t.setup()
+    r = Round(t)
+    out = r.begin()
+    while out["phase"] != "marking":
+        out = r.step(out)
+    part = "questions"  # the short questions are marked first, then the case
+    t.write("round.json", fill(t.read_json("round.json")))
+    out = t.turn("--at", r.tick(), "--helper-tokens", "120000", "--helper-tokens", "30000")
+    r.play(out)
+    host = entry(t)["usage"]["host"]
+    assert host == {
+        "helpers": {"count": 2, "tokens": 150000, "phases": {part: {"count": 2, "tokens": 150000}}}
+    }
+    t.turn("--prepare", "--helper-tokens", "400000")
+    t.run_json("usage-note", "--work", t.path, "--usage", '{"requests": 30}')
+    t.publish()
+    u = entry(t)["usage"]
+    assert u["host"]["requests"] == 30
+    assert u["host"]["helpers"] == {
+        "count": 3,
+        "tokens": 550000,
+        "phases": {
+            part: {"count": 2, "tokens": 150000},
+            "preparation": {"count": 1, "tokens": 400000},
+        },
+    }
+    assert E.usage_problems(u) == []
+    # filed again from the same notes: the same figures, never counted twice
+    t.run_json("usage-note", "--work", t.path)
+    t.publish()
+    assert entry(t)["usage"]["host"]["helpers"]["tokens"] == 550000
+
+
+def test_turn_refuses_a_helper_figure_it_cannot_read(tmp_path):
+    t = Turns(str(tmp_path))
+    t.setup()
+    Round(t).begin()
+    for bad in ("-5", "many"):
+        r = t.turn("--helper-tokens", bad, ok=False)
+        assert r.returncode != 0
+
+
+def test_the_helpers_phases_are_validated_and_merged():
+    good = {"helpers": {"count": 1, "tokens": 9, "phases": {"case": {"count": 1, "tokens": 9}}}}
+    assert E.usage_host_problems(good) == []
+    for bad, word in (
+        ({"helpers": {"phases": {"lunch": {"tokens": 1}}}}, "lunch"),
+        ({"helpers": {"phases": {"case": {"output": 1}}}}, "output"),
+        ({"helpers": {"phases": {"case": {"tokens": -1}}}}, "tokens"),
+        ({"helpers": {"phases": "many"}}, "phases"),
+    ):
+        problems = E.usage_host_problems(bad)
+        assert problems and any(word in p for p in problems), bad
+    merged = E.merge_host(good, {"helpers": {"phases": {"preparation": {"tokens": 5}}}})
+    assert merged["helpers"]["phases"] == {
+        "case": {"count": 1, "tokens": 9},
+        "preparation": {"tokens": 5},
+    }
+
+
+def test_the_helpers_are_read_from_this_rounds_notes_only():
+    load = {
+        "case": {"helpers_done": 0, "helper_tokens": 0},
+        "preparation": {"helpers_done": 2, "helper_tokens": 70},
+    }
+    assert E.usage_helpers({"session": "S0002", "load": load}, "S0002") == {
+        "count": 2,
+        "tokens": 70,
+        "phases": {"preparation": {"count": 2, "tokens": 70}},
+    }
+    assert E.usage_helpers({"session": "S0001", "load": load}, "S0002") is None
+    assert E.usage_helpers({"session": "S0002", "load": {"case": {"words": 5}}}, "S0002") is None
