@@ -124,7 +124,7 @@ finished block is cut to that. Only a rule not known is taught again:
 | `knowledge:misapplied` | where the rule applies, and why not to this patient |
 | `data_gathering` | what in the stem should have prompted the request, and what the result would have changed |
 | `synthesis` | where the answer shows the rule was known, then the step where the reasoning turned |
-| `slip` | one line naming the slip, the block dropped |
+| `slip` | one line naming the slip and stating the right value or step, the block dropped |
 
 ### 4.2 The sibling line (two-level blueprint)
 

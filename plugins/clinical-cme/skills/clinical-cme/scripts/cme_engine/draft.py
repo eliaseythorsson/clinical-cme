@@ -143,10 +143,14 @@ VERDICT_LIVE = (
 # examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
 TEACH_LIVE = (
     "%s on %s: write the feedback on this mark from the teaching block below (its facts, with "
-    "their claims), in feedback_guide.md's form: for a miss the full briefing, for a partial what "
-    "the answer lacked, for a hit two lines. Add no figure, dose or source the block, the key or "
-    "the answer does not hold"
+    "their claims), %s. Add no figure, dose or source the block, the key or the answer does not "
+    "hold"
 )
+TEACH_BY_MARK = (
+    "in feedback_guide.md's form: for a miss the full briefing, for a partial what the answer "
+    "lacked, for a hit two lines"
+)
+TEACH_BY_CAUSE = "in the form the cause line above gives"  # a miss with its cause (#716)
 
 # the cause of a miss, given at the marks (issue #716, coding_cause.md): what the feedback on it
 # holds, as feedback_live.md §4's table has it; only a rule not known is taught again
@@ -160,7 +164,7 @@ CAUSE_FEEDBACK = {
     "would have changed",
     "synthesis": "where the answer shows the rule was known, then the step where the reasoning "
     "turned",
-    "slip": "one line naming the slip, the block dropped",
+    "slip": "one line naming the slip and stating the right value or step, the block dropped",
 }
 
 
@@ -225,7 +229,8 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         if it.get("correct") is False:
             out.append(cause_line(kid, "wrong", it.get("cause")))
         if claims_first and not blocks.get(block_id(kid, None, mark)):
-            out.append(live(TEACH_LIVE % (mark, kid)))
+            how = TEACH_BY_CAUSE if it.get("correct") is False else TEACH_BY_MARK
+            out.append(live(TEACH_LIVE % (mark, kid, how)))
             put("teach")
         else:
             put(mark)
@@ -243,7 +248,8 @@ def draft_item(it, blocks, flags, used, claims_first=False):
             if e["mark"] != "hit":
                 out.append(cause_line("%s.%d" % (kid, n), e["mark"], e.get("cause")))
             if claims_first and blocks.get(block_id(kid, n, "teach")):
-                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n))))
+                how = TEACH_BY_MARK if e["mark"] == "hit" else TEACH_BY_CAUSE
+                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n), how)))
                 put("teach", n)
             elif (
                 claims_first
@@ -445,7 +451,7 @@ def _draft_items(work, rnd, part):
 def _require_marks(items):
     """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
     element marked partial or missed, a wrong MCQ) has no cause (issue #716)."""
-    unmarked, uncaused = [], []
+    unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
             unmarked.append("%s correct" % it["key"])
@@ -465,6 +471,19 @@ def _require_marks(items):
             and e.get("mark") in ("partial", "missed")
             and e.get("cause") not in CAUSES
         ]
+        # a slip or a synthesis error says where the knowledge was shown (coding_cause.md)
+        if it.get("type") == "mcq" and it.get("correct") is False and _unshown(it):
+            unshown.append(it["key"])
+        unshown += [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict) and e.get("mark") in ("partial", "missed") and _unshown(e)
+        ]
+    if unshown:
+        unmarked.append(
+            "a `note` quoting where the knowledge was shown, for the slip or synthesis of %s"
+            % ", ".join(unshown)
+        )
     if uncaused:
         unmarked.append(
             "the `cause` of %s, one of %s (coding_cause.md)"
@@ -475,6 +494,11 @@ def _require_marks(items):
             "marks before text: mark the grading form first (%s); then run draft again"
             % "; ".join(unmarked)
         )
+
+
+def _unshown(entry):
+    """A cause of slip or synthesis with no `note` to show the knowledge was there."""
+    return entry.get("cause") in ("slip", "synthesis") and not str(entry.get("note") or "").strip()
 
 
 def _draft_blocks(work, final, set_aside, answered, cited=False):

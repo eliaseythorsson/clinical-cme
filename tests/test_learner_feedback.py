@@ -16,13 +16,13 @@ import pytest
 import examples
 from examples import cme
 from test_forms import answered, fill, form, item
+from test_keys import Q_KEYS
 from test_prepared_feedback import draft, kits, marked, read
 from test_two_level import it, record
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REFERENCES = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme", "references")
-DAY = dt.date(2026, 11, 1)
 ELEMENT = "Chose iron before checking ferritin; the reason given was the MCV alone"
 
 
@@ -90,14 +90,14 @@ def with_history(st):
 
 def test_a_topic_never_answered_has_no_record():
     st = examples.load_ledger("fresh")
-    assert cme.learner_record(st, {"topic": "HEME-01"}, DAY) is None
+    assert cme.learner_record(st, {"topic": "HEME-01"}) is None
     with_history(st)
-    assert cme.learner_record(st, {"topic": "CARD-01"}, DAY) is None
+    assert cme.learner_record(st, {"topic": "CARD-01"}) is None
 
 
 def test_the_record_states_only_what_the_ledger_holds():
     st = with_history(examples.load_ledger("fresh"))
-    rec = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, DAY)
+    rec = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, "category:synthesis")
     t = st["topics"]["HEME-01"]
     gap = next(g for g in st["gaps"] if g["topic"] == "HEME-01")
     assert rec["attempts"] == t["attempts"] == 2
@@ -118,28 +118,93 @@ def test_the_record_states_only_what_the_ledger_holds():
         rec["drill"] == "category:synthesis" and rec["plan"] == "Re-test HEME-01 thresholds weekly"
     )
     # an item that does not retest the gap is not said to
-    other = cme.learner_record(st, {"topic": "HEME-01"}, DAY)
+    other = cme.learner_record(st, {"topic": "HEME-01"})
     assert "retested" not in json.dumps(other)
 
 
-def test_a_pattern_below_its_threshold_a_drill_ended_and_close_comfort_are_left_out():
+def test_a_pattern_below_its_threshold_close_comfort_and_no_drill_are_left_out():
     st = with_history(examples.load_ledger("fresh"))
     st["sessions"][-1]["items"][1]["coding"]["errors"] = []  # 2 synthesis errors of 3: below
     st["sessions"][0]["items"][1]["confidence"] = "unsure"  # 1 sure and wrong: below
-    st["drills"][0]["until"] = "2026-10-31"
     st["topics"]["HEME-01"]["comfort"] = 4
     st["reviews"][0]["change_plan"] = ["Cardiology twice a month"]
-    rec = cme.learner_record(st, {"topic": "HEME-01"}, DAY)
+    # an active drill in the ledger is not this item's: only the plan's drill on it is given
+    rec = cme.learner_record(st, {"topic": "HEME-01"})
     assert set(rec) == {"attempts", "history", "gaps", "errors"}
+
+
+def test_a_knowledge_pattern_counts_by_its_type():
+    st = with_history(examples.load_ledger("fresh"))
+    for sess in st["sessions"]:
+        for one in sess["items"]:
+            for e in one["coding"]["errors"]:
+                e.update(category="knowledge", knowledge_type="numeric")
+    lines = cme.domain_pattern(st, "HEME")
+    assert lines[0] == "knowledge:numeric in 4 of the last 4 errors coded in HEME"
+
+
+@pytest.mark.parametrize(
+    "line, named",
+    [
+        ("Re-test HEME-01 thresholds weekly", True),
+        ("Anemia workup (inpatient): say the threshold first", True),  # the topic's label
+        ("Haematology twice a month", False),  # not this blueprint's name for the domain
+        ("Theme: HEMEX drills", False),  # a code inside a word
+        ("Re-test HEME-012 next", False),  # another topic's id that begins with this one's
+        ("HEME thresholds weekly", False),  # the bare domain code is not matched
+    ],
+)
+def test_the_review_plan_line_names_the_topic_in_whole_words(line, named):
+    st = with_history(examples.load_ledger("fresh"))
+    st["reviews"][0]["change_plan"] = [line]
+    rec = cme.learner_record(st, {"topic": "HEME-01"})
+    assert ("plan" in rec) is named, line
+
+
+def test_a_short_domain_code_is_not_found_inside_words():
+    st = with_history(examples.load_ledger("fresh"))
+    for t in st["topics"].values():
+        t["domain"] = "ID"  # a two-letter code: "Consider", "Video"
+    st["reviews"][0]["change_plan"] = ["Consider a video on ID topics", "Give ID more weight"]
+    assert "plan" not in cme.learner_record(st, {"topic": "HEME-01"})
+
+
+def test_blinding_no_drill_but_the_items_own_and_only_the_retested_gap_before_the_case():
+    st = with_history(examples.load_ledger("fresh"))
+    assert "drill" not in cme.learner_record(st, {"topic": "HEME-01"})
+    on_it = cme.learner_record(st, {"topic": "HEME-01"}, "bias:anchoring")
+    assert on_it["drill"] == "bias:anchoring"
+    # with a case still to come, an open gap the item does not retest is not listed
+    assert "gaps" not in cme.learner_record(st, {"topic": "HEME-01"}, retested_only=True)
+    kept = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, retested_only=True)
+    assert [g.split(",")[0] for g in kept["gaps"]] == ["G0001"]
+    headers = {
+        "Q1": {"type": "mcq", "topic": "HEME-01"},
+        "Q2": {"type": "focused", "topic": "NEURO-04"},
+        "Q3": {"type": "focused", "topic": "HEME-01"},
+    }
+    plan = {"items": [{"slot": "focused", "topic": "HEME-01", "drill": {"code": "bias:x"}}]}
+    assert cme.plan_drills(plan, headers) == {"Q3": "bias:x"}
+    plan["items"][0]["topic"] = "GEN-01"  # no focused item on its topic: the first one
+    assert cme.plan_drills(plan, headers) == {"Q2": "bias:x"}
+    assert cme.plan_drills({"items": [{"slot": "case", "drill": {"code": "c"}}]}, headers) == {}
+
+
+def test_the_questions_form_with_a_case_to_come_lists_only_the_retested_gap(rnd):
+    rnd.forget_job()
+    rnd.write_ledger(with_history(rnd.read_ledger()))
+    answered(rnd, "questions", questions=Q_KEYS.replace("retests: G0001\n", ""))
+    rec = item(form(rnd), "Q1")["given"]["record"]
+    assert "gaps" not in rec and "drill" not in rec and rec["attempts"] == 2
 
 
 def test_the_record_is_held_to_its_size_dropping_the_least_first(monkeypatch):
     st = with_history(examples.load_ledger("fresh"))
-    full = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, DAY)
+    full = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, "category:synthesis")
     assert len(json.dumps(full, ensure_ascii=False)) <= cme.RECORD_MAX
     forms = sys.modules[cme.learner_record.__module__]
     monkeypatch.setattr(forms, "RECORD_MAX", 450)
-    rec = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, DAY)
+    rec = cme.learner_record(st, {"topic": "HEME-01", "retests": "G0001"}, "category:synthesis")
     assert len(json.dumps(rec, ensure_ascii=False)) <= 450
     assert not {"plan", "drill", "comfort"} & set(rec) and rec["gaps"] == full["gaps"]
 
@@ -195,7 +260,17 @@ def test_the_draft_refuses_a_miss_without_its_cause(rnd, where):
     target["cause"] = "a guess"  # not a cause
     rnd.write("round.json", f)
     assert "the `cause` of" in draft(rnd, "questions", ok=False)["error"]
-    target["cause"] = "synthesis"
+    target["cause"] = "synthesis"  # a synthesis (or slip) says where the knowledge was shown
+    rnd.write("round.json", f)
+    assert (
+        "a `note` quoting where the knowledge was shown"
+        in draft(rnd, "questions", ok=False)["error"]
+    )
+    target["note"] = "named the CT window in Q1"
+    rnd.write("round.json", f)
+    assert draft(rnd, "questions")["ok"]
+    target["cause"] = "data_gathering"  # any other cause needs no note
+    target["note"] = ""
     rnd.write("round.json", f)
     assert draft(rnd, "questions")["ok"]
 
@@ -204,14 +279,15 @@ def test_each_cause_gets_its_line_and_only_a_rule_not_known_is_taught_again(rnd)
     answered(rnd, "questions")
     kits(rnd)
     f = marked(rnd, q1=(False, "sure"), q2=("partial", "missed"))
-    item(f, "Q1")["cause"] = "slip"
+    item(f, "Q1").update(cause="slip", note="gave the right dose in Q2")
     item(f, "Q2")["rubric"][0]["cause"] = "knowledge:missing"
-    item(f, "Q2")["rubric"][1]["cause"] = "synthesis"
+    item(f, "Q2")["rubric"][1].update(cause="synthesis", note="stated the CT window")
     rnd.write("round.json", f)
     draft(rnd, "questions")
     text = read(rnd, "draft_questions.md")
     assert (
-        "[live: Q1 (wrong), cause slip: the feedback on it holds one line naming the slip" in text
+        "[live: Q1 (wrong), cause slip: the feedback on it holds one line naming the slip and "
+        "stating the right value or step, the block dropped]" in text
     )
     assert (
         "[live: Q2.1 (partial), cause knowledge:missing: the feedback on it holds what the "
@@ -236,6 +312,7 @@ def test_the_cause_table_the_draft_follows_is_the_examiners():
     with open(os.path.join(REFERENCES, "coding_cause.md"), encoding="utf-8") as fh:
         rules = fh.read()
     assert all("`%s`" % c in rules for c in cme.ERROR_CATEGORIES + cme.KNOWLEDGE_TYPES)
+    assert "Synthesis and slip need evidence the knowledge was there" in rules
     with open(os.path.join(REFERENCES, "coding.md"), encoding="utf-8") as fh:
         assert "Synthesis needs evidence" not in fh.read()  # moved, not copied
 
@@ -285,3 +362,66 @@ def test_an_unknown_cause_is_warned_at_the_save(rnd):
     rnd.write("feedback.md", "Final feedback, as sent")
     out = rnd.run_json("--today", "2026-11-01", "save", "--work", rnd.path)
     assert any(w.startswith("Q2: cause 'bad luck' unknown") for w in out["warnings"])
+
+
+def saved_q2(rnd, rubric, errors):
+    """Save a round whose Q2 has these marks and causes and these error records; its record."""
+    answered(rnd, "questions", "case", "final")
+    f = fill(form(rnd))
+    q2 = item(f, "Q2")
+    for e, (mark, cause) in zip(q2["rubric"], rubric):
+        e.update(mark=mark, cause=cause)
+    q2["coding"]["errors"] = errors
+    rnd.write("round.json", f)
+    rnd.write("feedback_questions.md", "Feedback on the questions, as sent")
+    rnd.write("stage2.md", "Stage 2")
+    rnd.write("feedback.md", "Final feedback, as sent")
+    rnd.run_json("--today", "2026-11-01", "save", "--work", rnd.path)
+    return item(rnd.read_json("record.json"), "Q2")
+
+
+def bare(element):
+    return {"element": element, "art_domain": "TEST", "severity": "minor"}
+
+
+def test_mismatched_counts_fill_nothing(rnd):
+    q2 = saved_q2(
+        rnd,
+        [("missed", "knowledge:numeric"), ("partial", "data_gathering")],
+        [bare("a"), bare("b"), bare("c")],  # three records for two short elements
+    )
+    assert all("category" not in e for e in q2["coding"]["errors"])
+
+
+def test_a_hits_stray_cause_shifts_nothing_and_a_knowledge_record_takes_its_type(rnd):
+    q2 = saved_q2(
+        rnd,
+        [("hit", "slip"), ("missed", "knowledge:outdated")],  # a stray cause on the hit
+        [dict(bare("b"), category="knowledge")],  # coded knowledge, its type left blank
+    )
+    (e,) = q2["coding"]["errors"]
+    assert (e["category"], e["knowledge_type"]) == ("knowledge", "outdated")
+
+
+def test_claims_first_the_teaching_line_defers_to_the_cause(tmp_path):
+    from test_claims_partial import prepared_claims_first, with_teaching
+    from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
+    from test_work_folder import Round
+
+    w = Round(tmp_path).setup(config={"claims_first": True})
+    answered(w, "questions")
+    w.write("kit_questions.md", with_teaching(KIT_QUESTIONS))
+    w.write("kit_case.md", KIT_CASE)
+    prepared_claims_first(w)
+    f = marked(w, q1=(False, "sure"), q2=("hit", "missed"))
+    item(f, "Q1").update(cause="slip", note="the right value in Q2")
+    item(f, "Q2")["rubric"][1].update(cause="synthesis", note="stated the CT window")
+    w.write("round.json", f)
+    draft(w, "questions")
+    text = read(w, "draft_questions.md")
+    for where, mark in (("Q1", "missed"), ("Q2.2", "missed")):
+        line = cme.TEACH_LIVE % (mark, where, cme.TEACH_BY_CAUSE)
+        assert "[live: %s]" % line in text, where
+    hit = cme.TEACH_LIVE % ("hit", "Q2.1", cme.TEACH_BY_MARK)
+    assert "[live: %s]" % hit in text
+    assert text.count("for a miss the full briefing") == 1  # the hit's line only

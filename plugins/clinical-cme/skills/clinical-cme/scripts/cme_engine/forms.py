@@ -4,9 +4,9 @@
 """The grading and reflection forms."""
 
 import contextlib
-import datetime as dt
 import json
 import os
+import re
 
 from .clock import answer_depth, answer_siblings, part_keys
 from .constants import (
@@ -27,8 +27,8 @@ from .keys import RUBRIC_MARKS, RUBRIC_TYPES
 from .round_text import key_id
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
-from .utilities import clip, die, domain_of, load_json, parse_date, save_json
-from .work import PLAN_FILE, ROUND_FILE, in_work
+from .utilities import clip, die, domain_of, load_json, save_json
+from .work import PLAN_FILE, ROUND_FILE, SEALED_FILES, in_work
 
 # ---------------------------------------------------------------- the grading and reflection forms
 #
@@ -78,7 +78,8 @@ def grading_guide(listening, figures=False):
         "part: it puts the prepared text your marks call for into the feedback's order "
         "(grading.md section 2). With the mark, the `cause` of every element marked partial or missed "
         "and of a wrong MCQ (coding_cause.md): `draft` refuses without it, and the feedback follows it "
-        "(feedback_live.md section 4); `save` fills a blank error `category` from it.",
+        "(feedback_live.md section 4); a slip or synthesis needs `note` quoting where the knowledge "
+        "was shown. `save` fills a blank error `category` from the cause.",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
@@ -188,7 +189,7 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
         ]
     it["mastery"] = None
     if typ == "mcq":
-        it["correct"], it["cause"] = None, None
+        it["correct"], it["cause"], it["note"] = None, None, ""
     it["confidence"] = None
     coding = {}
     if typ in RUBRIC_TYPES:
@@ -229,6 +230,15 @@ def write_grading_form(work, part, today=None, keys=None):
             }
     items = rnd.get("items") if isinstance(rnd.get("items"), list) else []
     have = {key_id(it.get("key")) for it in items if isinstance(it, dict)}
+    plan_path = in_work(work, PLAN_FILE)
+    plan = (load_json(plan_path) if plan_path else None) or {}
+    drilled = plan_drills(plan, headers)
+    # the questions' part with a case still to come: a record lists only the gap its item retests
+    case_follows = (
+        part == "questions"
+        and "case" not in have
+        and bool((plan.get("counts") or {}).get("case") or in_work(work, SEALED_FILES[1]))
+    )
     added = []
     for kid, h in headers.items():
         if kid not in have:
@@ -240,7 +250,7 @@ def write_grading_form(work, part, today=None, keys=None):
                     (depth or {}).get(kid),
                     (positions or {}).get(kid),
                     siblings.get(kid),
-                    learner_record(st, h, today),
+                    learner_record(st, h, drilled.get(kid), case_follows),
                 )
             )
             added.append(kid)
@@ -258,8 +268,6 @@ def write_grading_form(work, part, today=None, keys=None):
         form.setdefault("figures", [])
     if st.get("pending_errata"):
         form.setdefault("pending_errata_logged", "all")
-    plan_path = in_work(work, PLAN_FILE)
-    plan = (load_json(plan_path) if plan_path else None) or {}
     for c in (
         plan.get("items") or []
     ):  # the drill sits on the case, or on the first focused question
@@ -284,6 +292,21 @@ def write_grading_form(work, part, today=None, keys=None):
         out["rubric_missing"] = (
             missing  # a round written before rubric blocks: mark the key's own list
         )
+    return out
+
+
+def plan_drills(plan, headers):
+    """{key id: drill code}: the item of `headers` the plan's drill sits on (the case, or the
+    focused question of the drilled slot's topic, else the first focused question)."""
+    out = {}
+    for c in plan.get("items") or []:
+        code = (c.get("drill") or {}).get("code") if isinstance(c.get("drill"), dict) else None
+        if not code or c.get("slot") not in ("case", "focused"):
+            continue
+        kids = [k for k, h in headers.items() if h.get("type") == c["slot"]]
+        kids = [k for k in kids if headers[k].get("topic") == c.get("topic")] or kids
+        if kids:
+            out[kids[0]] = code
     return out
 
 
@@ -366,7 +389,8 @@ def causes_to_errors(it, name):
     one at its place among the item's short elements (missed or partial), matched only when the
     item has as many error records as short elements; an MCQ's, its one record. A record coded
     otherwise wins, and the rubric keeps the cause given at the marks, so a change can be
-    counted. A null cause is taken off. Returns warnings."""
+    counted; a knowledge record without its type takes the cause's. A null cause is taken off, and
+    a hit's stray cause is not counted. Returns warnings."""
     rubric = it.get("rubric") if isinstance(it.get("rubric"), list) else []
     causes = []
     for e in rubric:
@@ -391,10 +415,11 @@ def causes_to_errors(it, name):
     if not causes or len(errors) != len(causes):
         return []
     for err, cause in zip(errors, causes):
+        cat, typ = split_cause(cause)
         if not err.get("category"):
-            err["category"], typ = split_cause(cause)
-            if typ and not err.get("knowledge_type"):
-                err["knowledge_type"] = typ
+            err["category"] = cat
+        if typ and err["category"] == cat and not err.get("knowledge_type"):
+            err["knowledge_type"] = typ  # a knowledge error coded without its type
     return []
 
 
@@ -403,9 +428,11 @@ def causes_to_errors(it, name):
 # What the ledger holds on an item's own topic and domain before today, given to the examiner in
 # the grading form (`given.record`) so that the live parts of the feedback can be written for this
 # learner: attempts and the last scores, the open gaps, the last errors coded on the topic, a
-# pattern in the domain once it clears a threshold, comfort against mastery, a drill or the last
-# review's plan that names it. Only the ledger, never another item of the round, so the seal is
-# untouched; each part left out when empty, the whole held to about RECORD_MAX characters.
+# pattern in the domain once it clears a threshold, comfort against mastery, the drill the plan
+# put on this item, the last review's plan line that names the topic. Only the ledger, never
+# another item of the round, and nothing that could point at a part still sealed (a drill only on
+# its own item; with a case to come, only the gap the item retests); each part left out when
+# empty, the whole held to about RECORD_MAX characters.
 
 RECORD_MAX = 700  # about 175 tokens: the issue's 600, with room for every part once
 RECORD_HISTORY = 3  # the last history rows
@@ -435,7 +462,7 @@ def domain_items(st, domain):
 
 
 def _error_codes(e):
-    """The drill codes an error record matches (drills.md): its category, type, step and biases."""
+    """An error record's codes, as drills.md writes them: its category, type, step and biases."""
     codes = []
     if e.get("category") and e["category"] != "unclassified":
         codes.append("category:" + e["category"])
@@ -448,9 +475,9 @@ def _error_codes(e):
 
 
 def domain_pattern(st, domain):
-    """The domain's pattern lines, each only once it clears its threshold: the same category or
-    bias in RECORD_PATTERN of the last errors coded, sure and wrong in RECORD_SURE_WRONG of the
-    last items. Returns (lines, codes) with the codes for a drill to match."""
+    """The domain's pattern lines, each only once it clears its threshold: the same category
+    (a knowledge error by its type) or bias in RECORD_PATTERN of the last errors coded, sure and
+    wrong in RECORD_SURE_WRONG of the last items."""
     items = domain_items(st, domain)
     errors = [
         e
@@ -458,22 +485,21 @@ def domain_pattern(st, domain):
         for e in (it.get("coding") or {}).get("errors") or []
         if isinstance(e, dict)
     ]
-    lines, codes = [], []
+    lines = []
     last, least = RECORD_PATTERN
     recent = errors[-last:]
     counts = {}
     for e in recent:
         for c in _error_codes(e):
-            if c.startswith(("category:", "bias:")):
+            if c.startswith(("category:", "bias:", "knowledge:")) and c != "category:knowledge":
                 counts[c] = counts.get(c, 0) + 1
     for c, n in sorted(counts.items(), key=lambda x: -x[1]):
         if n >= least:
             kind, what = c.split(":", 1)
+            label = {"bias": "bias " + what, "knowledge": c}.get(kind, what)
             lines.append(
-                "%s%s in %d of the last %d errors coded in %s"
-                % ("bias " if kind == "bias" else "", what, n, len(recent), domain)
+                "%s in %d of the last %d errors coded in %s" % (label, n, len(recent), domain)
             )
-            codes.append(c)
     last, least = RECORD_SURE_WRONG
     recent = [it for _, it in items[-last:]]
     sure_wrong = 0
@@ -484,19 +510,22 @@ def domain_pattern(st, domain):
         lines.append(
             "sure and wrong in %d of the last %d items in %s" % (sure_wrong, len(recent), domain)
         )
-        codes.append("bias:overconfidence")
-    return lines, codes
+    return lines
 
 
-def learner_record(st, h, today=None):
+def learner_record(st, h, drill=None, retested_only=False):
     """The learner's record on the topic of the item whose key header is `h`, for the grading
     form's `given.record` (feedback_live.md §4.3); None for a topic never answered and without
-    an open gap."""
+    an open gap. Blinding: `drill`, the code of the drill the plan attached to this item, is given
+    on that item only (another's record could show a sealed case's trap), and `retested_only`
+    (the questions' part with a case to follow) lists only the gap this item retests."""
     tid = h.get("topic")
     if not tid or not isinstance(st, dict):
         return None
     t = (st.get("topics") or {}).get(tid) or {}
     gaps = [g for g in st.get("gaps") or [] if isinstance(g, dict) and g.get("topic") == tid]
+    if retested_only:
+        gaps = [g for g in gaps if g.get("id") and g.get("id") == h.get("retests")]
     attempts = t.get("attempts") or 0
     if not attempts and not gaps:
         return None
@@ -521,14 +550,13 @@ def learner_record(st, h, today=None):
             for g in gaps[:RECORD_GAPS]
         ]
     domain = topic_domain(st, tid)
-    errors, codes = [], []
+    errors = []
     for s, it in reversed(domain_items(st, domain)):
         if it.get("topic") != tid:
             continue
         for e in reversed((it.get("coding") or {}).get("errors") or []):
             if not isinstance(e, dict) or len(errors) >= RECORD_ERRORS:
                 continue
-            codes += _error_codes(e)
             cause = e.get("category") or "uncoded"
             if e.get("knowledge_type"):
                 cause += ":" + e["knowledge_type"]
@@ -544,10 +572,9 @@ def learner_record(st, h, today=None):
             )
     if errors:
         rec["errors"] = errors
-    lines, more = domain_pattern(st, domain)
+    lines = domain_pattern(st, domain)
     if lines:
         rec["pattern"] = lines
-    codes += more
     comfort, mastery = t.get("comfort"), t.get("mastery")
     if (
         isinstance(comfort, (int, float))
@@ -555,20 +582,15 @@ def learner_record(st, h, today=None):
         and abs(comfort - mastery) >= RECORD_COMFORT_GAP
     ):
         rec["comfort"] = "rated %s, scored %s" % (comfort, mastery)
-    day = today or dt.date.today()
-    for d in st.get("drills") or []:
-        until = parse_date((d or {}).get("until")) if isinstance(d, dict) else None
-        if isinstance(d, dict) and d.get("code") in codes and (not until or until >= day):
-            rec["drill"] = d["code"]
-            break
+    if drill:
+        rec["drill"] = drill
     reviews = st.get("reviews") or []
-    names = {tid.lower(), domain.lower(), str(t.get("label") or "").lower()}
-    name = ((st.get("blueprint") or {}).get(domain) or {}).get("name")
-    if name:
-        names.add(str(name).lower())
-    names.discard("")
+    # the review's plan line that names the topic, its label or its domain's name, as whole words
+    # (a bare domain code such as ID or GI would match "Consider", "Give")
+    names = [tid, t.get("label"), ((st.get("blueprint") or {}).get(domain) or {}).get("name")]
+    named = re.compile(r"(?<!\w)(%s)(?!\w)" % "|".join(re.escape(str(n)) for n in names if n), re.I)
     for line in ((reviews[-1] if reviews else {}) or {}).get("change_plan") or []:
-        if any(n in str(line).lower() for n in names):
+        if named.search(str(line)):
             rec["plan"] = clip(line, RECORD_PLAN_CHARS)
             break
     for k in RECORD_TRIM:  # held to about RECORD_MAX characters

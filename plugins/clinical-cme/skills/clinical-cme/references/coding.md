@@ -54,6 +54,9 @@ each wrong MCQ. Fields:
 ```
 
 **`category`** and **`knowledge_type`**: the cause, given at the marks (`coding_cause.md`).
+For example: `knowledge`, unaware fidaxomicin is now first for *C. difficile*; `data_gathering`,
+no urine osmolality in hyponatraemia; `synthesis`, states the SIADH criteria in Q2, then calls
+the case hypovolaemic; `slip`, the anion gap with the wrong chloride.
 
 **`art_domain`**: the reasoning step where the error occurred (§1).
 

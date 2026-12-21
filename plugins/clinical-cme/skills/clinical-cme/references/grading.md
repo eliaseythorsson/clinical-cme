@@ -64,7 +64,8 @@ the checked evidence:
   not a mark; `save` warns about a hit or partial without a quote.
 - **Every MCQ**: `correct` and `confidence` as the learner gave it.
 - **Every element marked partial or missed, and every wrong MCQ**: its `cause`
-  (`coding_cause.md`), which the feedback on it follows (`feedback_live.md` §4).
+  (`coding_cause.md`), which the feedback on it follows (`feedback_live.md` §4). Mark from the
+  answer; the record (`given.record`) is used only for the cause.
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
