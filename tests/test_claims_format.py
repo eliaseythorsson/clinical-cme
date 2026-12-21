@@ -1556,7 +1556,7 @@ def test_the_entry_check_refuses(fields, says):
 
 def test_a_long_text_with_no_space_is_read_in_linear_time():
     # the link pattern was quadratic on a run with no space: 13 s at 50 kB, 209 s at 200 kB (#700)
-    for run in ("a" * 200000, "a-" * 100000, "1+" * 100000):
+    for run in ("a" * 200000, "a-" * 100000, "1+" * 100000) + tuple(c * 200000 for c in "1.+-"):
         line = json.dumps(claim("c1", statement=run))
         start = time.monotonic()
         claims, found = cme.read_bank_file(line)
