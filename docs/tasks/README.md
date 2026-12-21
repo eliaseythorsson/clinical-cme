@@ -10,7 +10,7 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 |---|---|---|---|---|---|---|---|---|---|
 | [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read; the task file checks it and attaches it only if unreachable, #497, #516); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store | the skill's own | not measured yet |
 | [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, never push) | none; the artifact database tools of the inbox page and the signing page | the bank, the claims inbox, the signing page, the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, readings | at most 6 helpers, 3 hours | not measured yet |
-| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl` and branch `guideline-checks`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
+| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources | the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
 `library-update` is not scheduled. The other three are scheduled tasks in the owner's account.
@@ -129,7 +129,7 @@ Reply with your report in 5 lines or fewer, with your token use; never guideline
 monthly-watch:
 
 ```
-Work unattended. Needs eliaseythorsson/cme-library (push, only suggested.jsonl and branch guideline-checks): the task file's preflight checks it and attaches with add_repo only if the check fails. Clone clinical-cme read-only without attaching it.
+Work unattended. Needs eliaseythorsson/cme-library (push, only suggested.jsonl and branches guideline-checks and task-reports): the task file's preflight checks it and attaches with add_repo only if the check fails. Clone clinical-cme read-only without attaching it.
 Read docs/tasks/monthly-watch.md in https://github.com/eliaseythorsson/clinical-cme and follow it exactly.
 Reply with your report in 5 lines or fewer, with your token use; never guideline wording.
 ```
@@ -146,6 +146,28 @@ receives as the scheduled task's notification. A task comments on GitHub only wh
 says so (pull requests it opens). This keeps `clinical-cme` out of every task's access.
 The comment holds the report only. Every report gives its token use and times as rule 4 and
 "Times" say: the helpers' measured tokens, never an estimate of the session's own.
+
+## Run records
+
+Each scheduled task also leaves its run's counts where a later session can read them (#461;
+owner, 2026-12-21), where it already writes. No task gets new access. A record is one JSON object,
+written once, after the `end` time line and before the reply:
+
+```
+{"task": "<task>", "started": "<UTC time>", "ended": "<UTC time>",
+ "minutes": {"<part>": <whole minutes>}, "helpers": <how many ran>, "helper_tokens": <sum>,
+ "prs": [<numbers>]}
+```
+
+Times and tokens are those of the report (rule 4, "Times"). Counts and numbers only: no text from
+a round, a claim, a guideline or a report. A run stopped by the preflight leaves none. A record
+that cannot be written stops nothing: the report ends `no run record`.
+
+| Task | Where |
+|---|---|
+| overnight-prep | the learner's store database, document `cme/task-run-<run's date>` (`db_write`) |
+| claims-weekly | `clinical-cme-claims` (public): `runs/<RUN>.json`, by its own PR, branch `runs/<RUN>`, auto-merge on |
+| monthly-watch | `cme-library`, branch `task-reports` (never `index`): `monthly-watch/<run's date>.json` |
 
 Related: `docs/passage-claims-pass.md` (the passage pass the weekly task runs),
 `docs/maintaining-guidelines.md` (Part A and Part C), `docs/personal-library.md` (the library).
