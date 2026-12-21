@@ -425,3 +425,64 @@ def test_claims_first_the_teaching_line_defers_to_the_cause(tmp_path):
     hit = cme.TEACH_LIVE % ("hit", "Q2.1", cme.TEACH_BY_MARK)
     assert "[live: %s]" % hit in text
     assert text.count("for a miss the full briefing") == 1  # the hit's line only
+
+
+DRILL_KEYS = """<!-- key: Q1 -->
+type: mcq
+topic: HEME-01
+label: Iron deficiency anaemia
+reason: due
+stem_summary: Microcytic anaemia, which test first
+<!-- /key -->
+Correct: B.
+
+<!-- key: Q2 -->
+type: focused
+topic: HEME-01
+label: Iron deficiency anaemia
+reason: due
+aspect: testing
+stem_summary: Ferritin borderline, what next
+<!-- /key -->
+Best answer: iron studies.
+<!-- rubric: Q2 -->
+- RUBRIC-A: iron studies
+<!-- /rubric -->
+
+<!-- key: Q3 -->
+type: focused
+topic: HEME-03
+label: Haemolysis
+reason: due
+aspect: management
+stem_summary: Haemolysis on a new drug, what now
+<!-- /key -->
+Best answer: stop the drug.
+<!-- rubric: Q3 -->
+- RUBRIC-B: stop the drug
+<!-- /rubric -->
+
+<!-- present: questions -->
+Q1. stem ... A B C
+Question 2 — focused. stem
+Question 3 — focused. stem
+<!-- /present -->
+"""
+
+
+def test_the_form_gives_the_plans_drill_on_its_own_item_only(rnd):
+    """Blinding, end to end: the plan's drill sits on Q3, so Q2's record (same domain, its own
+    record) has no `drill`; giving every item the round's drill fails here."""
+    rnd.forget_job()
+    rnd.write_ledger(with_history(rnd.read_ledger()))
+    rnd.start()
+    plan = rnd.read_json("plan.json")
+    plan["items"] = [{"slot": "focused", "topic": "HEME-03", "drill": {"code": "bias:anchoring"}}]
+    rnd.write("plan.json", plan)
+    rnd.write("sealed_questions.md", DRILL_KEYS)
+    rnd.answer("questions", "Q1 B sure\nQ2: iron studies\nQ3: stop it")
+    f = form(rnd)
+    q1, q2, q3 = (item(f, k)["given"]["record"] for k in ("Q1", "Q2", "Q3"))
+    assert q3["drill"] == "bias:anchoring"
+    assert "drill" not in q1 and "drill" not in q2 and q2["attempts"] == 2
+    assert f["drill"] == {"code": "bias:anchoring", "result": None}

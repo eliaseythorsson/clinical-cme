@@ -9,7 +9,7 @@ import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, checks_flags
-from .clock import answer_blocks, read_times
+from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
@@ -59,6 +59,7 @@ from .work import (
 
 DRAFT_FILES = {"questions": "draft_questions.md", "final": "draft.md"}
 DRAFT_SENT = {"draft_questions.md": FEEDBACK_QUESTIONS_FILE, "draft.md": FEEDBACK_FILE}
+DRAFT_MESSAGE = {"draft_questions.md": "questions_feedback", "draft.md": "feedback"}  # its stamp
 DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -331,9 +332,12 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     return found[0] if found else None
 
 
-def write_draft(work, part):
+def write_draft(work, part, at=None):
     """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
-    the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
+    the kits' blocks, and stamp when the message was drafted (`draft:<message>`, once: a draft
+    run again keeps its first time; `at` for another time than now), the end of marking (#706).
+    Returns what `draft` prints: file, blocks used, live parts, flags."""
+    stamp_time(at)  # a bad --at stops here, before anything is written
     rnd = _grading_form(work)
     items = _draft_items(work, rnd, part)
     _require_marks(items)
@@ -386,6 +390,7 @@ def write_draft(work, part):
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
+    stamp(work, "draft:" + DRAFT_MESSAGE[name], at, once=True)
     out = {
         "ok": True,
         "file": name,
@@ -689,4 +694,4 @@ def cmd_draft(args):
     """Put together the draft of a feedback message from the marked grading form and the kits'
     prepared blocks (ADR 0009). Prints file name and counts only."""
     work, _ = job(args)
-    print(json.dumps(write_draft(work, args.part), ensure_ascii=False))
+    print(json.dumps(write_draft(work, args.part, args.at), ensure_ascii=False))
