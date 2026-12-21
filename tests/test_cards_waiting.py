@@ -365,6 +365,12 @@ def test_a_card_on_a_dose_and_another_round_claim_is_released_when_the_dose_is_s
     disputed = bank()
     disputed["claims"][1]["dispute"] = {"who": "S0003"}
     assert cme.claims_cards_signed(disputed, st, path)["signed"] == 0
+    # the other claim has since become a dose (an edit, a new kind): the full gate, unsigned
+    redosed = bank_of(
+        claim(dose, "WID-01a", "signed", kind="dose", signed="2026-12-20"),
+        claim(plain, "WID-01a", "checked", kind="dose"),
+    )
+    assert cme.claims_cards_signed(redosed, st, path) == {"waiting": 1, "signed": 0}
     alone = bank_of(claim(dose, "WID-01a", "signed", kind="dose", signed="2026-12-20"))
     assert cme.claims_cards_signed(alone, st, path)["signed"] == 0
     # a claim held in the bank before the round (not `rnd-`) still needs the full gate

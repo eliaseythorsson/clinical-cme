@@ -443,12 +443,13 @@ def claims_cards_signed(bank, st, path):
     def carries(cid, waited):
         if cid not in have:
             return False
-        if waited or not cid.startswith("rnd-"):
-            return claim_uses(bank, cid)["card"]
-        # a round's own claim it did not wait for: corroborated within its round, it enters the
-        # bank only as checked, so it needs only to stand (not withdrawn, lapsed, contested or
-        # disputed)
         c = have[cid]
+        if waited or not cid.startswith("rnd-") or claim_needs_signature(c):
+            return claim_uses(bank, cid)["card"]
+        # a round's own claim it did not wait for, and needing no signature (one that has become
+        # a dose, threshold or figure since takes the full gate): corroborated within its round,
+        # it enters the bank only as checked, so it needs only to stand (not withdrawn, lapsed,
+        # contested or disputed)
         return c["standing"] not in ("withdrawn", "lapsed", "contested") and not c.get("dispute")
 
     facts = []
