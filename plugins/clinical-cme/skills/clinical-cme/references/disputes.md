@@ -5,9 +5,10 @@ Read when the learner disputes a grade or a teaching point, sets a score or clos
 
 ## Disputes
 
-Re-check the point against the primary source. If the learner is right, or the evidence
-supports both positions, say so plainly, correct the model answer and adjust the score
-before recording. If the original grading stands, explain why with the specific source.
+Re-check the point against the primary source, read as SKILL.md's tools row says. If the
+learner is right, or the evidence supports both positions, say so plainly, correct the model
+answer and adjust the score before recording. If the original grading stands, explain why
+with the specific source.
 Never defend a grade by repeating it.
 
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
