@@ -71,7 +71,7 @@ task and the audit's round are named from `RUN`, never from `TODAY`, so a second
 - Clone `clinical-cme` read-only (`--depth 1`) into `$W/cme`. Do not attach it.
 - **PRs left by an earlier run.** Before this run makes any branch, list the bank's open PRs
   (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls --jq '.[] | "\(.number) \(.head.ref)"'`).
-  Close each whose branch starts with `inbox/`, `demote/`, `passage-`, `audit/` or `lapse/`, with
+  Close each whose branch starts with `inbox/`, `demote/`, `passage-`, `audit/`, `lapse/` or `runs/`, with
   a one-line comment ("not merged by auto-merge; this work is done again by run $RUN"), and name
   them in the report. Nothing of theirs is in `main`, so this run does their work again: the inbox
   merge from `state/merged`, `select` picks their points, the audit's sample can draw their claims
@@ -233,6 +233,9 @@ report is counts.
 - Check each PR's auto-merge is on: `gh api repos/eliaseythorsson/clinical-cme-claims/pulls/<n> --jq .auto_merge`
   is not null (or the PR is merged).
 - Remove `$W/_passage_w$TODAY` and `$W/cme-library`.
+- Leave the run record (README "Run records"): in `$W/bank`, from the latest `main`, branch
+  `runs/$RUN`, the one new file `runs/$RUN.json`, a PR with auto-merge on. `prs` lists this run's
+  other PRs.
 - Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
   demoted; (2) passage pass: points selected (and how many written again after a lapse), claims written (and how many of them for neighbouring
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points

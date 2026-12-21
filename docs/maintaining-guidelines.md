@@ -177,6 +177,7 @@ MAINTAIN="python3 maintain.py"
 
    ```
    set -e
+   rm -rf /tmp/gc-push
    git init -q /tmp/gc-push && cd /tmp/gc-push
    git remote add origin https://github.com/<library>
    seen=0; git ls-remote --exit-code --heads origin guideline-checks >/dev/null || seen=$?
@@ -227,6 +228,7 @@ Within about a week of the check (the engine records the filing day as the day c
    try again. Fetch the commit the doc names, not the branch's tip:
 
    ```
+   rm -rf /tmp/gc-fetch
    git init -q /tmp/gc-fetch && cd /tmp/gc-fetch
    git fetch -q --depth 1 https://github.com/<library> <SHA>
    test "$(git rev-parse FETCH_HEAD)" = "<SHA>"
