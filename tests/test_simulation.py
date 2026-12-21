@@ -854,7 +854,8 @@ def test_listening_check_counts_the_picks_and_how_close_they_matched(script):
         "on": True,
         "picks": 1,
         "topics": 3,
-        "rungs": {"specific": 1, "topic": 0, "broad": 0},
+        "rungs": {"specific": 1, "topic": 0, "broad": 0},  # a pick of an older form
+        "where": {"title": 0, "lead": 0, "notes": 0, "broad": 0},
         "problems": [],
     }
     md = Path(out["report"]).read_text(encoding="utf-8")

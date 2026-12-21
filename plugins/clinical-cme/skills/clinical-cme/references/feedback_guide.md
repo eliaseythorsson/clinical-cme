@@ -90,7 +90,7 @@ pointers; `templates/resource_library.md` lists dependable starting points by do
 What of them goes into the grading form: `feedback_live.md` §2 E.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
-Up to three podcast episodes for the round, straight after Further reading: how each is found,
+Podcast episodes for points that mattered, straight after Further reading: how each is chosen,
 its form and what goes into `round.json` are in `listening.md`.
 
 ### Figures (when `figures.on` is true in the `start` output)

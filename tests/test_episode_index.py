@@ -269,7 +269,7 @@ def test_the_snapshot_command_cuts_an_index_file(tmp_path, capsys):
     assert said["episodes"] == 3 and said["built"] == "2026-12-07"
     head, kept = cme.read_index(str(out))  # the engine reads it, and rebuilds the Apple page
     assert [r[:5] for r in kept] == [r[:5] for r in rows]
-    _, episodes, _ = cme.match_episodes(head, kept, {"topic": ["abscessus"]})
+    episodes, _ = cme.shortlist(cme.Episodes(head, kept, "snapshot"), {"core": ["abscessus"]})
     assert episodes[0]["apple"] == "https://podcasts.apple.com/podcast/id1544626580?i=1000999"
     assert episodes[0]["link"].startswith("https://pod.link/1544626580/episode/")
 
@@ -291,6 +291,7 @@ def test_the_extra_shows_are_not_on_the_shipped_list():
                 "apple",
                 "spotify",
                 "cannot_read",
+                "kind",
             }
         )
         assert isinstance(s.get("apple", 0), int) and s.get("cannot_read", "x").strip()
@@ -311,3 +312,191 @@ def test_a_show_the_job_cannot_read_is_reported_with_the_recorded_reason():
     assert down["error"].startswith("feed not reached: ")
     assert down["error"].endswith("; recorded: the host refuses the job")
     assert "error" not in read and read["episodes"] == 3 and len(rows) == 3
+
+
+# ---------------------------------------------------------------- issue #751: retries, kinds, earlier builds
+
+
+class _Busy(Exception):
+    pass
+
+
+def test_a_busy_or_slow_host_is_asked_again_and_any_other_failure_is_final(monkeypatch):
+    import urllib.error
+
+    def host(*outcomes):
+        left, calls, slept = list(outcomes), [], []
+
+        class Reply:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n):
+                return b"feed"
+
+        def urlopen(req, timeout=30):
+            calls.append(req.full_url)
+            got = left.pop(0)
+            if got is None:
+                return Reply()
+            raise got
+
+        monkeypatch.setattr(ei.urllib.request, "urlopen", urlopen)
+        return calls, slept
+
+    def http(code):
+        return urllib.error.HTTPError("https://x.example/f", code, "x", None, None)
+
+    calls, slept = host(http(429), http(503), None)
+    assert ei.fetch("https://x.example/f", 100, sleep=slept.append) == b"feed"
+    assert len(calls) == 3 and slept == [ei.RETRY_PAUSE, 2 * ei.RETRY_PAUSE]
+    calls, slept = host(urllib.error.URLError(TimeoutError("timed out")), None)
+    assert ei.fetch("https://x.example/f", 100, sleep=slept.append) == b"feed" and len(calls) == 2
+    calls, slept = host(http(429), http(429), http(429))
+    with pytest.raises(urllib.error.HTTPError):
+        ei.fetch("https://x.example/f", 100, sleep=slept.append)
+    assert len(calls) == ei.RETRIES + 1 == 3
+    for final in (http(404), http(410), urllib.error.URLError("refused")):
+        calls, slept = host(final, None)
+        with pytest.raises(OSError):
+            ei.fetch("https://x.example/f", 100, sleep=slept.append)
+        assert len(calls) == 1 and slept == []  # gone is gone: not asked again
+
+
+def test_a_show_s_kind_goes_into_the_header():
+    shows = [dict(SHOWS[0], kind="digest"), SHOWS[1]]
+    header, _ = ei.build(shows, fake_get([]), "2026-12-07", sleep=lambda s: None)
+    assert header["shows"][0]["kind"] == "digest" and "kind" not in header["shows"][1]
+    # the lists name the shows that go through a journal's issue or a week's papers
+    with open(ei.EXTRA_SHOWS, encoding="utf-8") as f:
+        listed = json.load(f)["shows"] + cme.shipped_shows()["shows"]
+    digests = {s["name"] for s in listed if s.get("kind") == "digest"}
+    assert {"JAMA Editors' Summary", "NEJM This Week", "This Week in Cardiology"} <= digests
+    assert {s.get("kind") for s in listed} <= {None, "digest"}
+
+
+def _built(*episodes, shows=("Febrile", "Down Show"), built="2026-12-07"):
+    header = {
+        "v": 1,
+        "kind": "episode_index",
+        "built": built,
+        "fields": ei.FIELDS,
+        "shows": [
+            {"name": n, "area": "ID", "feed": None, "apple": None, "episodes": 0, "apple_links": 0}
+            for n in shows
+        ],
+    }
+    rows = [
+        [at, date, 30, title, guid, "", apple, "notes"] for at, date, title, guid, apple in episodes
+    ]
+    for r in rows:
+        header["shows"][r[0]]["episodes"] += 1
+    return header, rows
+
+
+def test_an_earlier_build_s_episodes_that_the_feeds_no_longer_give_are_kept():
+    before = _built(
+        (0, "2024-01-01", "Old one", "g-old", "https://podcasts.apple.com/x?i=1"),
+        (0, "2026-12-01", "Still listed", "g-still", None),
+        (0, "2025-06-01", "Moved host", "g-before-the-move", None),
+        (0, "2026-12-02", "Under its first title", "g-retitled", None),
+        (1, "2026-11-01", "From the show that is down", "d-1", None),
+        (1, "2026-10-01", "And another", "", None),
+        built="2026-11-30",
+    )
+    before[0]["shows"][1]["apple"] = 77
+    now = _built(
+        (0, "2026-12-07", "New this week", "g-new", None),
+        (0, "2026-12-01", "Still listed", "g-still", None),
+        (0, "2025-06-01", "Moved host", "g-after-the-move", None),  # a new identifier: the same
+        (0, "2026-12-02", "Still listed, retitled", "g-retitled", None),  # the same identifier
+    )
+    now[0]["shows"][1]["error"] = "feed not reached: HTTP Error 429"
+    header, rows = ei.merge_previous(*now, before)
+    assert [(r[0], r[3]) for r in rows] == [
+        (0, "New this week"),
+        (0, "Still listed, retitled"),  # not also under its first title
+        (0, "Still listed"),
+        (0, "Moved host"),
+        (0, "Old one"),  # fell off the feed: kept, with its Apple page
+        (1, "From the show that is down"),
+        (1, "And another"),
+    ]
+    assert rows[4][6] == "https://podcasts.apple.com/x?i=1" and rows[3][4] == "g-after-the-move"
+    febrile, down = header["shows"]
+    assert (febrile["episodes"], febrile["kept"]) == (5, 1)
+    assert (down["episodes"], down["kept"], down["apple"]) == (2, 2, 77) and down["error"]
+    assert (header["merged_from"], header["kept"]) == ("2026-11-30", 3)
+    # a show the earlier build did not have, and one this build no longer lists, change nothing
+    other = _built((0, "2026-01-01", "Elsewhere", "x", None), shows=("Another show",))
+    header, rows = ei.merge_previous(
+        *_built((0, "2026-12-07", "New this week", "g-new", None)), other
+    )
+    assert [r[3] for r in rows] == ["New this week"] and header["kept"] == 0
+    assert "kept" not in header["shows"][0]
+    # a show without its Apple id this time keeps the one the earlier build had
+    earlier = _built((0, "2026-12-07", "New this week", "g-new", None))
+    earlier[0]["shows"][0]["apple"] = 1544626580
+    header, _ = ei.merge_previous(
+        *_built((0, "2026-12-07", "New this week", "g-new", None)), earlier
+    )
+    assert header["shows"][0]["apple"] == 1544626580 and header["kept"] == 0
+    # merged again with the same earlier build, nothing is kept twice
+    once = ei.merge_previous(*_built((0, "2026-12-07", "New this week", "g-new", None)), before)
+    twice = ei.merge_previous(*once, before)
+    assert [r[3] for r in twice[1]] == [r[3] for r in once[1]]
+
+
+def test_the_command_keeps_the_earlier_build_and_counts_only_the_feeds_read(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(maintain.cme, "shipped_shows", lambda: {"shows": SHOWS})
+    monkeypatch.setattr(ei, "EXTRA_SHOWS", str(tmp_path / "none.json"))
+    real = maintain.importlib.util.spec_from_file_location
+
+    def patched(name, path, *a, **k):
+        s = real(name, path, *a, **k)
+        if name == "episode_index":
+            load = s.loader.exec_module
+
+            def exec_module(module):
+                load(module)
+                module.fetch = lambda url, max_bytes, timeout=30: fake_get([])(url)
+                module.EXTRA_SHOWS = str(tmp_path / "none.json")
+
+            s.loader.exec_module = exec_module
+        return s
+
+    monkeypatch.setattr(maintain.importlib.util, "spec_from_file_location", patched)
+    previous = tmp_path / "previous.jsonl.gz"
+    previous.write_bytes(
+        ei.pack(
+            *_built(
+                (0, "2020-01-01", "An episode the feed dropped", "g-dropped", None),
+                (1, "2026-11-01", "From the show that is down", "d-1", None),
+                built="2026-11-30",
+            )
+        )
+    )
+    out = tmp_path / "episodes.jsonl.gz"
+    args = ["episode-index", "--out", str(out), "--apple-pause", "0", "--today", "2026-12-07"]
+    assert maintain.main(args + ["--previous", str(previous)]) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert (summary["episodes"], summary["kept"], summary["merged_from"]) == (5, 2, "2026-11-30")
+    assert (
+        summary["shows_read"] == 1
+    )  # the show that is down was not read, though it has an episode
+    head, rows = ei.read_index(out.read_bytes())
+    assert [r[3] for r in rows][-2:] == [
+        "An episode the feed dropped",
+        "From the show that is down",
+    ]
+    assert head["shows"][2]["kept"] == 1 and head["shows"][2]["error"]
+    # an earlier build that cannot be read is no reason to build nothing
+    previous.write_bytes(b"not an index")
+    assert maintain.main(args + ["--previous", str(previous)]) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert (summary["episodes"], summary["kept"], summary["merged_from"]) == (3, 0, None)

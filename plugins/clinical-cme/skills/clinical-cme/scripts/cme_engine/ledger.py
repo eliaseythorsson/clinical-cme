@@ -268,11 +268,15 @@ LEDGER_OPTIONAL = {
 # `cards_waiting`: the cards held back only for a signature on a claim they rest on (#711,
 # cards.py), each {card, claims, round, since, signed, released}: a newer engine's `save` adds
 # and releases them; an older engine carries the list and releases none (they keep waiting).
+# `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
+# it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
+# `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
     "cards_waiting": list,
+    "listening": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

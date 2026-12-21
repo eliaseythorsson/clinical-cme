@@ -80,6 +80,7 @@ from .lint import (
     parse_blocks,
     pointers_back,
 )
+from .listen import note_cases
 from .network import suggest_network, take_network
 from .prepared import close_submission, round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
@@ -93,7 +94,7 @@ from .round_text import (
 )
 from .scheduling import subtopic_problems
 from .store import ROUND, commit, store_kind
-from .testing import testing_cards
+from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
 from .usage import apply_prefs, figures_status, listening_status, podcast_sources
 from .utilities import (
@@ -513,7 +514,8 @@ def cmd_save(args):
     reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
     matched = in_work(work, LISTEN_PICKS_FILE)  # what listen-match found, by item (issue #238)
     matched = (load_json(matched).get("picks") or []) if matched else []
-    listening = listening_picks(rnd, warnings, {p.get("key"): p for p in matched})
+    matched = {p.get("focus") or p.get("key"): p for p in matched if isinstance(p, dict)}
+    listening = listening_picks(rnd, warnings, matched)
     figures = figure_links(rnd, warnings, figures_status(cur))
     sent = read_text(feedback) if feedback else ""
     for pick in (listening or []) if sent else []:  # a link retyped wrong opens nothing
@@ -560,6 +562,8 @@ def cmd_save(args):
     adapted = prepared_feedback(work, warnings)
     hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
+    # the episodes given, each with its focus, for the learner's verdicts to come (#751)
+    note_cases(st, sid, listening, matched)
     if (
         again is None
     ):  # before any file is written: a save interrupted after the ledger can run again
@@ -927,6 +931,9 @@ def cmd_close(args):
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
+    episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
+    if episodes_check is not None:
+        res["testing_listening"] = episodes_check
     _close_submit(work, st, info, sid, refl, times, today, res)
 
     def then(ref, path):

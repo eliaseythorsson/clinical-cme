@@ -100,10 +100,10 @@ two empty lists when none was given. `start`, `open` and `settings` print `liste
 in the first round of a block whose field fewer than two of the listed shows cover); the plan
 carries `listening` and `podcast_sources` for the author. `settings` stores the lists without
 blanks or repeats and refuses any other shape. The episodes come from the episode index
-(issue #238): a list of every episode of the listed shows, built weekly outside the round and
+(issue #238): every episode of the listed shows, built weekly outside the round and
 downloaded into the work folder after grading (`episodes.jsonl.gz`, `work_folder.md` §6.1), or the snapshot
-shipped in `templates/episode_snapshot.jsonl`; `listen-match` (`commands/listen-match.md`) finds the round's picks
-in it. Both settings change what a kit holds (`prepared_round.md` §8).
+shipped in `templates/episode_snapshot.jsonl`; `listen-match` (`commands/listen-match.md`) lists the best for each
+point and keeps the examiner's choice. Both settings change what a kit holds (`prepared_round.md` §8).
 
 Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no
 such key; `settings` refuses anything but true or false) puts a `## Figures` section into the

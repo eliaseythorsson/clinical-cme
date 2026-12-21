@@ -78,8 +78,8 @@ serves, each marked `(verify)` until the checker has confirmed that the section 
 `<id> hood`): `standards_kits_hood.md`.
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
-has `listening` false): the keywords by which the round's podcast episodes, up to three, are
-found once it is graded. What the section holds and the form of a topic line:
+has `listening` false): the keywords by which the round's podcast episodes are found once
+it is graded. What the section holds and the form of a topic line:
 `standards_listening.md`.
 
 **Figures** (`## Figures`, in both kits unless the plan has `figures.on` false):

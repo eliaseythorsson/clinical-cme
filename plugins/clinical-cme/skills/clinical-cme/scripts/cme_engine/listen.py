@@ -1,54 +1,72 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""The Listening section's episodes (issue #238): which items of a graded round get an episode,
-and the episode of each, matched by keywords against the episode index."""
+"""The Listening section's episodes (issues #238, #751): which items of a graded round get
+episodes, the shortlist of episodes for each point that mattered, the examiner's choice among
+them, and what the learner said of each episode afterwards."""
 
 import base64
 import gzip
 import json
+import math
 import os
 import re
 import zlib
 
 from .constants import (
+    LISTEN_ABOUT,
+    LISTEN_BAR_MIN,
+    LISTEN_CASES_MAX,
+    LISTEN_FOCI,
     LISTEN_INDEX_FILE,
     LISTEN_LEAD,
-    LISTEN_MINUTES,
-    LISTEN_PICKS,
+    LISTEN_NEAR,
     LISTEN_PICKS_FILE,
-    LISTEN_RUNGS,
+    LISTEN_REPLAY_MAX,
+    LISTEN_SHORTLIST,
     LISTEN_SNAPSHOT,
     LISTEN_URL,
+    LISTEN_VERDICTS,
+    LISTEN_WIDE,
 )
 from .lint import listening_topics
 from .podcasts import show_key
-from .round_text import key_id
+from .round_text import focus_id, key_id
 from .scheduling import adjusted_item_mastery
 from .usage import listening_status
-from .utilities import CmeError, die, load_json, read_text, save_json
+from .utilities import CmeError, die, iso, load_json, read_text, save_json
 from .work import KIT_FOR, ROUND_FILE, current_ledger, in_work, work_info
 
-# ---------------------------------------------------------------- the listening picks (issue #238)
+# ---------------------------------------------------------------- the listening picks (issues #238, #751)
 #
 # The index is built outside the round (the repo's weekly job, episode_index.py) and published as
 # one file; the examiner downloads it into the work folder as LISTEN_INDEX_FILE, and the engine
 # reads it there: the engine never goes to the network. Without it the snapshot shipped in
 # templates/ is read (the newest episodes of each show, titles only, as plain text). Both have
 # the same form: JSON lines (the index gzip-compressed), a header {"built", "shows": [{"name",
-# "area", "apple", …}], …} and one list per episode, [show, date, minutes, title, guid, link,
-# apple, description].
+# "area", "apple", "kind", …}], …} and one list per episode, [show, date, minutes, title, guid,
+# link, apple, description].
 #
-# A pick is found by a ladder of keywords, most specific first (the owner's rule): the gap the
-# learner showed (`specific`, written after grading), the topic (`topic`, the kit's `names:`) and
-# the broad field (`broad`, the kit's `broad:`). The first rung with an episode gives the pick.
+# An episode is looked for per focus: one point of an item that mattered (issue #751), given as
+# its `core` (the one entity an episode has to be about: a disease, a drug, a trial; with its
+# other names), its `points` (what the episode should cover: the decision the item turns on, what
+# the learner missed) and its `broad` field (for when no episode is on the entity). The engine
+# lists the best few episodes (shortlist) and the examiner, who knows the item, chooses one or
+# none: the same index and the same keywords give the same list, and no link is typed.
+#
+# How well an episode fits (0 to 1): where its text holds the entity (the title, the opening
+# lines, the notes), times how many of the points it covers, a rarer keyword counting for more.
+# An episode that only holds the broad field's words fits little; one that lists many subjects
+# (a round-up) fits less; an episode of a show that summarises a journal's issue (a digest) comes
+# after every other. Length is no part of it: a short episode on the point is as good as a long
+# one.
 
 SNAPSHOT_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", LISTEN_SNAPSHOT
 )
-RUNGS = LISTEN_RUNGS
 SHOW, DATE, MINUTES, TITLE, GUID, LINK, APPLE, DESCRIPTION = range(8)
 SHORT_WORD = 4  # a keyword this short is a whole word (SAB is not the start of "sabbatical")
+FOCUS_PARTS = ("core", "points", "broad")
 
 # British and American spelling, folded in the keyword's pattern so that the index is searched
 # as written: each side of a pair finds the other
@@ -60,47 +78,106 @@ _SPELLING = (
     (r"ae|oe|e", r"(?:ae|oe|e)"),  # anaemia, oedema, haem-, paed-
 )
 _SPELLING_RE = re.compile("|".join("(%s)" % a for a, _ in _SPELLING))
+# One medicine under its British or international name and its American one: a keyword that
+# holds either finds both (most of the indexed shows are American)
+_SAME_NAMES = (
+    ("paracetamol", "acetaminophen"),
+    ("adrenaline", "epinephrine"),
+    ("noradrenaline", "norepinephrine"),
+    ("pethidine", "meperidine"),
+    ("salbutamol", "albuterol"),
+    ("frusemide", "furosemide"),
+    ("lignocaine", "lidocaine"),
+    ("glyceryl trinitrate", "nitroglycerin"),
+    ("rifampicin", "rifampin"),
+    ("ciclosporin", "cyclosporine"),
+    ("suxamethonium", "succinylcholine"),
+    ("aciclovir", "acyclovir"),
+    ("hydroxycarbamide", "hydroxyurea"),
+    ("isoprenaline", "isoproterenol"),
+    ("glibenclamide", "glyburide"),
+    ("mesalazine", "mesalamine"),
+    ("torasemide", "torsemide"),
+    ("chlorphenamine", "chlorpheniramine"),
+    ("benzylpenicillin", "penicillin g"),
+    ("phenobarbitone", "phenobarbital"),
+    ("beclometasone", "beclomethasone"),
+    ("colestyramine", "cholestyramine"),
+    ("cefalexin", "cephalexin"),
+    ("co trimoxazole", "trimethoprim sulfamethoxazole"),
+    ("co amoxiclav", "amoxicillin clavulanate"),
+)
+_HYPHEN = "\x02"  # a hyphen of a keyword: in an episode's text a hyphen, a space or nothing
+_GAP = r"[\s\-‐‑–/]"
+# fmt: off
+_STOP = frozenset((
+    "a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "vs", "with", "after",
+))
+# fmt: on
 
 
 def _plain(word):
     return " ".join(re.sub(r"[-‐‑–/]", " ", str(word).casefold()).split())
 
 
-def keyword_pattern(word):
+def _marked(word):
+    """A keyword in lower case with its hyphens marked (non-invasive is also written
+    noninvasive and non invasive) and a slash as a space."""
+    w = re.sub(r"\s*[-‐‑–]\s*", _HYPHEN, str(word).casefold().replace("/", " "))
+    return " ".join(w.split()).strip(_HYPHEN + " ")
+
+
+def keyword_pattern(word, joined=False):
     """The regular expression source of one keyword, for text in lower case: at the start of a
     word (so a plural or a longer form counts; a keyword of up to SHORT_WORD letters is a whole
-    word), spaces and hyphens alike, British or American spelling alike."""
-    w = _plain(word)
+    word), spaces and hyphens alike, British or American spelling alike. `joined`: a hyphen of
+    the keyword may also be nothing in the text (non-invasive finds noninvasive)."""
+    w = _marked(word) if joined else _plain(word)
     out, at = [], 0
     for m in _SPELLING_RE.finditer(w):
         out.append(re.escape(w[at : m.start()]))
         out.append(_SPELLING[m.lastindex - 1][1])
         at = m.end()
     out.append(re.escape(w[at:]))
-    body = "".join(out).replace(r"\ ", r"[\s\-‐‑–/]+")
-    return r"(?<![^\W_])" + body + (r"(?![^\W_])" if len(w) <= SHORT_WORD else "")
+    body = "".join(out).replace(r"\ ", _GAP + "+").replace(re.escape(_HYPHEN), _GAP + "*")
+    return r"(?<![^\W_])" + body + (r"(?![^\W_])" if len(_plain(word)) <= SHORT_WORD else "")
 
 
-def keyword_anchor(word):
+def keyword_anchor(word, joined=False):
     """The longest run of letters of a keyword that every spelling of it holds (no space, no
-    letter a spelling changes): a text without it cannot hold the keyword, which is how most
-    episodes are passed over without running the pattern."""
-    w = _plain(word)
+    hyphen, no letter a spelling changes): a text without it cannot hold the keyword, which is
+    how most episodes are passed over without running the pattern."""
+    w = _marked(word) if joined else _plain(word)
     runs, at = [], 0
     for m in _SPELLING_RE.finditer(w):
         runs.append(w[at : m.start()])
         at = m.end()
     runs.append(w[at:])
-    return max((p for r in runs for p in r.split(" ")), key=len)
+    return max((p for r in runs for p in re.split("[ %s]" % _HYPHEN, r)), key=len)
+
+
+def same_names(word):
+    """A keyword and what it reads with each medicine's other name in its place."""
+    w, out = _plain(word), [word]
+    for pair in _SAME_NAMES:
+        for mine, other in (pair, pair[::-1]):
+            if re.search(r"(?<![^\W_])%s(?![^\W_])" % re.escape(mine), w):
+                out.append(re.sub(r"(?<![^\W_])%s(?![^\W_])" % re.escape(mine), other, w))
+    return out
 
 
 def split_words(text):
-    """The keywords of one rung as written, separated by ';' (or new lines)."""
+    """The keywords of one field as written, separated by ';' (or new lines)."""
     return [n for n in (" ".join(x.split()) for x in re.split(r"[;\n]", text or "")) if n]
 
 
+def _level(at):
+    return 1 if at < LISTEN_LEAD else 2
+
+
 class Rung:
-    """One rung's keywords, ready to be looked for in lower-case text."""
+    """A set of keywords, ready to be looked for in lower-case text, any one of them (the
+    evidence ladder's reading of a claim's keywords, evidence.py)."""
 
     def __init__(self, words):
         self.words = [w for w in words or [] if _plain(w)]
@@ -111,14 +188,52 @@ class Rung:
         return bool(self.words)
 
     def where(self, title, description):
-        """Where the keywords are found in an episode: 0 its title, 1 the first LISTEN_LEAD
+        """Where the keywords are found in a text: 0 its title, 1 the first LISTEN_LEAD
         characters of its description, 2 further down; None when nowhere."""
         if not any(a in title or a in description for a in self.anchors):
             return None
         if self.pattern.search(title):
             return 0
         m = self.pattern.search(description)
-        return None if not m else 1 if m.start() < LISTEN_LEAD else 2
+        return None if not m else _level(m.start())
+
+
+class Keyword:
+    """One keyword, ready to be looked for in lower-case text: as written (either spelling, a
+    medicine under either name) or, for a keyword of several words, all of its words in the
+    title or close together in the description."""
+
+    def __init__(self, word, whole=False):
+        self.word = word
+        names = same_names(word)
+        self.pattern = re.compile("|".join(keyword_pattern(n, True) for n in names))
+        self.anchors = tuple(sorted({keyword_anchor(n, True) for n in names}))
+        parts = [p for p in re.split("[ %s]" % _HYPHEN, _marked(word)) if p and p not in _STOP]
+        self.parts = (
+            [Keyword(p, True) for p in parts]
+            if not whole and len(names) == 1 and len(parts) > 1
+            else []
+        )
+
+    def where(self, title, description, both=None):
+        """Where the keyword is found in an episode: 0 its title, 1 the first LISTEN_LEAD
+        characters of its description, 2 further down; None when nowhere."""
+        both = title + "\n" + description if both is None else both
+        if any(a in both for a in self.anchors):
+            if self.pattern.search(title):
+                return 0
+            m = self.pattern.search(description)
+            if m:
+                return _level(m.start())
+        if not self.parts or not all(any(a in both for a in p.anchors) for p in self.parts):
+            return None
+        if all(p.pattern.search(title) for p in self.parts):
+            return 0
+        for m in self.parts[0].pattern.finditer(description):
+            near = description[max(0, m.start() - LISTEN_NEAR) : m.end() + LISTEN_NEAR]
+            if all(p.pattern.search(near) for p in self.parts[1:]):
+                return _level(m.start())
+        return None
 
 
 def read_index(path):
@@ -144,7 +259,7 @@ def read_index(path):
 
 
 def round_index(work):
-    """The index a round's picks come from: (header, rows, source). The file the examiner
+    """The index a round's episodes come from: (header, rows, source). The file the examiner
     downloaded into the work folder; failing that (not there, or not readable) the snapshot
     shipped with the skill."""
     path = in_work(work, LISTEN_INDEX_FILE)
@@ -163,88 +278,110 @@ def any_app_link(apple_show, guid):
     return "https://pod.link/%s/episode/%s" % (apple_show, code)
 
 
-# How good a match is, best first (issue #238): the rung, then where its keywords were found. An
-# episode titled on the topic comes before one that only mentions the gap far down its notes.
-MATCH_ORDER = (
-    ("specific", 0),
-    ("specific", 1),
-    ("topic", 0),
-    ("specific", 2),
-    ("topic", 1),
-    ("topic", 2),
-    ("broad", 0),
-    ("broad", 1),
-    ("broad", 2),
+# ---- round-ups and digests
+
+# A title that says the episode goes through several subjects: named so, or a list of them
+ROUNDUP_RE = re.compile(
+    r",\s*and more\b|\band more\W*$|\bhot ?cakes\b|\bdigest\b|\btop (?:\w+ ){0,4}papers\b"
+    r"|\bquick hits\b|\brecap\b|\byear in review\b|\brapid fire\b|\bround-?up\b",
+    re.I,
 )
-FOCUSED_TITLE = 4  # a title of up to this many words more than twice the keyword's is about it
+# fmt: off
+_ISSUE_WORDS = frozenset((
+    "episode", "issue", "week", "weekly", "podcast", "part", "number", "the", "for", "and", "vol",
+    "volume", "edition", "bonus", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep",
+    "sept", "oct", "nov", "dec", "january", "february", "march", "april", "june", "july", "august",
+    "september", "october", "november", "december",
+))
+# fmt: on
+DIGEST_SHARE = 0.6  # a show this much of whose episodes are round-ups is a digest
+DIGEST_MIN = 10  # of at least this many episodes
 
 
-def lowered(rows):
-    """Each episode's title and description in lower case, once for all of a round's ladders."""
-    return [(r[TITLE].lower(), (r[DESCRIPTION] or "").lower()) for r in rows]
+def roundup_title(title, show=""):
+    """Whether an episode's title says it goes through several subjects (a round-up): it says
+    so ("…, and more", "Hotcakes", "Recap"), it lists them (two semicolons, four commas), or it
+    names no subject at all, only the show, a date or a number ("June 6 2017 Issue")."""
+    if ROUNDUP_RE.search(title) or title.count(";") >= 2 or title.count(",") >= 4:
+        return True
+    own = set(re.findall(r"[^\W\d_]+", show.casefold()))
+    words = re.findall(r"[^\W\d_]+", title.casefold())
+    return not [w for w in words if len(w) > 2 and w not in own and w not in _ISSUE_WORDS]
 
 
-def match_episodes(header, rows, ladder, trusted=(), avoid=(), taken=(), low=None):
-    """The episodes for one ladder {"specific": [words], "topic": [words], "broad": [words]}:
-    (rung, [episode, …] best first, tried). An episode is on the specific rung with one of its
-    words and one of the topic's (a gap's words alone, "treatment duration", fit any disease),
-    on the topic rung with one of the topic's words, on the broad rung with one of the broad
-    field's. Best first by MATCH_ORDER; among specific matches, the topic in the title before the
-    topic in the notes; then the learner's trusted shows; then a title that is
-    about the keyword rather than a list of an episode's parts; then an episode whose length is
-    known; then the newest. Episodes of 5 to 120 minutes (or of unknown length), not of an
-    avoided show, not in `taken` ((show, title) pairs already given this round), and with a
-    link to give. `rung`: the best episode's (None with no episode); `tried`: the rungs that had
-    words, in order."""
+def digest_shows(header, rows):
+    """The shows (positions in the header) that are digests: summaries of a journal's issue or
+    of a week's papers, whose every episode goes through several subjects. A show the list
+    gives a `kind` is taken at its word ("digest" or not); any other is one when DIGEST_SHARE
+    of its episodes, of at least DIGEST_MIN, are round-ups by their titles."""
     shows = header["shows"]
-    names = [s.get("name") or "" for s in shows]
-    trusted_at = {i for i, n in enumerate(names) if _listed(n, trusted)}
-    avoid_at = {i for i, n in enumerate(names) if _listed(n, avoid)}
-    rung = {r: Rung(ladder.get(r)) for r in RUNGS}
-    words = max([len(_plain(w).split()) for r in RUNGS for w in rung[r].words] or [1])
-    low = low or lowered(rows)
-    found = []
-    for n, row in enumerate(rows):
-        at, minutes = row[SHOW], row[MINUTES]
-        if at in avoid_at or (names[at], row[TITLE]) in taken:
+    out = {i for i, s in enumerate(shows) if s.get("kind") == "digest"}
+    said = {i for i, s in enumerate(shows) if s.get("kind")}
+    total, listed = {}, {}
+    for r in rows:
+        at = r[SHOW]
+        if at in said or not 0 <= at < len(shows):
             continue
-        if minutes is not None and not LISTEN_MINUTES[0] <= minutes <= LISTEN_MINUTES[1]:
-            continue
-        title, description = low[n]
-        topic = rung["topic"].where(title, description) if rung["topic"] else None
-        hit = None
-        if rung["specific"] and (topic is not None or not rung["topic"]):
-            level = rung["specific"].where(title, description)
-            if level is not None:
-                hit = ("specific", level)
-        if topic is not None and (
-            hit is None or MATCH_ORDER.index(("topic", topic)) < MATCH_ORDER.index(hit)
-        ):
-            hit = ("topic", topic)
-        if hit is None and rung["broad"]:
-            level = rung["broad"].where(title, description)
-            if level is not None:
-                hit = ("broad", level)
-        if hit is None:
-            continue
-        episode = _episode(shows[at], row, *hit)
-        if episode:
-            listed = hit[1] == 0 and len(title.split()) > 2 * words + FOCUSED_TITLE
-            order = (
-                MATCH_ORDER.index(hit),
-                # the gap's words found equally well: the episode titled on the topic first (a
-                # literature round-up names many topics in its notes)
-                topic if hit[0] == "specific" and topic is not None else 0,
-                at not in trusted_at,
-                listed,
-                minutes is None,
-                _newest(row[DATE]),
-                n,
-            )
-            found.append((order, episode))
-    found.sort(key=lambda x: x[0])
-    tried = [r for r in RUNGS if rung[r]]
-    return (found[0][1]["rung"] if found else None), [e for _, e in found], tried
+        total[at] = total.get(at, 0) + 1
+        if roundup_title(r[TITLE], shows[at].get("name") or ""):
+            listed[at] = listed.get(at, 0) + 1
+    for at, n in total.items():
+        if n >= DIGEST_MIN and listed.get(at, 0) >= DIGEST_SHARE * n:
+            out.add(at)
+    return out
+
+
+# ---- the shortlist of a focus
+
+
+class Episodes:
+    """An episode index read for matching: its rows, each episode's text in lower case, the
+    shows that are digests, and where each keyword asked for was found (kept, since the foci of
+    a round share keywords)."""
+
+    def __init__(self, header, rows, source="index"):
+        self.header, self.rows, self.source = header, rows, source
+        self.shows = header["shows"]
+        self.names = [s.get("name") or "" for s in self.shows]
+        self.text = []
+        for r in rows:
+            title, description = r[TITLE].lower(), (r[DESCRIPTION] or "").lower()
+            self.text.append((title, description, title + "\n" + description))
+        self.digests = digest_shows(header, rows)
+        built = re.match(r"\d{4}", str(header.get("built") or ""))
+        self.year = int(built.group(0)) if built else None
+        self._found = {}
+
+    def found(self, word):
+        """{episode: where the keyword is found in it} (Keyword.where), over the whole index."""
+        got = self._found.get(word)
+        if got is None:
+            k, got = Keyword(word), {}
+            for n, (title, description, both) in enumerate(self.text):
+                at = k.where(title, description, both)
+                if at is not None:
+                    got[n] = at
+            self._found[word] = got
+        return got
+
+    def info(self):
+        return {
+            "source": self.source,
+            "built": self.header.get("built"),
+            "episodes": len(self.rows),
+        }
+
+
+CORE_AT = (1.0, 0.6, 0.3)  # the entity in the title, in the opening lines, further down
+POINT_AT = (1.0, 0.85, 0.7)  # a point covered, by where it is said
+ALONE = 0.55  # of an episode on the entity that covers none of the points
+NO_POINTS = 0.5  # the share taken as covered when the focus names no point to cover
+BROAD = 0.25  # of an episode that holds only the broad field's words
+ROUNDUP = 0.6  # of an episode that goes through several subjects
+ON = ("title", "lead", "notes")
+OLDER = (0.02, 10)  # an episode loses this much a year of age, up to this many years
+UNDATED = 0.9
+ABOUT_IT = 0.1  # how much of an episode's place a title that is mostly the entity is worth
 
 
 def _listed(name, listed):
@@ -263,10 +400,136 @@ def _newest(date):
     return -int(digits) if digits else 0
 
 
-def _episode(show, row, rung, level):
-    """One episode as a pick gives it, or None when the index has no link for it. `link`: the
-    any-app link (the show's Apple id and the episode's identifier), failing that the episode's
-    own page, failing that its Apple Podcasts page; `apple`: that page, when the index has it."""
+# fmt: off
+_SMALL_WORDS = frozenset((
+    "about", "all", "are", "before", "beyond", "can", "does", "every", "from", "how", "into",
+    "its", "know", "more", "need", "new", "not", "our", "should", "that", "their", "this",
+    "update", "updates", "versus", "what", "when", "which", "who", "why", "with", "without",
+    "you", "your", "live", "approach", "management", "review",
+))
+# fmt: on
+_GUEST_RE = re.compile(r"\bwith (?:drs?|prof|professor)\b.*$")
+
+
+def _title_words(title, show):
+    """How many words an episode's title has that say what it is about: not the show's own,
+    not a guest's name, not a number, not a small word."""
+    own = set(re.findall(r"[^\W\d_]+", show.casefold()))
+    words = re.findall(r"[^\W\d_]+", _GUEST_RE.sub("", title.casefold()))
+    skip = _ISSUE_WORDS | _SMALL_WORDS | _STOP
+    return len([w for w in words if len(w) > 2 and w not in own and w not in skip])
+
+
+def _same_episode(title):
+    """An episode's title without the mark of a repeat ("REBOOT: #471 Iron Deficiency Anemia")."""
+    return " ".join(
+        re.sub(r"^\W*(?:reboot|rebroadcast|replay|encore)\b\W*", "", title.lower()).split()
+    )
+
+
+def shortlist(
+    episodes, focus, avoid=(), trusted=(), taken=(), standing=None, limit=LISTEN_SHORTLIST
+):
+    """The best episodes for one focus {"core": [words], "points": [words], "broad": [words]}:
+    (episodes best first, at most `limit`; {"dead": the keywords no episode holds, "wide": those
+    more than LISTEN_WIDE episodes hold}). An episode is listed when it holds one of the core
+    words or, failing that, one of the broad field's; the points' words alone list nothing (a
+    point's words, "treatment duration", fit any disease). Best first: an episode of a show
+    that is no digest, then the fit (see the section's head) times the show's standing with the
+    learner (`standing`: {show: factor}, from their verdicts), a little for a newer episode and
+    a little for a title that is mostly the entity (the episode on it, not one that brings it
+    into another subject); then a show the learner trusts, then the newest. Never an episode of an avoided show, one in
+    `taken` ((show, title) pairs: given before), one without a link, or the same episode twice
+    (a repeat is the episode)."""
+    names, rows = episodes.names, episodes.rows
+    trusted_at = {i for i, n in enumerate(names) if _listed(n, trusted)}
+    avoid_at = {i for i, n in enumerate(names) if _listed(n, avoid)}
+    taken = {(show_key(s), t) for s, t in taken}
+    found = {part: {w: episodes.found(w) for w in focus.get(part) or []} for part in FOCUS_PARTS}
+    counts = {w: len(at) for part in FOCUS_PARTS for w, at in found[part].items()}
+    weight = {
+        w: math.log(1 + len(rows) / (1.0 + len(at))) for w, at in found["points"].items() if at
+    }
+    all_points = sum(weight.values())
+
+    def best(part):
+        out = {}
+        for at in found[part].values():
+            for n, level in at.items():
+                if level < out.get(n, 3):
+                    out[n] = level
+        return out
+
+    core, broad = best("core"), best("broad")
+    ranked = []
+    for n in set(core) | set(broad):
+        row = rows[n]
+        show = row[SHOW]
+        if show in avoid_at or (show_key(names[show]), row[TITLE]) in taken:
+            continue
+        covers = [(w, found["points"][w][n]) for w in weight if n in found["points"][w]]
+        share = (
+            sum(weight[w] * POINT_AT[level] for w, level in covers) / all_points
+            if all_points
+            else NO_POINTS
+        )
+        base = CORE_AT[core[n]] if n in core else BROAD * CORE_AT[broad[n]]
+        roundup = roundup_title(row[TITLE], names[show])
+        fit = base * (ALONE + (1 - ALONE) * share) * (ROUNDUP if roundup else 1.0)
+        year = re.match(r"\d{4}", row[DATE] or "")
+        age = (
+            1 - OLDER[0] * min(max(episodes.year - int(year.group(0)), 0), OLDER[1])
+            if year and episodes.year
+            else UNDATED
+        )
+        value = fit * (standing or {}).get(show_key(names[show]), 1.0) * age
+        if core.get(n) == 0:  # titled on the entity: the more of the title it is, the better
+            mine = max(len(_plain(w).split()) for w, at in found["core"].items() if at.get(n) == 0)
+            value *= (
+                1 - ABOUT_IT + ABOUT_IT * mine / max(mine, _title_words(row[TITLE], names[show]))
+            )
+        digest = show in episodes.digests
+        entry = _episode(episodes.shows[show], row)
+        if not entry:
+            continue
+        entry.update(
+            fit=round(fit, 2),
+            on=ON[core[n]] if n in core else "broad",
+            covers=[w for w, _ in covers],
+        )
+        if roundup:
+            entry["roundup"] = True
+        if digest:
+            entry["digest"] = True
+        if digest or roundup or n not in core or core[n] > 0:
+            entry["segment"] = True  # the focus is one part of the episode, or its wider field
+        about = " ".join((row[DESCRIPTION] or "").split())
+        if about:
+            entry["about"] = about[:LISTEN_ABOUT] + ("…" if len(about) > LISTEN_ABOUT else "")
+        order = (digest, -round(value, 4), show not in trusted_at, _newest(row[DATE]), n)
+        ranked.append((order, entry))
+    ranked.sort(key=lambda x: x[0])
+    out, seen = [], set()
+    for _, entry in ranked:
+        same = (show_key(entry["show"]), _same_episode(entry["title"]))
+        if same in seen:
+            continue
+        seen.add(same)
+        out.append(entry)
+        if len(out) >= limit:
+            break
+    words = {
+        "dead": [w for w, n in counts.items() if n == 0],
+        "wide": [w for w, n in counts.items() if n > LISTEN_WIDE],
+    }
+    return out, words
+
+
+def _episode(show, row):
+    """One episode as a shortlist gives it, or None when the index has no link for it. `link`:
+    the any-app link (the show's Apple id and the episode's identifier), failing that the
+    episode's own page, failing that its Apple Podcasts page; `apple`: that page, when the index
+    has it."""
     apple = str(row[APPLE] or "").split("&uo=")[0] or None
     if apple and apple.isdigit():  # the snapshot keeps the episode's Apple id only
         apple = (
@@ -285,14 +548,12 @@ def _episode(show, row, rung, level):
         "title": row[TITLE],
         "minutes": row[MINUTES],
         "date": row[DATE],
-        "rung": rung,
-        "segment": level > 0,
         "apple": apple,
         "link": link,
     }
 
 
-# ---- which items get an episode
+# ---- which items get episodes
 
 
 def provisional_mastery(item):
@@ -310,11 +571,11 @@ def provisional_mastery(item):
     return 5.0 * sum(worth[m] for m in marks) / len(marks)
 
 
-def listening_problems(items, limit=LISTEN_PICKS):
-    """The items of a graded round that get an episode, the learner's biggest problem first
-    (the owner's rule, issue #238): a confident error, then the lowest score, then the case
-    before a question, then the round's order; up to `limit`. Each (key, item). An item that
-    is not marked yet is passed over."""
+def listening_problems(items, limit=None):
+    """The marked items of a graded round, the learner's biggest problem first (the owner's
+    rule, issue #238): a confident error, then the lowest score, then the case before a
+    question, then the round's order; every one of them (issue #751), or the first `limit`.
+    Each (key, item). An item that is not marked yet is passed over."""
     ranked = []
     for n, it in enumerate(items or []):
         if not isinstance(it, dict) or not it.get("key"):
@@ -330,34 +591,73 @@ def listening_problems(items, limit=LISTEN_PICKS):
     return [(key_id(it["key"]), it) for _, it in sorted(ranked, key=lambda x: x[0])[:limit]]
 
 
-def kit_ladders(work):
-    """The topic and broad keywords each item's kit line gives: {key: {"topic": […], "broad":
-    […]}} ("Q1", …, "case"), from the kits' Listening sections in the work folder."""
+def kit_words(work):
+    """The keywords each item's kit line gives: {key: {"core": […], "broad": […]}} ("Q1", …,
+    "case"), from the `names:` and `broad:` fields of the kits' Listening sections in the work
+    folder."""
     out = {}
     for kit in KIT_FOR.values():
         path = in_work(work, kit)
         topics = listening_topics(read_text(path)) if path else None
         for key, t in (topics or {}).items():
-            out[key] = {"topic": split_words(t.get("names")), "broad": split_words(t.get("broad"))}
+            out[key] = {"core": split_words(t.get("names")), "broad": split_words(t.get("broad"))}
     return out
 
 
-def _keyed(values, flag):
-    """{key: [words]} from repeated `KEY=words; words` options."""
-    out = {}
-    for v in values or []:
-        key, sep, words = v.partition("=")
-        key = key_id(key)
-        if not sep or not key or not split_words(words):
-            die("%s takes KEY=words separated by ';' (Q2=inoculum effect; cefazolin)" % flag)
-        out[key] = split_words(words)
+def read_focus(text):
+    """(item key, [core words, point words, broad words]) of one `--focus KEY: core; core |
+    point; point | broad; broad`: the item, then up to three fields of keywords separated by
+    `|`. A field left empty or out takes the kit line's words (the points have none there)."""
+    key, sep, rest = str(text).partition(":")
+    fields = [split_words(f) for f in rest.split("|")] if sep else []
+    if not key.strip() or len(fields) > len(FOCUS_PARTS):
+        die(
+            "--focus takes 'KEY: core words | point words | broad words', keywords separated "
+            "by ';' (Q2: sickle cell; vaso-occlusive | opioid; analgesia)"
+        )
+    key = focus_id(key).split(".")[0]  # `case.2` names the item too: the foci number themselves
+    return key, fields + [[] for _ in range(len(FOCUS_PARTS) - len(fields))]
+
+
+def round_ledger(work):
+    """The ledger as the work folder has it, or None in a folder without one (a kit tried
+    alone)."""
+    try:
+        return current_ledger(work, work_info(work))[0]
+    except CmeError:
+        return None
+
+
+def round_sources(work):
+    """The learner's trusted and avoided shows; a folder without a ledger reads as none."""
+    st = round_ledger(work)
+    return listening_status(st) if st else {"trusted": [], "avoid": []}
+
+
+def _shown(entry, n):
+    """A shortlist's episode as the examiner is shown it: no link (the engine keeps them)."""
+    keep = ("show", "title", "minutes", "date", "fit", "on", "covers", "about")
+    flags = ("roundup", "digest", "below_bar")
+    return dict(
+        {"n": n},
+        **{k: entry[k] for k in keep if k in entry},
+        **{k: True for k in flags if entry.get(k)},
+    )
+
+
+def _given(pick):
+    """A pick as the examiner is given it for the feedback: what it is and its links."""
+    keep = ("focus", "key", "topic", "label", "show", "title", "minutes", "date", "fit", "on")
+    out = {k: pick.get(k) for k in keep}
+    out.update({k: True for k in ("segment", "doubt") if pick.get(k)})
+    out.update(apple=pick.get("apple"), link=pick.get("link"))
     return out
 
 
 def cmd_listen_match(args):
-    """The Listening section's episodes for a graded round (references/listening.md). Without
-    `--specific`: the items that get an episode and their kit keywords. With it: the picks,
-    also written to the work folder for `save`."""
+    """The Listening section's episodes for a graded round (references/listening.md). Alone:
+    the marked items and their kit keywords. With `--focus`: a shortlist for each. With
+    `--pick`: the examiner's choices, written to the work folder for `save`."""
     work = args.work
     path = in_work(work, ROUND_FILE)
     rnd = load_json(path) if path else None
@@ -369,64 +669,93 @@ def cmd_listen_match(args):
             "no marked item in %s (each needs its key and its marks: mark the round first)"
             % ROUND_FILE
         )
-    ladders = kit_ladders(work)
-    given = {
-        "specific": _keyed(args.specific, "--specific"),
-        "topic": _keyed(args.topic, "--topic"),
-        "broad": _keyed(args.broad, "--broad"),
-    }
-    keys = [k for k, _ in problems]
-    stray = sorted({k for words in given.values() for k in words} - set(keys))
-    if stray:
-        die("no episode is picked for %s: the items are %s" % (", ".join(stray), ", ".join(keys)))
-    todo = []
-    for key, it in problems:
-        ladder = dict(ladders.get(key) or {"topic": [], "broad": []})
-        for rung in RUNGS:
-            if key in given[rung]:
-                ladder[rung] = given[rung][key]
-        todo.append(
-            {
-                "key": key,
-                "topic": it.get("topic"),
-                "label": it.get("label"),
-                "words": {r: ladder.get(r) or [] for r in RUNGS},
-            }
+    if args.focus and (args.pick or args.doubt):
+        die(
+            "listen-match: first the shortlists (--focus), then the choice (--pick) in a call of its own"
         )
-    if not args.specific:
+    if args.pick or args.doubt:
+        return _choose(work, args)
+    kit = kit_words(work)
+    if not args.focus:
+        items = [
+            dict(
+                {"key": key, "topic": it.get("topic"), "label": it.get("label")},
+                **(kit.get(key) or {"core": [], "broad": []}),
+            )
+            for key, it in problems
+        ]
+        then = (
+            "listen-match --work %s --focus 'KEY: core words | point words' for each point "
+            "of an item that mattered (the kit's words where a field is left empty)" % work
+        )
         print(
             json.dumps(
-                {
-                    "ok": True,
-                    "items": todo,
-                    "index": LISTEN_URL,
-                    "then": "listen-match --work %s --specific 'KEY=the gap in keywords; …' for "
-                    "each item (and --topic or --broad 'KEY=…' where an item has none)" % work,
-                },
-                ensure_ascii=False,
+                {"ok": True, "items": items, "index": LISTEN_URL, "then": then}, ensure_ascii=False
             )
         )
         return
-    header, rows, source = round_index(work)
-    low = lowered(rows)
-    sources = round_sources(work)
-    picks, none, taken = [], [], set()
-    for t in todo:
-        rung, episodes, tried = match_episodes(
-            header, rows, t["words"], sources["trusted"], sources["avoid"], taken, low
+    by_key = dict(problems)
+    foci, per_item = [], {}
+    for text in args.focus:
+        key, fields = read_focus(text)
+        if key not in by_key:
+            die("no episode is looked for %s: the marked items are %s" % (key, ", ".join(by_key)))
+        per_item[key] = per_item.get(key, 0) + 1
+        if per_item[key] > LISTEN_FOCI:
+            die("%s: at most %d points an item get an episode" % (key, LISTEN_FOCI))
+        words = dict(zip(FOCUS_PARTS, fields))
+        words["core"] = words["core"] or (kit.get(key) or {}).get("core") or []
+        words["broad"] = words["broad"] or (kit.get(key) or {}).get("broad") or []
+        if not words["core"]:
+            die(
+                "%s: no core words (the entity an episode has to be about); the kit line has "
+                "none either: --focus '%s: core words | point words'" % (key, key)
+            )
+        it = by_key[key]
+        foci.append(
+            dict(
+                {
+                    "focus": "%s.%d" % (key, per_item[key]),
+                    "key": key,
+                    "topic": it.get("topic"),
+                    "label": it.get("label"),
+                },
+                **words,
+            )
         )
-        if not episodes:
-            none.append({"key": t["key"], "tried": tried})
-            continue
-        best = episodes[0]
-        taken.add((best["show"], best["title"]))
-        picks.append(dict({"key": t["key"], "topic": t["topic"], "label": t["label"]}, **best))
-    save_json({"picks": picks}, os.path.join(work, LISTEN_PICKS_FILE))
+    header, rows, source = round_index(work)
+    episodes = Episodes(header, rows, source)
+    st = round_ledger(work)
+    sources = listening_status(st) if st else {"trusted": [], "avoid": []}
+    cases = listening_cases(st)
+    saved = (work_info(work).get("saved") or {}).get("session")
+    taken = given_before(cases, but=saved)
+    bar, stand = fit_bar(cases), show_standing(cases)
+    kept, shown = [], []
+    for focus in foci:
+        found, words = shortlist(
+            episodes, focus, sources["avoid"], sources["trusted"], taken, stand
+        )
+        for e in found:
+            if bar is not None and e["fit"] < bar:
+                e["below_bar"] = True
+        kept.append(dict(focus, episodes=found, **words))
+        mine = {k: focus[k] for k in ("focus", "key", "topic")}
+        mine.update({k: v for k, v in words.items() if v})
+        mine["episodes"] = [_shown(e, n) for n, e in enumerate(found, 1)]
+        shown.append(mine)
+    save_json(
+        {"index": episodes.info(), "bar": bar, "shortlists": kept, "picks": []},
+        os.path.join(work, LISTEN_PICKS_FILE),
+    )
     out = {
         "ok": True,
-        "picks": picks,
-        "none": none,
-        "index": {"source": source, "built": header.get("built"), "episodes": len(rows)},
+        "shortlists": shown,
+        "index": episodes.info(),
+        "bar": bar,
+        "then": "listen-match --work %s --pick FOCUS=N for each focus that gets an episode "
+        "(the N of its shortlist; a focus left out gets none), --doubt FOCUS for a choice "
+        "you are not sure fits" % work,
     }
     if source == "snapshot":
         out["note"] = (
@@ -437,11 +766,300 @@ def cmd_listen_match(args):
     print(json.dumps(out, ensure_ascii=False))
 
 
-def round_sources(work):
-    """The learner's trusted and avoided shows, from the ledger as the work folder has it; a
-    folder without one (a kit tried alone) reads as no sources."""
-    try:
-        st, _ = current_ledger(work, work_info(work))
-    except CmeError:
-        return {"trusted": [], "avoid": []}
-    return listening_status(st)
+def _keyed(values, flag):
+    """[(focus as written, value)] of repeated `FOCUS=value` options (several separated by
+    commas)."""
+    out = []
+    for v in values or []:
+        for one in str(v).split(","):
+            key, sep, value = one.partition("=")
+            if not key.strip() or (flag == "--pick" and not sep):
+                die("%s takes FOCUS=N, the focus and the number in its shortlist (case.1=2)" % flag)
+            out.append((key.strip(), value.strip()))
+    return out
+
+
+def _choose(work, args):
+    """`--pick FOCUS=N` (and `--doubt FOCUS`): the examiner's choice from each shortlist, kept
+    with the shortlists for `save`. A focus not picked for gets no episode. A choice the
+    examiner doubts, or one whose fit is under the learner's bar, is given only in testing mode,
+    where the learner says of each episode whether it was worth giving (issue #751)."""
+    path = in_work(work, LISTEN_PICKS_FILE)
+    kept = load_json(path) if path else None
+    lists = kept.get("shortlists") if isinstance(kept, dict) else None
+    if not lists:
+        die("listen-match --pick chooses from the shortlists: run it with --focus first")
+    by_focus = {s["focus"]: s for s in lists}
+
+    def focus_of(text):
+        fid = focus_id(text)
+        if fid in by_focus:
+            return fid
+        own = [f for f in by_focus if f.rsplit(".", 1)[0] == fid]
+        if len(own) != 1:
+            die("no shortlist for %s: the foci are %s" % (text, ", ".join(by_focus)))
+        return own[0]
+
+    doubted = {focus_of(k) for k, _ in _keyed(args.doubt, "--doubt")}
+    st = round_ledger(work)
+    testing = bool(st and st["config"].get("testing"))
+    picks, withheld, links = [], [], {}
+    for text, value in _keyed(args.pick, "--pick"):
+        fid = focus_of(text)
+        s = by_focus[fid]
+        if value.lower() in ("", "0", "none"):
+            continue
+        if not value.isdigit() or not 1 <= int(value) <= len(s["episodes"]):
+            die("%s: its shortlist has the episodes 1 to %d" % (fid, len(s["episodes"])))
+        if any(p["focus"] == fid for p in picks):
+            die("%s: one episode a focus" % fid)
+        e = s["episodes"][int(value) - 1]
+        if e["link"] in links:
+            die(
+                "%s and %s: the same episode twice; give it once, for the point it fits best"
+                % (links[e["link"]], fid)
+            )
+        links[e["link"]] = fid
+        pick = dict({k: s.get(k) for k in ("focus", "key", "topic", "label") + FOCUS_PARTS}, **e)
+        pick.pop("about", None)
+        if fid in doubted or e.get("below_bar"):
+            pick["doubt"] = True
+            if not testing:
+                withheld.append({"focus": fid, "show": e["show"], "title": e["title"]})
+                continue
+        picks.append(pick)
+    save_json(dict(kept, picks=picks), os.path.join(work, LISTEN_PICKS_FILE))
+    given = {p["focus"] for p in picks}
+    out = {
+        "ok": True,
+        "picks": [_given(p) for p in picks],
+        "none": [f for f in by_focus if f not in given],
+        "index": kept.get("index"),
+    }
+    if withheld:
+        out["withheld"] = withheld  # not sure enough of the fit to give it: nothing is said of it
+    print(json.dumps(out, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- what the learner said of an episode (issue #751)
+#
+# Every episode a round gives is kept in the ledger's `listening.cases` as a case: the focus it
+# was chosen for (its keywords), the episode, how well it fitted and whether the examiner doubted
+# it; and, once the learner has said so, their verdict (good, weak, wrong) and a better episode
+# they know of. The cases are what the matching learns from, in four ways:
+# - an episode given once is not listed again (given_before);
+# - a show whose episodes the learner found good is ranked up, one they found weak or wrong
+#   down (show_standing);
+# - once there are enough verdicts, the fit below which the episodes were not worth giving is
+#   read off them (fit_bar): an episode under it is marked, and outside testing mode not given;
+# - at every testing note the newest judged cases are matched again against the index of the
+#   day (replay): whether the episodes found good are still listed first, and those found weak
+#   or wrong no longer are. The numbers go into the round's testing note.
+
+VERDICT_WORTH = {"good": 1.0, "weak": 0.3, "wrong": 0.0}
+STANDING_PRIOR = (0.7, 3)  # a show without verdicts stands as if three episodes were this good
+STANDING_SWING = 0.5  # standing 1 + SWING × (the show's mean worth − the prior's)
+BAR_RIGHT = 0.7  # the bar holds only if it sorts this share of the judged episodes rightly
+CASE_WORDS = 8  # keywords kept of each field of a case
+CASE_TEXT = 200  # characters kept of a case's show, title or better episode
+
+
+def listening_cases(st):
+    """The cases the ledger holds, oldest first; [] for a ledger without any."""
+    rec = st.get("listening") if isinstance(st, dict) else None
+    cases = rec.get("cases") if isinstance(rec, dict) else None
+    return [
+        c
+        for c in cases or []
+        if isinstance(c, dict)
+        and isinstance(c.get("show"), str)
+        and isinstance(c.get("title"), str)
+    ]
+
+
+def _words(value):
+    return [str(w)[:CASE_TEXT] for w in value or [] if isinstance(w, str) and w.strip()][
+        :CASE_WORDS
+    ]
+
+
+def note_cases(st, sid, given, picks):
+    """The episodes a round gave (`given`: the session document's listening entries) into the
+    ledger's cases, each with the focus it was chosen for (`picks`: what `listen-match` kept,
+    by focus). A round saved again replaces its own cases and keeps the verdicts already given
+    on the episodes it still has. Returns how many cases the round has."""
+    rec = st.get("listening") if isinstance(st.get("listening"), dict) else {}
+    old = [c for c in listening_cases(st) if c.get("session") == sid]
+    said = {(c.get("focus"), c["show"], c["title"]): c for c in old}
+    cases = [c for c in listening_cases(st) if c.get("session") != sid]
+    count = 0
+    for g in given or []:
+        p = picks.get(g.get("focus")) or {}
+        case = {
+            "session": sid,
+            "focus": g.get("focus"),
+            "topic": g.get("topic"),
+            "core": _words(p.get("core")),
+            "points": _words(p.get("points")),
+            "broad": _words(p.get("broad")),
+            "show": g["show"][:CASE_TEXT],
+            "title": g["title"][:CASE_TEXT],
+            "fit": g.get("fit") if isinstance(g.get("fit"), (int, float)) else None,
+            "on": g.get("on"),
+            "verdict": None,
+            "better": None,
+        }
+        case.update({k: True for k in ("doubt", "roundup", "digest") if g.get(k) or p.get(k)})
+        before = said.get((case["focus"], case["show"], case["title"]))
+        if before:
+            case.update({k: before.get(k) for k in ("verdict", "better", "judged")})
+        cases.append(case)
+        count += 1
+    if count or old:
+        st["listening"] = dict(rec, cases=cases[-LISTEN_CASES_MAX:])
+    return count
+
+
+def session_cases(st, sid):
+    return [c for c in listening_cases(st) if c.get("session") == sid]
+
+
+def read_verdicts(value):
+    """{focus: (verdict, better)} of the testing note's `listening`: {focus: "good" | "weak" |
+    "wrong"} or {focus: {"verdict": …, "better": "an episode the learner would have wanted"}};
+    stops on any other shape."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        die(
+            'testing-note: `listening` is {"case.1": "good", "Q2.1": {"verdict": "wrong", "better": "…"}}'
+        )
+    out = {}
+    for key, v in value.items():
+        verdict, better = (v.get("verdict"), v.get("better")) if isinstance(v, dict) else (v, None)
+        if verdict not in LISTEN_VERDICTS or not (better is None or isinstance(better, str)):
+            die(
+                "testing-note: the verdict on %s is one of %s (and `better`, a line of text)"
+                % (key, ", ".join(LISTEN_VERDICTS))
+            )
+        out[focus_id(key)] = (
+            verdict,
+            " ".join(better.split())[:CASE_TEXT] or None if better else None,
+        )
+    return out
+
+
+def set_verdicts(st, sid, verdicts, today):
+    """The learner's verdicts on a round's episodes into its cases; a focus named without its
+    item's number (`case` for `case.1`) is the item's only episode. Returns (the verdicts
+    newly set or changed, the foci named that the round has no episode for)."""
+    mine = session_cases(st, sid)
+    changed, unknown = [], []
+    for key, (verdict, better) in verdicts.items():
+        hit = [c for c in mine if c.get("focus") == key]
+        if not hit:
+            hit = [c for c in mine if str(c.get("focus")).rsplit(".", 1)[0] == key]
+        if len(hit) != 1:
+            unknown.append(key)
+            continue
+        case = hit[0]
+        if (case.get("verdict"), case.get("better")) != (verdict, better):
+            case.update(verdict=verdict, better=better, judged=iso(today))
+            changed.append(case["focus"])
+    return changed, unknown
+
+
+def given_before(cases, but=None):
+    """The (show, title) pairs of the episodes earlier rounds gave (not those of `but`, the
+    round being matched when it was saved before)."""
+    return {(c["show"], c["title"]) for c in cases if c.get("session") != but}
+
+
+def show_standing(cases):
+    """{show: factor} for the shows the learner has judged an episode of: over 1 for a show
+    whose episodes they found good, under 1 for one they found weak or wrong (between about
+    0.65 and 1.15), pulled towards 1 while the verdicts are few (STANDING_PRIOR)."""
+    worth = {}
+    for c in cases:
+        if c.get("verdict") in VERDICT_WORTH:
+            worth.setdefault(show_key(c["show"]), []).append(VERDICT_WORTH[c["verdict"]])
+    mean, weight = STANDING_PRIOR
+    return {
+        show: round(1 + STANDING_SWING * ((sum(w) + mean * weight) / (len(w) + weight) - mean), 3)
+        for show, w in worth.items()
+    }
+
+
+def fit_bar(cases):
+    """The fit under which the learner found the episodes not worth giving, read off their
+    verdicts: the cut that sorts the most judged episodes rightly (good at or over it, weak
+    and wrong under it; the lowest such cut). None while there are fewer than LISTEN_BAR_MIN
+    verdicts or fewer than two of either kind, when no cut sorts BAR_RIGHT of them rightly,
+    and when the best cut leaves nothing under it (the fit does not tell them apart)."""
+    judged = [
+        (float(c["fit"]), c["verdict"] == "good")
+        for c in cases
+        if c.get("verdict") in VERDICT_WORTH and isinstance(c.get("fit"), (int, float))
+    ]
+    good = [f for f, ok in judged if ok]
+    poor = [f for f, ok in judged if not ok]
+    if len(judged) < LISTEN_BAR_MIN or len(good) < 2 or len(poor) < 2:
+        return None
+    best = (len(good), None)  # no bar: every good one right, every poor one wrong
+    for cut in sorted(set(good)):
+        right = sum(1 for f in good if f >= cut) + sum(1 for f in poor if f < cut)
+        if right > best[0]:
+            best = (right, cut)
+    right, cut = best
+    if cut is None or right < BAR_RIGHT * len(judged):
+        return None
+    under = [f for f in poor if f < cut]
+    return round((cut + max(under)) / 2, 2)
+
+
+def _names(better, entry):
+    """Whether a shortlist's episode is the one the learner named as better: their words in its
+    title, or most of them (three in five of the words longer than two letters) in its title
+    and show."""
+    want = " ".join(re.findall(r"\w+", better.casefold()))
+    have = " ".join(re.findall(r"\w+", (entry["title"] + " " + entry["show"]).casefold()))
+    if want and want in have:
+        return True
+    words = [w for w in want.split() if len(w) > 2]
+    return bool(words) and sum(1 for w in words if w in have.split()) >= 0.6 * len(words)
+
+
+def replay(episodes, cases, avoid=()):
+    """The newest judged cases matched again against an index as the matching now stands (the
+    shows' standing included, the episodes given before not left out): how many of the episodes
+    the learner found good are first in their shortlist, or in it at all; how many of those
+    found weak or wrong are still first; and how many of the better episodes they named are
+    listed. Counts only."""
+    judged = [c for c in cases if c.get("verdict") in VERDICT_WORTH and c.get("core")]
+    judged = judged[-LISTEN_REPLAY_MAX:]
+    stand = show_standing(cases)
+    out = {
+        "judged": len(judged),
+        "good": 0,
+        "good_first": 0,
+        "good_listed": 0,
+        "poor": 0,
+        "poor_first": 0,
+        "better": 0,
+        "better_listed": 0,
+    }
+    for c in judged:
+        found, _ = shortlist(episodes, c, avoid=avoid, standing=stand)
+        at = next(
+            (n for n, e in enumerate(found) if (e["show"], e["title"]) == (c["show"], c["title"])),
+            None,
+        )
+        kind = "good" if c["verdict"] == "good" else "poor"
+        out[kind] += 1
+        out[kind + "_first"] += at == 0
+        if kind == "good":
+            out["good_listed"] += at is not None
+        if c.get("better"):
+            out["better"] += 1
+            out["better_listed"] += any(_names(c["better"], e) for e in found)
+    return out

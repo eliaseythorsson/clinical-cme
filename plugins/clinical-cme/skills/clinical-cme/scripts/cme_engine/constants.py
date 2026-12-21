@@ -179,18 +179,33 @@ CONTENT_NEUTRAL_PROFILE = (
     "library",
     "tools",
 )
-# Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
-# one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of
-# a length its feed does not give). The episodes come from the episode index: the file the
-# examiner downloads from LISTEN_URL into the work folder as LISTEN_INDEX_FILE, or the snapshot
-# shipped in templates/ (LISTEN_SNAPSHOT); `listen-match` writes its picks to LISTEN_PICKS_FILE,
-# which `save` reads. A keyword found in the first LISTEN_LEAD characters of a description counts
-# for more than one further down. LISTEN_LINK_RE: a pick's links (the any-app link, the episode's
-# own page, Apple Podcasts; a Spotify episode page in a session of an older version).
-LISTEN_MINUTES = (5, 120)
-LISTEN_PICKS = 3
+# Listening (issues #50, #209, #238, #751; references/listening.md): an episode for each point of
+# an item that mattered, up to LISTEN_FOCI points an item, of any length. The episodes come from
+# the episode index: the file the examiner downloads from LISTEN_URL into the work folder as
+# LISTEN_INDEX_FILE, or the snapshot shipped in templates/ (LISTEN_SNAPSHOT). `listen-match`
+# lists LISTEN_SHORTLIST episodes for each point (a focus), the examiner chooses among them, and
+# the shortlists and the choices are kept in LISTEN_PICKS_FILE, which `save` reads. A keyword
+# found in the first LISTEN_LEAD characters of a description counts for more than one further
+# down; the words of a keyword of several words may also stand within LISTEN_NEAR characters of
+# each other; a keyword found in more than LISTEN_WIDE episodes is reported as too wide to tell
+# episodes apart. LISTEN_ABOUT: the characters of an episode's description the examiner is shown.
+# What the learner said of an episode (LISTEN_VERDICTS) is kept with the pick in the ledger's
+# `listening.cases`, the newest LISTEN_CASES_MAX: from LISTEN_BAR_MIN verdicts on, the fit below
+# which episodes were not worth giving is read off them, and the newest LISTEN_REPLAY_MAX are
+# matched again at each testing note. LISTEN_LINK_RE: a pick's links (the any-app link, the
+# episode's own page, Apple Podcasts; a Spotify episode page in a session of an older version).
+LISTEN_FOCI = 4
+LISTEN_SHORTLIST = 5
 LISTEN_LEAD = 500
-LISTEN_RUNGS = ("specific", "topic", "broad")
+LISTEN_NEAR = 80
+LISTEN_WIDE = 300
+LISTEN_ABOUT = 220
+LISTEN_VERDICTS = ("good", "weak", "wrong")
+LISTEN_ON = ("title", "lead", "notes", "broad")  # where an episode holds its focus's entity
+LISTEN_CASES_MAX = 200
+LISTEN_BAR_MIN = 8
+LISTEN_REPLAY_MAX = 20
+LISTEN_RUNGS = ("specific", "topic", "broad")  # a pick of an older version says how it was found
 LISTEN_INDEX_FILE = "episodes.jsonl.gz"
 LISTEN_PICKS_FILE = "listening_picks.json"
 LISTEN_SNAPSHOT = "episode_snapshot.jsonl"

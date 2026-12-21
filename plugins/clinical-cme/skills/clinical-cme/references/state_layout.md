@@ -143,6 +143,9 @@ page; only the learner's own export (a full backup) holds it.
 
 `network` (#670): the network log, the sites jobs fetched (`commands/network.md`).
 
+`listening` (#751): `cases`, the episodes given, each with its focus, fit and the learner's
+verdict (`commands/testing-note.md`).
+
 `cards_waiting` (#711): cards held back only for a signature, whole, with the claims,
 `signed`, `released` (`commands/save.md`); never on the page.
 

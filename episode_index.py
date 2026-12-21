@@ -8,6 +8,9 @@ any `--extra` list of the same shape: episode_shows_extra.json beside this file 
 that are indexed without being on the shipped list), asks Apple's directory for the show's id
 and its episodes' own pages, and writes FILE. A show without a feed, or whose feed is not
 reached, is looked up in Apple's directory by its name and read from the feed found there.
+With `--previous FILE`, the build before this one, the episodes it held that the feeds no
+longer give are kept (issue #751): many feeds list only their newest hundred or so, and a feed
+that fails one week would otherwise take its show out of the index until the next.
 Nothing here ships: the weekly job (.github/workflows/episode-index.yml) runs it and publishes
 the file on the `episode-index` branch.
 
@@ -20,6 +23,10 @@ The file is gzip-compressed JSON lines. Line 1, the header:
 
     {"v": 1, "kind": "episode_index", "built": "YYYY-MM-DD", "description_max": null | N,
      "fields": [...], "shows": [{"name", "area", "feed", "apple", "episodes", "apple_links"}]}
+
+A show's entry also has `kind` where the list gives one ("digest": a show that goes through a
+journal's issue or a week's papers; the round's matching lists its episodes after every other),
+`kept` (how many of its episodes come from earlier builds) and `error` when it was not read.
 
 then one line per episode, a list in the order of `fields`:
 
@@ -47,6 +54,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from xml.parsers import expat
 
 INDEX_VERSION = 1
@@ -63,6 +71,9 @@ APPLE_SEARCH = "https://itunes.apple.com/search?media=podcast&entity=podcast&lim
 APPLE_EPISODES = (
     "https://itunes.apple.com/lookup?id=%s&media=podcast&entity=podcastEpisode&limit=200"
 )
+RETRIES = 2  # a feed or Apple's directory is asked again this often when it is busy or slow
+RETRY_PAUSE = 5.0  # seconds before the first retry; twice as long before the second
+RETRY_STATUS = (429, 500, 502, 503, 504)
 TRIM_OVER_BYTES = 50 * 1024 * 1024  # past this size compressed, descriptions are cut (issue #238)
 TRIM_TO = 2000
 EXTRA_SHOWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "episode_shows_extra.json")
@@ -237,13 +248,28 @@ def apple_links(episodes, results):
 # ---------------------------------------------------------------- the network
 
 
-def fetch(url, max_bytes, timeout=30):
-    """The bytes at an http(s) address, or raise OSError / ValueError."""
+def fetch(url, max_bytes, timeout=30, retries=RETRIES, pause=RETRY_PAUSE, sleep=time.sleep):
+    """The bytes at an http(s) address, or raise OSError / ValueError. A host that is busy (HTTP
+    429 or a 5xx) or does not answer in time is asked again, `retries` times, after a pause that
+    doubles; any other failure (not found, gone, refused) is final at once."""
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) address")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # the scheme is checked above
-        data = r.read(max_bytes + 1)
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # the scheme is checked above
+                data = r.read(max_bytes + 1)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_STATUS or attempt == retries:
+                raise
+        except (TimeoutError, urllib.error.URLError) as e:
+            slow = isinstance(e, TimeoutError) or isinstance(
+                getattr(e, "reason", None), TimeoutError
+            )
+            if not slow or attempt == retries:
+                raise
+        sleep(pause * 2**attempt)
     if len(data) > max_bytes:
         raise ValueError("larger than %d MB" % (max_bytes // (1024 * 1024)))
     return data
@@ -274,6 +300,8 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
             "episodes": 0,
             "apple_links": 0,
         }
+        if show.get("kind"):
+            entry["kind"] = show["kind"]
         head.append(entry)
         ask = apple_max is None or asked < apple_max
         asked += ask
@@ -337,6 +365,55 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
     return header, rows
 
 
+def _episode_keys(row):
+    """What tells one episode of a show from another across builds: its feed identifier, and
+    its title with its date (a show that moves to another host gets new identifiers)."""
+    keys = [("title", name_key(row[3]), row[1])]
+    if row[4]:
+        keys.append(("guid", row[4]))
+    return keys
+
+
+def merge_previous(header, rows, previous):
+    """(header, rows) with the episodes of an earlier build that this one does not have (issue
+    #751): for each show, by its name, the earlier rows whose identifier and whose title with
+    its date are both absent now, each kept as it was (its Apple page included) and put in with
+    the new ones, newest first. A show that was not read this time keeps all it had; a show
+    without its Apple id this time (the directory not asked, or not answering) keeps the one it
+    had, so that its episodes still have their any-app links. Each show's entry says how many
+    of its episodes are kept ones (`kept`), and the header from which build they come
+    (`merged_from`). `previous`: (header, rows) of that build; a show it does not have, or a
+    show this build no longer lists, changes nothing."""
+    old_header, old_rows = previous
+    old_at = {name_key(s.get("name") or ""): i for i, s in enumerate(old_header.get("shows") or [])}
+    old_by_show, new_by_show = {}, {}
+    for r in old_rows:
+        old_by_show.setdefault(r[0], []).append(r)
+    for r in rows:
+        new_by_show.setdefault(r[0], []).append(r)
+    out, total = [], 0
+    for at, entry in enumerate(header["shows"]):
+        mine = new_by_show.get(at, [])
+        was = old_at.get(name_key(entry["name"]))
+        have = {k for r in mine for k in _episode_keys(r)}
+        kept = []
+        for r in old_by_show.get(was, []) if was is not None else []:
+            keys = _episode_keys(r)
+            if not any(k in have for k in keys):
+                have.update(keys)
+                kept.append([at] + list(r[1:]))
+        if was is not None:  # Apple's directory not asked or not answering this time
+            entry["apple"] = entry.get("apple") or old_header["shows"][was].get("apple")
+        if kept:
+            entry["kept"] = len(kept)
+            entry["episodes"] = len(mine) + len(kept)
+            total += len(kept)
+        # newest first; the sort is stable, so undated ones keep their order, new before kept
+        out.extend(sorted(mine + kept, key=lambda r: r[1] or "", reverse=True))
+    header = dict(header, merged_from=old_header.get("built"), kept=total)
+    return header, out
+
+
 def _known(error, show):
     """A show's error, with why the job cannot read it where the list records that
     (`cannot_read`, issue #287)."""
@@ -393,7 +470,13 @@ def snapshot(header, rows, per_show=SNAPSHOT_PER_SHOW, limit=SNAPSHOT_MAX_BYTES)
     ships text), each show's newest episodes without their descriptions and pages, the Apple
     page as its episode id only (the engine rebuilds the address), and as many episodes per
     show (up to `per_show`) as keep the file within `limit` bytes."""
-    shows = [{k: s.get(k) for k in ("name", "area", "apple", "episodes")} for s in header["shows"]]
+    shows = [
+        dict(
+            {k: s.get(k) for k in ("name", "area", "apple", "episodes")},
+            **({"kind": s["kind"]} if s.get("kind") else {}),
+        )
+        for s in header["shows"]
+    ]
     while per_show > 0:
         head = dict(header, shows=shows, snapshot=True, per_show=per_show, description_max=0)
         seen, lines = {}, [head]
@@ -466,6 +549,14 @@ def cmd_episode_index(args, cme):
     header, rows = build(
         unique, get, today, apple_max=args.apple_max, apple_pause=args.apple_pause, log=log
     )
+    fresh = {s["name"] for s in header["shows"] if s["episodes"]}
+    previous = getattr(args, "previous", None)
+    if previous:
+        try:
+            with open(previous, "rb") as f:
+                header, rows = merge_previous(header, rows, read_index(f.read()))
+        except (OSError, ValueError, EOFError, IndexError, KeyError, TypeError, zlib.error) as e:
+            log("the previous build was not read (%s): nothing kept from it" % (e,))  # as before
     data, cut = pack_within(header, rows)
     with open(args.out, "wb") as f:
         f.write(data)
@@ -481,7 +572,10 @@ def cmd_episode_index(args, cme):
                 "out": args.out,
                 "built": today,
                 "shows": len(head),
-                "shows_read": sum(1 for s in head if s["episodes"]),
+                # the feeds read in this run: a show that only has kept episodes was not read
+                "shows_read": len(fresh),
+                "kept": header.get("kept", 0),
+                "merged_from": header.get("merged_from"),
                 "shows_failed": [
                     {"name": s["name"], "error": s["error"]} for s in head if s.get("error")
                 ],
