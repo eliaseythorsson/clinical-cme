@@ -54,6 +54,12 @@ import sys
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CME = os.path.join(SKILL, "scripts", "cme.py")
 
+# A round starts from the store as just read (#708): a page store's copy older than this, by its
+# files' times as `cp -p` keeps them (SKILL.md "Starting a round"), gets one line in `next` (read
+# again before the first message), never a stop. A folder store is read in place: it has no age.
+STORE_READ_MAX_MINUTES = 10
+TRUSTED_SINCE = 946684800  # 2000-01-01: an earlier file time is a placeholder, not a read
+
 # ---------------------------------------------------------------- phases
 #
 # Read from the work folder (work.json, plan.json, times.json, answers.md and the files written
@@ -464,6 +470,11 @@ def run(E, args):
     """`cme.py turn`: file what was given, take the round's next step, print `next`."""
     work = args.work
     message = None
+    if args.store and inside_plugin(work):
+        E.die(
+            "the work folder %s is inside the plugin's folder, which an update of the plugin replaces "
+            "(#709): use a scratch folder outside it" % work
+        )
     if getattr(args, "prepare", False):  # the next round, prepared ahead (#143)
         return run_prepare(E, args)
     if getattr(args, "no_evidence", False):
@@ -486,6 +497,8 @@ def run(E, args):
                 % ("--label " + args.label if args.label else "--sent")
             )
     ph = read_phase(E, work)
+    if not args.store:
+        older_engine(E, work)
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
@@ -510,7 +523,14 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
+        age = store_read_age(E, args)
         filed, nxt = None, turn_start(E, args)
+        note_engine(E, work, nxt, start=True)
+        if age is not None and age > STORE_READ_MAX_MINUTES:
+            nxt["store_age"] = (
+                "store copy %d minutes old: read the store again and start from the new copy before "
+                "the first message if another chat may have saved since (#708)" % age
+            )
     elif ph["phase"] == START:
         E.die(
             "no round is open in the work folder %s: start one with `turn --work %s --store DIR` (a round that "
@@ -525,6 +545,8 @@ def run(E, args):
         filed, nxt = turn_sent(E, args, ph, message)
     else:
         filed, nxt = None, turn_on(E, args, ph)
+    if not args.store:
+        note_engine(E, work, nxt)
     now = read_phase(E, work)
     nxt.setdefault("then", AFTER[now["phase"]])
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
@@ -548,6 +570,130 @@ def run(E, args):
 
 
 # ---------------------------------------------------------------- start
+
+
+def store_read_age(E, args):
+    """How many minutes ago a page store's copy was read (#708), by the newest of its files' times
+    as `cp -p` keeps them; None for a folder store (read in place) or when no time can be trusted.
+    The read tool's client writes those times, so one before 2000 (a zip's 1980) or in the future
+    is not a time of reading: never a reason to stop a round, only a line in `next`."""
+    if getattr(args, "version", None) is None or not os.path.isdir(args.store):
+        return None
+    now = E.parse_stamp(E.stamp_time(getattr(args, "at", None))).timestamp()
+    newest = None
+    for folder, _, names in os.walk(args.store):
+        for name in names:
+            try:
+                m = os.path.getmtime(os.path.join(folder, name))
+            except OSError:
+                continue
+            if TRUSTED_SINCE <= m <= now + 300:
+                newest = m if newest is None else max(newest, m)
+    return None if newest is None else int((now - newest) // 60)
+
+
+def plugin_root():
+    """The folder an update of the plugin replaces: the plugin's (its manifest beside `skills/`), or
+    the skill's own folder when it was installed without a plugin."""
+    root = os.path.dirname(os.path.dirname(SKILL))
+    if os.path.isfile(os.path.join(root, ".claude-plugin", "plugin.json")):
+        return root
+    return SKILL
+
+
+def inside_plugin(path):
+    """True when `path` is the plugin's folder or inside it (#709)."""
+    root = os.path.realpath(plugin_root())
+    p = os.path.realpath(os.path.abspath(path))
+    return p == root or p.startswith(root + os.sep)
+
+
+# The finder `keep.relocate` runs (#709): the folders beside the plugin's that hold this skill, less
+# those the app's manifest.json lists as `staleDirs`; of the rest, the one marked `.in_use`, then the
+# newest `.claude-plugin` folder. Never by cme.py's time: the app writes every file at 1980.
+FINDER = (
+    r"""import json,os;p=%s;t=%s;m=os.path.join(p,"manifest.json");s=[];"""
+    r"""exec("try:\n s=json.load(open(m)).get(\"staleDirs\") or []\nexcept Exception:\n pass");"""
+    r"""w=lambda d,f:os.path.join(p,d,f);"""
+    r"""c=[d for d in os.listdir(p) if d not in s and os.path.isfile(w(d,t))];"""
+    r"""k=lambda d:(os.path.isdir(w(d,".in_use")),"""
+    r"""os.path.getmtime(w(d,".claude-plugin")) if os.path.isdir(w(d,".claude-plugin")) else 0);"""
+    r"""print(w(max(c,key=k),t) if c else "")"""
+)
+
+
+def relocate_command():
+    """The command that runs the engine wherever an update of the plugin put it (#709), as a prefix
+    in place of `python3 <skill>/scripts/cme.py` (FINDER). None without a plugin."""
+    root = plugin_root()
+    if root == SKILL:
+        return None
+    tail = os.path.join("skills", os.path.basename(SKILL), "scripts", "cme.py")
+    code = FINDER % (json.dumps(os.path.dirname(root)), json.dumps(tail))
+
+    def quote(text):  # for the shell, as shlex.quote: turn.py imports only what the engine allows
+        return "'" + text.replace("'", "'\"'\"'") + "'"
+
+    return 'python3 "$(python3 -c %s)"' % quote(code)
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in str(v or "").split(".") if x.isdigit())
+
+
+def older_engine(E, work):
+    """Refuse to run an engine older than the one the round started with (#709): the folder found
+    after an update is a stale copy. Nothing is filed."""
+    was = E.work_info(work).get("engine") if os.path.isdir(work) else None
+    if isinstance(was, dict) and version_tuple(E.SKILL_VERSION) < version_tuple(was.get("version")):
+        E.die(
+            "this engine (%s, in %s) is older than the one this round started with (%s, in %s): a "
+            "stale copy of the plugin. Nothing was filed: run the command from the current skill "
+            "folder" % (E.SKILL_VERSION, SKILL, was.get("version"), was.get("dir"))
+        )
+
+
+def note_engine(E, work, nxt, start=False):
+    """The engine's folder and version in work.json (#709): noted at the start; a later `turn` run
+    from another folder or version records the move and says so in one line of `next`. The round
+    goes on."""
+    info = E.work_info(work)
+    if not info:
+        return
+    here = {"version": E.SKILL_VERSION, "dir": SKILL}
+    was = info.get("engine")
+    if start or not isinstance(was, dict):
+        info["engine"] = here
+        E.save_json(info, os.path.join(work, E.WORK_FILE))
+        if start and isinstance(nxt.get("keep"), dict) and relocate_command():
+            nxt["keep"]["relocate"] = relocate_command()
+        return
+    if was == here:
+        return
+    info.setdefault("engine_moves", []).append(
+        {
+            "from": was.get("dir"),
+            "to": here["dir"],
+            "version_from": was.get("version"),
+            "version_to": here["version"],
+            "at": E.now_ts(),
+        }
+    )
+    info["engine"] = here
+    E.save_json(info, os.path.join(work, E.WORK_FILE))
+    same = was.get("version") == here["version"]
+    nxt["engine"] = (
+        "the skill's folder is now %s (was %s; %s): every path printed earlier is under the new "
+        "folder; the round goes on, nothing to tell the learner"
+        % (
+            here["dir"],
+            was.get("dir"),
+            "same version %s" % here["version"]
+            if same
+            else "version %s, was %s: recorded in work.json"
+            % (here["version"], was.get("version")),
+        )
+    )
 
 
 def store_options(args):

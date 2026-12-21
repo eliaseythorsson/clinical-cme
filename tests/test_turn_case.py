@@ -466,6 +466,22 @@ def test_stage2_is_printed_again_by_turn_with_nothing_given_and_notes_do_not_mov
     assert r.returncode == 2 and "phase stage2" in json.loads(r.stdout)["error"]
 
 
+def test_printed_is_refused_while_a_dispute_waits_for_its_reply(tmp_path):
+    """#714: `--printed` never files `present`'s text as the reply to a dispute; nothing is filed."""
+    t = learner(tmp_path, "questions_unfolding")
+    _, o = drive_until(t, "asked")[-1]
+    assert o["next"]["then"] == PRINTED
+    with open(t.p("answers.md"), "a", encoding="utf-8") as fh:
+        fh.write(
+            "<!-- answers: notes -->\nDispute, the learner's words: Q1 is B.\n<!-- /answers -->\n"
+        )
+    stamps = t.read_json("times.json")["stamps"] if os.path.exists(t.p("times.json")) else []
+    r = t.turn("--sent", "--printed", input="", ok=False)
+    assert r.returncode == 2 and "dispute" in json.loads(r.stdout)["error"]
+    after = t.read_json("times.json")["stamps"] if os.path.exists(t.p("times.json")) else []
+    assert after == stamps
+
+
 def drive_until(t, phase):
     """The round driven until `phase` is reached (written now)."""
     out = t.begin()

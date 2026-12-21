@@ -137,11 +137,18 @@ describes (with `say`'s lines as each `as` says, `present` exactly as printed, S
 reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
 marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
 message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
---printed` (nothing on standard input: the engine files its own `present` text), `wait` (the
-learner's next message; `expect` lists the labels it may take) or `done`. `keep` holds what the
-feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
-`start` output"); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
+--printed` (nothing on standard input: the engine files its own `present` text; only for a message
+that held `present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix`
+fires), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
+`keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
+`start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
+
+**A plugin update can move the skill's folder mid-round.** A `cme.py` path that is gone ("No such
+file or directory"): run the same command once more with `keep.relocate` in place of `python3
+<old path>/scripts/cme.py`, and go on from the folder it finds; `next.engine` then says so once
+(an engine older than the round's refuses, filing nothing). Paths printed earlier are under the
+new folder. Nothing is said to the learner.
 
 ### Starting a round
 
@@ -155,8 +162,11 @@ request → `requests.md`.
    `data/page.json`, `data/prepared.json` and `index.html` as saved local files, never into
    the conversation, noting the version read; and the page's settings document `cme/prefs`.
    All but the ledger may be missing. No store → ask once (`store.md` §3) or `onboarding.md`.
-2. **One shell call**: copy the saved files once, as saved (a `data/` folder stays one; any
-   names), into an empty `<work>/store/` and run `python3
+2. **One shell call**, right after step 1: a read from an earlier message or before a pause is
+   read again (`next.store_age` says when the copy looks old: then read again before the first
+   message if another chat may have saved). Copy the saved files once, as
+   saved, with `cp -p` (their times kept; a `data/` folder stays one; any names), into an empty
+   `<work>/store/` (`<work>` a scratch folder, never inside the skill's) and run `python3
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
    H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
    never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
@@ -175,8 +185,9 @@ request → `requests.md`.
    scolding or enlarging the round), then `next.present` exactly as printed. Nothing else about
    content: not which questions are on the block's theme, not the domain of any other item. A
    round not prepared has its first part written first (`next.helpers`, `next.fix`); `say` waits for it.
-5. `turn --sent --printed` (nothing typed again); then its `next`, behind the scenes: checkers,
-   the examiner's briefs, what the round still lacks.
+5. `turn --sent --printed` (nothing typed again; a message changed from `present` goes, as sent,
+   to plain `turn --sent`); then its `next`, behind the scenes: checkers, the examiner's briefs,
+   what the round still lacks.
 
 ### Every message from the learner: label it, file it first
 

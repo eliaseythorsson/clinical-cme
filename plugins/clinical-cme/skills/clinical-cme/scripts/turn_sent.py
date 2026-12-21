@@ -109,6 +109,11 @@ def printed(E, args, ph):
     `say` lines, the engine's too), so the engine files its own print and nothing is typed again:
     the first message, or the short questions after Stage 1. Refused in any other phase."""
     p, work = ph["phase"], args.work
+    if T.dispute_pending(E, work):  # `present`'s text is never the reply to a dispute
+        E.die(
+            "--printed is refused while a dispute waits for its reply: send the reply in a message of "
+            "its own and give it, as sent, to `turn --sent` on standard input"
+        )
     part = None
     if p in (T.ASKED, T.CASE) and not first_filed(E, work, ph["first"]):
         part = ph["first"] or "questions"
