@@ -43,3 +43,14 @@ def test_a_feedback_within_the_target_gets_no_note(tmp_path):
     warnings = []
     cme._sent_text_warnings(str(questions), str(final), None, warnings)
     assert warnings == []  # 4,498 words with the heading: within
+
+
+def test_a_feedback_of_exactly_the_target_gets_no_note_and_one_word_more_does(tmp_path):
+    final = tmp_path / "fb.md"
+    final.write_text("%s\n" % words(4500), encoding="utf-8")
+    warnings = []
+    cme._sent_text_warnings(None, str(final), None, warnings)
+    assert warnings == []
+    final.write_text("%s\n" % words(4501), encoding="utf-8")
+    cme._sent_text_warnings(None, str(final), None, warnings)
+    assert len(warnings) == 1 and "is 4,501 words" in warnings[0]
