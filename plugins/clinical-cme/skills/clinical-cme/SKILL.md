@@ -101,7 +101,7 @@ checker; start it anew only if it cannot be reached or stopped without its file;
 `preparing.md` §2).
 
 Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When
-a helper reports, repeat nothing of what it did. If one fails or is not done when its work is
+a helper reports, repeat nothing of what it did; give the tokens its result reports to your next `turn` call (`--helper-tokens N`, once a helper: `state_usage.md`). If one fails or is not done when its work is
 needed, do that work yourself and never mention it.
 
 **Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
@@ -221,7 +221,7 @@ for the reflection), then the same message as `reflection`.
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
   `next.say` gives on it (never "sealed": rule 11); with nothing answered, only that line.
-- **Reflection** (comfort and performance 1–5, solid and shaky areas, reading minutes,
+- **Reflection** (comfort and performance 1–5, solid and shaky areas,
   `podcast_sources`): each shaky area becomes a precise gap on a blueprint ID in the reflection
   form; part B as `next.write` says. A dispute is settled first; never defend a grade by repeating it.
 - **The close**, one message as `next.send` says (topics tested, score, session ID, the number
@@ -230,7 +230,7 @@ for the reflection), then the same message as `reflection`.
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
   written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
   that line word for word, once. No reminders, no other
-  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. If the app shows this session's usage (requests, tokens), file it after that with `cme.py usage-note` (`state_usage.md`) and publish its `files`. A discussion after
+  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. After that, every round, file its usage with `cme.py usage-note` and publish its `files`; the conversation's own figures only as `state_usage.md` says. A discussion after
   the close is appended (`session_log.md` §4).
 
 ### Publishing

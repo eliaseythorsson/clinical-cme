@@ -127,13 +127,14 @@ in its own feedback. No `sibling`: no line.
 
 ## 5. Length and time
 
-Aim for feedback the learner can read in roughly a third of their session time
-(`session_minutes`): about 1,200–2,000 words for a 20–30 minute session over both parts, less
-for shorter sessions. Each focused question takes about 150–300 words of it. Spend the words
-where the gaps are. Use headings, short paragraphs and the tables above so it scans quickly. Do
-not pad correct answers to look thorough. No pointers back (§6.3).
+Aim for about 4,500 words over both parts for a round of about 55 minutes (owner, #704), less
+for a shorter one; `save` notes a feedback over it, with the words per part. The figure is depth
+to give, not a cap: spend the words where the gaps are, on what this learner missed. Use
+headings, short paragraphs and the tables above so it scans quickly. Do not pad correct answers
+to look thorough. No pointers back (§6.3).
 
 **Tailoring goes into the live parts**; the finished blocks go as they stand. For a typical
 answer the first words come within about 30 seconds and the whole within two minutes; an answer
 outside the key, a defensible alternative or a key that needs correcting gets the time it needs. The round's
-clock measures the wait; nobody shortens the feedback to meet it.
+clock measures the wait; it is met by writing each message once and starting sooner (#705),
+never by cutting: nobody shortens the feedback to meet the clock or the figure.

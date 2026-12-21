@@ -16,19 +16,20 @@ those of the old single `state_schema.md` (now an index of these files).
           "host": {"requests": 74, "input": 168, "cache_read": 19700000, "cache_write": 239000, "output": 74000,
                    "model": "claude-opus-5-5",
                    "phases": {"preparation": {"requests": 20, "output": 21000}},
-                   "helpers": {"count": 1, "tokens": 410000, "model": "claude-opus-5-5"}}}
+                   "helpers": {"count": 3, "tokens": 410000, "phases": {"preparation": {"count": 3, "tokens": 410000}}}}}
 ```
 
-Two kinds of figure, kept apart and never added together.
+Two kinds of figure, kept apart, never added together.
 
-- `host`: what the app reports of the conversation, given to `cme.py usage-note --work W
-  --usage '<J>'` by whoever can see it (the counts are whole numbers; every part optional).
-  Never estimated: what the app does not show is left out. `requests`, `input`, `cache_read`,
-  `cache_write`, `output` are the main conversation's; `phases` the same counts per phase where
-  the app splits them; `helpers` the helpers' number and summed tokens, where shown. A second
-  filing merges over the first (a phase or a helper figure at a time).
+- `host`: what the app reports (`usage-note --usage '<J>'`; whole numbers, all optional), never
+  estimated: what it does not show is left out. `requests`, `input`, `cache_read`,
+  `cache_write`, `output`: the main conversation's, from the app's `explain-usage` where the
+  session has it (shown to no one), only if the conversation held this round alone;
+  `phases` the same per phase. `helpers`: their number and tokens (in all, per phase), from
+  `turn --helper-tokens N` (a finished helper's tokens) under that call's phase. A second
+  filing merges over the first.
 - `engine`: proxies the engine notes itself, per phase, as `turn` goes (`times.json`'s `load`):
-  `words_sent` and `messages_sent`, the messages the learner was sent (`turn --sent`);
+  `words_sent` and `messages_sent`, the messages given to `turn --sent`;
   `reference_bytes`, the files `next.read` named (each file once a phase: an upper bound, a file already read may be
   read again from the conversation; `SKILL.md`, the app's own instructions and the round's own
   files are not counted); `helpers_started`, the helpers `next.helpers` asked for.
@@ -38,8 +39,8 @@ Two kinds of figure, kept apart and never added together.
 - `settings`: the usage preset, `claims_first` and `helpers` when first filed, which the
   progress review compares by (`stats` `usage`).
 
-`close` files the engine's part as it stands then, so the close message and the preparation
-are not in it. `usage-note` (run in the round's work folder after the preparation) files them,
-with the app's figures if any; elsewhere it files the app's figures alone. A ledger without
+`close` files what `turn` noted so far. `usage-note`, run every round in its work folder after
+the preparation (never in the learner's wait), files the rest, with the app's figures if any;
+elsewhere it files the app's figures alone. A ledger without
 `usage` is from an earlier version or a round played without `turn`: it loads and validates as ever,
 and counts in no median.

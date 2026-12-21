@@ -191,7 +191,8 @@ COMMANDS = (
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
         "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
-        "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
+        "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
+        "[--helper-tokens N]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
         "questions, a "
         "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
@@ -247,13 +248,12 @@ COMMANDS = (
         "written once an item is graded, then checked as `request-card` "
         "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the "
         "text just "
-        "sent (on standard input): the first message and the "
-        "questions after Stage 1 are filed from `present`'s text (`--printed`: nothing on "
-        'standard input), the questions\' feedback, given up to "The case follows.", is '
-        "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
+        "sent (standard input): the first message and the "
+        "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
+        'feedback, given up to "The case follows.", as `W/feedback_questions.md` (`--piece`: one '
         "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with "
+        "the final feedback as `W/feedback.md`, and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
@@ -346,7 +346,7 @@ COMMANDS = (
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
         "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum.",
+        "checksum. `--helper-tokens N`: a finished helper's tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",
@@ -1088,8 +1088,9 @@ COMMANDS = (
     (
         "`usage-note --work W [--usage J] [--session ID]`",
         "Files a round's `usage` (`state_usage.md` §1.3; default: this job's round, else the "
-        "last): `J`, what the app reports (requests, tokens, model, `phases`, `helpers`), merged "
-        "over what was filed; the engine's own counts again when the work folder's `times.json` "
+        "last), every round after the preparation: `J`, what the app reports (requests, tokens, "
+        "model, `phases`, `helpers`), merged over what was filed; the engine's own counts and the "
+        "helpers' tokens `turn --helper-tokens` noted, again, when the work folder's `times.json` "
         "is that round's. A content-neutral write: a prepared round stands.",
     ),
     (
