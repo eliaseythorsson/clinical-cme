@@ -26,8 +26,8 @@ Two kinds of figure, never added together.
   session has it (shown to no one), only if the conversation held this round alone (outside
   its job, with `--session`); `phases` the same per phase; `note`: one line, why
   they are blank. `helpers`: their number and tokens (in all, per phase), from `turn
-  --helper-tokens ID=N` (a finished helper's `id` from `next.helpers`, or the app's agent id,
-  never a bare role; an id given again replaces its figure) under that call's phase. A second filing merges over the first.
+  --helper-tokens ID=N` (a finished helper's `id` from `next.helpers`, the only key;
+  a helper started anew: its id with `.2`; an id given again replaces its figure) under that call's phase. A second filing merges over the first.
 - `engine`: proxies the engine notes itself, per phase, as `turn` goes (`times.json`'s `load`):
   `words_sent` and `messages_sent`, the messages given to `turn --sent`;
   `reference_bytes`, the files `next.read` named (each file once a phase, an upper bound;

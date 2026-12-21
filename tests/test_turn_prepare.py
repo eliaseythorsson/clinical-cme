@@ -16,7 +16,7 @@ import subprocess
 import pytest
 
 import examples
-from conftest import Work
+from conftest import Work, load_engine
 from test_cards import card, verdicts
 from test_deck import SUMMARY, URL, close, page_round
 from test_deck_feedback import HEME
@@ -139,7 +139,12 @@ def test_a_round_already_prepared_is_one_line_and_done(learner):
 
 
 def test_the_one_pass_back_then_revised_stashes(learner):
-    turn(learner, "--store", learner.store())
+    first = turn(learner, "--store", learner.store())
+    again = turn(learner)  # the author's call run again before it wrote: the same helper, one id
+    assert again["next"]["helpers"] and [h["id"] for h in again["next"]["helpers"]] == [
+        h["id"] for h in first["next"]["helpers"]
+    ]
+    assert not any(h["id"].endswith(":r") for h in first["next"]["helpers"])  # the first pass
     plan = learner.read_json("next", "plan.json")
     item = plan["tag_checks"]["items"][0]
     learner.draft(
@@ -155,6 +160,21 @@ def test_the_one_pass_back_then_revised_stashes(learner):
     ]
     assert "Parts: revise" in o["next"]["helpers"][1]["brief"]
     assert learner.p("next", "evidence_case.md") in o["next"]["helpers"][0]["brief"]
+    # #744 review: the re-check's checker has the first check's brief, not its id, so a revised
+    # preparation files both checkers' tokens; the same call run again keeps its ids
+    E = load_engine()
+    retry = o["next"]["helpers"][0]
+    first_id = E.helper_id("preparation", "checker", retry["brief"])
+    assert retry["id"] == first_id + ":r"
+    assert o["next"]["helpers"][1]["id"].endswith(":r")
+    times = os.path.join(os.path.dirname(learner.path), "times")
+    os.makedirs(times)
+    E.save_json({"session": "S0009"}, os.path.join(times, E.TIMES_FILE))
+    figures = [(first_id, 90000), (retry["id"], 80000)]
+    E.note_turn_load(times, "preparation", None, helper_tokens=figures)
+    E.note_turn_load(times, "preparation", None, helper_tokens=figures)
+    got = E.usage_helpers(E.read_times(times), "S0009")
+    assert (got["count"], got["tokens"]) == (2, 170000)
     assert o["next"]["result"]["stashed"] is False and "next" not in o["next"]["result"]
     assert not os.path.isfile(learner.pub("data", "prepared.json"))
     done = turn(learner)

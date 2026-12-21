@@ -395,12 +395,13 @@ def usage_problems(rec, where="usage"):
     return out
 
 
-def helper_id(phase, role, brief):
+def helper_id(phase, role, brief, again=False):
     """A helper's id in `next.helpers` (#730): its phase, its role and a digest of its brief, so
-    unique within the round and the same when a call is run again."""
+    unique within the round and the same when a call is run again; `again`: started for the
+    re-check after a revision, whose brief may be the first check's (`:r`)."""
     role = re.sub(r"[^a-z0-9]+", "-", str(role or "helper").lower()).strip("-") or "helper"
     digest = hashlib.sha1(str(brief or "").encode("utf-8")).hexdigest()[:8]
-    return "%s:%s:%s" % (phase, role, digest)
+    return "%s:%s:%s%s" % (phase, role, digest, ":r" if again else "")
 
 
 def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
