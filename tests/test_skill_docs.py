@@ -268,7 +268,7 @@ def test_the_examiner_reads_one_brief_before_grading():
         "## 2. Structure of the feedback",
         "### B2. Focused questions: the score",
         "| 5 | Right decision, decisive reason given",
-        "### D. Gap summary",
+        "### D. Round summary",
         "### Figures",
         "### 4.2 The sibling line",
         "**Tailoring goes into the live parts**",
@@ -335,7 +335,8 @@ def test_prepared_feedback_is_described_where_each_reader_looks_for_it():
         return read(os.path.join(REFERENCES, name))
 
     rule8 = doc("standards_kits.md")  # rule 8, in its own file (#92)
-    assert "<!-- block: Q4.2 missed -->" in rule8 and "`n missed`, `n partial` and `n hit`" in rule8
+    assert "<!-- block: Q4.2 missed -->" in rule8 and "`n missed` and `n partial`" in rule8
+    assert "`n hit`" not in rule8 and "pearls" not in rule8  # one home per point (#749)
     assert "cme.py draft" in flat(doc("grading.md")) and "`prepared_feedback`" in doc(
         "session_log.md"
     )

@@ -31,11 +31,13 @@ from .utilities import clip, die, domain_of, is_case, read_text
 #
 #   <!-- rubric: Q4 -->
 #   - the decision: …
-#   - the decisive reason: …
+#   - the decisive reason: … :: Give vitamin K alone: no major bleeding
 #   <!-- /rubric -->
 #
 # `answer` copies the elements into the grading form (round.json), to be marked hit, partial or
-# missed (issue #76).
+# missed (issue #76). After " :: " an element carries its step (issue #749): the line the learner
+# reads for it in the feedback, an action in at most RUBRIC_STEP_MAX_WORDS words. The element is
+# what the examiner marks against and is never printed; a rubric written before steps has none.
 
 KEY_RE = re.compile(
     r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->",
@@ -74,6 +76,8 @@ RUBRIC_BULLET_RE = re.compile(r"^(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]?\][ \t]+
 RUBRIC_STAGE_RE = re.compile(
     r"^[#*_`\s]*stage[ \t]*([1-9])\b[*_`\s]*(?:\([^)]*\))?[*_`\s:.\u2013\u2014-]*(.*)$", re.I
 )
+RUBRIC_STEP_SEP = " :: "  # the element, then the step the learner reads (issue #749)
+RUBRIC_STEP_MAX_WORDS = 20
 RUBRIC_TYPES = ("focused", "case")  # an MCQ's key is its correct option: it has no rubric
 RUBRIC_MARKS = ("hit", "partial", "missed")  # ✓ ◐ ✗ in the feedback
 
@@ -338,8 +342,10 @@ def check_key_headers(paths, plan=None):
 
 
 def parse_rubrics(text, where="sealed file"):
-    """The rubric blocks of one sealed file: ({id: [{"element", "stage"?}]}, [problems]), the
-    elements in the order written. The problems name the file and the key, never an element."""
+    """The rubric blocks of one sealed file: ({id: [{"element", "step"?, "stage"?}]}, [problems]),
+    the elements in the order written. An element's step is what follows its last " :: " (issue
+    #749); a line that only starts or ends with the separator is an element. The problems name
+    the file, the key and an element's number, never its words."""
     rubrics, problems = {}, []
     found = RUBRIC_RE.findall(text or "")
     if len(RUBRIC_OPEN_RE.findall(text or "")) > len(found):
@@ -361,8 +367,22 @@ def parse_rubrics(text, where="sealed file"):
             if m:
                 stage, text_ = int(m.group(1)), m.group(2)
             text_ = text_.strip().strip("#").strip()
-            if text_:
-                elements.append(dict({"element": text_}, **({"stage": stage} if stage else {})))
+            if not text_:
+                continue
+            element, sep, step = text_.rpartition(RUBRIC_STEP_SEP)
+            entry = {"element": text_}
+            if sep:  # the line is stripped at both ends: neither half is empty
+                entry = {"element": element.strip(), "step": step.strip()}
+                words = len(entry["step"].split())
+                if words > RUBRIC_STEP_MAX_WORDS:
+                    problems.append(
+                        "%s, key %s: the step of rubric element %d is %d words: an action in at "
+                        "most %d (references/standards.md rule 9)"
+                        % (where, kid, len(elements) + 1, words, RUBRIC_STEP_MAX_WORDS)
+                    )
+            if stage:
+                entry["stage"] = stage
+            elements.append(entry)
         if not elements:
             problems.append(
                 "%s, key %s: the rubric block has no elements (one expected element per line)"

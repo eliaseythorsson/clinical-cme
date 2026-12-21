@@ -21,7 +21,7 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
  "items": [
   {"key": "Q2", "type": "focused", "topic": "HEME-04", "label": "Anticoagulation reversal", "aspect": "management",
    "given": {"depth": {"level": 2, "name": "studies", "in_a_row": 1}},
-   "rubric": [{"id": "Q2.1", "element": "the decision: …", "mark": null, "quote": "", "note": "", "cause": null},
+   "rubric": [{"id": "Q2.1", "element": "the decision: …", "step": "…", "mark": null, "quote": "", "note": "", "cause": null},
               {"id": "Q2.2", "element": "the decisive reason: …", "mark": null, "quote": "", "note": "", "cause": null}],
    "mastery": null, "confidence": null,
    "coding": {"art": {"DG": null, "PR": null, "DDX": null, "TEST": null, "META": null, "MGMT": null}, "errors": []}}],

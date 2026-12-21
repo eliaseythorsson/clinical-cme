@@ -310,7 +310,9 @@ READING_LOAD = (
             "publishing.md",
         ),
         # +2,500 (#716): the cause rules moved here from coding.md (turn 2), read before marking
-        42500,
+        # +1,000 (#749): one home per point, the steps, the numbered points, the round summary;
+        # every row that reads feedback_guide.md rises by the same
+        43500,
     ),
     (
         "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
@@ -325,7 +327,7 @@ READING_LOAD = (
             "publishing_page_update.md",
             "grading_verify.md",
         ),
-        47000,  # +2,500 as turn 1 (#716)
+        48000,  # +2,500 as turn 1 (#716), +1,000 (#749)
     ),
     # -2,000 (#716): the cause rules went to turn 1
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13000),
@@ -333,22 +335,22 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        98000,
+        99000,  # +1,000 (#749), as the examiner's: rule 9's step, rule 8 without hit and pearls
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        94500,
+        95500,  # +1,000 (#749)
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        91000,
+        92000,  # +1,000 (#749)
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        116500,
+        117500,  # +1,000 (#749)
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -357,7 +359,7 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126500,
+        127500,  # +1,000 (#749)
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (

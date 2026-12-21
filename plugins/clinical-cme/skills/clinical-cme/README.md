@@ -102,7 +102,7 @@ references/grading.md         the examiner's brief: verifying, marks before text
                               live text, reflection prompt, the log
 references/feedback_guide.md  what the feedback says (examiner and author): guidance, each
                               section, evidence briefing, scaling, the rules it keeps
-references/feedback_live.md   what the examiner writes live: the messages' order, gap summary,
+references/feedback_live.md   what the examiner writes live: the messages' order, round summary,
                               figure links, sibling line, length
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
 references/listening.md       the final feedback's Listening section: an episode for each point that mattered

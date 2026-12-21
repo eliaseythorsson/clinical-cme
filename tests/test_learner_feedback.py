@@ -298,7 +298,14 @@ def test_each_cause_gets_its_line_and_only_a_rule_not_known_is_taught_again(rnd)
         % (cme.CAUSE_FEEDBACK["synthesis"])
     )
     assert line in text and text.index(line) < text.index("<!-- block: Q2.2 missed -->")
-    assert "cause" not in text.split("**Q2 (focused)**")[0].split("**Q1**")[0]  # not in the reveal
+    reveal = text.split("**Q1**")[0].split("-->", 1)[1]  # after the draft's own first line
+    assert "cause" not in reveal
+    # a miss before a partial: Q2.2 is point ①, and each step sends to its point (#749)
+    assert (
+        "[live: point ① of Q2 (Q2.2 missed)" in text
+        and "[live: point ② of Q2 (Q2.1 partial)" in text
+    )
+    assert text.index("[live: point ① of Q2") < text.index("[live: point ② of Q2")
 
 
 def test_the_cause_table_the_draft_follows_is_the_examiners():
@@ -422,9 +429,9 @@ def test_claims_first_the_teaching_line_defers_to_the_cause(tmp_path):
     for where, mark in (("Q1", "missed"), ("Q2.2", "missed")):
         line = cme.TEACH_LIVE % (mark, where, cme.TEACH_BY_CAUSE)
         assert "[live: %s]" % line in text, where
-    hit = cme.TEACH_LIVE % ("hit", "Q2.1", cme.TEACH_BY_MARK)
-    assert "[live: %s]" % hit in text
-    assert text.count("for a miss the full briefing") == 1  # the hit's line only
+    # an element answered well has its step line: no teaching block, no line to write from (#749)
+    assert "<!-- block: Q2.1 teach -->" not in text and "on Q2.1:" not in text
+    assert "for a miss the full briefing" not in text
 
 
 DRILL_KEYS = """<!-- key: Q1 -->

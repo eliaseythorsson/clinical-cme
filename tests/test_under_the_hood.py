@@ -256,7 +256,9 @@ def test_the_final_draft_ends_with_the_note_before_the_reflection_prompt(rnd):
     assert (
         text.index("READING-POINTER") < text.index("Q2 hood") < text.index("the reflection prompt")
     )
-    assert out["blocks"] == 8  # the case's 7 and the note
+    # the case's reveal, answer line and differential, and the note: every element was answered
+    # well, so none has a block, and the case has no pearls (#749)
+    assert out["blocks"] == 4
 
 
 def test_a_claim_of_the_note_the_check_did_not_confirm_is_flagged(rnd):

@@ -9,7 +9,7 @@ license: "CC BY-NC 4.0 for the content; MIT for the engine in scripts/. See LICE
 Each session is one short round, in the mix the learner chose (`config.mcqs`, `config.focused`,
 `config.case`): the **short questions** on unrelated topics (MCQs, and **focused questions**:
 a short case ending in one free-text question on a single decision, graded on the reasoning) →
-**their feedback** → the **full clinical case** → **its feedback**, with the gap summary for
+**their feedback** → the **full clinical case** → **its feedback**, with the round summary for
 the whole round and a one-minute reflection.
 
 Everything is graded against current evidence and kept in **one store the learner owns**
@@ -225,7 +225,7 @@ for the reflection), then the same message as `reflection`.
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
   nothing that touches the case; it ends "The case follows." and the case follows in the same
-  message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → gap summary for the whole
+  message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → round summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
   `listening.on`, an episode for each point that mattered (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,

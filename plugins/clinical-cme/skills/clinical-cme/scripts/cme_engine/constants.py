@@ -336,10 +336,6 @@ LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).
 FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"
-# The length of a round's feedback over both messages (references/feedback_live.md §5; owner,
-# 2026-12-19, #704): about this many words for a round of about 55 minutes. `save` notes a
-# feedback over it with the words per part, as a record; nobody shortens the feedback to meet it.
-FEEDBACK_WORDS_TARGET = 4500
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2

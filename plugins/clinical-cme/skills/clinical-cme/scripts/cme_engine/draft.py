@@ -12,7 +12,7 @@ from .claims_checks import CHECKS_HEADER, checks_flags
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
-from .keys import RUBRIC_MARKS, key_headers
+from .keys import RUBRIC_MARKS, RUBRIC_STEP_MAX_WORDS, key_headers
 from .lint import (
     ABBREVIATION_RE,
     BLOCK_DEEPER,
@@ -21,6 +21,8 @@ from .lint import (
     ROMAN_RE,
     VERIFY_MARK_RE,
     block_id,
+    block_sentences,
+    citation_ids,
     common_abbreviations,
     figure_section,
     final_kit,
@@ -52,11 +54,17 @@ from .work import (
 # ADR 0009: the feedback is assembled from text written and source-checked when the round was
 # prepared (the kits' blocks, rule 8) and adapted live to the answer. Once the examiner has marked
 # the grading form, `draft` puts the blocks the marks call for into the feedback's order, with the
-# rubric as marked and the parts only the answer can prompt left as [live: …]. The examiner
-# writes those, sends each finished block as it stands unless grading.md §2.3 names a reason, and
-# sends the result. `save` then compares the
+# answer step by step as marked and the parts only the answer can prompt left as [live: …]. The
+# examiner writes those, sends each finished block as it stands unless grading.md §2.3 names a
+# reason, and sends the result. `save` then compares the
 # blocks offered with the feedback as sent and records, in the session document only, which were
 # used as prepared, changed or left out (prepared_feedback).
+#
+# Issue #749: a message teaches each point once. An element answered well has its step line and
+# nothing more; an element marked down is a numbered teaching point, the only place its rule is
+# explained, and its step line sends there ("→ ①"). Elements whose teaching blocks rest on the same
+# claims are one point, and a sentence whose claims an earlier block of the message already
+# carries gets a `repeat` line above its block.
 
 DRAFT_FILES = {"questions": "draft_questions.md", "final": "draft.md"}
 DRAFT_SENT = {"draft_questions.md": FEEDBACK_QUESTIONS_FILE, "draft.md": FEEDBACK_FILE}
@@ -65,7 +73,7 @@ DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
 
 
 def live(what):
@@ -103,24 +111,110 @@ def flag_line(flag):
     return "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->" % flag
 
 
-def rubric_lines(rubric):
-    """The rubric as the learner sees it every time: element, mark, and the words that earned it."""
-    lines, stage = ["**Rubric**"], None
-    for e in rubric or []:
+STEPS_TITLE = {"focused": "**The answer, step by step**", "case": "**The case, step by step**"}
+POINTS_TITLE = "**What to take from it**"
+POINT_SIGNS = "".join(chr(c) for c in range(0x2460, 0x2474))  # ① … ⑳
+# a rubric written before steps (issue #749), or an element the author gave none
+STEP_LIVE = 'this step as an action, in at most %d words, from the element: "%s"'
+# a slip is no teaching point: its one line sits on its step (feedback_live.md §4)
+SLIP_LIVE = "the slip in one line: name it and state the right value or step"
+# the order of the teaching points: a miss before a partial; then a wrong belief (a rule misapplied
+# or outdated) before reasoning that turned, a rule not known, a request not made and a figure;
+# then the rubric's order. The examiner moves an unsafe or confident error first.
+CAUSE_RANK = {
+    "knowledge:misapplied": 0,
+    "knowledge:outdated": 0,
+    "synthesis": 1,
+    "knowledge:missing": 2,
+    "unclassified": 2,
+    "data_gathering": 3,
+    "knowledge:numeric": 4,
+}
+POINT_LIVE = (
+    "point %s of %s (%s): its heading is the rule in one sentence, then the learner's own words "
+    "and what they show; this is the only place the rule is explained%s"
+)
+POINT_SHARED = (
+    "; these elements rest on the same claims, so they are one point: split it only if they are "
+    "separate decisions"
+)
+POINTS_ORDER_LIVE = (
+    "the points most important first: move an unsafe or confident error to the top, and renumber "
+    "the arrows on the steps to match"
+)
+REPEAT_LINE = (
+    "<!-- repeat: %d of this block's %d cited sentences rest on claims already stated in %s "
+    "(%s): say here only what is new -->"
+)
+MODEL_ANSWER_WORDS = 60  # an answer line is shorter; a block prepared as a full plan is cut
+MODEL_LONG_LIVE = (
+    "the block below was prepared as a full model answer: send only the %s in one or two "
+    "sentences; the steps carry the plan and the points its reasons"
+)
+
+
+def point_sign(n):
+    """The number of the n-th teaching point of an item as the feedback writes it: ①, ②, …"""
+    return POINT_SIGNS[n - 1] if 1 <= n <= len(POINT_SIGNS) else "(%d)" % n
+
+
+def teaching_points(it, cites=None):
+    """The teaching points of a focused question or the case (issue #749): [[element number, …]],
+    most important first (CAUSE_RANK). Every element marked partial or missed belongs to one, a
+    slip apart (its line sits on its step); elements whose teaching blocks share at least half of
+    the claims of the one that cites fewer are one point (`cites`: {block id: [(sentence, ids)]})."""
+    kid = it.get("key")
+    groups = []
+    for n, e in enumerate(it.get("rubric") or [], 1):
+        if (
+            not isinstance(e, dict)
+            or e.get("mark") not in ("partial", "missed")
+            or e.get("cause") == "slip"
+        ):
+            continue
+        ids = {i for _, got in (cites or {}).get(block_id(kid, n, "teach")) or [] for i in got}
+        rank = (e["mark"] != "missed", CAUSE_RANK.get(e.get("cause"), 2), n)
+        home = next(
+            (
+                g
+                for g in groups
+                if any(
+                    ids and other and 2 * len(ids & other) >= min(len(ids), len(other))
+                    for other in g["ids"]
+                )
+            ),
+            None,
+        )
+        if home:
+            home["elements"].append(n)
+            home["ids"].append(ids)
+            home["rank"] = min(home["rank"], rank)
+        else:
+            groups.append({"elements": [n], "ids": [ids], "rank": rank})
+    return [g["elements"] for g in sorted(groups, key=lambda g: g["rank"])]
+
+
+def answer_steps(typ, rubric, points):
+    """The answer step by step, as the learner sees it every time (issue #749): each element's
+    mark and its step, a miss with the number of the point that teaches it (`points`: {element
+    number: point number}), a slip with its one line. The element itself, and the learner's words
+    that earned the mark, stay in the grading form."""
+    lines, stage = [STEPS_TITLE.get(typ, STEPS_TITLE["focused"])], None
+    for n, e in enumerate(rubric or [], 1):
         if not isinstance(e, dict):
             continue
         if e.get("stage") and e["stage"] != stage:
             stage = e["stage"]
             lines.append("Stage %d" % stage)
-        mark, quote = e.get("mark"), str(e.get("quote") or "").strip().strip('"\u201c\u201d')
-        words = (
-            '"%s"' % quote
-            if quote
-            else "not in your answer"
-            if mark == "missed"
-            else live("the learner's words that earned the mark")
+        step = str(e.get("step") or "").strip() or live(
+            STEP_LIVE % (RUBRIC_STEP_MAX_WORDS, e.get("element"))
         )
-        lines.append("- %s %s \u2014 %s" % (MARK_SIGNS.get(mark, "?"), e.get("element"), words))
+        row = "- %s %s" % (MARK_SIGNS.get(e.get("mark"), "?"), step)
+        if n in points:
+            row += " \u2192 %s" % point_sign(points[n])
+        elif e.get("mark") in ("partial", "missed") and e.get("cause") == "slip":
+            row += " \u2014 " + live(SLIP_LIVE)
+        lines.append(row)
     return lines
 
 
@@ -136,9 +230,10 @@ def answered_well_today(it):
 # one live slot for what the answer calls for around the blocks (#553, #667): the verdict, and the
 # credit and key correction only where the answer needs them, never one slot each
 VERDICT_LIVE = (
-    "the verdict and the mastery score, opening with the learner's own words; only where the answer "
-    "calls for it, credit for anything defensible outside the key, and where the evidence differs "
-    "from the key, the corrected key"
+    "the result, two to four sentences opening with the learner's own words: the mastery score, "
+    "what was right in one sentence, and what cost marks, named by its point's number and not "
+    "explained; only where the answer calls for it, credit for anything defensible outside the "
+    "key, and where the evidence differs from the key, the corrected key"
 )
 
 # claims first (issue #452): a teaching block in place of finished text for every mark; the
@@ -151,7 +246,7 @@ TEACH_LIVE = (
 TEACH_BY_MARK = (
     "in feedback_guide.md's form: for a miss the full briefing, for a partial what the answer "
     "lacked, for a hit two lines"
-)
+)  # an MCQ answered well; a rubric element answered well has its step line and no block (#749)
 TEACH_BY_CAUSE = "in the form the cause line above gives"  # a miss with its cause (#716)
 
 # the cause of a miss, given at the marks (issue #716, coding_cause.md): what the feedback on it
@@ -227,11 +322,36 @@ def weak_key(it, flags):
     return None
 
 
-def draft_item(it, blocks, flags, used, claims_first=False):
+def repeat_line(bid, cites, carried):
+    """The line above a block some of whose cited sentences rest only on claims that a block put
+    earlier into the same message carries (issue #749), or None; the block's own claims are then
+    noted as carried (`carried`: {claim id: the first block that states it})."""
+    cited = [(text, ids) for text, ids in (cites or {}).get(bid) or [] if ids]
+    again = [(text, ids) for text, ids in cited if all(i in carried for i in ids)]
+    where = []
+    for _, ids in again:
+        where += [carried[i] for i in ids if carried[i] not in where]
+    for _, ids in cited:
+        for i in ids:
+            carried.setdefault(i, bid)
+    if not again:
+        return None
+    return REPEAT_LINE % (
+        len(again),
+        len(cited),
+        ", ".join(where),
+        "; ".join('"%s\u2026"' % " ".join(text.split()[:5]) for text, _ in again),
+    )
+
+
+def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=None):
     """The draft of one item's feedback, in the order of feedback_live.md §2. With the plan's
-    `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8)."""
+    `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8).
+    `cites` and `carried` (issue #749): the claims each block's sentences cite, and those the
+    message's earlier blocks carry, for the points that share a rule and the `repeat` lines."""
     kid, typ = it.get("key"), it.get("type")
     out = []
+    carried = {} if carried is None else carried
 
     def put(kind, n=None):
         bid = block_id(kid, n, kind)
@@ -240,6 +360,9 @@ def draft_item(it, blocks, flags, used, claims_first=False):
             out.append(live("no prepared text for %s: write it from the checked evidence" % bid))
             return
         out.extend(flag_line(f) for f in flags.get(bid, []))
+        repeat = repeat_line(bid, cites, carried)
+        if repeat:
+            out.append(repeat)
         out.extend(["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", text), "<!-- /block -->"])
         used.append(bid)
 
@@ -274,37 +397,45 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         else:
             put(mark)
     else:
-        out.extend(rubric_lines(it.get("rubric")))
-        if not it.get("rubric"):
-            out.append(live("no rubric block in the key: mark the elements the key holds"))
+        rubric = it.get("rubric") or []
+        groups = teaching_points(it, cites if claims_first else None)
+        points = {n: i for i, g in enumerate(groups, 1) for n in g}
         out.append(live(VERDICT_LIVE))
+        if len((blocks.get(block_id(kid, None, "model")) or "").split()) > MODEL_ANSWER_WORDS:
+            out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
         put("model")
+        out.extend(answer_steps(typ, rubric, points))
+        if not rubric:
+            out.append(live("no rubric block in the key: mark the elements the key holds"))
         if typ == "focused":
             put("decisive")
-        for n, e in enumerate(it.get("rubric") or [], 1):
-            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
-                continue
-            if e["mark"] != "hit":
+        if groups:
+            out.append(POINTS_TITLE)
+        if len(groups) > 1:
+            out.append(live(POINTS_ORDER_LIVE))
+        for i, group in enumerate(groups, 1):
+            marks = ", ".join("%s.%d %s" % (kid, n, rubric[n - 1]["mark"]) for n in group)
+            shared = POINT_SHARED if len(group) > 1 else ""
+            out.append(live(POINT_LIVE % (point_sign(i), kid, marks, shared)))
+            for n in group:
+                e = rubric[n - 1]
                 out.append(cause_line("%s.%d" % (kid, n), e["mark"], e.get("cause")))
-            if claims_first and blocks.get(block_id(kid, n, "teach")):
-                how = TEACH_BY_MARK if e["mark"] == "hit" else TEACH_BY_CAUSE
-                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n), how)))
-                put("teach", n)
-            elif (
-                claims_first
-                and e["mark"] == "partial"
-                and not blocks.get(block_id(kid, n, "partial"))
-            ):
-                out.append(live(PARTIAL_FROM_MISSED % (kid, n, block_id(kid, n, "missed"))))
-                put("missed", n)
-            else:
-                put(e["mark"], n)
+                if claims_first and blocks.get(block_id(kid, n, "teach")):
+                    out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n), TEACH_BY_CAUSE)))
+                    put("teach", n)
+                elif (
+                    claims_first
+                    and e["mark"] == "partial"
+                    and not blocks.get(block_id(kid, n, "partial"))
+                ):
+                    out.append(live(PARTIAL_FROM_MISSED % (kid, n, block_id(kid, n, "missed"))))
+                    put("missed", n)
+                else:
+                    put(e["mark"], n)
         if typ == "case":
             put("differential")
     if deep:
         put(BLOCK_DEEPER)
-    if typ == "case":
-        put("pearls")
     sib = given.get("sibling")
     if sib:
         out.append(
@@ -373,9 +504,11 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
 DRAFT_HEAD = (
     "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part: what the "
     "answer calls for goes there. Send each finished block as it stands unless a check line "
-    "flags it, the key was corrected, or the length (feedback_live.md section 5) needs it "
-    "cut; drop one whole where the answer already showed what it says. Send it without "
-    "these comment lines (grading.md section 2.3). -->"
+    "flags it, the key was corrected, the cause of the miss needs it cut, or it says again what "
+    "an earlier part of this message says (a repeat line names it): then only what is new; drop "
+    "one whole where the answer already showed what it says. Each rule is explained once, in its "
+    "numbered point; elsewhere it is named by that number. Send it without these comment lines "
+    "(grading.md section 2.3). -->"
 )
 CONTRADICTED_LINE = (
     "<!-- check: the evidence check found %d key(s) contradicted (an MCQ flagged pure "
@@ -423,6 +556,7 @@ def _draft_context(work, part):
         "blocks": blocks,
         "flags": flags,
         "contradicted": contradicted,
+        "cites": block_cites(work, final, set_aside) if plan.get("claims_first") is True else {},
     }
 
 
@@ -447,13 +581,26 @@ def write_draft(work, part, at=None):
     lines.append("")
     # stopped after the questions' feedback: the closing parts of the final feedback only
     items_shown = [] if told else items
-    lines += _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used)
+    carried = {}  # the claims the message's blocks carry so far (issue #749)
+    lines += _draft_feedback(
+        work, rnd, plan, part, items_shown, blocks, flags, used, c["cites"], carried
+    )
     lines.append("")
     if not final:
         lines.append(CLOSING_LINE)
     else:
         lines += _draft_closing(
-            work, rnd, plan, c["has_case"], set_aside, c["answered"], blocks, flags, used
+            work,
+            rnd,
+            plan,
+            c["has_case"],
+            set_aside,
+            c["answered"],
+            blocks,
+            flags,
+            used,
+            c["cites"],
+            carried,
         )
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
@@ -508,7 +655,7 @@ def write_item_draft(work, key, at=None):
         for k in keys[: keys.index(key)]
         if os.path.isfile(os.path.join(work, DRAFT_ITEMS_DIR, k + ".md"))
     )
-    lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
+    lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited, c["cites"], {})
     if last:
         lines += ["", CLOSING_LINE]
     os.makedirs(os.path.join(work, DRAFT_ITEMS_DIR), exist_ok=True)
@@ -535,7 +682,7 @@ def question_order(work):
 
 
 def _block_item(bid):
-    """The item a block id belongs to: `Q2` of `Q2.1 hit`, `case` of `case pearls`."""
+    """The item a block id belongs to: `Q2` of `Q2.1 hit`, `case` of `case model`."""
     return bid.split(" ")[0].split(".")[0]
 
 
@@ -544,6 +691,12 @@ def _draft_counts(work, out, lines, used, flags):
     out = dict({"ok": True}, **out)
     out["blocks"] = len(used)
     out["live"] = sum(line.count("[live:") for line in lines)
+    points = sum(1 for line in lines if line.startswith("[live: point "))
+    if points:
+        out["points"] = points  # the numbered teaching points (issue #749)
+    repeats = sum(1 for line in lines if line.startswith("<!-- repeat:"))
+    if repeats:
+        out["repeats"] = repeats  # blocks that say again what an earlier one says
     if any(INVITED in line for line in lines):
         out["invitation"] = True  # a key on the weakest evidence, marked down (#719)
     missing = [line for line in lines if line.startswith("[live: no prepared text")]
@@ -690,6 +843,25 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
     return blocks, flags, contradicted
 
 
+def block_cites(work, final, set_aside):
+    """{block id: [(sentence, its claim ids)]} of the kits' blocks a draft may use, read before
+    the claim markers are taken out (claims first; issue #749): which claims each sentence rests
+    on. Nothing of a case that is still sealed or set aside."""
+    cites = {}
+    for sealed, kit in KIT_FOR.items():
+        if sealed == SEALED_FILES[1] and (not final or set_aside):
+            continue
+        kp = in_work(work, kit)
+        if not kp:
+            continue
+        for bid, text in parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0].items():
+            cites[bid] = [
+                (strip_citations(sentence).strip(), citation_ids(sentence))
+                for sentence in block_sentences(text)
+            ]
+    return cites
+
+
 def _feedback_order(items, part, plan, rnd):
     """The items in the feedback's order (feedback_live.md §2): MCQs, focused questions, the case
     (first with `case_first`), each kind in the round's order."""
@@ -716,10 +888,14 @@ def _draft_reveals(items, blocks, used):
     return lines
 
 
-def _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited=False):
+def _draft_item_lines(
+    work, rnd, plan, it, blocks, flags, used, invited=False, cites=None, carried=None
+):
     """One item's feedback, with the invitation to challenge its key (#719) unless the message
     `invited` already, and the figures' notes beside it (ADR 0016). Returns its lines."""
-    lines = [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
+    lines = [""] + draft_item(
+        it, blocks, flags, used, plan.get("claims_first") is True, cites, carried
+    )
     weak = None if invited or not marked_down(it) else weak_key(it, flags)
     if weak:  # one invitation a message, on the first item it fits (#719)
         lines.append(live(INVITE_LIVE % (it["key"], weak)))
@@ -729,7 +905,7 @@ def _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited=False):
             lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
             lines.append(
                 live(
-                    "figures for %s: each verified link above beside the rubric row or briefing it "
+                    "figures for %s: each verified link above beside the step or the point it "
                     "belongs to, within the round's cap (feedback_live.md section 2, Figures); "
                     "list each one given in round.json `figures`" % it["key"]
                 )
@@ -737,30 +913,41 @@ def _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited=False):
     return lines
 
 
-def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
+def _draft_feedback(
+    work, rnd, plan, part, items_shown, blocks, flags, used, cites=None, carried=None
+):
     """The items' feedback: the reveals first, for every item of the part, then each item in the
     feedback's order, with the figures' notes beside it. Returns its lines."""
     lines = _draft_reveals(items_shown, blocks, used)
     for it in _feedback_order(items_shown, part, plan, rnd):
         invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
-        lines += _draft_item_lines(work, rnd, plan, it, blocks, flags, used, invited)
+        lines += _draft_item_lines(
+            work, rnd, plan, it, blocks, flags, used, invited, cites, carried
+        )
     return lines
 
 
-def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags, used):
-    """The closing parts of the final feedback: the case set aside, the gap summary, reading,
+# D. the round summary (feedback_live.md §2 D; issue #749): the one place a message repeats
+# itself, and only in its short form
+SUMMARY_LIVE = (
+    "the round summary: under Remember, three to five lines of at most 15 words each, the rules "
+    "most worth keeping from this round's points, the questions' included; the mastery scores 0-5 "
+    "on one line; then only what no part of this message said: prior gaps re-tested, transfer, "
+    "calibration, a correction to an earlier round, the coding line"
+)
+
+
+def _draft_closing(
+    work, rnd, plan, has_case, set_aside, answered, blocks, flags, used, cites=None, carried=None
+):
+    """The closing parts of the final feedback: the case set aside, the round summary, reading,
     listening, the Under the hood note and the reflection prompt. Returns their lines."""
     lines = []
     if set_aside:
         lines.append(
             live('one line: %s (never "sealed": rule 11)' % set_aside_line(work).rstrip("."))
         )
-    lines.append(
-        live(
-            "the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
-            "calibration, mastery 0-5 per topic with a one-line reason, the coding line"
-        )
-    )
+    lines.append(live(SUMMARY_LIVE))
     reading_kit = (
         "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
     )
@@ -787,6 +974,9 @@ def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags
     hood = hood_block_of(work, has_case, plan, answered, blocks)
     if hood:  # last before the reflection prompt (feedback_live.md §2 E3)
         lines.extend(flag_line(f) for f in flags.get(hood, []))
+        repeat = repeat_line(hood, cites, {} if carried is None else carried)
+        if repeat:  # the mechanism a point already explained (issue #749)
+            lines.append(repeat)
         lines += [
             "",
             "<!-- block: %s -->" % hood,

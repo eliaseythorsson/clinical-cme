@@ -93,7 +93,7 @@ Use `other:<name>` for a recognised bias not listed (for example `other:sunk_cos
 
 ## 4. The coding line in the feedback
 
-When `config.show_coding` is true (the default), add one line under the gap summary
+When `config.show_coding` is true (the default), add one line in the round summary
 (`feedback_live.md` §2 D). Only show errors and the scores that teach something:
 
 > **Coding:** Case — synthesis error at the differential (premature closure, inferred from

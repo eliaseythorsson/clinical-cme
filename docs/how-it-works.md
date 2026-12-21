@@ -36,9 +36,11 @@ reasoning) and a **full case**. In order:
    an assessment and requests tests; Stage 2 returns the results of the tests requested, the course
    and further questions. A test that decides the case must be requested, not given (rule 7 of the
    [rulebook](../plugins/clinical-cme/skills/clinical-cme/references/standards.md)).
-3. **The final feedback**: the case discussed, a gap summary with mastery 0–5 per topic, a coding
-   line, reading pointers and, optionally, podcast episodes for the points missed and a short note on the
-   mechanism behind one decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
+3. **The final feedback**: the case step by step as marked, a numbered point for each rule the
+   answer got wrong (each explained once, [ADR 0040](adr/0040-one-home-per-point.md)), a round
+   summary (a few lines to remember, mastery 0–5 per topic, a coding line), reading pointers and,
+   optionally, podcast episodes for the points missed and a short note on the mechanism behind one
+   decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
 4. **A one-minute reflection**: comfort with each topic (1–5), how the learner thinks they did,
    what felt solid and what felt shaky
    ([`grading.md` §3](../plugins/clinical-cme/skills/clinical-cme/references/grading.md)).

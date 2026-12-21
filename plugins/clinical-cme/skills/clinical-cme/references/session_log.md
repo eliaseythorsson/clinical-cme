@@ -61,7 +61,10 @@ blocks were used as prepared, which were changed and which were left out: `{"off
 and `"shares": {"Q1 model": 1.0, …}`, each block's share of three-word runs found in the message
 as sent (0.9 or more counts as prepared, under 0.2 as left out). It is the log's
 record of how far the feedback was adapted to the answer; it is never written into the feedback,
-and the ledger does not keep it.
+and the ledger does not keep it. Beside it, `feedback_words` (issue #749): for each message
+sent (`questions_feedback`, `feedback`), its parts in order as `{"part", "words", "repeated"}`,
+`repeated` the words of the part's sentences that an earlier part of the same message already
+said. `save` warns from four such sentences in a message; nothing is cut by it.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`
@@ -146,7 +149,7 @@ An erratum corrects an earlier teaching point. Two sources:
   2. Make two documents, as docs or files as the learner prefers:
      - *student*: the case and questions as presented, Stage 2 on a separate "Results" page,
        space for answers. No answers, no learner text, no coding.
-     - *facilitator*: model answer, differential table, evidence briefings with sources, pearls
+     - *facilitator*: the answer step by step, differential table, the points with sources
        and pitfalls, three to five discussion questions, common wrong turns.
   3. The learner's own answers never go into either unless they ask for an anonymised "how
      someone reasoned through this" section.
