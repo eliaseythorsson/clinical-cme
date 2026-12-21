@@ -59,8 +59,7 @@ try:
         edition_said,
         list_central,
     )
-    from central_records import (  # noqa: F401 - the tests read REGION_DAYS, region_due, ... here
-        REGION_DAYS,
+    from central_records import (  # noqa: F401 - the tests read region_due, ... here
         central_problems,
         central_summary,
         edition_due,
@@ -489,7 +488,7 @@ def cmd_central_checks(args):
     --list DIR: the checks due, as lists of at most 40 in DIR, each beside its results file (#502):
     the edition once a tag for every set (editions_checks_<n>.md: not checked within --days, 90, in a
     set citing it; never-checked first, then the oldest; at most ceil(N / --share) when given), and
-    the region per set (region-<set>_checks_<n>.md: never asked or not within REGION_DAYS; at most
+    the region per set (region-<set>_checks_<n>.md: never asked, once (#614); at most
     --region-checks, REGION_CHECKS, a run). With --region SET: that set alone, both questions on one
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),

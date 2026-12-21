@@ -870,12 +870,12 @@ def test_a_region_answer_keeps_its_own_status(copy_):
     assert r["status"] == "changed" and r["since"] == DAY  # the edition's, as it was
     assert r["region_status"] == "uncertain" and r["region_note"] == "pending"
     assert r["region_checked"] == DAY
-    # the region is asked again only after REGION_DAYS, or when it never was
-    assert maintain.REGION_DAYS >= 365
-    year = (TODAY + dt.timedelta(days=maintain.REGION_DAYS)).isoformat()
-    assert central_on(year, copy_, "--list", str(copy_ / "l3"))["regional"]["Europe"] == 1
-    after = (TODAY + dt.timedelta(days=maintain.REGION_DAYS + 1)).isoformat()
-    assert sum(central_on(after, copy_, "--list", str(copy_ / "l3"))["regional"].values()) == 10
+    # the region is asked once (#614): an answered tag is not listed again, however long after
+    later = (TODAY + dt.timedelta(days=3650)).isoformat()
+    central_on(later, copy_, "--list", str(copy_ / "l3"))
+    assert not any(
+        a in listed(p) for p in map(str, (copy_ / "l3").glob("region-international_checks_*.md"))
+    )
     out = central(copy_, "--list", str(copy_ / "l2"))
     assert out["regional"] == {"International": 0, "Europe": 1}
     # an edition line keeps the region's answer
@@ -1194,8 +1194,8 @@ def test_the_order_of_the_checks_due():
     # D never checked in S2 comes first; C's oldest record (S2) before B's (S1); A is fresh in both
     assert due == ["D 2020", "C 2020", "B 2020"]
     sets["S1"]["records"][0]["region_checked"] = None  # A: region never asked in S1
-    sets["S2"]["records"][0]["region_checked"] = "2026-01-01"  # A: asked over a year ago in S2
-    assert maintain.region_due(sets, tags, today)[:2] == [("S1", "A 2020"), ("S2", "A 2020")]
+    sets["S2"]["records"][0]["region_checked"] = "2026-01-01"  # A: asked in S2, however long ago
+    assert maintain.region_due(sets, tags) == [("S1", "A 2020")]  # asked once (#614)
     # an edition list does not show a set's record of a tag it has superseded
     sets["S2"]["records"][1].update(status="superseded", superseded_by="B 2027")
     assert maintain.edition_said(sets, "B 2020") == "last checked 2027-01-10: current"

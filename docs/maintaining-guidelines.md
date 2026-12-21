@@ -47,8 +47,8 @@ MAINTAIN="python3 maintain.py"
   **once a tag** (`editions_checks_<n>.md`), and its line is filed into every set that cites the
   tag, so the sets cannot disagree on an edition. *Is there a guideline more appropriate for this
   region?* (`standards.md` rule 2.1) is each set's own: it is asked on lists of its own
-  (`region-<set>_checks_<n>.md`), rarely (a tag whose region was never asked, or not within a
-  year; at most 10 a run, `--region-checks`), and filed into that set alone, in the record's
+  (`region-<set>_checks_<n>.md`), once (a tag whose region was never asked, and never again,
+  #614; at most 10 a run, `--region-checks`), and filed into that set alone, in the record's
   `region_checked`, `region_status` and `region_note`; only its `superseded` changes the record
   itself (`why: region`), and only in that set.
 - **A regional answer never lapses claims.** The claims bank lapses a tag's claims only when
