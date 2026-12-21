@@ -17,7 +17,7 @@ from examples import cme
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
-from test_turn import DAY, FEEDBACK, REFLECTION, Turns, at, files, fill_reflection
+from test_turn import DAY, FEEDBACK, PRINTED, REFLECTION, Turns, at, files, fill_reflection
 
 ADD = "Add if not ordered: CT abdomen; with: serum lactate"
 FEEDBACK_Q = "Abbreviations: none.\n\nQ1 — correct.\n\nQ2 — well reasoned.\n\nThe case follows."
@@ -94,8 +94,11 @@ def prepared(t):
     return written
 
 
-def drive(t, prepared_round=False):
-    """A whole round through `turn` alone, the assistant's side played by phase: [(step, output)]."""
+def drive(t, prepared_round=False, printed=True):
+    """A whole round through `turn` alone, the assistant's side played by phase: [(step, output)].
+    `printed`: what the engine printed is never typed again (#714): `turn --sent --printed` for the
+    first message and the short questions after Stage 1, the questions' feedback given without the
+    case; else the form before, every message given whole."""
     outs, files_ = [], None
     out = t.begin("--at", at("08:00"))
     outs.append(("start", out))
@@ -126,8 +129,11 @@ def drive(t, prepared_round=False):
                 t.write(name, files_[name])
                 written.add(name)
             out = go("present")
-        elif p in ("asked", "case") and nxt.get("then") == "turn --sent":  # the first message
-            out = go("sent_first", "--sent", input="\n\n".join(say + [nxt["present"]]))
+        elif p in ("asked", "case") and nxt.get("then") == PRINTED:  # the first message
+            if printed:
+                out = go("sent_first", "--sent", "--printed", input="")
+            else:
+                out = go("sent_first", "--sent", input="\n\n".join(say + [nxt["present"]]))
             for name, text in (files_ or {}).items():  # behind the scenes: the authors' work
                 if name not in written:
                     t.write(name, text)
@@ -141,7 +147,11 @@ def drive(t, prepared_round=False):
         elif p == "final":
             out = go("answer_final", "--label", "answer", input=FINAL)
         elif p == "questions":
-            out = go("sent_questions", "--sent", input=nxt["present"])
+            assert nxt["then"] == PRINTED
+            if printed:
+                out = go("sent_questions", "--sent", "--printed", input="")
+            else:
+                out = go("sent_questions", "--sent", input=nxt["present"])
         elif p == "stage2":
             out = go("sent_stage2", "--sent", input="Stage 2.\n\n" + nxt["bank"])
         elif p == "marking":
@@ -149,7 +159,9 @@ def drive(t, prepared_round=False):
             out = go("draft")
         elif p == "questions_feedback":
             out = go(
-                "sent_questions_feedback", "--sent", input=FEEDBACK_Q + "\n\n" + nxt["present"]
+                "sent_questions_feedback",
+                "--sent",
+                input=FEEDBACK_Q if printed else FEEDBACK_Q + "\n\n" + nxt["present"],
             )
         elif p == "feedback":
             out = go("sent_feedback", "--sent", input=FEEDBACK)
@@ -237,6 +249,44 @@ def test_questions_and_an_unfolding_case_run_start_to_close_through_turn_alone(t
         "topic-stop",
         "card-request",
     ]
+
+
+@pytest.mark.parametrize("shape", ["questions_unfolding", "case_first_one_step"])
+def test_what_the_engine_printed_is_never_typed_again_and_the_round_is_recorded_alike(
+    tmp_path, shape
+):
+    """#714: the first message and the short questions after Stage 1 filed with `--printed`, the
+    questions' feedback given up to "The case follows.": the log, the clock and the questions' feedback
+    file are what the form before (every message given whole) gives, and the words sent the same but
+    the opening's `say` lines, which `--printed` does not count."""
+    rounds = {}
+    for printed in (False, True):
+        (tmp_path / str(printed)).mkdir()
+        t = learner(tmp_path / str(printed), shape)
+        o = drive(t, printed=printed)
+        assert all("fix" not in x["next"] for k, x in o if k.startswith("sent_")), o
+        state = t.read_json("publish", "data", "state.json")
+        rounds[printed] = (
+            t,
+            o,
+            state["sessions"][-1],
+            t.read_json("publish", "data", "sessions", "S0001.json"),
+            t.read_json("times.json")["stamps"],
+        )
+    (old, o_old, s_old, doc_old, st_old), (new, o_new, s_new, doc_new, st_new) = (
+        rounds[False],
+        rounds[True],
+    )
+    assert phases(o_old) == phases(o_new)
+    assert os.path.exists(old.p("A.md"))
+    for name in ("A.md", "feedback_questions.md", "feedback.md"):
+        if os.path.exists(old.p(name)):
+            assert Path(old.p(name)).read_bytes() == Path(new.p(name)).read_bytes(), name
+    assert doc_old["transcript"] == doc_new["transcript"]
+    assert st_old == st_new and s_old.get("timing") == s_new.get("timing")
+    words_old, words_new = (dict(s["usage"]["engine"]["words_sent"]) for s in (s_old, s_new))
+    say = sum(len(x["line"].split()) for x in dict(o_old)["start"]["next"].get("say") or [])
+    assert words_old.pop("start") - say == words_new.pop("start") and words_old == words_new
 
 
 def test_questions_and_a_one_step_case(tmp_path):
@@ -427,6 +477,8 @@ def drive_until(t, phase):
         p, nxt = out["phase"], out["next"]
         if p == "writing":
             out = t.turn()
+        elif nxt.get("then") == PRINTED:
+            out = t.turn("--sent", "--printed", input="")
         elif nxt.get("then") == "turn --sent":
             out = t.turn("--sent", input=nxt.get("present") or nxt.get("bank") or "sent")
         elif p == "asked":

@@ -28,8 +28,8 @@ Two kinds of figure, kept apart and never added together.
   the app splits them; `helpers` the helpers' number and summed tokens, where shown. A second
   filing merges over the first (a phase or a helper figure at a time).
 - `engine`: proxies the engine notes itself, per phase, as `turn` goes (`times.json`'s `load`):
-  `words_sent` and `messages_sent`, the messages given to `turn --sent`; `reference_bytes`, the
-  files `next.read` named (each file once a phase: an upper bound, a file already read may be
+  `words_sent` and `messages_sent`, the messages the learner was sent (`turn --sent`);
+  `reference_bytes`, the files `next.read` named (each file once a phase: an upper bound, a file already read may be
   read again from the conversation; `SKILL.md`, the app's own instructions and the round's own
   files are not counted); `helpers_started`, the helpers `next.helpers` asked for.
 - The phases: `start` (the plan and the first message), `questions` (their marking and

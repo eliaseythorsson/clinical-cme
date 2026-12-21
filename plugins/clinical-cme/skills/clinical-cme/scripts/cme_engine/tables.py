@@ -189,7 +189,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
@@ -248,8 +248,8 @@ COMMANDS = (
         "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the "
         "text just "
         "sent (on standard input): the first message and the "
-        "questions after Stage 1 are checked to hold the text as presented, the questions' "
-        "feedback is "
+        "questions after Stage 1 are filed from `present`'s text (`--printed`: nothing on "
+        'standard input), the questions\' feedback, given up to "The case follows.", is '
         "written as `W/feedback_questions.md` without the case that follows it (`--piece`: one "
         "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
         "`W/stage2.md`, "

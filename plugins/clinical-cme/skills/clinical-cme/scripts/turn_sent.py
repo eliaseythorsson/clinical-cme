@@ -6,7 +6,8 @@
 A part of turn.py (ADR 0020) in a file of its own: `turn_sent` files the message the assistant has
 just sent by the round's phase (the first message, the short questions after Stage 1, the
 questions' feedback whole or item by item with `--piece`, Stage 2, the final feedback, the close,
-the reply to a dispute), and the late first message is here with it: one the learner answered
+the reply to a dispute; with `--printed`, `present`'s text in place of a copy typed again: `printed`,
+#714), and the late first message is here with it: one the learner answered
 before it was filed (`first_filed`, `file_first_late`, `first_late_next`, `first_reads`).
 
 turn.py loads this file from beside it and sets `T`, its own names read when used, as cme.py
@@ -103,12 +104,36 @@ def write(work, name, text):
         fh.write(text)
 
 
+def printed(E, args, ph):
+    """`turn --sent --printed` (#714): the message is `present`'s text alone (with the opening's
+    `say` lines, the engine's too), so the engine files its own print and nothing is typed again:
+    the first message, or the short questions after Stage 1. Refused in any other phase."""
+    p, work = ph["phase"], args.work
+    part = None
+    if p in (T.ASKED, T.CASE) and not first_filed(E, work, ph["first"]):
+        part = ph["first"] or "questions"
+    elif p == T.QUESTIONS:  # no grade is out before them, so no dispute's reply to file instead
+        part = "questions"
+    if part is None:
+        E.die(
+            "--printed files a message that is `present`'s text alone: the first message (phase asked or "
+            "case, before it is filed) or the short questions after Stage 1 (phase questions); not phase "
+            "%s: give the message as sent to `turn --sent` on standard input" % p
+        )
+    code, text = T.call(E, ["present", "--work", work, "--block", part])
+    if code:
+        E.die(T.error_of(text))
+    return text.strip()
+
+
 CASE_FOLLOWS = "The case follows."  # the questions' feedback's last line, the case after it
 
 
 def questions_feedback_sent(E, work, args, message):
     """The questions' feedback and the case went out in one message: the feedback is filed as sent
-    (feedback_questions.md), without the case, which the log takes from its present block."""
+    (feedback_questions.md), without the case, which the log takes from its present block. Given
+    to `turn --sent` up to "The case follows." (#714); a message with the case after it, the form
+    before, is still taken, and the case in it compared with `present`'s."""
     code, case = T.call(E, ["present", "--work", work, "--block", "case"])
     case = case.strip() if not code else ""
     head = case.splitlines()[0].strip() if case else ""
@@ -122,6 +147,9 @@ def questions_feedback_sent(E, work, args, message):
                 "the case as sent differs from what `present` printed: send nothing again; grade what "
                 "the learner saw"
             ]
+    elif message.rstrip().endswith(CASE_FOLLOWS):  # the feedback alone (#714): the case went out
+        feedback = message  # after it, as `present` printed it, and is not typed again
+        args.also_sent = case  # the learner's words sent all the same (#669)
     elif getattr(args, "piece", False) and CASE_FOLLOWS not in message:
         return feedback_piece(E, work, args, message)  # one item's, ahead (feedback_live.md §2)
     else:  # the case missing, or (a last piece saying it follows) not as printed
@@ -185,8 +213,8 @@ def feedback_piece(E, work, args, message):
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
     nxt = {
         "send": "the next item's feedback as soon as it is written (`turn --sent --piece`); the last "
-        'ends "The case follows.", with `present` exactly as printed in the same message, given '
-        "to `turn --sent`",
+        'ends "The case follows.", with `present` exactly as printed after it in the same message, '
+        "and goes to `turn --sent` without the case",
         "then": "turn --sent",
     }
     code, case = T.call(E, ["present", "--work", work, "--block", "case"])

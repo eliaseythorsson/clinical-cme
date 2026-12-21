@@ -76,6 +76,8 @@ def advance(t, out, files_, case_answer=STAGE1):
         for name, text in files_.items():
             t.write(name, text)
         return t.turn()
+    if nxt.get("then") == "turn --sent --printed":  # `present`'s text alone (#714)
+        return t.turn("--sent", "--printed", input="")
     if nxt.get("then") == "turn --sent":
         if p == "questions_feedback":
             return t.turn("--sent", input=FEEDBACK_Q + "\n\n" + nxt["present"])
@@ -766,7 +768,7 @@ def test_a_round_begun_with_the_older_commands_and_finished_with_turn_records_th
     if upto == "present":
         # printed by `present` and never said to be out: `turn` prints it again rather than lose it;
         # the learner's answer shows it went out, whatever started the round
-        assert out["next"]["then"] == "turn --sent"
+        assert out["next"]["then"] == "turn --sent --printed"
         out = b.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
         assert out["phase"] == "marking"
         b.write("round.json", fill(b.read_json("round.json")))
@@ -868,8 +870,8 @@ def test_a_note_before_the_first_message_is_out_does_not_count_as_it_being_out(t
     for name, text in {"sealed_questions.md": Q_KEYS}.items():
         t.write(name, text)
     out = t.turn()
-    assert out["phase"] == "asked" and out["next"]["then"] == "turn --sent"
-    out = t.turn("--sent", input=out["next"]["present"])
+    assert out["phase"] == "asked" and out["next"]["then"] == "turn --sent --printed"
+    out = t.turn("--sent", "--printed", input="")
     assert out["filed"] == "sent:questions" and out["next"]["then"] == "wait"
 
 

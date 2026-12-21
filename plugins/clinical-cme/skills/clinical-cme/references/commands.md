@@ -4,7 +4,7 @@ Every command of `scripts/cme.py` with its options; the list is generated from t
 one command reads, writes and prints is its own file, `commands/<command>.md` (`commands/save.md`):
 read that one file, and this one only for a command's options. The work folder's files are in
 `work_folder.md`, the round's clock in `round_clock.md`.
-Section numbers are those of the old single `state_schema.md` (now an index), kept so that
+Section numbers are those of the old single `state_schema.md` (now an index), so
 pointers stay stable; a § without a file name is a section of this file.
 
 ## 6. Commands
@@ -24,7 +24,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` |
 | `draft --work W --part questions\|case\|all` |
 | `sent --work W --part questions\|questions_feedback\|case\|stage2\|feedback\|close [--at T]` |
-| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]` |
+| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece \| --printed] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]` |
 | `request-card --work W` |
 | `save --work W [--deck J]` |
 | `close --work W [--reflection J] [--session ID] [--deck J]` |

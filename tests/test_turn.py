@@ -24,6 +24,7 @@ DAY = "2026-11-01"
 NO_CASE = {"mcqs": 1, "focused": 1, "case": False}
 ANSWERS = "Q1 B sure\nQ2: lumbar puncture, CT sensitivity falls after six hours"
 FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 — correct.\n\nQ2 — LP after a late normal CT, well reasoned.\n"
+PRINTED = "turn --sent --printed"  # `then` for a message that is `present`'s text alone (#714)
 REFLECTION = "Comfort 4 and 4. Own rating 3. Solid: anaemia. Shaky: headache work-up."
 
 
@@ -155,7 +156,7 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
         )
     ] == [
         "turn",
-        "turn --sent",
+        "turn --sent --printed",
         "wait",
         "turn",
         "turn",
@@ -464,7 +465,7 @@ def test_turn_run_again_before_the_first_message_is_filed_prints_it_again(t):
     first = t.turn("--at", at("08:01"))
     again = t.turn()
     assert again["phase"] == "asked" and again["next"]["present"] == first["next"]["present"]
-    assert again["next"]["then"] == "turn --sent"
+    assert again["next"]["then"] == "turn --sent --printed"
     sent = t.turn("--sent", "--at", at("08:02"), input=sent_first(o["start"], first))
     assert "fix" not in sent["next"]
     assert t.turn()["next"] == {
@@ -487,7 +488,7 @@ def test_turn_run_again_in_a_prepared_round_before_sent_prints_the_questions_aga
     again = t.turn()
     assert (
         again["next"]["present"] == start["next"]["present"]
-        and again["next"]["then"] == "turn --sent"
+        and again["next"]["then"] == "turn --sent --printed"
     )
     assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan))
 
