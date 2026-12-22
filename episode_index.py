@@ -546,17 +546,31 @@ def cmd_episode_index(args, cme):
         if args.verbose:
             print(text, flush=True)
 
+    previous, before = getattr(args, "previous", None), None
+    if previous:
+        try:
+            with open(previous, "rb") as f:
+                before = read_index(f.read())
+            merge_previous({"shows": []}, [], before)  # an index's shows and episodes
+        except (
+            OSError,
+            ValueError,
+            EOFError,
+            IndexError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            zlib.error,
+        ) as e:  # going on without it would drop the episodes only it holds
+            error = "the previous build was not read (%s): nothing built" % (e,)
+            print(json.dumps({"ok": False, "error": error}))
+            return 1
     header, rows = build(
         unique, get, today, apple_max=args.apple_max, apple_pause=args.apple_pause, log=log
     )
     fresh = {s["name"] for s in header["shows"] if s["episodes"]}
-    previous = getattr(args, "previous", None)
-    if previous:
-        try:
-            with open(previous, "rb") as f:
-                header, rows = merge_previous(header, rows, read_index(f.read()))
-        except (OSError, ValueError, EOFError, IndexError, KeyError, TypeError, zlib.error) as e:
-            log("the previous build was not read (%s): nothing kept from it" % (e,))  # as before
+    if before:
+        header, rows = merge_previous(header, rows, before)
     data, cut = pack_within(header, rows)
     with open(args.out, "wb") as f:
         f.write(data)

@@ -33,13 +33,17 @@ jobs:
         run: |
           mkdir out
           # the build before this one: what a source that gives no answer today keeps.
-          # Only a 404 says there is none (the first build): any other failure would publish an
-          # index that has lost what only that build holds, so the job stops and the old one stays
+          # Only a 404 with no such branch says there is none (the first build): any other failure
+          # would publish an index that has lost what only that build holds, so the job stops and
+          # the old one stays
           code=$(curl -sSL --retry 3 --max-time 120 -o previous.jsonl.gz -w '%{http_code}' \
             "https://raw.githubusercontent.com/${{ github.repository }}/evidence-index/evidence_open.jsonl.gz") || code=000
           if [ "$code" != 200 ]; then
             rm -f previous.jsonl.gz
-            if [ "$code" != 404 ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            branch=0  # git ls-remote answers 2 where the repository has no such branch
+            git ls-remote --exit-code "https://github.com/${{ github.repository }}" \
+              refs/heads/evidence-index > /dev/null || branch=$?
+            if [ "$code $branch" != "404 2" ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
               echo "::error::the build before this one could not be fetched (HTTP $code): not built"
               exit 1
             fi

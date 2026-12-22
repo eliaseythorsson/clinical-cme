@@ -971,7 +971,7 @@ def test_only_the_same_source_under_an_allowed_licence_is_kept():
     assert kept(nc) == (None, [])  # its text was not under a licence of this build
 
 
-def test_the_open_command_takes_the_build_before_and_goes_on_without_a_damaged_one(
+def test_the_open_command_takes_the_build_before_and_stops_at_a_damaged_one(
     tmp_path, monkeypatch, capsys
 ):
     (tmp_path / "s.json").write_text(json.dumps({"sources": [AF_SOURCE]}))
@@ -983,11 +983,13 @@ def test_the_open_command_takes_the_build_before_and_goes_on_without_a_damaged_o
         raise TimeoutError("timed out")
 
     monkeypatch.setattr(ei, "fetch", silent)
-    for name, kept in (("old.gz", 1), ("bad.gz", 0)):
-        args = ["open", "--sources", str(tmp_path / "s.json"), "--out", str(tmp_path / "o.gz")]
-        assert ei.main(args + ["--pause", "0", "--previous", str(tmp_path / name)]) == 0
-        said = json.loads(capsys.readouterr().out)
-        assert (said["unanswered"], said["kept"], said["indexed"]) == (1, kept, kept)
+    args = ["open", "--sources", str(tmp_path / "s.json"), "--pause", "0", "--out"]
+    assert ei.main(args + [str(tmp_path / "o.gz"), "--previous", str(tmp_path / "old.gz")]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert (said["unanswered"], said["kept"], said["indexed"]) == (1, 1, 1)
+    # what only the damaged build holds would be lost for good
+    assert ei.main(args + [str(tmp_path / "p.gz"), "--previous", str(tmp_path / "bad.gz")]) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False and not (tmp_path / "p.gz").exists()
 
 
 def test_a_power_a_fraction_and_a_list_of_terms_keep_their_meaning_in_the_index():
@@ -1124,7 +1126,9 @@ def test_a_silent_europe_pmc_does_not_stop_publishing_and_lost_text_does():
     # answered, but with nothing: up to a tenth of those with text may go
     assert check(gone=range(3))["text_lost"] == ["W0 2031", "W1 2031", "W2 2031"]
     assert check(gone=range(3))["problems"] == []
-    assert check(gone=range(4))["problems"] == ["4 of 30 sources lost their text"]
+    assert check(gone=range(4))["problems"] == [
+        "4 of 30 sources lost their text (if it is gone for good, correct the sources list)"
+    ]
     assert "no source has its text" in check(gone=range(30))["problems"]
     # new sources on the list that never answer lose nothing
     few = open_build(5, today="2026-12-01")
@@ -1143,6 +1147,9 @@ def test_text_kept_for_too_long_is_said():
     for today, old in (("2026-11-30", []), ("2026-12-01", ["W0 2031"])):  # 60 and 61 days
         header, _ = open_build(2, silent=[0], previous=before, today=today)
         assert ei.publish_check(header, before)["kept_old"] == old
+    never = open_build(2, today="2026-10-01", licence="cc by-nc")  # listed, without its text
+    header, _ = open_build(2, silent=[0], previous=never, today="2026-12-20")
+    assert ei.publish_check(header, never)["kept_old"] == []
 
 
 def test_the_open_command_says_whether_it_may_be_published(tmp_path, monkeypatch, capsys):
@@ -1163,7 +1170,9 @@ def test_the_open_command_says_whether_it_may_be_published(tmp_path, monkeypatch
     "code, event, goes_on, kept",
     [
         ("200", "schedule", True, True),
-        ("404", "schedule", True, False),  # the first build
+        ("404", "schedule", True, False),  # the first build: no such branch
+        ("404 branch", "schedule", False, False),  # the branch is there: a fault, not a first build
+        ("404 silent", "schedule", False, False),  # and where that cannot be asked
         ("503", "schedule", False, False),
         ("fails", "schedule", False, False),
         ("503", "pull_request", True, False),
@@ -1184,9 +1193,13 @@ def test_a_build_without_the_one_before_it_is_not_published(
     curl = tmp_path / "curl"
     curl.write_text(
         "#!/bin/sh\necho body > previous.jsonl.gz\n"
-        + ("exit 6\n" if code == "fails" else "printf %s\n" % code)
+        + ("exit 6\n" if code == "fails" else "printf %s\n" % code.split()[0])
     )
     curl.chmod(0o755)
+    git = tmp_path / "git"
+    answer = {"404 branch": 0, "404 silent": 128}.get(code, 2)
+    git.write_text('#!/bin/sh\n[ "$1" = ls-remote ] && exit %d\n' % answer)
+    git.chmod(0o755)
     env = dict(os.environ, PATH="%s:%s" % (tmp_path, os.environ["PATH"]), GITHUB_EVENT_NAME=event)
     done = subprocess.run(
         ["bash", "-eo", "pipefail", "-c", step + "\necho on"],

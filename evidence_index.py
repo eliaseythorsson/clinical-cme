@@ -2220,7 +2220,10 @@ def publish_check(header, previous=None):
     if before is None and 2 * sum(1 for d in docs if d.get("unanswered")) > len(docs):
         problems.append("Europe PMC did not answer for half the sources, and no earlier build")
     if before is not None and len(lost) > max(1, before // 10):
-        problems.append("%d of %d sources lost their text" % (len(lost), before))
+        problems.append(
+            "%d of %d sources lost their text (if it is gone for good, correct the sources list)"
+            % (len(lost), before)
+        )
     today = dt.date.fromisoformat(header["built"])
     old = []
     for d in docs:
@@ -2228,7 +2231,7 @@ def publish_check(header, previous=None):
             since = dt.date.fromisoformat(str(d.get("kept_from") or header["built"]))
         except ValueError:
             continue
-        if (today - since).days > KEPT_DAYS:
+        if d["passages"] and (today - since).days > KEPT_DAYS:
             old.append(d["tag"])
     return {"problems": problems, "text_before": before, "text_lost": lost, "kept_old": old}
 
@@ -2916,9 +2919,10 @@ def main(argv=None):
                 KeyError,
                 TypeError,
                 zlib.error,
-            ) as e:
-                previous = None
-                log("the build before was not read (%s): nothing kept from it" % e)
+            ) as e:  # going on without it would drop what only it holds
+                error = "the build before was not read (%s): nothing built" % e
+                print(json.dumps({"ok": False, "error": error}))
+                return 1
 
         header, rows = build_open(
             sources,
