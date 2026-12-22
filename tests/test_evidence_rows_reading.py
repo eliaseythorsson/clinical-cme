@@ -10,6 +10,8 @@ evidence_rows.py does not ship; every text here is generated, none is a guidelin
 import subprocess
 import zlib
 
+import pytest
+
 from conftest import load_script
 
 er = load_script("evidence_rows")
@@ -444,3 +446,105 @@ def test_a_footnotes_double_dagger_before_a_figure_is_no_sign():
         "for ≥5 days (≥3 cogs) and\n≥70 widgets"
     )
     assert er.clean_signs("‡2 gadgets, e.g. ‡4 widgets") == "≥2 gadgets, e.g. ≥4 widgets"
+
+
+# signs each file's font sets as other characters, as its settings put them right (review of
+# 2026-12-22): made-up text, the file's name only
+
+
+@pytest.mark.parametrize(
+    "name, read, meant",
+    [
+        ("EASL HCV 2020", "a widget > −75 kg, < −15 cogs", "a widget ≥75 kg, ≤15 cogs"),
+        ("EASL PBC 2017", "a cog [1.5 mm ([90%), P15%, \\45", "a cog >1.5 mm (>90%), ≥15%, <45"),
+        (
+            "EASL PBC 2017",
+            "ALP 640% [12,13] and [50 cm or 3 mm]",
+            "ALP ≤40% [12,13] and [50 cm or 3 mm]",
+        ),
+        ("EASL gallstones 2016", "age P70 years, polyps 65 mm", "age ≥70 years, polyps ≤5 mm"),
+        ("ACG UGIB 2021", "a score 5 0 (n 5 12) of 5 gears", "a score = 0 (n = 12) of 5 gears"),
+        ("ACG HE 2026", "size .40cm, count ,15, P . 0.5", "size >40cm, count <15, P >0.5"),
+        (
+            "ASH VTE treatment 2020",
+            "for $3 days (#5 mm), $200. Then",
+            "for ≥3 days (≤5 mm), $200. Then",
+        ),
+        (
+            "Fifth UDMI 2026",
+            "wide $1.5 mm; $36.00 a copy, $18,457",
+            "wide ≥1.5 mm; $36.00 a copy, $18,457",
+        ),
+        ("ELN AML 2022", "a count of 50 3 10⁹/L, 3 10 times", "a count of 50 × 10⁹/L, 3 10 times"),
+        ("ISTH DIC 2013", "a count of 50 9 109 L 1", "a count of 50 × 109 L 1"),
+        ("IAP 2025", "14$9% of $3 gears", "14.9% of $3 gears"),
+        (
+            "AAO-HNS epistaxis 2020",
+            "aged \\3 years, .85 years, .4.5",
+            "aged <3 years, >85 years, >4.5",
+        ),
+        ("AAO-HNS epistaxis 2020", "P = .04 (.336 3.3)", "P = .04 (.336 3.3)"),
+        ("ATA hypothyroidism 2014", "25 lg/d, 3 lmol/L, a bulge", "25 µg/d, 3 µmol/L, a bulge"),
+    ],
+)
+def test_a_files_own_garbled_signs_are_put_right_and_no_other_files(name, read, meant):
+    assert er.clean_signs(read, name + ".pdf") == meant
+    assert er.clean_signs(read, "WIDGET guide 2031.pdf") == read
+
+
+def test_signs_that_stand_for_one_thing_are_put_right_in_every_file():
+    read = "under \u2b0d3 \u242eg or \u2b0e2 \u2afb the \u2423 gear, \u2c562 y"
+    assert er.clean_signs(read) == "under <3 µg or >2 × the α gear, ≥2 y"
+    assert er.clean_signs("(n ¼ 12, OR ¼ .5, I2 ¼ 7%, x¼3)") == (
+        "(n = 12, OR = .5, I2 = 7%, x = 3)"
+    )
+    for quarter in ("give ¼ of it", "take 2 ¼ 3 times", "WG ¼ widget gear", "¼ 5"):
+        assert er.clean_signs(quarter) == quarter
+
+
+def test_a_power_that_can_be_nothing_else_is_written_as_one_without_the_page():
+    for read, meant in (
+        ("gears <0.5 × 109/L", "gears <0.5 × 10⁹/L"),
+        ("gears 1 x106/mL", "gears 1 x10⁶/mL"),
+        ("gears 5 × 1012 cells/L", "gears 5 × 10¹² cells/L"),
+        ("gears 5 × 109 L−1", "gears 5 × 10⁹ L−1"),
+    ):
+        assert er.sure_powers(read) == meant and er.flat_powers(meant) == 0
+    for left in ("3 × 105 mg", "2 × 100/L", "109/L", "5 × 1095/L", "gear× 109/L", "104/109 gears"):
+        assert er.sure_powers(left) == left
+
+
+def test_a_row_and_a_page_get_the_sure_powers_where_the_page_shows_none_raised(tmp_path):
+    path = tmp_path / "Widget guideline 2031.pdf"
+    path.write_bytes(b"%PDF")
+
+    def run(args, **kw):
+        out = b"<doc><page></page></doc>" if "-bbox" in args else b"gears <2 \xc3\x97 109/L\f"
+        return subprocess.CompletedProcess(args, 0, out, b"")
+
+    def none(args, **kw):
+        if "-bbox" in args:
+            raise OSError("not there")
+        return run(args, **kw)
+
+    for tool in (run, none):
+        rows = [{"page": 1, "text": "gears <2 × 109/L"}]
+        assert er.tidy(rows, str(path), er.Reading(tool))[0]["text"] == "gears <2 × 10⁹/L"
+        assert er.passage_pages(str(path), er.Reading(tool)) == ["gears <2 × 10⁹/L", ""]
+
+
+def test_more_units_let_a_raised_exponent_be_read():
+    near = {"3", "4", "6"}
+    for read in ("over 103 colony forming units", "(106/mL)", "104/µL", "106 white blood cells"):
+        assert er.POWER_FLAT.sub(lambda m: er._raise(m, near), read) != read
+    for read in ("180/105 mm Hg", "104 mL", "106 patients"):
+        assert er.POWER_FLAT.sub(lambda m: er._raise(m, near), read) == read
+
+
+def test_what_the_fixes_leave_is_counted():
+    assert er.flat_powers("<90 \ufffd 103/µL, 5 × 10 /L, 104-107 IU/ml and 109/L") == 4
+    assert er.flat_powers("104/109 gears, 180/109 mmHg, doi 10.103/L, 10–12 IU/mL, 10⁹/L") == 0
+    odd = "> −75 kg, gears , 6 mm, gears .20 mm, $3 days, #5 mm, \\4 years, P70 years, n 5 12"
+    assert er.odd_signs(odd + ", 50 3 10⁹/L, 25 lg/d") == 10
+    fine = "a T-score < −2.5, P = .04, 1, 2 mg, $18,457, aged 5 years, n = 5 12, .5 mg, 3 10 mm"
+    assert er.odd_signs(fine) == 0

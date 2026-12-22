@@ -274,7 +274,7 @@ def _pieces(para, size):
 
 # ---------------------------------------------------------------- screening what was read
 
-SCREEN_VERSION = 1  # in the folder's fingerprint: a changed screen rebuilds
+SCREEN_VERSION = 2  # in the folder's fingerprint: a changed screen rebuilds
 # What a PDF font without a mapping to Unicode leaves in the text: C0 and C1 control characters
 # and DEL; U+0009 to U+000D (tab, line feed, vertical tab, form feed, carriage return) are
 # white space and page breaks, not these (issue #684).
@@ -289,6 +289,7 @@ LOST_BEFORE_NUMBER_RE = re.compile("(?:" + CONTROL + "|" + LOST + r") ?(?=\d)")
 UNREADABLE_COUNT = 10  # a passage with at least this many lost characters ...
 UNREADABLE_SHARE = 0.03  # ... that are over this share of it is unmapped text: left out
 SHORT_PASSAGE = 40  # characters: shorter passages are counted (issue #686), not left out
+CHECK_SIGNS = 3  # signs read as another character that list a document under `check`
 CHECK_LOST = 10  # lost characters before a number that list a document under `check`
 SHARED_LONG = 300  # characters: a passage longer than this counts for `shared_passages`
 SHARED_SHARE = 0.3  # of the long passages of the document with fewer of them
@@ -1724,14 +1725,21 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     texts = [[n, locator, text] for locator, text in found]
     if module is None:
         return doc, texts, [], []
+    garbled = {
+        "flat_powers": sum(module.flat_powers(text) for _, text in found),
+        "odd_signs": sum(module.odd_signs(text) for _, text in found),
+    }
     lines, report = module.read_guideline(path, doc["tag"], kept, reading, doc["sha"], n)
     entries = report.pop("abbreviations")
     doc.update(report)
     # a row keeps its wording (its answers are kept by it): one with a lost character is
     # counted, for the person to read on its page (issue #684)
-    lost = sum(1 for line in lines if lost_count(line[2]))
-    if lost:
-        doc.setdefault("screen", {})["rows_lost"] = lost
+    garbled["rows_lost"] = sum(1 for line in lines if lost_count(line[2]))
+    garbled["rows_garbled"] = sum(
+        1 for line in lines if module.flat_powers(line[2]) or module.odd_signs(line[2])
+    )
+    if any(garbled.values()):
+        doc.setdefault("screen", {}).update((k, n) for k, n in garbled.items() if n)
     return doc, texts, lines, entries
 
 
@@ -2172,8 +2180,9 @@ def screen_summary(docs, shared):
     of a kind). `screen`: the characters lost at extraction
     (`lost`: documents, passages, characters, how many directly before a number, and the rows
     that hold one), the unreadable passages left out per document, the repeats left out, the
-    short passages kept. `check` gets a document with CHECK_LOST or more lost characters before
-    a number, unreadable passages or a row with one; a document with a guideline tag and no
+    figures that read as another (`garbled`), the short passages kept. `check` gets a document
+    with CHECK_LOST or more lost characters before a number, unreadable passages, a power of ten
+    read flat, CHECK_SIGNS odd signs or a row with any of these; a document with a guideline tag and no
     year; and each pair of `shared` (`shared_passages`). Counts and file names, never wording."""
     told = [(d, d["screen"]) for d in docs if d.get("screen")]
     lost = [(d, s["lost"]) for d, s in told if s.get("lost")]
@@ -2194,6 +2203,14 @@ def screen_summary(docs, shared):
             ],
         },
         "repeats_dropped": sum(s.get("repeats_dropped", 0) for _, s in told),
+        # figures that read as another: a power of ten without its exponent raised, a sign as
+        # another character (evidence_rows.py's `flat_powers`, `odd_signs`)
+        "garbled": {
+            "documents": sum(1 for _, s in told if s.get("flat_powers") or s.get("odd_signs")),
+            "powers": sum(s.get("flat_powers", 0) for _, s in told),
+            "signs": sum(s.get("odd_signs", 0) for _, s in told),
+            "rows": sum(s.get("rows_garbled", 0) for _, s in told),
+        },
         "short": sum(s.get("short", 0) for _, s in told),
     }
     listed = []
@@ -2208,6 +2225,15 @@ def screen_summary(docs, shared):
             )
         if s.get("unreadable_dropped"):
             why.append("%d unreadable passages left out" % s["unreadable_dropped"])
+        if s.get("flat_powers"):
+            why.append(
+                "%d powers of ten read without their exponent raised (10 and a small 9 as 109)"
+                % s["flat_powers"]
+            )
+        if s.get("odd_signs", 0) >= CHECK_SIGNS:
+            why.append("%d signs read as another character of their font" % s["odd_signs"])
+        if s.get("rows_garbled"):
+            why.append("%d rows hold such a figure" % s["rows_garbled"])
         if s.get("rows_lost"):
             why.append("%d rows hold a lost character" % s["rows_lost"])
         if why:

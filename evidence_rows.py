@@ -311,7 +311,10 @@ LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", 
 #                  wording of its own, left unread (`without_summary`; owner's decision on #344)
 #   bar_signs      "> −" read as "≥" (SIGN_GROUPS "bar"), and a statement whose words the sign's
 #                  bar put out of order left out (`graded_scrambled`; #321)
-#   signs          more of SIGN_GROUPS: "dash_e", "comma_dot" (#321)
+#   signs          more of SIGN_GROUPS: "dash_e", "comma_dot" (#321), and those read in the built
+#                  library's text, not against a page image (review of 2026-12-22): "pi_font",
+#                  "dollar",
+#                  "dollar_point", "dot_space", "backslash", "dot_over", "l_micro", "nine_times", "jhep_2017"
 #   control        {character: sign}: the control characters pdftotext gives for a glyph with
 #                  no Unicode name (`control_signs`, #330)
 #   font_signs     FONT_SIGNS entries that hold for this file only, where the font's subset sets
@@ -320,7 +323,7 @@ LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", 
 DOCUMENTS = {
     "ESGE *": {"columns": True},
     "SSC *": {"status": True},
-    "IAP 2025*": {"summary_pages": (4, 7), "signs": ("dash_e",)},
+    "IAP 2025*": {"summary_pages": (4, 7), "signs": ("dash_e", "dollar_point")},
     "Baveno VIII 2026*": {"bar_signs": True},
     "EASL-EASD-EASO MASLD 2024*": {"bar_signs": True},
     "EASL ACLF 2023*": {"bar_signs": True},
@@ -332,13 +335,34 @@ DOCUMENTS = {
     "EASL hepatic encephalopathy 2022*": {"bar_signs": True},
     "EASL liver transplantation 2024*": {"bar_signs": True},
     "EASL-ERN Wilson 2025*": {"bar_signs": True},
+    "EASL HCV 2020*": {"bar_signs": True},
+    "EASL vascular liver 2025*": {"bar_signs": True},
+    "EASL PBC 2017*": {"signs": ("backslash", "jhep_2017")},
+    "EASL gallstones 2016*": {"signs": ("jhep_2017",)},
+    "ACG UGIB 2021*": {"signs": ("comma_dot", "dot_space", "dollar", "pi_font")},
+    "ACG HE 2026*": {"signs": ("comma_dot", "dot_space", "dollar", "pi_font")},
+    "ACG cirrhosis preventive care 2026*": {
+        "signs": ("comma_dot", "dot_space", "dollar", "pi_font")
+    },
+    "ASH VTE treatment 2020*": {"signs": ("comma_dot", "dot_space", "dollar", "pi_font")},
+    "ELN AML 2022*": {"signs": ("pi_font",)},
+    "EASL ALD 2018*": {"signs": ("l_micro",)},
+    "ATS IDSA CAP 2019*": {"signs": ("comma_dot",)},
+    "Fleischner 2017*": {"signs": ("comma_dot",)},
+    "Fifth UDMI 2026*": {"signs": ("dollar", "pi_font")},
+    "AAO-HNS epistaxis 2020*": {"signs": ("backslash", "dot_over")},
+    "AAO-HNS sudden hearing loss 2019*": {"signs": ("backslash", "dot_over")},
+    "ATA hypothyroidism 2014*": {"signs": ("l_micro",)},
+    "KDIGO transplant recipient 2009*": {"signs": ("l_micro",)},
+    "ISTH DIC 2013*": {"signs": ("nine_times",)},
+    "BSH acute chest syndrome 2015*": {"signs": ("nine_times",)},
     "ESMO CIPN 2020*": {"signs": ("dash_e",)},
     "ESMO bone health in cancer 2020*": {"signs": ("dash_e",)},
     "ESC VA 2022*": {"signs": ("comma_dot",)},
     "ESC cardio-oncology 2022*": {"signs": ("comma_dot",)},
     "ESC NCS 2022*": {"signs": ("comma_dot",)},
     "ESC ERS PH 2022*": {"signs": ("comma_dot",)},
-    "ATS OHS 2019*": {"signs": ("comma_dot",)},
+    "ATS OHS 2019*": {"signs": ("comma_dot", "dot_space")},
     "ESMO CIPN 2020[ .]*": {"control": {"\x02": "≥"}},
     "ESMO CUP 2023[ .]*": {"control": {"\x06": "±", "\x15": "≥"}},
     "ESMO MDS 2021[ .]*": {
@@ -364,12 +388,13 @@ DOCUMENTS = {
     # "at most" as a "p" and "about" as a "B" of its Elsevier entity fonts (in no other file of
     # the library)
     "KDIGO AKI 2012*": {
+        "signs": ("l_micro",),
         "font_signs": (
             (("AdvPi1",), {"4": ">"}, re.compile(r"\d")),
             (("AdvEls-ent5",), {"X": "≥"}, re.compile(r"\d")),
             (("AdvEls-ent4",), {"o": "<", "p": "≤"}, re.compile(r"\d")),
             (("AdvEls-ent7",), {"B": "~"}, re.compile(r"\d")),
-        )
+        ),
     },
 }
 SETTINGS_ALL = ("signs", "font_signs")  # taken from every key that matches, in order
@@ -660,6 +685,33 @@ SIGNS = (
     (re.compile(r"<_\s?(?=\d)"), "≤"),
     (re.compile(r"(?:^|(?<=[\s(\[])(?<!\w\w\.\s))‡\s?(?=\d)"), "≥"),
     (re.compile(r"≏\s?(?=\d)"), "~"),
+    # Elsevier's equals sign as "¼" ("n ¼ 12"), between a word or a bracket and a figure: a
+    # quarter of something stands before a word or after a figure (review of 2026-12-22)
+    (
+        re.compile(
+            r"(?:(?<=[^\W\d_])|(?<=[A-Za-z]\d)|(?<=[)\]%²]))[ ]?¼[ ]?(?=[<>≤≥−–-]?\s?\.?\d)"
+        ),
+        " = ",
+    ),
+)
+# HighWire's symbol font comes out as characters no guideline prints ("⬍3 ␮g" is "<3 µg"):
+# each stands for one sign, wherever it is read (review of 2026-12-22)
+SIGN_LETTERS = str.maketrans(
+    {
+        "\u242e": "µ",
+        "\u2b0d": "<",
+        "\u2b0e": ">",
+        "\u2c55": "≤",
+        "\u2c56": "≥",
+        "\u2afb": "×",
+        "\u2afa": "−",
+        "\u2afe": "±",
+        "\u2af9": "+",
+        "\u2afd": "=",
+        "\u2b03": "~",
+        "\u2423": "α",
+        "\u2424": "β",
+    }
 )
 # Only in the files whose settings name them (DOCUMENTS: `bar_signs` for "bar", `signs` for the
 # others), where the page was seen to mean the sign: elsewhere the same characters can be what
@@ -682,12 +734,58 @@ SIGN_GROUPS = {
         # as the font's sign is put right (FONT_SIGNS), with no space before its figure
         (re.compile(r"(?<=[\s(])([<>]) (?=\d)"), r"\1"),
     ),
+    # The groups below were found in the built library's text: every place each one changes was
+    # read there (its other reading is no quantity: "> −75 kg", "score 5 0", "25 lg/d"), but not
+    # against the page image, which only the owner's copy has (review of 2026-12-22).
+    #
+    # ACG's and ASH's sign font beside "comma_dot": ">" also with a space after it ("dot_space",
+    # ATS OHS 2019 too), "≤" as "#", "=" as "5" and "×" as "3". A "5" only after what a figure
+    # is given of; a minus, which this font gives as "2" ("difference 5 233%"), cannot be told,
+    # so a difference is left as read
+    "dot_space": ((re.compile(r"(?<=[\w)] )\.\s(?=\d)"), ">"),),
+    "pi_font": (
+        (re.compile(r"(?<!\w)#\s?(?=\d+(?:\.\d+)?(?:\)|\s?[a-z%]))"), "≤"),
+        (re.compile(r"\b(n|N|P|RR|OR|HR\]?|NNT|I2|R2|GBS|score|population) 5 (?=\d)"), r"\1 = "),
+        (re.compile(r"(?<=\d) 3 (?=10[9⁹])"), " × "),
+    ),
+    # "≥" as "$" (ACG, ASH, JACC's 2026 font); not a sum of money ("$200.", "$36.00", "$18,457")
+    "dollar": (
+        (
+            re.compile(
+                r"(?<![A-Za-z])\$\s?(?!\d+\.00)(?=\d{1,3}(?:\.\d+)?(?:\)|\s?[a-z%]|\s\(\d))"
+            ),
+            "≥",
+        ),
+    ),
+    "dollar_point": ((re.compile(r"(?<=\d)\$(?=\d)"), "."),),  # a decimal point as "$"
+    "backslash": ((re.compile(r"\\\s?(?=\.?\d)"), "<"),),  # "<" as "\"
+    # ">" as "." in files that also print a P value as ".04": only before a figure with a unit, a
+    # range's first figure or a figure with a point of its own (".4.5")
+    "dot_over": (
+        (
+            re.compile(
+                r"(?<=[\s(])\.(?=[1-9]\d{0,2}(?:\.\d|[\s-]?(?:%|dB|cm|mm|days|months|years|recent"
+                r"|atmospheres?)|\sto\s\d+\sdB))"
+            ),
+            ">",
+        ),
+    ),
+    "l_micro": ((re.compile(r"(?<![A-Za-z])l(?=(?:g|mol)\b)"), "µ"),),  # "µg" as "lg"
+    "nine_times": ((re.compile(r"(?<=\d) 9 (?=10[9⁹])"), " × "),),  # "×" as "9"
+    # the Journal of Hepatology's signs of 2016 and 2017: "≥" as "P", ">" as "[" (a reference
+    # closes its bracket), and "≤" as "6", which only the word before it tells ("ALP 640%")
+    "jhep_2017": (
+        (re.compile(r"(?<![\w/-])P(?=\d)"), "≥"),
+        (re.compile(r"\[(?=\d)(?![^\[\]]{0,40}\])"), ">"),
+        (re.compile(r"(?:(?<=\bALP )|(?<=\bGGT )|(?<=\bLSM )|(?<=\bpolyps ))6(?=\d)"), "≤"),
+    ),
 }
 
 
 def clean_signs(text, name=""):
     """`text` with the comparison signs a font garbled put right (SIGNS, and the SIGN_GROUPS the
     settings of the file `name` give)."""
+    text = text.translate(SIGN_LETTERS)
     for pattern, sign in SIGNS:
         text = pattern.sub(sign, text)
     told = settings(name)
@@ -699,19 +797,68 @@ def clean_signs(text, name=""):
     return text
 
 
+# Signs a font still garbles in a finished text, as the groups above put them right in the files
+# named: before or in a quantity with its unit, where the character read can be no part of it.
+# Counted by the library's screen (`odd_signs`), so that a guideline whose font is new here is
+# seen and named in DOCUMENTS once its pages are looked at (review of 2026-12-22)
+_UNIT = (
+    r"(?:%|(?:mg|kg|cm|mm|mL|ml|kPa|mmol|mmHg|mm Hg|dB|years?|months?|weeks?|days?|hours?"
+    r"|breaths)\b)"
+)
+ODD_SIGN = re.compile(
+    r"[<>]\s?−\s?\d[\d.,]*\s?"
+    + _UNIT  # the sign and its bar apart
+    + r"|(?<=[a-z)] ),\s?\d[\d.]*\s?"
+    + _UNIT  # "," for "<"
+    + r"|(?<=[a-z)] )\.[1-9]\d{1,2}\s?"
+    + _UNIT  # "." for ">"
+    + r"|(?<![A-Za-z])[$#\\]\s?\d[\d.]*\s?"
+    + _UNIT  # "$", "#" and "\\" for a comparison
+    + r"|(?<![\w/-])P\d[\d.]*\s?"
+    + _UNIT  # "P" for "at least"
+    + r"|\b(?:n|N|P|RR|OR|HR) 5 \.?\d"  # "5" for "="
+    + r"|(?<=\d) [39] 10[9⁹]"  # "3" or "9" for "×"
+    + r"|(?<=\d)\s?l(?:g/(?:kg|d|m|L|l)|mol/)"  # "l" for "µ"
+)
+
+
+def odd_signs(text):
+    """How many signs of a finished text read as a character its font set for another
+    (ODD_SIGN): a comparison, a times or a micro sign to read on its page."""
+    return len(ODD_SIGN.findall(text or ""))
+
+
 # A power of ten printed with its exponent raised ("10" and a small "9" above the line) reads
 # "109" in pdftotext's text: a figure as wrong as a wrong dose (issue #334). A "10" and one or
 # two digits after it, after a multiplication sign or before a count's unit, is written with the
 # exponent raised ("10⁹") when `pdftotext -bbox` shows on the row's page (or the next) that
-# digit in a smaller box, raised, right after a word that ends in "10"; otherwise it is left as
-# it is read.
+# digit in a smaller box, raised, right after a word that ends in "10". Where the page does not
+# show it (a font whose raised figure is as large, or a PDF whose text is flat), only a figure
+# that can be nothing else is raised (POWER_SURE): one multiplied by a "10" and an exponent, per
+# litre or millilitre ("0.5 × 109/L" is no 109 of anything). Any other is left as it is read,
+# and the library's screen counts it (`flat_powers`; review of 2026-12-22).
 _POWER_EXP = r"10\s?(?P<exp>[3-9]|1[0-8])(?![\d,.]\d|\d|\s?%)"
 POWER_FLAT = re.compile(
     r"(?<![A-Za-z])[×xX]\s?"
     + _POWER_EXP
     + r"|(?<![\d.,])"
     + _POWER_EXP.replace("exp", "exp2")
-    + r"(?=\s?(?:/\s?[lL]\b|cells?/[lL]\b|cells? per|copies|CFU|cfu|per litre))"
+    + r"(?=\s?(?:/\s?[mµμ]?[lL]\b|cells?/[lL]\b|cells? per|copies|CFU|cfu|per litre"
+    r"|colon(?:y|ies)\b|white blood cells\b))"
+)
+# "/L", "cells/L", "L−1" (its minus lost or not)
+_PER_VOLUME = r"(?:\s?(?:cells?|platelets)?\s?/\s?[mµμ]?[lL]\b|\s?[lL]\s?[\ufffd−–-]?\s?1\b)"
+POWER_SURE = re.compile(
+    r"(?<=\d)(?P<times>\s?[×xX]\s?)10(?P<exp>[3-9]|1[0-2])(?=" + _PER_VOLUME + ")"
+)
+# what is left of them in a finished text: with the multiplication sign or the unit that makes a
+# power of ten of it, or with the exponent gone ("× 10 /L", LOST_POWER)
+FLAT_POWER = re.compile(
+    r"(?:(?<=\d)\s?(?:[×xX\ufffd]\s?)10(?:[3-9]|1[0-2])|(?<![\d.,/])10(?:[3-9]|1[0-2]))(?="
+    + _PER_VOLUME
+    + r"|\s?(?:CFU|cfu|colon(?:y|ies)|white blood cells|platelets)\b)"
+    r"|(?<![\d.,/])10[3-9]\s?[-–]\s?10[3-9](?=\s?(?:IU|copies)/)"
+    r"|(?<=\d)\s?[×xX\ufffd]\s?10(?=\s?/\s?[mµμ]?[lL]\b)"
 )
 SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 _BBOX_WORDS = re.compile(
@@ -756,6 +903,19 @@ def _raise(m, near):
     return m.group(0)[:at].rstrip() + exp.translate(SUPERSCRIPT)
 
 
+def sure_powers(text):
+    """`text` with each power of ten that can be nothing else (POWER_SURE) written as one."""
+    return POWER_SURE.sub(
+        lambda m: m.group("times") + "10" + m.group("exp").translate(SUPERSCRIPT), text
+    )
+
+
+def flat_powers(text):
+    """How many powers of ten a finished text still holds without their raised exponent
+    (FLAT_POWER): a figure to read on its page."""
+    return len(FLAT_POWER.findall(text or ""))
+
+
 def raise_powers(rows, raised):
     """`rows` with each power of ten whose exponent the page printed raised (`raised`, as
     `raised_powers` gives it, pages from 1) written so ("×10⁹/L"), and the count of changes."""
@@ -765,7 +925,7 @@ def raise_powers(rows, raised):
         page = r.get("page") or 0
         near = set().union(*(raised[p - 1] for p in (page, page + 1) if 0 < p <= len(raised)))
         text = POWER_FLAT.sub(lambda m, near=near: _raise(m, near), r["text"])
-        text = lost_powers(text, near)
+        text = sure_powers(lost_powers(text, near))
         if text != r["text"]:
             r["text"], changed = text, changed + 1
     return rows, changed
@@ -909,8 +1069,9 @@ def tidy(rows, path, reading=None):
     if pages:
         try:
             raise_powers(rows, powers_of(path, pages, reading))
-        except OSError:  # no pdftotext: the rows as read
-            return rows
+        except OSError:  # no pdftotext: the rows as read, but for what needs no page
+            for r in rows:
+                r["text"] = sure_powers(r["text"])
     return rows
 
 
@@ -919,7 +1080,7 @@ def passage_pages(path, reading=None):
     put right as the rows' is, page by page: a symbol font's glyphs and the file's control
     characters (`pdf_pages`), the signs a font garbled (`clean_signs`), and the powers of ten
     whose exponent the page printed raised (`raise_powers`, `lost_powers`; by the page's own
-    `pdftotext -bbox`, read only for a page that has one). Ends with an empty page, as
+    `pdftotext -bbox`, read only for a page that has one; `sure_powers`). Ends with an empty page, as
     pdftotext's output split at its form feeds does."""
     reading = _reading(reading)
     pages = pdf_pages(path, reading=reading) + [""]
@@ -932,15 +1093,15 @@ def passage_pages(path, reading=None):
         return pages
     try:
         raised = powers_of(path, want, reading)
-    except OSError:  # no pdftotext -bbox: the powers as read
-        return pages
+    except OSError:  # no pdftotext -bbox: the powers as read, but for what needs no page
+        return [sure_powers(page) for page in pages]
     out = []
     for n, page in enumerate(pages, 1):
         if n in want and n <= len(raised) and raised[n - 1]:
             near = raised[n - 1]
             page = POWER_FLAT.sub(lambda m, near=near: _raise(m, near), page)
             page = lost_powers(page, near, lone=True)
-        out.append(page)
+        out.append(sure_powers(page))
     return out
 
 
