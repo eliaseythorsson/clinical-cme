@@ -336,8 +336,8 @@ def claims_signed_read(work, st, bank):
 
 
 def claims_corrected_cards(work, st):
-    """{(fact key, claim id): what the claim said (statement, url, source) once the owner had edited it on that card} (#757),
-    from every edit the deck holds, merged or not: a card marked UNSIGNED that he has corrected with
+    """{(fact key, claim id): what the claim said (statement, url, source) once the owner had
+    edited it on that card} (#757), from every edit the deck holds, merged or not: a card marked UNSIGNED that he has corrected with
     its claim says what the claim says, though the claim was edited after the card was written."""
     path = claims_signed_file(work)
     if not claims_signing(st) or not os.path.isfile(path):
