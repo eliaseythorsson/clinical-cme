@@ -391,6 +391,28 @@ def test_a_charset_named_only_in_the_page_is_read_and_cp1252_is_the_last_resort(
     assert text_of(xml + b"</p></a>", "application/xml") == "5 \u00b5g"
 
 
+def test_a_dash_of_windows_on_a_page_that_names_latin_1_is_a_dash():
+    for name in ("iso-8859-1", "latin1", "ISO-8859-15"):
+        kind = "text/html; charset=" + name
+        assert text_of(b"<p>5\x9610 mg \xb5</p>", kind) == "5\u201310 mg \u00b5"
+
+
+def test_a_page_of_utf8_with_a_bad_byte_or_a_cut_end_is_still_utf8(monkeypatch):
+    body = "<p>\u2265 5 \u00b5g \u2013 10".encode()
+    assert text_of(body + b"\xff mg</p>") == "\u2265 5 \u00b5g \u2013 10\ufffd mg"
+    cut = "<p>made-up 5 \u00b5g \u00b5"
+    monkeypatch.setattr(fs, "MAX_BYTES", len(cut.encode()) - 1)
+    assert text_of((cut + " mg").encode(), "text/html") == "made-up 5 \u00b5g \ufffd"
+    assert fs.decode("5 \u00b5g".encode("cp1252"), "text/html; charset=utf-8") == "5 \u00b5g"
+
+
+def test_the_mark_of_utf8_comes_before_every_name_and_a_page_s_own_utf16_is_not_believed():
+    body = "\ufeff<p>5 \u00b5g</p>".encode()
+    assert text_of(body, "text/html; charset=iso-8859-1") == "5 \u00b5g"
+    named = '<meta charset="utf-16"><p>made-up 5 \u00b5g.</p>'.encode()
+    assert text_of(named + b" " * (len(named) % 2), "text/html") == "made-up 5 \u00b5g."
+
+
 def test_the_charset_of_the_header_comes_first():
     body = "<p>5 \u00b5g</p>".encode("utf-16-le")
     assert text_of(body, "text/html; charset=utf-16-le") == "5 \u00b5g"

@@ -525,20 +525,34 @@ def obstacle(text, title="", kind="html"):
     return None
 
 
+# Bytes 0x80 to 0x9f are controls in ISO 8859 and signs (a dash, a quote) in windows-1252: a
+# page that names the first and holds them means the second, and every browser reads it so.
+_C1 = {code: bytes([code]).decode("cp1252", "replace") for code in range(0x80, 0xA0)}
+
+
 def decode(raw, content_type):
-    """The bytes as text: by the header's charset, else the one the page names in its first
-    lines (`<meta charset>`, an XML declaration), else UTF-8, else windows-1252. A name is
-    taken only from `CHARSETS`: a page does not choose its decoder among all the interpreter
-    has (one of them, punycode, takes minutes over a large page)."""
+    """The bytes as text: by the mark of UTF-8 at their start, else the header's charset, else
+    the one the page names in its first lines (`<meta charset>`, an XML declaration), else
+    UTF-8, else windows-1252. A name is taken only from `CHARSETS`: a page does not choose its
+    decoder among all the interpreter has (one of them, punycode, takes minutes over a large
+    page). A page of UTF-8 with a few bytes that are not is still one: only those are lost."""
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw[3:].decode("utf-8", "replace")
     names = [m.group(1) for m in [re.search(r"charset=\"?([\w-]+)", content_type or "", re.I)] if m]
     meta = re.search(rb"(?:charset|encoding)\s*=\s*[\"']?([\w-]+)", raw[:2048], re.I)
-    if meta:
+    if meta and not re.match(rb"utf-?16", meta.group(1), re.I):  # it was read as single bytes
         names.append(meta.group(1).decode("ascii", "replace"))
     for name in [name for name in names if CHARSETS.match(name.lower())] + ["utf-8"]:
         try:
-            return raw.decode(name)
+            text = raw.decode(name)
         except (LookupError, UnicodeDecodeError):
+            if name.lower() in ("utf-8", "utf8"):
+                text = raw.decode("utf-8", "replace")
+                lost = text.count("\ufffd")
+                if sum(1 for c in text if c > "\x7f") >= 2 * lost:  # no fewer read than lost
+                    return text
             continue
+        return text.translate(_C1) if re.match(r"iso-8859|latin", name, re.I) else text
     return raw.decode("cp1252", "replace")
 
 
