@@ -145,3 +145,15 @@ Decided:
   it is written for `porter unicode61`. A change to the tokenizer needs `fts_words` changed
   with it; `tests/test_evidence_readers.py` (`fts_words` against FTS5's own words) is what
   catches one that is not.
+
+## Amended by issue #750
+
+- A claim's line may name several guidelines. `evidence-match` searches each one an index lists,
+  on its own, and says per tag which index holds it and how many rows and passages matched
+  (`searched`). Before, only one name was looked for, and a guideline the library held in full was
+  read from the web, cut off, without a sign of it.
+- A tag without its year, or a NICE number alone, stands for the newest listed document of that
+  name or number, never for one older than the year the line gives.
+- A guideline an index holds whose text has none of the claim's keywords together is listed under
+  `ask_again`: silence there is a matter of words until it has been asked in its own.
+- The tagged guideline's passages are all weighed, not only those among an index's best 400.

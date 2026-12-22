@@ -37,8 +37,8 @@ On top of it:
 
 ## 0. Before the web: the evidence indexes
 
-Passages of sources are indexed outside the round (issue #243), and the engine finds a claim's
-passages in them in well under a second. Ask it before any search. `<work>` is the folder of
+Passages of sources are indexed outside the round (issue #243): ask the engine for a claim's
+before any search. `<work>` is the folder of
 your list file; `<skill>` the folder that holds `references/`.
 
 1. The open-text index, if `<work>/evidence_open.jsonl.gz` is not there yet, in the shell:
@@ -52,13 +52,16 @@ your list file; `<skill>` the folder that holds `references/`.
 2. `python3 <skill>/scripts/cme.py evidence-match --work <work> --find '1=<keywords>' --tag
    '1=<guideline tag>' --find '2=…'`: one `--find` per claim of the list (its number, then the
    two to five words or short phrases the source would use for it, separated by `;`: the
-   condition, the drug or test, the threshold's name), and `--tag` with the guideline tag the
-   claim cites, when it cites one; and, for a list line that ends with `rows: <id>; <id>`
+   condition, the drug or test, the threshold's name), and a `--tag` for **each** guideline the
+   claim cites; a guideline that words its part otherwise gets a `--find` of its own; and, for
+   a list line that ends with `rows: <id>; <id>`
    (rule 16: the author wrote the claim from those rows), `--row '1=<id>; <id>'`. Each passage
    comes as the part round the keywords; when a recommendation is cut off there, ask for that
    claim again with `--full`. When the library
    holds the tagged guideline's recommendations as rows, the claim comes back with `rows`
-   first, then the passages (`found`).
+   first, then the passages (`found`). `searched` says, per tag, which index holds it (`in`) and
+   how many `rows` and `passages` matched. **Never read on the web a guideline an index holds
+   until its text was asked in its own words**: for each tag under `ask_again`, do so.
 3. **Rows of the learner's library.** When `evidence-match` prints a `read` line (rows may come
    back: `rows`, `cited`, `misses`), read the two files it names before settling anything,
    `evidence_rows.md` and `standards_evidence.md` (rule 16): a claim **settled from a row**
@@ -165,7 +168,8 @@ recommendation) exactly as the source gives them.
 link (DOI, PubMed or the society's page).
 **Tried:** the routes attempted, in order, each with its outcome — required when the status is
 "not verified", e.g. `PMC (browser check); PubMed abstract (no figure); Europe PMC (abstract
-only); publisher page (paywall)`.
+only); publisher page (paywall)`. The library first, per tag: `library: NICE NG1 2030, 0 hits`,
+or `not held`; never "no passage".
 **Blocks:** the block ids at the end of the list line, copied as they are (`Q1 missed, Q4.2 missed`).
 **Settled by:** the step of the ladder that settled it (below).
 **Paper:** the paper that settled it, only when `Settled by:` is `web` and the source is a trial,

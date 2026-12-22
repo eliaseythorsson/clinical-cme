@@ -260,9 +260,11 @@ class Index:
         "p. N · heading"), in the order written."""
         raise NotImplementedError
 
-    def candidates(self, rungs):
+    def candidates(self, rungs, documents=None):
         """([(order, document, locator, text)], {keyword: passages that hold it}) for a
-        claim's keywords."""
+        claim's keywords: the index's best CANDIDATES passages; with `documents` (their places
+        in the header), every passage of those that holds a keyword (issue #750). The counts
+        are of the whole index either way."""
         raise NotImplementedError
 
 
@@ -318,9 +320,10 @@ class LinesIndex(_RowsInMemory):
             and (r[LOCATOR] == head or str(r[LOCATOR]).startswith(head + " · "))
         ]
 
-    def candidates(self, rungs):
+    def candidates(self, rungs, documents=None):
         """The passages that hold one of the keywords as the database's full-text index finds
-        them, and its best CANDIDATES of them by the same rank (bm25; issue #379)."""
+        them, and its best CANDIDATES of them by the same rank (bm25; issue #379), or all of
+        those in `documents`."""
         if self._words is None:
             self._words = [_spaced_words(r[TEXT]) for r in self.passages]
             self._sizes = [len(t.split()) for t in self._words]
@@ -329,6 +332,12 @@ class LinesIndex(_RowsInMemory):
         query = [(s, held[w]) for w, s in asked if s]  # the database's query: a phrase each
         if not query or not self.count:
             return [], held
+        if documents is not None:
+            return [
+                (n, p[DOCUMENT], p[LOCATOR], p[TEXT])
+                for n, (p, words) in enumerate(zip(self.passages, self._words))
+                if p[DOCUMENT] in documents and any(sought in words for sought, _ in query)
+            ], held
         total, sizes = self.count, self._sizes
         average = sum(sizes) / total
         idf = [max(math.log((total - hits + 0.5) / (hits + 0.5)), 1e-6) for _, hits in query]
@@ -389,7 +398,7 @@ class CardsIndex(_RowsInMemory):
     def page_passages(self, document, page):
         return []
 
-    def candidates(self, rungs):
+    def candidates(self, rungs, documents=None):
         return [], {w: 0 for w, _ in rungs}
 
 
@@ -454,8 +463,8 @@ class DbIndex(Index):
             (document, head, head + " · %"),
         ).fetchall()
 
-    def candidates(self, rungs):
-        """The database's best CANDIDATES by its full-text rank."""
+    def candidates(self, rungs, documents=None):
+        """The database's best CANDIDATES by its full-text rank, or all of `documents`."""
         phrases = [(w, _phrase(w)) for w, _ in rungs]
         held = {}
         for w, ph in phrases:
@@ -469,6 +478,14 @@ class DbIndex(Index):
         query = " OR ".join(ph for _, ph in phrases if ph)
         if not query:
             return [], held
+        if documents is not None:
+            found = self.db.execute(
+                "select p.id, p.doc, p.locator, p.text from passages_fts f join passages p "
+                "on p.id = f.rowid where passages_fts match ? and p.doc in (%s) order by p.id"
+                % ", ".join("?" * len(documents)),
+                [query] + sorted(documents),
+            ).fetchall()
+            return [tuple(f) for f in found], held
         found = self.db.execute(
             "select p.id, p.doc, p.locator, p.text from passages_fts f join passages p "
             "on p.id = f.rowid where passages_fts match ? order by bm25(passages_fts) limit ?",
@@ -643,7 +660,8 @@ def library_reach(folder):
 def ladder_misses(work, indexes, claims, confirmed):
     """The keys of the claims the small files leave open ([] when the library is in the work
     folder, or the learner has none): no row that settles a claim (`confirmed` or `agreed`,
-    ROW_SETTLES), cited or matched, came back for them."""
+    ROW_SETTLES), cited or matched, came back for them, or, of several guidelines a claim cites,
+    one is in none of the small files, which hold only a part of the library (issue #750)."""
     if any(index.source == "personal" for index in indexes):
         return []
     has_small = any(index.source == "cards" for index in indexes) or bool(confirmed.by_row)
@@ -654,7 +672,9 @@ def ladder_misses(work, indexes, claims, confirmed):
         rows = [r for r in claim.get("cited") or [] if r.get("found")] + list(
             claim.get("rows") or []
         )
-        if not any(r.get("status") in ROW_SETTLES for r in rows):
+        searched = claim.get("searched") or []
+        unseen = len(searched) > 1 and not all(s["in"] for s in searched)
+        if unseen or not any(r.get("status") in ROW_SETTLES for r in rows):
             out.append(claim["key"])
     return out
 
@@ -667,6 +687,67 @@ def _tags(doc):
     """The tag keys a document answers to: its own, and those of the same file under another
     name (`also`)."""
     return {_tag_key(t) for t in [doc.get("tag")] + list(doc.get("also") or []) if t}
+
+
+def _tagged(index, want):
+    """The places in an index's header of the documents that answer to a tag key."""
+    if not want:
+        return set()
+    return {n for n, doc in enumerate(index.header["documents"]) if want in _tags(doc)}
+
+
+NICE_NUMBER_RE = re.compile(r"\b(ng|cg|ta|qs|ph|sg) ?(\d+)\b")
+
+
+def _nice_number(key):
+    """The NICE number a tag key names ("nice ng239 2024": "ng239"), or None."""
+    m = NICE_NUMBER_RE.search(key)
+    return m.group(1) + m.group(2) if m else None
+
+
+def held_tag(indexes, tag):
+    """The tag under which the indexes list the guideline a claim's line names as `tag` (issue
+    #750), or None: the tag itself; else, for a line that writes no edition ("NICE NG239") or
+    writes a NICE number in other words ("NG239 (B12 deficiency)"), the newest listed document
+    of that name or number, never one older than the year the line gives."""
+    want = _tag_key(tag)
+    if not want:
+        return None
+    if any(_tagged(index, want) for index in indexes):
+        return tag
+    (name, year), number, best = _edition(tag), _nice_number(want), None
+    for index in indexes:
+        for doc in index.header["documents"]:
+            for listed in [doc.get("tag")] + list(doc.get("also") or []):
+                theirs, edition = _edition(listed)
+                same = (
+                    number == _nice_number(_tag_key(listed))
+                    if number
+                    else bool(name) and not year and name == theirs
+                )
+                if same and edition >= year and (best is None or edition > best[0]):
+                    best = (edition, listed)
+    return best[1] if best else None
+
+
+# a comma between two tags, not the one inside a tag ("NICE NG12 2015, updated 2026")
+TAG_COMMA_RE = re.compile(r",(?!\s*(?:updated\b|\d))", re.I)
+
+
+def claim_tags(indexes, given):
+    """[(tag as given, the tag it is listed under or None)] of a claim's `--tag` values (issue
+    #750), each once: a value or a list of them, each one tag or several separated by `;` (as
+    a decision point names two guidelines) or by commas. A value that is a listed tag as it
+    stands is not cut."""
+    out = {}
+    for value in [given] if isinstance(given, str) else given or []:
+        whole = held_tag(indexes, value) == value
+        for part in [value] if whole else split_words(value):
+            whole = held_tag(indexes, part) == part
+            for piece in [part] if whole else TAG_COMMA_RE.split(part):
+                if _tag_key(piece):
+                    out.setdefault(_tag_key(piece), (piece.strip(), held_tag(indexes, piece)))
+    return list(out.values())
 
 
 def window(text, rungs, size):
@@ -718,13 +799,82 @@ def _pages_first(found, given):
 
 
 def match_claim(indexes, words, tag=None, top=EVIDENCE_TOP, confirmed=None, full=False, shown=()):
-    """(rows, passages, need) for one claim, as `evidence-match` gives them: the tagged
-    document's rows (`match_rows`, None when it has none), then the passages (`match_passages`),
-    a page a row gives (or one in `shown`) giving its passages last."""
-    rows = match_rows(indexes, words, tag, top, confirmed)
+    """(rows, passages, need) for one claim, as `evidence-match` gives them (`search_claim`)."""
+    return search_claim(indexes, words, tag, top, confirmed, full, shown)[:3]
+
+
+def search_claim(indexes, words, tag=None, top=EVIDENCE_TOP, confirmed=None, full=False, shown=()):
+    """(rows, passages, need, searched) for one claim. `tag` names the guidelines it cites, one
+    or several (`claim_tags`), and each one an index lists is searched on its own, in the order
+    given (issue #750): its rows (`match_rows`; None when no tagged document has any), up to
+    `top` a guideline, then its passages (`match_passages`), as many, a page a row gives (or one
+    in `shown`) giving its passages last. When no passage of a tagged document answers, the
+    passages are those of any document. `searched`: per tag, how it was searched and how many
+    of its rows and passages hold enough of the keywords (`tag_search`)."""
+    named = claim_tags(indexes, tag)
+    tags, seen = [], set()  # the listed tags, each document searched once
+    for _, listed in named:
+        places = {
+            (n, d) for n, index in enumerate(indexes) for d in _tagged(index, _tag_key(listed))
+        }
+        if places and not places & seen:
+            tags.append(listed)
+        seen |= places
+    rows = None
+    for one in tags:
+        found = match_rows(indexes, words, one, top, confirmed)
+        if found is not None:
+            rows = (rows or []) + found
     pages = set(shown) | {(_tag_key(r.get("tag")), r.get("page")) for r in rows or []}
-    passages, need = match_passages(indexes, words, tag, top, full, pages)
-    return rows, passages, need
+    need, passages = min(2, len(_rungs(words))), []
+    searched = [tag_search(indexes, words, given, listed) for given, listed in named]
+    answering = [
+        one for one in tags if any(s["passages"] for s in searched if s.get("as", s["tag"]) == one)
+    ]
+    for one in answering or [None]:
+        passages += match_passages(indexes, words, one, top, full, pages)[0]
+    return rows, passages, need, searched
+
+
+def tag_search(indexes, words, given, listed):
+    """How one tag of a claim was searched: {"tag" as given, "as" the tag it is listed under
+    when written otherwise, "in" the sources of the indexes that hold its text (none: no index
+    here could be searched for it), "rows" and "passages" the number of its rows and passages
+    that hold enough of the keywords, and its "url" when an index lists it}."""
+    out = {"tag": given}
+    if listed and listed != given:
+        out["as"] = listed
+    want, rungs = _tag_key(listed), _rungs(words)
+    held = []
+    for index in indexes:
+        docs = [index.header["documents"][n] for n in sorted(_tagged(index, want))]
+        if any(doc.get("rows") or doc.get("passages") for doc in docs):
+            held.append(index.source)
+    out["in"] = held
+    out["rows"] = len(_row_hits(indexes, rungs, want) or []) if held else 0
+    out["passages"] = len(_passage_hits(indexes, rungs, want)[0]) if held else 0
+    document = tagged_document(indexes, listed)
+    if document and document["url"]:
+        out["url"] = document["url"]
+    return out
+
+
+def _passage_hits(indexes, rungs, want=None):
+    """([(at, index, order, document, locator, text, keywords held)], the keyword counts of each
+    index) of the passages that hold enough of the keywords: with a tag key, every such passage
+    of its documents (never cut to an index's best, issue #750), else of each index's
+    CANDIDATES."""
+    need, out, counts = min(2, len(rungs)), [], []
+    for at, index in enumerate(indexes):
+        documents = None if want is None else _tagged(index, want)
+        rows, held_by = index.candidates(rungs, documents)
+        counts.append(held_by)
+        for n, document, locator, text in rows:
+            low = text.lower()
+            held = [w for w, r in rungs if r.where(low, "") == 0]
+            if len(held) >= need:
+                out.append((at, index, n, document, locator, text, held))
+    return out, counts
 
 
 def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown=()):
@@ -732,9 +882,9 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown
     of keywords a passage must hold). A passage counts when it holds at least two of the
     keywords (the one keyword, when only one is given). Best first: the keywords held, each
     weighing more the rarer it is in its index (a word of every abbreviation list weighs
-    little); then a document carrying the guideline `tag` the claim cites; then the learner's
-    own library before the open index; then the newer document; then the order written. When
-    the tagged document answers, only it does. A document (of one index) gives at most two
+    little); then the learner's own library before the open index; then the newer document;
+    then the order written. When the document of the guideline `tag` the claim cites answers,
+    only it does, and all its passages are weighed (issue #750). A document (of one index) gives at most two
     passages, except the tagged document answering alone, whose further passages fill the
     places left (issue #586). A page already given (`shown`: (tag key, page) of the rows before
     the passages, or an earlier passage) gives a passage only after the pages not yet given;
@@ -745,29 +895,21 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown
     rungs = _rungs(words)
     need = min(2, len(rungs))
     want = _tag_key(tag)
-    asked = [index.candidates(rungs) for index in indexes]
+    hits, counts = _passage_hits(indexes, rungs, want)
+    alone = bool(hits)  # the tagged document answers: only it does
+    if not alone:
+        hits, counts = _passage_hits(indexes, rungs)
     total = sum(index.count for index in indexes)
     weight = {
-        w: math.log(1 + (total + 1) / (sum(held_by.get(w, 0) for _, held_by in asked) + 1))
+        w: math.log(1 + (total + 1) / (sum(held_by.get(w, 0) for held_by in counts) + 1))
         for w, _ in rungs
     }
     found = []
-    for at, (index, (rows, _)) in enumerate(zip(indexes, asked)):
-        docs = index.header["documents"]
-        for n, document, locator, text in rows:
-            low = text.lower()
-            held = [w for w, r in rungs if r.where(low, "") == 0]
-            if len(held) < need:
-                continue
-            doc = docs[document]
-            tagged = bool(want) and want in _tags(doc)
-            year = doc.get("year") if isinstance(doc.get("year"), int) else 0
-            score = round(sum(weight[w] for w in held), 3)
-            key = (-score, not tagged, at, -year, n)
-            found.append((key, index.source, document, doc, locator, text, held, tagged))
-    alone = any(f[7] for f in found)
-    if alone:
-        found = [f for f in found if f[7]]
+    for at, index, n, document, locator, text, held in hits:
+        doc = index.header["documents"][document]
+        year = doc.get("year") if isinstance(doc.get("year"), int) else 0
+        score = round(sum(weight[w] for w in held), 3)
+        found.append(((-score, at, -year, n), index.source, document, doc, locator, text, held))
     found.sort(key=lambda x: x[0])
     taken, within, over = {}, [], []
     for f in found:
@@ -782,7 +924,7 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown
     more, more_again = _pages_first(over, given)
     order = fresh + more + again + more_again  # a page not yet given before one that is
     out = []
-    for _, source, _document, doc, locator, text, held, _tagged in order:
+    for _, source, _document, doc, locator, text, held in order:
         out.append(
             {
                 "source": source,
@@ -807,14 +949,29 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     best first: the keywords held, each weighing more the rarer it is among the document's
     rows; then the order written. A row is given whole (up to EVIDENCE_PASSAGE characters),
     with its `status` by the confirmations (`confirmed`, as `Confirmations` holds them)."""
-    want = _tag_key(tag)
+    found = _row_hits(indexes, _rungs(words), _tag_key(tag))
+    if found is None:
+        return None
+    confirmed = confirmed or Confirmations([])
+    out = []
+    for _, _, index, row, document, text, held in found[:top]:
+        out.append(row_out(index, row, document, text, confirmed, tag))
+        out[-1]["matched"] = held
+        for k in ("context", "text", "expanded", "unexplained", "second_text"):  # wording last
+            if k in out[-1]:
+                out[-1][k] = out[-1].pop(k)
+    return out
+
+
+def _row_hits(indexes, rungs, want):
+    """The rows of a tag key's documents that hold enough of the keywords, best first, as
+    `match_rows` orders them; None when no index has rows of them."""
     if not want:
         return None
-    rungs = _rungs(words)
     need = min(2, len(rungs))
     asked, has_rows = [], False
     for index in indexes:
-        documents = {n for n, doc in enumerate(index.header["documents"]) if want in _tags(doc)}
+        documents = _tagged(index, want)
         if documents and index.row_count:
             has_rows = has_rows or any(index.header["documents"][n].get("rows") for n in documents)
             asked += [
@@ -835,15 +992,7 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
                 (-round(sum(weight[w] for w in held), 3), n, index, row, document, text, held)
             )
     found.sort(key=lambda x: x[:2])
-    confirmed = confirmed or Confirmations([])
-    out = []
-    for _, _, index, row, document, text, held in found[:top]:
-        out.append(row_out(index, row, document, text, confirmed, tag))
-        out[-1]["matched"] = held
-        for k in ("context", "text", "expanded", "unexplained", "second_text"):  # wording last
-            if k in out[-1]:
-                out[-1][k] = out[-1].pop(k)
-    return out
+    return found
 
 
 def _listed(value):
@@ -912,22 +1061,24 @@ def _word_set(text):
 
 def cited_row(indexes, rid, words, tag, confirmed):
     """The row a claim cites by its id (rule 16: the author wrote from it), whether or not it
-    holds the claim's keywords: as `row_out` gives it, with `tag_cited` (whether its document is
-    the guideline the claim cites) and, unless it settles the claim (ROW_SETTLES), `passage`: the passage of its
-    page that shares most of its words, to read it against (the part round the claim's keywords
-    when it is long). {"row": id, "found": false} when no index holds it (a rebuilt library may
-    have given the row another id)."""
-    rungs = _rungs(words)
+    holds the claim's keywords: as `row_out` gives it, with `tag_cited` (whether its document is a
+    guideline the claim cites: `tag`, one or a list) and, unless it settles the claim
+    (ROW_SETTLES), `passage`: the passage of its page that shares most of its words, to read it
+    against (the part round the claim's keywords when it is long). {"row": id, "found": false}
+    when no index holds it (a rebuilt library may have given the row another id)."""
+    rungs, tags = _rungs(words), [tag] if isinstance(tag, str) else list(tag or [])
     for index in indexes:
         got = index.row_by_id(rid)
         if not got:
             continue
         row, document, text = got
-        out = row_out(index, row, document, text, confirmed, tag)
         doc = index.header["documents"][document]
+        own = [t for t in tags if _tag_key(t) in _tags(doc)]
+        later = [t for t in tags if newer_edition(t, doc.get("tag"))]  # the row is then stale
+        out = row_out(index, row, document, text, confirmed, (own + later + tags + [None])[0])
         out["found"] = True
-        if tag:
-            out["tag_cited"] = _tag_key(tag) in _tags(doc)
+        if tags:
+            out["tag_cited"] = bool(own)
         if out["status"] not in ROW_SETTLES:
             mine = _word_set(text)
             on_page = index.page_passages(document, row.get("page"))
@@ -993,13 +1144,25 @@ ROWS_READ = (
 )
 
 
+# A guideline an index holds in full whose text has none of a claim's keywords together (issue
+# #750: a claim on a drug's schedule, a guideline that never names the drug) is not a guideline
+# without an answer.
+ASK_AGAIN = (
+    "an index holds the text of these guidelines, but no passage or row of theirs holds two of the "
+    "claim's keywords: before any web route, ask again under that tag with the guideline's own "
+    "words for its part of the claim (the condition, the test, what it recommends; no drug name "
+    "it may not use)"
+)
+
+
 def cmd_evidence_match(args):
     """Passages for claims' keywords from the evidence indexes in the work folder
     (references/evidence_library.md): the checker's first route."""
     indexes = round_evidence(args.work)
     finds = _finds(args.find, "--find")
-    tags = dict(_finds(args.tag, "--tag"))
-    cites = {}
+    tags, cites = {}, {}
+    for k, tag in _finds(args.tag, "--tag"):  # a claim may cite several guidelines (#750)
+        tags.setdefault(k, []).append(tag)
     for k, ids in _finds(args.row, "--row"):
         cites.setdefault(k, []).extend(i for i in split_words(ids) if i)
     stray = sorted(set(tags) - {k for k, _ in finds})
@@ -1049,12 +1212,13 @@ def cmd_evidence_match(args):
         words = claim_words(text)
         if not words:
             die("--find %s has no keyword" % key)
+        named = claim_tags(indexes, tags.get(key))
         cited = [  # the rows the author cites for it (rule 16): read by their id first
-            cited_row(indexes, rid, words, tags.get(key), confirmed)
+            cited_row(indexes, rid, words, [listed or given for given, listed in named], confirmed)
             for rid in dict.fromkeys(cites.get(key, ()))
         ]
         shown = {(_tag_key(r.get("tag")), r.get("page")) for r in cited}
-        rows, passages, need = match_claim(
+        rows, passages, need, searched = search_claim(
             indexes, words, tags.get(key), top, confirmed, args.full, shown
         )
         claim = {"key": key, "need": need}
@@ -1063,7 +1227,10 @@ def cmd_evidence_match(args):
         if rows is not None:  # the tagged document has rows: those first, then the passages
             claim["rows"] = rows
         claim["found"] = passages
-        document = tagged_document(indexes, tags.get(key))
+        if searched:
+            claim["searched"] = searched
+        documents = (tagged_document(indexes, listed) for _, listed in named)
+        document = next((d for d in documents if d), None)
         if document:
             claim["document"] = document
         claims.append(claim)
@@ -1083,6 +1250,15 @@ def cmd_evidence_match(args):
             "then ask evidence-match again for them only (evidence_check.md §0)"
             % library_fetch(args.work, learner_library(args.work))
         )
+    silent = [
+        {"key": claim["key"], "tag": s["tag"]}
+        for claim in claims
+        for s in claim.get("searched") or []
+        if set(s["in"]) - {"cards"} and not s["rows"] and not s["passages"]
+    ]
+    if silent:
+        out["ask_again"] = silent
+        out["ask_again_how"] = ASK_AGAIN
     print(json.dumps(out, ensure_ascii=False))
 
 
