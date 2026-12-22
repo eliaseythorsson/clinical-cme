@@ -10,7 +10,7 @@
 //     downloads: true (the runtime offers downloads) or an error code
 //     its saves reject with, or "waits": a save stays open until the action {answer: true} (saved)
 //     or {answer: false} (refused)), fail: {<path>: <n>} (the first n writes of it fail)}.
-//     An action {key: <key>, tag: <TAG>} is a key pressed on an element of that kind; the target
+//     An action {stop: true} prints the page as it stands, no timer run. An action {key: <key>, tag: <TAG>} is a key pressed on an element of that kind; the target
 //     answers closest() for a list of tag names. An action may also be
 //     {set: <id>, value: <v>} (a field set, then "change"), or {click: <id>, data_id: <v>}
 //     (a click on a child carrying data-id, as the retired list's Bring back; with data_act, a
@@ -117,6 +117,7 @@ async function fetch_(p){
 }
 // downloads: true saves; a string is the error code every save rejects with (as the runtime's)
 const waiting = [];
+let stopped = false;
 const downloads = {save: async (f) => {
   if (spec.downloads === "waits" && !(await new Promise(res => waiting.push(res)))) throw {code: "declined"};
   if (spec.downloads === "waits") { saved.push({filename: f.filename, data: f.data}); return {status: "saved"}; }
@@ -143,6 +144,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
     else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
     else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
     else if (a.tick) el(a.tick).checked = true;
+    else if (a.stop) stopped = true;
     else if ("answer" in a) waiting.shift()(a.answer);
     else if (a.key) {
       const target = {tagName: a.tag, closest: (s) => s.split(",").includes(a.tag.toLowerCase()) ? target : null};
@@ -162,7 +164,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
     await settle();
   }
   // the summary written a moment after the last review
-  while (timers.some(t => t.ms < 10000)) {
+  while (!stopped && timers.some(t => t.ms < 10000)) {
     const due = timers.filter(t => t.ms < 10000); timers = timers.filter(t => t.ms >= 10000);
     for (const t of due) t.fn();
     await settle();

@@ -14,12 +14,6 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   weekly merge. A claim in doubt is still settled on the signing page. A new card on a claim you
   rejected stays out of review. No other learner's deck shows it.
 
-## Page update 5.14.0
-
-- **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
-  adds a second round with its own numbers of questions and with or without the case. The page
-  shows both estimates and which round is next. Your rounds stay as they are until you change them.
-
 ## Flashcard deck 1.6.0
 
 - **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and
@@ -27,6 +21,20 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   answer, links to its source, and says so in the CSV and in Anki. The mark goes when the claim is
   signed, and the card is set aside when the claim is in doubt. The setting is off by default;
   every other deck is as before.
+
+## Flashcard deck 1.5.1
+
+- **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other
+  cards went there before it.
+- A suggestion you are writing is kept when the old cards are deleted meanwhile (they wait until
+  you send it; Cancel leaves them), and Undo stays
+  when there was none left to delete.
+
+## Page update 5.14.0
+
+- **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
+  adds a second round with its own numbers of questions and with or without the case. The page
+  shows both estimates and which round is next. Your rounds stay as they are until you change them.
 
 ## Flashcard deck 1.5.0
 

@@ -1,8 +1,8 @@
 # The ledger: a session entry
 
-One entry of the ledger's `sessions` (§1.2); the ledger's whole layout is in `state_layout.md` §1.
-Section numbers continue those of the old single `state_schema.md` (now an index of these files);
-a § without a file name is a section of this file.
+One entry of the ledger's `sessions` (§1.2); the whole layout is in `state_layout.md` §1.
+Section numbers continue those of the old `state_schema.md` (now an index);
+a § without a file name is in this file.
 
 ## 1.2 A session entry
 
@@ -20,7 +20,7 @@ A session entry:
            {"type": "mcq", "topic": "CARD-03", "mastery": 5, "confidence": "sure", "correct": true, "retests": "G0004", "stem": "…", "coding": {"errors": []}},
            {"type": "focused", "topic": "HEME-04", "mastery": 3, "confidence": "unsure", "aspect": "management", "stem": "…",
             "coding": {"art": {"MGMT": 1}, "errors": [{"element": "…", "category": "knowledge", "knowledge_type": "numeric", "art_domain": "MGMT", "severity": "important"}]}}],
- "why": {"RENAL-02": "due", "CARD-03": "due"}, "self_performance": 3, "self_comfort": {"RENAL-02": 5},
+ "why": {"RENAL-02": "repeat", "CARD-03": "gap"}, "self_performance": 3, "self_comfort": {"RENAL-02": 5},
  "reflection": {"solid": "…", "gaps": "…", "skipped": false}, "key_learning": ["…"],
  "case": {"topic": "RENAL-02", "patient": "34M", "setting": "ED", "presentation": "…", "diagnosis": "…", "twist": "…"},
  "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible"}],
@@ -71,6 +71,7 @@ whole tables before it, and the round as recorded): `close` puts the tables back
 the round with the reflection, once, writing the entry in the current shape; `save` of the next
 session drops them and marks the reflection skipped.
 
-`usage`, optional, is the round's usage record (`state_usage.md` §1.3).
+`usage`, optional: the round's usage record (`state_usage.md` §1.3). `pair` on an item: for
+`stats` only.
 
 Teaching points are the `key_learning` lines, identified as `<id>.<n>` (`S0021.2`).

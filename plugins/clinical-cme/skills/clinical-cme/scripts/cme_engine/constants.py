@@ -414,6 +414,14 @@ EVIDENCE_DEPTHS = (("guidance", 0), ("studies", 1), ("design", 2), ("frontier", 
 CONFIDENCE_LEVELS = ("sure", "unsure", "guess")
 CONF_PROB = {"sure": 0.9, "unsure": 0.6, "guess": 0.3}
 MIN_SESSIONS_FOR_REVIEW = 3
+# Hidden retests (issue #755, ADR 0041): the share of focused questions and of cases that ask an
+# earlier decision point again, the least and the most the chance of one item may be while it
+# makes up for the rounds before, how old that point is at least, and how many make a mean worth
+# showing.
+HIDDEN_RETEST_SHARE = 1 / 8
+HIDDEN_RETEST_CHANCE = (0.5, 4)  # as multiples of the share: 1 in 16, 1 in 2
+HIDDEN_RETEST_DAYS = 21
+HIDDEN_RETEST_MIN = 20
 REVIEW_GRACE_DAYS = 21
 ART_MAX = {"DG": 2, "PR": 2, "DDX": 2, "TEST": 2, "META": 1, "MGMT": 2}
 ART_LABELS = {

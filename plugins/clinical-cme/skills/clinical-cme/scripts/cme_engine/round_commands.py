@@ -22,6 +22,8 @@ from .cards import (
     deck_ledger,
     deck_owe,
     deck_owed,
+    deck_parts,
+    deck_parts_cards,
     deck_rewritten,
     deck_suspend_owed,
     note_card_facts,
@@ -39,6 +41,7 @@ from .clock import (
     answer_siblings,
     measured_time,
     part_keys,
+    read_times,
     round_usage,
     stamp,
     stamp_time,
@@ -75,6 +78,7 @@ from .feedback_text import (
     unresolved_points,
 )
 from .forms import FORM_KEY, round_from_form, write_grading_form
+from .hidden_retests import brought_back, put_away
 from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
 from .lint import (
@@ -473,7 +477,28 @@ def cmd_answer(args):
     )
     if form:
         out["form"] = form
+    if keys:
+        _put_points_away(args.work, {h.get("type") for h in keys[0].values()})
     print(json.dumps(out, ensure_ascii=False))
+
+
+def _put_points_away(work, kinds):
+    """The hidden retests of the items just answered (issue #755) leave the plan, which the
+    examiner may open from now on, for the round's times.json, where `save` reads them. A
+    times.json that names no round (lost or damaged since the start) could not say whose they
+    are: the plan then keeps them."""
+    path = in_work(work, PLAN_FILE)
+    plan = load_json(path) if path else None
+    marks = put_away(plan, kinds) if isinstance(plan, dict) else None
+    if marks is None:
+        return
+    if marks:
+        times = read_times(work)
+        if not times.get("session"):
+            return
+        times["points"] = dict(times.get("points") or {}, **marks)
+        save_json(times, os.path.join(work, TIMES_FILE))  # before the plan loses them
+    save_json(plan, path)
 
 
 def cmd_save(args):
@@ -509,7 +534,9 @@ def cmd_save(args):
     warnings.extend(round_from_form(rnd))
     # the round record: what the author wrote in the key headers + what the examiner graded
     plan_path = in_work(work, PLAN_FILE)
-    keys = fill_round_from_keys(rnd, sealed, load_json(plan_path) if plan_path else None)
+    keys = fill_round_from_keys(
+        rnd, sealed, brought_back(load_json(plan_path) if plan_path else None, times, sid)
+    )
     if keys:
         warnings.extend(keys.pop("warnings"))
     wrong = subtopic_problems(cur, rnd.get("items"))
@@ -617,7 +644,7 @@ def cmd_save(args):
             rec["deck_suspend"] = suspend
         if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
             rec["deck"] = sent_deck
-        _note_deck_in_job(info, st, sid, deck, fed)
+        _note_deck_in_job(info, st, sid, deck, fed, cards[0] if cards else [])
         save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
@@ -818,7 +845,9 @@ def _save_deck(deck, work, info, st, sid, cards, today):
     Returns (what is sent to it, what its summary fed back)."""
     sent_deck = fed = None
     if deck is not None:
-        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        cards = cards[0] if cards else []
+        mine, late = deck_parts_cards(deck_parts(info, sid, cards, "save"), sid, cards, "save")
+        sent_deck = write_deck(work, info, st, sid, mine, deck, today, late)
         fed = deck_feedback(st, deck.get("summary"), today, sid)
         if fed is not None:
             sent_deck = dict(
@@ -842,16 +871,21 @@ def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
             rec["cards"]["deck"] = True
 
 
-def _note_deck_in_job(info, st, sid, deck, fed):
+def _note_deck_in_job(info, st, sid, deck, fed, cards):
     """What the job keeps for the close of a round whose cards went to the deck at the save: not
-    to send them again, and the deck's summary as read (for testing mode, #114)."""
+    to send them again, and the deck's summary as read (for testing mode, #114). A save of the round
+    run again without the deck keeps what the one before it sent and read (#767)."""
     if deck is not None and sid not in deck_ledger(st)["owed"]:
         info["deck_sent"] = sid  # the close does not send this round's cards again
+        info["deck_files"] = deck_parts(info, sid, cards, "save")  # one added later it does send
+    elif info.get("deck_sent") == sid:  # saved again without the deck: the close sends them again
+        info["deck_files"] = [dict(p, by="close") for p in info.get("deck_files") or []]
     else:
         info.pop("deck_sent", None)
+        info.pop("deck_files", None)
     if fed is not None:  # for the close's testing-mode check (#114)
         info["deck_fed"] = dict(fed, session=sid)
-    else:
+    elif (info.get("deck_fed") or {}).get("session") != sid:
         info.pop("deck_fed", None)
 
 
@@ -1224,10 +1258,14 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     reviews feed back (#106). Returns what the deck's summary fed back, or None."""
     if store_kind(info) != "page":
         return None
-    mine = (
-        [] if info.get("deck_sent") == sid else doc.get("cards") or []
-    )  # the save sent them (`save --deck`)
-    sent = write_deck(work, info, st, sid, mine, deck, today)
+    # what the save sent (`save --deck`) goes again only beside something new; a card released
+    # since goes in a file of its own (deck_parts), kept in the job for a close run again
+    cards = doc.get("cards") or []
+    info["deck_files"] = deck_parts(info, sid, cards, "close")
+    mine, late = deck_parts_cards(info["deck_files"], sid, cards, "close")
+    own, later = deck_parts_cards(info["deck_files"], sid, cards, "save")
+    again = ([(sid, own)] if own else []) + later
+    sent = write_deck(work, info, st, sid, mine, deck, today, late, again)
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)

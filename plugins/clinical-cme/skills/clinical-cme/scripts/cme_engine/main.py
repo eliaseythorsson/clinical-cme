@@ -28,6 +28,7 @@ from . import (
     feedback_text,
     forms,
     guidelines,
+    hidden_retests,
     init,
     keys,
     layout,
@@ -235,7 +236,9 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
             info["closed"] = sid
     elif entry is not None and (base or {}).get("next_id") == sid:
         new = st.get("next_id")
-        renumber_round(work, sid, new)
+        # its files are in the work folder, or set aside when the job's next round began
+        for folder in [work] + sorted({s["aside"] for s in pending if s.get("aside")}):
+            renumber_round(folder, sid, new)
         info["session_id"] = new
         renumbered = {"from": sid, "to": new}
     save_json(info, os.path.join(work, WORK_FILE))
@@ -391,6 +394,7 @@ MODULES = (
     podcasts,
     blueprint,
     scheduling,
+    hidden_retests,
     ledger,
     themed_blocks,
     page,

@@ -525,7 +525,8 @@ def to_previous(sess):
             "mastery": it.get("mastery"),
             "confidence": it.get("confidence"),
         }
-        for k in ("subtopic", "recorded_under"):
+        # `stem`, `retests`, `basis`, `pair` (and the case's `twist`): what a hidden retest goes by
+        for k in ("subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
             if it.get(k):
                 ci[k] = it[k]
         if it.get("type") == "mcq":
@@ -575,7 +576,7 @@ def to_previous(sess):
     if sess.get("case"):
         out["case"] = {
             k: sess["case"].get(k)
-            for k in ("topic", "subtopic", "presentation", "diagnosis")
+            for k in ("topic", "subtopic", "presentation", "diagnosis", "twist")
             if sess["case"].get(k)
         }
     if sess.get("url"):

@@ -76,6 +76,12 @@
     "learner_right": 0,
     "upheld": 0
    },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ]
+   },
    "drills": {
     "avoided": 0,
     "fell_for": 0,
@@ -341,9 +347,9 @@
    },
    "why": {
     "GEN-06": "new",
-    "ID-10": "due",
+    "ID-10": "repeat",
     "NEURO-05": "new",
-    "TOX-02": "due"
+    "TOX-02": "repeat"
    }
   },
   "session_ids": [
@@ -434,6 +440,12 @@
     "both_defensible": 0,
     "learner_right": 0,
     "upheld": 0
+   },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ]
    },
    "drills": {
     "avoided": 0,
@@ -711,9 +723,9 @@
    },
    "why": {
     "GEN-06": "new",
-    "ID-10": "due",
+    "ID-10": "repeat",
     "NEURO-05": "new",
-    "TOX-02": "due"
+    "TOX-02": "repeat"
    }
   },
   "session_ids": [
@@ -919,9 +931,9 @@
   "minutes": 40,
   "selection_reasons": {
    "GEN-06": "new",
-   "ID-10": "due",
+   "ID-10": "repeat",
    "NEURO-05": "new",
-   "TOX-02": "due"
+   "TOX-02": "repeat"
   },
   "summary": "Synthetic round 7 of an example ledger.",
   "tags": [

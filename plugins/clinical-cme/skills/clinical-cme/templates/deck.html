@@ -1607,10 +1607,13 @@ var DeckSigning = (function(){
   async function deleteOld(){
     const n = DeckCore.perCard(DeckCore.oldCards(cards)).length;
     if (!n || busy || cramList) return;
-    if (copyWait) return goOnWithout("No copy was saved,");
+    const typing = () => !$("suggest-box").hidden;
+    const kept = () => sayOld("The old cards are deleted once you send the suggestion you are writing. Cancel leaves them here.");
+    if (copyWait) return copyWait.ready ? kept() : goOnWithout("No copy was saved,");
     if (!oldArmed) return armOld(`Delete ${n} card${n === 1 ? "" : "s"}? Tap again`);
+    const wait = copyWait = {ready: false};
     if (downloads && !copyFailed) {
-      const wait = copyWait = {}, day = localDay();
+      const day = localDay();
       const copy = DeckComforts.csv(DeckCore.oldCards(cards).sort(DeckComforts.byRelease));
       armOld("Saving a copy… Tap to go on without it");
       sayOld("Waiting for the copy to be saved. The old cards are deleted once it is; you can go on reviewing.");
@@ -1619,18 +1622,21 @@ var DeckSigning = (function(){
       catch (e) { ok = false; }
       if (copyWait !== wait) return;                        // the learner went on without it
       if (!ok) return goOnWithout("The copy could not be saved,");
-      while (busy) await new Promise(res => setTimeout(res, 100));     // a review being saved
-      if (copyWait !== wait) return;
-      copyWait = null;
     }
+    wait.ready = true;                                      // nothing starts it over from here
+    if (typing()) { armOld("Waiting for your suggestion"); kept(); }
+    // a review being saved, or a suggestion half typed on a card that may be one of these
+    while (busy || typing()) await new Promise(res => setTimeout(res, 100));
+    if (copyWait !== wait) return;                          // Cancel (cancelSuggest)
+    copyWait = null;
     busy = true;
     today = localDay();
     let done = 0, said, failed = false;
     try {
       const all = DeckCore.removeOld(cards, today), m = DeckCore.perCard(all).length;    // as they are now
       await putAll(all, (k) => { done = k; if (k % 10 === 0) $("old-delete").textContent = `Deleting… ${k} of ${all.length}`; });
-      offerUndo(null);
-      said = `Deleted ${m} old card${m === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`;
+      if (m) offerUndo(null);
+      said = !m ? "No old cards were left to delete." : `Deleted ${m} old card${m === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`;
     } catch (e) {
       failed = true;
       said = done ? "Stopped part-way: some of the old cards are still here. Check the connection and tap Delete them all again."
@@ -1898,9 +1904,17 @@ var DeckSigning = (function(){
     $("suggest").textContent = s ? "Edit suggestion" : "Suggest";
   }
   function closeSuggest(){ $("suggest-box").hidden = true; }
+  // Cancel is no yes to a deletion that waits for the box alone: the old cards stay
+  function cancelSuggest(){
+    closeSuggest();
+    if (!copyWait || !copyWait.ready) return;
+    copyWait = null;
+    unarmOld();
+    sayOld("The old cards are still here. Tap Delete them all to delete them.");
+  }
   function openSuggest(){
     if (!cur || busy || $("back").hidden) return;
-    if (!$("suggest-box").hidden) return closeSuggest();
+    if (!$("suggest-box").hidden) return cancelSuggest();
     $("suggest-text").value = cur.suggestion ? cur.suggestion.text : "";
     $("suggest-clear").hidden = !cur.suggestion;
     $("suggest-box").hidden = false;
@@ -2399,7 +2413,7 @@ var DeckSigning = (function(){
   $("signed-list").addEventListener("click", (e) => undoSign(dataId(e)));
   $("aside-list").addEventListener("click", (e) => returnCard(dataId(e)));
   $("suggest").addEventListener("click", openSuggest);
-  $("suggest-cancel").addEventListener("click", closeSuggest);
+  $("suggest-cancel").addEventListener("click", cancelSuggest);
   $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));
   $("suggest-clear").addEventListener("click", () => saveSuggestion(""));
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
