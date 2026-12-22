@@ -8,7 +8,14 @@ import json
 import os
 import re
 
-from .cards import CARD_CLAIM_FIELDS, CARD_CLAIMS_HEAD, CARD_RE, UNSIGNED_OK, parse_cards
+from .cards import (
+    CARD_CLAIM_FIELDS,
+    CARD_CLAIMS_HEAD,
+    CARD_RE,
+    CLAIMS_GATE,
+    UNSIGNED_OK,
+    parse_cards,
+)
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -535,6 +542,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
     unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
+    waits_for = None  # the first of them: the card's source is its (#756)
     may_go = True  # each of them a dose or threshold sound but for its signature (#756)
     held = [(waits or {})[cid][0] for cid in ids if cid in (waits or {})]  # all, re-gated later
     for cid in ids:
@@ -549,6 +557,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         u = uses.get(cid) or {}
         if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
             unsigned.append(waits[cid][0])
+            waits_for = waits_for or cid
             may_go = may_go and waits[cid][2]
             continue
         if not u.get("card"):
@@ -564,7 +573,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             "- %s | dropped | the item check found it beyond its claims | tried: claims check"
             % fact
         )
-    c = claims.get(ids[0]) or {}
+    c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
     where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
@@ -582,15 +591,22 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         )
         if may_go:
             line += " | %s" % UNSIGNED_OK
+    else:
+        line += " | %s" % CLAIMS_GATE
     return line
 
 
-def card_claim_line(fact, ids, claims, waits):
+def card_claim_line(fact, ids, claims, uses, waits):
     """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
     JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
-    with no id when it holds none."""
+    with no id when it holds none; first the one the card cites as its source, as _card_line does."""
+    cited = [
+        cid
+        for cid in ids
+        if not (uses.get(cid) or {}).get("card") and (waits.get(cid) or (None, False))[1]
+    ]
     rows = []
-    for cid in dict.fromkeys(ids):
+    for cid in dict.fromkeys(cited[:1] + ids):
         c = claims.get(cid) or {}
         to, _, point = (waits.get(cid) or ("",))[0].partition("@")
         row = {k: c[k] for k in CARD_CLAIM_FIELDS if c.get(k) is not None}
@@ -893,7 +909,7 @@ def _compose_part(
                 )
             )
             if signing and card.get("fact") and lines[-1].split(" | ")[1] != "dropped":
-                rests.append(card_claim_line(card["fact"], ids, claims, waits or {}))
+                rests.append(card_claim_line(card["fact"], ids, claims, uses, waits or {}))
         lines.append("")
     if rests:
         lines += [CARD_CLAIMS_HEAD, ""] + rests + [""]

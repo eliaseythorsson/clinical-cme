@@ -14,7 +14,18 @@ from pathlib import Path
 import pytest
 
 from examples import cme
-from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, closed, kit_c, kit_q, verdicts
+from test_cards import (
+    C_CARDS,
+    CHECKED_SOURCE,
+    Q_CARDS,
+    card,
+    checked,
+    closed,
+    kit_c,
+    kit_q,
+    verdicts,
+)
+from test_cards import GRADES as CARD_GRADES
 from test_cards_waiting import bank_of, entry, seed
 from test_claims_checks import bank as plan_claim
 from test_claims_checks import claim as new_claim
@@ -24,9 +35,9 @@ from test_claims_plan import bank_file, claim, claims
 from test_claims_signing import SLUG, sig, signed_file
 from test_deck import URL, close, core, page, page_round, round_card, round_files, stored_card
 from test_deck_comforts import GOOD4, TODAY, db_of, reviewed
-from test_deck_feedback import summary
+from test_deck_feedback import flagged, summary
 from test_guideline_tags import Learner
-from test_keys import play
+from test_keys import CASE_KEY, Q_KEYS, play
 from test_work_folder import Round
 
 FACT = "ferritin/iron-deficiency/threshold"  # Q1's card
@@ -376,6 +387,11 @@ def test_a_card_whose_claim_was_edited_since_is_never_released_with_the_old_text
     assert cme.settle_unsigned_cards(st, doc, DAY) == 1 and st["cards_waiting"] == []
     # an entry from before `made` was kept: any edit counts
     assert "edited" in judged(tmp_path, edit(), {"cards_waiting": [one()]})[1]
+    # the page it links changed, or its source's name: the card would link the old one
+    source = {"title": "Another text", "body": "A guild", "year": 2025}
+    for more in ({"url": "https://example.org/new"}, {"source": source}):
+        st = {"cards_waiting": [one(made="2026-12-19")]}
+        assert "edited" in judged(tmp_path, edit(None, **more), st)[1], more
     # written after the edit, or an edit of the locator alone: the card says what was signed
     late = {"cards_waiting": [one(made="2026-12-21")]}
     assert judged(tmp_path, edit(), late)[1] == {"facts": ["w/x/y"]}
@@ -576,6 +592,187 @@ def test_a_mark_to_take_off_is_sent_though_the_round_has_no_card(tmp_path):
     st["deck"].pop("signed_sent")
     assert cme.write_deck(str(tmp_path), {}, st, "S0003", [], None, DAY)["signed"] == 1
     assert cme.write_deck(str(tmp_path), {}, st, "S0004", [], None, DAY) is None  # sent once
+
+
+# ---- only the claims gate or a signature ends the mark (review of #771) -----------------------------
+
+
+ASPIRIN = "aspirin/acs/loading-dose"
+
+
+def live_round(tmp_path, how):
+    """A round not prepared ahead, on a deck that holds ASPIRIN marked UNSIGNED: (rnd, its plan)."""
+    rnd = page_round(tmp_path)
+    rnd.save()
+    fed = summary(unsigned=[ASPIRIN])
+    if how == "flagged":
+        fed["suspended"] = flagged(ASPIRIN)
+    if how == "suggested":
+        fed["suggested"] = [{"fact": ASPIRIN, "text": "Say when.", "tags": ["HEME-01"]}]
+    close(rnd, {"url": URL, "summary": fed})
+    path = rnd.p("publish", "data", "state.json")
+    with open(path, encoding="utf-8") as fh:
+        st = json.load(fh)
+    st["config"].update(ON, claims_first=True)
+    st["card_facts"][ASPIRIN] = ["S0001"]
+    place = dict(tags=["HEME-01"], topic="HEME-01", subtopic=None)
+    doubt = {"doubt": "2026-11-04"} if how == "claim_doubt" else {}
+    st["cards_unsigned"] = [marked(ASPIRIN, **place, **doubt)]
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    rnd.publish()
+    rnd.forget_job()
+    rnd.start("2026-11-05", "--version", "6")
+    (plan,) = [json.loads(p.read_text(encoding="utf-8")) for p in Path(rnd.path).glob("plan.json")]
+    rnd.play_to_feedback(CARD_GRADES, start=False)
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("sealed_case.md", CASE_KEY)
+    rnd.write("kit_case.md", kit_c())
+    return rnd, plan
+
+
+def saved(rnd):
+    out = rnd.run_json("--today", "2026-11-05", "save", "--work", rnd.path)
+    cards = rnd.read_json("publish", "data", "sessions", "S0002.json").get("cards") or []
+    return out, [c for c in cards if c["fact"] == ASPIRIN]
+
+
+@pytest.mark.parametrize("how", ["claim_doubt", "flagged", "suggested", "update", "requested"])
+def test_a_live_rounds_card_never_takes_the_place_of_a_marked_one(tmp_path, how):
+    """Its checker read a page and called the card verified: no signature, and the physician may
+    have rejected the claim. The card is held back; the mark and its entry stay."""
+    rnd, plan = live_round(tmp_path, how)
+    assert ASPIRIN not in [e["fact"] for e in plan.get("cards_rewrite") or []]  # not asked for
+    if how in ("claim_doubt", "flagged", "suggested"):  # the author wrote one all the same
+        plan["cards_rewrite"] = [{"fact": ASPIRIN, "reason": how, "tags": ["HEME-01"]}]
+        rnd.write("plan.json", json.dumps(plan))
+        kit = kit_q(card("rewrite", ASPIRIN, topic="HEME-01", update="yes"))
+    elif how == "update":
+        kit = kit_q(card("Q1", ASPIRIN, topic="HEME-01", update="yes"))
+    else:
+        kit = kit_q()
+        rnd.write(cme.REQUEST_FILE, card("Q1", ASPIRIN, topic="HEME-01", update="yes"))
+        rnd.write(cme.REQUEST_EVIDENCE, verdicts(ASPIRIN))
+    rnd.write("kit_questions.md", kit)
+    checked(rnd, ASPIRIN)
+    out, got = saved(rnd)
+    assert got == []
+    assert any("marked UNSIGNED" in w for w in out["warnings"])
+    (held,) = ledger(rnd)["cards_unsigned"]
+    assert held["fact"] == ASPIRIN and "signed" not in held
+
+
+def test_the_same_card_with_the_claims_gates_verdict_takes_its_place(tmp_path):
+    rnd, _ = live_round(tmp_path, "update")
+    rnd.write("kit_questions.md", kit_q(card("Q1", ASPIRIN, topic="HEME-01", update="yes")))
+    line = verdicts(ASPIRIN).rstrip("\n") + " | %s\n" % cme.CLAIMS_GATE
+    rnd.write("evidence_questions.md", line)
+    rnd.write("evidence_case.md", "")
+    _, got = saved(rnd)
+    assert len(got) == 1 and "unsigned" not in got[0]
+    assert ledger(rnd)["cards_unsigned"] == []
+
+
+def test_a_card_split_from_a_marked_statement_is_held_back_too():
+    old = {"gentamicin/endocarditis"}
+    split = {"fact": "gentamicin/endocarditis/dose", "_replaces": "gentamicin/endocarditis"}
+    assert cme.keeps_mark(split, {"verdict": "verified"}, old)
+    assert not cme.keeps_mark(split, {"verdict": "verified", "gated": True}, old)
+    assert not cme.keeps_mark({"fact": "w/x/y"}, {"verdict": "verified"}, old)
+    st = {"cards_unsigned": [marked("gentamicin/endocarditis"), marked()]}
+    cme.forget_unsigned_cards(st, [{"fact": split["fact"], "replaces": split["_replaces"]}])
+    assert [e["fact"] for e in st["cards_unsigned"]] == ["w/x/y"]
+    assert cme.marked_unsigned({"cards_unsigned": [marked(signed="2026-12-22")]}) == set()
+
+
+def test_only_the_engine_writes_the_gate_and_only_on_a_verified_line(tmp_path):
+    text = compose_one_card(tmp_path / "a", [new_claim("qc1")])
+    assert cme.card_verdict(text, "widget/tuning/0")["gated"] is True
+    assert "gated" not in cme.card_verdict(verdicts(FACT), FACT)
+    late = text + verdicts("widget/tuning/0")  # a checker's line written after it, by hand
+    assert "gated" not in cme.card_verdict(late, "widget/tuning/0")
+
+
+def test_a_plan_prepared_claims_first_asks_for_the_rewrite_and_no_other_does():
+    st = {"cards_unsigned": [marked(doubt="2026-12-22")]}
+    st["deck"] = {"url": URL, "rewrite": [{"fact": "a/b/c", "reason": "flagged", "tags": ["A-01"]}]}
+    st["deck"]["suggested"] = {"w/x/y": {"text": "Say when.", "tags": ["WID-01"]}}
+    assert [e["fact"] for e in cme.cards_rewrite(st)] == ["w/x/y", "a/b/c"]
+    assert [e["fact"] for e in cme.cards_rewrite(st, gated=False)] == ["a/b/c"]
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_prepare_asks_for_it_only_when_the_round_is_written_claims_first(tmp_path, first):
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"mcqs": 1, "claims_first": first})
+    path = w.store("data", "state.json")
+    st = ledger_of(w)
+    st["cards_unsigned"] = [marked(doubt="2026-12-22")]
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    w.open(today=PLAN_DAY)
+    w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
+    asked = w.read_json("next", "plan.json").get("cards_rewrite") or []
+    assert [e["fact"] for e in asked] == (["w/x/y"] if first else [])
+
+
+def test_the_source_is_that_of_the_claim_the_card_waits_for(tmp_path):
+    """A card on [a mechanism, a dose] links the page of the dose, not the mechanism's."""
+    page_of = dict(url="https://example.org/dose")
+    page_of["source"] = {"title": "Dose text", "body": "Widget guild", "year": 2019}
+    folder = tmp_path / "x"
+    claims_ = [new_claim("qc1"), new_claim("qc3", kind="dose", **page_of)]
+    compose_one_card(folder, claims_ + [new_claim("qc4", kind="threshold")])
+    kit = next(folder.rglob("kit_questions.md"))
+    text = kit.read_text(encoding="utf-8")
+    kit.write_text(
+        re.sub(r"claims: qc1\b", "claims: qc1, qc3, qc4", text, count=1), encoding="utf-8"
+    )
+    cme.checks_compose(str(kit.parent), {}, "2026-12-13")
+    text = (kit.parent / "evidence_questions.md").read_text(encoding="utf-8")
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "waiting" and v["unsigned"] is True
+    assert "https://example.org/dose" in v["source"] and "Dose text" in v["source"]
+    assert v["date"] == "2019"
+
+
+def test_switched_off_and_saved_again_the_card_waits_as_if_never_released():
+    before = [dict(one("w/x/early"), unsigned_ok="2026-12-22"), one("w/x/other")]
+    st = {"config": {}, "cards_waiting": json.loads(json.dumps(before))}
+    own = dict(entry("w/x/y")["card"], claims=[ONE + "@WID-01a"], may_go_unsigned=True)
+    cards, _ = cme.waiting_at_save(st, "S0002", DAY, None, [own], None, True)
+    assert sorted(c["fact"] for c in cards) == ["w/x/early", "w/x/y"]
+    sent = dict(json.loads(json.dumps(st)), deck={"sessions": ["S0002"]})
+    assert cme.waiting_at_save(st, "S0002", DAY, None, [own], None, False) is None
+    assert st["cards_unsigned"] == []
+    assert {e["card"]["fact"]: e.get("released") for e in st["cards_waiting"]} == {
+        "w/x/early": None,
+        "w/x/other": None,
+        "w/x/y": None,
+    }
+    # in the deck already (`save --deck`): the entries stay, to settle the mark there
+    cme.waiting_at_save(sent, "S0002", DAY, None, [own], None, False)
+    assert sorted(e["fact"] for e in sent["cards_unsigned"]) == ["w/x/early", "w/x/y"]
+
+
+def test_a_judgement_older_than_a_week_waits_for_the_next_preparation():
+    for ok, n in (("2026-12-22", 1), ("2026-12-15", 1), ("2026-12-14", 0), ("2027-01-02", 0)):
+        st = {"cards_waiting": [dict(entry("w/x/y"), unsigned_ok=ok)]}
+        assert len(cme.release_unsigned_cards(st, "S0002", DAY)) == n, ok
+    # judged again, it gets the new day; a round's own card counts from the day it was prepared
+    st = {"config": {}, "cards_waiting": [dict(entry("w/x/y"), unsigned_ok="2026-12-01")]}
+    assert cme.settle_unsigned_cards(st, {"unsigned": ["w/x/y"]}, DAY) == 1
+    assert st["cards_waiting"][0]["unsigned_ok"] == "2026-12-22"
+    own = dict(entry("w/x/z")["card"], claims=[CLAIM], may_go_unsigned=True)
+    made = cme.parse_date("2026-12-10")
+    assert cme.waiting_at_save(st, "S0002", DAY, None, [own], made, True)[1]["unsigned"] == 1
+    assert st["cards_waiting"][-1]["unsigned_ok"] == "2026-12-10"
+
+
+def test_the_close_does_not_count_a_deleted_card():
+    st = {"cards_unsigned": [marked(), marked("w/x/z")], "deck": {"deleted": ["w/x/y"]}}
+    assert cme.cards_unsigned_at_close(st, "S0001")["count"] == 1
+    st["deck"]["deleted"].append("w/x/z")
+    assert cme.cards_unsigned_at_close(st, "S0001") is None
 
 
 # ---- the setting ------------------------------------------------------------------------------------

@@ -554,10 +554,10 @@ def test_a_card_rejected_in_a_cram_leaves_it(tmp_path):
 # ---- the engine: which claims a card carries ---------------------------------------------------------
 
 
-def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None):
+def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None):
     tmp_path.mkdir()
     folder = folder_with(
-        tmp_path, claims_ + [new_claim("qc2")], card_claims=(claims_[0]["id"], "qc2"),
+        tmp_path, claims_ + [new_claim("qc2")], card_claims=(cites or claims_[0]["id"], "qc2"),
         plan_claims=plan,
     )  # fmt: skip
     new = [c["id"] for c in claims_ + [new_claim("qc2")] if c["id"].startswith("qc")]
@@ -581,6 +581,13 @@ def test_the_evidence_names_each_cards_claims_as_the_bank_will_hold_them(tmp_pat
     assert two["id"] == cme.checks_claim_id(new_claim("qc2")) and two["standing"] == "checked"
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "verified"
     assert cme.card_claims(text, "widget/other/0") == []
+    # the claim the card's source line cites comes first, so that an edit corrects that line
+    b2 = plan_claim("b2", "corroborated", kind="dose", url="https://example.org/b2")
+    why = "a dose or threshold is keyed and carded only once a physician has signed it"
+    b2["uses"] = {"key": False, "teach": True, "card": False, "why": [why]}
+    two = composed(tmp_path / "e", [b1], plan=[b1, b2], cites="b1, b2")
+    assert [c["id"] for c in cme.card_claims(two, "widget/tuning/0")] == ["b2", "b1"]
+    assert cme.card_verdict(two, "widget/tuning/0")["source"].endswith("https://example.org/b2")
     # another learner's round: nothing of it
     assert cme.CARD_CLAIMS_HEAD not in composed(tmp_path / "b", [b1], plan=[b1], signing=False)
     # a library's claim is not the bank's: shown, never signed; a dropped card carries none
@@ -780,10 +787,12 @@ def test_a_card_marked_unsigned_and_corrected_with_its_claim_is_not_in_doubt(tmp
         return json.loads((tmp_path / "s.json").read_text())["settled"]["w/x/y"]
 
     assert settled(None) == "doubt"
-    assert settled({("w/x/y", cid): now["statement"]}) == "signed"
-    assert settled({("w/other/y", cid): now["statement"]}) == "doubt"
+    assert (
+        settled({("w/x/y", cid): {k: now[k] for k in ("statement", "url", "source")}}) == "signed"
+    )
+    assert settled({("w/other/y", cid): {"statement": now["statement"]}}) == "doubt"
     # the bank did not take the edit, or the claim was edited again since: the card says neither
-    assert settled({("w/x/y", cid): "Words the bank refused."}) == "doubt"
+    assert settled({("w/x/y", cid): {"statement": "Words the bank refused."}}) == "doubt"
 
 
 def test_what_the_deck_says_was_corrected(tmp_path):
@@ -803,7 +812,10 @@ def test_what_the_deck_says_was_corrected(tmp_path):
     deck_ = {"audience": "owner", "read": "2026-12-15", "signatures": sigs, "merged": "2026-12-15"}
     signed_file(W, json.dumps({"deck": deck_}))
     assert cme.claims_corrected_cards(W.path, st) == {
-        ("w/x/y", "d1"): "Two.",
-        ("w/x/y", "d2"): claim("d2", "WID-01a", "checked")["statement"],
+        ("w/x/y", "d1"): {"statement": "Two.", "url": "https://example.org/d1"},
+        ("w/x/y", "d2"): {
+            "statement": claim("d2", "WID-01a", "checked")["statement"],
+            "url": "https://example.org/x",
+        },
     }
     assert cme.claims_corrected_cards(W.path, {"config": {}}) == {}

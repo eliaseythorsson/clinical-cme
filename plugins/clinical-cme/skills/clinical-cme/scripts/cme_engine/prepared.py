@@ -195,7 +195,9 @@ def cmd_prepare(args):
     if not caps_off(
         card_caps(st)
     ):  # the cards to write again, with what the records read now say (#108)
-        rewrites = cards_rewrite(st, *moved_card_sources(work, info, st), cap=None)
+        rewrites = cards_rewrite(
+            st, *moved_card_sources(work, info, st), cap=None, gated=claims_first(st)
+        )
         plan.pop("cards_rewrite", None)
         if rewrites:
             plan["cards_rewrite"] = rewrites[:CARDS_REWRITE_MAX]

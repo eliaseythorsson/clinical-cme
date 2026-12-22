@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-from .cards import cards_still_waiting, cards_unsigned, deck_ledger
+from .cards import cards_still_waiting, cards_unsigned, deck_deleted, deck_ledger
 from .claims_format import (
     CLAIM_ID_RE,
     CLAIM_NEEDS_SIGNATURE,
@@ -122,11 +122,12 @@ def claim_card_unsigned(bank, cid):
 
 
 def claim_edited_since(claim, made):
-    """Whether a physician changed what `claim` states on or after `made` (YYYY-MM-DD; "": ever):
-    a card written from it before then says the old text, which no signature on the new one
-    covers (#756)."""
+    """Whether a physician changed what `claim` states, or the source or address it states it from, on
+    or after `made` (YYYY-MM-DD; "": ever): a card written from it before then says the old text or
+    links the old page, which no signature on the new one covers (#756)."""
     return any(
-        str(h.get("at"))[:10] >= made and h.get("statement") not in (None, claim.get("statement"))
+        str(h.get("at"))[:10] >= made
+        and any(k in h and h[k] != claim.get(k) for k in ("statement", "source", "url"))
         for h in claim.get("history") or []
     )
 
@@ -335,7 +336,7 @@ def claims_signed_read(work, st, bank):
 
 
 def claims_corrected_cards(work, st):
-    """{(fact key, claim id): what the claim said once the owner had edited it on that card} (#757),
+    """{(fact key, claim id): what the claim said (statement, url, source) once the owner had edited it on that card} (#757),
     from every edit the deck holds, merged or not: a card marked UNSIGNED that he has corrected with
     its claim says what the claim says, though the claim was edited after the card was written."""
     path = claims_signed_file(work)
@@ -346,7 +347,9 @@ def claims_corrected_cards(work, st):
     out = {}
     for s in sorted((s for s in sigs if not claims_signature_problem(s)), key=claims_at):
         if s["action"] == "edit" and isinstance(s.get("fact"), str):
-            said = s["edit"].get("statement") or (s.get("seen") or {}).get("statement")
+            seen = s.get("seen") if isinstance(s.get("seen"), dict) else {}
+            said = {k: seen[k] for k in ("statement", "url") if k in seen}
+            said.update({k: v for k, v in s["edit"].items() if k in ("statement", "url", "source")})
             out[(s["fact"], s["claim"])] = said
     return out
 
@@ -382,7 +385,12 @@ def cards_unsigned_at_close(st, sid):
     """What `close` prints as `cards_unsigned` (#756), or None when the deck holds no such card:
     `count` (the cards released marked UNSIGNED and neither signed nor in doubt since), `new` (of
     them, this round's) and `line`, the close's one line."""
-    held = [e for e in cards_unsigned(st) if not e.get("signed") and not e.get("doubt")]
+    gone = deck_deleted(st)  # the learner deleted these (#758)
+    held = [
+        e
+        for e in cards_unsigned(st)
+        if not e.get("signed") and not e.get("doubt") and e["fact"] not in gone
+    ]
     if not held:
         return None
     n, new = len(held), sum(1 for e in held if e["round"] == sid)

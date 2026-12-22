@@ -479,7 +479,7 @@ def claims_cards_signed(bank, st, path, corrected=None):
         return any(
             cid in have
             and (
-                have[cid].get("statement") != fixed[cid]
+                any(have[cid].get(k) != v for k, v in fixed[cid].items())
                 if fixed[cid]
                 else claim_edited_since(have[cid], made)
             )
