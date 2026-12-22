@@ -116,6 +116,41 @@ def test_a_raised_figure_stays_on_its_line():
     assert text(b"BT /F1 10 Tf (m) Tj 0 7 Td (2) Tj ET") == "m\n2"
 
 
+def test_a_smaller_raised_figure_is_marked_as_one():
+    body, small = b"/F1 10 Tf ", b"/F1 6 Tf "
+    font = {b"F1": b"<</Type/Font/Subtype/Type1/FirstChar 32/Widths[%s]>>" % (b"500 " * 95)}
+
+    def line(*steps):
+        return text(b"BT " + b"".join(steps) + b" ET", fonts=font)
+
+    up, down = b" 0 3.4 Td ", b" 3 -3.4 Td "
+    ten = body + b"(x 10) Tj 20 0 Td "
+    assert line(ten, up, small, b"(9) Tj", down, body, b"(/L) Tj") == "x 10^9/L"
+    # raised by 0.4 of the line, more than 0.6 of the small letters: still on its line
+    assert line(ten, b"0 4 Td ", small, b"(9) Tj 3 -4 Td ", body, b"(/L) Tj") == "x 10^9/L"
+    assert line(ten, up, small, b"(-) Tj (12) Tj", b" 9 -3.4 Td ", body, b"(/L) Tj") == "x 10^-12/L"
+    assert line(ten, small, b"3.4 Ts (9) Tj 0 Ts 3 0 Td ", body, b"(/L) Tj") == "x 10^9/L"
+    # none of these is a power: a letter, a lowered figure, one of the same size, one set apart
+    assert "^" not in line(ten, up, small, b"(th) Tj")
+    assert "^" not in line(ten, b"0 -2 Td ", small, b"(2) Tj", b" 3 2 Td ", body, b"(5) Tj")
+    assert "^" not in line(ten, up, b"(9) Tj")
+    assert "^" not in line(ten, b"9 3.4 Td ", small, b"(9) Tj")
+    assert line(ten, b"0 12 Td ", small, b"(9) Tj") == "x 10\n9"
+
+
+def test_a_raised_figure_is_told_from_a_lowered_one_on_a_page_drawn_from_its_top():
+    # a browser turns the page over, then each text back: up is down in the page's numbers
+    font = {b"F1": b"<</Type/Font/Subtype/Type1/FirstChar 32/Widths[%s]>>" % (b"500 " * 95)}
+    page = b"q 1 0 0 -1 0 792 cm BT /F1 10 Tf 1 0 0 -1 0 90 Tm (10) Tj /F1 6 Tf 1 0 0 -1 10 %s Tm (9) Tj ET Q"
+    assert text(page % b"86.6", fonts=font) == "10^9"
+    assert text(page % b"92", fonts=font) == "109"
+    by_steps = (
+        b"q 1 0 0 -1 0 792 cm BT 1 0 0 -1 0 90 Tm /F1 10 Tf (10) Tj 10 %s Td /F1 6 Tf (9) Tj ET Q"
+    )
+    assert text(by_steps % b"3.4", fonts=font) == "10^9"
+    assert text(by_steps % b"-2", fonts=font) == "109"
+
+
 def test_a_wide_gap_inside_one_step_is_a_space_and_kerning_is_none():
     assert text(b"BT /F1 10 Tf [(made)-300(up)] TJ ET") == "made up"
     assert text(b"BT /F1 10 Tf [(ma)-20(de)15(up)] TJ ET") == "madeup"

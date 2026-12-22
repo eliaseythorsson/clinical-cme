@@ -239,8 +239,26 @@ _BLOCK = frozenset(
         "ol",
         "td",
         "th",
+        "dl",
+        "dt",
+        "dd",
+        "caption",
+        "figcaption",
+        "blockquote",
+        "pre",
+        "option",
+        "article-title",
     ]
 )
+# parts of a reference or a name, written with nothing between them in some XML: a space
+_APART = frozenset(
+    ["label", "source", "year", "month", "day", "volume", "issue", "fpage", "lpage"]
+    + ["surname", "given-names", "button"]
+)
+_STRUCK = frozenset(["del", "s", "strike"])
+# a formula (MathML): what stands before the second or third part of each of these
+FORMULA_DEPTH = 64
+_FORMULA = {"mfrac": {2: "/"}, "msup": {2: "^"}, "msubsup": {3: "^"}}
 
 
 def load_file(path, name):
@@ -367,10 +385,14 @@ class Pace:
 
 class _Text(html.parser.HTMLParser):
     """The text of a page: the title of its head kept apart, nothing of a script or a style,
-    a line break at a block, `^` before a superscript."""
+    a line break at a block, `^` before a superscript or a power, `/` in a fraction, and what
+    is struck out said to be."""
 
-    def __init__(self):
+    def __init__(self, kind="html"):
         super().__init__(convert_charrefs=True)
+        if kind == "xml":  # a title of XML holds markup; newer Pythons read it as bare text
+            self.RCDATA_CONTENT_ELEMENTS = ()
+        self.math = []  # the open elements of a formula: [name, parts so far, what ends it]
         self.parts, self.title, self.skip, self.head, self.in_title = [], [], 0, False, False
 
     def handle_starttag(self, tag, attrs):
@@ -384,8 +406,30 @@ class _Text(html.parser.HTMLParser):
             self.skip += 1
         elif tag in _BLOCK:
             self.parts.append("\n")
+        elif tag in _APART:
+            self.parts.append(" ")
         elif tag == "sup":
             self.parts.append("^")  # 10^9/L, m^2: a raised figure is not the next digit
+        elif tag in _STRUCK:
+            self.parts.append("[struck out: ")
+        elif self.math or tag.rpartition(":")[2] == "math":
+            self.formula(tag.rpartition(":")[2])
+
+    def formula(self, tag):
+        """An element of a formula begins: the sign its place in the one around it calls for,
+        and brackets round a part of several signs, so that (a+b)/c is not a+b/c."""
+        end = ""
+        if len(self.math) >= FORMULA_DEPTH:  # no formula nests so deep: its signs are left out
+            return
+        if self.math:
+            around = self.math[-1]
+            around[1] += 1
+            if around[0] in _FORMULA:
+                self.parts.append(_FORMULA[around[0]].get(around[1], ""))
+                if tag == "mrow":
+                    self.parts.append("(")
+                    end = ")"
+        self.math.append([tag, 0, end])
 
     def handle_endtag(self, tag):
         if tag == "head":
@@ -396,6 +440,17 @@ class _Text(html.parser.HTMLParser):
             self.skip = max(0, self.skip - 1)
         elif tag in _BLOCK:
             self.parts.append("\n")
+        elif tag in _APART:
+            self.parts.append(" ")
+        elif tag in _STRUCK:
+            self.parts.append("]")
+        elif self.math:
+            name = tag.rpartition(":")[2]
+            while name in [m[0] for m in self.math]:
+                last = self.math.pop()
+                self.parts.append(last[2])
+                if last[0] == name:
+                    break
 
     def handle_data(self, data):
         if self.in_title:
@@ -446,7 +501,7 @@ def as_text(body, kind, end=None):
         return body.strip(), ""
     if kind == "xml":  # a CDATA section is text
         body = cdata_as_text(body)
-    parser = _Text()
+    parser = _Text(kind)
     for at in range(0, len(body), CHUNK):
         in_time(end)
         parser.feed(body[at : at + CHUNK])
