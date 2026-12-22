@@ -1560,7 +1560,7 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None, keys=
             ]
             it = item_named(rnd["items"], keys, ch) if len(hits) > 1 else (hits or [None])[0]
             if len(hits) > 1 and not it:
-                if keys:  # the wrong one would be given the score
+                if any(keys):  # the wrong one would be given the score
                     die(
                         "the reflection's `items` names %s %s, and round %s has %d such items: give "
                         "its `item` (%s). Nothing was recorded"

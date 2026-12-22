@@ -260,7 +260,8 @@ def feedback_piece(E, work, args, message, marking=False):
         write(E, work, E.FEEDBACK_QUESTIONS_FILE, message.rstrip() + "\n")
         doc["stamps"] = [x for x in doc["stamps"] if x.get("what") != "sent:questions_feedback"]
         e = {"what": "sent:questions_feedback", "at": E.stamp_time(args.at), "by": "sent"}
-        e.update(open=True, pieces=0)
+        # `first`: where the first piece, which opens with the reveals, ends (feedback_unsent)
+        e.update(open=True, pieces=0, first=len(message.rstrip()))
         doc["stamps"].append(e)
         new = True
     else:

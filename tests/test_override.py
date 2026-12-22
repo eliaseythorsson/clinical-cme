@@ -483,11 +483,15 @@ def test_two_disputes_on_one_topic_are_each_checked(work):
     assert [q for q in ("Q1", "Q2") if any("dispute on %s" % q in w for w in said)] == ["Q1", "Q2"]
 
 
-@pytest.mark.parametrize("record", ["gone", "another round's"])
+@pytest.mark.parametrize("record", ["gone", "another round's", "no keys"])
 def test_without_the_job_that_saved_it_two_items_alike_are_said_to_be_so(work, record):
     two_on_one_topic(work)
     if record == "gone":
         os.remove(work.p("record.json"))
+    elif record == "no keys":
+        rec = work.read_json("record.json")
+        rec["items"] = [dict(it, key=None) for it in rec["items"]]
+        work.write("record.json", rec)
     else:
         work.write("record.json", dict(work.read_json("record.json"), log_id="S0009"))
     out = close_with(work, items=[NEW])

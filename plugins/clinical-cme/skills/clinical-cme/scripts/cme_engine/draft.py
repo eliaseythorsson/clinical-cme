@@ -1036,14 +1036,52 @@ def pieces_sent(times):
     )
 
 
+ITEM_HEADING_RE = re.compile(r"^[ \t>#*_-]*\*\*(Q[1-9][0-9]?)\b", re.M)
+
+
 def feedback_unsent(work, keys):
     """The short questions of `keys` whose feedback is not in what was sent, by the heading its draft
     opens with (`**Q2`, at the start of a line of feedback_questions.md): never by the count of
-    pieces, which need not hold one item each. The first piece's reveals name every item, so a
-    bare id says nothing."""
+    pieces, which need not hold one item each. An item never drafted was never sent. The reveals
+    that open the feedback name every item, and may do so in bold: those lines are no item's
+    heading (_after_reveals)."""
     path = in_work(work, FEEDBACK_QUESTIONS_FILE)
     text = read_text(path) if path else ""
-    return [k for k in keys if not re.search(r"^[ \t>#*_-]*\*\*%s\b" % re.escape(k), text, re.M)]
+    whole = in_work(work, DRAFT_FILES["questions"])
+    first = next(
+        (
+            e.get("first")
+            for e in read_times(work)["stamps"]
+            if e.get("what") == "sent:questions_feedback"
+        ),
+        None,
+    )
+    at = len(text) if first is None else first
+    sent = set(_after_reveals(work, text[:at], first is not None))
+    sent.update(ITEM_HEADING_RE.findall(text[at:]))
+    return [
+        k
+        for k in keys
+        if k not in sent or not (whole or in_work(work, os.path.join(DRAFT_ITEMS_DIR, "%s.md" % k)))
+    ]
+
+
+def _after_reveals(work, text, piece):
+    """The items headed in `text`, the opening of the questions' feedback (its first piece, or the
+    whole message), after its reveals. A prepared reveal is known by its words. One written live is
+    known by its place: the headings before the first that comes again, or, in a first piece that
+    names every item once, all of them (in doubt an item is given again, never lost)."""
+    kit = in_work(work, KIT_FOR[SEALED_FILES[0]])
+    for bid, block in (parse_blocks(read_text(kit))[0] if kit else {}).items():
+        if bid.endswith(" reveal"):
+            for line in strip_citations(VERIFY_MARK_RE.sub("", block)).splitlines():
+                text = text.replace(line.strip(), "", 1) if line.strip() else text
+    named = ITEM_HEADING_RE.findall(text)
+    again = next((i for i, k in enumerate(named) if k in named[:i]), None)
+    if again is not None:
+        return named[again:]
+    order = question_order(work)
+    return [] if piece and len(order) > 1 and set(named) >= set(order) else named
 
 
 def items_unsent(work, order):

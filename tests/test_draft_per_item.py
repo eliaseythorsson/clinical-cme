@@ -466,3 +466,73 @@ def test_a_case_the_learner_never_saw_stays_out_of_the_log(tmp_path, sent):
     log = json.dumps(t.read_json("publish", "data", "sessions", "S0001.json"))
     assert (nxt["present"] in log) is sent
     assert (json.dumps("### Case \u2014 as presented")[1:-1] in log) is sent
+
+
+# ---------------------------------------------------------------- reveals whose lines begin in bold
+
+
+BOLD = "**Q1** NEURO: a gap.\n**Q2** HEME: due.\n**Q3** GEN: new topic."
+
+
+@pytest.mark.parametrize("whole", [False, True])
+@pytest.mark.parametrize("reveals", [BOLD, BOLD.replace("\n", "\n\n"), "- " + BOLD])
+def test_a_bold_reveal_is_no_items_feedback(tmp_path, reveals, whole):
+    """The first piece's reveals name every item: written in bold, each was taken for the item's
+    own heading, and the questions not reached were never given."""
+    t = three_questions(tmp_path)
+    mark_only(t, *(("Q1", "Q2", "Q3") if whole else ("Q2",)))
+    t.turn()
+    t.turn("--sent", "--piece", input=reveals + "\n\n**Q2** right.")
+    owed, send = stopped(t)
+    assert owed == ["Q3", "Q1"] and "the feedback on Q3 and Q1," in send
+
+
+def test_bold_reveals_alone_leave_every_item_owed(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    t.turn("--sent", "--piece", input=BOLD)
+    assert stopped(t)[0] == ["Q2", "Q3", "Q1"]
+
+
+def test_items_sent_after_bold_reveals_are_not_given_again(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    for piece in (BOLD + "\n\n**Q2** right.", "**Q3** right."):
+        t.turn("--sent", "--piece", input=piece)
+    assert stopped(t)[0] == ["Q1"]
+
+
+def test_a_prepared_reveal_in_bold_is_known_by_its_text(tmp_path):
+    """Only one of the reveals in bold: the kit has its words."""
+    t = three_questions(tmp_path)
+    reveal = "**Q3** GEN: new topic."
+    t.write("kit_questions.md", "## Q3\n<!-- block: Q3 reveal -->\n%s\n<!-- /block -->\n" % reveal)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    t.turn("--sent", "--piece", input="Q1: a gap.\n%s\n\n**Q2** right." % reveal)
+    assert stopped(t)[0] == ["Q3", "Q1"]
+
+
+@pytest.mark.parametrize("reveals", ["Q1, Q2, Q3: due.", BOLD])
+@pytest.mark.parametrize("missing", [None, "Q3"])
+def test_one_message_with_bold_reveals_names_only_the_item_it_lacks(tmp_path, reveals, missing):
+    t = three_questions(tmp_path)
+    for n in range(3):  # drafted item by item, sent in one message
+        mark_only(t, *["Q2", "Q3", "Q1"][: n + 1])
+        t.turn()
+    given = ["**%s** right." % k for k in ("Q2", "Q3", "Q1") if k != missing]
+    text = "\n\n".join([reveals] + given + ["The case follows."])
+    lost = [f for f in t.turn("--sent", input=text)["next"].get("fix") or [] if "was drafted" in f]
+    assert [f.split(" was drafted")[0] for f in lost] == (["the feedback on Q3"] if missing else [])
+
+
+def test_an_item_never_drafted_was_never_sent(tmp_path):
+    """One reveal in bold, written live: not every item is headed, so its place says nothing."""
+    t = three_questions(tmp_path)
+    mark_only(t, "Q2")
+    t.turn()
+    text = "Q2: due.\n**Q3** GEN: new.\nQ1: a gap.\n\n**Q2** right."
+    t.turn("--sent", "--piece", input=text)
+    assert stopped(t)[0] == ["Q3", "Q1"]

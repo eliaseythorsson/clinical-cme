@@ -597,3 +597,21 @@ def test_a_round_goes_on_after_another_device_saved_and_the_job_was_read_again(t
     st = a.read_json("store", "data", "state.json")
     assert [s["id"] for s in st["sessions"]] == ["S0001", "S0002"]
     assert all(s["reflection"] for s in st["sessions"])
+
+
+@pytest.mark.parametrize("shape", ["questions_one_step", "case_only"])
+def test_a_second_round_in_the_same_work_folder_starts_afresh(tmp_path, shape):
+    """The first round's drafts stayed, so the second stood at its feedback with nothing out."""
+    from examples import cme
+    from test_turn_case import authored
+    from test_turn_labels import learner
+
+    assert set(cme.DRAFT_FILES.values()) <= set(cme.ROUND_FILES)
+    t = learner(tmp_path, shape)
+    for sid in ("S0001", "S0002"):
+        out = t.begin()
+        assert out["phase"] == "writing" and not os.path.exists(t.p("draft.md"))
+        play_to(t, out, authored(t), lambda o: o["phase"] == "closed")
+        t.turn("--sent", input="Saved.")
+        t.publish()
+        assert t.read_ledger()["sessions"][-1]["id"] == sid
