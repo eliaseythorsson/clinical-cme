@@ -20,7 +20,7 @@ Write `findings` (the path `next` gives) as `{"findings": [ … ]}`, one object 
 | Field | What |
 |---|---|
 | `read` | `true` only for a page you opened and read |
-| `statement` | the fact in your own words, one fact, at most 500 characters: never the page's wording and never the learner's |
+| `statement` | the fact in your own words, one fact with its figures and units, at most 500 characters: never the page's wording and never the learner's |
 | `url` | the https page it was read on |
 | `source` | `{"title", "body", "year"}`: the document's title, who published it, its year (or null) |
 | `locator` | where on the page: section, table or paragraph |

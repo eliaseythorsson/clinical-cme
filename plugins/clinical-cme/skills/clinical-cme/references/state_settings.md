@@ -45,8 +45,9 @@ the others whose value differs from the default. `usage_set_at` is when the usag
 (setup, a chat, the page: `page_state.md` §7.1).
 
 `claims_inbox` (issue #426, ADR 0033) is the slug or claude.ai link of the claims inbox page the
-bank's owner shared with the learner, or null (none, the default): with `claims_first` on, each
-prepared round's claims and readings are posted there once it is saved (`claims_submit.md`). Settable only to
+bank's owner shared with the learner, or null (none, the default): only with
+`claims_first` on too, a save sends the round's claims and readings there, a close its live findings
+and claims in doubt (`claims_submit.md`). Settable only to
 a slug, a `https://claude.ai/` link or null.
 
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing_policy.md` §4.3,

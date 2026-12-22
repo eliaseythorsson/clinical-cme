@@ -166,7 +166,7 @@ recommendation) exactly as the source gives them.
 **Source:** society or authors, title, year, the section / table / recommendation number —
 link (DOI, PubMed or the society's page).
 **Tried:** the routes attempted, in order, each with its outcome — required when the status is
-"not verified", e.g. `pmid:123 (abstract, no figure); pmc:PMC456 (browser check); title: (none found)`. The library first, per tag: `library: NICE NG1 2030, 0 hits`,
+"not verified", e.g. `pmid:123 (abstract, no figure); pmc:PMC456 (no open text)`. The library first, per tag: `library: NICE NG1 2030, 0 hits`,
 or `not held`; never "no passage".
 **Blocks:** the block ids at the end of the list line, copied as they are (`Q1 missed, Q4.2 missed`).
 **Settled by:** the step of the ladder that settled it (below).

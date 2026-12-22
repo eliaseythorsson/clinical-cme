@@ -149,9 +149,10 @@ The plugin holds no personal data and sends nothing about you to its author. It 
 - **Your own CME Flashcards page**, with flashcards on: a second private page in your account
   that holds your cards.
 - **The shared claims bank**, only if its owner invited you and you turned **claims first** on:
-  the medical facts behind your rounds, each with its source, and which of them you corrected in a
-  dispute, go to a page he reads. He sees that they came from you, never your answers, scores or
-  profile.
+  the medical facts behind your rounds and those read while grading, each with its source, what
+  reading the bank's facts again found, and which of them a dispute of yours put in doubt (you
+  were right, or both views hold), go to a page he reads. He sees that they came from you, never
+  your answers, scores or profile.
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with

@@ -1,5 +1,5 @@
 """What SKILL.md and the references name exists: a command said to print or refuse something, an
-option, a field, a file. The references are the program an assistant runs, and a renamed command
+option, a field. (Files: `test_skill_docs.py`.) The references are the program an assistant runs, and a renamed command
 or field in the engine leaves them pointing at nothing (`status`, `record` and `reflect` were
 gone for several versions while four references still said what they print)."""
 

@@ -210,8 +210,10 @@ paragraph:
 > **Claims first** (off unless you say yes). Each round is written from short claims, in our own
 > words with their sources, checked against those sources. With it on, every round's checked
 > claims, and what its re-reads found, always go to the public claims bank, through the inbox
-> page you were invited to, with facts read while grading and which claims a dispute of yours corrected; this cannot be turned off while claims first is on. Nothing about you
-> goes into the bank: no answers, scores or profile. The bank's owner sees who submitted what.
+> page you were invited to. So do facts read while grading, and which bank claims a dispute of
+> yours put in doubt, with its outcome (you were right, or both views hold); this cannot be turned
+> off while claims first is on. Nothing about you goes into the bank: no answers, scores or
+> profile. The bank's owner sees who submitted what.
 >
 > **Reading the bank again** (on): each preparation also reads up to three bank claims again
 > against their sources. It helps keep the bank right and costs about a minute. Say "no

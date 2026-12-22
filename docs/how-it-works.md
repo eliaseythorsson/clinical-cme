@@ -283,8 +283,9 @@ the best few episodes for each point that mattered, and the examiner chooses amo
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer
 unless the learner was invited to the claims bank and turned claims first on: then the facts
-behind their rounds, with their sources, and the ids of claims a dispute of theirs corrected go to
-the bank owner's inbox page, where he sees who sent them; never answers, scores or profile
+behind their rounds and those read while grading, with their sources, what re-reading the bank's
+claims found, and the ids of bank claims a dispute of theirs put in doubt, with its outcome (the
+learner was right, or both views hold), go to the bank owner's inbox page, where he sees who sent them; never answers, scores or profile
 ([ADR 0033](adr/0033-corroboration-signing-and-re-reading.md)). Cases are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
 it removed ([SKILL.md, "Boundaries"](../plugins/clinical-cme/skills/clinical-cme/SKILL.md)).
 
