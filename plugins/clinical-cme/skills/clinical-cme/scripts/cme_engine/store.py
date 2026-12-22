@@ -297,7 +297,7 @@ def set_aside_round(work):
 #
 # - Recognise. `open` (and `start --store`) finds every store document in the store copy by its
 #   place, its bare name or, whatever name the read tool saved it under, its content
-#   (store_documents). Where two files hold the same document: store_documents.
+#   (store_documents). It also says which of two files holding the same document counts.
 # - Publish. One seam, two adapters (publish_job). The page: the publish set is emitted
 #   (`files`, publish.json) and the assistant carries it to the artifact in one publish call,
 #   which the artifact refuses when another device saved first. A folder: `publish` writes the
