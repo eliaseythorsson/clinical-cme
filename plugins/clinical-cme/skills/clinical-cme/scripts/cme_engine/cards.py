@@ -157,6 +157,31 @@ FIGURE_NONE = "none found"
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one; a
 # `waiting` one (the engine's, #711) waits in the ledger for its claims' signature
 CARD_VERDICTS = ("verified", "dropped", "waiting")
+# The claims a card rests on, for the owner's own deck (#757): he signs, edits or rejects each on
+# the card's back. `finish-prepare` writes them in the evidence file, only for a learner with a
+# signing page (claims_checks.card_claim_lines), one JSON line a card under CARD_CLAIMS_HEAD:
+#
+#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...]}
+#
+# and a released card carries them as CARD_CLAIMS, outside CARD_SHAPE like CARD_FIGURE. A card
+# without them (older, or another learner's) has no signing controls in the deck: none is matched to
+# a claim by its text. `id` is null for a claim the bank does not hold (a library's): shown, not
+# signed.
+CARD_CLAIMS = "rests_on"
+CARD_CLAIMS_HEAD = "## Card claims"
+CARD_CLAIM_FIELDS = (
+    "id",
+    "point",
+    "kind",
+    "tier",
+    "standing",
+    "statement",
+    "source",
+    "locator",
+    "url",
+    "fulltext_url",
+    "anchor",
+)
 UNSIGNED_OK = "unsigned: ok"  # a waiting line's last part (#756)
 SIGNATURE_RE = re.compile(r"^signature[ \t]*:[ \t]*(\S.*)$", re.I)
 HELD_RE = re.compile(r"^claims[ \t]*:[ \t]*(\S.*)$", re.I)
@@ -976,6 +1001,47 @@ def card_verdict(text, fact, card=None):
     return {"verdict": None, "problem": "out of form"}
 
 
+def card_claims(text, fact):
+    """The claims the card on `fact` rests on, as the evidence file `text` gives them (CARD_CLAIMS);
+    [] when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a statement and, when
+    it names one, an id and a point in form."""
+    at = (text or "").find("\n%s\n" % CARD_CLAIMS_HEAD)
+    if at < 0:
+        return []
+    out = []
+    for line in text[at:].splitlines():
+        if not line.startswith('{"card_claims"'):
+            continue
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        if doc.get("card_claims") != fact or not isinstance(doc.get("claims"), list):
+            continue
+        out = [
+            {k: c[k] for k in CARD_CLAIM_FIELDS if k in c}
+            for c in doc["claims"]
+            if isinstance(c, dict)
+            and isinstance(c.get("statement"), str)
+            and (c.get("id") is None or signature_claim("%s@%s" % (c["id"], c.get("point"))))
+        ]
+    return out
+
+
+def with_claims(out, text, st):
+    """A released card `out` with the claims it rests on, for a learner with a signing page (#757)."""
+    found = card_claims(text, out["fact"]) if deck_signing(st) else []
+    if found:
+        out[CARD_CLAIMS] = found
+    return out
+
+
+def deck_signing(st):
+    """Whether the learner's deck may sign claims (#757): a signing page is set (`claims_signing`,
+    a slug by settings.py's check), so he is the owner whose signatures count."""
+    return bool(((st or {}).get("config") or {}).get("claims_signing"))
+
+
 def signature_claim(text):
     """(id, point) of a waiting card's claim written `<id>@<point>` (#711), or None."""
     cid, _, point = str(text).partition("@")
@@ -1127,7 +1193,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if c["item"] == REWRITE_ITEM:
             out = _released_rewrite(c, twin, evidence, sid, today, n)
             if out is not None:
-                released.append(out)  # counted in `updated`
+                released.append(with_claims(out, evidence.get(c["kit"]), st))  # in `updated`
                 facts_out.add(c["fact"])
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
@@ -1142,6 +1208,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 held = _released_card(
                     c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
                 )
+                with_claims(held, evidence.get(c["kit"]), st)
                 waiting.append(
                     dict(
                         held,
@@ -1155,9 +1222,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             n["unchecked"] += 1
             continue
         facts_out.add(c["fact"])
-        released.append(
-            _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
-        )
+        out = _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
+        released.append(with_claims(out, evidence.get(c["kit"]), st))
     released.sort(key=lambda c: not c["from_gap"])
     # the round's budget (issue #203): beyond it, the last of the items' cards are left out, so
     # the gap cards (first) are kept; a budget lowered after the round was prepared applies here
@@ -1552,7 +1618,8 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
             continue  # one already signed is released first; this one is not kept twice
         keep = [e for e in keep if e["card"]["fact"] != c["fact"]]
-        card = {k: c.get(k) for k in CARD_SHAPE + (CARD_FIGURE, CARD_REPLACES) if k in c}
+        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS)
+        card = {k: c.get(k) for k in CARD_SHAPE + extra if k in c}
         card.update(status="waiting", released=None)
         entry = {
             "card": card,
@@ -1597,6 +1664,13 @@ def release_signed_cards(st, sid, today, have=()):
         if e["card"]["fact"] in known:
             continue  # the learner has it already: nothing to release
         card = dict(e["card"], status="verified", session=sid, released=iso(today))
+        if isinstance(card.get(CARD_CLAIMS), list):  # #757: those it waited for are signed now
+            waited = {signature_claim(x)[0] for x in e["claims"]}
+            card[CARD_CLAIMS] = [
+                dict(c, standing="signed") if c.get("id") in waited else c
+                for c in card[CARD_CLAIMS]
+                if isinstance(c, dict)
+            ]
         out.append(card)
         keep.append(dict(e, released=sid))
     if out or CARDS_WAITING_KEY in st:
@@ -1816,7 +1890,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.6.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.6.0">
+DECK_VERSION = "1.7.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.0">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1865,6 +1939,8 @@ def deck_card(c):
         out[CARD_REPLACES] = c[CARD_REPLACES]
     if c.get(CARD_AGAIN) is True:  # #758: only in place of a deleted card
         out[CARD_AGAIN] = True
+    if isinstance(c.get(CARD_CLAIMS), list) and c[CARD_CLAIMS]:  # #757: the owner's deck only
+        out[CARD_CLAIMS] = c[CARD_CLAIMS]
     return out
 
 
@@ -2035,13 +2111,10 @@ def write_deck(work, info, st, sid, cards, deck, today):
             (deck or {}).get("summary")
         ):  # #137: a deck already current is left alone
             put("index.html", deck_page())
-        put(
-            "cards/index.json",
-            json.dumps(
-                {"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1
-            )
-            + "\n",
-        )
+        index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
+        if deck_signing(st):  # #757: without it the deck page shows no signing controls
+            index["signing"] = True
+        put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             put(
                 "cards/%s.json" % o,
@@ -2673,7 +2746,7 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
         twin = not c["_flaws"] and c.get("fact") in facts
         out = _released_rewrite(c, twin, evidence, rid, today, n)
         if out is not None:
-            released.append(out)
+            released.append(with_claims(out, evidence.get(c["kit"]), st))
             facts.add(out["fact"])
     replies_before = len(deck_replies(st))
     if released:

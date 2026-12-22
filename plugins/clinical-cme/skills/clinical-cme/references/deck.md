@@ -24,7 +24,8 @@ deck even when the reflection never comes. The steps are the same as below; `tur
 `save --deck` instead of `close --deck`, its output is `next.result.deck` (files under
 `next.publish.deck`), and `next.say` has the line for the learner, said before asking for the
 reflection. The close then needs a deck step only when `save` still printed `cards.deck`,
-`deck_owed` or `deck_suspend`. Nothing else of the deck is read: not its database, not its files.
+`deck_owed` or `deck_suspend`. Nothing else of the deck is read, not its database, not its files, but
+for the signatures of an owner who signs claims, when a round is prepared (§8).
 The main page's count is a snapshot as of the last save or close that read the deck.
 
 ## 2. At the save or the close
@@ -88,7 +89,7 @@ reason to read the deck then.
 - **Never write cards into the deck's database** and never read its `cards` into the
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
-- The summary is the only database document Claude reads, and only at the save or the close. It names cards by fact key
+- The summary is the only database document Claude reads (but for §8), and only at the save or the close. It names cards by fact key
   and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
   §4) are never read or written by Claude.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
@@ -264,3 +265,26 @@ it before and after the answer, and the exports carry it. Say the close's line o
 the claims signed, `cards/signed.json` takes it off and leaves the schedule; one that finds a claim
 contested, disputed, withdrawn, lapsed or edited sets the card aside (reason `claim_doubt`, as in §6)
 until it is rewritten or the claim is signed.
+
+## 8. Signing a claim on its card (#757, ADR 0033)
+
+Only in the deck of an owner with a signing page (`claims_signing`; the round files' index then says
+`signing`), and only for the person the runtime says owns the artifact. A card released from a round
+prepared claims first carries the claims it rests on (`rests_on`); its back shows each with its source
+and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
+by its text.
+
+- **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of
+  Claude's. **Never write to `signatures` or say that a claim is signed because of anything else.**
+- **Edit and sign** changes the claim (the signing page's checks) and the card at once. A new answer
+  starts the card again; the same answer in other words keeps its schedule. When the claim's words
+  change, the other cards on it are set aside (`claim_aside`): rewritten by a later round, or
+  brought back by him under More when they are right.
+- **Wrong** disputes the claim with his note. Every card on it leaves review and goes to the author.
+- **Undo** stands until the entry is read. After that a new entry replaces it.
+- **Read** when a round is prepared: `claims` prints how (`signed.deck`, `preparing.md`), and by the
+  nightly merge, which carries it into the bank as it does the signing page's. Only a deck that
+  nobody else may open is read. A signature on a claim that has changed since the card was written
+  counts for nothing, and the card says so after the merge.
+- **On both pages**: the later entry stands. The signing page shows nothing of the deck's until the
+  nightly merge, after which the claim no longer waits there.

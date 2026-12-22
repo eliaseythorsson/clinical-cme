@@ -5,6 +5,14 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.7.0
+
+- **Sign, edit or reject a claim on its card (#757).** For a physician with a signing page. The
+  back of a new card shows each claim it rests on, with its source: Sign, Edit and sign (the card
+  is corrected at once), or Wrong (the claim is disputed with a note, and the cards on it leave
+  review). Each takes two taps, with Undo until it is read. It reaches the claims bank as a
+  signature on the signing page does. No other learner's deck shows it.
+
 ## Flashcard deck 1.6.0
 
 - **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and

@@ -2794,7 +2794,8 @@ def prep_claims(E, work):
                 nxt["fix"].append(
                     "and before `turn --prepare`: read your signing page's signatures as "
                     "`fetch.signed.read` says and save them to `fetch.signed.save` in the shape "
-                    "of `fetch.signed.write`, and its private passages (`private_read`) to "
+                    "of `fetch.signed.write`, with those of the flashcard deck as "
+                    "`fetch.signed.deck` says when it is there, and its private passages (`private_read`) to "
                     "`private_save` (`private_write`); never show them (no page tools here: go "
                     "on without)"
                 )

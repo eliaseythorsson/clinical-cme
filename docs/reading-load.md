@@ -24,7 +24,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md` | 43,289 | 43,500 |
 | Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 47,980 | 48,000 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 12,976 | 13,000 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,260 | 20,000 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,444 | 20,000 |
 | Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,180 | 99,000 |
 | Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,016 | 95,500 |
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,323 | 92,000 |
@@ -37,7 +37,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,498 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,985 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
+| Lookup: the work folder | `work_folder.md` | 11,994 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,991 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,185 | 6,500 |
@@ -48,7 +48,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a setting or the profile | `state_settings.md` | 18,453 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,997 | 6,000 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
-| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,643 | 17,500 |
+| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,827 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,478 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,983 | 37,000 |
 <!-- /reading-load-table -->

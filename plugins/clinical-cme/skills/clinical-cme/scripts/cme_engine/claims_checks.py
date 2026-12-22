@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .cards import CARD_RE, UNSIGNED_OK, parse_cards
+from .cards import CARD_CLAIM_FIELDS, CARD_CLAIMS_HEAD, CARD_RE, UNSIGNED_OK, parse_cards
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -585,11 +585,27 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
-def checks_compose(folder, plan, today, revised=False):
+def card_claim_line(fact, ids, claims, waits):
+    """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
+    JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
+    with no id when it holds none."""
+    rows = []
+    for cid in dict.fromkeys(ids):
+        c = claims.get(cid) or {}
+        to, _, point = (waits.get(cid) or ("",))[0].partition("@")
+        row = {k: c[k] for k in CARD_CLAIM_FIELDS if c.get(k) is not None}
+        row.update(id=to or None, point=point or None, standing=c.get("standing") or "checked")
+        rows.append(row)
+    return json.dumps({"card_claims": fact, "claims": rows}, ensure_ascii=False)
+
+
+def checks_compose(folder, plan, today, revised=False, signing=False):
     """Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
-    finds is taken out of the kit (checks_cut). Returns the counts, never content."""
+    finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
+    card that may be released gets its claims (card_claim_lines, #757). Returns the counts, never
+    content."""
     bank = checks_bank_claims(folder)
     parts = [
         s
@@ -636,7 +652,19 @@ def checks_compose(folder, plan, today, revised=False):
     }
     for s in parts:
         part = _compose_part(
-            folder, s, plan, bank, new[s], claims, verdicts, uses, today, revised, out, waits
+            folder,
+            s,
+            plan,
+            bank,
+            new[s],
+            claims,
+            verdicts,
+            uses,
+            today,
+            revised,
+            out,
+            waits,
+            signing,
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -748,7 +776,19 @@ def checks_bank_counts(folder, parts, bank, verdicts):
 
 
 def _compose_part(
-    folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out, waits=None
+    folder,
+    sealed,
+    plan,
+    bank,
+    new,
+    claims,
+    verdicts,
+    uses,
+    today,
+    revised,
+    out,
+    waits=None,
+    signing=False,
 ):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
@@ -835,6 +875,7 @@ def _compose_part(
         lines += ["**Note:** %s" % note, ""]
     kit = os.path.join(folder, KIT_FOR[sealed])
     cards = parse_cards(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else []
+    rests = []  # #757
     if cards:
         lines += ["## Cards", ""]
         for card in cards:
@@ -851,7 +892,11 @@ def _compose_part(
                     waits,
                 )
             )
+            if signing and card.get("fact") and lines[-1].split(" | ")[1] != "dropped":
+                rests.append(card_claim_line(card["fact"], ids, claims, waits or {}))
         lines.append("")
+    if rests:
+        lines += [CARD_CLAIMS_HEAD, ""] + rests + [""]
     name = EVIDENCE_FOR[sealed]
     out["contradicted"][name] = len(contradicted)
     unverified = sum(1 for cid in order if status[cid][0] == "not verified")

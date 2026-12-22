@@ -53,6 +53,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .claims_signing import claims_signing
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
@@ -592,7 +593,13 @@ def cmd_finish_prepare(args):
     plan = plan_for_prepared(st, plan_path)
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
-        checks_compose(folder, plan, today_from(args), revised=args.revised)
+        checks_compose(
+            folder,
+            plan,
+            today_from(args),
+            revised=args.revised,
+            signing=claims_signing(st) is not None,
+        )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
     )

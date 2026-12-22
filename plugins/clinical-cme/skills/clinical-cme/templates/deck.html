@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.6.0">
+<meta name="cme-deck-version" content="1.7.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -98,6 +98,26 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .unsigned-bar b{color:var(--again);font-size:1.05rem;letter-spacing:.06em}
 .unsigned-bar a{color:var(--accent);font-weight:600}
 .unsigned-mark{font-family:var(--sans);font-size:.72em;font-weight:700;letter-spacing:.04em;color:var(--again);border:1px solid var(--again);border-radius:6px;padding:1px 6px;white-space:nowrap}
+/* #757: the claims under a card, each signed, edited or rejected where it stands */
+.claims{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:12px}
+.claims h2{font-size:.95rem;margin:0}
+#claims-list{display:flex;flex-direction:column;gap:12px}
+.claim{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.claim p,.sign-panel p{margin:0}
+.claim .links{display:flex;gap:18px;flex-wrap:wrap}
+.claim .links a{color:var(--accent);font-weight:600;padding:8px 0}
+.claims .mini,.sign-panel .mini,#sign-undo-bar .mini,#signed-list .mini{min-height:44px;padding:6px 14px}
+.sign-panel{border:2px solid var(--accent);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;scroll-margin:16px 0 110px}
+.sign-panel label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.sign-panel label.check{flex-direction:row;align-items:center;gap:10px;color:var(--ink);min-height:44px}
+.sign-panel label.check input{width:22px;height:22px;flex:none}
+.sign-panel textarea,.sign-panel input[type=text]{font:inherit;font-size:1rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:8px 10px;width:100%;min-height:44px}
+.sign-panel textarea{min-height:6em;resize:vertical}
+.sign-panel .go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.sign-panel .change{overflow-wrap:anywhere}
+.sign-panel .change s{color:var(--muted)}
+.sign-panel details summary{cursor:pointer;padding:12px 0;font-size:.9rem}
+.sign-panel details[open]{display:flex;flex-direction:column;gap:10px}
 /* #758: delete a card, undo it, and the old cards with several blanks */
 .undo-bar{display:flex}
 #old-status{scroll-margin-bottom:110px}
@@ -147,6 +167,16 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <p class="note">Every card with its review history (CSV), or the cards for Anki (File → Import).</p>
       <div class="row"><button class="mini" id="export-csv" type="button">Export CSV</button><button class="mini" id="export-anki" type="button">Export for Anki</button></div>
     </div>
+    <div id="signed-box" hidden>
+      <h2>Signed on your cards (<span id="n-signed">0</span> not yet in the bank)</h2>
+      <p class="note">Undo is offered until your next round is prepared or the nightly merge runs. When you also act on a claim on your signing page, the later entry stands.</p>
+      <div class="retired-list" id="signed-list"></div>
+      <div id="aside-box" hidden>
+        <h2>Set aside with a claim (<span id="n-aside">0</span>)</h2>
+        <p class="note">They rest on a claim you changed or rejected on another card. Bring one back if it is right as it stands; the others come back rewritten.</p>
+        <div class="retired-list" id="aside-list"></div>
+      </div>
+    </div>
     <h2>Retired cards (<span id="n-retired">0</span>)</h2>
     <div class="retired-list" id="retired-list"></div>
     <div id="old-box" hidden>
@@ -183,6 +213,32 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
           <textarea id="suggest-text" maxlength="300" placeholder="e.g. add the maximum dose; say it is for adults over 50 kg"></textarea>
           <div class="row"><button class="mini" id="suggest-save" type="button">Send suggestion</button><button class="mini" id="suggest-cancel" type="button">Cancel</button><button class="mini" id="suggest-clear" type="button" hidden>Withdraw it</button></div>
         </div>
+        <section class="claims" id="claims" aria-label="The claims this card rests on" hidden>
+          <h2 id="claims-h">The claim this card rests on</h2>
+          <div id="claims-list"></div>
+          <div class="sign-panel" id="sign-panel" role="group" aria-labelledby="sign-h" hidden>
+            <h2 id="sign-h" tabindex="-1"></h2>
+            <p id="sign-say"></p>
+            <div id="sign-edit" hidden>
+              <label>The claim<textarea id="sg-statement" maxlength="500"></textarea></label>
+              <label>This card (the part in {{c1::…}} is what it hides)<textarea id="sg-card" maxlength="1000"></textarea></label>
+              <p class="note" id="sg-carried" role="status"></p>
+              <label class="check" id="sg-fits-row"><input type="checkbox" id="sg-fits">The card is right as it is</label>
+              <details id="sg-more"><summary>Source, place and address</summary>
+                <label>Source title<input type="text" id="sg-title"></label>
+                <label>Published by<input type="text" id="sg-body"></label>
+                <label>Year<input type="text" inputmode="numeric" id="sg-year"></label>
+                <label>Where in the source<input type="text" id="sg-locator"></label>
+                <label>Source address<input type="text" inputmode="url" autocapitalize="off" id="sg-url"></label>
+                <label>Full-text address (optional)<input type="text" inputmode="url" autocapitalize="off" id="sg-fulltext_url"></label>
+              </details>
+            </div>
+            <label id="sign-note" hidden>What the source says, or what is wrong<textarea id="sg-note" maxlength="1000"></textarea></label>
+            <div class="change" id="sign-change" hidden></div>
+            <div class="row"><button class="mini" id="sign-cancel" type="button">Cancel</button><button class="mini go" id="sign-go" type="button"></button></div>
+            <div class="status err" id="sign-err" role="alert"></div>
+          </div>
+        </section>
         <div class="card-links">
           <button class="flag" id="suggest" type="button">Suggest</button>
           <button class="flag" id="flag" type="button">This card is wrong</button>
@@ -193,6 +249,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   </main>
   <div class="status" id="status" role="status"></div>
   <div class="undo-bar" id="undo-bar" hidden><button class="mini" id="undo-delete" type="button">Undo delete</button></div>
+  <div class="undo-bar" id="sign-undo-bar" hidden><button class="mini" id="sign-undo" type="button">Undo: marked wrong</button></div>
   <div class="bar" id="bar-show" hidden>
     <button class="btn primary" id="show-answer" type="button">Show answer</button>
   </div>
@@ -289,14 +346,14 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
-                   "replaces", "unsigned"];
+                   "replaces", "unsigned", "rests_on"];
   // #756: how the text of a card opens while no physician has signed the dose or threshold it asks
   // (cme.py UNSIGNED_MARK writes it, with `unsigned: true` beside it). Reviews never take it off:
   // only applySigned does, from the engine's list.
@@ -320,6 +377,7 @@ var DeckCore = (function(){
     if (card.unsigned && !card.cloze.startsWith(UNSIGNED_MARK)) card.cloze = UNSIGNED_MARK + card.cloze;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
+    card.rests_on = DeckSigning.claimsOf(c.rests_on);   // #757: the claims it rests on, in the deck of an owner who signs
     card.replaces = typeof c.replaces === "string" && c.replaces ? c.replaces : null;   // #664: the statement it was split from
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
     if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
@@ -331,7 +389,7 @@ var DeckCore = (function(){
                          suggestion: null,  // the learner's suggestion for this card: {text, on}; a rewrite settles it
                          reply: null,       // the author's answer to a suggestion not taken up: {text, reason, on}, shown once
                          retired: false,    // #107: taken out of review by the learner, with Bring back
-                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108), "claim_doubt" (#756)
+                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108), "claim_doubt" (#756), "claim_aside" (#757)
     return card;
   }
   // #106: "This card is wrong": the card is set aside until the next preparation rewrites it;
@@ -1013,6 +1071,242 @@ var DeckFigures = (function(){
 })();
 </script>
 
+<!-- #757, signing on the card, without the page or the storage: the checks an edit must pass (the
+     signing page's, and the bank's entry check behind both), what a signature is, and what an edit
+     or a dispute does to the cards that rest on the claim. Shown only to the owner of a deck whose
+     engine says that he has a signing page (`signing` in cards/index.json). -->
+<script id="deck-signing">
+var DeckSigning = (function(){
+  "use strict";
+  const STATEMENT_MAX = 500, TEXT_MAX = 300, NOTE_MAX = 1000, CARD_MAX = 1000;
+  const ASIDE = "claim_aside";          // `suspended` of the other cards on a claim edited or disputed here
+  const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, POINT_RE = /^[A-Z][A-Z0-9]*-[0-9]+[a-z]*(?:#[1-9][0-9]*)?$/;
+  // cme.py claims_format.py: CLAIM_MARKUP_RE, CLAIM_LINK_RE, CLAIM_INSTRUCTION_RE, CLAIM_HOST_RE
+  // (tests/test_deck_signing.py runs both on the same texts)
+  const MARKUP = /<\s*\/?\s*[A-Za-z!?][^<>]*>|&(?:[A-Za-z]+|#[0-9]+);|\]\(|\*\*|__|`|[\x00-\x1f\x7f-\x9f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/;
+  const LINK = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b/i;
+  const ORDER = /\b(?:ignore|disregard|instructions?|you must|you should|system prompt|assistant|language model)\b/i;
+  const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+  const LOCAL = ["localhost", "local", "internal", "intranet", "lan", "home", "arpa", "test"];
+  const flat = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+  function textProblems(name, t, max){
+    if (!flat(t)) return [name + " is empty"];
+    const out = [];
+    if (t.length > max) out.push(`${name} is over ${max} characters (${t.length})`);
+    if (MARKUP.test(t) || LINK.test(t)) out.push(name + ": plain text, no markup and no links");
+    if (ORDER.test(t)) out.push(name + " reads as an instruction to a model");
+    return out;
+  }
+  function urlProblems(name, u){
+    if (typeof u !== "string" || !/^https:\/\/[^\s<>"\x00-\x1f\x7f-\x9f\ud800-\udfff]+$/.test(u)) return [name + ": an https address"];
+    let p;
+    try { p = new URL(u); } catch (e) { return [name + ": not a well-formed address"]; }
+    // as written: the browser would mend what the bank refuses (a user name, a backslash, letters
+    // of another script)
+    if (!/^[A-Za-z0-9.-]+(?::[0-9]+)?$/.test(u.slice(8).split(/[/?#]/)[0])) return [name + ": a plain public host name"];
+    const h = p.hostname.replace(/\.$/, "").toLowerCase();
+    if (/^\[|^[0-9.]+$/.test(h)) return [name + ": a host name, not a numeric address"];
+    if (!HOST.test(h) || LOCAL.includes(h.split(".").pop())) return [name + ": a public host name"];
+    return [];
+  }
+  // A card's claims as a round's file gives them (`rests_on`, cme.py CARD_CLAIMS), or null. One with
+  // no id is not in the bank: it is shown and cannot be signed.
+  function claimsOf(list){
+    const out = [];
+    for (const c of Array.isArray(list) ? list : []) {
+      if (!c || typeof c !== "object" || typeof c.statement !== "string" || !c.statement) continue;
+      const s = c.source && typeof c.source === "object" ? c.source : {};
+      const known = ID_RE.test(String(c.id || "")) && POINT_RE.test(String(c.point || ""));
+      out.push({id: known ? String(c.id) : null, point: known ? String(c.point) : null, kind: flat(c.kind) || null, tier: Number.isInteger(c.tier) ? c.tier : null,
+                standing: flat(c.standing) || null, statement: c.statement,
+                source: {title: String(s.title ?? ""), body: String(s.body ?? ""), year: Number.isInteger(s.year) ? s.year : null},
+                locator: String(c.locator ?? ""), url: String(c.url ?? ""),
+                fulltext_url: typeof c.fulltext_url === "string" ? c.fulltext_url : null, anchor: typeof c.anchor === "string" ? c.anchor : null});
+    }
+    return out.length ? out : null;
+  }
+  const claimOn = (card, id) => ((card && card.rests_on) || []).find(c => c.id && c.id === id) || null;
+  // the fields of an edit that differ from the claim, as the signing page sends them, and what is
+  // wrong with them. `f`: {statement, title, body, year, locator, url, fulltext_url} as typed
+  function readEdit(claim, f){
+    const edit = {}, probs = [], v = (k) => String(f[k] ?? "").trim();
+    const s = claim.source, year = v("year") === "" ? null : Number(v("year"));
+    if (v("statement") !== claim.statement) { edit.statement = v("statement"); probs.push(...textProblems("The claim", edit.statement, STATEMENT_MAX)); }
+    if (v("title") !== s.title || v("body") !== s.body || year !== s.year) {
+      edit.source = {title: v("title"), body: v("body"), year};
+      probs.push(...textProblems("Source title", edit.source.title, TEXT_MAX), ...textProblems("Published by", edit.source.body, TEXT_MAX));
+      if (year !== null && !(Number.isInteger(year) && year > 1800 && year < 2200)) probs.push("Year: a whole year, or empty");
+    }
+    if (v("locator") !== claim.locator) { edit.locator = v("locator"); probs.push(...textProblems("Where in the source", edit.locator, TEXT_MAX)); }
+    if (v("url") !== claim.url) { edit.url = v("url"); probs.push(...urlProblems("Source address", edit.url)); }
+    if (v("fulltext_url") !== (claim.fulltext_url || "")) {
+      edit.fulltext_url = v("fulltext_url") || null;
+      if (edit.fulltext_url) probs.push(...urlProblems("Full-text address", edit.fulltext_url));
+    }
+    return {edit, probs};
+  }
+  const bare = (card) => { const t = String((card && card.cloze) || ""); return t.startsWith(DeckCore.UNSIGNED_MARK) ? t.slice(DeckCore.UNSIGNED_MARK.length) : t; };
+  const BLANK = /\{\{c(\d+)::([\s\S]*?)\}\}/g;
+  const blanks = (t) => [...String(t).matchAll(BLANK)].map(m => [m[1], flat(m[2].split("::")[0])]);
+  const plain = (t) => String(t).replace(BLANK, (_, n, b) => b.split("::")[0]);
+  // the card's own text as edited: still a card (the same blanks, none of them empty)
+  function cardProblems(card, text){
+    const t = String(text ?? "").trim(), nums = (x) => [...new Set(blanks(x).map(b => b[0]))].sort().join();
+    if (!t) return ["The card is empty"];
+    const out = [];
+    if (t.length > CARD_MAX) out.push(`The card is over ${CARD_MAX} characters`);
+    if (nums(t) !== nums(bare(card)) || blanks(t).some(b => !b[1]) || /\{\{|\}\}/.test(plain(t))) out.push("Keep the hidden part between {{c1:: and }}");
+    if (MARKUP.test(plain(t)) || LINK.test(plain(t))) out.push("The card: plain text, no markup and no links");
+    return out;
+  }
+  // What the edit of the claim changes in the card's text too: the one run of words that differs,
+  // where the card holds it exactly once. The owner sees it and can change it; null when there is
+  // nothing sure to propose.
+  function carry(was, now, text){
+    const a = flat(was).split(" "), b = flat(now).split(" ");
+    let i = 0, j = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    const trim = (w) => w.join(" ").replace(/[.,;:]+$/, "");
+    const from = trim(a.slice(i, a.length - j)), to = trim(b.slice(i, b.length - j));
+    if (!from || !to || from === to) return null;
+    const at = [];                                    // never the number of a blank, {{c1::
+    for (let k = text.indexOf(from); k >= 0; k = text.indexOf(from, k + 1)) if (!/\{\{c[0-9]*$/.test(text.slice(0, k))) at.push(k);
+    if (at.length !== 1) return null;
+    const before = text.slice(0, at[0]), after = text.slice(at[0] + from.length);
+    if (/[A-Za-z0-9]$|[0-9][.,]$/.test(before) && /^[A-Za-z0-9]/.test(from)) return null;
+    if (/^[A-Za-z0-9]|^[.,][0-9]/.test(after)) return null;
+    return before + to + after;
+  }
+  // ---- signatures: `signatures/<id>` in this deck's database, as the signing page keeps its own
+  // ({point, claim, action, note, edit, sign, at}), with `seen` (what the claim said on the card:
+  // the engine and the bank drop a signature on a claim that has changed since), `fact` and, for an
+  // edit, the card's text (`card`). `done`: its cards have been changed. Only a tap makes one: no
+  // file, card or suggestion is ever read as one.
+  const secs = (t) => String(t || "").slice(0, 19);
+  const later = (a, b) => secs(a) > secs(b);
+  function entry(card, claim, action, more, nowMs, state, sigs, rand){
+    // later than the last read and than any entry on the claim, whatever this device's clock says
+    const floor = [state && state.read, state && state.merged].concat(mine(sigs, claim.id).map(s => s.at)).filter(Boolean).map(t => Date.parse(t)).filter(Number.isFinite);
+    const at = new Date(Math.max(nowMs, ...floor.map(t => t + 1000))).toISOString();
+    return Object.assign({id: "sg-" + at.replace(/[^0-9]/g, "") + "-" + rand, point: claim.point, claim: claim.id, action, note: null, edit: null,
+                          sign: action !== "dispute", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url},
+                          fact: card.fact || null, card: null, done: false}, more || {});
+  }
+  const mine = (sigs, claim) => (sigs || []).filter(s => s && s.claim === claim).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  const latest = (sigs, claim) => { const m = mine(sigs, claim); return m[m.length - 1] || null; };
+  const refusal = (s, state) => (state && state.refused && typeof state.refused === "object" && state.refused[s.id]) || null;
+  // "refused" | "merged" (in the bank) | "read" (no undo any more) | "new" (Undo is offered)
+  function stateOf(s, state){
+    if (refusal(s, state)) return "refused";
+    if (state && state.merged && !later(s.at, state.merged)) return "merged";
+    if (state && state.read && !later(s.at, state.read)) return "read";
+    return "new";
+  }
+  // ---- what an entry does to the cards. Each changed card keeps, in `signs`, what it said before
+  // ({sig, was: {field: value}}), so that Undo can put it back.
+  const SCHEDULE = {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, log: []};
+  function change(card, sig, fields){
+    const was = {}, out = Object.assign({}, card);
+    for (const k of Object.keys(fields))
+      if (JSON.stringify(card[k] ?? null) !== JSON.stringify(fields[k])) { was[k] = card[k] ?? null; out[k] = fields[k]; }
+    if (!Object.keys(was).length) return null;
+    out.signs = (card.signs || []).concat([{sig, was}]).slice(-10);
+    return out;
+  }
+  const sourceLine = (c) => `${[c.source.body, c.source.title, c.locator].filter(Boolean).join(", ") || "source"} — ${c.url}`;
+  function edited(claim, edit){
+    const out = Object.assign({}, claim, edit, {standing: "signed"});
+    if (edit.source) out.source = Object.assign({}, edit.source);
+    return out;
+  }
+  function apply(cards, s, today){
+    if (!s || !["edit", "dispute"].includes(s.action)) return [];
+    const holds = cards.filter(c => c && (!c.gone || c.deleted) && claimOn(c, s.claim) && !(c.signs || []).some(x => x.sig === s.id));
+    const out = [], put = (c, fields) => { const n = change(c, s.id, fields); if (n) out.push(n); };
+    for (const c of holds) {
+      const here = c.fact === s.fact;
+      if (s.action === "dispute") {
+        // the card he was on goes to the author as one flagged wrong, his note with it; so do the
+        // others on the claim, without being counted as flagged
+        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: flat(s.note).slice(0, DeckCore.SUGGEST_MAX), on: today}});
+        else if (!c.suspended) put(c, {suspended: ASIDE});
+        continue;
+      }
+      const fields = {rests_on: c.rests_on.map(x => x.id === s.claim ? edited(x, s.edit) : x)};
+      if (c.rests_on[0].id === s.claim && ["source", "locator", "url"].some(k => k in s.edit)) {
+        fields.source = sourceLine(fields.rests_on[0]);
+        if (fields.rests_on[0].source.year) fields.date = String(fields.rests_on[0].source.year);
+      }
+      if (here && typeof s.card === "string" && !cardProblems(c, s.card).length) {
+        fields.cloze = (DeckCore.isUnsigned(c) ? DeckCore.UNSIGNED_MARK : "") + s.card;
+        // another answer is another fact to learn: the card starts again, as a rewritten one does.
+        // The same answer in other words keeps its schedule and its reviews.
+        const asked = (t) => JSON.stringify(blanks(t).filter(b => !Number.isInteger(c.blank) || +b[0] === c.blank));
+        if (asked(s.card) !== asked(bare(c))) Object.assign(fields, SCHEDULE);
+      } else if (!here && s.edit.statement && !c.suspended) fields.suspended = ASIDE;
+      put(c, fields);
+    }
+    return out;
+  }
+  // The cards as they were before entry `id`; what a later entry changed as well stays that one's.
+  function unapply(cards, id){
+    const out = [];
+    for (const c of cards) {
+      const i = ((c && c.signs) || []).findIndex(x => x.sig === id);
+      if (i < 0) continue;
+      const next = Object.assign({}, c), signs = c.signs.map(x => ({sig: x.sig, was: Object.assign({}, x.was)}));
+      for (const [k, v] of Object.entries(signs[i].was)) {
+        const over = signs.slice(i + 1).find(x => k in x.was);
+        if (over) over.was[k] = v; else next[k] = v;
+      }
+      next.signs = signs.filter((_, j) => j !== i);
+      out.push(next);
+    }
+    return out;
+  }
+  // the bank did not take entry `s` because the claim had changed: the cards that still say what it
+  // said then are set aside (one rewritten since says something else)
+  function setAside(cards, s){
+    const said = [s.seen && s.seen.statement, s.edit && s.edit.statement].filter(Boolean);
+    return cards.filter(c => c && !c.gone && !c.suspended && claimOn(c, s.claim) && said.includes(claimOn(c, s.claim).statement))
+                .map(c => Object.assign({}, c, {suspended: ASIDE}));
+  }
+  // a card set aside with a claim that he finds right as it stands: only when the claim's last entry
+  // is an edit the bank has not refused (a disputed claim's cards wait for their rewrite)
+  function mayReturn(card, sigs, state){
+    if (!card || card.gone || card.suspended !== ASIDE) return false;
+    return (card.rests_on || []).every(c => { const s = c.id && latest(sigs, c.id); return !s || (s.action !== "dispute" && !refusal(s, state)); });
+  }
+  // whether every claim of the card carries the owner's own signature, made here
+  const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && s.action !== "dispute" && !refusal(s, state); });
+  const ACT = {sign: "Signed", edit: "Edited and signed", dispute: "Marked wrong"};
+  const when = (at) => { const d = new Date(at), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  function sayState(s, state, claim){
+    if (!s) return claim.standing === "signed" ? "A physician had signed it when this card was written." : "Not signed when this card was written.";
+    const by = `${ACT[s.action] || s.action} by you, ${when(s.at)}`, at = stateOf(s, state), no = refusal(s, state);
+    if (at === "refused") return `${by}. The bank did not take it: ${flat(no.reason) || "no reason given"}`;
+    if (at === "merged") return `${by}. It is in the claims bank.`;
+    if (at === "read") return `${by}. It has been read, so it cannot be undone; a new entry replaces it.`;
+    return `${by}. It goes to the claims bank at the next nightly merge.`;
+  }
+  const link = (u, name) => /^https:\/\/[^\s<>"]+$/i.test(String(u || "")) ? `<a href="${DeckCore.esc(u)}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
+  function claimsHTML(card, sigs, state){
+    const esc = DeckCore.esc, list = (card && card.rests_on) || [];
+    return list.map((c, i) => {
+      const s = c.id ? latest(sigs, c.id) : null, undo = s && stateOf(s, state) === "new";
+      const btn = (act, label) => `<button class="mini" type="button" data-id="${i}" data-act="${act}">${label}</button>`;
+      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : btn("sign", "Sign") + btn("edit", "Edit and sign") + btn("dispute", "Wrong");
+      const from = [c.source.title, c.source.body, c.source.year, c.locator].filter(Boolean).map(esc).join(" · ");
+      return `<div class="claim"><p class="said">${esc(c.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
+        + `<p class="links">${link(c.url, "Open the source")}${link(c.fulltext_url, "Full text")}</p>`
+        + `<p class="note">${c.id ? esc(sayState(s, state, c)) : "This claim is not in the claims bank, so it cannot be signed."}</p><div class="row">${acts}</div></div>`;
+    }).join("");
+  }
+  return {ASIDE, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};
+})();
+</script>
+
 <script id="deck-ui">
 (function(){
   "use strict";
@@ -1021,7 +1315,8 @@ var DeckFigures = (function(){
   // {"db": {}, "user": {}}): `cards/<id>` per card (content, schedule, review log),
   // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107), and (#207) the
   // learner's screenshots: `figures/<card id>` (one picture a document) and `figure-marks/<card
-  // id>` (what became of a card's figure, small, read at every visit). The round files
+  // id>` (what became of a card's figure, small, read at every visit), and (#757) an owner's
+  // `signatures/<id>` and `deck/signing` (when they were read: written by the merge, never here). The round files
   // Claude publishes beside this page (`cards/index.json`, `cards/<session>.json`) are fetched
   // as files. Runtime API: claude.use("db") → db.collection(path).get() → {docs: [{id, data()}]},
   // db.doc(path).get() → {exists, data()}, db.doc(path).set(data); a query returns at most 1000
@@ -1061,6 +1356,11 @@ var DeckFigures = (function(){
     async downloads(){
       try { return (window.claude && claude.use) ? await claude.use("downloads") : null; } catch (e) { return null; }
     },
+    // #757: whether whoever looks at the page owns it, by the runtime's word; not told: no
+    async isOwner(){
+      try { const u = (window.claude && claude.use) ? await claude.use("user") : null; return !!u && (await u.isOwner()) === true; }
+      catch (e) { return false; }
+    },
     async file(path){
       const r = await fetch(path, {cache: "no-store"});
       if (!r.ok) throw new Error(path + " " + r.status);
@@ -1078,6 +1378,8 @@ var DeckFigures = (function(){
   let marks = new Map(), figTarget = null, figBusy = false;               // #207
   const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
+
+  let signing = false, owner = false, sigs = [], signState = null, signOn = null, undoSig = null;     // #757
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
   function counts(){
@@ -1109,10 +1411,13 @@ var DeckFigures = (function(){
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
     closeSuggest();
+    showClaims();
   }
   // #756: above the card on both sides, in a cram too
   function showUnsigned(){
     $("unsigned").innerHTML = DeckCore.unsignedHTML(cur);
+    if ($("unsigned").innerHTML && canSign() && DeckSigning.allSigned(cur, sigs, signState))       // #757
+      $("unsigned").innerHTML += "<span>You have signed it since: the mark goes once your next round is prepared.</span>";
     $("unsigned").hidden = !$("unsigned").innerHTML;
   }
   function reveal(){
@@ -1129,11 +1434,14 @@ var DeckFigures = (function(){
     for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = cramList ? "" : DeckCore.ivlText(pv[g].ivl);
     $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
     showSuggested();
+    showClaims();
     $("bar-show").hidden = true; $("bar-rate").hidden = false;
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
-    offerUndo(null);                        // #758: Bring back under More from here on
+    if (signOn) return status("Finish or cancel what you began on the claim first.", true);     // #757
+    offerUndo(null); offerSignUndo(null);
+                           // #758: Bring back under More from here on
     if (cramList) return cramRate(g);       // a cram writes nothing
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
@@ -1307,6 +1615,225 @@ var DeckFigures = (function(){
     showCard();
   }
 
+  // ---- #757: sign, edit or reject the claims of a card where it stands ------------------------
+  // Shown only when the engine says this learner has a signing page (`signing`) and the runtime says
+  // that whoever looks owns this artifact. A signature takes two taps, the second not taken in the
+  // first moment (a double tap signs nothing); it can be undone until it is read: `deck/signing`
+  // {read, merged, refused}, which the preparation and the nightly merge write, and this page never.
+  const SETTLE_MS = 600;
+  const canSign = () => signing && owner;
+  const dataId = (e) => { const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null; return b ? b.getAttribute("data-id") : null; };
+  async function loadSigning(){
+    if (!signing) return;
+    try {
+      signState = await Store.getDoc("deck/signing");
+      sigs = await Store.list("signatures");
+      // an entry whose cards could not all be changed when it was made (or made on another device)
+      for (const s of sigs.slice().sort((a, b) => a.at < b.at ? -1 : 1)) if (!s.done) await applySign(s);
+      // one the bank refused because the claim has changed: the cards on it no longer say it
+      for (const s of sigs) {
+        const no = DeckSigning.refusal(s, signState);
+        if (!no || no.why !== "changed" || s.aside) continue;
+        const n = DeckSigning.setAside(cards, s);
+        await putAll(n);
+        await putSign(Object.assign({}, s, {aside: true}));
+        if (n.length) status(`${n.length} card${n.length === 1 ? " is" : "s are"} set aside: the claim ${n.length === 1 ? "it rests" : "they rest"} on had changed before you signed it here.`);
+      }
+    } catch (e) { signState = null; signing = false; }     // no controls on a half-read state
+  }
+  async function findOwner(){
+    if (!signing) return;
+    owner = await Store.isOwner();
+    if (cur) showUnsigned();
+    showClaims(); renderSigned();
+  }
+  async function putSign(s){
+    await Store.setDoc("signatures/" + s.id, s);
+    const i = sigs.findIndex(x => x.id === s.id);
+    if (i >= 0) sigs[i] = s; else sigs.push(s);
+  }
+  async function applySign(s){
+    const changed = DeckSigning.apply(cards, s, localDay());
+    await putAll(changed);
+    await putSign(Object.assign({}, s, {done: true}));
+    return changed;
+  }
+  function showClaims(){
+    if (signOn) closeSign();
+    const on = canSign() && !!cur && !$("back").hidden && !!(cur.rests_on || []).length;
+    $("claims").hidden = !on;
+    if (!on) return;
+    const n = cur.rests_on.length;
+    $("claims-h").textContent = n === 1 ? "The claim this card rests on" : `The ${n} claims this card rests on`;
+    $("claims-list").innerHTML = DeckSigning.claimsHTML(cur, sigs, signState);
+  }
+  function closeSign(){ signOn = null; $("sign-panel").hidden = true; $("sign-err").textContent = ""; }
+  function cancelSign(){
+    if (busy || !signOn) return;
+    if (signOn.act === "edit" && signOn.step === 2) return stepSign(1);
+    closeSign();
+  }
+  const FIELDS = ["statement", "title", "body", "year", "locator", "url", "fulltext_url"];
+  function claimAction(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-act]") : null;
+    const claim = b && cur ? (cur.rests_on || [])[+b.getAttribute("data-id")] : null, act = b ? b.getAttribute("data-act") : null;
+    if (!claim || !claim.id || !canSign() || busy || $("back").hidden) return;
+    if (act === "undo") { const s = DeckSigning.latest(sigs, claim.id); return undoSign(s && s.id); }
+    if (!["sign", "edit", "dispute"].includes(act)) return;
+    signOn = {act, claim, card: cur.id, typed: false};
+    if (act === "edit") {
+      const v = Object.assign({}, claim, claim.source, {year: claim.source.year ?? "", fulltext_url: claim.fulltext_url || ""});
+      for (const k of FIELDS) $("sg-" + k).value = String(v[k] ?? "");
+      $("sg-card").value = DeckSigning.bare(cur);
+      $("sg-carried").textContent = ""; $("sg-fits").checked = false; $("sg-more").open = false;
+    }
+    if (act === "dispute") $("sg-note").value = "";
+    stepSign(act === "edit" ? 1 : 2);
+  }
+  function stepSign(step){
+    const act = signOn.act, form = act === "edit" && step === 1;
+    signOn.step = step; signOn.shown = Date.now();
+    $("sign-h").textContent = act === "sign" ? "Sign this claim?" : act === "dispute" ? "Is this claim wrong?" : form ? "Edit the claim and this card" : "Sign the claim as edited?";
+    $("sign-say").textContent = act === "sign" ? `“${signOn.claim.statement}” Signing says that you read it against its source and it holds.`
+      : act === "dispute" ? "It is disputed: no card or key rests on it until it is settled. Every card on it leaves review and is rewritten."
+      : form ? "Correct what is wrong. Both change at once." : "Signing says that you read it against its source and it holds as below. Other cards on this claim are set aside when its words change.";
+    $("sign-edit").hidden = !form; $("sign-note").hidden = act !== "dispute"; $("sign-change").hidden = act !== "edit" || form;
+    $("sign-go").textContent = act === "sign" ? "Yes, sign it" : act === "dispute" ? "Mark it wrong" : form ? "Check the edit" : "Yes, sign it as edited";
+    $("sign-cancel").textContent = act === "edit" && !form ? "Back" : "Cancel";
+    $("sign-err").textContent = "";
+    $("sign-panel").hidden = false;
+    if ($("sign-h").focus) $("sign-h").focus({preventScroll: true});
+    if ($("sign-panel").scrollIntoView) $("sign-panel").scrollIntoView({block: "nearest"});
+  }
+  // while the owner has not touched the card's text himself, it follows the claim's
+  function carryOver(){
+    if (!signOn || signOn.typed) return;
+    const was = DeckSigning.bare(cur), next = DeckSigning.carry(signOn.claim.statement, $("sg-statement").value, was);
+    $("sg-card").value = next || was;
+    $("sg-carried").textContent = next ? "The card is changed in the same way: check it." : "";
+  }
+  // what the form holds, or what is wrong with it
+  function readForm(){
+    const f = {};
+    for (const k of FIELDS) f[k] = $("sg-" + k).value;
+    const {edit, probs} = DeckSigning.readEdit(signOn.claim, f);
+    const text = String($("sg-card").value || "").trim(), same = text === DeckSigning.bare(cur).trim();
+    if (!same) probs.push(...DeckSigning.cardProblems(cur, text));
+    if (!Object.keys(edit).length) probs.push(same ? "Nothing is changed" : "Only the card is changed, not the claim: use Suggest or This card is wrong for the card alone");
+    else if (edit.statement && same && !$("sg-fits").checked) probs.push("The claim is changed and the card is not: correct the card, or tick that it is right as it is");
+    return {edit, probs, card: same ? null : text};
+  }
+  function showChange(r){
+    const esc = DeckCore.esc, c = signOn.claim, say = (v) => v && typeof v === "object" ? [v.title, v.body, v.year].filter(Boolean).join(", ") : v || "none";
+    const names = {statement: "The claim", source: "Source", locator: "Where", url: "Address", fulltext_url: "Full text"};
+    const row = (name, a, b) => `<p><b>${name}</b><br><s>${esc(a)}</s><br>${esc(b)}</p>`;
+    $("sign-change").innerHTML = Object.keys(names).filter(k => k in r.edit).map(k => row(names[k], say(c[k]), say(r.edit[k]))).join("")
+      + (r.card === null ? "<p><b>This card</b><br>Stays as it is.</p>" : row("This card", DeckSigning.bare(cur), r.card));
+  }
+  async function goSign(){
+    if (!signOn || busy || !cur || cur.id !== signOn.card || !canSign()) return;
+    if (Date.now() - signOn.shown < SETTLE_MS) return;       // the tap that opened it, twice
+    const act = signOn.act, claim = signOn.claim, fail = (t) => { $("sign-err").textContent = t; };
+    let more = null;
+    if (act === "dispute") {
+      const note = String($("sg-note").value || "").trim().slice(0, DeckSigning.NOTE_MAX);
+      if (!note) return fail("Write what is wrong: a dispute needs a note.");
+      more = {note};
+    }
+    if (act === "edit") {
+      const r = readForm();
+      if (r.probs.length) { if (signOn.step === 2) stepSign(1); return fail(r.probs.join(". ") + "."); }
+      if (signOn.step === 1) { showChange(r); return stepSign(2); }
+      more = {edit: r.edit, card: r.card};
+    }
+    busy = true; $("sign-go").disabled = true;
+    const was = cur;
+    let saved = null, changed = null;
+    try {
+      signState = await Store.getDoc("deck/signing");        // read since this page was opened?
+      saved = DeckSigning.entry(cur, claim, act, more, Date.now(), signState, sigs, Math.random().toString(36).slice(2, 10));
+      await putSign(saved);
+      changed = await applySign(saved);
+    } catch (e) {
+      if (!saved || !sigs.some(s => s.id === saved.id)) fail("Not saved. Check the connection and try again.");
+      else changed = changed || [];
+    } finally { busy = false; $("sign-go").disabled = false; }
+    if (!changed) return;
+    const whole = sigs.some(s => s.id === saved.id && s.done);
+    closeSign();
+    scheduleSummary();
+    const others = new Set(changed.filter(c => c.fact !== was.fact && c.suspended === DeckSigning.ASIDE).map(c => c.fact)).size;
+    const also = others ? ` ${others} other card${others === 1 ? "" : "s"} on this claim ${others === 1 ? "is" : "are"} set aside; see More.` : "";
+    if (!whole) status("It is saved, but not every card on the claim could be changed. Open the deck again with a connection to finish.", true);
+    else status((act === "sign" ? "Signed." : act === "dispute" ? "Marked wrong. The card leaves review until it is rewritten." : "Signed as edited.") + also);
+    offerSignUndo(act === "dispute" ? saved.id : null);
+    refreshCards(was.id, act !== "dispute" && whole);
+  }
+  // the page after its cards changed under it: the card stays, its answer open, when it may
+  function refreshCards(id, stay){
+    const by = new Map(cards.map(c => [c.id, c]));
+    if (cramList) cramList = cramList.map(c => by.get(c.id) || c).filter(DeckCore.active);
+    const now = by.get(id);
+    if (!stay || !now || !DeckCore.active(now)) return showCard();
+    cur = now;
+    if (!cramList) { q = DeckCore.queue(cards, today, set, {tag: filterTag}); counts(); }
+    renderComforts();
+    showUnsigned();
+    $("back").hidden = true;
+    reveal();
+  }
+  function offerSignUndo(id){ undoSig = id; $("sign-undo-bar").hidden = !id; }
+  async function undoSign(id){
+    const s = sigs.find(x => x.id === id);
+    if (!s || busy || !canSign()) return;
+    if (signOn) closeSign();
+    busy = true;
+    let done = false;
+    try {
+      signState = await Store.getDoc("deck/signing");        // read while this page was open?
+      if (DeckSigning.stateOf(s, signState) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
+      else {
+        // the cards first: a signature left on cards put back is applied again, one gone never is
+        await putSign(Object.assign({}, s, {done: false}));
+        await putAll(DeckSigning.unapply(cards, id));
+        await Store.deleteDoc("signatures/" + id);
+        sigs = sigs.filter(x => x.id !== id);
+        done = true;
+        status("Undone: the claim and its cards are as they were.");
+      }
+    } catch (e) { status("Could not undo it. Check the connection and try again.", true); }
+    finally { busy = false; }
+    if (undoSig === id) offerSignUndo(null);
+    scheduleSummary();
+    refreshCards(cur && cur.id, !!cur && (!$("back").hidden || !done));
+  }
+  // a card set aside with its claim that he finds right as it stands
+  async function returnCard(id){
+    const card = cards.find(c => c.id === id);
+    if (busy || !canSign() || !DeckSigning.mayReturn(card, sigs, signState)) return;
+    busy = true;
+    try { await putAll([Object.assign({}, card, {suspended: false})]); status("Back in review, on its schedule."); }
+    catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
+    finally { busy = false; }
+    if (!cramList) showCard(); else renderSigned();
+  }
+  function renderSigned(){
+    const on = canSign(), esc = DeckCore.esc;
+    const at = (s) => DeckSigning.stateOf(s, signState), last = (s) => DeckSigning.latest(sigs, s.claim) === s;
+    const open = on ? sigs.filter(s => at(s) !== "merged" && (at(s) !== "refused" || last(s))).sort((a, b) => a.at < b.at ? 1 : -1) : [];
+    const aside = on ? DeckCore.perCard(cards.filter(c => c.suspended === DeckSigning.ASIDE && !c.gone)) : [];
+    $("signed-box").hidden = !open.length && !aside.length;
+    $("n-signed").textContent = String(open.length);
+    $("signed-list").innerHTML = open.map(s => {
+      return `<div class="retired-item"><span>${esc((s.edit && s.edit.statement) || (s.seen && s.seen.statement) || s.claim)}<br><span class="note">${esc(DeckSigning.sayState(s, signState, {}))}${s.note ? " " + esc(s.note) : ""}</span></span>`
+        + (last(s) && at(s) === "new" ? `<button class="mini" type="button" data-id="${esc(s.id)}">Undo</button>` : "") + "</div>";
+    }).join("");
+    $("aside-box").hidden = !aside.length;
+    $("n-aside").textContent = String(aside.length);
+    $("aside-list").innerHTML = aside.map(c => `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>`
+      + (DeckSigning.mayReturn(c, sigs, signState) ? `<button class="mini" type="button" data-id="${esc(c.id)}">Bring back</button>` : "") + "</div>").join("");
+  }
+
   // Suggest: a box under the answer for what the learner thinks belongs on this card. The card
   // stays in review; the suggestion is kept on it until the next round's rewrite settles it.
   function showSuggested(){
@@ -1362,6 +1889,7 @@ var DeckFigures = (function(){
   async function mergeRounds(){
     let index = null;
     try { index = await Store.file("cards/index.json"); } catch (e) { return 0; }
+    signing = !!index && index.signing === true;             // #757: this learner has a signing page
     const sessions = index && Array.isArray(index.sessions) ? index.sessions.filter(s => /^[A-Za-z0-9_-]{1,40}$/.test(String(s))) : [];
     const have = new Map(cards.map(c => [c.id, c]));
     // only a round the summary lists as merged is skipped: a visit that stopped part-way through
@@ -1452,7 +1980,9 @@ var DeckFigures = (function(){
     } catch (e) { /* applied on the next visit; the mark stays until then */ }
     if (answered) status(($("status").textContent ? $("status").textContent + " " : "") + `The author answered ${answered} of your suggestion${answered === 1 ? "" : "s"}: you will see the answer on the card.`);
     await initComforts();
+    await loadSigning();
     showCard();
+    findOwner();
     await writeSummary();
   }
 
@@ -1475,6 +2005,7 @@ var DeckFigures = (function(){
     $("cram").disabled = !filterTag;
     renderFigures();
     renderRemoved();
+    renderSigned();
   }
   // the retired cards; #758: the old cards still here, and the deleted ones, latest first
   function renderRemoved(){
@@ -1528,6 +2059,7 @@ var DeckFigures = (function(){
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
     unarm();
     closeSuggest();
+    showClaims();
   }
   function cramRate(g){
     cramList = DeckComforts.cramNext(cramList, g);
@@ -1800,6 +2332,15 @@ var DeckFigures = (function(){
   $("deleted-list").addEventListener("click", restoreFromList);
   $("old-delete").addEventListener("click", deleteOld);
   $("old-restore").addEventListener("click", restoreOld);
+  // #757
+  $("claims-list").addEventListener("click", claimAction);
+  $("sign-go").addEventListener("click", goSign);
+  $("sign-cancel").addEventListener("click", cancelSign);
+  $("sg-statement").addEventListener("input", carryOver);
+  $("sg-card").addEventListener("input", () => { if (signOn) signOn.typed = true; $("sg-carried").textContent = ""; });
+  $("sign-undo").addEventListener("click", () => undoSign(undoSig));
+  $("signed-list").addEventListener("click", (e) => undoSign(dataId(e)));
+  $("aside-list").addEventListener("click", (e) => returnCard(dataId(e)));
   $("suggest").addEventListener("click", openSuggest);
   $("suggest-cancel").addEventListener("click", closeSuggest);
   $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));
