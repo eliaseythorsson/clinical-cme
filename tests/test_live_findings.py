@@ -428,3 +428,53 @@ def test_at_most_one_invitation_a_message(tmp_path):
     assert len(got) == 1 and "Q1" in got[0]
     got = drafted(tmp_path, items()[1:], flags)  # Q1 gone: the focused item's partial
     assert len(got) == 1 and "Q4" in got[0] and "not yet confirmed" in got[0]
+
+
+# ---------------------------------------------------------------- claims first turned off
+
+
+def switch(t, on):
+    t.run("settings", "--work", t.path, "--config", json.dumps({"claims_first": on}))
+
+
+def test_claims_first_turned_off_after_the_save_sends_nothing_at_the_close(tmp_path):
+    """The inbox setting stayed when claims first was turned off, and the close went on sending."""
+    nxt = played(tmp_path)
+    switch(nxt, False)
+    dispute = {"item": "Q1", "topic": "RHEUM-01", "from": 3, "to": 3, "outcome": "learner_right"}
+    out, _ = close(nxt, [finding(1)], grade_changes=[dict(dispute, claim=BANK_C)])
+    assert "submit" not in out and close_doc(nxt) == (None, "")
+
+
+def test_claims_of_a_round_saved_with_claims_first_off_are_not_sent_then_or_later(tmp_path):
+    """Prepared with it on, played with it off: the save sends nothing, and the next round, played
+    with it on again, holds nothing of the one before."""
+    (tmp_path / "w").mkdir()
+    nxt, _ = prepared(tmp_path / "w")
+    new_session(nxt)
+    switch(nxt, False)
+    assert "submit" not in save(nxt)[1]
+    assert not os.path.isfile(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    close(nxt, [finding(1)])
+    nxt.publish()
+    nxt.forget_job()
+    nxt.open(today=PLAYED_DAY)
+    switch(nxt, True)
+    nxt.run("--today", PLAYED_DAY, "start", "--work", nxt.path)
+    for name in (cme.LIVE_FINDINGS_FILE, cme.ROUND_CLAIMS_FILE, cme.CLAIMS_CLOSE_FILE):
+        assert not os.path.isfile(nxt.p(name))
+
+
+@pytest.mark.parametrize(
+    "config, sends",
+    [
+        ({"claims_first": True, "claims_inbox": "box"}, "box"),
+        ({"claims_first": False, "claims_inbox": "box"}, None),
+        ({"claims_inbox": "box"}, None),
+        ({"claims_first": True, "claims_inbox": None}, None),
+        ({"claims_first": True, "claims_inbox": ""}, None),
+    ],
+)
+def test_the_inbox_is_posted_to_only_while_claims_first_is_on(config, sends):
+    st = {"config": dict(config)}
+    assert cme.claims_inbox(st) == sends

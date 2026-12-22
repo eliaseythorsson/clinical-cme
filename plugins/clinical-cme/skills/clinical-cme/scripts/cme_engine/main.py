@@ -63,7 +63,7 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_signing import claims_signing_status
-from .clock import SENT_PARTS, cmd_sent, cmd_usage_note
+from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
@@ -221,6 +221,12 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
                 shutil.copyfile(src, dst)
     pending = steps[landed + 1 :]
     if extra.get("newer_version") or not pending:
+        if not extra.get("newer_version"):
+            if saved:  # all of the job is in the store: its round is as it was
+                info["saved"] = dict(saved, gen=None)
+            if old.get("closed"):
+                info["closed"] = old["closed"]
+            keep_round(work, info, old, st)
         for s in steps:
             result["steps"].append({"cmd": s.get("cmd"), "applied": "already in the store"})
         return info, st, extra
@@ -303,8 +309,26 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
     if renumbered:
         result["renumbered"] = renumbered
     done = current_ledger(work, info)[0]
+    keep_round(work, info, old, done)
     result["say"] = rebase_line(base, st, done, renumbered, replayed)
     return info, done, extra
+
+
+def keep_round(work, info, old, st):
+    """After a reread, the round open in the work folder is this job's still: `session_id`, which
+    `open` sets to the ledger's next id, is the round's own again (the phase of `turn` is read by
+    it). Saved, it keeps its id; not saved yet, it takes the next id of the ledger `st`, which
+    another device may have moved on."""
+    mine = read_times(work).get("session")
+    if not mine:
+        return
+    if (info.get("saved") or {}).get("session") != mine:
+        if old.get("session_id") != mine:
+            return
+        renumber_round(work, mine, st.get("next_id"))
+        mine = st.get("next_id")
+    info["session_id"] = mine
+    save_json(info, os.path.join(work, WORK_FILE))
 
 
 def publish_job(work, info, folder=None):

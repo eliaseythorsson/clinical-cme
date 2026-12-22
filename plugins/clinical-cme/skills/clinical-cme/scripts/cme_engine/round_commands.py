@@ -56,7 +56,7 @@ from .constants import (
     PAPER_KINDS_LEADING,
     STOP_SCORE,
 )
-from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE
+from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
 from .evidence import (
     PAPER_FIELDS,
     leading_journal,
@@ -112,6 +112,7 @@ from .utilities import (
     WORK_FILE,
     CmeError,
     die,
+    is_case,
     iso,
     load_json,
     load_json_arg,
@@ -119,6 +120,7 @@ from .utilities import (
     read_text,
     repeat_write,
     save_json,
+    save_text,
     today_from,
 )
 from .work import (
@@ -252,7 +254,7 @@ def reflection_guide(items, ask_sources):
         "`grade_changes`: every dispute settled now, one entry each, also when the grade stands "
         "(`upheld`, `from` = `to`) and when the learner challenged a teaching point rather than a mark "
         "(the item's score as `from` and `to`, the outcome saying who was right); `items` (the item's "
-        "new score and coding, matched by type and topic) only when a score changed. Not for a score "
+        "new score and coding, matched by `item`, type and topic) only when a score changed. Not for a score "
         "the learner sets: that is `learner_scores`.",
         '`learner_scores` ("record it as 4"), `learner_closed_gaps` ("close that gap") and '
         '`learner_stops` ("I know this, stop bringing it back", with the position note when the '
@@ -285,7 +287,7 @@ def reflection_guide(items, ask_sources):
             "to": 3.5,
             "outcome": list(DISPUTE_OUTCOMES),
         },
-        "item": {"type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
+        "item": {"item": "case", "type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
         "learner_score": {
             "item": "Q2",
             "type": "mcq",
@@ -449,11 +451,12 @@ def cmd_answer(args):
         out["already_added"] = True
     else:
         before = read_text(path) if os.path.isfile(path) else ""
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(
-                ("\n" if before and not before.endswith("\n") else "")
-                + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text)
-            )
+        save_text(
+            before
+            + ("\n" if before and not before.endswith("\n") else "")
+            + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text),
+            path,
+        )
         have.append((args.part, text.strip()))
         out["at"] = stamp(
             args.work, "answer:" + args.part, args.at
@@ -590,8 +593,10 @@ def cmd_save(args):
     cards = waiting_at_save(
         st, sid, today, cards, waiting, parse_date(made.get("made")), unsigned_cards(st)
     )
+    # a case the learner never saw stays out of the log, which the page shows: it comes back
+    seen = case_seen(work) or any(is_case(it) for it in rnd.get("items") or [])
     md = assemble_part_a(
-        sealed,
+        [p for p in sealed if seen or os.path.basename(p) != SEALED_FILES[1]],
         answers,
         feedback,
         rnd.get("item_order") or st["config"]["item_order"],
@@ -933,11 +938,17 @@ def cmd_close(args):
     )  # the reflection arrived: the round's clock stops
     measured = measured_time(times, sid)
     deck = deck_input(args.deck)  # the deck as read at the close (#104), before anything is written
-    refl = reflection_from_form(
-        load_json_arg(reflection) or {}
-    )  # the reflection form, without its scaffolding
+    form = load_json_arg(reflection) or {}
+    refl = reflection_from_form(form)  # the reflection form, without its scaffolding
+    if isinstance(form, dict) and FORM_KEY in form and not any(refl.values()):
+        die(
+            "the reflection form in %s is not filled in: fill it from the learner's reflection "
+            "(their words go in `solid` or `gaps`, also when nothing was shaky), or set `skipped` "
+            "true when they skipped it, and run close again. Nothing was recorded."
+            % REFLECTION_FILE
+        )
     filed = next((s.get("usage") for s in st["sessions"] if s.get("id") == sid), None)
-    res = reflect_round(st, refl, today, sid, measured, base)
+    res = reflect_round(st, refl, today, sid, measured, base, _item_keys(work, sid))
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
     if sess is not None:  # the round's usage as it stands at the close (issue #669)
         if isinstance(filed, dict):
@@ -1044,6 +1055,19 @@ def cmd_close(args):
 
 
 # ---- cmd_close's steps
+
+
+def _item_keys(work, sid):
+    """The key ids (Q1, case) of round `sid`'s items in the order recorded, when this job saved
+    it (record.json): the ledger keeps none. Empty for a reflection given in a later job."""
+    path = in_work(work, RECORD_FILE)
+    try:
+        rnd = load_json(path) if path else None
+    except CmeError:
+        rnd = None
+    if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
+        return []
+    return [key_id(it.get("key")) for it in rnd.get("items") or []]
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):

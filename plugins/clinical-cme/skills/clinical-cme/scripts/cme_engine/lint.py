@@ -180,8 +180,9 @@ D_DIMER_VALUE_RE = re.compile(
 
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
-# claims it rests on, in square brackets, "[qc3]" or "[qc3, 4471]", and every card names them on
-# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-'). A sentence is
+# claims it rests on, in square brackets, "[qc3]" or "[qc3, cc1]", and every card names them on
+# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-', a letter in it:
+# "[12]" is no marker). A sentence is
 # factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
 # CITATION_WORDS_RE; a heading, a source line and a reveal block are not checked. The draft strips
 # the markers, so the examiner and the learner never see them; none may stand in a present block
@@ -1108,14 +1109,11 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         )
         if BLOCK_TEACH in kit_marks(plan):  # claims first: a teaching block stays short
             for b in want:
-                if (
-                    b.endswith(" " + BLOCK_TEACH)
-                    and len((blocks.get(b) or "").split()) > TEACH_MAX_WORDS
-                ):
+                words = len(strip_citations(blocks.get(b)).split())  # its claim ids are no words
+                if b.endswith(" " + BLOCK_TEACH) and words > TEACH_MAX_WORDS:
                     problems.append(
                         "%s: block %s is %d words: a teaching block holds the facts in at most %d "
-                        "(references/standards_kits.md rule 8)"
-                        % (kit, b, len(blocks[b].split()), TEACH_MAX_WORDS)
+                        "(references/standards_kits.md rule 8)" % (kit, b, words, TEACH_MAX_WORDS)
                     )
         missing = [b for b in want if not blocks.get(b)]
         if missing:
