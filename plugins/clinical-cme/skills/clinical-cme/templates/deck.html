@@ -1680,7 +1680,6 @@ var DeckSigning = (function(){
         if (n.length) status(`${n.length} card${n.length === 1 ? " is" : "s are"} set aside: the bank did not take what you signed on ${n.length === 1 ? "it" : "them"}. See More.`);
       }
       const old = DeckSigning.enforce(cards, sigs, signState);
-      inMemory(old);                                       // out of review even if it cannot be saved
       await putAll(old);
       if (old.length) status(`${old.length} card${old.length === 1 ? "" : "s"} written before you changed or rejected ${old.length === 1 ? "its" : "their"} claim ${old.length === 1 ? "is" : "are"} set aside. See More.`);
     } catch (e) {

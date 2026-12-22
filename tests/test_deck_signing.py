@@ -503,7 +503,10 @@ def late(n, claim_=None, **more):
 KNEW = {"claims_read": "2026-11-28T13:00:00Z"}
 
 
-@pytest.mark.parametrize("more, aside", [({}, "claim_aside"), (KNEW, False)])
+@pytest.mark.parametrize(
+    "more, aside",
+    [({}, "claim_aside"), ({"claims_read": "2026-11-27T12:00:00Z"}, "claim_aside"), (KNEW, False)],
+)
 @pytest.mark.parametrize("n", [5, 1], ids=["a new card", "a rewrite of the very card"])
 def test_a_round_prepared_earlier_does_not_bring_a_rejected_claim_back(tmp_path, n, more, aside):
     got = deck(tmp_path, signable(1, log=GOOD4), actions=WRONG)
@@ -541,6 +544,7 @@ def test_a_later_signature_on_the_same_words_lets_its_cards_stay(tmp_path):
     refused = {"refused": {"sg-0": {"why": "other", "reason": "no claim"}}}
     got = deck(tmp_path, signable(1), sigs=[no], rounds={"S0009": [late(5)]}, state=refused)
     assert not card(got, 5)["suspended"]  # the bank did not take it: it holds nothing back
+    assert got["db"]["deck/summary"]["claims_moved"] == []
 
 
 def test_undo_brings_back_what_came_late_too(tmp_path):
@@ -555,8 +559,9 @@ def test_a_card_marked_wrong_is_out_of_review_though_it_could_not_be_saved(tmp_p
     assert len(signatures(got)) == 1 and got["ids"]["face"]["hidden"]
     assert card(deck(tmp_path, db=got["db"]), 1)["suspended"] == "flagged"
     first = deck(tmp_path, signable(1), actions=WRONG)
-    late_ = deck(tmp_path, db=first["db"], rounds={"S0009": [late(5)]}, fail={"cards/*": 0})
-    assert late_["ids"]["face"]["hidden"]
+    came = dict(first["db"], **{"cards/" + signable(5)["id"]: signable(5, rests(1))})
+    got = deck(tmp_path, db=came, fail={"cards/*": 1})
+    assert got["ids"]["face"]["hidden"] and not card(got, 5)["suspended"]
 
 
 def test_nothing_anothers_hand_wrote_is_finished_before_the_owner_is_known(tmp_path):
@@ -792,6 +797,14 @@ def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_s
     other = {"url": URL + "x", "summary": None}
     cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], other, DAY)
     assert "signing" not in st["deck"]  # another deck: its rules are not known
+    # the signing page's setting taken off: no controls, whatever the deck was; nor set up without it
+    given = {"url": URL, "summary": None, "signing": SINCE}
+    for led in ({"url": URL, "signing": SINCE}, {"url": URL}):
+        st = {"config": {}, "deck": dict(led)}
+        out = cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], given, DAY)
+        (index,) = [f["path"] for f in out["files"] if f["as"] == "cards/index.json"]
+        assert "signing" not in Path(index).read_text(encoding="utf-8")
+        assert st["deck"].get("signing") == led.get("signing")
     for bad in ("yes", 3, "2026-11-01"):
         with pytest.raises(cme.CmeError):
             cme.deck_input(json.dumps({"url": URL, "signing": bad}))
@@ -831,7 +844,7 @@ def test_what_holds_a_card_back_is_the_owners_alone_to_say():
     assert st["deck"]["claims_moved"] == {}
 
 
-def test_a_waiting_card_keeps_its_claims_and_waits_on_when_one_is_rejected():
+def test_a_waiting_card_keeps_its_claims_and_waits_on_when_one_is_rejected(tmp_path):
     st = {"config": dict(ON), "deck": {"url": URL}}
     held = {"fact": "w/x/y", "rests_on": [rests(1), rests(2, cid="b2")], "claims_read": READ}
     held.update(claims=["rnd-0123456789abcdef@WID-01a"], may_go_unsigned=True)
@@ -848,6 +861,15 @@ def test_a_waiting_card_keeps_its_claims_and_waits_on_when_one_is_rejected():
     cme.settle_unsigned_cards(st, doc, DAY)
     assert st["cards_waiting"][0]["card"]["claims_read"] == "2026-12-21T12:00:00Z"
     st["cards_waiting"][0]["card"]["claims_read"] = READ
+    # as `finish-prepare` reads it
+    folder = tmp_path / "next"
+    folder.mkdir()
+    path = folder / cme.CARDS_SIGNED_FILE
+    path.write_text(json.dumps(dict(doc, facts=["w/x/y"], unsigned=[])), encoding="utf-8")
+    info = {cme.ENGINE_FILES: {cme.CARDS_SIGNED_FILE: cme.file_digest(str(path))}}
+    held_ = json.loads(json.dumps(st))
+    assert cme._cards_signed(str(tmp_path), info, held_, DAY)[0] == 1
+    assert held_["cards_waiting"][0]["card"]["claims_read"] == "2026-12-21T12:00:00Z"
     cme.mark_signed_cards(st, ["w/x/y"], DAY, "2026-12-21T12:00:00Z")
     (out,) = cme.release_signed_cards(st, "S0002", DAY)
     assert [c["standing"] for c in out["rests_on"]] == ["signed", "checked"]
@@ -921,6 +943,7 @@ def test_a_signature_made_on_a_card_counts_as_one_made_on_the_signing_page(owner
     assert read_back(w, [on_card("d1", sid)])["applied"] == 1
     got = plan_claims(w)[0]["d1"]
     assert got["standing"] == "signed" and got["uses"]["key"] and got["signed"] == "2026-12-14"
+    assert w.read_json("next", "claims_plan.json")["deck_read"] == READ  # the round's cards say so
 
 
 OPEN = {"path": "", "read": "view", "write": "interact"}
@@ -936,6 +959,7 @@ OPEN = {"path": "", "read": "view", "write": "interact"}
         {"rules": RULES[:1]},
         {"rules": [dict(RULES[0], write="admin"), RULES[1]]},
         {"rules": [{"path": "signatures", "read": "owner"}, RULES[1]]},
+        {"rules": [dict(RULES[0], read="view"), RULES[1]]},
         {"rules": [*RULES, {"path": "signatures/x", "read": "view", "write": "interact"}]},
         {"since": None},
         {"since": "2026-10-01T08:00:00Z"},  # not what the ledger knows
@@ -961,6 +985,7 @@ def test_the_rules_may_be_beside_others_and_what_was_written_before_them_never_c
     assert read_back(w, [], signatures=planted)["applied"] == 0
     in_ledger(w, lambda st: dict(st, deck={"url": URL}))  # a deck never set up
     assert read_back(w, [on_card("d1", sid)])["applied"] == 0
+    assert read_back(w, [on_card("d1", sid)], since=None)["applied"] == 0
 
 
 def test_a_refusal_for_a_doubt_or_a_later_entry_sets_the_cards_aside_too(tmp_path):
@@ -997,6 +1022,9 @@ def test_an_entry_of_the_signing_page_already_merged_still_stands_over_an_older_
     old = on_card("d1", sid, at="2026-12-13T09:00:00.000Z")
     merged = [sig("d1", sid, "sign", at="2026-12-13T10:00:00Z")]
     assert read_back(w, [old], merged)["later"] == 1
+    pending = [sig("d1", sid, "sign", at="2026-12-14T10:00:00Z")]  # not merged: applied after it
+    words = on_card("d1", sid, "edit", edit={"statement": "Colchicine is cleared."}, sign=True)
+    assert read_back(w, [words], pending)["applied"] == 2
     note = [sig("d1", sid, "comment", at="2026-12-13T10:00:00Z", note="Fine.")]
     before = [sig("d1", sid, "sign", at="2026-12-13T08:00:00Z")]
     assert read_back(w, [old], note + before)["applied"] == 1
@@ -1082,7 +1110,8 @@ def test_a_card_marked_unsigned_and_corrected_with_its_claim_is_not_in_doubt(tmp
     bank = cme.bank_from_files([now], [])
 
     def settled(corrected):
-        cme.claims_cards_signed(bank, st, str(tmp_path / "s.json"), corrected)
+        cme.claims_cards_signed(bank, st, str(tmp_path / "s.json"), corrected, READ)
+        assert json.loads((tmp_path / "s.json").read_text())["deck_read"] == READ
         return json.loads((tmp_path / "s.json").read_text())["settled"]["w/x/y"]
 
     assert settled(None) == "doubt"
