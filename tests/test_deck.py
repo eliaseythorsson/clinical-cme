@@ -49,7 +49,7 @@ def core(tmp_path, snippet, deck=None):
     return json.loads(r.stdout)
 
 
-def page(tmp_path, db, files=None, today="2026-11-28", actions=(), deck=None):
+def page(tmp_path, db, files=None, today="2026-11-28", actions=(), deck=None, **more):
     spec = tmp_path / ("spec-%d.json" % len(list(tmp_path.glob("spec-*.json"))))
     spec.write_text(
         json.dumps(
@@ -58,6 +58,7 @@ def page(tmp_path, db, files=None, today="2026-11-28", actions=(), deck=None):
                 "files": str(files) if files else None,
                 "today": today,
                 "actions": list(actions),
+                **more,
             }
         ),
         encoding="utf-8",
@@ -478,8 +479,10 @@ def test_done_for_the_day_says_what_comes_tomorrow(tmp_path):
 # ---- the engine: the close sends the cards to the deck ------------------------------------------
 
 
-def page_round(tmp_path, config=None):
+def page_round(tmp_path, config=None, **in_ledger):
     rnd = Round(tmp_path).setup(config=config)
+    if in_ledger:
+        rnd.write_ledger(dict(rnd.read_ledger(), **in_ledger))
     rnd.start(DAY, "--version", "5")
     rnd.play_to_feedback(GRADES, start=False)
     rnd.write("sealed_questions.md", Q_KEYS)

@@ -338,6 +338,10 @@ _Avoid_: retired card, deleted card
 A card the learner took out of review on the deck page; kept, with **Bring back**. Not a stop.
 _Avoid_: deleted card, suspended card, stop
 
+**Deleted card**:
+A card the learner deleted on the deck page (#758), at any time: out of review and out of reach of every round's file until brought back there; its fact is not carded again unless the learner asks for it in a round. A deleted statement no longer keeps its single facts from being carded by a later round.
+_Avoid_: Retired card (one known well, which an update brings back)
+
 **Tag cram**:
 Going through every card of one tag on the deck page, due or not (before a shift); ratings are not saved and no schedule changes.
 _Avoid_: review (a review is rated and scheduled), study session

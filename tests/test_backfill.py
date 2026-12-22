@@ -315,10 +315,12 @@ def test_a_round_under_way_in_the_work_folder_is_refused(tmp_path):
 
 def test_the_cards_are_checked_deduped_capped_and_released_once(tmp_path):
     st = examples.load_ledger(LEDGER)
-    st["card_facts"] = {"known/past/fact": ["S0099"]}
+    st["card_facts"] = {"known/past/fact": ["S0099"], "old/statement": ["S0099"]}
+    st["deck"] = {"deleted": ["old/statement"]}  # #758: its facts are not remade from past rounds
     w = Backfill(tmp_path).setup(st=st)
     w.backfill()
     plan = w.plan()
+    assert plan["card_facts"] == {"known": ["past/fact"], "old": ["statement"]}
     first, second = plan["items"][0], plan["items"][1]
     cards = cards_for(plan)
     cards.append(
