@@ -995,7 +995,7 @@ def test_a_key_on_a_bank_claim_whose_page_could_not_be_read_again_is_marked(tmp_
     flags = " ".join(cme.checks_flags(text)["Q1 model"])
     assert "not verified" in flags
     assert ("expert opinion, not yet signed" in flags) is marked
-    assert ("its page could not be read again in this round" in flags) is marked
+    assert (cme.UNREACHED_WHY in flags) is marked
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
 
 
@@ -1325,3 +1325,18 @@ def test_every_helper_names_the_plugin_s_own_agent_type(tmp_path):
         with open(os.path.join(agents, name + ".md"), encoding="utf-8") as fh:
             head = fh.read().split("---")[1]
         assert "name: %s\n" % name in head and "tools: %s\n" % tools in head
+
+
+def test_a_key_on_the_rounds_own_claim_whose_page_could_not_be_read_is_marked(tmp_path):
+    """Nobody but its author has read the page, so the key rests on what no check confirmed; the
+    round went on without a mark on it, as only a bank claim's got one."""
+    folder = folder_with(tmp_path, [claim("qc1")])
+    row = {"id": "qc1", "verdict": "unreachable", "tried": "the page; a DOI"}
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([row]))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["keys_not_signed"] == 1 and out["findings"] == {"teach_only_key": 1}
+    assert out["send_back"] is False
+    flags = " ".join(cme.checks_flags(read(folder, "evidence_questions.md"))["Q1 model"])
+    assert flags.count(cme.UNREACHED_WHY) == 1
