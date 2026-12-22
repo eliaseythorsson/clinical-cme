@@ -1562,7 +1562,8 @@ var DeckSigning = (function(){
   async function look(next){
     if (Store.complete && !read.has(next.id)) return "write";      // new: the list just read did not hold it
     const now = await Store.getFresh("cards/" + next.id);
-    if (!now || same(now, read.get(next.id))) return "write";
+    // a copy kept on the device proves nothing against what this page read itself: it may be older
+    if (!now || Store.copyOnly && read.has(next.id) || same(now, read.get(next.id))) return "write";
     read.set(now.id, now);
     if (same(now, next)) return "saved";
     take(now);

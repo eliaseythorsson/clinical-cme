@@ -464,6 +464,15 @@ def test_a_copy_answered_once_is_asked_again(tmp_path, deck):  # noqa: F811
     assert out["db"][CARD] == theirs and "changed meanwhile" in out["ids"]["status"]["text"]
 
 
+def test_an_old_copy_never_replaces_what_the_page_read_itself(tmp_path, deck):  # noqa: F811
+    # online, yet every answer comes from a copy older than the card on the screen
+    old = rewritten(deck[1][CARD])
+    acts = [{"online": True}, "show-answer", {"cached": dict(deck[1], **{CARD: old})}]
+    out = visit(tmp_path, deck, *acts, "rate-3", {"late": 1500})
+    assert reviews(out) == 1 and out["ids"]["status"]["text"] == ""
+    assert out["db"][CARD]["cloze"] == deck[1][CARD]["cloze"] != old["cloze"]
+
+
 def test_a_new_card_is_not_read_before_it_is_added(tmp_path):
     files = round_files(tmp_path, {"S0001": [round_card(n) for n in range(1, 9)]})
     out = page(tmp_path, db={}, files=files)
