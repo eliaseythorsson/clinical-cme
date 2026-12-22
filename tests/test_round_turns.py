@@ -67,7 +67,7 @@ def test_a_one_off_round_counts_as_a_turn_only_when_it_is_one_of_the_two():
     assert next_mix(turns(log=log + [played(mcqs=5)])) == QUESTIONS  # neither: the turn stays
     assert next_mix(turns(log=log + [played(case=True)])) == QUESTIONS  # "just the case today"
     assert next_mix(turns(log=log + [played(focused=2)])) == CASE
-    assert next_mix(turns(log=log[:1] + [played(mcqs=5)] * 4)) == CASE
+    assert next_mix(turns(log=log[:1] + [played(mcqs=5)] * 2)) == CASE
 
 
 def test_a_round_is_told_by_what_the_two_differ_in():
@@ -232,7 +232,7 @@ def test_the_second_round_is_set_changed_and_dropped_in_a_chat(work):
 
 
 @pytest.mark.parametrize(
-    "bad", [{"mcqs": 11}, {"case": False}, {"cards": 2}, {"case": "yes"}, [1], "case"]
+    "bad", [{"mcqs": 11}, {"case": False}, {"case": True, "cards": 2}, {"case": "yes"}, [1], "case"]
 )
 def test_a_second_round_that_is_not_one_is_refused(work, bad):
     work.init(mix=QUESTIONS)
@@ -263,6 +263,11 @@ def test_economy_keeps_its_own_mix_until_the_learner_names_one(work):
     # Full again: the rounds of a new learner
     st["config"]["usage"] = "full"
     assert cme.round_mixes(st) == (QUESTIONS, CASE)
+    stored = copy.deepcopy(st)
+    stored["config"]["usage"] = "economy"
+    alone = copy.deepcopy(stored)
+    alone["config"].pop("other_round")
+    assert cme.card_caps(stored) == cme.card_caps(alone)  # what is not in force changes nothing
     # a single mix named under Economy is for every round: the stored second one is not brought in
     work.open(today=NEXT_DAY)
     out = settings(work, {"mcqs": 0, "focused": 2, "case": False})
@@ -297,11 +302,36 @@ def test_a_change_to_the_round_that_is_not_next_keeps_the_prepared_round(ready):
     ready.open(today=NEXT_DAY)
     out = settings(ready, {"other_round": {"focused": 1}})
     assert out["prepared"] == {"kept": True, "why": "kept: the next round's mix is as it was"}
+    other = settings(ready, {"reminders": True})["prepared"]
+    assert other["kept"] and "next round's mix" not in other["why"]
     ready.publish()
     ready.forget_job()
     r = ready.start(NEXT_DAY)
     assert r["prepared"]["used"] is True and r["plan"]["focused"] == 2
     assert r["round"]["other_round"] == {"mcqs": 0, "focused": 1, "case": True}
+
+
+def test_a_change_to_the_second_round_on_the_page_is_named_as_the_pages(ready):
+    st = ready.read_ledger()
+    st["sessions"] = [played(focused=2, id="S0001", date=DAY)]  # the second round is next
+    path = ready.p("store", "data", "state.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    doc = {
+        "round": dict(QUESTIONS, other=dict(CASE, mcqs=2)),
+        "base": st["config"]["round_set_at"],
+        "updated": LATER,
+    }
+    r = ready.start(NEXT_DAY, "--prefs", json.dumps(doc))
+    assert r["round_mix"]["say"].startswith("Using the mix you set on your page: 2 MCQs + the case")
+
+
+def test_another_device_changing_the_second_round_changed_the_round_mix():
+    base, fresh = turns(), turns(other=dict(CASE, mcqs=2))
+    line = cme.rebase_line(base, fresh, fresh, None, ["save"])
+    assert line.startswith("Your other device changed the round mix meanwhile; this round kept")
+    line = cme.rebase_line(base, fresh, turns(other=dict(CASE, mcqs=3)), None, ["settings"])
+    assert line.startswith("Your other device changed the round mix meanwhile; the change made")
 
 
 def test_a_change_to_the_round_that_is_next_sets_it_aside(ready):
@@ -341,6 +371,8 @@ def test_the_page_sets_the_second_round_and_an_older_page_sets_one_mix():
     assert done["other_round"] == CASE and cme.round_mixes(st) == (QUESTIONS, CASE)
     done, _ = apply(st, {"mcqs": 2, "focused": 0, "case": True}, base=LATER)
     assert done["other_round"] is None and cme.round_mixes(st)[1] is None
+    apply(st, dict(QUESTIONS, other=QUESTIONS), base=LATER)
+    assert "other_round" not in st["config"]  # alike: one mix, and nothing else is stored
     for bad in ({}, {"focused": 9}, "case"):
         before = copy.deepcopy(st)
         done, warnings = apply(st, dict(QUESTIONS, other=bad), base=LATER)

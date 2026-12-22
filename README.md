@@ -3,8 +3,8 @@
 [![tests](https://github.com/eliaseythorsson/clinical-cme/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/eliaseythorsson/clinical-cme/actions/workflows/tests.yml)
 ![licence: CC BY-NC 4.0 content, MIT code](https://img.shields.io/badge/licence-CC%20BY--NC%204.0%20%2F%20MIT-blue)
 
-Blinded clinical self-assessment rounds for physicians, as a Claude plugin. Each round mixes
-single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
+Blinded clinical self-assessment rounds for physicians, as a Claude plugin. Rounds are made
+of single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
 full clinical case, graded against current guidelines with cited sources. A one-minute
 reflection drives spaced repetition, every round is logged in full, and a periodic progress
 review looks for patterns in clinical reasoning.
@@ -15,6 +15,8 @@ Current version: **8.16.0** · [Changelog](plugins/clinical-cme/skills/clinical-
 ## Features
 
 - **Blind by design.** Topics, answers and sources stay hidden until each answer is committed.
+- **Short rounds that take turns.** By default two focused questions, then a full case alone
+  (about 20 and 25 minutes); the learner can set any two mixes, or one for every round.
 - **Evidence-based feedback.** Grading cites the guideline behind each decision, checked against
   its source, for the guideline region the learner chooses (International by default).
 - **Spaced repetition from reflection.** Confidence and the learner's own reflection decide when

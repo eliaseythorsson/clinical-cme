@@ -22,7 +22,7 @@ section of this file.
               "notes": "free text", "onboarded_at": "2026-10-08",
               "podcast_sources": {"trusted": ["The Curbsiders"], "avoid": []}, "utc_offset": null,
               "library": null, "tools": null},
-  "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
+  "config": {"session_minutes": 35, "mcqs": 0, "focused": 2, "case": false, "other_round": {"mcqs": 0, "focused": 0, "case": true}, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
              "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "target_sessions_per_week": 3, "review_interval_days": 42,
              "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,

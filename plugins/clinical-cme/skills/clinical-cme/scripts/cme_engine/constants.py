@@ -14,7 +14,8 @@ SKILL_VERSION = "8.16.0"
 PAGE_VERSION = "5.14.0"  # page.html carries <meta name="cme-page-version" content="5.14.0">
 
 DEFAULT_CONFIG = {
-    # The mix a new learner starts with: one focused question and the case, about 35 minutes
+    # One mix for every round: one focused question and the case, about 35 minutes (what a new
+    # learner starts with is NEW_LEARNER_ROUNDS)
     # (MINUTES_PER). MCQs are the learner's choice (onboarding.md §2).
     "session_minutes": 35,
     "mcqs": 0,

@@ -28,7 +28,7 @@ weeks by default a **progress review** reports calibration, recurring error type
 | Request | Examples |
 |---|---|
 | A round | "quiz me", "a cardiology round", "set up CME" |
-| Round mix and settings | "add a focused question", "sessions of 30 minutes", "use kPa", "use UK guidelines" |
+| Round mix and settings | "add a focused question", "two focused questions, then a case", "sessions of 30 minutes", "use kPa", "use UK guidelines" |
 | Level and goals | "I'm a fellow now", "aim at the exam in May", "make it harder" |
 | Usage | "use less of my usage" (Economy), "full quality again" (Full) |
 | Spacing | "spacing focused", "spacing balanced", "spacing wide" |

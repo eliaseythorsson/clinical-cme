@@ -625,7 +625,7 @@ def renumber_round(work, old, new):
 
 
 SETTING_NAMES = (
-    ("the round mix", ("mcqs", "focused", "case")),
+    ("the round mix", ("mcqs", "focused", "case", "other_round")),
     ("the session length", ("session_minutes",)),
 )
 PROFILE_IGNORED = (

@@ -610,12 +610,9 @@ def test_onboarding_time_table_matches_the_engines_estimates_and_fits_the_time_n
             )
             assert est == says, "%s / %s min: %r is %d minutes" % (mix, named, cell, est)
             assert est <= named, "%s / %s min: %r does not fit" % (mix, named, cell)
-    # the recommended row is first, and its 35-minute cell is the default of a new learner
-    first = next(iter(table))
-    assert "recommended" in first and dict(table[first])[35].startswith(
-        "1 focused + unfolding case"
-    )
+    # the recommendation, the default of a new learner, is the two rounds that take turns (#759)
     text = ref("onboarding.md")
+    assert "two focused\nquestions (about 20 minutes), then the full case alone (about 25)" in text
     assert "5 minutes per" in text and "25 for an unfolding one" in text
     assert (
         cme.MINUTES_PER["mcq"],
