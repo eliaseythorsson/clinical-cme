@@ -641,6 +641,16 @@ def test_the_page_and_the_engine_judge_alike_what_a_preparation_knew(tmp_path):
     assert True in said and False in said
 
 
+def test_a_card_brought_back_says_nothing_of_an_edit_the_bank_refused(tmp_path):
+    (s,) = signatures(deck(tmp_path, signable(1), actions=edit("A widget takes 7 mg daily.")))
+    state = refused(s, "changed")
+    got = deck(tmp_path, signable(5, rests(1)), sigs=[s], state=state)
+    assert card(got, 5)["suspended"] == "claim_aside"
+    tap = [{"click": "aside-list", "data_id": card(got, 5)["id"]}]
+    kept = card(deck(tmp_path, db=got["db"], actions=tap), 5)
+    assert not kept["suspended"] and kept["rests_on"] == [rests(1)]
+
+
 def test_a_wrong_the_bank_refused_holds_no_card(tmp_path):
     got = deck(tmp_path, signable(1), signable(2, rests(1)), actions=WRONG)
     (s,) = signatures(got)
@@ -1165,6 +1175,7 @@ def test_without_a_signing_page_no_deck_is_read(tmp_path):
     doc = {"deck": dict(doc, signatures=rows([on_card("d1", sid)]))}
     signed_file(w, json.dumps(doc))
     assert "signed" not in claims(w, "--fetched")
+    assert not {"deck_read", "bank_read"} & set(w.read_json("next", "claims_plan.json"))
     assert plan_claims(w)[0]["d1"]["standing"] == "corroborated"
 
 
@@ -1203,6 +1214,19 @@ def test_the_later_entry_stands_whichever_page_holds_it(owner):
     ours["seen"]["statement"] = words[1]
     read_back(w, [ours], [theirs])
     assert plan_claims(w)[0]["d1"]["statement"] == words[0]
+
+
+def test_the_bank_was_read_when_its_oldest_file_was_fetched(tmp_path):
+    class W:
+        path = str(tmp_path)
+
+    assert cme.claims_fetched_at(W.path, ["WID-01a"]) is None
+    for sid, at in (("WID-01a", 1_800_000_000), ("WID-02a", 1_800_003_600)):
+        bank_file(W, sid, [])
+        os.utime(cme.claims_bank_file(W.path, sid), (at, at))
+    assert (
+        cme.claims_fetched_at(W.path, ["WID-02a", "WID-01a", "WID-03a"]) == "2027-01-15T08:00:00Z"
+    )
 
 
 def test_the_fetch_says_how_to_read_the_deck_only_when_there_is_one(tmp_path):
