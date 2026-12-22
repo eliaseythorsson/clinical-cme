@@ -35,7 +35,7 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
    - `overstated`: the page holds part of it, or a weaker or narrower version (a qualifier
      dropped or added, a "main" or "only" the page does not have);
    - `unreachable`: the reader's first line is not `read:`, or the page read is a sign-in, a
-     browser check or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
+     browser check, a preprint or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
      cached copy or other shell command goes round it), or the place could not be found. Before
      writing this, try one other route to the same document, all such claims in one batch: the
      regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a

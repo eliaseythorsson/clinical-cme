@@ -5,6 +5,12 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.13.1
+
+- **What Full and Economy say of themselves (#760).** The Settings tab said that Economy checks
+  sources on Sonnet and runs well on Sonnet 5.5. Both have used Opus since 8.14: Economy saves on
+  what is checked and on the size of the round, never on the model.
+
 ## Page update 5.13.0
 
 - **Websites to add (#733).** The Settings tab lists the sites your account's settings refused

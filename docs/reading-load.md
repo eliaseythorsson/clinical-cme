@@ -30,17 +30,17 @@ role is cut. After changing a reference, paste the command's output here.
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,323 | 92,000 |
 | Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,224 | 117,500 |
 | Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,286 | 127,500 |
-| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 40,849 | 41,500 |
-| Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,157 | 62,500 |
-| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,451 | 24,500 |
-| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,374 | 31,500 |
-| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,137 | 9,500 |
+| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 40,904 | 41,500 |
+| Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,212 | 62,500 |
+| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,463 | 24,500 |
+| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,441 | 31,500 |
+| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,498 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,995 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,991 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
-| Lookup: a block or the theme | `spacing_theme.md` | 6,188 | 6,500 |
+| Lookup: a block or the theme | `spacing_theme.md` | 6,185 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,445 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,700 | 6,000 |
