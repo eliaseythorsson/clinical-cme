@@ -58,7 +58,8 @@ and review documents the learner opens, and the ledger when the learner exports.
   two-level blueprint a topic carries `subtopics`: those already tested, in blueprint order,
   each with `id`, `label`, `mastery` (its last round) and `last`; the page shows them under
   their disease. A sub-topic not yet tested is never named.
-- `round`: the mix in force and when it was set (`set_at` is `config.round_set_at`, the `base`
+- `round`: with two rounds that take turns (#759), `other` (the second) and `next` (`"mix"` or
+  `"other"`); Economy's own mix comes as two, with its case and without. The mix in force and when it was set (`set_at` is `config.round_set_at`, the `base`
   of a page setting, below), the estimate for it (`minutes`), the minutes one more item costs
   (`minutes_per`, the case at the format the next round's case takes) and the limits of the
   steppers. The estimates are `MINUTES_PER` in `cme_engine/constants.py`: 5 minutes per MCQ, 10 per focused
@@ -71,8 +72,7 @@ and review documents the learner opens, and the ledger when the learner exports.
   and `totals.sessions` are the current review period's; `next_review` is when the next
   progress review is due.
 - `settings.usage`: `{"value": "full" or "economy", "set_at"}` (`config.usage` and when it was
-  set: the page's own usage setting goes by it, §7.1). With Economy's own mix `round.mix` has
-  `case_every: 2` and `round.minutes` is the estimate of a round with its case.
+  set: the page's own usage setting goes by it, §7.1).
 - `settings.spacing`: `{"value": "focused", "balanced" or "wide", "set_at"}` (the spacing preset
   and `config.spacing_preset_set_at`: the page's own spacing setting goes by it, §7.1).
 - `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions",
@@ -144,7 +144,8 @@ document of its own; every part is optional, and saving one part keeps the other
  "aim": {"text": "Pass the European exam in May.", "updated": "2026-11-07T07:03:55.412Z"}}
 ```
 
-**The round mix** is `round`, `base` and the top-level `updated`.
+**The round mix** is `round`, `base` and the top-level `updated`. `round.other` is the second of two
+rounds that take turns, or null; without it (an older page) the mix is for every round.
 
 `base` is the ledger's `config.round_set_at` that the page saw (`round.set_at` in the page file). The learner's latest explicit
 choice wins. `start` and `save` apply the document (and `prepare` plans with it, without

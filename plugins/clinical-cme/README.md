@@ -1,8 +1,8 @@
 # clinical-cme
 
-Blinded clinical self-assessment rounds for physicians. Each round mixes single-best-answer
-MCQs, focused questions (a short case ending in one free-text decision) and a full clinical
-case, graded against current guidelines with cited sources, followed by a one-minute reflection
+Blinded clinical self-assessment rounds for physicians. Rounds are made of single-best-answer
+MCQs, focused questions (a short case ending in one free-text decision) and full clinical
+cases, graded against current guidelines with cited sources, followed by a one-minute reflection
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 
@@ -86,8 +86,8 @@ and settings, and offers the first round.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
 one-minute reflection (how comfortable you felt, what feels shaky), which decides when each
-topic comes back. A round takes about 20 to 35 minutes with its feedback, or the session length
-you chose.
+topic comes back. Unless you choose another mix, two kinds of round take turns: two focused
+questions (about 20 minutes with feedback), then a full case on its own (about 25).
 
 **Next time** just say **quiz me** in a new chat.
 
@@ -103,7 +103,7 @@ Economy: it is the safer choice on Pro.
 | Evidence checked | Every claim the feedback rests on | The facts the answer turns on |
 | Podcast picks | Yes | Yes |
 | Deeper evidence, for a topic you already answer well | Yes | Off unless you ask for it |
-| Default round | Your chosen mix (about 35 minutes) | 2 MCQs and a focused question; the full case every other round |
+| Default round | Two focused questions, then the full case alone, taking turns (about 20 and 25 minutes) | 2 MCQs and a focused question; the full case every other round |
 | Model to start the chat in | Claude Opus 5.5 or above | Claude Opus 5.5 or above |
 
 Rounds run on the model you choose in the chat's model menu; if it is below the one in the

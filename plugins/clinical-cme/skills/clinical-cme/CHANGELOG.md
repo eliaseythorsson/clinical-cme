@@ -13,6 +13,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   you send it; Cancel leaves them), and Undo stays
   when there was none left to delete.
 
+## Page update 5.14.0
+
+- **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
+  adds a second round with its own numbers of questions and with or without the case. The page
+  shows both estimates and which round is next. Your rounds stay as they are until you change them.
+
 ## Flashcard deck 1.5.0
 
 - **Delete any card (#758).** Under the answer of every card, in one tap and whatever its reviews,
