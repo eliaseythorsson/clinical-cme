@@ -470,6 +470,8 @@ def shape_problems(st):
             ok = isinstance(v, types) and not (isinstance(v, bool) and types is int)
         if not ok:
             names = types if isinstance(types, tuple) else (types,)
+            # a type of several is one of a nullable field's two (NUMBER, NONE)
+            names = [t for n in names for t in (n if isinstance(n, tuple) else (n,))]
             out.append(
                 "%s is %s, not %s"
                 % (

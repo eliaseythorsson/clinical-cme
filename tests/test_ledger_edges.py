@@ -221,3 +221,110 @@ def test_an_area_whose_topics_are_all_retired_is_no_theme():
     assert "CARD" not in cme.propose_theme(st)["ranking"]
     with pytest.raises(cme.CmeError, match="no topics"):
         cme.change_theme(st, "CARD")
+
+
+# ---- a progress review
+
+
+def review(work, st, when, doc):
+    work.write_ledger(st)
+    work.open(today=cme.iso(when))
+    given = ["--review", json.dumps(doc)]
+    return work.run("--today", cme.iso(when), "review", "--work", work.path, *given, ok=False)
+
+
+def reviewed_ledger(work):
+    st = work.read_json("publish", "data", "state.json")
+    work.forget_job()
+    return st
+
+
+def test_a_review_recorded_twice_keeps_the_rounds_of_the_period_it_closed(work):
+    st = ledger()
+    ids = [play(st, day(n), [item(t, 4)]) for n, t in ((0, "CARD-01"), (3, "GI-01"))]
+    for n in (5, 5, 6):
+        assert review(work, st, day(n), {"headline": "h"}).returncode == 0
+        st = reviewed_ledger(work)
+        assert [s["id"] for s in st["previous"]] == ids and st["sessions"] == []
+    # the next period closes as any does: its rounds alone are the previous period
+    later = play(st, day(6), [item("ID-01", 4)])
+    assert review(work, st, day(40), {"headline": "h"}).returncode == 0
+    assert [s["id"] for s in reviewed_ledger(work)["previous"]] == [later]
+
+
+def test_a_review_keeps_the_rounds_a_long_period_had_moved_out_of_its_way(work):
+    st = ledger()
+    old = play(st, day(0), [item("CARD-01", 4)])
+    assert review(work, st, day(1), {"headline": "h"}).returncode == 0
+    st = reviewed_ledger(work)
+    ids = [play(st, day(2 + n), [item("GI-01", 4)]) for n in range(cme.CAP_SESSIONS + 3)]
+    assert len(st["sessions"]) == cme.CAP_SESSIONS and old in [s["id"] for s in st["previous"]]
+    assert review(work, st, day(80), {"headline": "h"}).returncode == 0
+    assert [s["id"] for s in reviewed_ledger(work)["previous"]] == ids
+
+
+@pytest.mark.parametrize(
+    "changes, said",
+    [
+        ({"mcqs": 50}, "mcqs must be between"),
+        ({"mcqs": 0, "focused": 0, "case": False}, "at least one item"),
+        ({"spacing_preset": "widest"}, "spacing_preset must be one of"),
+        ({"spacing_preset": ["wide"]}, "spacing_preset must be one of"),
+        ({"review_interval_days": 0}, "review_interval_days must be a whole number"),
+        ({"review_interval_days": "monthly"}, "review_interval_days must be a whole number"),
+        ({"spacing": {"min_return_days": float("inf")}}, "min_return_days must be a whole number"),
+    ],
+)
+def test_a_review_refuses_a_setting_that_settings_refuses(work, changes, said):
+    """Stored, a round of 50 MCQs or of none at all stopped every plan after the review."""
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    out = review(work, st, day(5), {"headline": "h", "config_changes": changes})
+    assert out.returncode == 2 and said in json.loads(out.stdout)["error"]
+    args = ("settings", "--work", work.path, "--config", json.dumps(changes))
+    again = work.run(*args, ok=False)
+    assert again.returncode == 2 and said in json.loads(again.stdout)["error"]
+
+
+def test_a_mix_set_at_a_review_is_the_learners_own_also_with_the_economy_preset(work):
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    st["config"]["usage"], st["config"]["set_by_learner"] = "economy", []
+    mix = {"mcqs": 4, "focused": 0, "case": False}
+    doc = {"headline": "h", "config_changes": mix, "drill_targets": [{"code": "x", "rate": None}]}
+    assert review(work, st, day(5), doc).returncode == 0
+    st = reviewed_ledger(work)
+    assert cme.plan_counts(st) == {"mcqs": 4, "focused": 0, "case": 0}
+    assert st["config"]["round_set_at"] and st["drills"][0]["rate"] == 0.33
+
+
+# ---- a ledger edited by hand
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        {"spacing_preset": ["wide"]},
+        {"intervals_days": [1, float("inf")]},
+        {"spacing": {"min_return_days": float("nan")}},
+        {"spacing": {"block_shares": [["theme", 60], [1, 40]]}},
+    ],
+)
+def test_a_spacing_that_does_not_fit_reads_as_the_presets(own):
+    st = ledger()
+    st["config"].update(own)
+    assert cme.spacing_policy(st) == cme.spacing_policy(ledger())
+    assert cme.plan_round(st, None, DAY1)["items"]
+
+
+def test_a_drill_without_a_rate_is_drawn_at_the_usual_one():
+    st = ledger()
+    st["drills"] = [{"code": "bias:x", "rate": None}]
+    plans = [cme.plan_round(st, {"seed": n}, DAY1) for n in range(40)]
+    assert 0 < sum(any(i.get("drill") for i in p["items"]) for p in plans) < 40
+
+
+def test_validate_names_an_offset_that_is_not_a_number():
+    st = ledger()
+    st["profile"]["utc_offset"] = "2"
+    assert cme.shape_problems(st) == ["profile.utc_offset is str, not int or float or null"]
