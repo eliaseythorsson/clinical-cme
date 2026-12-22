@@ -39,7 +39,7 @@ the changed ledger.
 | **Spacing** ("spacing focused", "bring topics back sooner", "more new ground", "spacing wide") | `settings --config '{"spacing_preset": "focused"}'` (or `"balanced"`, `"wide"`). Confirm in one line from `spacing` in the output (`name` and `line`); when `spacing.own` names settings of the learner's own, say they stay as set. Due dates are not moved: each topic follows the new spacing from its next round. It changes the plan, so a prepared round is set aside. |
 | **Model** ("which model should I use?", "stop warning me about the model") | The round is graded on the model the conversation was started in; every helper runs on Opus, with Full and with Economy (ADR 0035). The warning comes only below Claude Opus 5.5 (a lower tier or an older version), with either preset; to stop it, start in Claude Opus 5.5 or above. Never a setting (ADR 0023). |
 | **Speed settings** ("helpers off", "don't prepare ahead", and back on) | `settings --config '{"helpers": false}'` or `'{"prepare_ahead": false}'`. Without helpers you write, check and grade everything yourself (less usage; a short wait before each feedback; no separate author); without preparing ahead, each round is written at its start. |
-| **Claims first** ("claims first on", "here is the claims inbox", "no re-reading", and back) | With the inbox page the bank's owner shared: first show the paragraphs of `onboarding.md` §2 (Claims first) as they stand, then `settings --config '{"claims_first": true, "claims_inbox": "<slug or link>"}'`; the round's checked claims and readings are then always submitted; nothing about the learner goes in; the owner sees who submitted what. Without an inbox page: say in one line that rounds are written from checked claims, kept in the learner's own store, and nothing is sent to the bank, then `'{"claims_first": true}'`. Either way "no re-reading" is `'{"claims_reread": false}'` (each preparation's up to three extra re-reads of bank claims, about a minute; on by default). Off again: `'{"claims_first": false}'`. |
+| **Claims first** ("claims first on", "here is the claims inbox", "no re-reading", and back) | With the inbox page the bank's owner shared: first show the paragraphs of `onboarding.md` §2 (Claims first) as they stand, then `settings --config '{"claims_first": true, "claims_inbox": "<slug or link>"}'`; what those paragraphs name is then always sent; nothing about the learner goes in; the owner sees who submitted what. Without an inbox page: say in one line that rounds are written from checked claims, kept in the learner's own store, and nothing is sent to the bank, then `'{"claims_first": true}'`. Either way "no re-reading" is `'{"claims_reread": false}'` (each preparation's up to three extra re-reads of bank claims, about a minute; on by default). Off again: `'{"claims_first": false, "claims_inbox": null}'`: nothing more is sent. |
 | **Guideline checks** ("check every guideline yourself", "stop checking guidelines", "how current are the guidelines?") | The default blueprint's guidelines are checked centrally and arrive with plugin updates; the learner's own areas are checked while rounds are prepared (`guideline_records.md` §10). `settings --config '{"guideline_sweeps": "all"}'` (every tag also checked for them), `"off"` (no sweeps; the round's own tags are still checked when stale) or `"custom"` (the default). How current: `stats` `guidelines` (`central.updated`, counts by status). |
 | **Always-ready rounds** ("prepare my rounds overnight", and off again) | `prepare_only.md` §2. |
 | **Prepare my next round** | `prepare_only.md` §1. |
@@ -127,11 +127,11 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
   grading (`turn` reminds you then, in `next.write`). Never confirm or deny
   that a coming item touches the fact, and never word the reply by what is sealed.
 - **Write it** behind the scenes, appending to `<work>/requested_cards.md` one block as rule 13
-  gives it: `<!-- card: Q2 -->` naming the graded item the fact came from (its topic among the
+  gives it, at most 10 a round: `<!-- card: Q2 -->` naming the graded item the fact came from (its topic among the
   tags, as in a kit), or `<!-- card: round -->` for a fact of the round's discussion that is no
   single item's, tagged with the topic of a graded item it belongs with. No tag may be the topic
   of an item not graded yet (`request-card` refuses it). A fact near no topic of the round is no
-  card for this round: say so in one line. A fact the learner already has a card on
+  card for this round: say so in one line. A fact the learner already has a card on, or one on the plan's `cards_rewrite`
   (`request-card` says so) is not written again: tell them it is in their deck, or, when the
   checked source now says something different, mark it `update: yes`. One they deleted from the deck may be asked for again; while `request-card` still says they have it (no save or close has read the deletion yet), offer **Bring back** on the deck page (More > Deleted cards). One fact, one blank, as rule 13 has it
   (a fact key, at most two sentences, a context of up to three when it needs explaining), the
@@ -157,12 +157,3 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
 - **Confirm** in half a line ("I'll add that card to your deck at the close"); never repeat the
   card's text in the conversation before its check, and never call it in the deck before the
   close has sent it.
-
-**Requested cards.** A card the learner asks for in a round is written by the
-examiner after its item is graded, in `requested_cards.md` rather than a kit, by rule 13:
-it names a graded item, or `round` with a graded item's topic among its tags, and no tag is the
-topic of an item not graded yet; at most 10 a round. None with flashcards off. A fact key the
-learner already has a card for (or one on the plan's `cards_rewrite`) is refused unless marked
-`update: yes`, as in a kit.
-`cme.py request-card` checks it as the lint checks a kit's; the checker's verdict goes in
-`evidence_requests.md`, and only a `verified` one is released, with the round's cards.

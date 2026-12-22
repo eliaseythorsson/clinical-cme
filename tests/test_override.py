@@ -495,7 +495,7 @@ def test_without_the_job_that_saved_it_two_items_alike_are_said_to_be_so(work, r
     else:
         work.write("record.json", dict(work.read_json("record.json"), log_id="S0009"))
     out = close_with(work, items=[NEW])
-    assert scores(work) == [5, 4] and any("cannot tell them apart" in w for w in out["warnings"])
+    assert scores(work) == [5, 1] and any("neither score was changed" in w for w in out["warnings"])
 
 
 def test_a_learners_own_score_names_one_of_two_items_alike(work):

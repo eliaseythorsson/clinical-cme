@@ -22,7 +22,7 @@ rows, `confirmed.jsonl` (below). The index and the database are brought in only 
 misses them: then `evidence-match` lists the claim under `misses` and gives, as `then`, the
 command that fetches the database from where `library` says; whoever runs the check (the checker,
 or the assistant checking for itself) runs it once, and asks again for those claims
-(`evidence_check.md` §0). A round whose claims all rest on confirmed rows never fetches it.
+(`evidence_rows.md` §2). A round whose claims all rest on confirmed rows never fetches it.
 
 Preparing ahead from a repository, `turn --prepare` gives the line that fetches both small files
 (`next.fetch.run`) and notes whether the repository answered; a prepare-only reply then says the
@@ -84,7 +84,7 @@ off, not for every claim.
 ## Confirmed rows
 
 A row the checker has read against its page is marked confirmed (`evidence-confirm`,
-`evidence_check.md` §0), and is not read again while its document stays the same file and the
+`evidence_rows.md` §1), and is not read again while its document stays the same file and the
 claims cite the same edition. The marks are a small text file, `confirmed.jsonl`, kept beside the
 library's index and never inside it, so a rebuild keeps them. Like the index, it is the
 learner's: never published, attached or sent anywhere else.

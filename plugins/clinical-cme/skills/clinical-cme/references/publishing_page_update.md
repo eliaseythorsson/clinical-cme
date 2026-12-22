@@ -14,8 +14,6 @@ set (`page_upgraded` in its output). Before the first publish that carries it:
    page then shows the mix and says to change it in a chat.
 2. Publish `index.html` with the other files in the same call, as usual.
 3. Tell the learner in one line after the close: "Your Clinical CME page was updated: it
-   shows your sessions, scores and progress as before, never what a coming round will test,
-   and its time estimates are now realistic (about 5 minutes per MCQ, 10 per focused question,
-   25 for a case)."
+   shows your sessions, scores and progress as before, and never what a coming round will test."
 
 A folder: `publish` writes `index.html` with the rest. Carried files: no page; skip.

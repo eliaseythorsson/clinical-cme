@@ -65,67 +65,15 @@ scripts/cme.py                the state engine (turn, start, present, save, clos
 scripts/cme_engine/           the engine's code, one module per part (cme.py runs it)
 scripts/turn.py               a round's steps: `cme.py turn` reads the phase and prints `next`
 scripts/turn_sent.py          the part of turn.py that files what was sent (`turn --sent`)
-references/store.md           the store: documents, tools, kinds of store, setup, recovery, export
-references/publishing.md      reading the store and publishing what a job wrote (every job)
-references/state_schema.md    the index of the ledger and command files below, by section
-references/state_layout.md    §1, the ledger's layout and top-level fields
-references/state_settings.md  §1.1, the fields of config and profile
-references/state_session.md   §1.2, a session entry
-references/state_usage.md     §1.3, a round's usage record
-references/round_forms.md     §2, the grading form and the round record
-references/reflection_form.md §3, the reflection form, applying a round again
-references/spacing.md         §4–5, spacing rules, evidence depth, the caps
-references/spacing_theme.md   §4.1, blocks and themes
-references/spacing_policy.md  §4.3, the spacing policy and its settings
-references/commands.md        §6, every command's options (generated list)
+references/                   small files, each read whole when its row in SKILL.md's table says; each
+                              opens with who reads it and when. Good ones to start with:
+                              standards.md (the rulebook for items), grading.md and
+                              feedback_guide.md (the examiner), author.md, evidence_check.md (the
+                              checker), store.md (where the data lives), onboarding.md (setup, FAQ)
+references/state_schema.md    the index of the ledger and command files, by section
 references/commands/          one file per command: what it reads, writes and prints (generated)
-references/work_folder.md     §6.1, the work folder's files (generated table)
-references/round_clock.md     §6.2, the round's clock, the learner's pace and the hint
-references/page_state.md      §7, the page file and the page settings
-references/prepared_round.md  §8, the prepared round
-references/ledger_mapping.md  §9, moving a ledger to a two-level blueprint
-references/guideline_records.md  §10, guideline tags and their check records
-references/standards.md       the rulebook: numbered rules for items, keys and kits; what the lint checks
-references/standards_region.md     rule 2, guideline region (read by the checkers too)
-references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
-references/standards_kits_hood.md     rule 8's Under the hood note (the author)
-references/standards_kits_figures.md  rule 8's Figures section (the author; a checker with finding lines)
-references/standards_listening.md  rule 8's Listening section (read by the examiner too)
-references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
-references/standards_basis.md      rule 14, basis questions (the author, when the plan has one)
-references/standards_lint.md  what the lint checks, and its heuristics
-references/standards_lint_claims.md  the lint with claims_first: claim ids and rank words
-references/case_design.md     how items are designed (realism, rarity, pre-flight, novelty)
-references/question_design.md MCQs and focused questions (case_design.md §6, §11)
-references/case_formats.md    the case's formats (case_design.md §5)
-references/drills.md          building an item around a drill (a thinking pattern to practise against)
-references/grading.md         the examiner's brief: verifying, marks before text, the draft,
-                              live text, reflection prompt, the log
-references/feedback_guide.md  what the feedback says (examiner and author): guidance, each
-                              section, evidence briefing, scaling, the rules it keeps
-references/feedback_live.md   what the examiner writes live: the messages' order, round summary,
-                              figure links, sibling line, length
-references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
-references/listening.md       the final feedback's Listening section: an episode for each point that mattered
-references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)
-references/disputes.md        disputes, scores and gaps the learner sets, the learner's stop
-references/author.md          the author's brief: how a round's items and prepared feedback are written
-references/author_revise.md   the author's pass back on a written round (headers, revise)
-references/evidence_check.md  the checker's brief: how the evidence is verified
-references/checker_rules.md   the rules every checker works to, and the other routes to a source
-references/evidence_library.md  a learner's own library of documents: bringing its index into a round
-references/tag_check.md       the tag checker's brief: is a cited guideline still the one to cite
-references/analysis_framework.md  the deep review, and calibration as `stats` reports it
-references/session_log.md     the per-session document, errata, search, teaching export
-references/progress_review.md the periodic review
-references/onboarding.md      first run, FAQ
-references/missing_tools.md   the message to send when a tool is missing
-references/preparing.md       preparing a round ahead: what is made ready, after the close
-references/prepare_only.md    prepare-only sessions and overnight (always-ready) preparation
-references/unprepared.md      a round that was not prepared: written at the session
-references/requests.md        requests other than a round, testing mode, round variants
 templates/page.html           the learner's page, published at setup
-templates/deck.html           the flashcard deck (CME Flashcards), published at the first close with cards
+templates/deck.html           the flashcard deck (CME Flashcards), published at the first save with cards
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain

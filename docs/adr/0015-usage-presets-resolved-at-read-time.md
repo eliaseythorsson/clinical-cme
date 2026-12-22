@@ -1,5 +1,7 @@
 # Usage: a preset resolved when the settings are read, and the learner's own settings kept apart
 
+_The helpers' models named here are superseded by ADR 0035 (Opus with either preset)._
+
 Many learners are not on high-usage Claude plans, and a round as the skill ran it (an author on
 the most capable model, two checkers working through every claim and three podcast candidates
 per topic, evidence deepening, guideline sweeps, the case in every round) takes a real share of

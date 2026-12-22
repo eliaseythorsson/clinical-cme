@@ -127,7 +127,7 @@ The round record, as `save` writes it to `record.json`. A
   the only way a gap closes (`spacing.md` §4); `save` warns when a topic with an open gap was tested and
   no item carries it.
 - `mastery` per item: cases 0–5 from the rubric; focused questions 0–5 from their table
-  (`feedback_guide.md` §2 B2); MCQs typically 4–5 if correct with sound reasoning, 3 if correct
+  (`feedback_live.md` §2 B2); MCQs typically 4–5 if correct with sound reasoning, 3 if correct
   with flawed reasoning, 1–2 if wrong.
 - Focused questions need `aspect` (`diagnosis`, `interpretation`, `testing`, `management`,
   `disposition`, `prevention` or `prognosis`), `stem_summary`, and `coding` with ART for the
@@ -188,21 +188,20 @@ The round record, as `save` writes it to `record.json`. A
   since #664; an older statement's up to six, each reviewed as its own sibling card), `replaces` (only on a card
   split from a statement: the statement's key, which the deck lays to rest), `source` and `date` (those the checker verified the fact against, not the
   author's), `guideline` (the cited guideline tag, or null for none), `status` (always `verified`),
-  `update` (a rewrite of a card set aside, issue #108: the deck restarts the card of that fact key),
   `from_gap` (the item retested a gap, or the round opened one on its topic: queued first; `gap`:
   the retested gap's id), `session`, `released`, `update` (true: it rewrites the learner's card
-  with that fact key, which keeps its key and restarts as new in the deck; #105), `requested`
+  with that fact key, one set aside too, which keeps its key and restarts as new in the deck; #105), `requested`
   (true for a card the learner asked for in the round, `requests.md` §4: written by the examiner
   in `W/requested_cards.md`, checked and verified like the kits' cards, the fact-key rule
   included, `item` a graded key id or `round`; one asked for or verified after `save` joins at
   `close`). A card whose
   fact key the learner already has (`card_facts`, `state_layout.md` §1) and that is not an update is not released
   (a warning; `repeated` in the counts, `updated` for the updates). A rewrite of a suspended card
-(#106) is an update with `item` `REWRITE` (no item, `type` null): released with the round
-whatever was graded, once the checker verified it. A card from past rounds (#110, `backfill.md`)
-has `item` `BACKFILL`, the round it was written from as `session`, `from_gap` false and
-`backfill` true (the deck queues it behind the rounds' new cards); it sits in no session document.
-`close` writes them, the
+  (#106) is an update with `item` `REWRITE` (no item, `type` null): released with the round
+  whatever was graded, once the checker verified it. A card from past rounds (#110, `backfill.md`)
+  has `item` `BACKFILL`, the round it was written from as `session`, `from_gap` false and
+  `backfill` true (the deck queues it behind the rounds' new cards); it sits in no session document.
+  `close` writes them, the
   gap's first, as an Anki-importable file (`W/anki/clinical-cme-cards-<id>.txt`: `#separator:tab`, `#html:false`,
   `#notetype:Cloze`, columns Text, Back Extra, tags and a GUID from the fact key, so a card
   imported again updates its note).

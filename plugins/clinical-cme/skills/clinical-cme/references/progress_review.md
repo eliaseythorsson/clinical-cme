@@ -7,7 +7,7 @@ A periodic look back that resets goals and settings. Two parts:
   gives personal, candid feedback (strengths, weaknesses, thought errors, knowledge errors,
   calibration, progress), ending with an agreed change plan and a saved report.
 
-`status` reports `review_due` when `review_interval_days` has passed and at least three
+`open` and `start` print `review_due`, true when `review_interval_days` has passed and at least three
 sessions were done, or the interval plus 21 days has passed regardless. A snooze always wins.
 
 ## When to run it
@@ -114,8 +114,7 @@ context changes a finding.
 ## 3. Apply and record
 
 1. **Report.** With the deep analysis, write the final report (Markdown, template in
-   `analysis_framework.md` §2.6) to `<work>/report.md`, wrap it as
-   `{"date": "…", "title": "CME progress review — <date>", "headline": "…", "report": "<markdown>"}`
+   `analysis_framework.md` §2.6) to `<work>/report.md`, then
    `python3 cme.py review-doc --work <work> --md <work>/report.md --headline "<headline>"`.
    The page renders it. Offer a shareable document (for an appraisal or revalidation
    portfolio) if they want one.

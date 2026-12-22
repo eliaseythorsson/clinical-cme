@@ -136,8 +136,7 @@ theirs. Against the session-length table below, Economy's round is "2 MCQs + 1 f
 one-step one): it fits a session of 25 minutes or more on most rounds; for a shorter session, or
 the case in every round, offer the table's cell instead, and a mix chosen from the table becomes
 the learner's own (passed to `init`, kept whatever the usage). Do not offer deeper
-evidence (Economy has none) unless they ask; one they ask for is passed and stays theirs too. The
-podcast picks come unticked in the checklist below.
+evidence (Economy has none) unless they ask; one they ask for is passed and stays theirs too.
 
 Then, once, **the extras** as one checklist, each with its cost, ticked as the usage answer has
 them (all four, with Full and with Economy); the learner unticks what they do not
@@ -211,8 +210,10 @@ paragraph:
 > **Claims first** (off unless you say yes). Each round is written from short claims, in our own
 > words with their sources, checked against those sources. With it on, every round's checked
 > claims, and what its re-reads found, always go to the public claims bank, through the inbox
-> page you were invited to; this cannot be turned off while claims first is on. Nothing about you
-> goes into the bank: no answers, scores or profile. The bank's owner sees who submitted what.
+> page you were invited to. So do facts read while grading, and which bank claims a dispute of
+> yours put in doubt, with its outcome (you were right, or both views hold); this cannot be turned
+> off while claims first is on. Nothing about you goes into the bank: no answers, scores or
+> profile. The bank's owner sees who submitted what.
 >
 > **Reading the bank again** (on): each preparation also reads up to three bank claims again
 > against their sources. It helps keep the bank right and costs about a minute. Say "no
@@ -331,8 +332,7 @@ Tell the learner (show this):
 
 **What is the difference between Full and Economy?** How much of your Claude usage the rounds
 take. Full: every claim the feedback rests on is
-checked against its source, each round ends with podcast picks, and repeat topics you answer
-well get the studies behind the recommendation. Economy uses noticeably less: only the
+checked against its source, and repeat topics you answer well get the studies behind the recommendation. Economy uses noticeably less: only the
 facts the answer keys turn on are checked, there is no deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
 lower, as fewer sources are checked. The helpers run on Opus either way; the rest runs on the

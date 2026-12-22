@@ -43,9 +43,7 @@ before the final answers. Stage 2 is assembled from it once the learner has answ
 - Ask for the final diagnosis, the specific management plan (drugs, doses where they
   matter, targets, monitoring) and disposition or follow-up.
 
-Do not let Stage 2 grade or hint at Stage 1. Keep both stages in the final feedback. After
-sending Stage 2, write its text exactly as sent to `stage2.md` in the work folder: the log
-copies it from there, and the sealed case stays closed.
+Do not let Stage 2 grade or hint at Stage 1. Keep both stages in the final feedback.
 
 ### Answer format prompt
 Close the presentation with a short instruction such as:

@@ -231,7 +231,7 @@ round"). It prints names and counts only:
 - `problems`: key headers and rubric blocks (rule 9), kit sections and prepared blocks (rule 8)
   and cards (rule 13) that are missing or malformed. Correct them until it prints `"ok": true`; a round prepared ahead is not kept while one is
   left (`cme.py finish-prepare` runs the same check).
-- `review`: the lint's judgement calls on rules 5 and 6, with the findings in `lint.md` in the
+- `review`: the lint's judgement calls, with the findings in `lint.md` in the
   output folder. Read it, correct what is a real breach, and run the check once more.
 
 What the lint checks, and what its heuristics look at: `standards_lint.md`.
