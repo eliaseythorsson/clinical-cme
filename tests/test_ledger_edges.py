@@ -136,6 +136,20 @@ def test_a_gap_keeps_its_number_when_an_earlier_one_of_the_round_is_another_roun
     assert gaps_on(st, "ID-09") == before
 
 
+def test_a_round_applied_again_brings_back_the_row_the_cap_had_cut():
+    st = ledger()
+    for n in range(cme.CAP_HISTORY + 1):
+        sid = play(st, day(30 * n), [item("CARD-01", 4), item("GI-01", 3)])
+    before, rows = copy.deepcopy(st), st["topics"]["CARD-01"]["history"]
+    assert len(rows) == cme.CAP_HISTORY and rows[0][0] == cme.iso(day(30))
+    score = [{"topic": "GI-01", "score": 5}]
+    cme.amend_round(st, sid, score, [], cme.iso(day(300)), day(300))
+    assert st["topics"]["CARD-01"] == before["topics"]["CARD-01"]
+    sess = st["sessions"][-1]
+    cme.undo_round(st, len(st["sessions"]) - 1, sess["undo"])
+    assert st["topics"]["CARD-01"]["history"][0][0] == cme.iso(day(0))
+
+
 # ---- the first round after a progress review
 
 
@@ -296,6 +310,20 @@ def test_a_mix_set_at_a_review_is_the_learners_own_also_with_the_economy_preset(
     st = reviewed_ledger(work)
     assert cme.plan_counts(st) == {"mcqs": 4, "focused": 0, "case": 0}
     assert st["config"]["round_set_at"] and st["drills"][0]["rate"] == 0.33
+
+
+def test_a_round_on_the_day_of_the_review_counts_in_the_period_it_opens(work):
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    assert review(work, st, day(9), {"headline": "h"}).returncode == 0
+    st = reviewed_ledger(work)
+    play(st, day(9), [item("GI-01", 4)])
+    work.write_ledger(st)
+    work.open(today=cme.iso(day(12)))
+    out = work.run_json("--today", cme.iso(day(12)), "stats", "--work", work.path)
+    assert out["sessions"] == 1 and list(out["per_domain"]) == ["GI"]
+    assert "GI" not in out["domains_not_covered"] and out["calibration_counts"] == {"not_rated": 1}
+    assert out["period_start"] == cme.iso(day(9))
 
 
 # ---- a ledger edited by hand

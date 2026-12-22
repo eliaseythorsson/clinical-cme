@@ -395,6 +395,9 @@ def cmd_stats(args):
     cfg, prof, rv = st["config"], st["profile"], st["review"]
     log = st["sessions"]
     start = parse_date(rv["period_start"])
+    # the period starts the day after its review; a round played later that same day is in it
+    first = min([d for d in (parse_date(s.get("date")) for s in log) if d], default=None)
+    start = min(start, first) if start and first else start
     days = max(1, (today - start).days + 1) if start else None
     weeks = days / 7.0 if days else None
     minutes = [s.get("minutes") for s in log if isinstance(s.get("minutes"), (int, float))]
