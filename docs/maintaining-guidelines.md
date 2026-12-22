@@ -60,8 +60,8 @@ MAINTAIN="python3 maintain.py"
   or whose edition answers name different successors (#663), is listed under the lapse's
   `one_set_only` and waits for the owner (the bank's `successors.json`). An edition line is filed into every set citing the tag whatever a region
   said before it.
-- **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags, the
-  never-checked and then the oldest first, so that each run is the same size. Without `--share`
+- **The monthly run always passes `--share 3`**: at most a third of the tags it checks (385 in
+  December 2026: 129), the never-checked and then the oldest first, so that each run is the same size. Without `--share`
   every due tag is listed (only for a one-off catch-up).
 - Lists hold at most 40 tags; one checker per list.
 - **The web searches of a run are one budget**, shared by the session and every checker
@@ -427,6 +427,7 @@ makes each one line of plain text before it is written.
    may refuse a write by `gh` where git's push works, #606):
 
    ```
+   LIB=<profile.library>    # again: a fresh shell does not keep step 3's
    SHA=$(cat /tmp/papers/sha.txt); P=/tmp/papers/push; rm -rf $P
    { GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/$LIB $P \
      && [ "$(git -C $P rev-parse -q --verify HEAD:suggested.jsonl)" = "$SHA" ] \
