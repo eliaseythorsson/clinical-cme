@@ -6,7 +6,7 @@ the blueprint (issue #198)."""
 
 import datetime as dt
 
-from .blueprint import bp_subtopics, bp_topics, subtopics_of
+from .blueprint import bp_live_topics, bp_subtopics, bp_topics, subtopics_of
 from .constants import (
     EVIDENCE_DEPTHS,
     FACT_KNOWLEDGE_TYPES,
@@ -401,7 +401,7 @@ def drilldown_over(state, tid, theme, block=None, policy=None):
     t = state["topics"].get(tid) or {}
     if theme and t.get("domain") == theme:
         return (
-            bool(state["sessions"]) and tid in (state["sessions"][-1].get("topics") or [])
+            tid in ((state["previous"] + state["sessions"] or [{}])[-1].get("topics") or [])
         ) or block_rounds_on(state, tid, block) + 1 >= (
             policy or spacing_policy(state)
         ).drilldown_block_rounds
@@ -409,6 +409,17 @@ def drilldown_over(state, tid, theme, block=None, policy=None):
     return any(g.get("topic") == tid for g in state["gaps"]) or bool(
         prev and not answered_well(prev[1], prev[3])
     )
+
+
+def topics_due(st, today):
+    """The topic records whose date has come. A topic retired from the blueprint is left out: it is
+    never planned, so its date would stay past for good."""
+    retired = set(bp_topics(st)) - set(bp_live_topics(st))
+    return [
+        t
+        for tid, t in st["topics"].items()
+        if tid not in retired and parse_date(t.get("due")) and parse_date(t["due"]) <= today
+    ]
 
 
 def ensure_topic(state, tid, domain=None, label=None):

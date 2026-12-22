@@ -37,6 +37,7 @@ from .scheduling import (
     nearness_delay,
     nearness_on,
     nearness_pull,
+    topics_due,
 )
 from .spacing import spacing_policy
 from .themed_blocks import (
@@ -154,7 +155,9 @@ class Eligible:
         self.live = bp_live_topics(st)
         self.eff = domain_weights(st)
         self.pull = new_topic_weights(st, self.eff)
-        self.log = log = st["sessions"]
+        # every round on record: a progress review files the period's rounds under `previous`, and
+        # the first plan after it still has to know them
+        self.log = log = st["previous"] + st["sessions"]
         self.allow_repeat = opts["allow_repeat"]
         self.restrict = restrict = (
             canon_domain(st, opts["domain"].upper()) if opts["domain"] else None
@@ -164,9 +167,7 @@ class Eligible:
         self.block = block = block_status(st)
         self.theme = theme = block["theme"] if block and not restrict else None
         # A large backlog (issue #79): topics whose date has come, counted as `status` counts them.
-        self.overdue = sum(
-            1 for t in topics.values() if parse_date(t.get("due")) and parse_date(t["due"]) <= today
-        )
+        self.overdue = len(topics_due(st, today))
         self.backlog = bool(theme) and self.overdue >= policy.backlog_overdue
 
         # Tested in the last few days: left to rest, whatever its due date says (a ledger written by
@@ -178,7 +179,7 @@ class Eligible:
             and (today - parse_date(t["last"])).days < policy.min_return_days
         }
         # In each of the last two rounds: left out of this one, due or not (the drill-down limit).
-        self.history = history = st["previous"] + log
+        self.history = history = log
         last_rounds = [set(s.get("topics") or []) for s in history[-policy.drilldown_max_rounds :]]
         self.drilled = (
             set.intersection(*last_rounds)

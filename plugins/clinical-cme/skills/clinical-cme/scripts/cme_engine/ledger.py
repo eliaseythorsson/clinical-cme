@@ -587,4 +587,6 @@ def to_previous(sess):
         out["learner_closed_gaps"] = sess["learner_closed_gaps"]
     if sess.get("stops"):
         out["stops"] = sess["stops"]
+    if sess.get("why"):  # whether the round had new material: the plan after a review reads it
+        out["why"] = sess["why"]
     return out
