@@ -285,6 +285,7 @@ def test_a_review_keeps_the_rounds_a_long_period_had_moved_out_of_its_way(work):
         ({"spacing_preset": "widest"}, "spacing_preset must be one of"),
         ({"spacing_preset": ["wide"]}, "spacing_preset must be one of"),
         ({"review_interval_days": 0}, "review_interval_days must be a whole number"),
+        ({"review_interval_days": 10000000}, "review_interval_days must be a whole number"),
         ({"review_interval_days": "monthly"}, "review_interval_days must be a whole number"),
         ({"spacing": {"min_return_days": float("inf")}}, "min_return_days must be a whole number"),
     ],
@@ -312,18 +313,134 @@ def test_a_mix_set_at_a_review_is_the_learners_own_also_with_the_economy_preset(
     assert st["config"]["round_set_at"] and st["drills"][0]["rate"] == 0.33
 
 
-def test_a_round_on_the_day_of_the_review_counts_in_the_period_it_opens(work):
+def stats(work, st, when):
+    work.write_ledger(st)
+    work.open(today=cme.iso(when))
+    return work.run_json("--today", cme.iso(when), "stats", "--work", work.path)
+
+
+GAP = {"topic": "GI-01", "gap": "g", "source": "graded"}
+
+
+@pytest.mark.parametrize("topic", ["GI-01", "CARD-01"])
+def test_a_round_on_the_day_of_the_review_counts_and_the_one_before_it_does_not(work, topic):
+    """Round, review, round, all on one day: also when both rounds are on one topic."""
     st = ledger()
-    play(st, day(0), [item("CARD-01", 4)])
+    play(st, day(0), [item("CARD-01", 2)], gaps=[dict(GAP, topic="CARD-01")])
+    play(st, day(9), [item("CARD-01", 4, retests="G0001")])
+    assert st["resolved"]
     assert review(work, st, day(9), {"headline": "h"}).returncode == 0
     st = reviewed_ledger(work)
-    play(st, day(9), [item("GI-01", 4)])
-    work.write_ledger(st)
-    work.open(today=cme.iso(day(12)))
-    out = work.run_json("--today", cme.iso(day(12)), "stats", "--work", work.path)
+    play(
+        st,
+        day(9),
+        [item(topic, 5)],
+        {"learner_closed_gaps": ["ID-01"]},
+        gaps=[dict(GAP, topic="ID-01")],
+    )
+    out = stats(work, st, day(12))
+    assert out["sessions"] == 1 and list(out["per_domain"]) == [topic.split("-")[0]]
+    assert list(out["per_domain"].values())[0]["attempts"] == 1
+    assert out["calibration_counts"] == {"not_rated": 1}
+    assert out["gaps_resolved"] == [] and len(out["gaps_closed_by_learner"]) == 1
+    assert out["period_start"] == cme.iso(day(10))
+
+
+def test_a_round_dated_before_the_review_brings_no_reviewed_round_back(work):
+    """Another device's round of an earlier day, published after the review: it counts, with the
+    gap its retest closed, and the reviewed rounds dated after it do not."""
+    st = ledger()
+    play(st, day(0), [item("GI-01", 2)], gaps=[GAP])
+    play(st, day(5), [item("CARD-01", 2)], gaps=[dict(GAP, topic="CARD-01")])
+    play(st, day(9), [item("CARD-01", 4, retests="G0002")])
+    assert review(work, st, day(12), {"headline": "h"}).returncode == 0
+    st = reviewed_ledger(work)
+    play(st, day(4), [item("GI-01", 5, retests="G0001")], date=cme.iso(day(4)))
+    out = stats(work, st, day(19))
     assert out["sessions"] == 1 and list(out["per_domain"]) == ["GI"]
-    assert "GI" not in out["domains_not_covered"] and out["calibration_counts"] == {"not_rated": 1}
-    assert out["period_start"] == cme.iso(day(9))
+    assert [g["id"] for g in out["gaps_resolved"]] == ["G0001"]
+    assert out["period_start"] == cme.iso(day(13))
+
+
+def test_a_period_whose_first_round_comes_late_starts_the_day_after_the_review(work):
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    assert review(work, st, day(5), {"headline": "h"}).returncode == 0
+    st = reviewed_ledger(work)
+    play(st, day(12), [item("GI-01", 4)], gaps=[GAP])
+    st["gaps"][0]["opened"] = cme.iso(day(0))
+    cme.learner_close_gap(st, "G0001", cme.iso(day(13)))  # named by no round
+    out = stats(work, st, day(19))
+    assert out["period_start"] == cme.iso(day(6)) and out["sessions_per_week"] == 0.5
+    assert [g["id"] for g in out["gaps_closed_by_learner"]] == ["G0001"]
+    assert list(out["per_domain"]) == ["GI"]
+
+
+def test_the_rounds_a_long_period_moved_out_of_its_way_still_count_in_its_trends(work):
+    st = ledger()
+    for n in range(cme.CAP_SESSIONS + 2):
+        play(st, day(n), [item("CARD-01" if n < 2 else "GI-01", 4)])
+    assert set(stats(work, st, day(60))["per_domain"]) == {"CARD", "GI"}
+
+
+def test_a_review_recorded_twice_is_listed_once_with_its_corrections_once(work):
+    st = ledger()
+    sid = play(st, day(0), [item("CARD-01", 4)])
+    st["positions"] = [
+        dict(id="P0001", topic="CARD-01", point="p", text="t", confirmed=cme.iso(day(0)))
+    ]
+    check = {"id": sid + ".1", "status": "superseded", "point": "p", "note": "n"}
+    doc = {"doc": "reviews/x", "headline": "h", "teaching_point_checks": [check]}
+    doc["positions"] = {"drop": ["P0001"]}
+    assert review(work, st, day(5), doc).returncode == 0
+    first = reviewed_ledger(work)
+    again = dict(doc, headline="h2", teaching_point_checks=[dict(check, note="n2")])
+    assert review(work, first, day(5), again).returncode == 0
+    st = reviewed_ledger(work)
+    (entry,), (erratum,) = st["reviews"], st["pending_errata"]
+    assert entry == dict(first["reviews"][0], headline="h2")
+    assert erratum == dict(first["pending_errata"][0], correction="n2")
+    assert st["teaching_point_checks"][sid + ".1"]["erratum"] == erratum["id"] == "E0001"
+    assert st["review"] == first["review"]
+    # left out the second time, a correction found the first time is not lost
+    assert review(work, st, day(5), {"doc": "reviews/x", "headline": "h3"}).returncode == 0
+    st = reviewed_ledger(work)
+    assert st["pending_errata"] == [erratum] and st["reviews"][0]["errata_found"] == ["E0001"]
+    assert st["reviews"][0]["positions"]["dropped"] == ["P0001"]
+    kept = {"doc": "reviews/x", "headline": "h3", "positions": {"keep": []}}
+    assert review(work, st, day(5), kept).returncode == 0
+    st = reviewed_ledger(work)
+    assert st["reviews"][0]["positions"]["dropped"] == ["P0001"]
+    out = review(work, st, day(5), {"doc": "reviews/x", "positions": {"keep": ["P0001"]}})
+    assert out.returncode == 2 and "was dropped" in json.loads(out.stdout)["error"]
+    # another day, another report, or a round since: a review of its own
+    assert review(work, st, day(6), {"doc": "reviews/x"}).returncode == 0
+    assert len(reviewed_ledger(work)["reviews"]) == 2
+    assert review(work, st, day(5), {"doc": "reviews/y", "headline": "h"}).returncode == 0
+    st = reviewed_ledger(work)
+    play(st, day(5), [item("GI-01", 4)])
+    assert review(work, st, day(5), {"doc": "reviews/y", "headline": "h"}).returncode == 0
+    assert [r["sessions"] for r in reviewed_ledger(work)["reviews"]] == [1, 0, 1]
+
+
+def test_an_odd_label_in_the_ledger_does_not_stop_a_review_that_leaves_it_alone(work):
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    st["profile"]["journey_label"] = "wizard"
+    assert review(work, st, day(5), {"headline": "h"}).returncode == 0
+    out = review(work, st, day(5), {"profile_changes": {"aim": "mine"}})
+    assert out.returncode == 2 and "journey_label" in json.loads(out.stdout)["error"]
+
+
+@pytest.mark.parametrize("section", ["config", "profile"])
+@pytest.mark.parametrize("given", [[1], []])
+def test_changes_given_as_a_list_are_refused_with_a_message(work, section, given):
+    st = ledger()
+    play(st, day(0), [item("CARD-01", 4)])
+    out = review(work, st, day(5), {"headline": "h", section + "_changes": given})
+    again = work.run("settings", "--work", work.path, "--" + section, json.dumps(given), ok=False)
+    for r in (out, again):
+        assert r.returncode == 2 and "must be a JSON object" in json.loads(r.stdout)["error"]
 
 
 # ---- a ledger edited by hand

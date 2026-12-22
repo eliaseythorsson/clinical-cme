@@ -82,9 +82,11 @@ def cmd_review(args):
     work, info = job(args)
     st, _ = current_ledger(work, info)
     rv = load_json_arg(args.review) or {}
+    if not isinstance(rv, dict):
+        die("the review must be a JSON object")
     prof, cfg = st["profile"], st["config"]
     # as `settings` does it: a change the engine cannot plan with is refused, not stored
-    change_settings(st, rv.get("config_changes") or {}, rv.get("profile_changes") or {})
+    change_settings(st, rv.get("config_changes"), rv.get("profile_changes"))
     for d, r in (rv.get("domain_self_ratings") or {}).items():
         prof["domain_self_ratings"][canon_domain(st, d.upper())] = r
     for d, e in (rv.get("domain_emphasis") or {}).items():
@@ -108,6 +110,14 @@ def cmd_review(args):
         "config_changes": rv.get("config_changes"),
         "key_figures": rv.get("key_figures") or rv.get("stats"),
     }
+    # the same report again on the same day, no round since: this review, corrected
+    last = st["reviews"][-1] if st["reviews"] else {}
+    again = (
+        last.get("date") == entry["date"] and last.get("doc") == entry["doc"] and not st["sessions"]
+    )
+    if again:
+        st["reviews"].pop()
+        entry.update({k: last.get(k) for k in ("period_start", "sessions")})
     if "drill_targets" in rv:
         drills = []
         for d in rv["drill_targets"] or []:
@@ -126,7 +136,7 @@ def cmd_review(args):
         entry["drill_targets"] = drills
     checks = st["teaching_point_checks"]
     n = max([id_num(e.get("id")) for e in st["errata"] + st["pending_errata"]] + [0]) + 1
-    new_errata = []
+    new_errata = list(last.get("errata_found") or []) if again else []
     for c in rv.get("teaching_point_checks") or []:
         if not c.get("id") or c.get("status") not in (
             "current",
@@ -152,25 +162,42 @@ def cmd_review(args):
                 "found": iso(today),
                 "found_at": "review",
             }
+            found = next(
+                (
+                    x
+                    for x in st["pending_errata"]
+                    if x.get("id") in new_errata and x.get("point_id") == c["id"]
+                ),
+                None,
+            )
+            if found:  # the review recorded again: the correction it made, not a second one
+                found.update(e, id=found["id"])
+                checks[c["id"]]["erratum"] = found["id"]
+                continue
             n += 1
             st["pending_errata"].append(e)
             checks[c["id"]]["erratum"] = e["id"]
             new_errata.append(e["id"])
     entry["errata_found"] = new_errata
     pos = rv.get("positions") or {}
+    gone = (last.get("positions") or {}).get("dropped") or [] if again else []
+    if again and last.get("positions"):
+        entry["positions"] = last["positions"]
     if pos:
         held = {p.get("id"): p for p in st["positions"]}
         for pid in list(pos.get("keep") or []) + list(pos.get("drop") or []):
-            if pid not in held:
+            if pid not in held and pid not in gone:
                 die("no position note %s (notes: %s)" % (pid, ", ".join(held) or "none"))
         for pid in pos.get("keep") or []:
+            if pid in gone:
+                die("position note %s was dropped when this review was first recorded" % pid)
             held[pid]["confirmed"] = iso(today)
         st["positions"] = [
             p for p in st["positions"] if p.get("id") not in set(pos.get("drop") or [])
         ]
         entry["positions"] = {
             "kept": list(pos.get("keep") or []),
-            "dropped": list(pos.get("drop") or []),
+            "dropped": list(dict.fromkeys(gone + list(pos.get("drop") or []))),
         }
     lapsed = lapse_positions(st, today)
     if lapsed:
@@ -380,8 +407,8 @@ def check_setting_changes(changes):
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
         die("config.session_minutes must be a positive number of minutes")
     v = changes.get("review_interval_days")
-    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
-        die("config.review_interval_days must be a whole number of days of at least 1")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 365):
+        die("config.review_interval_days must be a whole number of days from 1 to 365")
     if changes.get("spacing") is not None:
         problems = spacing_problems(changes["spacing"])
         if problems:
@@ -392,6 +419,10 @@ def change_settings(st, cfg_changes, prof_changes):
     """Lay changes of the settings and the profile over ledger `st` (`settings`, and a progress
     review's `config_changes` and `profile_changes`): each checked, a mix or an extra marked as the
     learner's own (set_by_learner), and the settings the page can change too dated now."""
+    cfg_changes = {} if cfg_changes is None else cfg_changes
+    prof_changes = {} if prof_changes is None else prof_changes
+    if not isinstance(prof_changes, dict):
+        die("profile changes must be a JSON object")
     was = copy.deepcopy(st["profile"])
     check_setting_changes(cfg_changes)
     start_from_preset_mix(st["config"], cfg_changes)
@@ -416,8 +447,9 @@ def change_settings(st, cfg_changes, prof_changes):
         st["profile"]["tools"] = tools_profile(prof_changes.pop("tools"))
     deep_merge(st["profile"], prof_changes)
     fill_defaults(st)  # a null given reads as it does in a stored ledger
-    set_paragraphs(st["profile"], was, prof_changes)
-    check_paragraphs(st["profile"])
+    if prof_changes:  # an odd value stored before stops only a change of the profile
+        set_paragraphs(st["profile"], was, prof_changes)
+        check_paragraphs(st["profile"])
     if "podcast_sources" in prof_changes:
         st["profile"]["podcast_sources"] = podcast_sources(
             st["profile"]["podcast_sources"], "profile.podcast_sources"
@@ -442,7 +474,7 @@ def cmd_settings(args):
     was = copy.deepcopy({k: st.get(k) for k in ("config", "profile", "blueprint")})
     cfg_changes = load_json_arg(args.config) if args.config else {}
     prof_changes = load_json_arg(args.profile) if args.profile else {}
-    change_settings(st, cfg_changes or {}, prof_changes or {})
+    change_settings(st, cfg_changes, prof_changes)
     if "review_interval_days" in (cfg_changes or {}):
         anchor = (
             parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
