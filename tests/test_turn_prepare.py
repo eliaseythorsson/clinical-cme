@@ -768,9 +768,8 @@ def library_env(tmp_path, cards=None, confirmed=None):
     )
 
 
-def prepare_with_library(learner, env):
-    """Prepare-only for a learner whose library is a repository, the fetch run in `env` (None: the
-    session never ran it), to the end: the last `next`, and the outputs along the way."""
+def with_a_library(learner):
+    """A prepare-only learner whose library is a repository, nothing prepared yet."""
     learner.open(today=DAY)
     learner.run(
         "settings",
@@ -781,6 +780,13 @@ def prepare_with_library(learner, env):
     )
     learner.publish()
     learner.forget_job()
+
+
+def prepare_with_library(learner, env, late=None):
+    """Prepare-only for a learner whose library is a repository, the fetch run in `env` (None: the
+    session did not run it when first asked; `late`: it ran it in this one when asked once more),
+    to the end: the last `next`."""
+    with_a_library(learner)
     outs = [turn(learner, "--store", learner.store())]
     o = outs[0]
     assert o["phase"] == "prepare_writing" and "helpers" not in o["next"]
@@ -788,6 +794,14 @@ def prepare_with_library(learner, env):
     assert "add someone/their-library for reading" in o["next"]["fix"][0]
     if env is not None:
         subprocess.run(["sh", "-c", o["next"]["fetch"]["run"]], env=env, check=True)
+    else:  # asked once more, the same line, and never a third time (#761)
+        outs.append(turn(learner))
+        again = outs[-1]["next"]
+        assert outs[-1]["phase"] == "prepare_writing" and "helpers" not in again
+        assert again["fetch"] == o["next"]["fetch"] and again["then"] == o["next"]["then"]
+        assert "was not run" in again["fix"][0] and "was not run" not in o["next"]["fix"][0]
+    if late is not None:
+        subprocess.run(["sh", "-c", o["next"]["fetch"]["run"]], env=late, check=True)
     outs.append(turn(learner))
     assert roles(outs[-1]["next"]) == [("author", True, None)]  # the fetch is not asked again
     learner.draft(lines(learner.listed()))
@@ -832,4 +846,45 @@ def test_a_fetch_never_run_is_named_in_the_one_line(learner):
     nxt = prepare_with_library(learner, None)
     assert nxt["say"][0]["line"] == (
         "Next round prepared, without your library: its files were not brought in."
+    )
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+@pytest.mark.parametrize("there", [False, True])
+def test_a_fetch_run_only_when_asked_again_gives_the_true_reason(learner, tmp_path, there):
+    """The overnight prep of 2026-12-22 (#761) called `turn --prepare` before it ran the fetch, and
+    the line said "not brought in" of a repository that could not be reached."""
+    env = library_env(tmp_path, cards="CARDS\n" if there else None)
+    nxt = prepare_with_library(learner, None, late=env)
+    assert nxt["say"][0]["line"] == (
+        "Next round prepared."
+        if there
+        else "Next round prepared, without your library: it could not be reached."
+    )
+    assert os.path.exists(learner.p("next", "cards.jsonl")) is there
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+@pytest.mark.parametrize("asked", [1, 2])
+@pytest.mark.parametrize("ran", [None, "unreachable", "reached"])
+def test_a_round_written_while_the_fetch_was_still_asked_for_says_so(learner, tmp_path, asked, ran):
+    """Review of #765: the fetch skipped each time it was asked for, then the drafts written without
+    the call between, left nothing noted, and the line was plain "Next round prepared."."""
+    with_a_library(learner)
+    outs = [turn(learner, "--store", learner.store())]
+    outs += [turn(learner) for _ in range(asked - 1)]
+    assert all("fetch" in o["next"] for o in outs)
+    if ran:
+        env = library_env(tmp_path, cards="CARDS\n" if ran == "reached" else None)
+        subprocess.run(["sh", "-c", outs[0]["next"]["fetch"]["run"]], env=env, check=True)
+    learner.draft(lines(learner.listed()))
+    o = turn(learner)
+    assert o["phase"] == "prepared"
+    assert (
+        o["next"]["say"][0]["line"]
+        == {
+            None: "Next round prepared, without your library: its files were not brought in.",
+            "unreachable": "Next round prepared, without your library: it could not be reached.",
+            "reached": "Next round prepared.",
+        }[ran]
     )
