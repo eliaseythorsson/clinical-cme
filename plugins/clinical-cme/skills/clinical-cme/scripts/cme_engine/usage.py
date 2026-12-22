@@ -529,11 +529,12 @@ KIT_BASIS = "Basis question"
 
 def basis_candidates(items):
     """The items of a round that may become its basis question: its focused questions, except the
-    one that carries the drill and those that retest a gap (each already has a point to ask)."""
+    one that carries the drill and those given a point to ask (a gap's, a decision point's)."""
     return [
         c
         for c in items or []
-        if c.get("slot") == "focused" and not c.get("drill") and not c.get("retest_gap")
+        if c.get("slot") == "focused"
+        and not (c.get("drill") or c.get("retest_gap") or c.get("decision_point"))
     ]
 
 

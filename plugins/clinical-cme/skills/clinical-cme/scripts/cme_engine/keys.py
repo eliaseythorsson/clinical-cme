@@ -7,6 +7,7 @@ import os
 import re
 
 from .constants import FOCUSED_ASPECTS
+from .hidden_retests import mark_pair
 from .round_text import BANK_RE, PRESENT_RE, key_id, present_blocks
 from .utilities import clip, die, domain_of, is_case, read_text
 
@@ -243,6 +244,7 @@ def fill_round_from_keys(rnd, sealed, plan=None):
                 it["basis"] = True
             else:
                 del it["basis"]
+        mark_pair(it, plan)
         it.setdefault("domain", planned.get(it["topic"]) or domain_of(it["topic"]))
         reasons = rnd.get("selection_reasons")
         if not isinstance(reasons, dict):

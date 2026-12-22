@@ -280,7 +280,10 @@ def test_the_plan_gives_the_sub_topic_its_points_aspects_and_depth():
         assert c["aspect_hint"] in c["subtopic"]["aspects"]
 
 
-def test_aspects_are_asked_in_proportion_to_their_importance():
+def test_aspects_are_asked_in_proportion_to_their_importance(monkeypatch):
+    monkeypatch.setattr(
+        cme, "HIDDEN_RETEST_SHARE", 0
+    )  # one would ask an earlier aspect again (#755)
     st = fresh_two_level()
     st["blueprint"]["CARD"]["topics"] = {
         "CARD-03": "Atrial fibrillation"

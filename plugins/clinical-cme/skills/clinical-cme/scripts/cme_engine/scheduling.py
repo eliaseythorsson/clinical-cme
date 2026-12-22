@@ -72,7 +72,7 @@ def schedule_topic(
     return k_new, today + dt.timedelta(days=interval), calibration, interval
 
 
-def _decision_right(item):
+def decision_right(item):
     """Was the item's main decision right? An MCQ: its `correct`. A focused question or the case:
     the examiner's score is 3 or more, which the grading tables give only to the right decision
     (feedback_live.md §2 B2: 2 and below is a wrong decision, or a right one with an important
@@ -97,7 +97,7 @@ def _is_fact_miss(error):
 def fact_miss_kind(items):
     """Whether the misses on a topic's items are fact misses only (issue #196): None when they are
     not (or when there is no miss); otherwise "decision_right" when every item's main decision
-    was right (_decision_right), "decision_wrong" when one was not. Every error record of every
+    was right (decision_right), "decision_wrong" when one was not. Every error record of every
     item must be a fact miss (`category` knowledge, `knowledge_type` missing, numeric or
     outdated), at least one must be there, and an item without an error record must have been
     answered well: a miss nobody coded is not known to be a fact."""
@@ -107,7 +107,7 @@ def fact_miss_kind(items):
         if not own and not item_answered_well(it):
             return None
         errors += own
-        right = right and _decision_right(it)
+        right = right and decision_right(it)
     if not errors or not all(isinstance(e, dict) and _is_fact_miss(e) for e in errors):
         return None
     return "decision_right" if right else "decision_wrong"

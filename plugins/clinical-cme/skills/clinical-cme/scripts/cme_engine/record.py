@@ -27,6 +27,7 @@ from .constants import (
     SEVERITIES,
     STOP_SCORE,
 )
+from .hidden_retests import count_pair, fill_pairs
 from .layout import session_path
 from .ledger import fill_defaults
 from .page import position_lapses
@@ -169,6 +170,8 @@ def compact_item(it):
         out["retests"] = it["retests"]
     if typ == "focused" and it.get("basis") is True:
         out["basis"] = True
+    if it.get("pair"):  # a hidden retest (#755): the earlier item it is compared with
+        out["pair"] = dict(it["pair"])
     if typ != "case" and (it.get("stem_summary") or it.get("stem")):
         out["stem"] = clip(it.get("stem_summary") or it.get("stem"), 90)
     c = it.get("coding") or {}
@@ -251,6 +254,7 @@ def agg_add_session(agg, s, sign=1):
                     add(agg["errors"][key], v, 1)
                     if agg["errors"][key][v] == 0:
                         del agg["errors"][key][v]  # taken out again: no trace of it
+        count_pair(agg, it, sign)
         conf = (it.get("confidence") or "").lower()
         out = item_outcome(it)
         if conf in CONF_PROB and out is not None:
@@ -359,6 +363,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     entry = _session_entry(
         rnd, refl, by_topic, sid, rdate, started, ended, minutes, timing, comfort_map
     )
+    fill_pairs(state, entry)
     errata_ids = _log_errata(state, rnd, sid, rdate, warnings)
     if errata_ids:
         entry["errata"] = errata_ids

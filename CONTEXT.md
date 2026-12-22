@@ -183,6 +183,10 @@ A specific point the learner got wrong or flagged as shaky, linked to a blueprin
 **Retest**:
 An item written on an open gap's decision point in a new clinical context; only a retest answered well closes the gap.
 
+**Hidden retest**:
+A focused question or case that asks an earlier decision point again in a new case, drawn at random whatever its first score, to measure whether the teaching sticks; named nowhere before the progress review, which gives totals only (ADR 0041).
+_Avoid_: retest (that is a gap's)
+
 **Learner-set score**:
 A score the learner asks to have recorded instead of the examiner's; both are kept, scheduling uses the learner's.
 _Avoid_: override (fine for the command), dispute

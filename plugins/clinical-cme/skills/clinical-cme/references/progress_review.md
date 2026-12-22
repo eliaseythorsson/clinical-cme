@@ -63,21 +63,21 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, `coding.
 
 **Your last N weeks**
 - Sessions: *n* (≈ *x* per week; target *y*). Time: about *m* minutes in sessions, plus *r*
-  of reading where older rounds reported it (say when timings are estimates). With timed rounds (`stats`
+  of reading where reported (say when timings are estimates). With timed rounds (`stats`
   `timing`): the median round against the budget, split into answering, waiting and reading,
   and its `hint`; the sessions it leaves out are older ones without measured time.
-- Usage, with `stats` `usage`: the trend of its `last` rounds and `by_settings`, and its
-  `note` (what is and is not counted) in one line.
+- Usage (`stats` `usage`): the trend of its `last` rounds and `by_settings`, its `note` in one line.
 - Items: cases, focused questions (mean score) and MCQs (accuracy), from `stats` `items`.
 - Coverage: domains practised with mean latest score; blueprint domains not yet touched.
 - **What you learned**: gaps resolved in the period, one plain line each, plus key learning
-  points. The most useful part; keep it concrete. `gaps_resolved` holds only gaps closed by a
-  retest; those the learner closed are in `gaps_closed_by_learner` and those the fact-gap pass
-  handed to flashcards in `gaps_closed_by_cards` (#205): neither is "learned".
+  points; keep it concrete. `gaps_resolved` holds only gaps closed by a retest; those in
+  `gaps_closed_by_learner` and `gaps_closed_by_cards` (handed to flashcards) are not "learned".
 - Still open: persisting gaps, grouped by domain, shortest description each.
 - Calibration: how often comfort matched performance; confident-but-low and good-but-unsure topics
   (below about 20 rated items: the pattern, not the numbers).
 - Trend: topics that clearly improved or declined.
+- Whether the teaching sticks: `stats` `hidden_retests` `line`, as it stands (some items ask an
+  earlier decision again). Never say which.
 - Set by you: scores the learner set themselves, gaps they closed by request and topics they
   stopped (`analysis.period.learner_overrides`: `scores`, `mean_change`, `gaps_closed`,
   `stops`), one neutral line, only when there are any ("You set 2 scores yourself, on average
