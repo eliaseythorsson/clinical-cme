@@ -1133,6 +1133,46 @@ def test_one_sets_own_line_for_a_tag_no_other_set_holds_lapses_nothing(copy_):
     assert central(copy_, "--validate")["valid"]
 
 
+def test_an_earlier_amendment_is_kept_in_the_shipped_records_and_validated(copy_):
+    """A `changed` checked again as `current` keeps the finding (cme.earlier_change): it ships, so
+    it is held to the records' rules."""
+    gc = copy_ / "gc.json"
+    a = sorted(records(gc, "Europe"))[0]
+    edit_records(gc, lambda name, idx: idx[a].update(status="changed", since=DAY, note="amended"))
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | nothing newer\n" % a
+    )
+    central_on("2027-03-07", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    kept = records(gc, "Europe")[a]
+    assert kept["status"] == "current"
+    assert kept["changed"] == {"since": DAY, "source": kept["changed"]["source"], "note": "amended"}
+    good = gc.read_text()
+    for bad in (
+        "yes",
+        dict(kept["changed"], since=None),
+        dict(kept["changed"], note="<b>x</b>"),
+        dict(kept["changed"], source="`x`"),
+    ):
+        gc.write_text(good)
+        edit_records(gc, lambda name, idx, bad=bad: idx[a].update(changed=bad))
+        assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    gc.write_text(good)
+    edit_records(gc, lambda name, idx: idx[a].update(withdrawn="2999-01-01"))
+    assert "withdrawn" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    # found in error: one line takes it back, for every set
+    gc.write_text(good)
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | finding withdrawn: another document\n" % a
+    )
+    central_on("2027-03-08", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    for name in ("International", "Europe"):
+        r = records(gc, name)[a]
+        assert "changed" not in r and r["withdrawn"] == "2027-03-08"
+    gc.write_text(good)
+    edit_records(gc, lambda name, idx: idx[a].update(status="changed"))
+    assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+
+
 def test_an_unknown_why_cannot_ship(copy_):
     """A mistyped `why` ("regional") is no kind the readers know: refused."""
     gc = copy_ / "gc.json"
@@ -1454,6 +1494,184 @@ def test_an_edition_and_a_region_file_naming_one_tag_are_two_questions(copy_):
     gc.write_text(before)
     filed = central(copy_, "--results", str(ed), "--results", str(rg), "--results", str(ed))
     assert filed["filed"]["editions"]["changed"] == 2  # filed twice, the same line
+
+
+@pytest.mark.parametrize("beside", [False, True], ids=["results alone", "beside their lists"])
+def test_a_tags_new_edition_and_its_regions_pick_filed_together_keep_both_answers(copy_, beside):
+    """Both questions answered `superseded` for one tag in one filing: whichever file came last
+    replaced the other's record, so with every set's region line the edition's answer had no vote
+    left (outdated claims stayed) or its line was dropped. The editions are filed first, whatever
+    the order named, and the region's pick replaces the new edition: both answers stand."""
+    gc = copy_ / "gc.json"
+    a, b, c = sorted(records(gc, "Europe"))[:3]
+    never_asked(gc, [a, b, c])
+    before = gc.read_text()
+    ed = copy_ / "editions_results_1.md"
+    ed.write_text(
+        "".join(
+            "Tag: %s | superseded | %s NEW | https://example.org/e | new edition 2026\n" % (t, t)
+            for t in (a, b, c)
+        )
+    )
+    files = [ed]
+    for name in ("International", "Europe"):
+        f = copy_ / ("region-%s_results_1.md" % name.lower())
+        f.write_text(
+            "Tag: %s | superseded | BODY %s 2026 | https://example.org/r | the region's body\n"
+            "Tag: %s | current | - | https://example.org/r | none better\n"
+            "Tag: %s | superseded | %s NEW | https://example.org/r | the new edition\n"
+            % (a, name, b, c, c)
+        )
+        files.append(f)
+    if beside:
+        for f in files:
+            f.with_name(f.name.replace("_results_", "_checks_")).write_text(
+                "".join("- %s — known\n" % t for t in (a, b, c))
+            )
+    after = []
+    for order in (files, files[::-1]):
+        gc.write_text(before)
+        filed = central(copy_, *[v for f in order for v in ("--results", str(f))])
+        assert filed["not_listed"] == [] and filed["not_filed"] == []
+        for name in ("International", "Europe"):
+            r = records(gc, name)
+            for t in (a, b, c):
+                assert (r[t]["superseded_by"], r[t]["why"]) == (t + " NEW", "edition")
+            new = r[a + " NEW"]  # the region's pick stands in place of the new edition
+            assert (new["superseded_by"], new["why"]) == ("BODY %s 2026" % name, "region")
+            assert cme.current_tag(a, r) == "BODY %s 2026" % name
+            assert r["BODY %s 2026" % name]["region_status"] == "current"
+            for t in (b, c):  # the region has none better, or names the new edition itself
+                new = r[t + " NEW"]
+                assert new["status"] == new["region_status"] == "current"
+                assert new["region_checked"] == DAY
+        key = pc.ei().tag_key
+        assert lapses(gc) == {key(t): t + " NEW" for t in (a, b, c)}
+        after.append(json.loads(gc.read_text())["sets"])
+    assert after[0] == after[1]
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_two_region_lines_that_meet_in_one_new_edition(copy_, turned):
+    """Two tags merged into one new edition, their region lines answering differently: the last
+    in the alphabet was filed in silence. Neither is now, and both are named; lines that agree
+    are filed. A pick that itself leads to the new edition made a loop and blocked every line."""
+    gc = copy_ / "gc.json"
+    a, b, c = sorted(records(gc, "Europe"))[:3]
+    never_asked(gc, [a, b, c])
+    before = gc.read_text()
+    Path(copy_ / "editions_results_1.md").write_text(
+        "".join(
+            "Tag: %s | superseded | MERGED 2026 | https://example.org | merged\n" % t
+            for t in (a, b)
+        )
+        + "Tag: %s | current | - | https://example.org | latest\n" % c
+    )
+
+    def file(*answers):
+        gc.write_text(before)
+        text = ["Tag: %s | %s | %s | https://example.org | said\n" % x for x in answers]
+        region = copy_ / "region-europe_results_1.md"
+        region.write_text("".join(text[::-1] if turned else text))
+        return central(
+            copy_,
+            *("--results", str(copy_ / "editions_results_1.md"), "--results", str(region)),
+        )
+
+    pairs = [("superseded", "EUBODY A"), ("current", "-")]
+    for one, two in (pairs, pairs[::-1], [pairs[0], ("superseded", "EUBODY B")]):
+        filed = file((a, *one), (b, *two), (c, "current", "-"))
+        assert [(x["tag"], b in x["why"] or a in x["why"]) for x in filed["not_filed"]] == [
+            (a, True),
+            (b, True),
+        ]
+        r = records(gc, "Europe")
+        assert r["MERGED 2026"]["status"] == "current" and r[c]["region_status"] == "current"
+        assert r["MERGED 2026"]["region_checked"] is None  # asked again next month
+        assert "EUBODY A" not in r and "EUBODY B" not in r
+    filed = file((a, *pairs[0]), (b, *pairs[0]))
+    assert filed["not_filed"] == []
+    assert records(gc, "Europe")["MERGED 2026"]["superseded_by"] == "EUBODY A"
+    # b, picked for a, is itself an old edition of the new one: none better, as b's own line says
+    for lines in ([(a, "superseded", b)], [(a, "superseded", b), (b, "current", "-")]):
+        filed = file(*lines)
+        new = records(gc, "Europe")["MERGED 2026"]
+        assert filed["not_filed"] == [] and new["status"] == new["region_status"] == "current"
+
+
+def test_the_newest_edition_follows_editions_alone():
+    """Down the editions' supersessions (a record without `why`, filed before #502, votes as one);
+    a region's or a set's own line ends the chain, and a loop does too."""
+    newest = load_script("central_filing").newest_edition
+
+    def idx(*steps):
+        return {t: {"status": "superseded", "superseded_by": by, "why": w} for t, by, w in steps}
+
+    assert newest(idx(("A 1", "A 2", None), ("A 2", "A 3", "edition")), "A 1") == "A 3"
+    assert newest(idx(("A 1", "A 2", "edition"), ("A 2", "B", "region")), "A 1") == "A 2"
+    assert newest(idx(("A 1", "A 2", "edition"), ("A 2", "B", "set")), "A 1") == "A 2"
+    assert newest(idx(("A 1", "A 2", None), ("A 2", "A 1", None)), "A 1") in ("A 1", "A 2")
+    assert newest({"A 1": {"status": "current"}}, "A 1") == newest({}, "A 1") == "A 1"
+
+
+def test_a_region_line_never_overrides_what_the_new_edition_was_answered(copy_):
+    """A region line for a tag whose new edition has a region's answer of its own, on record or in
+    the same file, is not filed: the answer of the document cited now stands."""
+    gc = copy_ / "gc.json"
+    a, b, c, d = sorted(records(gc, "Europe"))[:4]
+    never_asked(gc, [a, c, d])  # b was asked
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | superseded | %s | https://example.org | merged\n"
+        "Tag: %s | superseded | %s | https://example.org | merged\n" % (a, b, c, d)
+    )
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | superseded | EUBODY A | https://example.org | the region's body\n"
+        "Tag: %s | superseded | EUBODY C | https://example.org | the region's body\n"
+        "Tag: %s | current | - | https://example.org | none better\n" % (a, c, d)
+    )
+    was = records(gc, "Europe")[b]
+    filed = central(
+        copy_,
+        *("--results", str(copy_ / "editions_results_1.md")),
+        *("--results", str(copy_ / "region-europe_results_1.md")),
+    )
+    why = "its new edition (%s) has a region's answer of its own"
+    assert filed["not_filed"] == [
+        {"set": "Europe", "tag": a, "why": why % b},
+        {"set": "Europe", "tag": c, "why": why % d},
+    ]
+    r = records(gc, "Europe")
+    assert r[b] == was and r[d]["region_status"] == "current" and r[d]["status"] == "current"
+    assert "EUBODY A" not in r and "EUBODY C" not in r
+
+
+def test_a_new_list_sets_the_unfiled_results_of_an_earlier_run_aside(copy_):
+    """`--list DIR` deleted the results files in DIR with the earlier lists: a run's searches lost
+    when nobody had filed them. They are moved aside with their lists and seal, and never paired
+    with the new lists; lists that nobody answered are replaced as before."""
+    d = copy_ / "lists"
+    args = ("--list", str(d))
+    out = central(copy_, *args)
+    assert "set_aside" not in out
+    res = Path(out["checkers"][0]["results"])
+    old_list = Path(out["checkers"][0]["list"]).read_text()
+    (d / "notes.txt").write_text("mine")
+    assert "set_aside" not in central(copy_, *args)  # no results yet: nothing to keep
+    text = "Tag: %s | current | - | https://example.org | latest\n"
+    tag = listed(out["checkers"][0]["list"])[0]
+    for n in (1, 2):
+        res.write_text(text % tag)
+        central(copy_, "--seal", str(d))
+        out = central(copy_, *args)
+        aside = d / ("earlier-%d" % n)
+        assert out["set_aside"] == str(aside) and not res.exists()
+        assert (aside / res.name).read_text() == text % tag
+        assert (aside / "editions_checks_1.md").read_text() == old_list
+        assert (d / "editions_checks_1.md").exists() and not (d / "results.digest").exists()
+    assert (d / "notes.txt").read_text() == "mine"
+    # set aside, they are still filed by their seal
+    filed = central(copy_, "--results", str(aside / res.name), seal=False)
+    assert filed["filed"]["editions"]["current"] == 1
 
 
 def test_only_readable_lines_count_and_a_bom_does_not_hide_one(copy_):

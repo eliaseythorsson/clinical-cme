@@ -834,7 +834,9 @@ def _brief_drill(st, today, chosen, opts, rng):
         target = None  # scored against its first time: never made harder than that was (#755)
     if active and target is not None and not opts["no_drill"]:
         d = active[rng.randrange(len(active))]
-        if opts["force_drill"] or rng.random() < float(d.get("rate", 0.33)):
+        if opts["force_drill"] or rng.random() < float(
+            0.33 if d.get("rate") is None else d["rate"]
+        ):
             target["drill"] = {
                 "code": d.get("code"),
                 "pattern": d.get("description") or d.get("code"),

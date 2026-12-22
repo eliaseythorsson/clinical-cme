@@ -466,11 +466,24 @@ def cmd_reading_load(args):
     sys.stdout.write("%s\n%s\n%s\n" % (READING_LOAD_OPEN, reading_load_table(), READING_LOAD_CLOSE))
 
 
+def load_object(path):
+    """A JSON file that holds an object; a file missing, broken or of another shape is refused."""
+    try:
+        doc = cme.load_json(path)
+    except UnicodeDecodeError:
+        cme.die("%s is not UTF-8 text" % path)
+    if not isinstance(doc, dict):
+        cme.die("%s is not a JSON object" % path)
+    return doc
+
+
 # ---------------------------------------------------------------- blueprint-md
 
 
 def cmd_blueprint_md(args):
     bp = cme.blueprint_from_md(Path(args.file).read_text(encoding="utf-8"))
+    if not bp:
+        cme.die("%s holds no area (`## Name (weight: high)`) with topics: not written" % args.file)
     cme.save_json(bp, args.out)
     print(
         json.dumps(
@@ -508,11 +521,13 @@ def cmd_central_checks(args):
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),
     each list naming its part of N (at most 1.5 a tag, #559); `held_back` counts the checks left for the next run.
+    Results files an earlier run left in DIR are moved into DIR/earlier-<n> (`set_aside`), never deleted.
     --results F (repeatable): the checkers' `Tag:` lines filed, each checked today: an edition line
-    into every set citing the tag, a region line into its set (its `region_*` fields; `superseded`
-    there replaces the tag in that set alone), a set's line into that set (a region's or a set's
-    `superseded` lapses nothing: the readers leave it out of the every-set vote, #583); the file is
-    then validated and written. notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
+    into every set citing the tag, then a region line into its set (its `region_*` fields; `superseded`
+    there replaces the tag, or the new edition just filed for it, in that set
+    alone), a set's line into that set (a region's or a set's `superseded` lapses nothing: the
+    readers leave it out of the every-set vote, #583); the file is then validated and written.
+    notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
     for the owner's review; each file is first checked against the hash Part A sealed (#505: the
     results.digest beside it, or --digest; --unverified files a run sealed before #505).
     --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).
@@ -521,7 +536,9 @@ def cmd_central_checks(args):
     --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED
-    doc = cme.load_json(path)
+    doc = load_object(path)
+    if sum(map(bool, (args.validate, args.list, args.results, args.seal))) > 1:
+        cme.die("give one of --validate, --list, --results and --seal: each is a run of its own")
     st = {"blueprint": cme.read_blueprint(args.blueprint or cme.DEFAULT_BLUEPRINT_PATH)}
     marked = not_checkable(doc)
     tags = sorted(set(cme.blueprint_tags(st)) - marked)  # a tag marked not checkable: never listed
@@ -1310,8 +1327,9 @@ def cmd_monthly_papers(args):
     if args.ledger:
         if not args.targets:
             cme.die("--ledger needs --targets OUT")
-        with open(args.ledger, encoding="utf-8") as fh:
-            st = json.load(fh)
+        st = load_object(args.ledger)
+        if not all(isinstance(st.get(k), dict) for k in ("profile", "config", "blueprint")):
+            cme.die("%s is not a ledger (no profile, config or blueprint)" % args.ledger)
         doc = dict(monthly_targets(st, today, args.days, args.blueprint), month=month)
         doc["left"] = papers_left(records, month)
         doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
@@ -1325,9 +1343,7 @@ def cmd_monthly_papers(args):
             )
         ]
         os.makedirs(os.path.dirname(os.path.abspath(args.targets)), exist_ok=True)
-        with open(args.targets, "w", encoding="utf-8") as fh:
-            json.dump(doc, fh, ensure_ascii=False, indent=1)
-            fh.write("\n")
+        cme.save_json(doc, args.targets)
         print(
             json.dumps(
                 {
@@ -1351,8 +1367,9 @@ def cmd_monthly_papers(args):
     for p in (args.found, args.targets):
         if not os.path.isfile(p):
             cme.die("file not found: %s" % p)
-    with open(args.targets, encoding="utf-8") as fh:
-        targets = json.load(fh).get("targets") or []
+    targets = load_object(args.targets).get("targets") or []
+    if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
+        cme.die("%s: targets is not the list --targets wrote" % args.targets)
     of = min(MONTHLY_TARGETS, len(targets))
     if args.searched is None or not 0 <= args.searched <= of or args.refused < 0:
         cme.die(
@@ -1432,6 +1449,8 @@ def fetch_survey_module():
 
 def cmd_fetch_survey(args):
     """Ask every host of the fetch gate's list through the shell reader (issue #593)."""
+    if args.bank and not os.path.isdir(os.path.join(args.bank, "claims")):
+        cme.die("--bank %s holds no claims folder: not a clone of the bank" % args.bank)
     return fetch_survey_module().cmd_fetch_survey(args, ROOT)
 
 
@@ -1527,6 +1546,9 @@ def main(argv=None):
     except cme.CmeError as e:
         print(json.dumps({"ok": False, "error": e.msg}, ensure_ascii=False))
         return e.code
+    except (OSError, UnicodeDecodeError) as e:  # a file missing, not writable or not UTF-8
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        return 2
 
 
 if __name__ == "__main__":

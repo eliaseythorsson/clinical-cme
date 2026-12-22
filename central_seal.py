@@ -15,7 +15,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools are no package; a test loads maintain.py by path
     sys.path.append(HERE)
 
-from central_records import CENTRAL_FILE_RE, EDITIONS, REGION_PREFIX  # noqa: E402
+from central_records import (  # noqa: E402
+    CENTRAL_FILE_RE,
+    DIGEST_FILE,
+    EDITIONS,
+    REGION_PREFIX,
+)
 from maintain_engine import cme  # noqa: E402
 
 # Part A's results reach Part B through a hand-over (#505): Part A seals them (`--seal DIR`: one
@@ -23,7 +28,6 @@ from maintain_engine import cme  # noqa: E402
 # hash is the one sealed, so a line changed, added or dropped on the way is refused, not filed. The
 # hash is over a canonical form anyone can recompute (results_digest); a run sealed nothing before
 # #505, so its files are filed only with --unverified, which the output says.
-DIGEST_FILE = "results.digest"
 DIGEST_LINE_RE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
 
 

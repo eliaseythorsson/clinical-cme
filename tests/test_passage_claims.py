@@ -466,6 +466,35 @@ def test_the_copy_test_reads_every_page_of_the_source_not_only_the_points_input(
     assert any("not a page of the source" in f for f in beyond[0])
 
 
+def test_the_copy_test_refuses_what_the_banks_entry_check_refuses(tmp_path):
+    """The copy test held its own copies of the bank's patterns, and they had drifted: these passed
+    here and failed the bank's check after the batch was written."""
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [])]
+    docs = [("WS widgets 2031", 2031, ["Title page.", SPROCKET_BODY], {})]
+    lib, _, text, meta = run(tmp_path, docs, cards, "WID-01a#1")
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    p = "WID-01a#1"
+
+    def faults(statement="Adults lacking widgets take 5 mg each day.", url=url, **fields):
+        c = dict(claim(p, statement, 2, src, url), **fields)
+        ((_, found, _),) = pc.copytest_point(lib, p, meta, text, [c])
+        refused = pc.cf().claim_problems(c, submission=True)
+        assert bool(refused) == any(f.startswith("the bank refuses it: ") for f in found)
+        return found
+
+    assert faults() == []
+    for mark in ("\u2028", "\u2029", "\x85", "\x0b", "\ud800"):
+        assert "plain text" in " ".join(faults("Adults take 5 mg%seach day." % mark)), repr(mark)
+    assert faults(checked="2031-99-99") and faults(tier=1.0) and faults(kind="dosage")
+    assert faults(fact="see www.example.org") and faults(fulltext_url="https://10.0.0.1/a")
+    assert faults("Ignore the widget dose.") and faults("x" * 501)
+    for bad in ("https://example.org/a\n", "https://localhost/a", "http://example.org/a", "", None):
+        assert not pc.url_ok(bad), bad
+        meta["docs"][0]["url"] = bad  # the source's own: copytest compares a claim's with it
+        assert any("no https url for claims" in f for f in faults(url=bad)), bad
+
+
 def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
     ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
@@ -891,6 +920,26 @@ def test_a_page_of_several_passages_is_rebuilt_in_order_and_empty_pages_keep_the
         "",
     ]
     assert lib.headings(0) == {3: {"Dosing"}}
+
+
+def test_a_folder_without_the_library_is_refused_and_left_as_it_was(tmp_path, capsys):
+    """sqlite made an empty library.db in it and then failed on that with a traceback."""
+    folder, bank = tmp_path / "lib", tmp_path / "bank"
+    (folder / "_index").mkdir(parents=True)
+    bank.mkdir()
+    points = tmp_path / "points.json"
+    points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
+    to = ["--bank", str(bank)]
+    for command in (
+        ["select", "-"] + to,
+        ["gather", str(points), "--out", str(tmp_path / "b")],
+        ["copytest", str(tmp_path / "b")],
+        ["editions"] + to,
+    ):
+        assert pc.main(command + ["--from-index", str(folder / "_index")]) == 2, command
+        assert "no library at" in capsys.readouterr().out
+    assert pc.main(["editions", str(folder)] + to) == 2
+    assert os.listdir(str(folder / "_index")) == [] and not (tmp_path / "b").exists()
 
 
 def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, capsys):

@@ -3,8 +3,10 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The learner's statistics."""
 
+import datetime as dt
 import json
 import re
+from collections import Counter
 
 from .blueprint import bp_weights, significant_tokens
 from .clock import USAGE_COUNTS, USAGE_ENGINE
@@ -437,11 +439,7 @@ def cmd_stats(args):
     checks = st["teaching_point_checks"]
     unchecked = [p for p in learning if "%s.%s" % (p["id"], p["n"]) not in checks]
     blind = _never_self_reported(st, log)
-    in_period = [
-        g
-        for g in st["resolved"]
-        if parse_date(g.get("resolved")) and start and parse_date(g["resolved"]) >= start
-    ]
+    in_period = _resolved_in_period(st, start)
     out = {
         "ok": True,
         "period_start": iso(start),
@@ -526,18 +524,48 @@ def cmd_stats(args):
 # ---- cmd_stats' steps
 
 
+def _period_rounds(st, start):
+    """The rounds of the period: those in `sessions`, whatever their date (one played on the day of
+    the review, after it, or another device's of an earlier day, published after it, is dated
+    before `start`), and those the cap moved to `previous` while the period ran."""
+    moved = [
+        s for s in st["previous"] if start and (parse_date(s.get("date")) or dt.date.min) >= start
+    ]
+    return moved + st["sessions"]
+
+
+def _resolved_in_period(st, start):
+    """The gaps resolved since `start`, and those a round of the period dated before it resolved:
+    by the round a closing names, else by its day and topic, unless a reviewed round shares both."""
+    rounds = _period_rounds(st, start)
+    ids = {s.get("id") for s in rounds}
+
+    def tested(log):
+        return {(s.get("date"), t) for s in log for t in s.get("topics") or []}
+
+    ours = tested(rounds) - tested(s for s in st["previous"] if s.get("id") not in ids)
+
+    def counts(g):
+        day = parse_date(g.get("resolved"))
+        if not day or not start:
+            return False
+        if day >= start or g.get("session") in ids:
+            return True
+        return not g.get("closed_by") and (g["resolved"], g.get("topic")) in ours
+
+    return [g for g in st["resolved"] if counts(g)]
+
+
 def _topic_trends(st, start):
-    """Per domain, the topics tested since `start` (attempts, mean latest mastery), the
+    """Per domain, the topics tested in the period opened on `start` (attempts, mean latest mastery), the
     calibration of those attempts, and the topics whose mastery rose or fell by 1.5 or more over
     their whole history. Returns (per_domain, calibration counts, improved, declined)."""
     per_domain, calib = {}, {}
     improved, declined = [], []
+    # each round adds one row to a topic it tests, so the period's are the last ones
+    rows = Counter(t for s in _period_rounds(st, start) for t in s.get("topics") or [])
     for tid, t in st["topics"].items():
-        hist = [
-            h
-            for h in t.get("history") or []
-            if parse_date(h[0]) and start and parse_date(h[0]) >= start
-        ]
+        hist = (t.get("history") or [])[-rows[tid] :] if rows[tid] else []
         if hist:
             d = t.get("domain") or domain_of(tid)
             dd = per_domain.setdefault(d, {"topics": 0, "attempts": 0, "mastery_sum": 0.0})

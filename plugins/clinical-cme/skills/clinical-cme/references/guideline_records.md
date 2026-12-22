@@ -23,7 +23,12 @@ their own, so that the ledger does not grow (ADR 0011):
 ```
 
 - `status`: `current`, `changed` (revised in place), `superseded` (by `superseded_by`) or
-  `uncertain`; `since` (changed or superseded only): the day that finding was first filed. `last_checked` is the job's date when the result was filed; null or no record:
+  `uncertain`; `since` (changed or superseded only): the day that finding was first filed.
+  `changed` (`since`, `source`, `note`): an amendment found by an earlier check, kept when a later one answers
+  `current` or `uncertain`, so that the review's queue below still holds it and the cards on it stay aside until rewritten.
+  **A `changed` found in error is taken back** by one line, once its page is read: `Tag: <tag> | current | - |
+  <the page> | finding withdrawn: <why>`, filed with `tag-checks --results`; `withdrawn` keeps the day, and no
+  older record brings the finding back. A plain `current` never does. `last_checked` is the job's date when the result was filed; null or no record:
   never checked. `sweep`: the rolling sweep's share, 1/12 to 1/16 (`tag-checks --sweep`).
   `not_read` (true, only on an `uncertain` record): the checker wrote `current` with no page
   read (no source, a source that is not a URL such as `s`, `search:` or `blocked:`, or a note
@@ -48,7 +53,7 @@ their own, so that the ledger does not grow (ADR 0011):
   only whether a cited edition is current; the round's evidence check still grades by the region). Wherever the
   engine reads the records (`prepare`, `finish-prepare`, `tag-checks`, `stats`) a tag's record
   is the newer by `last_checked` of the central record and the learner's own (a tie: the
-  learner's); the learner's file holds only their own checks, so a plugin update with newer
+  learner's), with an amendment only the older one holds (`changed`); the learner's file holds only their own checks, so a plugin update with newer
   records is never hidden by it. A tag is **covered** when the learner's blueprint cites it on a
   sub-topic that cites it in the default blueprint too (same id), or it succeeds a covered tag
   down the central chain. The maintainer keeps the file current with the repo's `maintain.py central-checks`
@@ -71,7 +76,7 @@ their own, so that the ledger does not grow (ADR 0011):
   them as `uncertain` in `by_status`). The ledger is written with it (`guidelines_gen`
   only) as a content-neutral write: the prepared round stays. No erratum is written.
 - **The review's queue** (`stats` and `tag-checks`: `guidelines.teaching_to_recheck`): per tag
-  whose record (central or the learner's, the newer) is changed or superseded, the rounds held before its `since` with items on a
+  whose record (central or the learner's, the newer) is changed (or keeps `changed`) or superseded, the rounds held before its `since` with items on a
   sub-topic citing it (directly or down the chain of supersessions), and their teaching points
   not checked since (`points` null for a round of an earlier period). Derived from the records
   and the ledger whenever it is asked for, never stored, so a publish that stopped between the

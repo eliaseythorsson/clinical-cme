@@ -224,7 +224,9 @@ def count_pair(agg, it, sign=1):
         drawn = agg.setdefault("drawn", {})
         items, hidden = drawn.get(it["type"]) or (0, 0)
         drawn[it["type"]] = [items + sign, hidden + sign * bool(it.get("pair"))]
-        if not drawn[it["type"]][0]:
+        # both: a round from before the count, taken out to be applied again, can bring the items
+        # alone to none on the way
+        if not any(drawn[it["type"]]):
             del drawn[it["type"]]
         if not drawn:
             del agg["drawn"]

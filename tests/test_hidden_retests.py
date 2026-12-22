@@ -234,6 +234,20 @@ def test_the_count_is_kept_per_kind_and_taken_out_with_its_round():
     assert agg == {}
 
 
+def test_a_round_from_before_the_count_applied_again_leaves_it_alone():
+    """Its question was never counted: taken out and put back, it once took the hidden retest
+    recorded since with it."""
+    agg = {"drawn": {"focused": [1, 1]}}
+    old = {"type": "focused", "mastery": 3}
+    for sign in (-1, 1):
+        cme.count_pair(agg, old, sign)
+    assert agg == {"drawn": {"focused": [1, 1]}}
+    empty = {}
+    for sign in (-1, 1):
+        cme.count_pair(empty, old, sign)
+    assert empty == {}
+
+
 def test_the_plan_goes_by_the_count(monkeypatch):
     st = ledger(session("S0001", OLD, [focused("GI-01")]))
 
