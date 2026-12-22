@@ -1114,11 +1114,15 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     for kid, ids in checks_key_claims(text).items():
         for cid in ids:
             u = uses.get(cid)
+            st = status.get(cid, ("",))[0]
+            # `not verified`: also a bank claim whose page could not be read again, which the author
+            # keyed on for its `if_confirmed`
             unread = u and u.get("why") in ([UNREAD_WHY], [CLASH_WHY])
-            if (unread or status.get(cid, ("",))[0] == "confirmed") and u and not u.get("key"):
-                why = "; ".join(
-                    w for w in u.get("why") or [] if not w.startswith("checked in one session")
-                )
+            if (unread or st in ("confirmed", "not verified")) and u and not u.get("key"):
+                whys = [w for w in u.get("why") or [] if not w.startswith("checked in one session")]
+                if st == "not verified" and not unread:
+                    whys.append("its page could not be read again in this round")
+                why = "; ".join(whys)
                 add(
                     {
                         "kind": "teach_only_key",
