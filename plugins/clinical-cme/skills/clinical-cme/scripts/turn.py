@@ -2808,7 +2808,10 @@ def prep_claims(E, work):
     if not isinstance(out, dict) or not isinstance(out.get("usable"), dict):
         return None
     usable = {k: out["usable"].get(k, 0) for k in ("key", "teach", "card")}  # by name: counts only
-    return {"result": {"bank_claims": {"offered": out.get("claims", 0), "usable": usable}}}
+    counts = {"offered": out.get("claims", 0), "usable": usable}
+    if out.get("not_fetched"):  # files that failed to come, which the bank did not say it lacks
+        counts["not_fetched"] = out["not_fetched"]
+    return {"result": {"bank_claims": counts}}
 
 
 def prep_claims_refuse(E, work):

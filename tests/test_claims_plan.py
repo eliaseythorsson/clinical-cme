@@ -12,6 +12,7 @@ import subprocess
 
 import pytest
 
+from conftest import SKILL
 from examples import cme
 from test_guideline_tags import Learner
 from test_turn_prepare import DAY, turn
@@ -268,13 +269,27 @@ def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp
     bank_file(w, sid, ["<html>404</html>"])  # a page of another kind saved in its place
     out = turn(w)
     assert out["next"]["helpers"][0]["role"] == "author"  # the preparation goes on
-    assert sid not in json.dumps(out) and "claims/" not in json.dumps(out)
+    said = json.dumps(out).replace(json.dumps(str(w.path))[1:-1], "W")  # its own folder's name
+    said = said.replace(json.dumps(str(SKILL))[1:-1], "SKILL")  # and the checkout's: any name
+    assert sid not in said and "claims/" not in said
     assert not os.path.exists(cme.claims_bank_file(w.path, sid))
     doc = w.read_json("next", "claims_plan.json")
     assert all(not i["claims"] for i in doc["items"])
     # issue #523: the counts come back after the refused file too (none offered)
     zero = {"offered": 0, "usable": {"key": 0, "teach": 0, "card": 0}}
     assert out["next"]["result"]["bank_claims"] == zero
+
+
+def test_turn_prepare_says_how_many_bank_files_failed_to_come(tmp_path):
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
+    turn(w, "--store", w.store())
+    sid = plan_subtopics(w)[0][0]
+    status = cme.claims_status_file(cme.claims_bank_file(w.path, sid))
+    with open(status, "w", encoding="utf-8") as fh:
+        fh.write("503")
+    nxt = turn(w)["next"]
+    assert nxt["result"]["bank_claims"]["not_fetched"] == 1
+    assert sid not in json.dumps(nxt["result"])
 
 
 def test_turn_prepare_keeps_the_plans_result_beside_the_claims_counts(tmp_path):
