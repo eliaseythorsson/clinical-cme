@@ -1008,6 +1008,37 @@ def test_a_power_a_fraction_and_a_list_of_terms_keep_their_meaning_in_the_index(
     assert ei.jats_blocks(deep) == [(None, None, "x")]
 
 
+@pytest.mark.parametrize(
+    "markup, shown",
+    [
+        ("Give 1<sup>1</sup>/<sub>2</sub> widgets", "Give 1 1/2 widgets"),
+        ("Give 1 <sup>1</sup>\u2044<sub>2</sub> widgets", "Give 1 1/2 widgets"),
+        ("Give <sup>3</sup>/<sub>4</sub> of a widget", "Give 3/4 of a widget"),
+        ("CO<sub>2</sub> of 5 x 10<sup>9</sup>/L", "CO2 of 5 x 10^9/L"),
+        ("10<sup>9</sup>/2 widgets", "10^9/2 widgets"),  # no lowered part: a power
+    ],
+)
+def test_a_raised_and_a_lowered_figure_are_a_fraction_beside_its_whole_number(markup, shown):
+    """Read as "1^1/2", or as "11/2", one and a half is another dose."""
+    jats = "<article><body><p>%s</p></body></article>" % markup
+    assert ei.jats_blocks(jats.encode()) == [(None, None, shown)]
+    assert ei.html_blocks("<p>%s</p>" % markup) == [(None, None, shown)]
+
+
+def test_a_formulas_fraction_is_set_apart_from_the_whole_number_before_it():
+    half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>"
+
+    def shown(inner):
+        return ei.jats_blocks(("<article><body><p>%s</p></body></article>" % inner).encode())[0][2]
+
+    assert shown("Give <math><mn>1</mn>%s</math> widgets" % half) == "Give 1 1/2 widgets"
+    assert shown("Give 1<x><math><mrow>%s</mrow></math></x> of it" % half) == "Give 1 1/2 of it"
+    assert shown("Give <math>%s</math> of it" % half) == "Give 1/2 of it"
+    assert shown("Give 1<x>0</x>") == "Give 10"
+    assert shown("x<math>%s</math>" % half) == "x1/2"  # no whole number before it
+    assert shown("Give 1<x>st %s</x>" % half) == "Give 1st 1/2"
+
+
 WORKFLOWS = [
     os.path.join(ROOT, folder, name)
     for folder in (

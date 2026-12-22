@@ -449,6 +449,21 @@ def strip_running_lines(pages):
     ]
 
 
+# a fraction set as a raised and a lowered figure ("1", a raised "1", "/", a lowered "2"):
+# written "1 1/2", never "1^1/2" or "11/2". LOWERED marks where a lowered part starts until then
+LOWERED = "\x00"
+RAISED_FRACTION_RE = re.compile(r"(\d?)\^(\d{1,3})\s*[/⁄]\s*" + LOWERED + r"(\d{1,3})(?!\d)")
+
+
+def written_fractions(text):
+    """`text` with each raised and lowered pair of figures as a fraction, set apart from the
+    whole number before it, and the marks of lowered parts (LOWERED) gone."""
+    text = RAISED_FRACTION_RE.sub(
+        lambda m: "%s%s/%s" % (m.group(1) and m.group(1) + " ", m.group(2), m.group(3)), text
+    )
+    return text.replace(LOWERED, "")
+
+
 class _Html(HTMLParser):
     SKIP = ("script", "style", "nav", "footer", "header", "noscript", "svg", "form")
     BLOCK = ("p", "li", "td", "th", "div", "section", "article", "blockquote", "tr", "br", "dd")
@@ -459,7 +474,7 @@ class _Html(HTMLParser):
         self.blocks, self.heading, self.text, self.skip, self.in_head = [], None, [], 0, False
 
     def close_block(self):
-        text = " ".join("".join(self.text).split())
+        text = " ".join(written_fractions("".join(self.text)).split())
         self.text = []
         if text and self.in_head:
             self.heading = text[:120]
@@ -474,6 +489,8 @@ class _Html(HTMLParser):
             self.in_head = tag in self.HEAD
         elif tag == "sup" and not self.skip:
             self.text.append("^")  # 10^9/L: a raised figure is not the next digit
+        elif tag == "sub" and not self.skip:
+            self.text.append(LOWERED)
 
     def handle_endtag(self, tag):
         if tag in self.SKIP:
@@ -503,19 +520,31 @@ FORMULA_SIGNS = {"mfrac": {2: "/"}, "msup": {2: "^"}, "msubsup": {3: "^"}}
 SHOWN_DEPTH = 100  # elements inside each other whose signs are read; deeper, the bare text
 
 
+def _opens_with_fraction(el):
+    """Whether the first thing an element shows is a formula's fraction."""
+    while _local(el.tag) != "mfrac":
+        if (el.text or "").strip() or not len(el):
+            return False
+        el = el[0]
+    return True
+
+
 def shown_text(el, depth=0):
     """An element's text with the signs its layout stands for, as the plugin's shell reader
     writes them (fetch_source.py): `^` before a raised part, `/` in a fraction, brackets round
-    a part of several signs."""
+    a part of several signs, a space between a whole number and its fraction. A lowered part
+    opens with LOWERED, for `written_fractions`."""
     if depth > SHOWN_DEPTH:
         return "".join(el.itertext())
     name = _local(el.tag)
     signs = FORMULA_SIGNS.get(name)
-    out = ["^" if name == "sup" else "", el.text or ""]
+    out = [{"sup": "^", "sub": LOWERED}.get(name, ""), el.text or ""]
     for n, child in enumerate(el, 1):
         if signs:
             out.append(signs.get(n, ""))
         text = shown_text(child, depth + 1) if isinstance(child.tag, str) else ""
+        if _opens_with_fraction(child) and "".join(out)[-1:].isdigit():
+            out.append(" ")  # 1 and 1/2, not 11/2
         out.append("(%s)" % text.strip() if signs and _local(child.tag) == "mrow" else text)
         out.append(child.tail or "")
     return "".join(out)
@@ -534,7 +563,7 @@ def jats_blocks(data):
     out = []
 
     def text_of(el):
-        return " ".join(shown_text(el).split())
+        return " ".join(written_fractions(shown_text(el)).split())
 
     def walk(el, trail):
         for child in el:
