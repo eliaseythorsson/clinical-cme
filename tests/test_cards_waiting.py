@@ -268,7 +268,7 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
     out = claims(w, "--fetched")
     assert out["cards_waiting"] == {"waiting": 3, "signed": 1}
     got = w.read_json("next", cme.CARDS_SIGNED_FILE)
-    assert got == {"facts": ["widget/humming/interval"]}
+    assert got["facts"] == ["widget/humming/interval"] and set(got) == {"facts", "bank_read"}
     claims(w)  # a new fetch: the earlier fetch's list is gone
     assert not os.path.exists(w.p("next", cme.CARDS_SIGNED_FILE))
 

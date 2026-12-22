@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A plan's claims from the claims bank (issue #401, spec #394, ADR 0032)."""
 
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -37,9 +38,12 @@ from .claims_format import (
 from .claims_signing import (
     claim_card_unsigned,
     claim_edited_since,
+    claims_corrected_cards,
+    claims_deck_read,
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
+    claims_signing,
     unsigned_cards,
 )
 from .constants import (
@@ -133,6 +137,15 @@ def claims_fetch_lines(work, sids):
                 % (shlex.quote(save), shlex.quote(url), shlex.quote(save))
             )
     return fetch, lines
+
+
+def claims_fetched_at(work, sids):
+    """When the oldest of the bank's files of `sids` in the work folder was fetched (UTC), or None."""
+    files = [p for p in (claims_bank_file(work, sid) for sid in sids) if os.path.isfile(p)]
+    if not files:
+        return None
+    at = dt.datetime.fromtimestamp(min(os.path.getmtime(p) for p in files), dt.timezone.utc)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def claims_read_file(work, sid):
@@ -410,6 +423,10 @@ def cmd_claims(args):
         "note": CLAIMS_PLAN_NOTE,
         "items": out_items,
     }
+    # #757: when the owner's deck and the bank were read, which his round's cards then say
+    times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
+    times = {k: v for k, v in times.items() if v and claims_signing(st)}
+    doc.update(times)
     save_json(doc, out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
@@ -433,7 +450,7 @@ def cmd_claims(args):
     }
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    waiting = claims_cards_signed(bank, st, signed_path)
+    waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
     # both go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
         os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
@@ -444,7 +461,7 @@ def cmd_claims(args):
     print(json.dumps(out))
 
 
-def claims_cards_signed(bank, st, path):
+def claims_cards_signed(bank, st, path, corrected=None, times=None):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
@@ -456,6 +473,8 @@ def claims_cards_signed(bank, st, path):
     signature of a dose or threshold. `settled` says of each card already released marked UNSIGNED
     whether its claims are now all `signed`, one is in `doubt` (contested, disputed, withdrawn,
     lapsed or edited), or neither (`open`); one whose claims the bank does not hold is not named.
+    `corrected` (claims_corrected_cards, #757): a card the owner corrected with its claim is judged by
+    what it says now, not by the day it was written.
     Each is written and counted only when there is any."""
     pending = cards_still_waiting(st)
     released = [e for e in cards_unsigned(st) if not e.get("signed")]
@@ -477,7 +496,16 @@ def claims_cards_signed(bank, st, path):
 
     def edited(e, ids):
         made = e.get("made") if isinstance(e.get("made"), str) else ""
-        return any(cid in have and claim_edited_since(have[cid], made) for cid in ids)
+        fixed = {cid: (corrected or {}).get((e.get("fact"), cid)) for cid in ids}
+        return any(
+            cid in have
+            and (
+                any(have[cid].get(k) != v for k, v in fixed[cid].items())
+                if fixed[cid]
+                else claim_edited_since(have[cid], made)
+            )
+            for cid in ids
+        )
 
     def claims_of(e):
         return (
@@ -511,7 +539,7 @@ def claims_cards_signed(bank, st, path):
             settled[e["fact"]] = (
                 "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
             )
-    doc = {"facts": facts}
+    doc = dict(times or {}, facts=facts)
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)

@@ -9,12 +9,16 @@ import os
 import re
 
 from .cards import (
+    CARD_CLAIM_FIELDS,
+    CARD_CLAIMS_HEAD,
     CARD_RE,
+    CARDS_CLAIMS_KEY,
     CARDS_GATED_KEY,
     CLOZE_RE,
     UNSIGNED_OK,
     card_digest,
     card_verdict,
+    line_digest,
     parse_cards,
 )
 from .claims_format import (
@@ -225,6 +229,17 @@ def checks_bank_claims(folder):
             if isinstance(c, dict) and isinstance(c.get("id"), str):
                 out.setdefault(c["id"], c)
     return out
+
+
+def checks_read_times(folder):
+    """When the signatures of the owner's deck, and the bank's claims, were read for this preparation
+    (#757; None: not read)."""
+    path = os.path.join(folder, CLAIMS_PLAN_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    return {"read": doc.get("deck_read"), "bank": doc.get("bank_read")}
 
 
 def checks_bank_offered(folder):
@@ -665,6 +680,30 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
+def card_claim_line(fact, ids, claims, uses, waits, bank, when):
+    """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
+    JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
+    with no id when it holds none; first the one the card cites as its source, as _card_line does. A
+    standing is the bank's word (`bank`), never the author's file's. `when`: checks_read_times."""
+    cited = [
+        cid
+        for cid in ids
+        if not (uses.get(cid) or {}).get("card") and (waits.get(cid) or (None, False))[1]
+    ]
+    rows = []
+    for cid in dict.fromkeys(cited[:1] + ids):
+        c = claims.get(cid) or {}
+        to, _, point = (waits.get(cid) or ("",))[0].partition("@")
+        row = {k: c[k] for k in CARD_CLAIM_FIELDS if c.get(k) is not None}
+        row.update(
+            id=to or None,
+            point=point or None,
+            standing=(bank.get(cid) or {}).get("standing") or "checked",
+        )
+        rows.append(row)
+    return json.dumps({"card_claims": fact, "claims": rows, **when}, ensure_ascii=False)
+
+
 CLASH_WHY = "one id names two claims"
 UNREAD_WHY = "its text is not the one that was read against its page"
 
@@ -705,12 +744,14 @@ def _card_replaces_mark(card, ids, claims, signed_ids):
     return bool(ids) and (bool(stated) or not figures(text))
 
 
-def checks_compose(folder, plan, today, revised=False):
+def checks_compose(folder, plan, today, revised=False, signing=False):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
-    finds is taken out of the kit (checks_cut). Returns the counts, never content."""
+    finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
+    card that may be released gets its claims (card_claim_lines, #757). Returns the counts, never
+    content."""
     bank = checks_bank_claims(folder)
     parts = [
         s
@@ -739,6 +780,9 @@ def checks_compose(folder, plan, today, revised=False):
     verdicts, used = {}, checks_used(folder)
     for s in parts:
         verdicts.update(checks_read(folder, s, used))
+    plan.pop(CARDS_CLAIMS_KEY, None)
+    if signing:
+        plan[CARDS_CLAIMS_KEY] = {}
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
@@ -780,6 +824,7 @@ def checks_compose(folder, plan, today, revised=False):
             out,
             waits,
             signed_ids,
+            signing,
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -904,6 +949,7 @@ def _compose_part(
     out,
     waits=None,
     signed_ids=(),
+    signing=False,
 ):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
@@ -1007,6 +1053,7 @@ def _compose_part(
         lines += ["**Note:** %s" % note, ""]
     kit = os.path.join(folder, KIT_FOR[sealed])
     cards = parse_cards(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else []
+    rests = []  # #757
     if cards:
         lines += ["## Cards", ""]
         for card in cards:
@@ -1016,7 +1063,14 @@ def _compose_part(
             verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
             if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
+            if signing and card.get("fact") and verdict != "dropped":
+                when = checks_read_times(folder)
+                line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, when)
+                rests.append(line)
+                plan[CARDS_CLAIMS_KEY][card_digest(card)] = line_digest(line)
         lines.append("")
+    if rests:
+        lines += [CARD_CLAIMS_HEAD, ""] + rests + [""]
     name = EVIDENCE_FOR[sealed]
     out["contradicted"][name] = len(contradicted)
     unverified = sum(1 for cid in order if status[cid][0] == "not verified")

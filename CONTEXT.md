@@ -335,7 +335,7 @@ A card failed about four times or more (`STRUGGLING_LAPSES`); at the close it be
 _Avoid_: leech (fine with an Anki user), weak card
 
 **Suspended card**:
-A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, or `claim_doubt`: an **unsigned card** whose claim is now in doubt.
+A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, `claim_doubt`: an **unsigned card** whose claim is now in doubt, or `claim_aside`: one resting on a claim the owner edited or disputed on another card (#757).
 _Avoid_: retired card, deleted card
 
 **Retired card**:

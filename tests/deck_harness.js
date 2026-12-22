@@ -19,6 +19,9 @@
 //     (the file picker <id> given the picture, then "change"). A picture is {w, h, type, size};
 //     spec.jpeg {<quality>: <data URL>, default: <data URL>} is what the stub canvas's
 //     toDataURL("image/jpeg", quality) gives back (#207).
+//     {wait: <ms>} lets time pass, {type: <id>, value: <v>} types into a field ("input"), {tick:
+//     <id>} ticks a box and {put: <path>, data: <doc>} is another writer's document (#757);
+//     owner: true|false is what the runtime's user.isOwner() says (left out: no such capability).
 //     Prints {ids: {<id>: {text, html, hidden, href, value, disabled, src}}, db: {<path>: <doc>},
 //     writes: [path…], fetched: [path…], saved: [{filename, data}…]} (data as
 //     {base64} when the page saved bytes).
@@ -28,7 +31,7 @@ const vm = require("vm");
 const [pagePath, mode, arg] = process.argv.slice(2);
 const html = fs.readFileSync(pagePath, "utf8");
 // the page's logic scripts, in the order the page runs them (#107 added deck-comforts)
-const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures"];
+const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing"];
 const script = (id) => {
   const m = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));
   if (!m) throw new Error("no script " + id);
@@ -37,8 +40,8 @@ const script = (id) => {
 if (/<script[^>]*\bsrc=/i.test(html)) throw new Error("the deck loads a script from elsewhere");
 
 if (mode === "core") {
-  const ctx = vm.createContext({console});
-  vm.runInContext(CORE.map(script).join("\n") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore; this.DeckComforts = DeckComforts; this.DeckFigures = DeckFigures;", ctx);
+  const ctx = vm.createContext({console, URL});
+  vm.runInContext(CORE.map(script).join("\n") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore; this.DeckComforts = DeckComforts; this.DeckFigures = DeckFigures; this.DeckSigning = DeckSigning;", ctx);
   const out = vm.runInContext(fs.readFileSync(arg, "utf8"), ctx);
   process.stdout.write(JSON.stringify(out));
   process.exit(0);
@@ -70,8 +73,8 @@ const db = docs && {
   collection: (p) => query(p, {}),
   doc: (p) => ({
     get: async () => snap(p.split("/").pop(), docs[p]),
-    set: async (data) => { if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
-    delete: async () => { delete docs[p]; writes.push("delete " + p); },
+    set: async (data) => { const at = p.split("/")[0] + "/*"; if (spec.fail && spec.fail[at] > 0) { spec.fail[at]--; throw new Error("offline"); } if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
+    delete: async () => { if (spec.fail && spec.fail["delete " + p.split("/")[0]] > 0) { spec.fail["delete " + p.split("/")[0]]--; throw new Error("offline"); } delete docs[p]; writes.push("delete " + p); },
   }),
 };
 
@@ -101,8 +104,9 @@ const clearTimeout_ = (id) => { timers = timers.filter(t => t.id !== id); };
 // the learner's local date
 const RealDate = Date;
 const [y, mo, d] = spec.today.split("-").map(Number);
-class FakeDate extends RealDate { constructor(...a){ if (a.length) super(...a); else super(y, mo - 1, d, 12, 0, 0); } }
-FakeDate.UTC = RealDate.UTC; FakeDate.now = () => new FakeDate().getTime();
+let waited = 0;                                   // ms the actions {wait: <ms>} let pass
+class FakeDate extends RealDate { constructor(...a){ if (a.length) super(...a); else super(y, mo - 1, d, 12, 0, 0, waited); } }
+FakeDate.UTC = RealDate.UTC; FakeDate.parse = RealDate.parse; FakeDate.now = () => new FakeDate().getTime();
 
 async function fetch_(p){
   fetched.push(p);
@@ -123,10 +127,11 @@ const downloads = {save: async (f) => {
   saved.push({filename: f.filename, data}); return {status: "saved"};
 }};
 const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
+                 : name === "user" && spec.owner !== undefined ? Promise.resolve({isOwner: async () => spec.owner})
                  : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};
 const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
                               Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object,
-                              createImageBitmap});
+                              createImageBitmap, URL});
 ctx.window = ctx; ctx.claude = claude;
 
 const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
@@ -135,6 +140,10 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   await settle();
   for (const a of spec.actions || []) {
     if (typeof a === "string") { for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
+    else if ("wait" in a) waited += a.wait;
+    else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
+    else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
+    else if (a.tick) el(a.tick).checked = true;
     else if (a.stop) stopped = true;
     else if ("answer" in a) waiting.shift()(a.answer);
     else if (a.key) {

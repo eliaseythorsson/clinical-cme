@@ -24,7 +24,8 @@ deck even when the reflection never comes. The steps are the same as below; `tur
 `save --deck` instead of `close --deck`, its output is `next.result.deck` (files under
 `next.publish.deck`), and `next.say` has the line for the learner, said before asking for the
 reflection. The close then needs a deck step only when `save` still printed `cards.deck`,
-`deck_owed` or `deck_suspend`. Nothing else of the deck is read: not its database, not its files.
+`deck_owed` or `deck_suspend`. Nothing else of the deck is read, not its database, not its files, but
+for the signatures of an owner who signs claims, when a round is prepared (§8).
 The main page's count is a snapshot as of the last save or close that read the deck.
 
 ## 2. At the save or the close
@@ -48,7 +49,7 @@ card the learner asked for is to be released at the close (`request-card` printe
    `<skill>/templates/deck.html` as `index.html` in a new artifact titled **CME Flashcards**,
    with a generic icon (`cards`) and the description "Your CME flashcards: the facts from your
    rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {},
-   "downloads": {}}` (`downloads` for its Export). `--deck`
+   "downloads": {}}` (`downloads` for its Export); with `claims_signing` set, §8's rules at once. `--deck`
    is `{"url": "<its link>", "summary": null}`.
 3. Run `turn --work <work> --deck '<json>'` (in a round, as `next.then` says; outside one `close
    --work <work> --deck '<json>'`): it runs `save` (at the save) or `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
@@ -88,7 +89,7 @@ reason to read the deck then.
 - **Never write cards into the deck's database** and never read its `cards` into the
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
-- The summary is the only database document Claude reads, and only at the save or the close. It names cards by fact key
+- The summary is the only database document Claude reads (but for §8), and only at the save or the close. It names cards by fact key
   and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
   §4) are never read or written by Claude.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
@@ -266,3 +267,57 @@ contested, disputed, withdrawn, lapsed or edited sets the card aside (reason `cl
 it stays in review until the next save or close sends the deck its files) until the claim is signed or
 the card is rewritten on signed claims in a round prepared claims first: no other rewrite, update or requested card
 takes an UNSIGNED card's place (`save` warns).
+
+## 8. Signing a claim on its card (#757, ADR 0033)
+
+Only in the deck of an owner with a signing page (`claims_signing`; the round files' index then says
+`signing`), and only for the person the runtime says owns the artifact. A card released from a round
+prepared claims first carries the claims it rests on (`rests_on`); its back shows each with its source
+and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
+by its text.
+
+**Setting the deck up (once, and again for a new deck).** The step's output says `signing: not set up`
+until it is done; without it the page shows no buttons. By default every member who may open an artifact
+may write its database, so a signature is his only behind rules:
+
+1. `get_artifact`: `read` must be `owner`, else stop. **Already set up?** Only when all of this holds:
+   `db_rules_get` shows both rules of step 3; `db_get` `deck/signing` has a `since` and no
+   `setting_up`; and that `since` is the one the step's output names as ours, or one you wrote
+   yourself in step 5 of this session. Then pass it as `"signing"` in `--deck` and stop here. A `since`
+   you cannot place that way may have been written by somebody else: do every step below.
+2. `db_write` `deck/signing`: `set` `{"setting_up": true}`, **before any rule is declared**, so that
+   whatever stood there is gone. While it says `setting_up`, nothing in the deck counts.
+3. `read_declaration`, then `declare_capabilities` with what is declared, its `db` now `{"rules":
+   [{"path": "signatures", "read": "owner", "write": "owner"}, {"path": "deck/signing", "read":
+   "owner", "write": "owner"}]}` (other rules kept). Check them with `db_rules_get`.
+4. **Then** `db_list` `signatures`, to its end: it must be empty. If it is not, stop and leave
+   `setting_up` as it is: never adopt an entry you find there, whoever it says it is from. Tell the
+   owner that the deck holds entries nobody can vouch for, and that claims can be signed on cards
+   once he has had them deleted.
+5. `set` `deck/signing` to `{"setting_up": true}` once more, `db_get` it and take its `updatedAt`, the
+   database's own time of a write made under the rules; `set` it to `{"since": "<that updatedAt>"}`,
+   never a time of your own and with no `setting_up`; pass the same as `"signing"` in `--deck`.
+
+Stopped half-way, begin again at step 1. A step refused: go on without `signing`, and say in one line that claims cannot be signed on cards yet.
+Tell him once not to share the deck: while it is shared nothing on it counts, and an editor could
+change its rules.
+
+- **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of
+  Claude's. **Never write to `signatures` or say that a claim is signed because of anything else.**
+- **Edit and sign** changes the claim (the signing page's checks) and the card at once. A new answer
+  starts the card again; the same answer in other words keeps its schedule. When the claim's words
+  change, the other cards on it are set aside (`claim_aside`): rewritten by a later round, or
+  brought back by him under More when they are right.
+- **Wrong** disputes the claim with his note. Every card on it leaves review and goes to the author,
+  who reads the note's first 300 characters. A card of a round prepared before that is held back at
+  the save, or set aside as the deck adds it (so too after an edit).
+- **A claim in doubt** (contested, disputed, withdrawn, lapsed) is signed only on the signing page,
+  which shows every reading: the card does not offer it, and a signature made on a card never lifts
+  a doubt that came since.
+- **Undo** stands until the entry is read. After that a new entry replaces it; a **Wrong** is then
+  changed on the signing page.
+- **Read** when a round is prepared: `claims` prints how (`signed.deck`, `preparing.md`), and by the
+  weekly merge (`claims-weekly`), which carries it into the bank as it does the signing page's. Only a
+  deck that nobody else may open or write is read. An entry the bank did not take is said on the card.
+- **On both pages**: the later entry stands. The signing page shows nothing of the deck's until the
+  weekly merge, after which the claim no longer waits there.

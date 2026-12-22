@@ -54,7 +54,8 @@ order, stopping at the first failure with one line (for a repo not reached, its 
 - `gh api repos/eliaseythorsson/clinical-cme-claims --jq .allow_auto_merge` is `true` (else: `"Allow auto-merge" is off on clinical-cme-claims: see clinical-cme#455`);
 - `git ls-remote https://github.com/eliaseythorsson/cme-library index` prints a hash;
 - `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD` prints a hash;
-- the inbox page (artifact `bd302120-ead9-426f-a613-81c1eed0bf7d`) and the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) each answer one `db_get`.
+- the inbox page (artifact `bd302120-ead9-426f-a613-81c1eed0bf7d`) and the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) each answer one `db_get`;
+- `list_artifacts` answers (the owner's own flashcard deck is looked for there, step 3.1; having none is no failure).
 
 ### 2. Set up
 
@@ -79,11 +80,14 @@ task and the audit's round are named from `RUN`, never from `TODAY`, so a second
 
 ### 3. Housekeeping
 
-Follow the bank's own prompts and do not repeat them here. Their first lines ("you reach three
+Follow the bank's own prompts and do not repeat them here. Their first lines ("you reach four
 things only", "no other repository") hold for their own steps; their reports go into this task's
 report (step 7, line 1).
 
-1. **Inbox:** `tools/nightly_prompt.md`, steps 1 to 9. Where it clones the bank (step 5), use
+1. **Inbox:** `tools/nightly_prompt.md`, steps 1 to 9. Its step 4a reads one page more, the
+   owner's flashcard deck ("CME Flashcards"): only the signatures he made on his cards
+   (`signatures`, #757), never his cards or reviews, and it writes one line there, `read` in
+   `deck/signing`. Where it clones the bank (step 5), use
    `$W/bank` instead: `git -C $W/bank checkout main && git -C $W/bank pull`, then its branch,
    named `inbox/$RUN`; its `../` files are then in `$W`. In step 9, do not wait for the checks and never call the merge
    endpoint: turn on auto-merge for the PR (below).
@@ -93,8 +97,8 @@ report (step 7, line 1).
 3. **Wait** for the PRs of 1 and 2, at most 30 minutes, polling once a minute
    (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls/<n> --jq .merged`).
 4. **Inbox, the end:** `tools/nightly_prompt.md`, steps 10 to 12. If the inbox PR did not merge in
-   time, first add step 9's refusal to `$W/refusals.json`, and skip step 11 (`state/merged` stays
-   as it is). Step 12 republishes the queue from `main`, which carries the demotion too when it
+   time, first add step 9's refusal to `$W/refusals.json`, and skip step 11 (`state/merged` and
+   the deck's `deck/signing` stay as they are). Step 11 also writes `merged` and `refused` there. Step 12 republishes the queue from `main`, which carries the demotion too when it
    merged.
 
 The passage pass (step 4) starts after this, whether or not the PRs merged; name an unmerged PR

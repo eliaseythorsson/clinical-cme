@@ -55,6 +55,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .claims_signing import claims_signing
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
@@ -607,7 +608,13 @@ def cmd_finish_prepare(args):
         )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
-        checks_compose(folder, plan, today_from(args), revised=args.revised)
+        checks_compose(
+            folder,
+            plan,
+            today_from(args),
+            revised=args.revised,
+            signing=claims_signing(st) is not None,
+        )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
     )
@@ -1055,7 +1062,7 @@ def _cards_signed(work, info, st, today):
         return 0, 0
     if not isinstance(facts, list):
         return 0, 0
-    marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+    marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today, doc)
     return marked, settle_unsigned_cards(st, doc, today)
 
 
