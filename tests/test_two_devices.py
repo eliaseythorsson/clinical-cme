@@ -1,0 +1,335 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson.
+"""The deck and the page beside another device, a slow connection or none (the review of review/ui,
+2026-12-22): no write puts an older card or setting back, a copy the device kept proves nothing, a call
+never answered does not hold the page, and a search or a backup knows what it has not read."""
+
+import json
+
+import pytest
+
+from examples import cme
+from test_deck_edges import CARD, deck, reviews, rewritten, visit  # noqa: F401  (a fixture)
+from test_deck_signing import WRONG, edit, rests, signable, signatures
+from test_deck_signing import deck as signing_deck
+from test_page_edges import LISTED, PREFS, SESSIONS, keys_done, library, played
+
+
+def path(n):
+    return "cards/" + cme.deck_card_id("drug-%d/setting/dose" % n)
+
+
+def new_text(card, **more):
+    return dict(
+        card, cloze="A widget takes {{c1::5 mg}} now.", session="S0099", **dict({"log": []}, **more)
+    )
+
+
+# ---- signing on a card changed elsewhere
+
+
+@pytest.mark.parametrize("act", ["edit", "wrong"])
+def test_signing_never_puts_the_old_text_of_a_rewritten_card_back(tmp_path, act):
+    old = signable(1)
+    acts = WRONG if act == "wrong" else edit("A widget takes 7 mg daily.")
+    got = signing_deck(
+        tmp_path, old, actions=[acts[0], {"put": path(1), "data": new_text(old)}, *acts[1:]]
+    )
+    assert got["db"][path(1)] == new_text(old) and signatures(got) == []
+    assert "changed meanwhile" in got["ids"]["status"]["text"]
+    if act == "wrong":  # the note typed is there when he begins again
+        again = [acts[0], {"put": path(1), "data": new_text(old)}, *acts[1:], acts[0]]
+        got = signing_deck(tmp_path, old, actions=again)
+        assert got["ids"]["sg-note"]["value"] == "The table says 7 mg."
+
+
+@pytest.mark.parametrize("act", ["edit", "wrong"])
+def test_another_card_on_the_claim_rewritten_elsewhere_is_set_aside_as_it_is_now(tmp_path, act):
+    one, two = signable(1), signable(2, rests(1))
+    acts = WRONG if act == "wrong" else edit("A widget takes 7 mg daily.")
+    got = signing_deck(tmp_path, one, two, actions=[{"put": path(2), "data": new_text(two)}, *acts])
+    now = got["db"][path(2)]
+    assert "5 mg" in now["cloze"] and now["session"] == "S0099"
+    assert now["suspended"] == "claim_aside" and signatures(got)[0]["done"] is True
+
+
+def test_an_edit_finished_later_leaves_a_card_rewritten_meanwhile_its_text(tmp_path):
+    old = signable(1)
+    got = signing_deck(tmp_path, old, actions=edit("A widget takes 7 mg daily."), fail={path(1): 1})
+    assert signatures(got)[0]["done"] is False
+    db = dict(got["db"], **{path(1): new_text(old)})
+    now = signing_deck(tmp_path, db=db)["db"][path(1)]
+    assert "5 mg" in now["cloze"] and now["suspended"] == "claim_aside"
+
+
+def test_a_review_keeps_the_claim_corrected_on_another_device(tmp_path):
+    old = signable(1)
+    theirs = signing_deck(tmp_path, old, actions=edit(locator="table 9"))["db"][path(1)]
+    assert theirs["cloze"] == old["cloze"] and theirs["rests_on"] != old["rests_on"]
+    got = signing_deck(tmp_path, old, actions=[{"put": path(1), "data": theirs}, "rate-3"])
+    now = got["db"][path(1)]
+    assert (now["rests_on"], now["signs"]) == (theirs["rests_on"], theirs["signs"])
+
+
+@pytest.mark.parametrize("field", ["source", "context", "date", "figure", "flag"])
+def test_any_field_changed_elsewhere_counts(tmp_path, deck, field):  # noqa: F811
+    theirs = dict(deck[1][CARD], **{field: {"on": "2026-11-28"}})
+    out = visit(tmp_path, deck, "show-answer", {"put": CARD, "data": theirs}, "rate-3")
+    assert out["db"][CARD] == theirs
+    # the order of the fields, and an empty one left out, are no change
+    same = dict(sorted((k, v) for k, v in deck[1][CARD].items() if v is not None))
+    out = visit(tmp_path, deck, "show-answer", {"put": CARD, "data": same}, "rate-3")
+    assert reviews(out) == 1
+
+
+# ---- the ways back
+
+
+def test_undo_and_bring_back_never_undo_a_rewrite(tmp_path, deck):  # noqa: F811
+    theirs = rewritten(deck[1][CARD])
+    out = visit(
+        tmp_path, deck, "show-answer", "delete", {"put": CARD, "data": theirs}, "undo-delete"
+    )
+    assert out["db"][CARD] == theirs and out["ids"]["undo-bar"]["hidden"] is True
+    for state, where in (({"retired": True}, "retired-list"), ({"gone": "x"}, "deleted-list")):
+        mine = dict(deck[1][CARD], **state)
+        if "gone" in state:
+            mine["deleted"] = {"on": "2026-11-20", "old": False}
+        click = {"click": where, "data_id": mine["id"]}
+        db = dict(deck[1], **{CARD: mine})
+        out = visit(tmp_path, (deck[0], db), {"put": CARD, "data": theirs}, click)
+        assert out["db"][CARD] == theirs
+
+
+def test_a_card_set_aside_is_brought_back_as_it_is_now(tmp_path):
+    mine = signable(1, suspended="claim_aside")
+    click = {"click": "aside-list", "data_id": mine["id"]}
+    got = signing_deck(
+        tmp_path, mine, signable(2), actions=[{"put": path(1), "data": new_text(mine)}, click]
+    )
+    assert got["db"][path(1)] == new_text(mine)
+
+
+@pytest.mark.parametrize("what", ["delete", "flag"])
+def test_no_blank_of_a_statement_is_changed_when_one_was_rewritten(tmp_path, deck, what):  # noqa: F811
+    base = dict(deck[1][CARD], fact="drug/setting", statement="st", cloze="{{c1::a}} {{c2::b}}")
+    one, two = (dict(base, id="st.c%d" % n, blank=n, n=n) for n in (1, 2))
+    db = {k: v for k, v in deck[1].items() if not k.startswith("cards/")}
+    db.update({"cards/st.c1": one, "cards/st.c2": two})
+    theirs = rewritten(two)
+    acts = ["show-answer", {"put": "cards/st.c2", "data": theirs}] + [what] * (1 + (what == "flag"))
+    out = visit(tmp_path, (deck[0], db), *acts)
+    assert out["db"]["cards/st.c1"] == one and out["db"]["cards/st.c2"] == theirs
+
+
+def test_retire_reads_the_card_first(tmp_path, deck):  # noqa: F811
+    log = [["2026-11-0%d" % n, 3, 5, 30] for n in range(1, 5)]
+    mine = dict(deck[1][CARD], state="review", s=30, d=5, last="2026-11-04", due="2026-11-20")
+    mine["log"] = log
+    db = dict(deck[1], **{CARD: mine})
+    assert visit(tmp_path, (deck[0], db), "show-answer", "retire")["db"][CARD]["retired"] is True
+    theirs = rewritten(mine)
+    out = visit(tmp_path, (deck[0], db), "show-answer", {"put": CARD, "data": theirs}, "retire")
+    assert out["db"][CARD] == theirs
+
+
+def test_a_cram_goes_on_with_the_card_as_it_is_now(tmp_path, deck):  # noqa: F811
+    theirs = rewritten(deck[1][CARD])
+    tag = deck[1][CARD]["tags"][0]
+    acts = [{"set": "tag-filter", "value": tag}, "cram", "show-answer"]
+    out = visit(tmp_path, deck, *acts, {"put": CARD, "data": theirs}, "delete")
+    assert "After it, give" in out["ids"]["cloze"]["html"] and out["db"][CARD] == theirs
+    typing = ["suggest", {"type": "suggest-text", "value": "Add it"}, "suggest-save"]
+    out = visit(
+        tmp_path,
+        deck,
+        *acts,
+        {"put": CARD, "data": theirs},
+        *typing,
+        "suggest-cancel",
+        "rate-1",
+        "show-answer",
+        "rate-1",
+    )
+    assert "After it, give" in out["ids"]["cloze"]["html"]
+
+
+# ---- no connection, or no answer
+
+
+def test_a_copy_kept_on_the_device_is_no_reading(tmp_path, deck):  # noqa: F811
+    """Offline the runtime answers from its copy: a rating is not saved, and says so."""
+    out = visit(tmp_path, deck, "show-answer", {"cached": deck[1]}, "rate-3")
+    assert reviews(out) == 0 and "Could not save this review" in out["ids"]["status"]["text"]
+    assert out["ids"]["bar-rate"]["hidden"] is False
+    back = ["show-answer", {"cached": deck[1]}, "rate-3", {"cached": None}, "rate-3"]
+    assert reviews(visit(tmp_path, deck, *back)) == 1
+
+
+@pytest.mark.parametrize("call", ["get", "set"])
+def test_a_call_never_answered_is_given_up(tmp_path, deck, call):  # noqa: F811
+    hang = ["show-answer", {"hang": call}, "rate-3", {"late": True}]
+    out = visit(tmp_path, deck, *hang)
+    assert "Could not save this review" in out["ids"]["status"]["text"]
+    out = visit(tmp_path, deck, *hang, {"hang": None}, "rate-3")
+    assert reviews(out) == 1
+
+
+def test_a_rating_that_landed_without_an_answer_counts_as_saved(tmp_path, deck):  # noqa: F811
+    lost = ["show-answer", {"hang": "answer"}, "rate-3", {"late": True}, {"hang": None}, "rate-3"]
+    out = visit(tmp_path, deck, *lost)
+    assert len(out["db"][CARD]["log"]) == 1 and out["ids"]["status"]["text"] == ""
+    assert out["writes"].count(CARD) == 1
+
+
+# ---- the learner's page
+
+
+USE = [{"click": ["us-economy"]}, {"click": ["usage-save"], "wait": 100}]
+
+
+def test_a_setting_never_answered_does_not_block_the_next(tmp_path):
+    steps = [{"hang": "set"}, *USE, {"wait": 900}, {"hang": None}]
+    steps += [{"click": ["sp-focused"]}, {"click": ["spacing-save"], "wait": 200}]
+    out = played(tmp_path, steps, prefs={})
+    assert out["db_docs"][PREFS]["spacing"]["value"] == "focused"
+    assert out["ids"]["usage-status"].startswith("Could not save")
+
+
+def test_a_kept_copy_of_the_settings_or_the_marks_is_no_reading(tmp_path):
+    mine = {"journey": {"text": "I am one", "updated": "2020-03-06T10:00:00Z"}}
+    out = played(tmp_path, [{"cached": {}}, *USE], prefs=mine)
+    assert out["db_docs"][PREFS] == mine
+    steps = [{"cached": {}}, {"click": ["lib-done-1"], "wait": 100}]
+    page = {"library": library()}
+    out = played(tmp_path, steps, page=page, done={"done": ["S0001|reading|https://example.org/0"]})
+    assert keys_done(out) == ["0"]
+    out = played(
+        tmp_path,
+        steps + [{"cached": None}, {"click": ["lib-done-2"]}],
+        page=page,
+        done={"done": ["S0001|reading|https://example.org/0"]},
+    )
+    assert keys_done(out) == ["0", "1", "2"]
+
+
+def extras(tmp_path, theirs, **mine):
+    steps = [{"put": PREFS, "data": {"extras": theirs}}]
+    steps += [{"set": "extras-input", "value": "20"}, {"click": ["extras-save"], "wait": 100}]
+    return played(tmp_path, steps, prefs=mine)["db_docs"][PREFS]["extras"]
+
+
+def test_an_extra_switched_on_another_device_stays(tmp_path):
+    got = extras(tmp_path, {"listening": False, "updated": "2099-01-01T00:00:00Z"})
+    assert got["listening"] is False and got["cards_per_round"] == 20
+
+
+def test_an_extra_already_overtaken_does_not_come_back(tmp_path):
+    from test_page import STATE
+
+    config = dict(STATE["config"], extras_set_at="2020-03-01T00:00:00Z")
+    page = cme.page_doc(cme.make_current(dict(json.loads(json.dumps(STATE)), config=config)))
+    steps = [
+        {
+            "put": PREFS,
+            "data": {"extras": {"listening": False, "updated": "2020-02-01T00:00:00Z"}},
+        },
+        {"set": "extras-input", "value": "20"},
+        {"click": ["extras-save"], "wait": 100},
+    ]
+    got = played(tmp_path, steps, page={"settings": page["settings"]}, prefs={})
+    assert "listening" not in got["db_docs"][PREFS]["extras"]
+
+
+ASK = [{"click": ["export"]}, {"click": ["export-go"], "wait": 150}]
+
+
+def test_a_search_begun_before_the_page_is_there_reads_the_sessions(tmp_path):
+    first = ["--first", "text-s0001"]
+    out = played(tmp_path, ASK, *first, "--downloads", page=LISTED, sessions=SESSIONS)
+    assert out["ids"]["s-list"] == ""
+    got = json.loads(out["saved"][0]["data"])["sessions"]
+    assert sorted(s["transcript"] for s in got) == ["TEXT-S0001", "TEXT-S0002"]
+
+
+def test_a_damaged_session_file_does_not_stop_the_backup(tmp_path):
+    out = played(
+        tmp_path,
+        [{"damage": "S0001"}, *ASK, {"click": ["s-row-S0001"], "wait": 50}],
+        "--downloads",
+        page=LISTED,
+        sessions=SESSIONS,
+    )
+    got = {s["id"]: s for s in json.loads(out["saved"][0]["data"])["sessions"]}
+    assert got["S0002"]["transcript"] == "TEXT-S0002" and "transcript" not in got["S0001"]
+    assert not any(k.startswith("_") for s in got.values() for k in s)
+    assert "1 session or review file is damaged" in out["ids"]["export-note"]
+    assert "damaged" in out["ids"]["s-detail"]
+
+
+REVIEWS = [
+    {"date": d, "title": "Review", "headline": "H-" + d} for d in ("2020-02-01", "2020-03-01")
+]
+
+
+def test_a_review_file_that_is_not_there_does_not_stop_the_backup(tmp_path):
+    page = dict(LISTED, reviews=REVIEWS)
+    out = played(tmp_path, ASK, "--downloads", page=page, sessions=SESSIONS)
+    assert len(json.loads(out["saved"][0]["data"])["reviews"]) == 2
+    down = [{"slow": "data/reviews/", "ms": 80}, *ASK[:1], {"click": ["export-go"], "wait": 60}]
+    out = played(
+        tmp_path,
+        down + [{"files": "down", "wait": 300}],
+        "--downloads",
+        page=page,
+        sessions=SESSIONS,
+    )
+    assert out["saved"] == []
+
+
+def test_the_review_opened_last_is_the_one_shown(tmp_path):
+    steps = [
+        {"slow": "2020-03-01", "ms": 150},
+        {"child": ["r-list", 0]},  # the newest, read slowly
+        {"click": ["r-back"]},
+        {"child": ["r-list", 1], "wait": 300},
+    ]
+    out = played(tmp_path, steps, page={"reviews": REVIEWS})
+    assert "H-2020-02-01" in out["ids"]["r-detail"]
+
+
+def test_an_open_note_stays_open_when_an_entry_is_marked(tmp_path):
+    note = {"session": "S0001", "date": "2020-01-02", "kind": "under_the_hood", "title": "N"}
+    page = {"library": library(2) + [dict(note, text="How it works")]}
+    steps = [{"open": ["lib-list", "lib-note-2"]}, {"click": ["lib-done-0"], "wait": 100}]
+    out = played(tmp_path, steps, page=page, done={"done": []})
+    assert 'id="lib-note-2" open' in out["text"]
+    assert 'id="lib-note-2" open' not in played(tmp_path, steps[1:], page=page)["text"]
+
+
+# ---- by keyboard and by ear
+
+
+def test_the_arrow_keys_choose_in_the_settings(tmp_path):
+    steps = [{"key": "ArrowDown", "on": "sp-wide"}]
+    out = played(tmp_path, steps, prefs={})
+    assert out["focus"] == "sp-balanced" and out["ids"]["spacing-status"] == "Not saved yet"
+    out = played(tmp_path, steps + [{"click": ["spacing-save"], "wait": 100}], prefs={})
+    assert out["db_docs"][PREFS]["spacing"]["value"] == "balanced"
+    out = played(tmp_path, [{"key": "ArrowUp", "on": "sp-wide"}], prefs={})
+    assert out["focus"] == "sp-focused"
+    tabs = {k: v for k, v in out["tab"].items() if k.startswith(("us-", "sp-"))}
+    assert [k for k, v in tabs.items() if v == 0] == ["us-full", "sp-focused"] and len(tabs) == 5
+
+
+def test_a_transcript_brings_no_second_first_heading(tmp_path):
+    one = dict(SESSIONS["S0001"], transcript="# Round\n\n## Item\n\n###### Deep")
+    out = played(
+        tmp_path,
+        [{"click": ["s-row-S0001"], "wait": 50}],
+        page=LISTED,
+        sessions={"S0001": one},
+    )
+    html = out["ids"]["s-detail"]
+    assert "<h1" not in html and '<h2 class="h1">Round</h2>' in html
+    assert '<h3 class="h2">Item</h3>' in html and '<h6 class="h6">Deep</h6>' in html

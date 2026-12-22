@@ -1207,7 +1207,7 @@ var DeckSigning = (function(){
     const at = new Date(Math.max(nowMs, ...floor.map(t => t + 1000))).toISOString();
     return Object.assign({id: "sg-" + at.replace(/[^0-9]/g, "") + "-" + rand, point: claim.point, claim: claim.id, action, note: null, edit: null,
                           sign: action !== "dispute", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},
-                          fact: card.fact || null, card: null, done: false}, more || {});
+                          fact: card.fact || null, card_session: card.session || null, card: null, done: false}, more || {});
   }
   const mine = (sigs, claim) => (sigs || []).filter(s => s && s.claim === claim).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   const latest = (sigs, claim) => { const m = mine(sigs, claim); return m[m.length - 1] || null; };
@@ -1242,7 +1242,8 @@ var DeckSigning = (function(){
     const holds = cards.filter(c => c && (!c.gone || c.deleted) && claimOn(c, s.claim));
     const out = [], put = (c, fields) => { const n = change(c, s.id, fields); if (n) out.push(n); };
     for (const c of holds) {
-      const here = c.fact === s.fact;
+      // the card he was on, unless a later round has rewritten it since: his text was for the old one
+      const here = c.fact === s.fact && (s.action === "dispute" || !s.card_session || s.card_session === c.session);
       if (s.action === "dispute") {
         // the card he was on goes to the author as one flagged wrong, his note with it; so do the
         // others on the claim, without being counted as flagged
@@ -1402,14 +1403,25 @@ var DeckSigning = (function(){
       return this.db;
     },
     // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
-    async listCards(){ const all = await this.list("cards"); for (const c of all) read.set(c.id, mark(c)); return all; },
-    async list(name){
+    async listCards(){ const all = await this.list("cards"); for (const c of all) read.set(c.id, c); return all; },
+    // No call is waited for longer than 10 s: one that never answers would hold the page for good. A
+    // write given up may still arrive; the next one on that document reads it first.
+    async inTime(call){
+      let timer;
+      const late = new Promise((res, rej) => { timer = setTimeout(() => rej(new Error("no answer")), 10000); });
+      try { return await Promise.race([call, late]); } finally { clearTimeout(timer); }
+    },
+    // The database as it is, for what is written from it: a copy this device kept may be older than
+    // what another saved, and nothing found in one proves nothing.
+    notCached(snap){ if (snap && snap.metadata && snap.metadata.fromCache) throw new Error("offline"); return snap; },
+    async list(name, fresh){
       const out = [], PAGE = 500;
       let after = null;
       for (;;) {
         let q = this.db.collection(name).orderBy("id");
         if (after !== null) q = q.where("id", ">", after);
-        const snap = await q.limit(PAGE).get();
+        const snap = await this.inTime(q.limit(PAGE).get());
+        if (fresh) this.notCached(snap);
         const docs = snap && snap.docs ? snap.docs : [];
         for (const d of docs) { const c = d.data(); if (c && typeof c === "object") out.push(c); }
         if (docs.length < PAGE) return out;
@@ -1418,10 +1430,11 @@ var DeckSigning = (function(){
         after = last.id;
       }
     },
-    async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
-    async setDoc(path, data){ await this.db.doc(path).set(data); },
-    async deleteDoc(path){ await this.db.doc(path).delete(); },
-    async putCard(card){ await this.setDoc("cards/" + card.id, card); read.set(card.id, mark(card)); },
+    async getDoc(path){ const s = await this.inTime(this.db.doc(path).get()); return s && s.exists ? s.data() : null; },
+    async getFresh(path){ const s = this.notCached(await this.inTime(this.db.doc(path).get())); return s && s.exists ? s.data() : null; },
+    async setDoc(path, data){ await this.inTime(this.db.doc(path).set(data)); },
+    async deleteDoc(path){ await this.inTime(this.db.doc(path).delete()); },
+    async putCard(card){ await this.setDoc("cards/" + card.id, card); read.set(card.id, card); },
     // #107: the runtime's downloads (declared {"downloads": {}}), null when this view has none
     async downloads(){
       try { return (window.claude && claude.use) ? await claude.use("downloads") : null; } catch (e) { return null; }
@@ -1443,14 +1456,14 @@ var DeckSigning = (function(){
   const localDay = () => { const n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); };
   const clone = (o) => JSON.parse(JSON.stringify(o));
   let today = localDay();
-  const read = new Map();                                                  // card id → mark() of it as last read or written
+  const read = new Map();                                                  // card id → the card as last read from the database or written there
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
   let marks = new Map(), figTarget = null, figBusy = false;               // #207
   const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
 
-  let signing = "", owner = false, sigs = [], signState = null, signOn = null, undoSig = null;     // #757
+  let signing = "", owner = false, sigs = [], signState = null, signOn = null, undoSig = null, kept = "";     // #757; `kept`: a note typed on a card changed meanwhile
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
   function counts(){
@@ -1512,21 +1525,29 @@ var DeckSigning = (function(){
     // on the group, not on a button: a second press of the same key must not rate the card
     if (held) $("bar-rate").focus({preventScroll: true});
   }
-  // Another window or device may have reviewed, rewritten or set aside the card shown since it was
-  // read here, and a write from here would put the old text and schedule back. The card is then taken
-  // as it is there and nothing is written: true. (A card changed here alone, its write refused, is
-  // written as usual: `read` holds the cards as the database had them.)
-  const mark = (c) => JSON.stringify([c.session, c.cloze, c.state, c.due, c.last, (c.log || []).length, !!c.gone, !!c.retired, c.suspended || false,
-                                      (c.suggestion && c.suggestion.text) || null, !!c.unsigned]);
-  async function changedElsewhere(){
-    const now = await Store.getDoc("cards/" + cur.id);
-    if (!now || mark(now) === read.get(now.id)) return false;
-    read.set(now.id, mark(now));
-    inMemory([now]);
-    if (cramList) cramList = cramList.map(c => c.id === now.id ? now : c).filter(DeckCore.active);
-    status("This card was changed meanwhile, in another window or on another device: nothing was written, and it is shown as it is now.");
-    return true;
+  // Another window or device may have reviewed, rewritten or set aside a card since it was read here,
+  // and a write from here would put its old text and schedule back. So each card is read again before
+  // it is written: "write", as it was; "moved", changed elsewhere: taken over as it is there, and what
+  // was to be written is not; "saved", it is there already (a write whose answer was lost). A card
+  // changed here alone, its write refused, is written as usual: `read` holds it as the database had it.
+  const text = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).filter(n => x[n] !== null && x[n] !== undefined).sort().map(n => [n, x[n]])) : x);
+  const same = (a, b) => !!a && !!b && text(a) === text(b);
+  async function look(next){
+    const now = await Store.getFresh("cards/" + next.id);
+    if (!now || same(now, read.get(next.id))) return "write";
+    read.set(now.id, now);
+    if (same(now, next)) return "saved";
+    take(now);
+    return "moved";
   }
+  // a card into the deck as the page holds it
+  function take(card){
+    const at = cards.findIndex(c => c.id === card.id);
+    if (at >= 0) cards[at] = card; else cards.push(card);
+    if (cramList) cramList = cramList.map(c => c.id === card.id ? card : c).filter(DeckCore.active);
+  }
+  const movedOn = () => status("This card was changed meanwhile, in another window or on another device: it is shown as it is now, and nothing else was changed here.");
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
     if (signOn) return status("Finish or cancel what you began on the claim first.", true);     // #757
@@ -1542,12 +1563,7 @@ var DeckSigning = (function(){
     today = localDay();          // a review after midnight counts on the new day
     const next = DeckCore.review(cur, g, today, set);
     try {
-      if (!await changedElsewhere()) {
-        await Store.putCard(next);
-        cards = cards.map(c => c.id === next.id ? next : c);
-        status("");
-      }
-      scheduleSummary();
+      if (await putAll([next], {whole: true})) movedOn(); else status("");
     } catch (e) {
       status("Could not save this review. Check the connection and rate it again.", true);
     } finally { busy = false; }
@@ -1574,13 +1590,8 @@ var DeckSigning = (function(){
     today = localDay();
     const all = DeckCore.flagAll(cards, cur, today);     // #201: a statement's siblings with it
     try {
-      if (await changedElsewhere()) { busy = false; return showCard(); }
-      for (const next of all) await Store.putCard(next);
-      const by = new Map(all.map(c => [c.id, c]));
-      cards = cards.map(c => by.get(c.id) || c);
-      if (cramList) cramList = cramList.filter(c => !by.has(c.id));     // flagged in a cram (#107): out of it too
-      status("Set aside. It is rewritten and checked again when your next round is prepared, then comes back as a new card.");
-      scheduleSummary();
+      if (await putAll(all, {whole: true})) movedOn();     // flagged in a cram (#107): out of it too (take)
+      else status("Set aside. It is rewritten and checked again when your next round is prepared, then comes back as a new card.");
     } catch (e) {
       status("Could not set the card aside. Check the connection and try again.", true);
     } finally { busy = false; }
@@ -1591,18 +1602,33 @@ var DeckSigning = (function(){
   // next review, and Bring back under More for good.
   let undoCard = null, oldArmed = false, copyFailed = false, copyWait = null;
   function offerUndo(card){ undoCard = card; $("undo-bar").hidden = !card; }
-  // writes the changed cards one by one; what was written stays written when one fails
-  async function putAll(changed, each){
-    let n = 0;
+  // Writes the changed cards one by one, each read again first (look); what was written stays written
+  // when one fails. Returns whether any had been changed elsewhere, and was not written; `whole`: then
+  // none is (a statement's blanks go together). `each(n)` after each, `wrote` collects them.
+  async function putAll(changed, {whole, each, wrote} = {}){
+    let n = 0, moved = false;
     try {
-      for (const next of changed) {
-        await Store.putCard(next);
-        const at = cards.findIndex(c => c.id === next.id);
-        if (at >= 0) cards[at] = next;
+      const found = [];
+      if (whole) for (const next of changed) found.push(await look(next));
+      if (found.includes("moved")) return true;
+      for (let i = 0; i < changed.length; i++) {
+        const next = changed[i], at = whole ? found[i] : await look(next);
+        if (at === "moved") { moved = true; continue; }
+        if (at === "write") await Store.putCard(next);
+        take(next);
         n++;
+        if (wrote) wrote.push(next);
         if (each) each(n);
       }
     } finally { if (n) scheduleSummary(); }
+    return moved;
+  }
+  // The same for changes worked out from the cards (`make`): worked out again on a card changed
+  // elsewhere, as it is now. Returns the cards written.
+  async function putFrom(make, each){
+    const wrote = [];
+    for (let k = 0; k < 5; k++) if (!await putAll(make(), {each, wrote})) return wrote;
+    throw new Error("changed again and again");
   }
   // Cards were deleted: the card shown stays as it is, answer open or not, unless it is one of them.
   function afterDelete(){
@@ -1620,8 +1646,7 @@ var DeckSigning = (function(){
     today = localDay();
     const gone = cur, all = DeckCore.remove(cards, cur, today);
     try {
-      if (await changedElsewhere()) { busy = false; return showCard(); }
-      await putAll(all);
+      if (await putAll(all, {whole: true})) { movedOn(); busy = false; return showCard(); }
       status(all.length > 1 ? `Deleted, with all ${all.length} blanks of this card.` : "Deleted.");
       offerUndo(gone);
     } catch (e) {
@@ -1640,7 +1665,7 @@ var DeckSigning = (function(){
     if (!all.length) return;
     busy = true;
     try {
-      await putAll(all);
+      if (await putAll(all, {whole: true})) { offerUndo(null); movedOn(); busy = false; return showCard(); }
       if (cramList) cramList = all.filter(c => c.id === card.id && DeckCore.active(c) && (c.tags || []).map(String).includes(cramTag)).concat(cramList);
       if (undoCard && all.some(c => c.id === undoCard.id)) offerUndo(null);
       status("Back in the deck, as it was.");
@@ -1703,8 +1728,8 @@ var DeckSigning = (function(){
     today = localDay();
     let done = 0, said, failed = false;
     try {
-      const all = DeckCore.removeOld(cards, today), m = DeckCore.perCard(all).length;    // as they are now
-      await putAll(all, (k) => { done = k; if (k % 10 === 0) $("old-delete").textContent = `Deleting… ${k} of ${all.length}`; });
+      const n = DeckCore.removeOld(cards, today).length;                                  // as they are now
+      const m = DeckCore.perCard(await putFrom(() => DeckCore.removeOld(cards, today), () => { if (++done % 10 === 0) $("old-delete").textContent = `Deleting… ${done} of ${n}`; })).length;
       if (m) offerUndo(null);
       said = !m ? "No old cards were left to delete." : `Deleted ${m} old card${m === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`;
     } catch (e) {
@@ -1721,7 +1746,7 @@ var DeckSigning = (function(){
     if (!all.length || busy || cramList) return;
     busy = true;
     try {
-      await putAll(all, (k) => { if (k % 10 === 0) $("old-restore").textContent = `Bringing back… ${k} of ${all.length}`; });
+      await putFrom(() => DeckCore.restoreOld(cards), (k) => { if (k % 10 === 0) $("old-restore").textContent = `Bringing back… ${k} of ${all.length}`; });
       status("The old cards are back, as they were.");
     } catch (e) { status("Stopped part-way: some of the old cards are not back yet. Check the connection and try again.", true); }
     finally { busy = false; $("old-restore").textContent = "Bring back all the old cards"; }
@@ -1741,22 +1766,20 @@ var DeckSigning = (function(){
   // from which the database lets nobody but him write there.
   async function loadSigning(){
     try {
-      signState = await Store.getDoc("deck/signing");
+      signState = await Store.getFresh("deck/signing");
       if (!signState || signState.setting_up || signState.since !== signing) throw new Error("not set up");
-      sigs = await Store.list("signatures");
+      sigs = await Store.list("signatures", true);
       // an entry whose cards could not all be changed when it was made (or made on another device)
       for (const s of sigs.slice().sort((a, b) => a.at < b.at ? -1 : 1)) if (!s.done) await applySign(s);
       // one the bank did not take because the claim had changed or was in doubt: its cards wait
       for (const s of sigs) {
         const no = DeckSigning.refusal(s, signState);
         if (!no || !["changed", "doubt"].includes(no.why) || s.aside) continue;
-        const n = DeckSigning.setAside(cards, s);
-        await putAll(n);
+        const n = await putFrom(() => DeckSigning.setAside(cards, s));
         await putSign(Object.assign({}, s, {aside: true}));
         if (n.length) status(`${n.length} card${n.length === 1 ? " is" : "s are"} set aside: the bank did not take what you signed on ${n.length === 1 ? "it" : "them"}. See More.`);
       }
-      const old = DeckSigning.enforce(cards, sigs, signState);
-      await putAll(old);
+      const old = await putFrom(() => DeckSigning.enforce(cards, sigs, signState));
       if (old.length) status(`${old.length} card${old.length === 1 ? "" : "s"} written before you changed or rejected ${old.length === 1 ? "its" : "their"} claim ${old.length === 1 ? "is" : "are"} set aside. See More.`);
     } catch (e) {
       if (!sigs.length) signing = "";                      // no controls on what could not be read
@@ -1782,8 +1805,7 @@ var DeckSigning = (function(){
     if (i >= 0) sigs[i] = s; else sigs.push(s);
   }
   async function applySign(s){
-    const changed = DeckSigning.apply(cards, s, localDay());
-    await putAll(changed);
+    const changed = await putFrom(() => DeckSigning.apply(cards, s, localDay()));
     await putSign(Object.assign({}, s, {done: true}));
     return changed;
   }
@@ -1817,7 +1839,7 @@ var DeckSigning = (function(){
       $("sg-card").value = DeckSigning.bare(cur);
       $("sg-carried").textContent = ""; $("sg-fits").checked = false; $("sg-more").open = false;
     }
-    if (act === "dispute") $("sg-note").value = "";
+    if (act === "dispute") { $("sg-note").value = kept; kept = ""; }
     stepSign(act === "edit" ? 1 : 2);
   }
   function stepSign(step){
@@ -1880,7 +1902,13 @@ var DeckSigning = (function(){
     const was = cur;
     let saved = null, changed = null;
     try {
-      signState = await Store.getDoc("deck/signing");        // read since this page was opened?
+      if (await look(cur) === "moved") {                    // he read, and corrected, a text that is gone
+        kept = more && more.note || "";
+        closeSign(); movedOn();
+        busy = false; $("sign-go").disabled = false;
+        return refreshCards(was.id, true);
+      }
+      signState = await Store.getFresh("deck/signing");        // read since this page was opened?
       saved = DeckSigning.entry(cur, claim, act, more, Date.now(), signState, sigs, Math.random().toString(36).slice(2, 10));
       await putSign(saved);
       changed = await applySign(saved);
@@ -1920,12 +1948,12 @@ var DeckSigning = (function(){
     busy = true;
     let done = false;
     try {
-      signState = await Store.getDoc("deck/signing");        // read while this page was open?
+      signState = await Store.getFresh("deck/signing");        // read while this page was open?
       if (DeckSigning.stateOf(s, signState) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
       else {
         // the cards first: a signature left on cards put back is applied again, one gone never is
         await putSign(Object.assign({}, s, {done: false}));
-        await putAll(DeckSigning.unapply(cards, id));
+        await putFrom(() => DeckSigning.unapply(cards, id));
         await Store.deleteDoc("signatures/" + id);
         sigs = sigs.filter(x => x.id !== id);
         done = true;
@@ -1942,7 +1970,7 @@ var DeckSigning = (function(){
     const card = cards.find(c => c.id === id);
     if (busy || !canSign() || !DeckSigning.mayReturn(card, sigs, signState)) return;
     busy = true;
-    try { await putAll([DeckSigning.brought(card, sigs, signState)]); status("Back in review, on its schedule."); }
+    try { if (await putAll([DeckSigning.brought(card, sigs, signState)], {whole: true})) movedOn(); else status("Back in review, on its schedule."); }
     catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
     finally { busy = false; }
     if (!cramList) showCard(); else renderSigned();
@@ -1997,15 +2025,11 @@ var DeckSigning = (function(){
     const next = DeckCore.suggest(cur, text, today);
     try {
       // the text typed stays in its box, over the card as it is now
-      if (await changedElsewhere()) { busy = false; return refreshCards(cur.id, true); }
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      if (cramList) cramList = cramList.map(c => c.id === next.id ? next : c);
+      if (await putAll([next], {whole: true})) { movedOn(); busy = false; return refreshCards(cur.id, true); }
       cur = next;
       status(next.suggestion ? "Thanks. Your suggestion goes to the author with your next round: if a source supports it, the card comes back rewritten."
                              : "Suggestion withdrawn.");
       closeSuggest(); showSuggested();
-      scheduleSummary();
     } catch (e) {
       status("Could not save your suggestion. Check the connection and try again.", true);
     } finally { busy = false; }
@@ -2046,13 +2070,10 @@ var DeckSigning = (function(){
       const list = file && Array.isArray(file.cards) ? file.cards : [];
       for (let n = 0; n < list.length; n++) {
         // a statement comes as one card and is stored as its siblings (#201)
-        for (const card of DeckCore.mergeAll(have, list[n], today, n)) {
-          await Store.putCard(card);
-          if (have.has(card.id)) cards = cards.map(c => c.id === card.id ? card : c);   // an update (#105): same id, new again
-          else cards.push(card);
-          have.set(card.id, card);
-          if (!card.gone) added++;
-        }
+        // an update (#105) keeps its id and is new again; a card another device added or reviewed
+        // meanwhile is taken as it is (putFrom)
+        const wrote = await putFrom(() => { for (const c of cards) if (have.get(c.id) !== c) have.set(c.id, c); return DeckCore.mergeAll(have, list[n], today, n); });
+        added += wrote.filter(c => !c.gone).length;
       }
       merged.push(sid); done.add(sid);
     }
@@ -2064,11 +2085,7 @@ var DeckSigning = (function(){
   async function applySuspended(){
     let file = null;
     try { file = await Store.file("cards/suspended.json"); } catch (e) { return {source: 0, doubt: 0}; }
-    const changed = DeckCore.applySuspensions(cards, file && file.cards, file && file.rewritten);
-    for (const card of changed) {
-      await Store.putCard(card);
-      cards = cards.map(c => c.id === card.id ? card : c);
-    }
+    const changed = await putFrom(() => DeckCore.applySuspensions(cards, file && file.cards, file && file.rewritten));
     const n = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
     return {source: n("source_changed"), doubt: n("claim_doubt")};
   }
@@ -2076,22 +2093,14 @@ var DeckSigning = (function(){
   async function applySignedFile(){
     let file = null;
     try { file = await Store.file("cards/signed.json"); } catch (e) { return 0; }
-    const changed = DeckCore.applySigned(cards, file && file.cards);
-    for (const card of changed) {
-      await Store.putCard(card);
-      cards = cards.map(c => c.id === card.id ? card : c);
-    }
+    const changed = await putFrom(() => DeckCore.applySigned(cards, file && file.cards));
     return changed.length;
   }
 
   async function applyRepliesFile(){
     let file = null;
     try { file = await Store.file("cards/suggestions.json"); } catch (e) { return 0; }
-    const changed = DeckCore.applyReplies(cards, file && file.replies);
-    for (const card of changed) {
-      await Store.putCard(card);
-      cards = cards.map(c => c.id === card.id ? card : c);
-    }
+    const changed = await putFrom(() => DeckCore.applyReplies(cards, file && file.replies));
     return changed.length;
   }
 
@@ -2210,11 +2219,7 @@ var DeckSigning = (function(){
     if (!next) return;
     busy = true;
     try {
-      if (await changedElsewhere()) { busy = false; return showCard(); }
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      status("Retired. Bring it back any time under More.");
-      scheduleSummary();
+      if (await putAll([next], {whole: true})) movedOn(); else status("Retired. Bring it back any time under More.");
     } catch (e) { status("Could not retire this card. Check the connection and try again.", true); }
     finally { busy = false; }
     showCard();
@@ -2227,10 +2232,7 @@ var DeckSigning = (function(){
     if (!next || busy) return;
     busy = true;
     try {
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      status("Back in review, on its schedule.");
-      scheduleSummary();
+      if (await putAll([next], {whole: true})) movedOn(); else status("Back in review, on its schedule.");
     } catch (err) { status("Could not bring this card back. Check the connection and try again.", true); }
     finally { busy = false; }
     if (!cramList) showCard();
@@ -2504,7 +2506,7 @@ var DeckSigning = (function(){
     if (!Store.db || inUse()) return false;
     busy = true;                                            // no rating on a card about to be read again
     try {
-      try { await Store.getDoc("deck/summary"); } catch (e) { return false; }
+      try { await Store.getFresh("deck/summary"); } catch (e) { return false; }
       offerUndo(null); offerSignUndo(null);
       today = localDay();
       await load();

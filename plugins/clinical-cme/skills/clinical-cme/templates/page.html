@@ -139,8 +139,8 @@ a.btn{text-decoration:none}
 .lede{color:var(--muted);margin:12px 0 0;max-width:68ch}
 .reader .chips{margin:12px 0 4px}
 .md{font-family:var(--read);font-size:1.06rem;line-height:1.6;max-width:68ch;overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:18px;padding-top:6px}
-.md h1,.md h2,.md h3,.md h4{font-family:var(--sans);letter-spacing:-.01em;line-height:1.3;margin:1.6em 0 .5em;text-wrap:balance}
-.md h1,.md h2{font-size:1.15rem}.md h3{font-size:1.02rem;color:var(--accent)}.md h4{font-size:.95rem}
+.md :is(h2,h3,h4,h5,h6){font-family:var(--sans);letter-spacing:-.01em;line-height:1.3;margin:1.6em 0 .5em;text-wrap:balance}
+.md .h1,.md .h2{font-size:1.15rem}.md .h1{font-weight:700}.md .h2{font-weight:600}.md .h3{font-size:1.02rem;color:var(--accent)}.md .h4,.md .h5,.md .h6{font-size:.95rem}
 .md p{margin:.65em 0}.md ul,.md ol{padding-left:1.3em}.md li{margin:.2em 0}
 .md strong{font-weight:600}
 .md table{font-family:var(--sans);border-collapse:collapse;font-size:.85rem;display:block;overflow-x:auto;max-width:100%;margin:1em 0}
@@ -547,6 +547,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       const r = new marked.Renderer();
       r.html = (h) => esc(h);
       r.link = (href, title, text) => { const u = safeHref(href); return u ? `<a href="${esc(u)}"${title ? ` title="${esc(title)}"` : ""} target="_blank" rel="noopener noreferrer">${text}</a>` : text; };
+      // the page has its one h1: a text's headings start a level lower and look as they did
+      r.heading = (text, level) => { const n = Math.min(6, level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
       r.image = (href, title, text) => esc(text || "");
       mdOpts = {mangle: false, headerIds: false, renderer: r};
     }
@@ -571,21 +573,25 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   let page = null, sessions = [], reviews = [];
   let prefs = null;           // cme/prefs in the page database: the round mix and the paragraphs set on this page
   let dbRef = null;
-  let fullText = false;       // all session files fetched for full-text search
   const getJSON = async (path) => { const r = await fetch(path, {cache: "no-store"}); if (!r.ok) throw Object.assign(new Error(path + " " + r.status), {absent: r.status === 404}); return r.json(); };
   async function fullSession(s){
     if (s._full) return s;
     try { const d = await getJSON("data/sessions/" + encodeURIComponent(s.id) + ".json"); Object.assign(s, d, {_full: true}); }
-    catch (e) { if (e && e.absent) { s._full = true; s._missing = true; } }   // no connection: asked for again next time
+    catch (e) {                                  // no connection: asked for again next time
+      if (e && e.absent) { s._full = true; s._missing = true; }
+      s._broken = !!e && e.name === "SyntaxError";     // its file is there and is not readable: the rest goes on without it
+    }
     return s;
   }
+  // every session's text is here, as far as it can be read: asked of the list each time, which is
+  // empty until the page's file has come
+  const allRead = () => sessions.every(s => s._full || s._broken);
   let loadingAll = null;
   function loadAllSessions(){
     return loadingAll = loadingAll || (async () => {
-      const todo = sessions.filter(s => !s._full);
+      const todo = sessions.filter(s => !s._full && !s._broken);
       for (let i = 0; i < todo.length; i += 6) await Promise.all(todo.slice(i, i + 6).map(fullSession));
-      fullText = sessions.every(s => s._full); loadingAll = null;
-    })();
+    })().finally(() => { loadingAll = null; });
   }
 
   // ---- views -----------------------------------------------------------------------------
@@ -695,8 +701,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       const hay = [s.id, s.title, s.summary, (s.tags || []).join(" "), (s.topics || []).join(" "), s.transcript, s.closing, s.addendum].join(" ").toLowerCase();
       return q.split(/\s+/).every(w => hay.includes(w));
     });
-    if (q && !fullText && !loadingAll && loaded !== true) loadAllSessions().then(() => renderList(true));
-    if (!hits.length) { list.innerHTML = `<div class="empty">${sessions.length ? (!q || fullText ? "No session matches that search." : loadingAll ? "Searching the text of your sessions…"
+    if (q && !allRead() && !loadingAll && loaded !== true) loadAllSessions().then(() => renderList(true));
+    if (!hits.length) { list.innerHTML = `<div class="empty">${sessions.length ? (!q || allRead() ? "No session matches that search." : loadingAll ? "Searching the text of your sessions…"
       : "No session matches that search so far: some could not be read. Check the connection and search again.") : "No sessions yet. Start one with the clinical-cme skill."}</div>`; return; }
     hits.forEach(s => list.appendChild(sessionRow(s)));
   }
@@ -710,7 +716,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     $("back").focus({preventScroll: true});      // the row pressed is hidden now
     if (!s._full) { a.innerHTML = `<div class="empty">Loading…</div>`; await fullSession(s); }
     if (opened !== s) return;
-    const body = !s._full ? "<p>This session could not be read. Check the connection, then go back and open it again.</p>" : s.transcript ? md(s.transcript) + (s.closing ? "<hr>" + md(s.closing) : "") + (s.addendum ? "<hr>" + md(s.addendum) : "")
+    const body = s._broken ? "<p>This session's file is damaged and cannot be shown. Tell your assistant: it may be put back from a backup.</p>" : !s._full ? "<p>This session could not be read. Check the connection, then go back and open it again.</p>" : s.transcript ? md(s.transcript) + (s.closing ? "<hr>" + md(s.closing) : "") + (s.addendum ? "<hr>" + md(s.addendum) : "")
       : `<p>${safeHref(s.url) ? `This session's transcript is kept in a separate document: <a href="${esc(safeHref(s.url))}" target="_blank" rel="noopener noreferrer">open the document</a>.` : "Only the summary of this session is stored."}</p>`;
     a.innerHTML = `<h2>${esc(s.title || s.id)}</h2>
       <div class="meta"><span>${esc(s.id)}</span><span>${esc(fmtDate(s.date))}</span>${s.format ? `<span>${esc(s.format)}</span>` : ""}${s.drill ? `<span>drill: ${esc(s.drill)}</span>` : ""}${scoreHTML(s.score, 2)}</div>
@@ -799,9 +805,15 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   const markSynced = () => { try { window.localStorage.setItem(DONE_SYNCED, "1"); } catch (e) { /* asked again next visit */ } };
   const asDone = (list) => Object.fromEntries(list.map(k => [k, 1]));
   const inTime = (p) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(new Error("timeout")), 10000))]);
+  // A document as the database has it, for what is written from it; null when there is none. A copy
+  // this device kept may be older than what another saved, so it counts as not read.
+  async function readFresh(path){
+    const snap = await inTime(dbRef.doc(path).get());
+    if (snap && snap.metadata && snap.metadata.fromCache) throw new Error("offline");
+    return snap && snap.exists ? snap.data() : null;
+  }
   async function readDone(){
-    const snap = await inTime(dbRef.doc(DONE_DOC).get());
-    const d = snap && snap.exists ? snap.data() : null;
+    const d = await readFresh(DONE_DOC);
     return d && Array.isArray(d.done) ? d.done.filter(k => typeof k === "string") : [];
   }
   const writeDone = (list) => inTime(dbRef.doc(DONE_DOC).set({done: list, updated: new Date().toISOString()}));
@@ -998,11 +1010,12 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   // document as the database has it now, never as this page read it (or failed to): a change made
   // on another device, or by the save before, stays. It fails when the document cannot be read.
   let prefsTurn = Promise.resolve();
+  // `change`: what is new, or how it follows from the document.
   function savePrefs(change){
     const save = prefsTurn.then(async () => {
-      const snap = await inTime(dbRef.doc("cme/prefs").get());
-      const doc = Object.assign({}, snap && snap.exists ? snap.data() : null, change);
-      await dbRef.doc("cme/prefs").set(doc);
+      const now = await readFresh("cme/prefs");
+      const doc = Object.assign({}, now, typeof change === "function" ? change(now || {}) : change);
+      await inTime(dbRef.doc("cme/prefs").set(doc));
       prefs = doc;
     });
     prefsTurn = save.catch(() => {});
@@ -1171,6 +1184,17 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       $("mix-save").disabled = false;
     } finally { saving = false; }
   });
+  // The arrow keys move between the choices of a group and choose, as in any group of radio buttons
+  // (WAI-ARIA); Tab goes to the chosen one alone.
+  function radioKeys(list, choose){
+    list.forEach(([, id], i) => $(id).addEventListener("keydown", (e) => {
+      const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key];
+      if (!step || !dbRef) return;
+      e.preventDefault();
+      const [value, to] = list[(i + step + list.length) % list.length];
+      choose(value); $(to).focus();
+    }));
+  }
   // ---- usage: Full or Economy -----------------------------------------------------------------
   // Stored in cme/prefs as usage: {value, updated}; the next round applies it if nothing set the
   // usage later (the page file's settings.usage.set_at), so a later change made in a chat wins.
@@ -1185,7 +1209,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   let usageChoice = null, savingUsage = false;
   function usageStatus(text, cls){ const el = $("usage-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
   function paintUsage(){
-    USAGE.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(usageChoice === v)); $(id).disabled = !dbRef; });
+    USAGE.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(usageChoice === v)); $(id).tabIndex = usageChoice === v ? 0 : -1; $(id).disabled = !dbRef; });
     const changed = usageChoice !== effectiveUsage();
     $("usage-save").hidden = !dbRef;
     $("usage-save").disabled = !dbRef || !changed;
@@ -1201,7 +1225,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       : "Your rounds use: " + usageName(usageChoice) + ". To change this, ask your assistant (for example “use less of my usage”); this view of the page cannot save settings.";
     paintUsage();
   }
-  USAGE.forEach(([v, id]) => $(id).addEventListener("click", () => { if (dbRef) { usageChoice = v; paintUsage(); } }));
+  const chooseUsage = (v) => { if (dbRef) { usageChoice = v; paintUsage(); } };
+  USAGE.forEach(([v, id]) => $(id).addEventListener("click", () => chooseUsage(v)));
+  radioKeys(USAGE, chooseUsage);
   $("usage-save").addEventListener("click", async () => {
     if (!dbRef || savingUsage || usageChoice === effectiveUsage()) return;
     savingUsage = true; $("usage-save").disabled = true; usageStatus("Saving…");
@@ -1226,7 +1252,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   let spacingChoice = null, savingSpacing = false;
   function spacingStatus(text, cls){ const el = $("spacing-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
   function paintSpacing(){
-    SPACING.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(spacingChoice === v)); $(id).disabled = !dbRef; });
+    SPACING.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(spacingChoice === v)); $(id).tabIndex = spacingChoice === v ? 0 : -1; $(id).disabled = !dbRef; });
     const changed = spacingChoice !== effectiveSpacing();
     $("spacing-save").hidden = !dbRef;
     $("spacing-save").disabled = !dbRef || !changed;
@@ -1242,7 +1268,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       : "Your spacing: " + spacingName(spacingChoice) + ". To change this, ask your assistant (for example “spacing focused”); this view of the page cannot save settings.";
     paintSpacing();
   }
-  SPACING.forEach(([v, id]) => $(id).addEventListener("click", () => { if (dbRef) { spacingChoice = v; paintSpacing(); } }));
+  const chooseSpacing = (v) => { if (dbRef) { spacingChoice = v; paintSpacing(); } };
+  SPACING.forEach(([v, id]) => $(id).addEventListener("click", () => chooseSpacing(v)));
+  radioKeys(SPACING, chooseSpacing);
   $("spacing-save").addEventListener("click", async () => {
     if (!dbRef || savingSpacing || spacingChoice === effectiveSpacing()) return;
     savingSpacing = true; $("spacing-save").disabled = true; spacingStatus("Saving…");
@@ -1308,15 +1336,22 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   $(CARDS[1]).addEventListener("input", refreshExtras);
   $("extras-save").addEventListener("click", async () => {
     if (!dbRef || savingExtras) return;
-    const shown = fileExtras(), now = readExtras();
+    const file = fileExtras(), shown = effectiveExtras(), now = readExtras();
     if (!okCards(now[CARDS[0]])) return;
-    const changes = Object.fromEntries(EXTRAS.filter(([k]) => now[k] !== shown[k]).map(([k]) => [k, now[k]]));
-    if (now[CARDS[0]] !== shown[CARDS[0]]) changes[CARDS[0]] = now[CARDS[0]];
+    const names = EXTRAS.map(([k]) => k).concat(CARDS[0]);
     savingExtras = true; $("extras-save").disabled = true; extrasStatus("Saving…");
     // only what differs from the settings as they stand: a switch left as it was stays the usage's
     try {
-      await savePrefs({extras: Object.assign(changes, {updated: new Date().toISOString()})});
-      renderSettings(); refreshExtras();
+      await savePrefs((doc) => {
+        // the switches changed here, over those another device saved since and no round has taken yet
+        const waits = doc.extras && later(doc.extras.updated, X().set_at) ? doc.extras : {}, extras = {updated: new Date().toISOString()};
+        for (const k of names) {
+          const v = now[k] !== shown[k] ? now[k] : waits[k];
+          if (v !== undefined && v !== file[k]) extras[k] = v;
+        }
+        return {extras};
+      });
+      renderSettings(); initExtras();
     } catch (e) {
       extrasStatus("Could not save. Try again, or ask your assistant to change it.", "err");
       $("extras-save").disabled = false;
@@ -1360,10 +1395,12 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   async function exportAll(downloads){
     const ledger = await getJSON("data/state.json");
     await loadAllSessions();
-    if (!fullText) throw new Error("some sessions could not be read");
-    for (const r of reviews) { if (!r.report) { try { Object.assign(r, await getJSON("data/reviews/" + encodeURIComponent(r.date) + ".json")); } catch (e) { if (!e.absent) throw e; } } }
-    const clean = sessions.map(s => { const o = Object.assign({}, s); delete o._full; delete o._missing; return o; });
+    if (!allRead()) throw new Error("some sessions could not be read");
+    let damaged = sessions.filter(s => s._broken).length;
+    for (const r of reviews) { if (!r.report) { try { Object.assign(r, await getJSON("data/reviews/" + encodeURIComponent(r.date) + ".json")); } catch (e) { if (e.name === "SyntaxError") damaged++; else if (!e.absent) throw e; } } }
+    const clean = sessions.map(s => { const o = Object.assign({}, s); delete o._full; delete o._missing; delete o._broken; return o; });
     await downloads.save({filename: "clinical-cme-export-" + today + ".json", data: JSON.stringify({state: ledger, sessions: clean, reviews}, null, 1)});
+    return damaged;
   }
 
   async function load(){
@@ -1383,7 +1420,11 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       $("export").addEventListener("click", () => { $("export-note").textContent = note; $("export-warn").hidden = !$("export-warn").hidden; });
       $("export-cancel").addEventListener("click", () => { $("export-warn").hidden = true; });
       $("export-go").addEventListener("click", async () => {
-        try { await exportAll(downloads); $("export-warn").hidden = true; }
+        try {
+          const n = await exportAll(downloads);
+          $("export-warn").hidden = !n;
+          if (n) $("export-note").textContent = `Backup saved, but ${n} session or review file${n === 1 ? " is" : "s are"} damaged: only the summary is in it.`;
+        }
         catch (e) { if (!e || e.code !== "declined") $("export-note").textContent = "No backup was saved: something could not be read or saved. Check the connection and try again."; }
       });
     }
