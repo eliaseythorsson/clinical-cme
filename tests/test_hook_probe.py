@@ -152,6 +152,20 @@ def test_the_log_is_never_a_link_or_a_pipe_another_put_there(tmp_path):
     assert run(tmp_path, events()[0]).returncode == 0
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs links")
+def test_a_folder_that_is_a_link_switches_nothing_on(tmp_path):
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    (theirs / "on").write_text("", encoding="utf-8")
+    os.symlink(str(theirs), str(place(tmp_path)))
+    result = run(tmp_path, events()[0])
+    assert result.returncode == 0 and result.stdout == b"" and result.stderr == b""
+    assert sorted(os.listdir(str(theirs))) == ["on"]
+    (theirs / "on").unlink()
+    assert b"not a folder of your own" in run(tmp_path, b"", "--on").stdout
+    assert os.listdir(str(theirs)) == []
+
+
 def test_registered_for_the_three_events_and_nothing_else():
     with open(os.path.join(HOOKS, "hooks.json"), encoding="utf-8") as fh:
         config = json.load(fh)["hooks"]

@@ -986,15 +986,21 @@ def test_a_helper_cannot_write_the_lists_the_gate_or_the_log(tool, agent, tmp_pa
         assert guard(tool, odd, places, agent=agent) is None
 
 
-@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="needs symbolic links")
 def test_a_guarded_folder_is_guarded_in_any_case():
     # on a Mac's disk `Plugins` and `plugins` are one folder
     places = ("/Users/x/.claude/plugins/p", None)
     for path in ("/Users/x/.claude/Plugins/P/hooks/hooks.json", "/users/X/.claude/plugins/p/a"):
         assert gate.guarded("Write", {"file_path": path}, places)
     assert not gate.guarded("Write", {"file_path": "/Users/x/.claude/plugins/pq/a"}, places)
+    # letters that a disk without case takes for a plain one: the long s
+    long_s = "/Users/x/.claude/plugin\u017f/p/hooks/a"
+    assert gate.guarded("Write", {"file_path": long_s}, places)
+    assert gate.guarded("Write", {"file_path": "/tmp/fetch_ho\u017fts.txt"}, places)
+    for command in ("cat fetch_ho\u017fts.txt", "ls " + long_s):
+        assert gate.guarded("Bash", {"command": command}, places)
 
 
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="needs symbolic links")
 def test_a_link_into_a_guarded_folder_is_followed(tmp_path):
     root, data = tmp_path / "plugin", tmp_path / "data"
     root.mkdir()

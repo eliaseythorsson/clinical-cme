@@ -47,6 +47,18 @@ MAX_LINES = 500  # a forgotten probe stops growing
 MAX_KEYS = 40
 
 
+def own_place():
+    """Whether the probe's folder is a folder, no link to one, and this user's: in a shared
+    folder for temporary files another could have made it."""
+    try:
+        info = os.lstat(PLACE)
+    except OSError:
+        return False
+    return (
+        stat.S_ISDIR(info.st_mode) and getattr(os, "getuid", lambda: info.st_uid)() == info.st_uid
+    )
+
+
 def shape(value):
     """What may be kept of one value: its type, and for text only its length in bytes."""
     if isinstance(value, str):
@@ -101,7 +113,7 @@ def record(event, started):
 
 def hook():
     started = time.monotonic()
-    if not os.path.exists(MARKER):
+    if not own_place() or not os.path.exists(MARKER):
         return
     # the folder for temporary files may be shared: never through a link another put there, nor
     # into a pipe, which would hold up the prompt
@@ -121,7 +133,11 @@ def hook():
 
 def command(arg):
     if arg == "--on":
-        os.makedirs(PLACE, exist_ok=True)
+        if not os.path.lexists(PLACE):
+            os.makedirs(PLACE, mode=0o700)
+        if not own_place():
+            print("hook probe not switched on:", PLACE, "is not a folder of your own")
+            return
         open(MARKER, "w").close()
         print("hook probe on: recording event names, key names and byte counts to", LOG)
     elif arg == "--off":
