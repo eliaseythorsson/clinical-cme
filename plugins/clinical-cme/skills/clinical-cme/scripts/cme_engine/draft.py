@@ -570,20 +570,28 @@ def write_draft(work, part, at=None):
     rnd, items, plan, blocks, flags = c["rnd"], c["items"], c["plan"], c["blocks"], c["flags"]
     set_aside, final = c["set_aside"], c["final"]
     _require_marks(items)
-    told = set_aside and bool(
-        in_work(work, FEEDBACK_QUESTIONS_FILE)
-    )  # the questions' feedback went out already
     name = DRAFT_FILES["final" if final else "questions"]
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
     glossary = len(lines)
     lines.append("")
-    # stopped after the questions' feedback: the closing parts of the final feedback only
-    items_shown = [] if told else items
+    # stopped after the questions' feedback: the closing parts of the final feedback only; stopped
+    # between its pieces: the items no piece held, too (the first piece had every reveal)
+    left = items_unsent(work, _feedback_order(items, part, plan, rnd)) if set_aside else items
     carried = {}  # the claims the message's blocks carry so far (issue #749)
     lines += _draft_feedback(
-        work, rnd, plan, part, items_shown, blocks, flags, used, c["cites"], carried
+        work,
+        rnd,
+        plan,
+        part,
+        left,
+        blocks,
+        flags,
+        used,
+        c["cites"],
+        carried,
+        reveals=len(left) == len(items),
     )
     lines.append("")
     if not final:
@@ -610,6 +618,7 @@ def write_draft(work, part, at=None):
     out["sent_as"] = DRAFT_SENT[name]
     if set_aside:
         out["case_set_aside"] = True
+        out["questions_left"] = [it["key"] for it in left]  # their feedback goes in this message
     return _cards_owed(work, items, out)
 
 
@@ -914,11 +923,12 @@ def _draft_item_lines(
 
 
 def _draft_feedback(
-    work, rnd, plan, part, items_shown, blocks, flags, used, cites=None, carried=None
+    work, rnd, plan, part, items_shown, blocks, flags, used, cites=None, carried=None, reveals=True
 ):
-    """The items' feedback: the reveals first, for every item of the part, then each item in the
-    feedback's order, with the figures' notes beside it. Returns its lines."""
-    lines = _draft_reveals(items_shown, blocks, used)
+    """The items' feedback: the reveals first, for every item of the part (`reveals`: not when an
+    earlier piece held them), then each item in the feedback's order, with the figures' notes
+    beside it. Returns its lines."""
+    lines = _draft_reveals(items_shown, blocks, used) if reveals else []
     for it in _feedback_order(items_shown, part, plan, rnd):
         invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
         lines += _draft_item_lines(
@@ -1012,12 +1022,38 @@ def round_ended(work):
     return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
 
 
+def pieces_sent(times):
+    """How many pieces of the questions' feedback have gone out while the piece that holds the case
+    has not (`turn --sent --piece`: the stamp is `open`); None when it did not go out in pieces, or
+    is complete."""
+    return next(
+        (
+            e.get("pieces") or 0
+            for e in times["stamps"]
+            if e.get("what") == "sent:questions_feedback" and e.get("open")
+        ),
+        None,
+    )
+
+
+def items_unsent(work, order):
+    """The short questions of `order` (the feedback's order) whose feedback has not gone out: all
+    before any went out, none once it is complete, and those past the pieces sent in between."""
+    if not in_work(work, FEEDBACK_QUESTIONS_FILE):
+        return order
+    pieces = pieces_sent(read_times(work))
+    return [] if pieces is None else order[pieces:]
+
+
 def case_seen(work):
     """Has the learner seen the case of the round open in `work` (Stage 1 at least)? It went out with
-    the questions' feedback, or first (case_first, or the case alone), or the learner answered it."""
+    the questions' feedback (its last piece, when in pieces), or first (case_first, or the case
+    alone), or the learner answered it."""
     times = read_times(work)
     have = {e.get("what") for e in times["stamps"]}
-    if in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have:
+    if pieces_sent(times) is None and (
+        in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have
+    ):
         return True
     if times.get("first_block") == "case" and "sent:case" in have:
         return True

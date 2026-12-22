@@ -1215,14 +1215,17 @@ def drafted(E, work, part="questions", at=None):
         "then": "turn --sent",
     }
     if out.get("case_set_aside"):  # the learner ended the round before the case (#140)
-        told = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
+        told, left = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE)), out["questions_left"]
         nxt["send"] = (
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
             'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the round '
             "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
             "one, the reflection prompt (feedback_live.md §2)"
             % (
-                "the questions' feedback went out already, so nothing of it again; "
+                "the feedback on %s, which has not gone out yet (nothing of the pieces that have), "
+                % " and ".join(left)
+                if told and left
+                else "the questions' feedback went out already, so nothing of it again; "
                 if told
                 else "the questions' feedback, ",
                 E.set_aside_line(work),
@@ -1287,15 +1290,7 @@ def unsent_items(E, work):
     """The items drafted alone whose piece has not gone out (#717): drafts and pieces both follow
     the feedback's order, so those past the count of pieces on the open questions' feedback stamp."""
     drafted = [k for k in E.question_order(work) if os.path.isfile(item_path(E, work, k))]
-    sent = next(
-        (
-            e.get("pieces") or 0
-            for e in E.read_times(work)["stamps"]
-            if e.get("what") == "sent:questions_feedback" and e.get("open")
-        ),
-        0,
-    )
-    return drafted[sent:]
+    return drafted[E.pieces_sent(E.read_times(work)) or 0 :]
 
 
 def unsent_line(E, work, keys):

@@ -336,3 +336,42 @@ def test_one_invitation_across_the_pieces_of_a_message(rnd, monkeypatch):
     said = [p.count("reasoned disagreement is welcome") for p in pieces]
     assert said == [1, 0]
     assert read(rnd, "draft_questions.md").count("reasoned disagreement is welcome") == 1
+
+
+def test_a_stop_between_the_pieces_still_gives_the_feedback_not_sent(tmp_path):
+    """The learner ends the round after the first piece: the final draft left out the other
+    questions' feedback as if it had gone out, and called a case never shown "left ungraded"."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    t.turn("--at", at("08:11"))
+    t.turn("--sent", "--piece", "--at", at("08:12"), input="Q1 A, Q2 C.\n\n**Q2** right.")
+    stop = t.turn("--label", "end-round", "--at", at("08:13"), input="I have to stop here.")
+    assert "set aside unread" in stop["next"]["say"][0]["line"]  # it never went out
+    mark_only(t, "Q1", "Q2")
+    out = t.turn("--at", at("08:14"))
+    assert out["phase"] == "feedback"
+    assert "the feedback on Q1, which has not gone out yet" in out["next"]["send"]
+    with open(t.p("draft.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    assert "**Q1 (focused)**" in text and "**Q2**" not in text
+    assert "reveal" not in " ".join(BLOCK_RE.findall(text)) and "the reveal of" not in text
+    assert "set aside unread" in text
+
+
+def test_a_stop_once_every_piece_but_the_case_is_out_repeats_no_feedback(tmp_path):
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    t.turn()
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    mark_only(t, "Q1", "Q2")
+    t.turn()
+    t.turn("--sent", "--piece", input="**Q1** right.")  # the case not sent with it
+    out = t.turn("--label", "end-round", input="I have to stop here.")
+    assert "nothing of it again" in out["next"]["send"]
+    assert "set aside unread" in out["next"]["say"][0]["line"]
