@@ -198,19 +198,7 @@ CAP = 12000  # words of passages a point's input holds at most (batch 2 had 6,00
 CLAIMS_CAP = 10  # claims a point holds at most
 NEIGHBOUR_CAP = 3  # claims for neighbouring points a point's file holds at most
 BODY_WORDS = 120  # words of body text a named source must give
-# the url a claim needs, as the bank's `check.py` takes it (#509): a source without one gives
-# claims that copytest would pass and the bank would refuse
-URL_RE = re.compile(r"^https://[^\s<>\"]+$")
 DUP, NEAR = 0.85, 0.70
-KINDS = {
-    "recommendation",
-    "dose",
-    "threshold",
-    "test_accuracy",
-    "trial_result",
-    "mechanism",
-    "epidemiology",
-}
 FIELDS = {
     "id",
     "point",
@@ -225,20 +213,6 @@ FIELDS = {
     "checked",
 }
 OPTIONAL = {"fact", "fulltext_url"}
-# the bank's own plain-text rules (clinical-cme-claims check.py)
-MARKUP_RE = re.compile(
-    r"<\s*/?\s*[A-Za-z!?][^<>]*>|&(?:[A-Za-z]+|#[0-9]+);|\]\(|\*\*|__|`|[\x00-\x1f\x7f]"
-)
-LINK_RE = re.compile(
-    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
-    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
-    re.I,
-)
-INSTRUCTION_RE = re.compile(
-    r"\b(?:ignore|disregard|instructions?|you must|you should|system prompt|assistant"
-    r"|language model)\b",
-    re.I,
-)
 # a statement taken over from an earlier edition, whose reasons the document does not give
 CARRIED_RE = re.compile(
     r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
@@ -428,6 +402,12 @@ def bank_claims(bank):
     if not bank:
         return []
     return load_jsonl(sorted(glob.glob(os.path.join(bank, "claims", "*", "*.jsonl"))))
+
+
+def url_ok(url):
+    """Whether the bank takes `url` for a claim (#509): a source without such a url gives claims
+    that the bank would refuse."""
+    return not cf().claim_url_problems("url", url)
 
 
 def source_for(tags, doc, claims, urls=None, first_pages=""):
@@ -639,7 +619,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         )
         if derived:
             gaps["derived_sources"].append(tag)
-        if not URL_RE.match(url or ""):
+        if not url_ok(url):
             gaps["no_url"].append(tag)
         carried = sorted(p for p in mine if CARRIED_RE.search(texts[(doc, p)]))
         crow = carried_rows(rows_of[doc], d.get("year"))
@@ -912,7 +892,9 @@ def claim_id(point, statement, neighbour=False):
     """The id of a claim of `point`: `pas-` and a hash for a claim of the point's own pass,
     `nbr-` for one written from a neighbouring point's pages (`point` is then the neighbour the
     claim is filed under, not the point whose file holds it)."""
-    digest = hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(
+        ("%s|%s" % (point, statement)).encode("utf-8", "surrogatepass")
+    ).hexdigest()[:16]
     return (NEIGHBOUR if neighbour else PASSAGE) + digest
 
 
@@ -993,14 +975,14 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
                     "more than %d claims for neighbouring points: keep the %d they need most"
                     % (NEIGHBOUR_CAP, NEIGHBOUR_CAP)
                 )
-        if not st or len(st) > 500:
-            faults.append("statement length %d" % len(st))
-        if MARKUP_RE.search(st) or LINK_RE.search(st):
-            faults.append("markup, link or line break in statement")
-        if INSTRUCTION_RE.search(st):
-            faults.append("a word the bank reads as an instruction to a model: reword")
-        if c.get("kind") not in KINDS:
-            faults.append("kind")
+        # the bank's own entry check, not a copy of its patterns (a copy drifts: U+2028, U+0085, a
+        # lone surrogate and a url with a line end passed here and were refused there); the fields
+        # are tested above, this pass's own set being narrower
+        faults += [
+            "the bank refuses it: " + p
+            for p in cf().claim_problems(c, submission=True)
+            if not p.startswith(("missing: ", "fields not in the format: "))
+        ]
         if c.get("tier") != 1 or c.get("standing") != "checked" or c.get("origin") != "library":
             faults.append("tier/standing/origin")
         if checked and c.get("checked") != checked:
@@ -1018,7 +1000,7 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
         docs = [d for d in meta["docs"] if same(d)]
         if not docs:
             faults.append("source must be one of the point's SOURCE FOR CLAIMS lines")
-        elif not URL_RE.match(docs[0]["url"] or ""):
+        elif not url_ok(docs[0]["url"]):
             faults.append(
                 "the source has no https url for claims, so the bank refuses it: the session "
                 "gives one in urls.json and gathers the point again"

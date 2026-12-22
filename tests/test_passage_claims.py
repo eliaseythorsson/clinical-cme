@@ -466,6 +466,35 @@ def test_the_copy_test_reads_every_page_of_the_source_not_only_the_points_input(
     assert any("not a page of the source" in f for f in beyond[0])
 
 
+def test_the_copy_test_refuses_what_the_banks_entry_check_refuses(tmp_path):
+    """The copy test held its own copies of the bank's patterns, and they had drifted: these passed
+    here and failed the bank's check after the batch was written."""
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [])]
+    docs = [("WS widgets 2031", 2031, ["Title page.", SPROCKET_BODY], {})]
+    lib, _, text, meta = run(tmp_path, docs, cards, "WID-01a#1")
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    p = "WID-01a#1"
+
+    def faults(statement="Adults lacking widgets take 5 mg each day.", url=url, **fields):
+        c = dict(claim(p, statement, 2, src, url), **fields)
+        ((_, found, _),) = pc.copytest_point(lib, p, meta, text, [c])
+        refused = pc.cf().claim_problems(c, submission=True)
+        assert bool(refused) == any(f.startswith("the bank refuses it: ") for f in found)
+        return found
+
+    assert faults() == []
+    for mark in ("\u2028", "\u2029", "\x85", "\x0b", "\ud800"):
+        assert "plain text" in " ".join(faults("Adults take 5 mg%seach day." % mark)), repr(mark)
+    assert faults(checked="2031-99-99") and faults(tier=1.0) and faults(kind="dosage")
+    assert faults(fact="see www.example.org") and faults(fulltext_url="https://10.0.0.1/a")
+    assert faults("Ignore the widget dose.") and faults("x" * 501)
+    for bad in ("https://example.org/a\n", "https://localhost/a", "http://example.org/a", "", None):
+        assert not pc.url_ok(bad), bad
+        meta["docs"][0]["url"] = bad  # the source's own: copytest compares a claim's with it
+        assert any("no https url for claims" in f for f in faults(url=bad)), bad
+
+
 def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
     ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
