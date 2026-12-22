@@ -922,6 +922,26 @@ def test_a_page_of_several_passages_is_rebuilt_in_order_and_empty_pages_keep_the
     assert lib.headings(0) == {3: {"Dosing"}}
 
 
+def test_a_folder_without_the_library_is_refused_and_left_as_it_was(tmp_path, capsys):
+    """sqlite made an empty library.db in it and then failed on that with a traceback."""
+    folder, bank = tmp_path / "lib", tmp_path / "bank"
+    (folder / "_index").mkdir(parents=True)
+    bank.mkdir()
+    points = tmp_path / "points.json"
+    points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
+    to = ["--bank", str(bank)]
+    for command in (
+        ["select", "-"] + to,
+        ["gather", str(points), "--out", str(tmp_path / "b")],
+        ["copytest", str(tmp_path / "b")],
+        ["editions"] + to,
+    ):
+        assert pc.main(command + ["--from-index", str(folder / "_index")]) == 2, command
+        assert "no library at" in capsys.readouterr().out
+    assert pc.main(["editions", str(folder)] + to) == 2
+    assert os.listdir(str(folder / "_index")) == [] and not (tmp_path / "b").exists()
+
+
 def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, capsys):
     docs, cards = two_documents()
     folder = make_library(tmp_path, docs, cards)

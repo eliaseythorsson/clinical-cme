@@ -1389,6 +1389,12 @@ def main(argv=None):
     if a.cmd == "gather" and a.from_index and a.ocr:
         print("--ocr reads page images, and --from-index has none: use one or the other")
         return 2
+    if a.cmd in ("select", "gather", "copytest", "editions", "empty"):
+        # sqlite would make an empty library.db there, and fail on it with a traceback
+        db = os.path.join(a.from_index or os.path.join(a.library, "_index"), "library.db")
+        if not os.path.isfile(db):
+            print("no library at %s (the published index is unpacked from library.db.gz)" % db)
+            return 2
     if a.cmd == "editions":
         base = a.from_index or os.path.join(a.library, "_index")
         tags = library_tags(os.path.join(base, "library.db"))
