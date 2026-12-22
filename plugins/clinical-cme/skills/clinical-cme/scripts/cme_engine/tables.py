@@ -1582,11 +1582,11 @@ WORK_FILES = (
     ),
     (
         "`deck/`",
-        "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, "
-        "`index.html` (the deck page, with the Anki header filled in; "
-        "only when the deck's is older or not known), `cards/index.json` (the rounds sent), "
-        "`cards/<id>.json` (the round's cards with their deck ids) "
-        "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
+        "`save --deck`, `close`, `finish-prepare --deck` and `finish-backfill`, page store: the "
+        "deck artifact's files, `index.html` (only when the deck's is older or not known), "
+        "`cards/index.json` (the rounds sent), `cards/<id>.json` (a round's cards); if "
+        "any, `cards/suspended.json` (set aside for a changed source, #108), "
+        "`cards/suggestions.json`, `cards/signed.json`",
         "the assistant, published to the deck (`deck.md`)",
     ),
     (

@@ -37,7 +37,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,498 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,998 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
+| Lookup: the work folder | `work_folder.md` | 11,987 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,996 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,325 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
