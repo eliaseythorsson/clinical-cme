@@ -69,7 +69,7 @@ The feedback message as the state engine assembles it from the marked grading fo
 _Avoid_: template
 
 **Live part**:
-What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling line, gap summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
+What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling and record lines, the round summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
 
 **Turn**:
 One call of the state engine for one step of a round (`cme.py turn`, ADR 0020): it files what it is given, runs the commands the step needs and prints `next`.
@@ -398,7 +398,7 @@ _Avoid_: deleted topic (ids are never removed)
 The learner's list of where past items and gaps go on a two-level blueprint, applied once with `maintain.py apply-mapping`. Learner data: never committed.
 
 **Block**:
-A run of rounds (default 12) with one domain as its theme (ADR 0003).
+A run of rounds (6 with every spacing preset) with one domain as its theme (ADR 0003).
 
 **Short block**:
 The block of a domain with fewer than four topics: two rounds per topic.

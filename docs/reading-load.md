@@ -22,16 +22,16 @@ role is cut. After changing a reference, paste the command's output here.
 | Role and turn | Files read | Characters | Ceiling |
 |---|---|---|---|
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md` | 43,298 | 43,500 |
-| Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 47,989 | 48,000 |
-| Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 12,976 | 13,000 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,441 | 20,000 |
-| Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,305 | 99,000 |
-| Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,141 | 95,500 |
-| Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,448 | 92,000 |
-| Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,394 | 117,500 |
-| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,456 | 127,500 |
-| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 41,189 | 41,500 |
-| Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,497 | 62,500 |
+| Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 47,879 | 48,000 |
+| Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 12,974 | 13,000 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,395 | 20,000 |
+| Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,046 | 99,000 |
+| Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,035 | 95,500 |
+| Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,189 | 92,000 |
+| Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,135 | 117,500 |
+| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,197 | 127,500 |
+| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 40,897 | 41,500 |
+| Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,224 | 62,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,485 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,463 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
@@ -39,18 +39,18 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,998 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,996 | 4,000 |
-| Lookup: spacing rules | `spacing.md` | 17,325 | 17,500 |
+| Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
-| Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
-| Lookup: the grading form | `round_forms.md` | 16,448 | 16,500 |
+| Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
+| Lookup: the grading form | `round_forms.md` | 16,375 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,700 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,249 | 17,250 |
-| Lookup: a setting or the profile | `state_settings.md` | 18,427 | 18,500 |
+| Lookup: a field of the ledger | `state_layout.md` | 17,245 | 17,250 |
+| Lookup: a setting or the profile | `state_settings.md` | 18,393 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,993 | 6,000 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,824 | 17,500 |
-| Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,480 | 16,500 |
-| Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,985 | 37,000 |
+| Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,387 | 16,500 |
+| Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,890 | 37,000 |
 <!-- /reading-load-table -->
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
