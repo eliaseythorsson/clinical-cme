@@ -466,6 +466,13 @@ SETTLED = {ord(c): None for c in SUB + END + EDGE + "\u00ad\u200b\u2060\ufeff"}
 SETTLED.update({ord(SUP): "^", ord(OPEN): "(", ord(SHUT): ")"})
 STRUCK = ("del", "s", "strike")  # a dose struck out is not the dose
 EMPTY, ABOVE, LEFT = "[empty]", "[as above]", "[as left]"  # what stands in a table's empty cell
+IMAGE = "[image]"  # a picture in a cell, or in the words of a journal's XML
+# an image that stands for a sign: its other text is that sign, or names it
+SIGN_ALT_RE = re.compile(
+    r"(?:[^\w\s]{1,3}|(?:is )?(?:(?:less|greater|more|fewer) than(?: or equal(?: to)?)?|equals?(?: to)?"
+    r"|at least|at most|approximately|plus|minus|plus or minus|times|micro|mu|alpha|beta|gamma))\Z",
+    re.I,
+)
 CELL_LONG, SPANNED = 2000, 20000  # a cell too long for a row; cells spans may add to a table
 
 
@@ -482,6 +489,18 @@ def settled(text):
     return " ".join(text.translate(SETTLED).split())
 
 
+def image_sign(alt):
+    """What an image says in place of a sign (its other text), or None when it is a picture."""
+    alt = " ".join(str(alt or "").split())
+    if not SIGN_ALT_RE.match(alt):
+        return None
+    return alt if len(alt) < 4 else " %s " % alt
+
+
+def struck_by_style(style):
+    return "line-through" in str(style or "").lower()
+
+
 def cell_span(value):
     """How many columns or rows a cell takes, as the document writes it."""
     value = str(value or "").strip()
@@ -492,8 +511,9 @@ def table_lines(rows):
     """The lines of a table, " | " between cells, from its rows [(group, [(text, columns, rows
     it takes)])] (group: its head, a body or its foot, which no cell reaches out of): a cell
     with nothing in it, and one that a cell above or to the left stretches over, say so, so
-    that a dose stays under its own heading. None for a table of one column, which only lays
-    out the page, one with a cell too long for a row, and one stretched past SPANNED."""
+    that a dose stays under its own heading; "" for a row without a word. None for a table of one
+    column, which only lays out the page, one with a cell too long for a row, and one stretched
+    past SPANNED."""
     if all(len(cells) < 2 for _, cells in rows):
         return None
     if any(len(text) > CELL_LONG for _, cells in rows for text, _, _ in cells):
@@ -521,28 +541,41 @@ def table_lines(rows):
         if added > SPANNED:
             return None
         held = {at: left - 1 for at, left in held.items() if left > 1}
-        if any(text for text, _, _ in cells):
-            out.append(" | ".join(line))
+        out.append(" | ".join(line) if any(text for text, _, _ in cells) else "")
     return out
 
 
 class _Html(HTMLParser):
     SKIP = ("script", "style", "nav", "footer", "header", "noscript", "svg", "form")
+    NO_WORDS = ("script", "style", "noscript", "svg")  # of these, what is skipped in a cell too
     BLOCK = ("p", "li", "td", "th", "div", "section", "article", "blockquote", "tr", "br", "dd")
     HEAD = ("h1", "h2", "h3", "h4", "h5")
     PARTS = ("table", "thead", "tbody", "tfoot", "caption")
+    VOID = ("img", "br", "hr", "input", "wbr", "col", "area", "link", "meta", "source")
+    NEXT_ENDS = ("p", "li", "td", "th", "tr", "dd")  # the next of its kind ends one left open
+    HEADING = "heading"  # in a block's place for a page: a heading in a table's cell
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.blocks, self.heading, self.text, self.skip, self.in_head = [], None, [], 0, False
+        self.blocks, self.heading, self.text, self.in_head = [], None, [], False
+        self.skip = []  # the open elements that are not read
         self.tables = []  # the open ones: {"start", "rows", "cell", "group", "plain"}
         self.formula = []  # the open elements of a formula, read whole when it ends
+        self.struck = []  # elements struck out by their style: [name, how many of it are open]
+
+    def in_cell(self):
+        return bool(self.tables) and self.tables[-1]["cell"] is not None
 
     def close_block(self):
         self.end_formula()
         text = settled("".join(self.text))
         self.text = []
-        if text and self.in_head:
+        if text == MARKS["del"][0].strip():  # a row or a part struck out: of its first words
+            self.text = [MARKS["del"][0]]
+        elif text and self.in_head and self.in_cell():
+            # the words of the cell, or, where the table only lays out the page, a heading
+            self.blocks.append((self.HEADING, self.heading, text))
+        elif text and self.in_head:
             self.heading = text[:120]
         elif text:
             self.blocks.append((None, self.heading, text))
@@ -553,7 +586,8 @@ class _Html(HTMLParser):
         if table["cell"] is not None:
             at, wide, down = table["cell"]
             text = "; ".join(b[2] for b in self.blocks[at:])
-            table["rows"][-1][1].append((text, wide, down))
+            table["rows"][-1]["cells"].append((text, wide, down))
+            table["rows"][-1]["blocks"].append((at, len(self.blocks)))
             table["cell"] = None
 
     def table(self, tag, attrs):
@@ -570,7 +604,8 @@ class _Html(HTMLParser):
         table = self.tables[-1]
         self.end_cell()
         if tag == "tr" or tag in ("td", "th") and not table["rows"]:
-            table["rows"].append((table["group"], []))
+            row = {"group": table["group"], "heading": self.heading, "cells": [], "blocks": []}
+            table["rows"].append(row)
         if tag in ("td", "th"):
             told = dict(attrs)
             spans = cell_span(told.get("colspan")), cell_span(told.get("rowspan"))
@@ -579,22 +614,63 @@ class _Html(HTMLParser):
             table["group"] += 1
 
     def end_table(self):
-        """The table that ends is one block a row, in the place of its cells' blocks."""
+        """The table that ends is one block a row, in the place of its cells' blocks; what stands
+        in no cell (its caption) stays where it is."""
         self.end_cell()
         table = self.tables.pop()
-        lines = None if table["plain"] else table_lines(table["rows"])
+        rows, at = table["rows"], table["start"]
+        lines = None if table["plain"] else table_lines([(r["group"], r["cells"]) for r in rows])
+        out = []
         if lines is not None:
-            self.blocks[table["start"] :] = [(None, self.heading, x) for x in lines]
+            for row, line in zip(rows, lines):
+                for start, end in row["blocks"]:
+                    out += self.blocks[at:start]
+                    at = end
+                if line:
+                    out.append((None, row["heading"], line))
+        elif not self.tables:  # the headings in its cells are the page's
+            seen = False
+            for page, heading, text in self.blocks[at:]:
+                if page == self.HEADING:
+                    self.heading, seen = text[:120], True
+                else:
+                    out.append((page, self.heading if seen else heading, text))
+            at = len(self.blocks)
+        self.blocks[table["start"] :] = out + self.blocks[at:]
 
     def end_formula(self):
         if self.formula:
             self.text.append(shown_text(self.formula[0]))
             self.formula = []
 
+    def end_struck(self):
+        self.struck[-1][1] -= 1
+        if not self.struck[-1][1]:
+            self.struck.pop()
+            self.text.append("]")
+
+    def image(self, alt):
+        """An image: the sign it stands for, and in a cell, where a tick may be the whole of
+        it, that there is one. Any other shows nothing."""
+        sign = image_sign(alt)
+        if sign:
+            self.text.append(sign)
+        elif self.in_cell():
+            alt = re.sub(r"[\[\]]", "", " ".join((alt or "").split())[:60])
+            self.text.append(" [image: %s] " % alt if alt else " %s " % IMAGE)
+
     def handle_starttag(self, tag, attrs):
         tag = tag.rpartition(":")[2]
+        if self.struck and tag == self.struck[-1][0]:
+            if tag in self.NEXT_ENDS:
+                self.end_struck()
+            else:
+                self.struck[-1][1] += 1
         if tag in self.SKIP:
-            self.skip += 1
+            if self.skip or tag in self.NO_WORDS or not self.in_cell():
+                if tag == "svg" and not self.skip:
+                    self.image("")
+                self.skip.append(tag)
         elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = tag in self.HEAD
@@ -607,13 +683,22 @@ class _Html(HTMLParser):
             if self.formula:
                 self.formula[-1].append(el)
             self.formula.append(el)
+        elif tag == "img":
+            self.image(dict(attrs).get("alt"))
         elif tag in MARKS:
             self.text.append(MARKS[tag][0])
+        if not self.skip and tag not in self.VOID and struck_by_style(dict(attrs).get("style")):
+            self.struck.append([tag, 1])
+            self.text.append("[struck out: ")
 
     def handle_endtag(self, tag):
         tag = tag.rpartition(":")[2]
+        if self.struck and tag == self.struck[-1][0]:
+            self.end_struck()
         if tag in self.SKIP:
-            self.skip = max(0, self.skip - 1)
+            if tag in self.skip:
+                while self.skip.pop() != tag:
+                    pass
         elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = False
@@ -646,7 +731,10 @@ class _Html(HTMLParser):
 def html_blocks(text):
     p = _Html()
     p.feed(text)
+    p.close()
     p.close_block()
+    while p.tables:  # a table the page never ends
+        p.end_table()
     return p.blocks
 
 
@@ -675,7 +763,20 @@ FORMULA_SIGNS = {
 FORMULA_GROUPS = ("mrow", "mstyle", "mpadded", "mfrac")  # may hold several signs: in brackets
 FORMULA_AGAIN = ("annotation", "annotation-xml")  # the formula written a second time
 # elements of a journal's XML that stand apart from the words beside them
-APART = ("p", "title", "list-item", "def-item", "term", "def", "break", "td", "th", "tr")
+APART = (
+    "p",
+    "title",
+    "list-item",
+    "def-item",
+    "term",
+    "def",
+    "break",
+    "td",
+    "th",
+    "tr",
+    "row",
+    "entry",
+)
 SHOWN_DEPTH = 100  # elements inside each other whose signs are read; deeper, the bare text
 
 
@@ -691,12 +792,19 @@ def shown_text(el, depth=0):
     before, after = MARKS.get(name, (" ", " ") if name in APART else ("", ""))
     if name == "mfenced":
         before, after = el.get("open", "("), el.get("close", ")")
-    once = name == "alternatives" and any(_local(x.tag) == "math" for x in el.iter())
+    if struck_by_style(el.get("style")):
+        before, after = before + MARKS["del"][0], MARKS["del"][1] + after
+    kinds = {_local(x.tag) for x in el.iter()} if name == "alternatives" else ()
+    again = ("tex-math",) if "math" in kinds else ()
+    again += ("inline-graphic",) if "math" in kinds or "tex-math" in kinds else ()
     out = [before, el.text or ""]
     for n, child in enumerate(el, 1):  # the parser leaves comments out
         kind = _local(child.tag)
-        if kind not in FORMULA_AGAIN and not (once and kind == "tex-math"):
-            text = shown_text(child, depth + 1)
+        if kind not in FORMULA_AGAIN and kind not in again:
+            if kind == "inline-graphic":
+                text = image_sign("".join(child.itertext())) or " %s " % IMAGE
+            else:
+                text = shown_text(child, depth + 1)
             if signs:
                 text = signs.get(n, "") + (OPEN + text + SHUT if kind in FORMULA_GROUPS else text)
             elif name == "mfenced" and n > 1:
@@ -706,28 +814,33 @@ def shown_text(el, depth=0):
     return "".join(out + [after])
 
 
+def jats_cell(cell, text_of):
+    """(text, columns, rows it takes) of a cell of a journal's table, HTML's or OASIS's."""
+    text = text_of(cell)
+    if not text and any(_local(x.tag) == "graphic" for x in cell.iter()):
+        text = IMAGE
+    more = cell.get("morerows") or ""  # OASIS counts the rows beyond its own
+    down = int(more) + 1 if re.match(r"[0-9]{1,3}\Z", more) else cell_span(cell.get("rowspan"))
+    return text, cell_span(cell.get("colspan")), down
+
+
 def jats_table(table, text_of):
-    """The rows of a journal's table (`table_lines`, or each row's cells as they come where it
-    is not laid out)."""
-    rows, group = [], 0
+    """The rows of a journal's table (`table_lines`), or, where it is not laid out (a table in
+    it, cells placed by a column's name), each row's cells as they come."""
+    rows, group, plain = [], 0, False
     for part in table.iter():
         name = _local(part.tag)
         group += name in ("thead", "tbody", "tfoot")
-        if name == "tr":
-            cells = [c for c in part if _local(c.tag) in ("td", "th")]
-            rows.append(
-                (
-                    group,
-                    [
-                        (text_of(c), cell_span(c.get("colspan")), cell_span(c.get("rowspan")))
-                        for c in cells
-                    ],
-                )
-            )
-    nested = any(x is not table and _local(x.tag) == "table" for x in table.iter())
-    lines = None if nested else table_lines(rows)
+        plain = plain or name == "table" and part is not table or part.get("namest") is not None
+        if name in ("tr", "row"):
+            cells = [c for c in part if _local(c.tag) in ("td", "th", "entry")]
+            rows.append((group, [jats_cell(c, text_of) for c in cells]))
+    lines = None if plain else table_lines(rows)
     if lines is None:
-        lines = [" ".join(text for text, _, _ in cells if text) for _, cells in rows]
+        lines = [
+            " | ".join(text or EMPTY for text, _, _ in cells) if any(c[0] for c in cells) else ""
+            for _, cells in rows
+        ]
     return lines
 
 

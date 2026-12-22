@@ -1054,9 +1054,21 @@ MATH = [
     ("H<sub>2</sub>5 gear", "H2 5 gear"),
     ("take <del>10 mg</del> 5 mg", "take [struck out: 10 mg] 5 mg"),
 ]
+STYLED = 'style="Text-Decoration: line-through"'
 
 
-@pytest.mark.parametrize("markup, shown", MATH + [('30<a href="#r1">1</a>', "30 1")])
+@pytest.mark.parametrize(
+    "markup, shown",
+    MATH
+    + [
+        ('30<a href="#r1">1</a>', "30 1"),
+        ("take <span %s>10 <span>mg</span></span> 5 mg" % STYLED, "take [struck out: 10 mg] 5 mg"),
+        ('aged <img alt="≥"> 5 and <img alt="less than">9', "aged ≥ 5 and less than 9"),
+        ('a <img alt="our building"> b<img>', "a b"),
+        ("a <img %s>b" % STYLED, "a b"),
+        ("a <svg><title>logo</title></svg>b<form>login</form>", "a b"),
+    ],
+)
 def test_an_html_page_keeps_its_figures_apart_and_its_formulas_signs(markup, shown):
     assert ei.html_blocks("<p>%s</p><p>next</p>" % markup) == [
         (None, None, shown),
@@ -1074,6 +1086,10 @@ def test_an_html_page_keeps_its_figures_apart_and_its_formulas_signs(markup, sho
             "5",
         ),
         ("<alternatives><tex-math>x^2</tex-math><graphic/></alternatives>", "x^2"),
+        ("<alternatives><inline-graphic/><tex-math>x^2</tex-math></alternatives>", "x^2"),
+        ("aged <inline-graphic/>5 mg", "aged [image] 5 mg"),
+        ("aged <inline-graphic><alt-text>≥</alt-text></inline-graphic>5", "aged ≥5"),
+        ("take <x %s>10 mg</x> 5 mg" % STYLED, "take [struck out: 10 mg] 5 mg"),
         ("one<break/>two", "one two"),
     ],
 )
@@ -1102,6 +1118,80 @@ def test_a_table_keeps_every_figure_under_its_own_heading():
     jats = "<article><body><table-wrap><label>T1</label>%s</table-wrap></body></article>" % TABLE
     rows[3] = "[as above] | 1 mg | 3 mg 4 mg"
     assert ei.jats_blocks(jats.encode()) == [(None, "T1", row) for row in rows]
+
+
+def html_texts(page):
+    return [(b[1], b[2]) for b in ei.html_blocks(page)]
+
+
+def test_what_stands_in_no_cell_of_a_table_stays_and_so_does_its_place():
+    page = (
+        "<h2>D</h2><p>before</p><table><caption>Doses in mg/kg</caption><tr><td>Drug</td><td>Dose"
+    )
+    page += (
+        "</td></tr>loose<tr><td>A</td><td>5</td></tr><tr><td></td><td></td></tr></table><p>after"
+    )
+    said = ["before", "Doses in mg/kg", "Drug | Dose", "loose", "A | 5", "after"]
+    assert html_texts(page) == [("D", x) for x in said]
+
+
+@pytest.mark.parametrize(
+    "cell, text",
+    [
+        ("<h4>5 mg</h4>", "5 mg"),
+        ("<h4>5 mg</h4><p>daily</p>", "5 mg; daily"),
+        ("<form>5 mg <nav>x</nav></form>", "5 mg x"),
+        ('<img alt="tick">', "[image: tick]"),
+        ("<img>", "[image]"),
+        ("<svg><text>x</text></svg>", "[image]"),
+        ("<p %s>5 mg</p><p>4 mg</p>" % STYLED, "[struck out: 5 mg]; 4 mg"),
+        ("<script>x</script>", "[empty]"),
+    ],
+)
+def test_a_cell_is_said_to_be_empty_only_when_it_is(cell, text):
+    page = "<h2>D</h2><table><tr><td>A</td><td>%s</td></tr></table><p>after</p>" % cell
+    assert html_texts(page) == [("D", "A | " + text), ("D", "after")]
+
+
+def test_a_row_struck_out_or_of_headings_and_a_page_laid_out_by_a_table():
+    page = "<table><tr><th><h4>Gear</h4><th><h4>Dose</h4><tr %s><td>A<td>5<tr><td>B<td>6" % STYLED
+    # a table that is never ended, its rows and cells left open
+    assert [x for _, x in html_texts(page)] == ["Gear | Dose", "[struck out: A | 5]", "B | 6"]
+    outer = "<h1>T</h1><table><tr><td><h2>One</h2><p>a</p>%s<h2>Two</h2>b</td></tr></table><p>c</p>"
+    inner = "<table><tr><td>x</td><td><h4>y</h4></td></tr></table>"
+    assert html_texts(outer % inner) == [
+        ("One", "a"),
+        ("One", "x | y"),
+        ("Two", "b"),
+        ("Two", "c"),
+    ]
+
+
+def test_a_heading_among_rows_or_in_a_layout_within_a_layout_is_of_what_follows():
+    row = "<tr><td>A</td><td>5</td></tr>"
+    page = "<h2>D</h2><table>%s<h3>Later</h3>%s</table>" % (row, row)
+    assert html_texts(page) == [("D", "A | 5"), ("Later", "A | 5")]
+    inner = "<table><tr><td><h3>In</h3><p>x</p></td></tr></table>"
+    page = "<table><tr><td><h2>One</h2></td><td>%s</td></tr></table>" % inner
+    assert html_texts(page) == [("In", "x")]
+
+
+def test_a_journals_other_table_keeps_its_columns():
+    def rows(table):
+        jats = '<article xmlns:o="u"><body><table-wrap><o:table>%s</o:table></table-wrap></body>'
+        return [b[2] for b in ei.jats_blocks((jats % table + "</article>").encode())]
+
+    row = "<o:row>%s</o:row>"
+    assert rows(
+        row % '<o:entry morerows="1">A</o:entry><o:entry>5</o:entry><o:entry/>'
+        + row % "<o:entry>6</o:entry><o:entry><graphic/></o:entry>"
+    ) == ["A | 5 | [empty]", "[as above] | 6 | [image]"]
+    # placed by a column's name, which is not read: no cell is said to stand under another
+    placed = (
+        '<o:entry namest="a" nameend="b" morerows="1">A</o:entry><o:entry/><o:entry>5</o:entry>'
+    )
+    rest = row % "<o:entry>B</o:entry><o:entry>6</o:entry>" + row % "<o:entry/><o:entry/>"
+    assert rows(row % placed + rest) == ["A | [empty] | 5", "B | 6"]
 
 
 def test_a_list_inside_a_table_is_read_with_its_row_only():
