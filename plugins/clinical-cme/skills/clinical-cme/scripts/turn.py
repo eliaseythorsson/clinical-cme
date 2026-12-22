@@ -2658,6 +2658,7 @@ def planning(E, args, flags):
         path = os.path.join(folder, name)
         if os.path.isfile(path):
             os.remove(path)
+    E.checks_clear(folder)
     alone = prep_only(E, work)
     argv = ["prepare", "--work", work]
     # --replace matters only here: after a close the next round is always planned anew

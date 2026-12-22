@@ -87,6 +87,7 @@ from .lint import (
     lint_lines,
     lint_round,
     lint_summary,
+    repeated_claims_problem,
     write_lint_details,
 )
 from .network import take_network
@@ -630,6 +631,7 @@ def cmd_finish_prepare(args):
         revised=args.revised,
     )
     _stop_on_incomplete(folder, key_problems, lint)
+    lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -782,7 +784,8 @@ def _checks_warnings(args, checks):
     out = []
     if checks["keys_not_signed"]:
         out.append(
-            "%d key(s) rest on a claim not yet signed (a dose, threshold or figure, or tier 3): kept, "
+            "%d key(s) rest on a claim not yet signed (a dose, threshold or figure, or tier 3) or not "
+            "read as it now stands: kept, "
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )
