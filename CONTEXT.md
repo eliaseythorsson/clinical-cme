@@ -196,7 +196,7 @@ The learner's own statement of what they hold on one decision point, kept word f
 _Avoid_: dispute, topic note, override
 
 **Rest**:
-The minimum of three days before a tested topic or a new gap can come back.
+The minimum number of days before a tested topic or a new gap can come back: 21 with Wide spacing (the default), 14 with Balanced, 7 with Focused.
 
 **Page file**:
 What the engine writes for the page (`data/page.json`): exactly what it may show, already blinded.

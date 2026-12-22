@@ -5,6 +5,12 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.14.0
+
+- **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
+  adds a second round with its own numbers of questions and with or without the case. The page
+  shows both estimates and which round is next. Your rounds stay as they are until you change them.
+
 ## Flashcard deck 1.6.0
 
 - **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and

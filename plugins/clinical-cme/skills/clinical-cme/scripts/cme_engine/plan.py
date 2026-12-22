@@ -41,6 +41,7 @@ from .spacing import spacing_policy
 from .themed_blocks import (
     all_sessions_for_novelty,
     block_mix,
+    block_questions,
     block_status,
     next_case_format,
     pace,
@@ -107,9 +108,9 @@ def plan_options_given(given):
 
 def round_size(st, opts):
     """(case, mcqs, focused): the round's counts, the mix in force unless an option changes it."""
-    mix = plan_counts(st)
     if opts["case"] and opts["no_case"]:
         die("--case and --no-case cannot both be given")
+    mix = plan_counts(st, True if opts["case"] else False if opts["no_case"] else None)
     n_case = 0 if opts["no_case"] else 1 if opts["case"] else mix["case"]
     n_mcqs = opts["mcqs"] if opts["mcqs"] is not None else mix["mcqs"]
     n_focused = opts["focused"] if opts["focused"] is not None else mix["focused"]
@@ -717,7 +718,13 @@ def slotted(st, el, size, opts, rng):
         and total >= 2
         and (total >= 4 or not s.last_session_had_new())
     )
-    mix = block_mix(len(shorts), el.block["round"], el.backlog, el.policy) if theme else None
+    mix = (
+        block_mix(
+            len(shorts), el.block["round"], el.backlog, el.policy, block_questions(st, el.block)
+        )
+        if theme
+        else None
+    )
     # Due repeats take the first slots (the focused questions, when the round has them), then the
     # theme, then the wildcard.
     shares = (

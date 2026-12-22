@@ -765,6 +765,118 @@ def test_only_a_card_on_signed_figures_is_recorded(tmp_path):
     assert recorded(tmp_path / "spelled", [word], "Give {{c1::two}} tablets of it.") is None
 
 
+def held_by_bank(cid, standing, statement="Give widgetol 40 mg once daily.", **more):
+    uses = {"key": True, "teach": True, "card": True, "why": []}
+    return dict(plan_claim(cid, standing, statement=statement, **more), uses=uses)
+
+
+BLANK = "Give widgetol {{c1::40 mg}} once daily."
+
+
+def test_a_signature_is_read_from_the_banks_own_entry_never_from_the_authors_file(tmp_path):
+    amount = dict(statement="Give widgetol 40 mg once daily.")
+    typed = dict(standing="signed", signed="2026-12-01")
+    for kind in ("trial_result", "dose", "threshold", "recommendation"):
+        own = new_claim("qc1", kind=kind, **amount, **typed)
+        assert recorded(tmp_path / kind, [own], BLANK) is None, kind
+    # a signed claim of the bank's that states no figure covers none of the card's
+    word = held_by_bank("b1", "signed", "Widgets hum when loose.", kind="mechanism")
+    assert recorded(tmp_path / "word", [word], BLANK) is None
+    # the control: the bank's own signed dose
+    assert recorded(tmp_path / "ok", [held_by_bank("b1", "signed", kind="dose")], BLANK) == ["b1"]
+
+
+@pytest.mark.parametrize("same", [False, True])
+def test_a_new_claim_under_a_bank_id_borrows_no_signature(tmp_path, same):
+    """The key and the card would take the bank's signature and the author's figure."""
+    signed = held_by_bank("b1", "signed", "Give widgetol 20 mg once daily.", kind="dose")
+    folder = tmp_path / "x"
+    compose_one_card(folder, [signed], plan_claims=[signed])
+    (kit,) = folder.rglob("kit_questions.md")
+    assert "[b1, qc2]" in (kit.parent / "sealed_questions.md").read_text()  # the key rests on it
+    own = dict(signed, statement=signed["statement"] if same else "Give widgetol 40 mg once daily.")
+    rows = [json.loads(x) for x in (kit.parent / "claims_questions.jsonl").read_text().splitlines()]
+    (kit.parent / "claims_questions.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows + [own]), encoding="utf-8"
+    )
+    said = kit.parent / "claims_verdicts_questions.jsonl"
+    said.write_text(said.read_text() + json.dumps({"id": "b1", "verdict": "confirmed"}) + "\n")
+    plan = {}
+    out = cme.checks_compose(str(kit.parent), plan, "2026-12-13")
+    (first, *_) = cme.parse_cards(kit.read_text(encoding="utf-8"))[0]
+    assert cme.card_digest(first) not in plan["cards_gated"]  # a copy of the bank's line neither
+    line = cme.card_verdict((kit.parent / "evidence_questions.md").read_text(), first["fact"])
+    if same:
+        assert out["keys_not_signed"] == 0 and line["verdict"] == "verified"
+    else:
+        assert out["keys_not_signed"] == 1  # the key is marked, and the card dropped
+        assert line["verdict"] == "dropped" and "two claims" in line["reason"]
+
+
+def test_a_card_under_a_borrowed_id_does_not_wait_for_that_ids_signature(tmp_path):
+    """It would be released with the author's figure once the bank's other one is signed."""
+    b1 = held_by_bank("b1", "corroborated", "Give widgetol 20 mg once daily.", kind="dose")
+    b1["uses"] = {"key": False, "teach": True, "card": False, "why": [WHY]}
+    b1["if_confirmed"] = b1["uses"]
+    folder = tmp_path / "x"
+    text = compose_one_card(folder, [b1], plan_claims=[b1])
+    assert may_go(text) == ("waiting", True)  # the control
+    (path,) = folder.rglob("claims_questions.jsonl")
+    own = dict(b1, statement="Give widgetol 40 mg once daily.")
+    path.write_text(path.read_text() + json.dumps(own) + "\n", encoding="utf-8")
+    said = path.parent / "claims_verdicts_questions.jsonl"
+    said.write_text(said.read_text() + json.dumps({"id": "b1", "verdict": "confirmed"}) + "\n")
+    cme.checks_compose(str(path.parent), {}, "2026-12-13")
+    assert may_go((path.parent / "evidence_questions.md").read_text()) == ("dropped", False)
+
+
+def test_one_id_for_two_of_the_authors_claims_carries_nothing():
+    dose = new_claim("qc1", kind="dose")
+    assert cme._claim_clashes({}, [dose, new_claim("qc1", kind="mechanism")]) == {"qc1"}
+    assert cme._claim_clashes({}, [dose, dict(dose, locator="Section 9")]) == set()
+    assert cme._claim_clashes({"b1": dict(dose, id="b1")}, [dose]) == set()
+
+
+def test_the_banks_judgement_in_the_authors_folder_is_known_by_its_digest(tmp_path):
+    """`claims_plan.json` and `cards_signed.json` lie where the author writes."""
+    folder = tmp_path / "next"
+    folder.mkdir()
+    path = folder / cme.CARDS_SIGNED_FILE
+    path.write_text(json.dumps({"facts": ["w/x/y"]}), encoding="utf-8")
+    info = {"engine_files": {cme.CARDS_SIGNED_FILE: cme.file_digest(str(path))}}
+
+    def signed(info):
+        st = {"cards_waiting": [one()]}
+        got = cme._cards_signed(str(tmp_path), info, st, DAY)
+        return got, st["cards_waiting"][0].get("signed")
+
+    assert signed(info) == ((1, 0), "2026-12-22")
+    assert signed({}) == ((0, 0), None)  # this job wrote none
+    path.write_text(json.dumps({"facts": ["w/x/y", "w/x/z"]}), encoding="utf-8")
+    assert signed(info) == ((0, 0), None)
+    assert cme.engine_file_changed(info, str(folder), cme.CARDS_SIGNED_FILE)
+    path.unlink()
+    assert cme.engine_file_changed(info, str(folder), cme.CARDS_SIGNED_FILE)
+    assert not cme.engine_file_changed({}, str(folder), cme.CARDS_SIGNED_FILE)
+
+
+def test_claims_keeps_the_digests_and_finish_prepare_refuses_a_changed_plan(tmp_path):
+    w = Learner(tmp_path / "w").setup(
+        tmp_path, config=dict({"mcqs": 1, "claims_first": True}, **ON)
+    )
+    seed(w.store("data", "state.json"), [entry("widget/humming/interval")])
+    w.open(today=PLAN_DAY)
+    w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
+    claims(w)
+    claims(w, "--fetched")
+    info = w.read_json("work.json")
+    assert set(info["engine_files"]) == {"claims_plan.json", cme.CARDS_SIGNED_FILE}
+    path = Path(w.p("next", "claims_plan.json"))
+    path.write_text(path.read_text(encoding="utf-8").replace("{", "{ ", 1), encoding="utf-8")
+    r = w.run("--today", PLAN_DAY, "finish-prepare", "--work", w.path, ok=False)
+    assert "not as the engine wrote it" in r.stdout + r.stderr
+
+
 def test_a_later_save_of_the_round_keeps_the_card_it_released(tmp_path):
     """The age of the judgement holds back a first release only: the card may be in the deck."""
     rnd = Round(tmp_path).setup(config=ON)

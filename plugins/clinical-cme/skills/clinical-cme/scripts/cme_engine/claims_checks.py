@@ -596,22 +596,40 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
-def _card_replaces_mark(card, ids, claims):
+def _claim_clashes(bank, new):
+    """The ids under which the author's files give a claim that is not the one already held under it:
+    another than the bank's, or two of the author's own. What a round may do with such an id would be
+    read from one of them and its text from the other, so it may do nothing (#756)."""
+
+    def says(c):
+        return [c.get(k) for k in ("statement", "kind", "tier", "source", "url")]
+
+    held, out = {cid: says(c) for cid, c in bank.items()}, set()
+    for c in new:
+        if held.setdefault(c["id"], says(c)) != says(c):
+            out.add(c["id"])
+    return out
+
+
+def _card_replaces_mark(card, ids, claims, signed_ids):
     """Whether a verified card may take the place of one marked UNSIGNED (#756), by what it rests on:
     every claim that states a figure is signed, whatever its kind (a trial result can state a dose
-    and needs no signature of its own), and at least one claim is signed or the card's own text
-    states no figure."""
+    and needs no signature of its own), and there is such a claim or the card's own text states no
+    figure. `signed_ids`: the bank's own claims it holds signed; a standing in the author's file is
+    the author's word, never a signature. Whether the card's figure is the signed one is the item
+    check's to say, not read here."""
 
     def figures(text, claim=None):
         src = (claim or {}).get("source")
         return claim_figures(text, src.get("year") if isinstance(src, dict) else None)
 
-    rests = [claims.get(cid) or {} for cid in ids]
-    signed = [c.get("standing") == "signed" for c in rests]
-    if any(not s and figures(c.get("statement"), c) for s, c in zip(signed, rests)):
+    stated = [
+        cid for cid in ids if figures((claims.get(cid) or {}).get("statement"), claims.get(cid))
+    ]
+    if any(cid not in signed_ids for cid in stated):
         return False
     text = CLOZE_RE.sub(r"\2", "%s %s" % (card.get("cloze"), card.get("context")))
-    return bool(ids) and (any(signed) or not figures(text))
+    return bool(ids) and (bool(stated) or not figures(text))
 
 
 def checks_compose(folder, plan, today, revised=False):
@@ -652,7 +670,13 @@ def checks_compose(folder, plan, today, revised=False):
     all_new = [c for s in parts for c in new[s]]
     waits = {}
     uses = checks_uses(bank, all_new, verdicts, today, waits)
+    for cid in _claim_clashes(bank, all_new):
+        why = "one id names two claims"
+        uses[cid] = {"key": False, "teach": False, "card": False, "why": [why]}
+        waits.pop(cid, None)
     claims = dict(bank, **{c["id"]: c for c in all_new})
+    signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
+    signed_ids -= {c["id"] for c in all_new}
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -667,7 +691,19 @@ def checks_compose(folder, plan, today, revised=False):
     }
     for s in parts:
         part = _compose_part(
-            folder, s, plan, bank, new[s], claims, verdicts, uses, today, revised, out, waits
+            folder,
+            s,
+            plan,
+            bank,
+            new[s],
+            claims,
+            verdicts,
+            uses,
+            today,
+            revised,
+            out,
+            waits,
+            signed_ids,
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -779,7 +815,19 @@ def checks_bank_counts(folder, parts, bank, verdicts):
 
 
 def _compose_part(
-    folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out, waits=None
+    folder,
+    sealed,
+    plan,
+    bank,
+    new,
+    claims,
+    verdicts,
+    uses,
+    today,
+    revised,
+    out,
+    waits=None,
+    signed_ids=(),
 ):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
@@ -873,7 +921,7 @@ def _compose_part(
             flagged = card.get("fact") in flagged_cards
             lines.append(_card_line(card, ids, claims, status, uses, flagged, today, waits))
             verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
-            if verdict == "verified" and _card_replaces_mark(card, ids, claims):
+            if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
         lines.append("")
     name = EVIDENCE_FOR[sealed]

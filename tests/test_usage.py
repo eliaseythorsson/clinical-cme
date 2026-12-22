@@ -169,11 +169,11 @@ def test_the_case_comes_every_other_round_by_whether_the_last_round_had_one():
 def test_a_round_stopped_before_its_case_leaves_the_case_for_the_next():
     st = economy_from("mid_curriculum")
     st["sessions"][-1]["case"] = None
-    assert cme.case_in_turn(st) is True
+    assert cme.plan_counts(st)["case"] == 1
     st["sessions"][-1]["case"] = {"topic": "CARD-01"}
-    assert cme.case_in_turn(st) is False
+    assert cme.plan_counts(st)["case"] == 0
     st["sessions"], st["previous"] = [], []
-    assert cme.case_in_turn(st) is True  # a new learner's first round has the case
+    assert cme.plan_counts(st)["case"] == 1  # a new learner's first round has the case
 
 
 def test_a_round_without_its_case_is_planned_as_the_same_round_with_no_case_and_spacing_is_untouched():
@@ -311,7 +311,8 @@ def test_a_mix_saved_on_the_page_under_economy_is_the_learners_own():
             "updated": LATER,
         },
     )
-    assert changes == {"mcqs": 3}  # against the mix the page showed: the preset's
+    # against the mix the page showed, the preset's: the round without the case goes too
+    assert changes == {"mcqs": 3, "other_round": None}
     assert cme.mix_in_force(st) == {"mcqs": 3, "focused": 1, "case": True, "case_every": 1}
     assert st["config"]["set_by_learner"] == ["mcqs", "focused", "case"]
 
@@ -323,9 +324,12 @@ def test_the_page_file_shows_the_usage_and_the_preset_mix_with_its_case():
         page["settings"]["usage"]["value"] == "economy"
         and page["settings"]["usage"]["set_at"] is None
     )
-    assert page["round"]["mix"] == {"mcqs": 2, "focused": 1, "case": True, "case_every": 2}
+    # as two rounds that take turns (#759): with the case, and without
+    assert page["round"]["mix"] == {"mcqs": 2, "focused": 1, "case": True}
+    assert page["round"]["other"] == {"mcqs": 2, "focused": 1, "case": False}
+    assert page["round"]["next"] == "mix"
     full = cme.page_doc(ledger())
-    assert "case_every" not in full["round"]["mix"] and full["settings"]["usage"]["value"] == "full"
+    assert "other" not in full["round"] and full["settings"]["usage"]["value"] == "full"
 
 
 # ---------------------------------------------------------------- the page's control
@@ -368,7 +372,8 @@ def test_the_page_shows_the_economy_mix_with_its_case_every_other_round(tmp_path
     st["config"].update(usage="economy", set_by_learner=[])
     out = render(store_with(tmp_path, st), "--db")
     assert "2 MCQs + 1 focused question + 1 case every other round" in out["ids"]["settings"]
-    assert "Economy" in out["ids"]["settings"] and "every other round" in out["ids"]["mix-lead"]
+    assert "Economy" in out["ids"]["settings"] and out["hidden"]["mix-b"] is False
+    assert "Next round: " in out["ids"]["mix-est"]
 
 
 # ---------------------------------------------------------------- a page usage change and the prepared round
