@@ -686,23 +686,13 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     return b;
   }
 
-  // what a search looks through, lower-cased once a session and again when its text has been read
-  const hays = new WeakMap();
-  function hayOf(s){
-    let h = hays.get(s);
-    if (!h || h.full !== !!s._full) {
-      h = {full: !!s._full, text: [s.id, s.title, s.summary, (s.tags || []).join(" "), (s.topics || []).join(" "), s.transcript, s.closing, s.addendum].join(" ").toLowerCase()};
-      hays.set(s, h);
-    }
-    return h.text;
-  }
   function renderList(loaded){
     const q = ($("q").value || "").trim().toLowerCase();
     const list = $("s-list"); list.innerHTML = "";
     $("c-sessions").textContent = sessions.length || "";
     const hits = sessions.filter(s => {
       if (!q) return true;
-      const hay = hayOf(s);
+      const hay = [s.id, s.title, s.summary, (s.tags || []).join(" "), (s.topics || []).join(" "), s.transcript, s.closing, s.addendum].join(" ").toLowerCase();
       return q.split(/\s+/).every(w => hay.includes(w));
     });
     if (q && !fullText && !loadingAll && loaded !== true) loadAllSessions().then(() => renderList(true));

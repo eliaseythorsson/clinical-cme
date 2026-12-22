@@ -13,8 +13,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   sync; two taps in a row both count.
 - A session that could not be read says so and opens at the next try, instead of "only the summary is
   stored"; a backup that would lack a session is not saved; the session you opened last is the one shown.
-- Search answers at once in a long history. By keyboard, opening and closing a session or marking an
-  entry keeps your place; small grey text is darker. Dates are shown as text whatever they hold.
+- A search says when it could not read every session. By keyboard, opening and closing a session or
+  marking an entry keeps your place; small grey text is darker. Dates are shown as text whatever they
+  hold.
 
 ## Flashcard deck 1.7.2
 
