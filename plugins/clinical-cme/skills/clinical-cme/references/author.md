@@ -74,7 +74,7 @@ Planning notes:
 - The plan's `guideline_region`, `specialty`, units and profile are applied as rules 2–4 say:
   the pitch of every item, and the background, evidence depth and sources its kit holds, come
   from the profile's paragraphs by rule 4.
-- An item with `subtopic` in the plan is written to that sub-topic of its topic (the
+- An item with `subtopic` is written to that sub-topic of its topic (the
   disease): the topic came by its schedule, the sub-topic is the engine's choice within it
   (`why`: `untested`, `weakest`, or `gap` when it retests a gap on that sub-topic). Ask about
   one of its `points` (the decision points the blueprint lists), or another decision point
@@ -86,14 +86,14 @@ Planning notes:
   them. `already_used` names the sub-topic of each earlier stem: a different decision point
   of a sub-topic tested before is welcome, the same vignette is not. An item you place in a
   `new_in_domain` slot names the sub-topic you wrote to when its topic has them.
-- An item with `retest_gap` in the plan re-tests that gap: the same decision point in a new
+- An item with `retest_gap` re-tests that gap: the same decision point in a new
   clinical context (transfer). Write `retests: <retest_gap.id>` in that item's key header
   (rule 9), as the plan's `how` line says; without it a good answer cannot close the gap.
 - An item with `decision_point`: write that point alone, in a new case, as its `how` says.
-- An item with `positions` in the plan is on a topic where the learner holds a position on
+- An item with `positions` is on a topic where the learner holds a position on
   one decision point, in their own words: key nothing on that point, and put the line
   rule 12 asks for on the verification list (rule 12).
-- An item with `depth` in the plan gets a `deeper` block in its kit section, at that level,
+- An item with `depth` gets a `deeper` block in its kit section, at that level,
   and a line on the verification list for each study it names (rule 8). The item itself is
   written no differently: the depth is about its feedback, not its difficulty.
 - A `drill` is built into its item (`drills.md`; `question_design.md` §11.5).
