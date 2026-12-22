@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .cards import CARD_RE, UNSIGNED_OK, parse_cards
+from .cards import CARD_RE, CLAIMS_GATE, UNSIGNED_OK, parse_cards
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -535,6 +535,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
     unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
+    waits_for = None  # the first of them: the card's source is its (#756)
     may_go = True  # each of them a dose or threshold sound but for its signature (#756)
     held = [(waits or {})[cid][0] for cid in ids if cid in (waits or {})]  # all, re-gated later
     for cid in ids:
@@ -549,6 +550,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         u = uses.get(cid) or {}
         if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
             unsigned.append(waits[cid][0])
+            waits_for = waits_for or cid
             may_go = may_go and waits[cid][2]
             continue
         if not u.get("card"):
@@ -564,7 +566,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             "- %s | dropped | the item check found it beyond its claims | tried: claims check"
             % fact
         )
-    c = claims.get(ids[0]) or {}
+    c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
     where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
@@ -582,6 +584,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         )
         if may_go:
             line += " | %s" % UNSIGNED_OK
+    else:
+        line += " | %s" % CLAIMS_GATE
     return line
 
 

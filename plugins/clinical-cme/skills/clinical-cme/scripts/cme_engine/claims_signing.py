@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-from .cards import cards_still_waiting, cards_unsigned
+from .cards import cards_still_waiting, cards_unsigned, deck_deleted
 from .claims_format import (
     CLAIM_ID_RE,
     CLAIM_NEEDS_SIGNATURE,
@@ -105,11 +105,12 @@ def claim_card_unsigned(bank, cid):
 
 
 def claim_edited_since(claim, made):
-    """Whether a physician changed what `claim` states on or after `made` (YYYY-MM-DD; "": ever):
-    a card written from it before then says the old text, which no signature on the new one
-    covers (#756)."""
+    """Whether a physician changed what `claim` states, or the source or address it states it from, on
+    or after `made` (YYYY-MM-DD; "": ever): a card written from it before then says the old text or
+    links the old page, which no signature on the new one covers (#756)."""
     return any(
-        str(h.get("at"))[:10] >= made and h.get("statement") not in (None, claim.get("statement"))
+        str(h.get("at"))[:10] >= made
+        and any(k in h and h[k] != claim.get(k) for k in ("statement", "source", "url"))
         for h in claim.get("history") or []
     )
 
@@ -279,7 +280,12 @@ def cards_unsigned_at_close(st, sid):
     """What `close` prints as `cards_unsigned` (#756), or None when the deck holds no such card:
     `count` (the cards released marked UNSIGNED and neither signed nor in doubt since), `new` (of
     them, this round's) and `line`, the close's one line."""
-    held = [e for e in cards_unsigned(st) if not e.get("signed") and not e.get("doubt")]
+    gone = deck_deleted(st)  # the learner deleted these (#758)
+    held = [
+        e
+        for e in cards_unsigned(st)
+        if not e.get("signed") and not e.get("doubt") and e["fact"] not in gone
+    ]
     if not held:
         return None
     n, new = len(held), sum(1 for e in held if e["round"] == sid)
