@@ -367,6 +367,171 @@ def test_struck_out_text_is_said_to_be():
         assert text_of(body) == "Give [struck out: 10 mg] 5 mg."
 
 
+def test_what_is_struck_out_by_its_style_is_said_to_be():
+    line = b' style="color: red; text-decoration: LINE-THROUGH"'
+    assert text_of(b"<p>Give <span" + line + b">10 <span>mg</span> od</span> 5 mg</p>") == (
+        "Give [struck out: 10 mg od] 5 mg"
+    )
+    # the next paragraph ends one that has no end of its own: its dose stands
+    assert text_of(b"<div><p" + line + b">10 mg<p>5 mg</div>") == "[struck out: 10 mg]\n5 mg"
+    assert text_of(b"<p>a<br" + line + b">5 mg</p>") == "a\n5 mg"
+    assert text_of(b'<p style="text-decoration: underline">5 mg</p>') == "5 mg"
+
+
+def test_a_fraction_of_raised_and_lowered_figures_is_one():
+    assert text_of(b"<p>1<sup>1</sup>/<sub>2</sub> tablets</p>") == "1 1/2 tablets"
+    assert text_of(b"<p>1 <sup>1</sup>&frasl;<sub>2</sub> tablets</p>") == "1 1/2 tablets"
+    assert text_of(b"<p>1<sup>1</sup>&frasl;2 tablets</p>") == "1 1/2 tablets"
+    assert text_of(b"<p>give <sup><b>3</b></sup>/<sub>4</sub>5</p>") == "give 3/4 5"
+    # a power over something is no fraction
+    assert text_of(b"<p>10<sup>9</sup>/L, m<sup>2</sup>/2, 2<sup>1</sup>/H<sub>2</sub></p>") == (
+        "10^9/L, m^2/2, 2^1/H2"
+    )
+
+
+def test_a_note_s_number_never_runs_into_the_figure_beside_it():
+    assert text_of(b"<p><sup>1</sup>50 mg</p>") == "^1 50 mg"
+    assert text_of(b"<p><sup>1</sup>.5 mg</p>") == "^1 .5 mg"
+    assert text_of(b"<p>log<sub>10</sub>5, IC<sub>50</sub> of 3<sub>2</sub></p>") == (
+        "log10 5, IC50 of 3 2"
+    )
+    assert text_of(b'<p>of 30<a href="#r">1</a> mg</p>') == "of 30 1 mg"
+    assert text_of(b"<p>of 30<xref>1</xref> mg</p>", "application/xml") == "of 30 1 mg"
+    assert text_of(b"<p>CHA<sub>2</sub>DS<sub>2</sub>-VASc <a>2</a>, <b>1</b>0 mg</p>") == (
+        "CHA2DS2-VASc 2, 10 mg"
+    )
+
+
+def test_a_number_before_a_fraction_of_a_formula_is_apart_from_it():
+    half = b"<mfrac><mn>1</mn><mn>2</mn></mfrac>"
+    assert text_of(b"<p>give <math><mn>1</mn>" + half + b"</math> tablets</p>") == (
+        "give 1 1/2 tablets"
+    )
+    assert text_of(b"<math><msup>" + half + b"<mn>3</mn></msup></math>") == "(1/2)^3"
+    grouped = (
+        b"<mfrac><mrow><mn>1</mn></mrow><mstyle><mi>a</mi><mo>+</mo><mi>b</mi></mstyle></mfrac>"
+    )
+    assert text_of(b"<math>" + grouped + b"</math>") == "1/(a+b)"
+    rows = b"<mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd>3</mtd></mtr></mtable>"
+    assert text_of(b"<math>" + rows + b"</math>") == "1 2\n3"
+
+
+def test_a_root_and_the_brackets_of_a_formula_are_shown():
+    assert text_of(b"<math><msqrt><mn>16</mn></msqrt></math>") == "\u221a16"
+    several = b"<math><msqrt><mi>a</mi><mo>+</mo><mi>b</mi></msqrt></math>"
+    assert text_of(several) == "\u221a(a+b)"
+    assert text_of(b"<math><mroot><mn>8</mn><mn>3</mn></mroot></math>") == "8^(1/3)"
+    ab = b"<math><mroot><mrow><mi>a</mi><mi>b</mi></mrow><mn>3</mn></mroot></math>"
+    assert text_of(ab) == "(ab)^(1/3)"
+    fenced = b"<math><mn>2</mn><mfenced><mi>a</mi><mi>b</mi></mfenced></math>"
+    assert text_of(fenced) == "2(a,b)"
+    square = b'<math><mfenced open="[" close="]"><mi>a</mi></mfenced></math>'
+    assert text_of(square) == "[a]"
+
+
+def test_a_formula_written_twice_is_read_once():
+    xml = "application/xml"
+    tex = b"<tex-math>\\frac{1}{2}</tex-math>"
+    half = b"<mml:math><mml:mfrac><mml:mn>1</mml:mn><mml:mn>2</mml:mn></mml:mfrac></mml:math>"
+    for both in (tex + half, half + tex):
+        body = b"<p>give <alternatives>" + both + b"</alternatives> tablet</p>"
+        assert text_of(body, xml) == "give 1/2 tablet"
+    # TeX alone is all there is of the formula
+    assert text_of(b"<p>" + tex + b"</p>", xml) == "\\frac{1}{2}"
+    assert text_of(b"<p><alternatives>" + tex + b"</alternatives> x</p>", xml) == "\\frac{1}{2} x"
+    noted = (
+        b"<math><semantics><mfrac><mn>1</mn><mn>2</mn></mfrac><annotation>\\frac12</annotation>"
+        b"</semantics></math> tablet"
+    )
+    assert text_of(noted) == "1/2 tablet"
+    assert text_of(b"<p><math><mn>1</mn><annotation>x</math> made-up</p>") == "1 made-up"
+
+
+def test_a_table_keeps_every_figure_under_its_own_heading():
+    head = b"<tr><th>Drug</th><th>Normal</th><th>CrCl &lt;30</th></tr>"
+    row = b"<tr><td>A</td><td>&nbsp;</td><td>5<br>\nmg</td></tr>"
+    assert text_of(b"<table>" + head + row + b"</table>") == (
+        "Drug | Normal | CrCl <30\nA | [empty] | 5; mg"
+    )
+    # cells that stretch over rows and columns, rows and cells without an end of their own
+    wide = (
+        b"<table><caption>T 1</caption><tr><th>D<th colspan=2>Dose<tr><td rowspan=2>A<td>IV<td>5"
+        b"<tr><td>PO<td>10<tr><td colspan=3>Notes<tr><td>B<td>PO<td rowspan=2>7<tr><td>C<td>IV</table>x"
+    )
+    assert text_of(wide) == (
+        "T 1\nD | Dose | [as left]\nA | IV | 5\n[as above] | PO | 10\nNotes\nB | PO | 7\n"
+        "C | IV | [as above]\nx"
+    )
+    # none reaches out of its part of the table, however far it says it does
+    parts = b"<table><thead><tr><th rowspan=0>H<th>I</thead><tbody><tr><td>1<td>2</table>"
+    assert text_of(parts) == "H | I\n1 | 2"
+    corner = b"<table><tr><td rowspan=2 colspan=2>A</td></tr><tr><td>x</td><td>y</td></tr></table>"
+    assert text_of(corner).split("\n")[1] == "[as above] | [as above] | x | y"
+    assert text_of(b"<table><tr><td>5 | 6</td><td>7</td></tr></table>") == "5 \u00a6 6 | 7"
+
+
+def test_the_other_tables_of_journals_are_read_too():
+    xml = "application/xml"
+    rows = (
+        b'<o:row><o:entry morerows="1">A</o:entry><o:entry>5</o:entry></o:row>'
+        b"<o:row><o:entry>10</o:entry></o:row>"
+    )
+    assert text_of(b"<o:table>" + rows + b"</o:table>", xml) == "A | 5\n[as above] | 10"
+    # cells placed by the names of columns are not guessed at
+    named = b'<o:row><o:entry namest="c1">5</o:entry><o:entry>10</o:entry></o:row>'
+    assert text_of(b"<o:table>" + named + b"</o:table>", xml) == "5\n10"
+
+
+def test_a_table_that_only_lays_out_the_page_stays_in_lines():
+    inner = b"<table><tr><td>5</td><td></td><td>10</td></tr></table>"
+    body = b"<table><tr><td>menu</td><td><p>one</p>" + inner + b"<p>two</p></td></tr></table>"
+    assert text_of(body) == "menu\none\n5 | [empty] | 10\ntwo"
+    assert text_of(b"<table><tr><td>a</td></tr><tr><td>b<br>c</td></tr></table>") == "a\nb\nc"
+    long = b"<table><tr><td>" + b"w " * fs.CELL_LONG + b"</td><td>5<br>6</td></tr></table>"
+    assert text_of(long).endswith("w\n5\n6")
+    assert text_of(b"<table><tr><td>never<td>ended") == "never\nended"
+
+
+def test_cells_that_stretch_have_a_bound_for_the_whole_page(monkeypatch):
+    monkeypatch.setattr(fs, "SPANNED", 3)
+    table = b"<table><tr><td colspan=3>a</td><td>b</td></tr></table>"
+    assert text_of(table) == "a | [as left] | [as left] | b"
+    assert text_of(table + table) == "a | [as left] | [as left] | b\na\nb"
+    down = b"<table><tr><td rowspan=9>a<td>b" + b"<tr><td>c" * 5 + b"</table>"
+    assert text_of(down) == "a\nb" + "\nc" * 5  # never a row with a cell out of its column
+
+
+def test_tables_nested_past_all_sense_are_read_in_seconds():
+    start = time.monotonic()
+    body = "<table><tr><td rowspan=1000 colspan=1000>a<td>b" * 30000 + "</table>" * 30000
+    assert fs.as_text(body, "html")[0].count("a") >= 30000
+    wide = "<table><tr>" + "<td rowspan=1000 colspan=1000>a" * 80000 + "</table>"
+    assert fs.as_text(wide, "html")[0].count("a") == 80000
+    assert time.monotonic() - start < 20
+
+
+def test_an_image_of_a_sign_is_that_sign():
+    body = '<p>if CrCl <img src="ge.gif" alt="&ge;"> 30 or <img alt="less than or equal to">5</p>'
+    assert text_of(body.encode()) == "if CrCl \u2265 30 or less than or equal to 5"
+    assert text_of(b'<p>5 mg<img alt="A made-up logo"><img alt="More"></p>') == "5 mg"
+    graphic = b"<p>CrCl <inline-graphic/> 30</p>"
+    assert text_of(graphic, "application/xml") == "CrCl [image] 30"
+    # a cell with a tick is not an empty one
+    ticks = b'<table><tr><td>A</td><td><img alt="Yes"></td><td><svg></svg></td><td><img></td></tr></table>'
+    assert text_of(ticks) == "A | [image: Yes] | [image] | [image]"
+    alone = b"<table><tr><td><img alt=Logo></td><td></td></tr></table><script>run()</script>"
+    assert read(NICE, page(NICE, alone))[1] == "not reached: www.nice.org.uk needs a browser"
+
+
+def test_every_part_that_stands_on_its_own_line_does():
+    assert text_of(b"<header>5</header><footer>10</footer>5<hr>10") == "5\n10\n5\n10"
+    assert text_of(b"<p>5 mg<break/>10 mg</p>", "application/xml") == "5 mg\n10 mg"
+
+
+def test_a_soft_hyphen_shows_nothing():
+    assert text_of("<p>para\u00adcetamol &shy;5</p>".encode()) == "paracetamol 5"
+
+
 def test_the_markup_inside_a_title_of_xml_is_dropped_on_every_python():
     xml = b"<sec><title>Dose of <italic>X</italic> at 10<sup>9</sup>/L</title><p>made-up</p></sec>"
     assert text_of(xml, "application/xml") == "Dose of X at 10^9/L\nmade-up"

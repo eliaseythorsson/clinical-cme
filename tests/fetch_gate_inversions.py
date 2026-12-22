@@ -642,7 +642,7 @@ SOURCE_INVERSIONS = [
     # ---- the text
     (
         "reader: a superscript is the next digit",
-        '        elif tag == "sup":\n            self.parts.append("^")  # 10^9/L, m^2: a raised figure is not the next digit\n',
+        '        elif tag == "sup":\n            self.parts.append(_SUP)  # 10^9/L, m^2: a raised figure is not the next digit\n',
         "",
     ),
     (
@@ -657,8 +657,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: scripts are text",
-        "        if tag in _SKIP:\n            self.skip += 1\n        elif tag in _BLOCK:",
-        "        if tag in _BLOCK:",
+        "            self.skip += 1\n",
+        "            self.skip += 0\n",
     ),
     (
         "reader: the header's charset ignored",
@@ -667,8 +667,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the page's own charset ignored",
-        '    if meta:\n        names.append(meta.group(1).decode("ascii", "replace"))\n',
-        "",
+        '        names.append(meta.group(1).decode("ascii", "replace"))\n',
+        "        pass\n",
     ),
     (
         "reader: the page's charset before the header's",
@@ -863,8 +863,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: white space folded by a pattern that looks back",
-        '    lines = (" ".join(line.split()) for line in "".join(parser.parts).split("\\n"))\n    return "\\n".join(line for line in lines if line), " ".join("".join(parser.title).split())',
-        '    text = re.sub(r"[ \\t\\r\\f\\v]+", " ", "".join(parser.parts))\n    return re.sub(r"\\s*\\n\\s*", "\\n", text).strip(), " ".join("".join(parser.title).split())',
+        '    lines = (" ".join(line.split()) for line in settled("".join(parser.parts)).split("\\n"))\n    text = "\\n".join(line for line in lines if line)\n',
+        '    text = re.sub(r"[ \\t\\r\\f\\v]+", " ", settled("".join(parser.parts)))\n    text = re.sub(r"\\s*\\n\\s*", "\\n", text).strip()\n',
     ),
     (
         "reader: CDATA found by a pattern that looks ahead",
@@ -1208,6 +1208,207 @@ SOURCE_INVERSIONS = [
         "reader: loading a file of the plugin leaves a cache beside it",
         '        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file',
         '        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    open(path + "c", "w").close()',
+    ),
+    # ---- the 2026-12-22 pass: figures kept apart, tables, formulas, bytes
+    (
+        "reader: a fraction read as a power",
+        "        text = _FRACTION.sub(",
+        '        text = re.compile("(?!)").sub(',
+    ),
+    (
+        "reader: the whole number runs into its fraction",
+        '(m[1] and m[1] + " ", m[2]',
+        "(m[1], m[2]",
+    ),
+    (
+        "reader: a power over a figure is a fraction",
+        "\\s*(?:[/\\u2215\\u2044]\\s*%s|\\u2044)\\s*",
+        "\\s*(?:[/\\u2215\\u2044]\\s*%s|[/\\u2044])\\s*",
+    ),
+    (
+        "reader: two figures that touch are one number",
+        '_BETWEEN.sub(" ", ',
+        '_BETWEEN.sub("", ',
+    ),
+    (
+        "reader: a dose of .5 runs into a note's number",
+        '+(?=\\.?\\d)" %',
+        '+(?=\\d)" %',
+    ),
+    (
+        "reader: a lowered figure has no edge",
+        '        elif tag == "sub":\n            self.parts.append(_SUB)\n',
+        "",
+    ),
+    (
+        "reader: a raised figure has no end",
+        '        elif tag == "sup" or tag == "sub":\n            self.parts.append(_END)',
+        '        elif tag == "sub":\n            self.parts.append(_END)',
+    ),
+    (
+        "reader: a link has no edge before it",
+        '        elif tag == "a" or tag == "xref":\n            self.parts.append(_EDGE)\n        elif tag in _STRUCK:\n            self.parts.append("[struck',
+        '        elif tag in _STRUCK:\n            self.parts.append("[struck',
+    ),
+    (
+        "reader: a number of a formula has no edge",
+        '        if tag == "mn":\n            self.parts.append(_EDGE)\n            end = _EDGE\n        elif tag',
+        "        if tag",
+    ),
+    (
+        "reader: brackets round one sign",
+        '_ONE_SIGN.sub(_EDGE + r"\\1" + _EDGE, text)',
+        "text",
+    ),
+    (
+        "reader: a root is not shown",
+        '            self.parts.append("\\u221a" + _OPEN)\n            end += _SHUT\n',
+        "            pass\n",
+    ),
+    (
+        "reader: a third root is a power",
+        '    "mroot": {2: "^(1/"},  # the third root of 8 is 8^(1/3)\n',
+        "",
+    ),
+    (
+        "reader: brackets of a formula are lost",
+        '            self.parts.append(named.get("open", "(") or "")\n',
+        "",
+    ),
+    (
+        "reader: a style that strikes out is not seen",
+        '"line-through" in (value or "").lower()',
+        '"line-through" in (value or "")',
+    ),
+    (
+        "reader: a struck paragraph without an end goes on",
+        "            if tag in _NEXT_ENDS:",
+        "            if False:",
+    ),
+    (
+        "reader: an element with no end is struck out for ever",
+        " and tag not in _VOID:",
+        ":",
+    ),
+    (
+        "reader: TeX read beside its formula",
+        '                self.parts[place[0] : place[1]] = [""] * (place[1] - place[0])',
+        "                pass",
+    ),
+    (
+        "reader: TeX read after its formula",
+        "                    del self.parts[place[0] :]",
+        "                    pass",
+    ),
+    (
+        "reader: a formula's annotation is read",
+        "        elif tag in _AGAIN and self.mute is None:\n            self.mute = len(self.math)\n",
+        "",
+    ),
+    (
+        "reader: an annotation without an end mutes the page",
+        "                if self.mute is not None and len(self.math) <= self.mute:\n                    self.mute = None\n",
+        "",
+    ),
+    (
+        "reader: an empty cell vanishes",
+        'row.append(text if _SIGNS.sub("", text).strip() else EMPTY)',
+        "row.extend([text] if text else [])",
+    ),
+    (
+        "reader: a cell with a tick is empty",
+        "        elif self.tables and self.tables[-1].cell:\n            self.parts",
+        "        elif False:\n            self.parts",
+    ),
+    (
+        "reader: a cell that reaches down is not held",
+        "                    if down > 1:\n                        held[column] = down\n",
+        "",
+    ),
+    (
+        "reader: a cell reaches down for ever",
+        "left - 1 for place, left in held.items() if left > 1",
+        "left for place, left in held.items() if left > 1",
+    ),
+    (
+        "reader: a cell reaches into the next part of its table",
+        "                group, held = now, {}",
+        "                group = now",
+    ),
+    (
+        "reader: a cell reaches over one column only",
+        "line.append(LEFT if step else text)",
+        "line.extend([] if step else [text])",
+    ),
+    (
+        "reader: a table round a table is laid out",
+        "        if self.tables:\n            self.tables[-1].plain = True\n",
+        "",
+    ),
+    (
+        "reader: cells placed by name are guessed at",
+        '        self.plain = self.plain or "namest" in attrs\n',
+        "",
+    ),
+    (
+        "reader: a long cell makes a row",
+        "                if len(text) > CELL_LONG:\n                    return None\n",
+        "",
+    ),
+    (
+        "reader: cells that stretch have no bound",
+        "        return self.spanned <= SPANNED",
+        "        return self.spanned >= 0",
+    ),
+    (
+        "reader: a row short of its cells past the bound",
+        "            if self.spanned > SPANNED:\n                return None\n",
+        "",
+    ),
+    (
+        "reader: a bar inside a cell looks like two cells",
+        '                text = text.replace(" | ", " \\u00a6 ")\n',
+        "",
+    ),
+    (
+        "reader: an image of a sign is lost",
+        "        if _SIGN_ALT.match(alt):",
+        "        if not alt:",
+    ),
+    (
+        "reader: a logo's words are text",
+        "        if _SIGN_ALT.match(alt):",
+        "        if alt:",
+    ),
+    (
+        "reader: images alone are a page",
+        '    if not _NO_WORDS.sub("", text):  # images and empty cells alone are no page\n        text = ""\n',
+        "",
+    ),
+    (
+        "reader: a dash of windows is a control",
+        "        return text.translate(_C1) if re",
+        "        return text if re",
+    ),
+    (
+        "reader: one bad byte makes a page of UTF-8 windows-1252",
+        ">= 2 * lost:  # no fewer read than lost",
+        "< 0:",
+    ),
+    (
+        "reader: the mark of UTF-8 is not looked for",
+        '    if raw[:3] == b"\\xef\\xbb\\xbf":',
+        "    if False:",
+    ),
+    (
+        "reader: a page's own UTF-16 is believed",
+        '    if meta and not re.match(rb"utf-?16", meta.group(1), re.I):',
+        "    if meta:",
+    ),
+    (
+        "reader: soft hyphens stay",
+        '_EDGE + "\\u00ad\\u200b\\u2060\\ufeff"}',
+        '_EDGE + "\\u200b\\u2060\\ufeff"}',
     ),
 ]
 
