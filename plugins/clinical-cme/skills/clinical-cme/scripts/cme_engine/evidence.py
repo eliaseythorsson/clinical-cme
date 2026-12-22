@@ -54,7 +54,7 @@ from .library_format import (
     row_from_columns,
     split_row_id,
 )
-from .listen import SHORT_WORD, Rung, _plain, split_words
+from .listen import Rung, begins_word, keyword_forms, split_words
 from .podcasts import show_key
 from .utilities import LIBRARY_REPO_RE, die, load_json, today_from
 from .work import NEXT_DIR, PLAN_FILE, PUBLISH_DIR, in_work, work_info
@@ -124,12 +124,12 @@ def newer_line(what, version, ours):
 
 def _phrase(word):
     """A keyword as a full-text phrase: its folded words in order, the last one a prefix
-    unless the keyword is short (as `Rung` reads a keyword); None for one without a letter or
+    unless `Rung` reads it as a whole word (`begins_word`); None for one without a letter or
     digit."""
     tokens = re.findall(r"[^\W_]+", fold_text(word))
     if not tokens:
         return None
-    return '"%s"%s' % (" ".join(tokens), " *" if len(_plain(word)) > SHORT_WORD else "")
+    return '"%s"%s' % (" ".join(tokens), " *" if begins_word(word) else "")
 
 
 def _spaced_words(text):
@@ -166,45 +166,6 @@ def claim_words(text):
     word)."""
     text = text or ""
     return split_words(text) if re.search(r"[;\n]", text) else text.split()
-
-
-# An inflection the matching looks past (issue #552), the longest first. The database's index
-# stems its words, so it finds "widget" for "widgets"; the check after it reads the keyword at the
-# start of a word, and would drop the passage. A keyword's last word is read by its forms instead,
-# so that the two agree on the forms a checker writes most (a plural, -ing, -ed).
-INFLECTIONS = ("ies", "ing", "ed", "es", "s")
-NOT_INFLECTED = ("ss", "us", "is")  # "fibrosis", "plexus", "abscess": the word itself
-BRITISH_RE = re.compile(r"[^aeiour]r$")  # "centr-es", "titr-ed": the e is the word's own
-
-
-def keyword_forms(word):
-    """The forms a keyword is looked for by (each at the start of a word, as `Rung` reads it):
-    its last word without the first INFLECTIONS ending whose removal leaves more than SHORT_WORD
-    letters ("widgets" → "widget", "glimmering" → "glimmer"); as written when the word has none,
-    ends in NOT_INFLECTED, or would be left short.
-    - -ies leaves its i ("studies" → "studi", which finds "studied"), and the -y form counts too
-      ("study"; a whole word when short: "bodies" → "body").
-    - -es or -ed after a consonant other than r, then r, loses only its s or d ("centres" →
-      "centre"), so that the British -re still reads as -er too; a doubled r is no -re
-      ("referred" → "referr", which finds "referral").
-    - A root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the
-      matching reads either spelling there only before a vowel, which the ending was.
-    A form can be broader than the index's own stem (a root shorter than it, the spelling
-    fold): in the database it then counts only in a passage another keyword fetched (#379)."""
-    head, _, last = _plain(word).rpartition(" ")
-    forms = [last]
-    if not last.endswith(NOT_INFLECTED):
-        for end in INFLECTIONS:
-            if last.endswith(end):
-                root = last[: -len(end)] + ("i" if end == "ies" else "")
-                root += "e" if end in ("es", "ed") and BRITISH_RE.search(root) else ""
-                root = root[:-1] if root.endswith(("is", "iz")) else root
-                if len(root) > SHORT_WORD:
-                    forms = [root]
-                    break
-        if last.endswith("ies") and len(last) > 5:
-            forms.append(last[:-3] + "y")
-    return [(head + " " + f).strip() for f in forms]
 
 
 def _rungs(words):

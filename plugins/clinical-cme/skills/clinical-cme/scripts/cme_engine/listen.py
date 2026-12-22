@@ -127,10 +127,37 @@ def _marked(word):
     return " ".join(w.split()).strip(_HYPHEN + " ")
 
 
+def _end(word):
+    """What may not follow a keyword in the text, as the pattern's last part. A keyword is the
+    start of a word ("" here: a plural or a longer form counts), but
+    - one of up to SHORT_WORD letters is a whole word (SAB, TB);
+    - a last digit is not followed by another ("stage 3" finds 3a and not 30);
+    - of several words, a last one of one or two letters is not followed by a letter ("group A"
+      is not "group and", "vitamin D" finds D3 and not "vitamin deficiency"), and a roman
+      numeral of two or more by nothing but one letter a to c ("class II" finds IIa, not III)."""
+    w = _plain(word)
+    if len(w) <= SHORT_WORD:
+        return r"(?![^\W_])"
+    words = re.split("[ %s]" % _HYPHEN, w)
+    if words[-1][-1:].isdigit():
+        return r"(?!\d)"
+    if re.fullmatch("[ivx]{2,}", words[-1]):
+        return r"(?![a-c]?[^\W_a-c]|[a-c]{2})"
+    if len(words) > 1 and len(words[-1]) <= 2:
+        return r"(?![^\W\d_])"
+    return ""
+
+
+def begins_word(word):
+    """Whether a full-text search may read the keyword's last word as the start of one (its
+    prefix search): where the pattern leaves it open, or shuts out only another digit."""
+    return _end(word) in ("", r"(?!\d)")
+
+
 def keyword_pattern(word, joined=False):
     """The regular expression source of one keyword, for text in lower case: at the start of a
-    word (so a plural or a longer form counts; a keyword of up to SHORT_WORD letters is a whole
-    word), spaces and hyphens alike, British or American spelling alike. `joined`: a hyphen of
+    word (so a plural or a longer form counts, but for a short last word or a number: `_end`),
+    spaces and hyphens alike, British or American spelling alike. `joined`: a hyphen of
     the keyword may also be nothing in the text (non-invasive finds noninvasive)."""
     w = _marked(word) if joined else _plain(word)
     out, at = [], 0
@@ -140,7 +167,7 @@ def keyword_pattern(word, joined=False):
         at = m.end()
     out.append(re.escape(w[at:]))
     body = "".join(out).replace(r"\ ", _GAP + "+").replace(re.escape(_HYPHEN), _GAP + "*")
-    return r"(?<![^\W_])" + body + (r"(?![^\W_])" if len(_plain(word)) <= SHORT_WORD else "")
+    return r"(?<![^\W_])" + body + _end(word)
 
 
 def keyword_anchor(word, joined=False):
@@ -154,6 +181,45 @@ def keyword_anchor(word, joined=False):
         at = m.end()
     runs.append(w[at:])
     return max((p for r in runs for p in re.split("[ %s]" % _HYPHEN, r)), key=len)
+
+
+# An inflection the matching looks past (issue #552), the longest first. The database's index
+# stems its words, so it finds "widget" for "widgets"; the check after it reads the keyword at the
+# start of a word, and would drop the passage. A keyword's last word is read by its forms instead,
+# so that the two agree on the forms a checker writes most (a plural, -ing, -ed).
+INFLECTIONS = ("ies", "ing", "ed", "es", "s")
+NOT_INFLECTED = ("ss", "us", "is")  # "fibrosis", "plexus", "abscess": the word itself
+BRITISH_RE = re.compile(r"[^aeiour]r$")  # "centr-es", "titr-ed": the e is the word's own
+
+
+def keyword_forms(word):
+    """The forms a keyword is looked for by (each at the start of a word, as `Rung` reads it):
+    its last word without the first INFLECTIONS ending whose removal leaves more than SHORT_WORD
+    letters ("widgets" → "widget", "glimmering" → "glimmer"); as written when the word has none,
+    ends in NOT_INFLECTED, or would be left short.
+    - -ies leaves its i ("studies" → "studi", which finds "studied"), and the -y form counts too
+      ("study"; a whole word when short: "bodies" → "body").
+    - -es or -ed after a consonant other than r, then r, loses only its s or d ("centres" →
+      "centre"), so that the British -re still reads as -er too; a doubled r is no -re
+      ("referred" → "referr", which finds "referral").
+    - A root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the
+      matching reads either spelling there only before a vowel, which the ending was.
+    A form can be broader than the index's own stem (a root shorter than it, the spelling
+    fold): in the database it then counts only in a passage another keyword fetched (#379)."""
+    head, last = re.match(r"(.*[ %s])?(.*)" % _HYPHEN, _plain(word), re.S).groups()
+    forms = [last]
+    if not last.endswith(NOT_INFLECTED):
+        for end in INFLECTIONS:
+            if last.endswith(end):
+                root = last[: -len(end)] + ("i" if end == "ies" else "")
+                root += "e" if end in ("es", "ed") and BRITISH_RE.search(root) else ""
+                root = root[:-1] if root.endswith(("is", "iz")) else root
+                if len(root) > SHORT_WORD:
+                    forms = [root]
+                    break
+        if last.endswith("ies") and len(last) > 5:
+            forms.append(last[:-3] + "y")
+    return [(head or "") + f for f in forms]
 
 
 def same_names(word):
@@ -200,14 +266,16 @@ class Rung:
 
 class Keyword:
     """One keyword, ready to be looked for in lower-case text: as written (either spelling, a
-    medicine under either name) or, for a keyword of several words, all of its words in the
-    title or close together in the description."""
+    medicine under either name, its last word in its other forms: `keyword_forms`) or, for a
+    keyword of several words, all of its words in the title or close together in the
+    description."""
 
     def __init__(self, word, whole=False):
         self.word = word
         names = same_names(word)
-        self.pattern = re.compile("|".join(keyword_pattern(n, True) for n in names))
-        self.anchors = tuple(sorted({keyword_anchor(n, True) for n in names}))
+        forms = [f for n in names for f in keyword_forms(_marked(n))]
+        self.pattern = re.compile("|".join(keyword_pattern(f, True) for f in forms))
+        self.anchors = tuple(sorted({keyword_anchor(f, True) for f in forms}))
         parts = [p for p in re.split("[ %s]" % _HYPHEN, _marked(word)) if p and p not in _STOP]
         self.parts = (
             [Keyword(p, True) for p in parts]
@@ -926,8 +994,8 @@ def session_cases(st, sid):
 
 def read_verdicts(value):
     """{focus: (verdict, better)} of the testing note's `listening`: {focus: "good" | "weak" |
-    "wrong"} or {focus: {"verdict": …, "better": "an episode the learner would have wanted"}};
-    stops on any other shape."""
+    "wrong"} or {focus: {"verdict": …, "better": "an episode the learner would have wanted"}}
+    (better: None where nothing is said of one); stops on any other shape."""
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -944,7 +1012,7 @@ def read_verdicts(value):
             )
         out[focus_id(key)] = (
             verdict,
-            " ".join(better.split())[:CASE_TEXT] or None if better else None,
+            None if better is None else " ".join(better.split())[:CASE_TEXT],
         )
     return out
 
@@ -952,7 +1020,8 @@ def read_verdicts(value):
 def set_verdicts(st, sid, verdicts, today):
     """The learner's verdicts on a round's episodes into its cases; a focus named without its
     item's number (`case` for `case.1`) is the item's only episode. Returns (the verdicts
-    newly set or changed, the foci named that the round has no episode for)."""
+    newly set or changed, the foci named that the round has no episode for). A verdict given
+    without a `better` episode keeps the one named before; an empty one takes it back."""
     mine = session_cases(st, sid)
     changed, unknown = [], []
     for key, (verdict, better) in verdicts.items():
@@ -963,6 +1032,7 @@ def set_verdicts(st, sid, verdicts, today):
             unknown.append(key)
             continue
         case = hit[0]
+        better = case.get("better") if better is None else better or None
         if (case.get("verdict"), case.get("better")) != (verdict, better):
             case.update(verdict=verdict, better=better, judged=iso(today))
             changed.append(case["focus"])
