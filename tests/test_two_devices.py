@@ -9,6 +9,7 @@ import json
 import pytest
 
 from examples import cme
+from test_deck import page, round_card, round_files
 from test_deck_edges import CARD, deck, reviews, rewritten, visit  # noqa: F401  (a fixture)
 from test_deck_signing import WRONG, edit, rests, signable, signatures
 from test_deck_signing import deck as signing_deck
@@ -333,3 +334,145 @@ def test_a_transcript_brings_no_second_first_heading(tmp_path):
     html = out["ids"]["s-detail"]
     assert "<h1" not in html and '<h2 class="h1">Round</h2>' in html
     assert '<h3 class="h2">Item</h3>' in html and '<h6 class="h6">Deep</h6>' in html
+
+
+# ---- the second look (round 2 of the review)
+
+
+OLD = "drug/setting"
+
+
+def split_round(tmp_path):
+    """(files, db): a statement of two blanks in the deck, and a later round's card that replaces it."""
+    files = round_files(tmp_path, {"S0001": []})
+    base = dict(
+        page(tmp_path, db={}, files=round_files(tmp_path, {"S0001": [round_card(1)]}))["db"][CARD]
+    )
+    base.update(fact=OLD, statement="st", cloze="{{c1::a}} {{c2::b}}")
+    db = {"cards/st.c%d" % n: dict(base, id="st.c%d" % n, blank=n) for n in (1, 2)}
+    new = dict(round_card(2, session="S0009", fact=OLD + "/dose"), replaces=OLD)
+    files = round_files(tmp_path, {"S0009": [new]})
+    return files, db, "cards/" + new["id"]
+
+
+def resting(db):
+    return [bool(db["cards/st.c%d" % n].get("gone")) for n in (1, 2)]
+
+
+def test_a_blank_reviewed_during_the_load_still_makes_way_for_its_new_card(tmp_path):
+    files, db, new = split_round(tmp_path)
+    theirs = dict(db["cards/st.c1"], log=[["2026-11-28", 3, 0, 3]], state="review", s=3, d=5)
+    out = page(tmp_path, db=db, files=files, meanwhile={new: {"cards/st.c1": theirs}})
+    assert new in out["db"] and resting(out["db"]) == [True, True]
+    assert out["db"]["cards/st.c1"]["log"] == theirs["log"]
+
+
+def test_a_load_stopped_after_the_new_card_lays_the_old_text_to_rest_next_time(tmp_path):
+    files, db, new = split_round(tmp_path)
+    out = page(tmp_path, db=db, files=files, fail={"cards/st.c1": 1})
+    assert new in out["db"] and resting(out["db"]) == [False, False]
+    out = page(tmp_path, db=out["db"], files=files)
+    assert resting(out["db"]) == [True, True]
+
+
+def test_a_file_read_again_takes_out_nothing_newer(tmp_path):
+    files, db, new = split_round(tmp_path)
+    db = page(tmp_path, db=db, files=files)["db"]
+    db.pop("deck/summary")
+    later = dict(db["cards/st.c1"], gone=None, session="S0020", released="2027-01-01")
+    out = page(tmp_path, db=dict(db, **{"cards/st.c1": later}), files=files)
+    assert resting(out["db"]) == [False, True]
+
+
+def test_a_card_had_from_another_round_takes_nothing_out(tmp_path):
+    files, db, new = split_round(tmp_path)
+    mine = dict(db["cards/st.c1"], id=new.split("/")[1], fact=OLD + "/dose", statement=None)
+    out = page(tmp_path, db=dict(db, **{new: dict(mine, session="S0002")}), files=files)
+    assert out["db"][new]["session"] == "S0002" and resting(out["db"]) == [False, False]
+
+
+def test_a_card_changed_under_the_answer_is_not_rated_as_it_was(tmp_path):
+    """The owner is known late, and his "Wrong" from another device is still being applied."""
+    one, two = signable(1), signable(2, rests(1))
+    made = signing_deck(tmp_path, one, two, actions=WRONG)
+    late = dict(signatures(made)[0], done=False)
+    out = signing_deck(
+        tmp_path,
+        one,
+        two,
+        sigs=[late],
+        ownerLate=True,
+        hangs=[path(2)],
+        actions=[{"late": 4000}, "show-answer", {"lists": "answer"}, "rate-3", {"stop": True}],
+    )
+    now = out["db"][path(1)]
+    assert now["suspended"] == "flagged" and now["log"] == one["log"]
+
+
+def statement(deck, **more):  # noqa: F811
+    base = dict(deck[1][CARD], fact=OLD, statement="st", cloze="{{c1::a}} {{c2::b}}", **more)
+    return {"cards/st.c%d" % n: dict(base, id="st.c%d" % n, blank=n, n=n) for n in (1, 2)}
+
+
+def test_the_card_on_the_screen_is_shown_anew_when_the_old_ones_go(tmp_path, deck):  # noqa: F811
+    """Deleting the old cards takes over a version rewritten elsewhere; the one on the screen stayed
+    the old text, and the next rating wrote it back."""
+    db = {k: v for k, v in deck[1].items() if not k.startswith("cards/")}
+    db.update(statement(deck))
+    theirs = dict(rewritten(db["cards/st.c1"]), statement=None, blank=None)
+    put = {"put": "cards/st.c1", "data": theirs}
+    acts = ["show-answer", "more-open", "old-delete", put, "old-delete"]
+    out = visit(tmp_path, (deck[0], db), *acts)
+    assert "After it, give" in out["ids"]["cloze"]["html"] and out["ids"]["back"]["hidden"] is True
+    out = visit(tmp_path, (deck[0], db), *acts, "show-answer", "rate-3")
+    now = out["db"]["cards/st.c1"]
+    assert now["cloze"] == theirs["cloze"] and len(now["log"]) == 1
+
+
+def test_a_flag_that_failed_half_way_is_not_rated_away(tmp_path, deck):  # noqa: F811
+    db = {k: v for k, v in deck[1].items() if not k.startswith("cards/")}
+    db.update(statement(deck))
+    acts = ["show-answer", "flag", "flag", "rate-3"]
+    out = visit(tmp_path, (deck[0], db), *acts, fail={"cards/st.c2": 1})
+    assert out["db"]["cards/st.c1"]["suspended"] == "flagged" and reviews(out) == 0
+    assert "Could not set the card aside" in out["ids"]["status"]["text"]
+
+
+def test_a_slow_list_is_waited_for(tmp_path, deck):  # noqa: F811
+    slow = [{"late": True}, {"lists": "answer"}]
+    out = visit(tmp_path, deck, *slow, "show-answer", listHangs=True)
+    assert out["ids"]["face"]["hidden"] is False
+    out = visit(tmp_path, deck, {"late": 60000}, listHangs=True)
+    assert out["ids"]["empty-h"]["text"] == "Your cards could not be loaded"
+
+
+def test_a_view_that_answers_from_its_copy_alone_still_saves(tmp_path, deck):  # noqa: F811
+    more = {"copy": True, "online": True}
+    out = visit(tmp_path, deck, "show-answer", "rate-3", {"late": 1500}, **more)
+    assert reviews(out) == 1 and out["ids"]["status"]["text"] == ""
+    # the second rating waits for nothing; without a connection none is saved
+    two = ["show-answer", "rate-3", {"late": 1500}, "show-answer", "rate-3", {"stop": True}]
+    assert reviews(visit(tmp_path, deck, *two, **more)) == 2
+    out = visit(tmp_path, deck, *two, copy=True, online=False)
+    assert reviews(out) == 0 and "Could not save" in out["ids"]["status"]["text"]
+
+
+def test_a_copy_answered_once_is_asked_again(tmp_path, deck):  # noqa: F811
+    theirs = rewritten(deck[1][CARD])
+    acts = [{"online": True}, {"put": CARD, "data": theirs}, "show-answer", {"cached": deck[1]}]
+    out = visit(tmp_path, deck, *acts, "rate-3", {"cached": None}, {"late": 1500})
+    assert out["db"][CARD] == theirs and "changed meanwhile" in out["ids"]["status"]["text"]
+
+
+def test_a_new_card_is_not_read_before_it_is_added(tmp_path):
+    files = round_files(tmp_path, {"S0001": [round_card(n) for n in range(1, 9)]})
+    out = page(tmp_path, db={}, files=files)
+    assert not [p for p in out["reads"] if p.startswith("cards/")]
+    # from a copy kept on the device the list proves nothing
+    out = page(tmp_path, db={}, files=files, copy=True, online=False)
+    assert not [p for p in out["db"] if p.startswith("cards/")]
+
+
+def test_the_page_too_saves_where_every_answer_is_a_copy(tmp_path):
+    steps = [{"online": True}, {"cached": {}}, USE[0], dict(USE[1], wait=1900)]
+    assert played(tmp_path, steps, prefs={})["db_docs"][PREFS]["usage"]["value"] == "economy"

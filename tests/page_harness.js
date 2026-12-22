@@ -114,9 +114,10 @@ const window = {document, fetch, claude, localStorage, addEventListener: () => u
   get marked() { return globalThis.marked; }};
 const location = {hash: ""};
 const requestAnimationFrame = (f) => f();
+const nav = {};
 const run = new Function("window", "document", "fetch", "location", "requestAnimationFrame", "history", "navigator", "claude",
   scripts.join("\n;\n"));
-run(window, document, fetch, location, requestAnimationFrame, {replaceState: () => undefined}, {}, claude);
+run(window, document, fetch, location, requestAnimationFrame, {replaceState: () => undefined}, nav, claude);
 
 // --first <text>: typed into the search before the page's file has come
 if (optValue("--first")) { byId.q.value = optValue("--first"); for (const fn of byId.q._on.input || []) fn({}); }
@@ -139,7 +140,8 @@ const wait = (ms) => new Promise((res) => realTimeout(res, ms));
     await wait(50);
   }
   for (const a of play || []) {
-    if ("hang" in a) hung = a.hang;
+    if ("online" in a) nav.onLine = a.online;
+    else if ("hang" in a) hung = a.hang;
     else if (a.damage) damaged = a.damage;
     else if (a.open) noteOpen = a.open;
     else if (a.child) for (const fn of byId[a.child[0]].children.slice(-play_rows(a.child[0]))[a.child[1]]._on.click || []) fn({});

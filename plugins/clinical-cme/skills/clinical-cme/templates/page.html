@@ -807,9 +807,16 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   const inTime = (p) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(new Error("timeout")), 10000))]);
   // A document as the database has it, for what is written from it; null when there is none. A copy
   // this device kept may be older than what another saved, so it counts as not read.
+  // Unless the device is online and the same read a moment later is answered from the copy again: then
+  // this view answers so, and refusing would keep every change from being saved.
   async function readFresh(path){
-    const snap = await inTime(dbRef.doc(path).get());
-    if (snap && snap.metadata && snap.metadata.fromCache) throw new Error("offline");
+    const cached = (s) => !!(s && s.metadata && s.metadata.fromCache);
+    let snap = await inTime(dbRef.doc(path).get());
+    if (cached(snap)) {
+      if (navigator.onLine !== true) throw new Error("offline");
+      await new Promise(res => setTimeout(res, 1500));
+      snap = await inTime(dbRef.doc(path).get());
+    }
     return snap && snap.exists ? snap.data() : null;
   }
   async function readDone(){

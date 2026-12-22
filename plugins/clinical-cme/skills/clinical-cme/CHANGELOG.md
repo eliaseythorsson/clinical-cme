@@ -22,7 +22,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - **A card changed elsewhere is never written over.** A deck left open in another window or on
   another device could put the old text back over a rewritten card, or undo a deletion: it now shows
-  the card as it is and writes nothing, also when you sign, undo or bring a card back. Without a
+  the card as it is and writes nothing, also when you sign, undo or bring a card back. A statement
+  split into cards always makes way for them. Without a
   connection, or when no answer comes, it says that a rating was not saved.
 - **Only a rating is a rating.** Ctrl, Cmd or Alt with a digit (another tab) no longer rates the
   card, nor does a key when no card is on the screen.

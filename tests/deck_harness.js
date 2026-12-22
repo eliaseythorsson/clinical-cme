@@ -23,7 +23,12 @@
 //     <id>} ticks a box, {visibility: "hidden"|"visible"} leaves the page and comes back to it, and {put: <path>, data: <doc>} is another writer's document (#757);
 //     {cached: <docs>|null}: from then on a document is read from the copy this device kept (the
 //     runtime's metadata.fromCache); {hang: "get"|"set"|"answer"|null}: a read or a write is never
-//     answered ("answer": the write lands all the same); {late: true}: the limits of 10 s run out.
+//     answered ("answer": the write lands all the same); {late: true}: the limits of 10 s run out;
+//     {late: <ms>}: those of that length do. {online: true}: the device says that it is online.
+//     spec.hangs [<path>…]: writes of these are never answered; spec.ownerLate: isOwner() waits for the
+//     action {lists: "answer"}, as spec.listHangs makes the lists do.
+//     spec.meanwhile {<path>: {<path>: <doc>}}: another device's documents, there just before this page
+//     first writes <path>. spec.copy: true: every read is from the copy kept on the device.
 //     {unreadable: <path>} makes every read of that document fail from then on; {key: "3", ctrl|meta|alt: true}
 //     is a key with a modifier. A click moves the focus to the button, as focus() does; `focus` is the
 //     id of the element that holds it at the end ("" when it has been hidden since: the page's top).
@@ -56,7 +61,9 @@ if (mode === "core") {
 const spec = JSON.parse(fs.readFileSync(arg, "utf8"));
 const docs = spec.db ? JSON.parse(JSON.stringify(spec.db)) : null;
 const unreadable = new Set();                     // the action {unreadable: <path>}
+const reads = [];
 let cached = null, hung = null;                   // the actions {cached: <docs>}, {hang: "get" | "set"}
+const released = [];                             // spec.listHangs: lists wait for the action {lists: "answer"}
 const never = () => new Promise(() => {});
 const writes = [], fetched = [], saved = [];
 const snap = (id, data) => ({id, exists: data != null, data: () => data == null ? undefined : JSON.parse(JSON.stringify(data))});
@@ -73,16 +80,17 @@ function query(p, f){
       if (f.after) list = list.filter(x => x.d[f.after[0]] > f.after[1]);
       const key = (x) => f.order ? x.d[f.order] : x.k;
       list.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+      if (spec.listHangs) await new Promise(res => { released.push(res); });
       list = list.slice(0, Math.min(f.limit || 1000, 1000)).map(x => snap(x.k.split("/").pop(), x.d));
-      return {docs: list, size: list.length, empty: !list.length};
+      return {metadata: {fromCache: !!spec.copy}, docs: list, size: list.length, empty: !list.length};
     },
   };
 }
 const db = docs && {
   collection: (p) => query(p, {}),
   doc: (p) => ({
-    get: async () => { if (hung === "get") return never(); if (cached) return Object.assign(snap(p.split("/").pop(), cached[p]), {metadata: {fromCache: true}}); if (unreadable.has(p)) throw new Error("offline"); return snap(p.split("/").pop(), docs[p]); },
-    set: async (data) => { if (hung === "set") return never(); if (hung === "answer") { docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); return never(); } const at = p.split("/")[0] + "/*"; if (spec.fail && spec.fail[at] > 0) { spec.fail[at]--; throw new Error("offline"); } if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
+    get: async () => { reads.push(p); if (hung === "get") return never(); if (spec.copy) return Object.assign(snap(p.split("/").pop(), docs[p]), {metadata: {fromCache: true}}); if (cached) return Object.assign(snap(p.split("/").pop(), cached[p]), {metadata: {fromCache: true}}); if (unreadable.has(p)) throw new Error("offline"); return snap(p.split("/").pop(), docs[p]); },
+    set: async (data) => { if (spec.meanwhile && spec.meanwhile[p]) { Object.assign(docs, spec.meanwhile[p]); delete spec.meanwhile[p]; } if (hung === "set" || (spec.hangs || []).includes(p)) return never(); if (hung === "answer") { docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); return never(); } const at = p.split("/")[0] + "/*"; if (spec.fail && spec.fail[at] > 0) { spec.fail[at]--; throw new Error("offline"); } if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
     delete: async () => { if (spec.fail && spec.fail["delete " + p.split("/")[0]] > 0) { spec.fail["delete " + p.split("/")[0]]--; throw new Error("offline"); } delete docs[p]; writes.push("delete " + p); },
   }),
 };
@@ -139,12 +147,13 @@ const downloads = {save: async (f) => {
   saved.push({filename: f.filename, data}); return {status: "saved"};
 }};
 const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
-                 : name === "user" && spec.owner !== undefined ? Promise.resolve({isOwner: async () => spec.owner})
+                 : name === "user" && spec.owner !== undefined ? Promise.resolve({isOwner: async () => { if (spec.ownerLate) await new Promise(res => { released.push(res); }); return spec.owner; }})
                  : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};
 const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
                               Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object,
                               createImageBitmap, URL});
 ctx.window = ctx; ctx.claude = claude;
+if (spec.online !== undefined) ctx.navigator = {onLine: spec.online};
 
 const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
 (async () => {
@@ -153,9 +162,11 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   for (const a of spec.actions || []) {
     if (typeof a === "string") { el(a).focus(); for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
     else if ("wait" in a) waited += a.wait;
+    else if ("online" in a) ctx.navigator = {onLine: a.online};
     else if ("cached" in a) cached = a.cached;
+    else if (a.lists) { spec.listHangs = false; for (const go of released.splice(0)) go(); }
     else if ("hang" in a) hung = a.hang;
-    else if (a.late) { const due = timers.filter(t => t.ms >= 10000); timers = timers.filter(t => t.ms < 10000); for (const t of due) t.fn(); }
+    else if (a.late) { const now = (t) => t.ms === (a.late === true ? 10000 : a.late), due = timers.filter(now); timers = timers.filter(t => !now(t)); for (const t of due) t.fn(); }
     else if (a.unreadable) unreadable.add(a.unreadable);
     else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
     else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
@@ -191,5 +202,5 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
                                                       value: e.value, disabled: e.disabled, src: e.src};
   const held = document.activeElement, bar = held && ["bar-show", "bar-rate"].find(b => within(b, held.id));
   const focus = !held || held.hidden || (bar && el(bar).hidden) ? "" : held.id;
-  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved, drawn, focus}));
+  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved, drawn, focus, reads}));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
