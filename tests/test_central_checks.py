@@ -1551,6 +1551,54 @@ def test_a_tags_new_edition_and_its_regions_pick_filed_together_keep_both_answer
     assert after[0] == after[1]
 
 
+@pytest.mark.parametrize("turned", [False, True])
+def test_two_region_lines_that_meet_in_one_new_edition(copy_, turned):
+    """Two tags merged into one new edition, their region lines answering differently: the last
+    in the alphabet was filed in silence. Neither is now, and both are named; lines that agree
+    are filed. A pick that itself leads to the new edition made a loop and blocked every line."""
+    gc = copy_ / "gc.json"
+    a, b, c = sorted(records(gc, "Europe"))[:3]
+    never_asked(gc, [a, b, c])
+    before = gc.read_text()
+    Path(copy_ / "editions_results_1.md").write_text(
+        "".join(
+            "Tag: %s | superseded | MERGED 2026 | https://example.org | merged\n" % t
+            for t in (a, b)
+        )
+        + "Tag: %s | current | - | https://example.org | latest\n" % c
+    )
+
+    def file(*answers):
+        gc.write_text(before)
+        text = ["Tag: %s | %s | %s | https://example.org | said\n" % x for x in answers]
+        region = copy_ / "region-europe_results_1.md"
+        region.write_text("".join(text[::-1] if turned else text))
+        return central(
+            copy_,
+            *("--results", str(copy_ / "editions_results_1.md"), "--results", str(region)),
+        )
+
+    pairs = [("superseded", "EUBODY A"), ("current", "-")]
+    for one, two in (pairs, pairs[::-1], [pairs[0], ("superseded", "EUBODY B")]):
+        filed = file((a, *one), (b, *two), (c, "current", "-"))
+        assert [(x["tag"], b in x["why"] or a in x["why"]) for x in filed["not_filed"]] == [
+            (a, True),
+            (b, True),
+        ]
+        r = records(gc, "Europe")
+        assert r["MERGED 2026"]["status"] == "current" and r[c]["region_status"] == "current"
+        assert r["MERGED 2026"]["region_checked"] is None  # asked again next month
+        assert "EUBODY A" not in r and "EUBODY B" not in r
+    filed = file((a, *pairs[0]), (b, *pairs[0]))
+    assert filed["not_filed"] == []
+    assert records(gc, "Europe")["MERGED 2026"]["superseded_by"] == "EUBODY A"
+    # b, picked for a, is itself an old edition of the new one: none better, as b's own line says
+    for lines in ([(a, "superseded", b)], [(a, "superseded", b), (b, "current", "-")]):
+        filed = file(*lines)
+        new = records(gc, "Europe")["MERGED 2026"]
+        assert filed["not_filed"] == [] and new["status"] == new["region_status"] == "current"
+
+
 def test_the_newest_edition_follows_editions_alone():
     """Down the editions' supersessions (a record without `why`, filed before #502, votes as one);
     a region's or a set's own line ends the chain, and a loop does too."""

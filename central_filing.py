@@ -182,18 +182,31 @@ class RegionLines:
         if not (idx.get(t) or {}).get("last_checked"):
             return "its edition was never checked"
         new = newest_edition(idx, t)
-        if new != t and (new in results or region_date(idx.get(new))):
+        if new == t:
+            return None
+        lines = {u: r for u, r in results.items() if r["status"] != "changed"}
+        if new in lines or region_date(idx.get(new)):
             return "its new edition (%s) has a region's answer of its own" % new
+        mine = self.answer(idx, new, results[t])
+        for u in sorted(lines):
+            if newest_edition(idx, u) == new and self.answer(idx, new, lines[u]) != mine:
+                return "%s has the same new edition (%s) and another answer" % (u, new)
         return None
+
+    def answer(self, idx, t, r):
+        """(status, the region's guideline) of the line `r` as filed on the edition `t`: a pick that
+        is `t` itself, or leads to it down its own supersessions, says there is none better."""
+        if r["status"] == "superseded" and cme.current_tag(r["superseded_by"], idx) == t:
+            return "current", None
+        return r["status"], r["superseded_by"]
 
     def file(self, s, n, mine, today, by_set):
         idx = cme.guideline_records(s)
         answers = {}
         for t, r in mine.items():
             t = newest_edition(idx, t)
-            if r["superseded_by"] == t:  # the region's pick is the new edition itself
-                r = dict(r, status="current", superseded_by=None)
-            answers[t] = r
+            status, by = self.answer(idx, t, r)
+            answers[t] = dict(r, status=status, superseded_by=by)
         for t, r in answers.items():
             if r["status"] != "superseded":
                 rec = idx[t]
@@ -289,10 +302,11 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
         for t in sorted(set(results) - asked):
             not_listed.append(t)
             del results[t]
+        read_lines = dict(results)  # as read: a line refused below still speaks against another
         targets = {t: filer.targets(t, now, sets, name) for t in results}
         for t in sorted(results):
             r = results[t]
-            refused = filer.refused(sets, name, t, results) if targets[t] else None
+            refused = filer.refused(sets, name, t, read_lines) if targets[t] else None
             if not targets[t]:
                 not_listed.append(t)
                 del results[t]
