@@ -5,6 +5,14 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.5.1
+
+- **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other
+  cards went there before it.
+- A suggestion you are writing is kept when the old cards are deleted meanwhile (they wait until
+  you send it; Cancel leaves them), and Undo stays
+  when there was none left to delete.
+
 ## Page update 5.14.0
 
 - **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
