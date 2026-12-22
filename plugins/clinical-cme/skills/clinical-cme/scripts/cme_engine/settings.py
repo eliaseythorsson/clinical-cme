@@ -110,14 +110,31 @@ def cmd_review(args):
         "config_changes": rv.get("config_changes"),
         "key_figures": rv.get("key_figures") or rv.get("stats"),
     }
-    # the same report again on the same day, no round since: this review, corrected
+    # recorded again by the job that recorded it, on the same day and with no round since: the same
+    # review, corrected. Another job's (another device's, met on a reread) is never touched.
+    entry["job"] = info.get("job")
     last = st["reviews"][-1] if st["reviews"] else {}
     again = (
-        last.get("date") == entry["date"] and last.get("doc") == entry["doc"] and not st["sessions"]
+        bool(entry["job"])
+        and last.get("job") == entry["job"]
+        and last.get("date") == entry["date"]
+        and entry["doc"] in (None, last.get("doc"))
+        and not st["sessions"]
     )
     if again:
         st["reviews"].pop()
-        entry.update({k: last.get(k) for k in ("period_start", "sessions")})
+        given = {k: v for k, v in entry.items() if v not in (None, "")}  # the rest stays
+        if rv.get("deep_analysis") is None:
+            del given["deep_analysis"]
+        if entry["config_changes"]:  # both are in force
+            given["config_changes"] = copy.deepcopy(last.get("config_changes") or {})
+            deep_merge(given["config_changes"], entry["config_changes"])
+        entry = {
+            **last,
+            **given,
+            "period_start": last["period_start"],
+            "sessions": last["sessions"],
+        }
     if "drill_targets" in rv:
         drills = []
         for d in rv["drill_targets"] or []:
@@ -151,6 +168,17 @@ def cmd_review(args):
             "note": clip(c.get("note"), 300),
             "source": clip(c.get("source"), 200),
         }
+        found = next(
+            (
+                x
+                for x in st["pending_errata"]
+                if x.get("id") in new_errata and x.get("point_id") == c["id"]
+            ),
+            None,
+        )
+        if found and c["status"] in ("current", "uncertain"):  # the correction taken back
+            st["pending_errata"].remove(found)
+            new_errata.remove(found["id"])
         if c["status"] in ("changed", "superseded"):
             e = {
                 "id": "E%04d" % n,
@@ -162,14 +190,6 @@ def cmd_review(args):
                 "found": iso(today),
                 "found_at": "review",
             }
-            found = next(
-                (
-                    x
-                    for x in st["pending_errata"]
-                    if x.get("id") in new_errata and x.get("point_id") == c["id"]
-                ),
-                None,
-            )
             if found:  # the review recorded again: the correction it made, not a second one
                 found.update(e, id=found["id"])
                 checks[c["id"]]["erratum"] = found["id"]
@@ -181,8 +201,6 @@ def cmd_review(args):
     entry["errata_found"] = new_errata
     pos = rv.get("positions") or {}
     gone = (last.get("positions") or {}).get("dropped") or [] if again else []
-    if again and last.get("positions"):
-        entry["positions"] = last["positions"]
     if pos:
         held = {p.get("id"): p for p in st["positions"]}
         for pid in list(pos.get("keep") or []) + list(pos.get("drop") or []):

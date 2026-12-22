@@ -383,44 +383,134 @@ def test_the_rounds_a_long_period_moved_out_of_its_way_still_count_in_its_trends
     assert set(stats(work, st, day(60))["per_domain"]) == {"CARD", "GI"}
 
 
-def test_a_review_recorded_twice_is_listed_once_with_its_corrections_once(work):
+def in_job(work, when, doc, ok=True):
+    """`review` once more in the job that is open; the ledger it leaves."""
+    given = ["--review", json.dumps(doc)]
+    out = work.run("--today", cme.iso(when), "review", "--work", work.path, *given, ok=ok)
+    return work.read_json("publish", "data", "state.json") if ok else json.loads(out.stdout)
+
+
+def full_review(sid):
+    return {
+        "doc": "reviews/x",
+        "headline": "h",
+        "summary": "s",
+        "goals": ["g"],
+        "change_plan": ["c"],
+        "deep_analysis": True,
+        "key_figures": {"sessions": 1},
+        "learner_feedback": {"time": "fine"},
+        "config_changes": {"session_minutes": 25},
+        "drill_targets": [{"code": "bias:x"}],
+        "positions": {"drop": ["P0001"]},
+        "teaching_point_checks": [
+            {"id": sid + ".1", "status": "superseded", "point": "p", "note": "n"}
+        ],
+    }
+
+
+def before_a_review():
     st = ledger()
     sid = play(st, day(0), [item("CARD-01", 4)])
-    st["positions"] = [
-        dict(id="P0001", topic="CARD-01", point="p", text="t", confirmed=cme.iso(day(0)))
-    ]
-    check = {"id": sid + ".1", "status": "superseded", "point": "p", "note": "n"}
-    doc = {"doc": "reviews/x", "headline": "h", "teaching_point_checks": [check]}
-    doc["positions"] = {"drop": ["P0001"]}
+    note = {"id": "P0001", "topic": "CARD-01", "point": "p", "text": "t"}
+    st["positions"] = [dict(note, confirmed=cme.iso(day(0)))]
+    return st, sid
+
+
+def test_a_review_recorded_again_by_its_job_is_corrected_and_loses_nothing(work):
+    st, sid = before_a_review()
+    doc = full_review(sid)
     assert review(work, st, day(5), doc).returncode == 0
-    first = reviewed_ledger(work)
-    again = dict(doc, headline="h2", teaching_point_checks=[dict(check, note="n2")])
-    assert review(work, first, day(5), again).returncode == 0
-    st = reviewed_ledger(work)
-    (entry,), (erratum,) = st["reviews"], st["pending_errata"]
-    assert entry == dict(first["reviews"][0], headline="h2")
-    assert erratum == dict(first["pending_errata"][0], correction="n2")
-    assert st["teaching_point_checks"][sid + ".1"]["erratum"] == erratum["id"] == "E0001"
-    assert st["review"] == first["review"]
-    # left out the second time, a correction found the first time is not lost
-    assert review(work, st, day(5), {"doc": "reviews/x", "headline": "h3"}).returncode == 0
-    st = reviewed_ledger(work)
-    assert st["pending_errata"] == [erratum] and st["reviews"][0]["errata_found"] == ["E0001"]
+    first = work.read_json("publish", "data", "state.json")
+    # what the second recording leaves out stays as the first had it
+    st = in_job(work, day(5), {"headline": "h2", "config_changes": {"target_sessions_per_week": 2}})
+    both = {"session_minutes": 25, "target_sessions_per_week": 2}
+    entry = dict(first["reviews"][0], headline="h2", config_changes=both)
+    assert st["reviews"] == [entry]
+    assert st["pending_errata"] == first["pending_errata"] and st["drills"] == first["drills"]
+    # a correction is updated under its number
+    check = dict(doc["teaching_point_checks"][0], note="n2")
+    st = in_job(work, day(5), dict(doc, teaching_point_checks=[check]))
+    assert st["pending_errata"] == [dict(first["pending_errata"][0], correction="n2")]
+    assert st["teaching_point_checks"][sid + ".1"]["erratum"] == "E0001"
+    assert st["reviews"] == [dict(entry, headline="h")]
+    # a note it dropped stays dropped
+    out = in_job(work, day(5), {"positions": {"keep": ["P0001"]}}, ok=False)
+    assert "was dropped" in out["error"]
+    st = in_job(work, day(5), {"positions": {"keep": []}, "deep_analysis": False})
     assert st["reviews"][0]["positions"]["dropped"] == ["P0001"]
-    kept = {"doc": "reviews/x", "headline": "h3", "positions": {"keep": []}}
-    assert review(work, st, day(5), kept).returncode == 0
+    assert st["reviews"][0]["deep_analysis"] is False
+    # another report or another day is a review of its own
+    assert len(in_job(work, day(5), {"doc": "reviews/y"})["reviews"]) == 2
+    assert len(in_job(work, day(6), {"doc": "reviews/y"})["reviews"]) == 3
+
+
+@pytest.mark.parametrize("status", ["current", "uncertain"])
+def test_a_correction_taken_back_in_the_second_recording_leaves_the_queue(work, status):
+    st, sid = before_a_review()
+    assert review(work, st, day(5), full_review(sid)).returncode == 0
+    other = {"id": sid + ".2", "status": "changed", "point": "q", "note": "m"}
+    st = in_job(work, day(5), {"teaching_point_checks": [other]})
+    assert [e["point_id"] for e in st["pending_errata"]] == [sid + ".1", sid + ".2"]
+    checks = [{"id": sid + ".1", "status": status}]
+    st = in_job(work, day(5), {"teaching_point_checks": checks})
+    assert [e["point_id"] for e in st["pending_errata"]] == [sid + ".2"]
+    assert st["reviews"][0]["errata_found"] == ["E0002"]
+    assert st["teaching_point_checks"][sid + ".1"]["status"] == status
+    assert "erratum" not in st["teaching_point_checks"][sid + ".1"]
+
+
+def test_another_jobs_review_of_the_same_day_is_left_as_it_is(work):
+    st, sid = before_a_review()
+    assert review(work, st, day(5), full_review(sid)).returncode == 0
     st = reviewed_ledger(work)
-    assert st["reviews"][0]["positions"]["dropped"] == ["P0001"]
-    out = review(work, st, day(5), {"doc": "reviews/x", "positions": {"keep": ["P0001"]}})
-    assert out.returncode == 2 and "was dropped" in json.loads(out.stdout)["error"]
-    # another day, another report, or a round since: a review of its own
-    assert review(work, st, day(6), {"doc": "reviews/x"}).returncode == 0
+    checks = [{"id": sid + ".1", "status": "current"}]
+    doc = {"doc": "reviews/x", "headline": "h2", "teaching_point_checks": checks}
+    assert review(work, copy.deepcopy(st), day(5), doc).returncode == 0
+    now = reviewed_ledger(work)
+    assert now["reviews"][0] == st["reviews"][0] and now["reviews"][1]["headline"] == "h2"
+    assert now["pending_errata"] == st["pending_errata"] != []
+    del st["reviews"][0]["job"]  # recorded by an engine that did not note the job
+    work.write_ledger(st)
+    work.open(today=cme.iso(day(5)))
+    info = work.read_json("work.json")
+    del info["job"]  # nor does a job without a name take it for its own
+    work.write("work.json", info)
+    in_job(work, day(5), doc)
     assert len(reviewed_ledger(work)["reviews"]) == 2
-    assert review(work, st, day(5), {"doc": "reviews/y", "headline": "h"}).returncode == 0
-    st = reviewed_ledger(work)
+
+
+def test_a_review_after_a_round_of_the_same_day_and_job_is_its_own(work):
+    st, sid = before_a_review()
+    assert review(work, st, day(5), full_review(sid)).returncode == 0
+    st = work.read_json("publish", "data", "state.json")
     play(st, day(5), [item("GI-01", 4)])
-    assert review(work, st, day(5), {"doc": "reviews/y", "headline": "h"}).returncode == 0
-    assert [r["sessions"] for r in reviewed_ledger(work)["reviews"]] == [1, 0, 1]
+    work.write(os.path.join("publish", "data", "state.json"), st)
+    assert [r["sessions"] for r in in_job(work, day(5), {"headline": "h"})["reviews"]] == [1, 1]
+
+
+def test_two_devices_that_each_record_a_review_the_same_day_keep_both(pages):  # noqa: F811
+    a, b = pages
+    b.begin("start", at="2026-11-01T08:05:00Z")
+    b.play_to_feedback(start=False).save()
+    b.reflect()
+    assert b.push()
+    given = ("--today", DAY, "review", "--work")
+    one = {"headline": "first", "goals": ["g"], "change_plan": ["c"]}
+    one["config_changes"] = {"session_minutes": 25}
+    for dev, doc in ((a, one), (b, {"headline": "draft"}), (b, {"headline": "second"})):
+        if doc["headline"] != "second":
+            dev.begin("open")
+        dev.run_json(*given, dev.path, "--review", json.dumps(doc))
+    assert a.push() and not b.push()
+    kept = a.ledger()["reviews"][0]
+    b.reread()
+    assert b.push()
+    st = b.ledger()
+    assert st["reviews"][0] == kept and kept["goals"] == ["g"]
+    # the second device's own two recordings are one review
+    assert [r["headline"] for r in st["reviews"]] == ["first", "second"]
+    assert [s["id"] for s in st["previous"]] == ["S0001"]
 
 
 def test_an_odd_label_in_the_ledger_does_not_stop_a_review_that_leaves_it_alone(work):
