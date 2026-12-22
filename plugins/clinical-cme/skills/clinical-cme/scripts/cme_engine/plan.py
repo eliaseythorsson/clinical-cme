@@ -1052,8 +1052,8 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
         # the suspended cards to rewrite (#106, deck.md §5), each an update of its fact key: only
         # when there are any, and never with flashcards off
         **(
-            {"cards_rewrite": cards_rewrite(st)}
-            if cards_rewrite(st) and not caps_off(card_caps(st))
+            {"cards_rewrite": rewrites}
+            if (rewrites := cards_rewrite(st, gated=False)) and not caps_off(card_caps(st))
             else {}
         ),
         # the Under the hood note (rule 8): whether the last kit of the round holds one

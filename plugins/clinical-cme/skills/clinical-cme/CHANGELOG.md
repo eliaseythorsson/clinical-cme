@@ -5,6 +5,14 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.6.0
+
+- **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and
+  thresholds that nobody has signed yet into his own deck. Each says UNSIGNED before and after the
+  answer, links to its source, and says so in the CSV and in Anki. The mark goes when the claim is
+  signed, and the card is set aside when the claim is in doubt. The setting is off by default;
+  every other deck is as before.
+
 ## Flashcard deck 1.5.1
 
 - **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other

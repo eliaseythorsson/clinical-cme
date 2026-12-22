@@ -335,7 +335,7 @@ A card failed about four times or more (`STRUGGLING_LAPSES`); at the close it be
 _Avoid_: leech (fine with an Anki user), weak card
 
 **Suspended card**:
-A card set aside by the engine until rewritten: `flagged` by the learner as wrong, or `source_changed` by a guideline check.
+A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, or `claim_doubt`: an **unsigned card** whose claim is now in doubt.
 _Avoid_: retired card, deleted card
 
 **Retired card**:
@@ -349,6 +349,12 @@ _Avoid_: Retired card (one known well, which an update brings back)
 **Tag cram**:
 Going through every card of one tag on the deck page, due or not (before a shift); ratings are not saved and no schedule changes.
 _Avoid_: review (a review is rated and scheduled), study session
+
+**Unsigned card**:
+A card in the owner's own deck on a dose or threshold that passed its source check and that no
+physician has signed, marked UNSIGNED wherever it is shown (#756). Only with his setting on; never
+what a key rests on.
+_Avoid_: draft card, provisional card
 
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.

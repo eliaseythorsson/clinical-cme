@@ -422,7 +422,10 @@ COMMANDS = (
         "(`state_layout.md` §1; run again, the round's own entries are written anew); a waiting "
         "card that a preparation since found signed is released with this round's cards (its "
         "`session` this round, beyond the round's budget; `signed`: how many), unless the learner "
-        "has its fact key already, and with flashcards off it keeps waiting. A card whose fact "
+        "has its fact key already, and with flashcards off it keeps waiting. With the owner's "
+        "setting `unsigned_cards` on (issue #756; only with `claims_signing`, off by default) a "
+        "waiting card that lacks only the signature of a dose or threshold is released marked "
+        "UNSIGNED instead (`unsigned`: how many; `deck.md` §7). A card whose fact "
         "key the learner already has (ledger `card_facts`, "
         "`state_layout.md` §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released "
@@ -570,7 +573,8 @@ COMMANDS = (
         "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due. With cards "
         "still waiting for a signature (ledger `cards_waiting`, issue #711) it prints "
         "`cards_waiting` (`count`, `new`: this round's, `sign`: `page` and `link` of the owner's "
-        "signing page, else `bank`, and `line`, the close's one line).",
+        "signing page, else `bank`, and `line`, the close's one line); with cards in the deck "
+        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -782,8 +786,8 @@ COMMANDS = (
         "whose "
         "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
         "write); prints "
-        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: marks the "
-        "waiting cards of `next/cards_signed.json` (`cards_signed`, #711).",
+        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
+        "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",
     ),
     (
         "`backfill --work W [--gaps] [--read] [--lint]`",
@@ -1087,7 +1091,11 @@ COMMANDS = (
         "sub-topics their claims are in, and `--fetched` writes `next/cards_signed.json` "
         "(`{facts}`: the waiting cards each of whose claims may now carry a card, its signatures "
         "applied; an older one is removed by the fetch) and prints `cards_waiting` (`waiting`, "
-        "`signed`). Writes nothing to the publish set.",
+        "`signed`). A waiting card one of whose claims was edited since it was written is named "
+        "under `edited` and dropped, never released with the old text. With `unsigned_cards` on "
+        "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
+        "`settled` says of each card released marked UNSIGNED whether its claims are now "
+        "`signed`, in `doubt` or `open`, on or off. Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--focus F]… \\| [--pick FOCUS=N]… [--doubt FOCUS]…`",

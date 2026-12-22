@@ -1491,6 +1491,9 @@ def closed(E, work, args):
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
+    marked = out.get("cards_unsigned") or {}
+    if marked.get("line"):  # the deck's cards no physician has signed (#756)
+        say.append({"line": marked["line"], "as": "word for word, one line"})
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})

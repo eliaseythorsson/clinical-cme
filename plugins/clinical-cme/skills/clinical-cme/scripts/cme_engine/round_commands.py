@@ -34,7 +34,7 @@ from .cards import (
     waiting_at_save,
     write_deck,
 )
-from .claims_signing import cards_waiting_at_close
+from .claims_signing import cards_unsigned_at_close, cards_waiting_at_close, unsigned_cards
 from .clock import (
     answer_blocks,
     answer_depth,
@@ -115,6 +115,7 @@ from .utilities import (
     iso,
     load_json,
     load_json_arg,
+    parse_date,
     read_text,
     repeat_write,
     save_json,
@@ -585,7 +586,10 @@ def cmd_save(args):
         waiting,
     )
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
-    cards = waiting_at_save(st, sid, today, cards, waiting)
+    made = ((load_json(plan_path) if plan_path else None) or {}).get("prepared") or {}
+    cards = waiting_at_save(
+        st, sid, today, cards, waiting, parse_date(made.get("made")), unsigned_cards(st)
+    )
     md = assemble_part_a(
         sealed,
         answers,
@@ -966,6 +970,9 @@ def cmd_close(args):
     waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
     if waiting_cards:
         res["cards_waiting"] = waiting_cards
+    marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
+    if marked_cards:
+        res["cards_unsigned"] = marked_cards
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)

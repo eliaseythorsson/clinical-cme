@@ -10,8 +10,9 @@ rule 13, Rewrites); for a changed source, from the guideline in force (`now`). A
 the learner (`<!-- suggestion: declined -->`); every one is answered. Let it shape the round's new
 cards on that topic.
 
-**Rewrites.** When the plan has `cards_rewrite` (cards the learner flagged wrong on their deck,
-`reason: flagged`, or whose guideline changed, `reason: source_changed`), write each listed fact
+**Rewrites.** When the plan has `cards_rewrite` (flagged wrong on the deck, `reason: flagged`;
+guideline changed, `source_changed`; claim now in doubt, `claim_doubt`: from a claim that holds,
+never the old figure), write each listed fact
 again, from its source, in the first kit of the round under `## Cards`, as `<!-- card: rewrite -->`
 instead of an item id, with the same fact key, the card's tags as listed (its topic id first) and
 `update: yes`: a rewrite is an update of that fact key (the listed keys count as known). It names

@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The work folder: one job's scratch folder, its files and the publish set."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -67,6 +68,9 @@ EVIDENCE_FOR = {
     "sealed_case.md": "evidence_case.md",
 }
 NEXT_DIR = "next"  # in the work folder: the next round's plan and drafts
+# work.json: {name: digest} of the files `claims --fetched` wrote into NEXT_DIR, where the author
+# writes too (#756)
+ENGINE_FILES = "engine_files"
 RECORD_FILE = "record.json"  # written by save: the round record as it was recorded
 PLAN_FILE = "plan.json"
 KIT_FOR = {"sealed_questions.md": "kit_questions.md", "sealed_case.md": "kit_case.md"}
@@ -147,6 +151,20 @@ ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
 # ledger last, so an interrupted write never leaves a ledger that points at a missing file.
 PUBLISH_FIRST = ("data/sessions/", "data/reviews/", "data/testing/")
 PUBLISH_LAST = (PAGE_PATH, "index.html", GUIDELINES_PATH, PREPARED_PATH, STATE_PATH)
+
+
+def file_digest(path):
+    """The SHA-256 of a file, in hex."""
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def engine_file_changed(info, folder, name):
+    """Whether `name` in `folder` is no longer as `claims --fetched` wrote it in this job (`info`:
+    work.json). A file this job has no digest of is not known to be changed."""
+    said = (info.get(ENGINE_FILES) or {}).get(name)
+    path = os.path.join(folder, name)
+    return said is not None and (not os.path.isfile(path) or file_digest(path) != said)
 
 
 def work_info(work):

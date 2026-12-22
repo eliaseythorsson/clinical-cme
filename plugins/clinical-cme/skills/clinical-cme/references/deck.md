@@ -253,3 +253,16 @@ as an update (§3, one fact, one card) and ends the suspension. Tell the learner
 line on the deck, how many cards were set aside because their guideline changed, and that they
 come back rewritten. A folder store has no deck: the rewritten card reaches Anki in the round's
 file with the same GUID, which updates the note.
+
+## 7. Cards marked UNSIGNED (#756, ADR 0033)
+
+Only in the deck of an owner with a signing page who has turned `unsigned_cards` on
+(`requests.md` §1): a card waiting for nothing but the signature of a dose or threshold is released
+marked (`cards.unsigned`). Its text opens with UNSIGNED, a notice with the source's link stands above
+it before and after the answer, and the exports carry it. Say the close's line on them
+(`cards_unsigned.line`) as printed. Reviews never take the mark off. After a preparation that finds
+the claims signed, `cards/signed.json` takes it off and leaves the schedule; one that finds a claim
+contested, disputed, withdrawn, lapsed or edited sets the card aside (reason `claim_doubt`, as in §6;
+it stays in review until the next save or close sends the deck its files) until the claim is signed or
+the card is rewritten on signed claims in a round prepared claims first: no other rewrite, update or requested card
+takes an UNSIGNED card's place (`save` warns).

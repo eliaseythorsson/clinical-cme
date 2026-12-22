@@ -202,6 +202,8 @@ def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_che
         "### 1. qc1:" in evidence and "Checked: " in evidence and "Keys contradicted: 0" in evidence
     )
     assert cme.checks_flags(evidence) == {}
+    # the record of the cards on signed figures travels in the stashed plan (#756)
+    assert on.payload()["plan"][cme.CARDS_GATED_KEY] == {}
 
 
 def test_planted_faults_are_each_reported_sent_back_once_then_kept_for_the_examiner(on):

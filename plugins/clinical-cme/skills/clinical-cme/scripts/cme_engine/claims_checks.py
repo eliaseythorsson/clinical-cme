@@ -8,7 +8,15 @@ import json
 import os
 import re
 
-from .cards import CARD_RE, parse_cards
+from .cards import (
+    CARD_RE,
+    CARDS_GATED_KEY,
+    CLOZE_RE,
+    UNSIGNED_OK,
+    card_digest,
+    card_verdict,
+    parse_cards,
+)
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -18,6 +26,7 @@ from .claims_format import (
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
+    claim_figures,
     claim_line,
     claim_problems,
     claim_reading_line,
@@ -27,6 +36,7 @@ from .claims_format import (
     claim_why_waits,
     new_bank,
 )
+from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .lint import (
     BLOCK_RE,
@@ -447,7 +457,8 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
     what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
     id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
-    signature: claim_card_waits, #711)} for each claim the bank holds or will hold: a round's own
+    signature: claim_card_waits, #711, whether the owner's deck may take the card before it comes:
+    claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
     claim by checks_claim_id, a bank claim by its id."""
     records = []
     for cid, c in bank.items():
@@ -478,7 +489,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         for cid, (to, point) in bank_ids.items():
             if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
                 continue  # no sub-topic to read its signature from
-            waits[cid] = ("%s@%s" % (to, point), False)
+            waits[cid] = ("%s@%s" % (to, point), False, False)
             verdict = (verdicts.get(cid) or {}).get("verdict")
             if cid in bank:
                 # a bank claim waits only as the whole bank judged it (claims_plan.json): a
@@ -492,7 +503,10 @@ def checks_uses(bank, new, verdicts, today, waits=None):
                     continue
             try:
                 if claim_card_waits(pool, cid):
-                    waits[cid] = (waits[cid][0], True)
+                    # one the bank holds contested (demoted included) is never released unsigned,
+                    # whatever this round read
+                    sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
+                    waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
@@ -530,6 +544,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
     unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
+    waits_for = None  # the first of them: the card's source is its (#756)
+    may_go = True  # each of them a dose or threshold sound but for its signature (#756)
     held = [(waits or {})[cid][0] for cid in ids if cid in (waits or {})]  # all, re-gated later
     for cid in ids:
         st = status.get(cid, ("unknown",))[0]
@@ -543,6 +559,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         u = uses.get(cid) or {}
         if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
             unsigned.append(waits[cid][0])
+            waits_for = waits_for or cid
+            may_go = may_go and waits[cid][2]
             continue
         if not u.get("card"):
             # the first reason that holds back a card: the key's tier 3 rule is no card's (#711)
@@ -557,7 +575,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             "- %s | dropped | the item check found it beyond its claims | tried: claims check"
             % fact
         )
-    c = claims.get(ids[0]) or {}
+    c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
     where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
@@ -573,11 +591,50 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             ", ".join(dict.fromkeys(unsigned)),
             ", ".join(dict.fromkeys(held)),
         )
+        if may_go:
+            line += " | %s" % UNSIGNED_OK
     return line
 
 
+def _claim_clashes(bank, new):
+    """The ids under which the author's files give a claim that is not the one already held under it:
+    another than the bank's, or two of the author's own. What a round may do with such an id would be
+    read from one of them and its text from the other, so it may do nothing (#756)."""
+
+    def says(c):
+        return [c.get(k) for k in ("statement", "kind", "tier", "source", "url")]
+
+    held, out = {cid: says(c) for cid, c in bank.items()}, set()
+    for c in new:
+        if held.setdefault(c["id"], says(c)) != says(c):
+            out.add(c["id"])
+    return out
+
+
+def _card_replaces_mark(card, ids, claims, signed_ids):
+    """Whether a verified card may take the place of one marked UNSIGNED (#756), by what it rests on:
+    every claim that states a figure is signed, whatever its kind (a trial result can state a dose
+    and needs no signature of its own), and there is such a claim or the card's own text states no
+    figure. `signed_ids`: the bank's own claims it holds signed; a standing in the author's file is
+    the author's word, never a signature. Whether the card's figure is the signed one is the item
+    check's to say, not read here."""
+
+    def figures(text, claim=None):
+        src = (claim or {}).get("source")
+        return claim_figures(text, src.get("year") if isinstance(src, dict) else None)
+
+    stated = [
+        cid for cid in ids if figures((claims.get(cid) or {}).get("statement"), claims.get(cid))
+    ]
+    if any(cid not in signed_ids for cid in stated):
+        return False
+    text = CLOZE_RE.sub(r"\2", "%s %s" % (card.get("cloze"), card.get("context")))
+    return bool(ids) and (bool(stated) or not figures(text))
+
+
 def checks_compose(folder, plan, today, revised=False):
-    """Read the three checks' files of every written part and write its evidence file from them
+    """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
+    #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). Returns the counts, never content."""
@@ -609,10 +666,17 @@ def checks_compose(folder, plan, today, revised=False):
     verdicts = {}
     for s in parts:
         verdicts.update(checks_verdicts(folder, s))
+    plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
     uses = checks_uses(bank, all_new, verdicts, today, waits)
+    for cid in _claim_clashes(bank, all_new):
+        why = "one id names two claims"
+        uses[cid] = {"key": False, "teach": False, "card": False, "why": [why]}
+        waits.pop(cid, None)
     claims = dict(bank, **{c["id"]: c for c in all_new})
+    signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
+    signed_ids -= {c["id"] for c in all_new}
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -627,7 +691,19 @@ def checks_compose(folder, plan, today, revised=False):
     }
     for s in parts:
         part = _compose_part(
-            folder, s, plan, bank, new[s], claims, verdicts, uses, today, revised, out, waits
+            folder,
+            s,
+            plan,
+            bank,
+            new[s],
+            claims,
+            verdicts,
+            uses,
+            today,
+            revised,
+            out,
+            waits,
+            signed_ids,
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -739,7 +815,19 @@ def checks_bank_counts(folder, parts, bank, verdicts):
 
 
 def _compose_part(
-    folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out, waits=None
+    folder,
+    sealed,
+    plan,
+    bank,
+    new,
+    claims,
+    verdicts,
+    uses,
+    today,
+    revised,
+    out,
+    waits=None,
+    signed_ids=(),
 ):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
@@ -830,18 +918,11 @@ def _compose_part(
         lines += ["## Cards", ""]
         for card in cards:
             ids = citation_ids("[%s]" % (card.get("claims") or ""))
-            lines.append(
-                _card_line(
-                    card,
-                    ids,
-                    claims,
-                    status,
-                    uses,
-                    card.get("fact") in flagged_cards,
-                    today,
-                    waits,
-                )
-            )
+            flagged = card.get("fact") in flagged_cards
+            lines.append(_card_line(card, ids, claims, status, uses, flagged, today, waits))
+            verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
+            if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
+                plan[CARDS_GATED_KEY][card_digest(card)] = ids
         lines.append("")
     name = EVIDENCE_FOR[sealed]
     out["contradicted"][name] = len(contradicted)

@@ -268,6 +268,10 @@ LEDGER_OPTIONAL = {
 # `cards_waiting`: the cards held back only for a signature on a claim they rest on (#711,
 # cards.py), each {card, claims, round, since, signed, released}: a newer engine's `save` adds
 # and releases them; an older engine carries the list and releases none (they keep waiting).
+# `cards_unsigned`: the cards released marked UNSIGNED (#756, cards.py), each {fact, claims, all,
+# made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
+# sets the card aside when one is in doubt; an older engine carries the list and does neither, so
+# the mark stays on the card.
 # `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
 # it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
 # `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
@@ -276,6 +280,7 @@ LEDGER_CARRIED = {
     "claims_secret": str,
     "network": dict,
     "cards_waiting": list,
+    "cards_unsigned": list,
     "listening": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
