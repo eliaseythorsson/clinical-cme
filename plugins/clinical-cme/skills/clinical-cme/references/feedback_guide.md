@@ -43,8 +43,8 @@ gaps' full text stay in the grading form.
 
 ### A. Reveal
 For each item of the part: the topic (blueprint ID and label), and why it was chosen in plain
-words, e.g. "Tested before — last on 23 Sep, 3/5, gap on chronicity of hyponatraemia" (for
-every such topic, due or not) or "New topic; perioperative medicine is weighted up because you rated
+words, e.g. "Tested before — last on 23 Sep, 3/5, gap on chronicity of hyponatraemia" (whether
+due or not) or "New topic; perioperative medicine is weighted up because you rated
 it 2/5". Name the prior open gaps this round re-tested. If the case was a drill
 (`drills.md`), say which pattern it targeted and whether the learner avoided it.
 

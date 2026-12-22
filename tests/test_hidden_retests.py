@@ -433,6 +433,7 @@ def test_a_hidden_retest_that_asked_the_gaps_point_too_closes_it_and_counts():
     rnd["items"][0]["retests"] = "G0001"
     said = json.dumps(cme.record_round(st, rnd, DAY))
     assert st["gaps"] == [] and st["agg"]["pairs"]["n"] == 1 and '"gap_resolved": true' in said
+    assert '"gap_retested": true' in said
 
 
 def totals(pairs):
@@ -585,6 +586,11 @@ def test_a_case_copied_from_the_earlier_one_is_refused_before_the_round():
         (said,) = problems(old.upper() + "?", kind)
         assert "new case" in said and "arfarin" not in said and "ARFARIN" not in said
         assert problems("Apixaban, minor head injury in a nursing home, what now", kind) == []
+    # only against the plan's own item of that topic and kind
+    h = {"Q1": {"type": "focused", "topic": "GI-01", "stem_summary": old}}
+    for other in ({"slot": "mcq"}, {"topic": "GI-02"}):
+        c = dict({"slot": "focused", "topic": "GI-01", "already_used": [{"stem": old}]}, **other)
+        assert cme._stems_again(h, {"items": [c]}) == []
     assert problems("AF, what now", used={"stem": "AF, what now"}) == []  # too short to tell
 
 
