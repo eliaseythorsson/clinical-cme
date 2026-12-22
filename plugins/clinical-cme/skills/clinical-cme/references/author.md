@@ -68,8 +68,8 @@ Planning notes:
 - The round belongs to a themed block (`block` in the plan). The case and most short questions
   are on the theme, so they share a domain: keep each short question on a different problem
   from the case and from the others, so that none cues another. An item with `reason_code`
-  `revisit` is a theme topic tested before and not yet due: write it on another decision point
-  of the topic than the stems in `already_used`. The theme stays out of the items (rule 1.1).
+  `repeat` is on a topic tested before: write it on another decision point than the stems in
+  `already_used`, unless it names its own (`retest_gap`, `decision_point`). The theme stays out of the items (rule 1.1).
 - The plan's `guideline_region`, `specialty`, units and profile are applied as rules 2–4 say:
   the pitch of every item, and the background, evidence depth and sources its kit holds, come
   from the profile's paragraphs by rule 4.
@@ -89,7 +89,7 @@ Planning notes:
   clinical context (transfer). Write `retests: <retest_gap.id>` in that item's key header
   (rule 9), as the plan's `how` line says; without it a good answer cannot close the gap.
 - An item with `decision_point` in the plan is written on that point and no other, in a new
-  case, as its `how` says, whatever its `reason_code`.
+  case, as its `how` says; that it is one is never told.
 - An item with `positions` in the plan is on a topic where the learner holds a position on
   one decision point, in their own words: key nothing on that point, and put the line
   rule 12 asks for on the verification list (rule 12).

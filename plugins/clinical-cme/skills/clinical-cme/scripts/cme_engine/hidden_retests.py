@@ -7,7 +7,12 @@ import math
 import random
 
 from .blueprint import bp_subtopics, bp_topics
-from .constants import HIDDEN_RETEST_DAYS, HIDDEN_RETEST_MIN, HIDDEN_RETEST_SHARE
+from .constants import (
+    HIDDEN_RETEST_CHANCE,
+    HIDDEN_RETEST_DAYS,
+    HIDDEN_RETEST_MIN,
+    HIDDEN_RETEST_SHARE,
+)
 from .scheduling import decision_right
 from .utilities import parse_date
 
@@ -18,8 +23,10 @@ from .utilities import parse_date
 # these are drawn at random, whatever the first score, and close nothing.
 #
 # Nobody in the round is told. The plan gives the author the point to write on (`decision_point`)
-# and not why; the examiner is given nothing; no command prints it before `stats`, and that gives
-# totals only. `save` carries the mark from the plan to the item in the ledger, as `pair`: the
+# and not why; `answer` takes it out of the plan before the examiner may open that part's files
+# (put_away); no command prints it before `stats`, and that gives totals only. An examiner who
+# writes the items itself has read it: the point's `how` says never to tell. `save` carries the
+# mark to the item in the ledger, as `pair`: the
 # earlier item (`of`: session and place, "S0012.2"), its date, score and whether its main decision
 # was right. The page file and the session document never hold it. The totals are kept with the
 # all-time aggregates (`agg.pairs`), since a review drops the period before last.
@@ -59,8 +66,8 @@ def decision_points(st, today):
     case scored at least HIDDEN_RETEST_DAYS ago, whatever its score. Left out: an item that was
     itself a second test (hidden, or a gap's retest), one already asked again, a basis question
     or one that may have carried a drill (another task, another difficulty), one whose sub-topic
-    or topic is gone from the blueprint, and, for now, one on a topic whose gap was retested
-    since then: that point was asked less than HIDDEN_RETEST_DAYS ago."""
+    or topic is gone from the blueprint, and, for now, one on a topic tested since then in the
+    last HIDDEN_RETEST_DAYS, whatever its score."""
     topics, subs = bp_topics(st), bp_subtopics(st)
     rounds = [s for s in st["previous"] + st["sessions"] if parse_date(s.get("date"))]
     asked_again, lately = set(), set()
@@ -68,7 +75,7 @@ def decision_points(st, today):
         recent = (today - parse_date(s["date"])).days < HIDDEN_RETEST_DAYS
         for it in s.get("items") or []:
             asked_again.add((it.get("pair") or {}).get("of"))
-            if recent and it.get("retests"):
+            if recent:
                 lately.add(it.get("topic"))
     out = []
     for s in rounds:
@@ -96,6 +103,16 @@ def decision_points(st, today):
     return out
 
 
+def chance_now(agg, kind):
+    """The chance that the next item of `kind` is a hidden retest: what brings the share of all
+    those recorded since the measure began (`agg.drawn`) to HIDDEN_RETEST_SHARE, within
+    HIDDEN_RETEST_CHANCE. A round whose topics or theme had no point to ask, most often for the
+    case, is so made up for later. Counts only, never scores."""
+    items, hidden = (agg.get("drawn") or {}).get(kind) or (0, 0)
+    low, high = (HIDDEN_RETEST_SHARE * x for x in HIDDEN_RETEST_CHANCE)
+    return max(low, min(high, HIDDEN_RETEST_SHARE * (items + 1) - hidden))
+
+
 class HiddenDraw:
     """The draw for one round: its own random generator, from the plan's `seed`, so a seed gives
     the same plan and the rest of the plan's draws are what they were without it."""
@@ -103,11 +120,12 @@ class HiddenDraw:
     def __init__(self, st, today, seed):
         self.rng = random.Random("%s hidden retests" % seed)
         self.points = decision_points(st, today)
+        self.chance = {kind: chance_now(st["agg"], kind) for kind in HIDDEN_RETEST_TYPES}
 
     def point(self, slot, fits):
-        """The point the item in `slot` asks again, or None: with chance HIDDEN_RETEST_SHARE, one
-        of the points of that kind which `fits` the round, each as likely as the next."""
-        if slot not in HIDDEN_RETEST_TYPES or self.rng.random() >= HIDDEN_RETEST_SHARE:
+        """The point the item in `slot` asks again, or None: with chance_now, one of
+        the points of that kind which `fits` the round, each as likely as the next."""
+        if slot not in HIDDEN_RETEST_TYPES or self.rng.random() >= self.chance[slot]:
             return None
         pool = [p for p in self.points if p["slot"] == slot and fits(p)]
         return pool[self.rng.randrange(len(pool))] if pool else None
@@ -120,8 +138,42 @@ def point_for_author(p):
         **({"subtopic": p["subtopic"]} if p.get("subtopic") else {}),
         how="Write this item on the decision `asked` describes and on no other, in a new case: "
         "another patient, setting and presentation, the same decision to make; never the earlier "
-        "item reworded. Neither the item, its key nor its kit says that the point was asked before.",
+        "item reworded. Neither the item, its key nor its kit says that this point was asked before: "
+        "a reveal says of it what its `reason` says, as of any topic tested before. Whoever reads "
+        "this never says it to the learner, in the round, its feedback or later.",
     )
+
+
+def put_away(plan, kinds):
+    """Take out of `plan` what would tell a hidden retest from the other items, for the items of
+    `kinds`, once they are written and answered: the examiner may open the plan from then on. What
+    only the writing needed goes from every one of them alike. Returns the marks, {place in the
+    plan: decision_point}, for the work folder's note; None when nothing changed."""
+    marks, changed = {}, False
+    for n, c in enumerate(plan.get("items") or []):
+        if not isinstance(c, dict) or c.get("slot") not in kinds:
+            continue
+        for k in ("decision_point", "retest_gap", "aspect_note"):
+            if k in c:
+                changed, value = True, c.pop(k)
+                if k == "decision_point":
+                    marks[str(n)] = value
+        if isinstance(c.get("subtopic"), dict):
+            changed = bool(
+                [c["subtopic"].pop(k) for k in ("why", "how") if k in c["subtopic"]]
+            ) or (changed)
+    return marks if changed else None
+
+
+def brought_back(plan, marks):
+    """`plan` with the marks put_away took out, for `save`: a copy, never written."""
+    if not plan or not marks:
+        return plan
+    items = [
+        dict(c, decision_point=marks[str(n)]) if str(n) in marks else c
+        for n, c in enumerate(plan.get("items") or [])
+    ]
+    return dict(plan, items=items)
 
 
 def mark_pair(it, plan):
@@ -159,8 +211,17 @@ PAIR_TOTALS = ("n", "first", "second", "change_squared", "first_right", "second_
 
 
 def count_pair(agg, it, sign=1):
-    """Count item `it` in the totals of the aggregates `agg` when it is a pair's second half;
+    """Count item `it` in the aggregates `agg`: among the items of its kind (`drawn`: how many,
+    and how many of them hidden retests), and in the totals when it is a pair's second half.
     `sign=-1` takes it out again."""
+    if it.get("type") in HIDDEN_RETEST_TYPES:
+        drawn = agg.setdefault("drawn", {})
+        items, hidden = drawn.get(it["type"]) or (0, 0)
+        drawn[it["type"]] = [items + sign, hidden + sign * bool(it.get("pair"))]
+        if not drawn[it["type"]][0]:
+            del drawn[it["type"]]
+        if not drawn:
+            del agg["drawn"]
     pair, second = it.get("pair") or {}, examiner_score(it)
     if pair.get("mastery") is None or second is None:
         return

@@ -328,14 +328,20 @@ class Eligible:
     def label_of(self, tid):
         return (self.topics.get(tid) or {}).get("label") or (self.bpt.get(tid) or {}).get("label")
 
-    def reason_for(self, tid, code):
+    def tested_before(self, tid):
+        """Why a topic that was tested before is asked, in the same words for all of them: never
+        whether its date had come, which a hidden retest (issue #755) would stand out by."""
         t = self.topics.get(tid) or {}
+        text = "tested before"
+        if t.get("mastery") is not None:
+            text += "; last %s/5 on %s" % (t.get("mastery"), t.get("last"))
+        if t.get("calibration") in ("overconfident", "confident_error"):
+            text += "; flagged %s last time" % t["calibration"].replace("_", " ")
+        return text
+
+    def reason_for(self, tid, code):
         if code == "due":
-            text = "spaced review due %s" % t.get("due")
-            if t.get("mastery") is not None:
-                text += "; last %s/5 on %s" % (t.get("mastery"), t.get("last"))
-            if t.get("calibration") in ("overconfident", "confident_error"):
-                text += "; flagged %s last time" % t["calibration"].replace("_", " ")
+            text = self.tested_before(tid)
             g = self.gaps_by_topic.get(tid)
             if g:
                 text += "; open gap: %s" % clip(g.get("gap"), 240)
@@ -355,11 +361,7 @@ class Eligible:
                 "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)"
             )
         if code == "revisit":
-            text = (
-                "the block's theme; tested before, not yet due (last %s/5 on %s): "
-                "ask about another decision point of the topic" % (t.get("mastery"), t.get("last"))
-            )
-            return text
+            return self.tested_before(tid)
         return code
 
 
@@ -456,9 +458,7 @@ class _Slots:
         if not p:
             return None
         tid, d = p["topic"], self.dom(p["topic"])
-        code = "due" if tid in self.due_ids else "revisit"
-        item = self.entry(slot, tid, d, code, "theme" if d == self.theme else "repeat")
-        item["reason"] = "write on its decision_point"
+        item = self.entry(slot, tid, d, "revisit", "theme" if d == self.theme else "repeat")
         item["decision_point"] = point_for_author(p)
         if not self.theme:
             del item["share"]
@@ -806,6 +806,11 @@ def briefed(st, el, chosen, mix, opts, rng):
     if basis:
         for c in basis_candidates(chosen):
             c["basis_candidate"] = True
+    # one word for every topic tested before (due, revisited or a hidden retest): the code goes
+    # into the key header, and from there into what the learner is told of why it was chosen
+    for c in chosen:
+        if c["reason_code"] in ("due", "revisit"):
+            c["reason_code"] = "repeat"
     return _plan_doc(st, el, chosen, mix, fmt, basis, used_cases)
 
 

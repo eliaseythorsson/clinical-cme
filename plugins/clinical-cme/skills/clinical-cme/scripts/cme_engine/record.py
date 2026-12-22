@@ -675,7 +675,11 @@ def _apply_gap(
     retests = [
         i for i in by_topic.get(tid, []) if existing and i.get("retests") in (existing["id"], tid)
     ]
-    if existing and tid in by_topic and not retests:
+    # a hidden retest (issue #755) was given its own point, so nothing is said of the gap: a
+    # warning here, or a gap reported as not retested, would mark it. `retests` on the same item
+    # means what it means on any: the item asked the gap's point too, and answered well closes it
+    unsaid = not retests and any(i.get("pair") for i in by_topic.get(tid, []))
+    if existing and tid in by_topic and not retests and not unsaid:
         warnings.append(
             "%s has open gap %s and no item says it retests it; if an item tested that "
             'point, add "retests": "%s" to it (the gap stays open otherwise)'
@@ -688,7 +692,8 @@ def _apply_gap(
         _partial_notes(state, tid, notes, rdate)
     elif existing and tid in by_topic:
         calibration = summary.get(tid, {}).get("calibration")
-        summary.setdefault(tid, {})["gap_retested"] = bool(retests)
+        if not unsaid:
+            summary.setdefault(tid, {})["gap_retested"] = bool(retests)
         if _retest_closes(existing, retests, calibration, rdate):
             state["gaps"].remove(existing)
             del gap_index[tid]

@@ -125,17 +125,19 @@ def test_a_drilled_item_is_left_out():
     assert refs(st) == ["S0001.2"]
 
 
-def test_a_point_is_asked_again_once_and_not_soon_after_its_gaps_retest():
+def test_a_point_is_asked_again_once_and_not_while_its_topic_is_fresh():
     st = ledger(session("S0001", OLD, [focused("CARD-03"), focused("GI-02")]))
     again = session("S0002", NEW, [focused("CARD-03", pair={"of": "S0001.1"})])
     assert refs(dict(st, sessions=st["sessions"] + [again])) == ["S0001.2"]
-    retest = session("S0002", NEW, [focused("GI-02", retests="G0001")])
-    assert refs(dict(st, sessions=st["sessions"] + [retest])) == ["S0001.1"]
-    # another question on the topic since is no second asking of the point
-    other = session("S0002", NEW, [focused("GI-02")])
-    assert refs(dict(st, sessions=st["sessions"] + [other])) == ["S0001.1", "S0001.2"]
-    later = DAY + dt.timedelta(days=30)
-    assert "S0001.2" in refs(dict(st, sessions=st["sessions"] + [retest]), later)
+    much_later = DAY + dt.timedelta(days=60)
+    assert "S0001.1" not in refs(dict(st, sessions=st["sessions"] + [again]), much_later)
+    # any item on the topic in the last three weeks holds its points out, whatever it was or scored
+    later = DAY + dt.timedelta(days=11)
+    for more in ({"retests": "G0001"}, {}, {"mastery": 5}):
+        other = session("S0002", NEW, [focused("GI-02", **dict({"mastery": 2}, **more))])
+        after = dict(st, sessions=st["sessions"] + [other])
+        assert refs(after) == ["S0001.1"]
+        assert "S0001.2" in refs(after, later)
 
 
 def test_compacting_a_session_keeps_what_ties_an_item_to_its_point():
@@ -149,6 +151,10 @@ def test_compacting_a_session_keeps_what_ties_an_item_to_its_point():
     again = session("S0003", NEW, [focused("CARD-03", pair={"of": "S0001.1"})])
     both = dict(st, previous=st["previous"] + [cme.to_previous(again)])
     assert refs(both) == ["S0002.1"]
+    # the stem kept also tells the author, after a review, what was asked (`already_used`)
+    st["topics"]["CARD-03"]["due"] = NEW
+    used = plan(st, 3, no_case=True, focused=1, domain="CARD", no_new=True)["items"][0]
+    assert used["topic"] == "CARD-03" and used["already_used"][0]["stem"].startswith(STEM)
     # one compacted by an engine before #755: the case still says what it was, the question not
     del st["previous"][0]["items"][0]["stem"]
     assert refs(st) == ["S0002.1"]
@@ -200,6 +206,44 @@ def test_without_a_draw_the_plan_is_what_it_was(monkeypatch):
     with_draw = plan(st, s)
     monkeypatch.setattr(cme, "HIDDEN_RETEST_SHARE", 0)
     assert plan(st, s) == with_draw
+
+
+def test_what_a_kind_is_owed_is_made_up_from_counts_alone():
+    def chance(items, had, kind="case"):
+        return cme.chance_now({"drawn": {kind: [items, had]}}, "case")
+
+    assert cme.chance_now({}, "case") == chance(0, 0) == chance(50, 0, "focused") == 1 / 8
+    assert chance(8, 1) == 1 / 8 and chance(2, 0) == 3 / 8
+    assert chance(60, 0) == 1 / 2
+    assert chance(8, 3) == 1 / 16
+
+
+def test_the_count_is_kept_per_kind_and_taken_out_with_its_round():
+    agg = {}
+    items = [
+        focused("GI-01"),
+        focused("GI-02", pair={"of": "x"}),
+        {"type": "case"},
+        {"type": "mcq"},
+    ]
+    for it in items:
+        cme.count_pair(agg, it)
+    assert agg == {"drawn": {"focused": [2, 1], "case": [1, 0]}}
+    for it in items:
+        cme.count_pair(agg, it, -1)
+    assert agg == {}
+
+
+def test_the_plan_goes_by_the_count(monkeypatch):
+    st = ledger(session("S0001", OLD, [focused("GI-01")]))
+
+    def share():
+        return sum(1 for s in range(200) if hidden(plan(st, s, no_case=True, focused=1))) / 200.0
+
+    st["agg"]["drawn"] = {"focused": [40, 0]}
+    owed = share()
+    st["agg"]["drawn"] = {"focused": [40, 20]}
+    assert owed > 0.35 and share() < 0.12
 
 
 def test_the_limits_on_a_topic_hold(monkeypatch):
@@ -255,17 +299,50 @@ def test_the_author_is_told_what_to_write_and_not_what_for(monkeypatch):
     p = plan(st, 1, no_case=True, focused=1)
     (item,) = p["items"]
     assert item["decision_point"]["asked"]["stem"].startswith(STEM)
-    assert item["aspect_hint"] == "prognosis" and item["reason_code"] == "revisit"
+    assert item["aspect_hint"] == "prognosis" and item["reason_code"] == "repeat"
     # another point's gap, a drill or a basis question would make it another question
     assert "retest_gap" not in item and "drill" not in item
+    assert "never says it to the learner" in item["decision_point"]["how"]
     assert not any(plan(st, s, no_case=True, focused=1)["basis_question"] for s in range(60))
     said = json.dumps(item).lower()
-    for word in ("retest", "hidden", "measure", "benchmark", "2/5", "mastery"):
+    for word in ("retest", "hidden", "measure", "benchmark"):
         assert word not in said, word
-    # due by its schedule: that reason, and still nothing of its score
+    # due by its schedule or not: the same words, and the words an ordinary item on it gets
+    reason = item["reason"]
+    assert reason == "tested before; last 2/5 on %s" % OLD
     st["topics"]["GI-01"]["due"] = NEW
     (item,) = plan(st, 1, no_case=True, focused=1)["items"]
-    assert item["reason_code"] == "due" and "/5" not in item["reason"]
+    assert (item["reason_code"], item["reason"]) == ("repeat", reason) and hidden({"items": [item]})
+    monkeypatch.setattr(cme, "HIDDEN_RETEST_SHARE", 0)
+    st["gaps"] = []
+    (item,) = plan(st, 1, no_case=True, focused=1, domain="GI")["items"]
+    assert (item["reason_code"], item["reason"]) == ("repeat", reason)
+    assert not hidden({"items": [item]})
+
+
+def test_no_reason_stands_out_over_many_plans(monkeypatch):
+    """The reason reaches the learner (feedback_guide.md section 2 A): over many plans of ledgers
+    with topics due and not due, on the theme and off it, a hidden retest has the reason and the
+    share an ordinary item on a topic tested before has there."""
+    monkeypatch.setattr(cme, "HIDDEN_RETEST_SHARE", 0.4)
+    topics = [t for t in sorted(cme.bp_topics(examples.load_ledger("fresh")))][::3]
+    rounds = [session("S%04d" % n, OLD, [focused(t, n % 6)]) for n, t in enumerate(topics, 1)]
+    st = ledger(*rounds, focused=3, case=False)
+    for n, t in enumerate(topics):
+        if n % 2:
+            st["topics"][t]["due"] = NEW
+    seen = {True: Counter(), False: Counter()}
+    for s in range(300):
+        st["block"] = {"theme": "CARD", "round": s % 6, "length": 6, "started": OLD}
+        p = plan(st, s)
+        for c in p["items"]:
+            if c.get("topic") in st["topics"]:
+                on = c["domain"] == p["block"]["theme"]
+                seen[bool(c.get("decision_point"))][(on, c["share"], c["reason_code"])] += 1
+    assert sum(seen[True].values()) > 60 and sum(seen[False].values()) > 60
+    off = (False, "repeat", "repeat")
+    assert set(seen[True]) <= set(seen[False]) and off in seen[True], seen
+    assert {k[2] for k in seen[False]} == {"repeat"}
 
 
 def test_the_points_own_sub_topic_is_planned(monkeypatch):
@@ -332,6 +409,32 @@ def test_the_round_records_both_scores_and_can_be_taken_out_again():
     assert "pair" not in st["sessions"][-1]["items"][0] and "pairs" not in st["agg"]
 
 
+def with_open_gap():
+    """A ledger whose topic was missed, with the gap open, and the round on it, a hidden retest."""
+    st = ledger(session("S0001", OLD, [focused("GI-01", 2)]), session("S0002", OLD, []))
+    st["next_id"] = "S0003"
+    st["gaps"] = [{"id": "G0001", "topic": "GI-01", "gap": "ZQX-GAP", "date": OLD, "opened": OLD}]
+    item = graded("GI-01", 4, "S0001.1")
+    return st, {"items": [item], "title": "t", "summary": "s", "tags": ["x"]}
+
+
+def test_nothing_is_said_of_the_open_gap_a_hidden_retest_was_not_given():
+    st, rnd = with_open_gap()
+    said = json.dumps(cme.record_round(copy.deepcopy(st), copy.deepcopy(rnd), DAY))
+    assert "G0001" not in said and "gap_retested" not in said and "retests" not in said
+    # the item without the mark is warned of, as before
+    del rnd["items"][0]["pair"]
+    said = json.dumps(cme.record_round(st, rnd, DAY))
+    assert "no item says it retests it" in said and '"gap_retested": false' in said
+
+
+def test_a_hidden_retest_that_asked_the_gaps_point_too_closes_it_and_counts():
+    st, rnd = with_open_gap()
+    rnd["items"][0]["retests"] = "G0001"
+    said = json.dumps(cme.record_round(st, rnd, DAY))
+    assert st["gaps"] == [] and st["agg"]["pairs"]["n"] == 1 and '"gap_resolved": true' in said
+
+
 def totals(pairs):
     agg = {}
     for first, second in pairs:
@@ -390,11 +493,14 @@ def everything_seen(root, outs):
     return re.sub(r'idle_cut(\\?"): [\d.]+', "IDLE", seen)
 
 
-def a_round(root, monkeypatch, mark):
+def a_round(root, monkeypatch, mark, gap=False):
     """A whole round through `turn`, its focused question planned as a hidden retest or not."""
     t = Turns(root).setup()
     st = t.read_ledger()
     st["previous"] = [session("S0000", OLD, [focused("NEURO-04", 2, coding={"errors": []})])]
+    if gap:
+        st["gaps"] = [{"id": "G0007", "topic": "NEURO-04", "gap": "ZQX-GAP", "date": OLD}]
+        st["gaps"][0].update(opened=OLD, source=["graded"])
     t.write_ledger(st)
     begin = t.begin
 
@@ -403,6 +509,7 @@ def a_round(root, monkeypatch, mark):
         p = t.read_json("plan.json")
         item = next(c for c in p["items"] if c["slot"] == "focused")
         item.update(topic="NEURO-04", aspect_hint="testing")
+        item.pop("aspect_note", None) if mark else item.setdefault("aspect_note", "x")
         if mark:
             item["decision_point"] = {"of": "S0000.1", "asked": {"stem": STEM, "aspect": "testing"}}
         t.write("plan.json", p)
@@ -412,12 +519,13 @@ def a_round(root, monkeypatch, mark):
     outs = test_turn.play(t)
     with open(t.pub("data/state.json"), encoding="utf-8") as fh:
         items = json.load(fh)["sessions"][-1]["items"]
-    return everything_seen(root, outs), items, t.read_json("round.json")
+    return everything_seen(root, outs), items, (t.read_json("round.json"), t.read_json("plan.json"))
 
 
 def test_a_hidden_retest_reads_like_any_other_item_to_everyone_in_the_round(tmp_path, monkeypatch):
     """The same round twice, once with the mark: every line the engine prints from the first
-    message to the close, the grading form, the page file and the session document are the same."""
+    message to the close, the grading form, the page file and the session document are the same, and
+    so is the plan an examiner may open once the part is answered."""
     root = tmp_path / "round"  # the same folder: the engine names its helpers by their paths
     root.mkdir()
     marked, items, form = a_round(root, monkeypatch, True)
@@ -427,6 +535,57 @@ def test_a_hidden_retest_reads_like_any_other_item_to_everyone_in_the_round(tmp_
     assert items[1].pop("pair")["of"] == "S0000.1" and items == others
     assert marked == plain
     assert form == other_form
+
+
+def test_with_an_open_gap_on_its_topic_no_line_points_at_the_item(tmp_path, monkeypatch):
+    (tmp_path / "round").mkdir()
+    seen, items, _ = a_round(tmp_path / "round", monkeypatch, True, gap=True)
+    assert items[1]["pair"]["of"] == "S0000.1"
+    for word in ("G0007", "ZQX-GAP", "gap_retested", "no item says it retests"):
+        assert word not in seen, word
+
+
+def test_the_plan_loses_the_point_when_its_part_is_answered_and_save_still_finds_it():
+    sub = {"id": "GI-01a", "label": "x", "why": "decision_point", "how": "h"}
+    case = {"slot": "case", "topic": "GI-02", "decision_point": {"of": "S0001.2"}}
+    question = {"slot": "focused", "topic": "GI-01", "decision_point": {"of": "S0001.1"}}
+    question.update(subtopic=dict(sub))
+    other = {"slot": "focused", "topic": "ID-01", "aspect_note": "n", "retest_gap": {"id": "G1"}}
+    p = {"items": [question, other, case]}
+    whole = copy.deepcopy(p)
+    marks = cme.put_away(p, {"focused"})
+    assert marks == {"0": {"of": "S0001.1"}}
+    assert p["items"][:2] == [
+        {"slot": "focused", "topic": "GI-01", "subtopic": {"id": "GI-01a", "label": "x"}},
+        {"slot": "focused", "topic": "ID-01"},
+    ]
+    assert p["items"][2] == whole["items"][2], "the case may still be being written"
+    assert cme.put_away(p, {"focused"}) is None  # nothing left: a later message changes nothing
+    back = cme.brought_back(p, marks)
+    assert (
+        back["items"][0]["decision_point"] == {"of": "S0001.1"}
+        and "decision_point" not in p["items"][0]
+    )
+    assert cme.brought_back(p, None) is p and cme.brought_back(None, marks) is None
+
+
+def test_a_case_copied_from_the_earlier_one_is_refused_before_the_round():
+    old = "Warfarin, INR 9, minor gum bleeding, what now"
+
+    def problems(new, kind="focused", used=None):
+        kid = "case" if kind == "case" else "Q1"
+        line = "presentation" if kind == "case" else "stem_summary"
+        h = {kid: {"type": kind, "topic": "GI-01", line: new}}
+        used = used or {"presentation" if kind == "case" else "stem": old}
+        return cme._stems_again(
+            h, {"items": [{"slot": kind, "topic": "GI-01", "already_used": [used]}]}
+        )
+
+    for kind in ("focused", "case"):
+        (said,) = problems(old.upper() + "?", kind)
+        assert "new case" in said and "arfarin" not in said and "ARFARIN" not in said
+        assert problems("Apixaban, minor head injury in a nursing home, what now", kind) == []
+    assert problems("AF, what now", used={"stem": "AF, what now"}) == []  # too short to tell
 
 
 def test_the_start_and_the_preparation_print_nothing_of_it(tmp_path):

@@ -76,6 +76,12 @@
     "learner_right": 0,
     "upheld": 0
    },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ]
+   },
    "drills": {
     "avoided": 0,
     "fell_for": 0,
@@ -332,7 +338,7 @@
    },
    "why": {
     "CARD-04": "new",
-    "CARD-08": "due",
+    "CARD-08": "repeat",
     "ENDO-01": "new",
     "ID-03": "new",
     "RENAL-04": "new"
@@ -427,6 +433,12 @@
     "both_defensible": 0,
     "learner_right": 0,
     "upheld": 0
+   },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ]
    },
    "drills": {
     "avoided": 0,
@@ -707,7 +719,7 @@
    },
    "why": {
     "CARD-04": "new",
-    "CARD-08": "due",
+    "CARD-08": "repeat",
     "ENDO-01": "new",
     "ID-03": "new",
     "RENAL-04": "new"
@@ -941,7 +953,7 @@
   "minutes": 45,
   "selection_reasons": {
    "CARD-04": "new",
-   "CARD-08": "due",
+   "CARD-08": "repeat",
    "ENDO-01": "new",
    "ID-03": "new",
    "RENAL-04": "new"

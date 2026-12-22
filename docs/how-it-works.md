@@ -244,13 +244,16 @@ Limits of this evidence:
 **Hidden retests: does the teaching stick?** About one focused question or case in eight asks a
 decision point from at least three weeks earlier again, in a new case. The points are drawn at
 random whatever the first score, since asking only the misses again would show improvement from
-regression to the mean alone. The learner is never told which item it was, the examiner does not
-know, and only the progress review shows the result: how many points, the mean score each time and
-how often the main decision was right, or, below 20 points, that they are too few to read
+regression to the mean alone. The learner is never told which item it was, and only the
+progress review shows the result: how many points, the mean score each time and how often the main
+decision was right, or, below 20 points, that they are too few to read
 ([ADR 0041](adr/0041-hidden-retests.md)). It measures the learner's own results, nothing is pooled,
-and it has limits: there is no control, so practice, cards and other rounds in between count too;
+and it has limits. The examiner does not know which item it is where a helper agent writes the
+round; in a session without helpers it writes the items itself, so it marks them knowing. There is
+no control, so practice, cards and other rounds in between count too;
 the second case may be easier or harder than the first; one model family writes and marks both;
-and 20 points take months of rounds. No result has been reported yet.
+and 20 points take about half a year at three rounds a week and a year and a half or more at one
+(simulated). No result has been reported yet.
 
 **Not evaluated.** There is no learner outcome data beyond that measure: none on transfer to
 practice or patient outcomes, and no comparison with other CME. Only the author has

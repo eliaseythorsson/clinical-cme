@@ -324,6 +324,7 @@ def check_key_headers(paths, plan=None):
                     "%s: the plan has %d %s item(s), the keys have %d header(s) of that type"
                     % (part, int(want.get(k) or 0), name, have[k])
                 )
+        problems.extend(_stems_again(headers, plan))
         # two levels (issue #81): an item on a planned topic names the sub-topic the plan gave it
         for c in plan.get("items") or []:
             sub = (c.get("subtopic") or {}).get("id") if isinstance(c, dict) else None
@@ -341,6 +342,35 @@ def check_key_headers(paths, plan=None):
                 )
     problems.extend(rubric_problems(paths))
     return by_file, problems
+
+
+STEM_AGAIN = (4, 0.8)  # a stem of so many words, sharing this part of all their words with another
+
+
+def _stems_again(headers, plan):
+    """The items whose stem summary (a case: its presentation) is nearly that of an earlier item
+    of the topic in the plan's `already_used`: a point asked again needs a new case. Compares the
+    short line on record, so it finds a copied case and not one reworded."""
+
+    def words(text):
+        return set(re.findall(r"[^\W_]+", str(text or "").lower()))
+
+    out, (least, part) = [], STEM_AGAIN
+    for c in plan.get("items") or []:
+        for kid, h in headers.items():
+            if h.get("topic") != c.get("topic") or h.get("type") != c.get("slot"):
+                continue
+            new = words(h.get("presentation") if kid == "case" else h.get("stem_summary"))
+            for x in c.get("already_used") or []:
+                old = words(x.get("presentation") if kid == "case" else x.get("stem"))
+                if len(new) >= least and len(new & old) >= part * len(new | old):
+                    out.append(
+                        "key %s: its %s is nearly that of an earlier item in already_used: write a "
+                        "new case (another patient, setting and presentation)"
+                        % (kid, "presentation" if kid == "case" else "stem_summary")
+                    )
+                    break
+    return out
 
 
 def parse_rubrics(text, where="sealed file"):
