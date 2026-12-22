@@ -128,7 +128,9 @@ MAINTAIN="python3 maintain.py"
    (none for an edition list), `list` (e.g. `/tmp/gc-lists/editions_checks_1.md`,
    `/tmp/gc-lists/region-europe_checks_1.md`), `results` (the same name with `results`), `tags`
    and `searches` (its part of the 150, which the list's `Searches:` line tells the checker). The
-   list's `Question:` line tells the checker which of the two questions it asks.
+   list's `Question:` line tells the checker which of the two questions it asks. Results files
+   already in the folder (an earlier run, perhaps never filed) are not deleted: they are moved with
+   their lists and seal into `earlier-<n>` inside it, printed as `set_aside`. Name it in the report.
    If `count` is 0, nothing is due: write no doc, and finish with "Central guideline checks:
    nothing due."
 
@@ -250,7 +252,10 @@ Within about a week of the check (the engine records the filing day as the day c
 
    (one `--results` per file; what it holds is read from the file's name: an edition line is
    filed into every set citing the tag, a region line into its set's region fields, a
-   `<set>_results_<n>.md` line into that set). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
+   `<set>_results_<n>.md` line into that set). The editions are filed first, whatever the order named: where
+   both questions of a tag are answered `superseded`, the tag keeps its new edition and the
+   region's guideline replaces that edition, in its set (a region line whose new edition has a
+   region's answer of its own is not filed: `not_filed`). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
    is not a plain tag name is not filed (`unreadable`); a superseded tag's successor gets a record
    of its own; `changed` on a region list is not filed (`not_filed`); a `current` on no page read is filed
    `uncertain` (`not_read`); the file is validated, then written. If it refuses ("unable to ship"), nothing was

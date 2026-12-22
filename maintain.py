@@ -508,11 +508,13 @@ def cmd_central_checks(args):
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),
     each list naming its part of N (at most 1.5 a tag, #559); `held_back` counts the checks left for the next run.
+    Results files an earlier run left in DIR are moved into DIR/earlier-<n> (`set_aside`), never deleted.
     --results F (repeatable): the checkers' `Tag:` lines filed, each checked today: an edition line
-    into every set citing the tag, a region line into its set (its `region_*` fields; `superseded`
-    there replaces the tag in that set alone), a set's line into that set (a region's or a set's
-    `superseded` lapses nothing: the readers leave it out of the every-set vote, #583); the file is
-    then validated and written. notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
+    into every set citing the tag, then a region line into its set (its `region_*` fields; `superseded`
+    there replaces the tag, or the new edition just filed for it, in that set
+    alone), a set's line into that set (a region's or a set's `superseded` lapses nothing: the
+    readers leave it out of the every-set vote, #583); the file is then validated and written.
+    notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
     for the owner's review; each file is first checked against the hash Part A sealed (#505: the
     results.digest beside it, or --digest; --unverified files a run sealed before #505).
     --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).

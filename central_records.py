@@ -18,6 +18,7 @@ if HERE not in sys.path:  # the tools are no package; a test loads maintain.py b
 from maintain_engine import cme  # noqa: E402
 
 CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
+DIGEST_FILE = "results.digest"  # the seal beside the results files (central_seal.py)
 # Two questions, asked apart (#502). Whether a cited document has a newer edition is one answer for
 # every set: it is asked once a tag (`editions_checks_<n>.md`) and its line filed into every set that
 # cites the tag. Whether another guideline suits a set's region better (rule 2.1) is that set's own:
