@@ -60,8 +60,8 @@ MAINTAIN="python3 maintain.py"
   or whose edition answers name different successors (#663), is listed under the lapse's
   `one_set_only` and waits for the owner (the bank's `successors.json`). An edition line is filed into every set citing the tag whatever a region
   said before it.
-- **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags, the
-  never-checked and then the oldest first, so that each run is the same size. Without `--share`
+- **The monthly run always passes `--share 3`**: at most a third of the tags it checks (385 in
+  December 2026: 129), the never-checked and then the oldest first, so that each run is the same size. Without `--share`
   every due tag is listed (only for a one-off catch-up).
 - Lists hold at most 40 tags; one checker per list.
 - **The web searches of a run are one budget**, shared by the session and every checker
@@ -86,7 +86,9 @@ MAINTAIN="python3 maintain.py"
   listed again at the next run, right after the never-checked tags; filed so at two runs in a row
   (`not_read_since` before `last_checked`), it is due and sorted by its date (#660), so a site that
   always refuses the checker does not take the head of every list. `changed` and `superseded`
-  are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
+  are findings and are never downgraded. A `changed` stays on record (`changed`) when a later check says `current`;
+  one found in error is taken back, with the owner, by an edition line whose note begins `finding withdrawn:`
+  (a page read, `current`), in an `editions_results_1.md` of its own, sealed and filed as Part B step 3. Every list carries a `Blocked:` line, the routes for a
   page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
   mirror or proxy. The list names the hosts `checker_rules.md` §2 names for a guideline, and a
@@ -128,7 +130,9 @@ MAINTAIN="python3 maintain.py"
    (none for an edition list), `list` (e.g. `/tmp/gc-lists/editions_checks_1.md`,
    `/tmp/gc-lists/region-europe_checks_1.md`), `results` (the same name with `results`), `tags`
    and `searches` (its part of the 150, which the list's `Searches:` line tells the checker). The
-   list's `Question:` line tells the checker which of the two questions it asks.
+   list's `Question:` line tells the checker which of the two questions it asks. Results files
+   already in the folder (an earlier run, perhaps never filed) are not deleted: they are moved with
+   their lists and seal into `earlier-<n>` inside it, printed as `set_aside`. Name it in the report.
    If `count` is 0, nothing is due: write no doc, and finish with "Central guideline checks:
    nothing due."
 
@@ -250,7 +254,10 @@ Within about a week of the check (the engine records the filing day as the day c
 
    (one `--results` per file; what it holds is read from the file's name: an edition line is
    filed into every set citing the tag, a region line into its set's region fields, a
-   `<set>_results_<n>.md` line into that set). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
+   `<set>_results_<n>.md` line into that set). The editions are filed first, whatever the order named: where
+   both questions of a tag are answered `superseded`, the tag keeps its new edition and the
+   region's guideline replaces that edition, in its set (a region line whose new edition has a
+   region's answer of its own is not filed: `not_filed`). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
    is not a plain tag name is not filed (`unreadable`); a superseded tag's successor gets a record
    of its own; `changed` on a region list is not filed (`not_filed`); a `current` on no page read is filed
    `uncertain` (`not_read`); the file is validated, then written. If it refuses ("unable to ship"), nothing was
@@ -422,6 +429,7 @@ makes each one line of plain text before it is written.
    may refuse a write by `gh` where git's push works, #606):
 
    ```
+   LIB=<profile.library>    # again: a fresh shell does not keep step 3's
    SHA=$(cat /tmp/papers/sha.txt); P=/tmp/papers/push; rm -rf $P
    { GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/$LIB $P \
      && [ "$(git -C $P rev-parse -q --verify HEAD:suggested.jsonl)" = "$SHA" ] \

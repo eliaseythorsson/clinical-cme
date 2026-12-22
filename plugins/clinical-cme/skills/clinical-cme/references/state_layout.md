@@ -94,7 +94,7 @@ and about how many cards were due as of the last close that read the deck's summ
 `flagged`: flagged wrong on the deck page, refreshed from each summary. Reason `source_changed`
 (#108; a folder store has a `deck` holding only this list): the card's guideline moved on, written
 by `finish-prepare` and `tag-checks --results` from the check records (the tag superseded, or
-changed with its `since` after the card's `checked`), lifted when a later check takes it back,
+changed with its `since` after the card's `checked`), lifted when the finding is withdrawn,
 and kept whatever the summary says; these also carry `session` (the round of the version set
 aside), `guideline`, `now` (the tag cited now), `status`, `since`, `topic` and `subtopic`. Any
 update `save` releases ends its card's `source_changed` entry), `rewrite_sent`
