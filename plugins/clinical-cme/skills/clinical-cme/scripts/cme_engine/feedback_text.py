@@ -50,6 +50,7 @@ REPEAT_SHARE = 0.5  # … which are at least this share of the shorter of the tw
 REPEATS_WARNED = 4  # `save` warns from this many repeated sentences in one message
 POINT_REF_RE = re.compile(r"\u2192[ \t]*([\u2460-\u2473])")  # "→ ①"
 POINT_HOME_RE = re.compile(r"^[ \t>*_#-]*([\u2460-\u2473])", re.M)  # a line that opens with "①"
+STEPS_PART_RE = re.compile(r"\bstep by step$", re.I)  # the part an item's steps open (draft.py)
 
 
 def part_heading(line):
@@ -158,10 +159,20 @@ def feedback_words(text):
 
 def unresolved_points(text):
     """The point numbers a feedback as sent refers to ("→ ①") that open no line of it, each once,
-    in order: a step that sends the learner to a point the message does not hold (#749)."""
-    homes = set(POINT_HOME_RE.findall(text or ""))
-    out = []
-    for sign in POINT_REF_RE.findall(text or ""):
-        if sign not in homes and sign not in out:
-            out.append(sign)
+    in order: a step that sends the learner to a point the message does not hold (#749). Each
+    item numbers its points from ①, so a step's point is looked for from its own item's steps to
+    the next item's; a point named elsewhere (the round summary) may be any item's."""
+    items = [[]]  # the lines before the first item's steps, then each item's from its steps on
+    for line in (text or "").splitlines():
+        if STEPS_PART_RE.search(part_heading(line) or ""):
+            items.append([])
+        items[-1].append(line)
+    homes = [set(POINT_HOME_RE.findall("\n".join(lines))) for lines in items]
+    anywhere, out = set().union(*homes), []
+    for lines, own in zip(items, homes):
+        for line in lines:
+            held = own if STEP_ROW_RE.match(line) else anywhere
+            for sign in POINT_REF_RE.findall(line):
+                if sign not in held and sign not in out:
+                    out.append(sign)
     return out

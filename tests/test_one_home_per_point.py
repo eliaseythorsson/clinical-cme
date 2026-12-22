@@ -531,6 +531,27 @@ def test_a_point_number_that_opens_no_line_is_unresolved():
     ]
 
 
+def test_a_step_s_point_is_looked_for_among_its_own_item_s_points():
+    def item(kid, steps, points):
+        return "**%s**\nThe result.\n%s\n%s\n\n%s\n%s\n" % (
+            kid,
+            cme.STEPS_TITLE["focused"],
+            "\n".join("- \u2717 step \u2192 %s" % s for s in steps),
+            cme.POINTS_TITLE,
+            "\n".join("**%s A rule.** text" % s for s in points),
+        )
+
+    one, two = "\u2460", "\u2461"
+    first = item("Q4", [one, two], [one, two])
+    assert cme.unresolved_points(first + item("Q5", [one], [one])) == []
+    # Q4 has a second point, Q5 has none: Q5's step leads nowhere
+    assert cme.unresolved_points(first + item("Q5", [two], [one])) == [two]
+    assert cme.unresolved_points(item("Q4", [two], [one]) + item("Q5", [two], [one, two])) == [two]
+    # outside the steps a point of any item may be named: the round summary closes the last one's
+    closing = "**Remember**\nThe order of the tests \u2192 %s\n" % two
+    assert cme.unresolved_points(first + item("Q5", [one], [one]) + closing) == []
+
+
 # ---------------------------------------------------------------- what `save` says and keeps
 
 

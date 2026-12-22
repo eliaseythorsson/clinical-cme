@@ -202,6 +202,7 @@ NOT_NOW = {
         WRITING: "nothing is out for the learner to answer yet",
         QUESTIONS: "the short questions are not out yet: send them first",
         STAGE2: "Stage 2 is not out yet: send it first",
+        MARKING: "the short questions' keys are out: a later answer is noted, not graded (label it notes)",
         QFEEDBACK: "the questions' feedback and the case are not out yet: send them first",
         FEEDBACK: "every answer of the round is in: a later one is noted, not graded (label it notes)",
         SAVING: "every answer of the round is in: a later one is noted, not graded (label it notes)",
@@ -539,6 +540,8 @@ def run(E, args):
         )
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
+        if args.label != "dispute":
+            nxt = reply_first(E, work, nxt)
     elif args.sent:
         if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
             message = SENT.printed(E, args, ph)
@@ -1626,15 +1629,23 @@ def ledger_flags(E, work):
 # ---------------------------------------------------------------- a message from the learner
 
 
+def reveals_out(E, work):
+    """Has any of the questions' feedback gone out? Its first words reveal every short question."""
+    return bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
+
+
 def takes(E, work, ph):
     """The labels the learner's next message may carry now: the phase's, less a dispute or a score set
-    before any grade has gone out, and an answer or an end-round once the learner ended the round."""
+    before any grade has gone out, an answer or an end-round once the learner ended the round, and an
+    answer to the short questions once their keys are out."""
     p = ph["phase"]
     out = list(EXPECT.get(p, []))
-    if not (E.in_work(work, E.FEEDBACK_QUESTIONS_FILE) or E.in_work(work, E.FEEDBACK_FILE)):
+    if not (reveals_out(E, work) or E.in_work(work, E.FEEDBACK_FILE)):
         out = [x for x in out if x not in AFTER_GRADE]
     if ph.get("ended"):
         out = [x for x in out if x not in ("answer", "end-round")]
+    if p == MARKING and ph.get("part") == "questions" and reveals_out(E, work):
+        out.remove("answer")  # the item drafts' first piece gave every short question's key
     if (
         "end-round" in out
         and p == MARKING
@@ -2057,8 +2068,27 @@ def ending(E, args, ph, message):
 
 
 def dispute_pending(E, work):
-    blocks = E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))
-    return bool(blocks) and blocks[-1][0] == "notes" and blocks[-1][1].startswith(DISPUTE_HEAD)
+    """Has the learner disputed something since the last reply filed? Whatever else they sent after
+    it (a note, a score, an answer, the reflection) does not settle it; one reply settles all."""
+    notes = [
+        text
+        for name, text in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))
+        if name == "notes" and text.startswith((DISPUTE_HEAD, REPLY_HEAD))
+    ]
+    return bool(notes) and notes[-1].startswith(DISPUTE_HEAD)
+
+
+def reply_first(E, work, nxt):
+    """`nxt` after another message of the learner's, while a dispute still waits for its reply: the
+    reply goes out and is filed before anything else, so that neither is filed as the other."""
+    if dispute_pending(E, work):
+        nxt.setdefault("fix", []).insert(
+            0,
+            "the learner's dispute still waits for its reply: send the reply first, in a message of its "
+            "own, and give it to `turn --sent`; then run `turn` for the round's next step",
+        )
+        nxt["then"] = "turn --sent"
+    return nxt
 
 
 def disputing(E, args, ph, message):
