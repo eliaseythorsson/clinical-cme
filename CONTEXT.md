@@ -46,8 +46,20 @@ The sealed file beside an item file that holds its feedback's text: prepared blo
 _Avoid_: feedback notes
 
 **Prepared block**:
-One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, model answer, distractors, pearls, deeper evidence, or the teaching for one rubric element at one mark). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
+One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, the answer, distractors, the differential, deeper evidence, or the teaching for one rubric element marked down). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
 _Avoid_: template, canned feedback, snippet
+
+**Step**:
+The line the learner reads for one rubric element in the feedback: an action in at most 20 words, written by the author beside the element (rule 9). Read down, an item's steps are its model answer; the element itself is what the examiner marks against and is never shown (ADR 0040).
+_Avoid_: rubric row, label
+
+**Teaching point**:
+A numbered part of a feedback message (①, ②, …) that explains one rule the answer got wrong: the only place that rule is explained. One or more rubric elements marked down belong to it, and their steps send there (ADR 0040).
+_Avoid_: briefing per element, pearl
+
+**Round summary**:
+The closing part of the final feedback: three to five lines to remember, the scores, and only what no earlier part said. The one place a message repeats itself, in short form (ADR 0040).
+_Avoid_: gap summary (the gaps' full text is in the grading form)
 
 **Marks before text**:
 The examiner marks every rubric element (tied to the learner's words) and every MCQ before any prepared block is used: the marks choose the blocks, never the reverse.
@@ -171,6 +183,10 @@ A specific point the learner got wrong or flagged as shaky, linked to a blueprin
 **Retest**:
 An item written on an open gap's decision point in a new clinical context; only a retest answered well closes the gap.
 
+**Hidden retest**:
+A focused question or case that asks an earlier decision point again in a new case, drawn at random whatever its first score, to measure whether the teaching sticks; named nowhere before the progress review, which gives totals only (ADR 0041).
+_Avoid_: retest (that is a gap's)
+
 **Learner-set score**:
 A score the learner asks to have recorded instead of the examiner's; both are kept, scheduling uses the learner's.
 _Avoid_: override (fine for the command), dispute
@@ -184,7 +200,7 @@ The learner's own statement of what they hold on one decision point, kept word f
 _Avoid_: dispute, topic note, override
 
 **Rest**:
-The minimum of three days before a tested topic or a new gap can come back.
+The minimum number of days before a tested topic or a new gap can come back: 21 with Wide spacing (the default), 14 with Balanced, 7 with Focused.
 
 **Page file**:
 What the engine writes for the page (`data/page.json`): exactly what it may show, already blinded.
@@ -235,14 +251,21 @@ The prepared block (`deeper`) holding the checked studies for an item planned be
 _Avoid_: Deeper notes
 
 **Listening pick**:
-One of up to two podcast episodes a topic gets in the final feedback, chosen for the learner's gap, with a one-line reason.
+The podcast episode the examiner chose for one **focus**, given in the final feedback with a one-line reason.
 _Avoid_: recommendation, podcast link
 
-**Candidate episode**:
-One of up to three episodes per topic the checker finds at preparation, sealed in the kit; picks come from them.
+**Focus**:
+One point of an item that mattered, for which an episode is looked for: its **core** (the one entity an episode has to be about), its **points** (what the episode should cover) and its **broad** field. An item has up to four (issue #751).
+_Avoid_: gap keywords, ladder
+
+**Shortlist**:
+The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses one or none.
+
+**Verdict**:
+What the learner said of an episode they were given: good, weak or wrong, and a better one if they know it. Kept with the pick as a **case** in the ledger; the ranking learns from it.
 
 **Podcast sources**:
-The shows the learner trusts and the shows to avoid; asked once and always respected.
+The shows the learner trusts and the shows to avoid; asked once. An avoided show is never given; a trusted one comes first only among equal matches.
 
 **Reading pointer**:
 One of at most two further-reading items in the final feedback: a document, the exact section, the minutes and why it fits the gap.
@@ -312,16 +335,26 @@ A card failed about four times or more (`STRUGGLING_LAPSES`); at the close it be
 _Avoid_: leech (fine with an Anki user), weak card
 
 **Suspended card**:
-A card set aside by the engine until rewritten: `flagged` by the learner as wrong, or `source_changed` by a guideline check.
+A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, or `claim_doubt`: an **unsigned card** whose claim is now in doubt.
 _Avoid_: retired card, deleted card
 
 **Retired card**:
 A card the learner took out of review on the deck page; kept, with **Bring back**. Not a stop.
 _Avoid_: deleted card, suspended card, stop
 
+**Deleted card**:
+A card the learner deleted on the deck page (#758), at any time: out of review and out of reach of every round's file until brought back there; its fact is not carded again unless the learner asks for it in a round. A deleted statement no longer keeps its single facts from being carded by a later round.
+_Avoid_: Retired card (one known well, which an update brings back)
+
 **Tag cram**:
 Going through every card of one tag on the deck page, due or not (before a shift); ratings are not saved and no schedule changes.
 _Avoid_: review (a review is rated and scheduled), study session
+
+**Unsigned card**:
+A card in the owner's own deck on a dose or threshold that passed its source check and that no
+physician has signed, marked UNSIGNED wherever it is shown (#756). Only with his setting on; never
+what a key rests on.
+_Avoid_: draft card, provisional card
 
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.
@@ -487,9 +520,9 @@ A learner setting that adds a short feedback check and a store-integrity check a
 Every episode of the listed podcast shows in one file, built weekly on the `episode-index` branch; the plugin ships a cut-down **snapshot** (ADR 0027).
 _Avoid_: feed search, podcast search
 
-**Keyword ladder**:
-The three rungs by which a pick is matched: **specific** (the learner's gap, written after marking), **topic** (the kit's `names:`) and **broad** (the kit's `broad:`). A pick records its rung and whether the topic is only a **segment** of the episode (ADR 0027).
-_Avoid_: search terms, names to search by
+**Fit**:
+How well an episode matches a focus, 0 to 1: where it holds the core (title, opening lines, notes) times the share of the points it covers. A **round-up** (an episode on several subjects) fits less; an episode of a **digest** (a show that goes through a journal's issue) comes after every other. A pick records whether its focus is only a **segment** of the episode (ADR 0027).
+_Avoid_: rung, keyword ladder, search terms
 
 **Evidence index**:
 Passages of sources with their place, searched by a claim's keywords before the web (`evidence-match`, ADR 0028): the **open-text index** or a learner's **evidence library**.

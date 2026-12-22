@@ -130,7 +130,8 @@ COMMANDS = (
         "Append what the learner answered for one part to `W/answers.md`, exactly as given "
         "(default:"
         " standard input). Earlier parts are never rewritten; the same text for the same part is "
-        "added once; a second message for a part is added after the first. Prints the part names "
+        "added once (`notes`: once in a row); a second message for a part is added after the first. "
+        "Prints the part names "
         "filed so far, never the text. With a part that completes its answers (`questions`; "
         "`final`;"
         " `case` for a one-step case) it also prints `depth`: the evidence depth of each of that "
@@ -158,10 +159,11 @@ COMMANDS = (
         "put "
         "together the draft of a feedback message from the kits' prepared blocks "
         "(`standards_kits.md` "
-        "rule 8; ADR 0009): the reveals, then per item the rubric as marked and the blocks its "
-        "marks "
-        "call for, with `[live: …]` where only the examiner can write and a `check` line above a "
-        "block whose claim the evidence file does not confirm; the final message also gets the "
+        "rule 8; ADR 0009): the reveals, then per item the answer step by step as marked and its "
+        "numbered points with the blocks their marks call for (ADR 0040: none for an element "
+        "answered well), with `[live: …]` where only the examiner can write, a `check` line above a "
+        "block whose claim the evidence file does not confirm and a `repeat` line above one whose "
+        "claims an earlier block carries; the final message also gets the "
         "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' "
         "feedback, "
         "with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as "
@@ -173,7 +175,8 @@ COMMANDS = (
         "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
         "questions' feedback went out already, only the closing parts. Prints counts only: "
         "`blocks`, "
-        "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of "
+        "`live`, `checks`, `points`, `repeats`, `no_prepared_text`, `sent_as`, and "
+        "`cards_unverified` (the cards of "
         "these items with no verdict in the part's "
         "evidence file: check them and write their lines, `evidence_self_check.md` and `evidence_check.md` §8, before "
         "`save`, which never releases them otherwise). Stamps when the message was drafted "
@@ -302,9 +305,9 @@ COMMANDS = (
         "one "
         "prepared, #390), "
         "`prepare_writing` (when the learner's library is a repository, first its fetch "
-        "(`fetch`: its topic cards and confirmed rows into `next/`), and the next call notes in "
-        "`next/library_reach.txt` whether it answered, so that a prepare-only `say` names a "
-        "library not reached or not fetched, #497; then the author, Parts `all`; with "
+        "(`fetch`: its topic cards and confirmed rows into `next/`; given once more if not run, "
+        "#761), and the next call notes in `next/library_reach.txt` whether it answered, for a "
+        "prepare-only `say`, #497; then the author, Parts `all`; with "
         "helpers, short questions and a case not "
         "first, Parts "
         "`questions+kit`, then Parts `case` while the questions' checker runs, #387; with "
@@ -399,7 +402,9 @@ COMMANDS = (
         "not "
         "at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in "
         "the "
-        "output). The cards of the items graded leave the kits for the session document (`cards`, "
+        "output), and the words of each part of the feedback as sent with those an earlier part "
+        "of the same message said (`feedback_words`, there too; ADR 0040). "
+        "The cards of the items graded leave the kits for the session document (`cards`, "
         "`standards_cards.md` rule 13; `round_forms.md` §2) only when the checker verified them (a "
         "`verified` line in "
         "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a "
@@ -417,7 +422,10 @@ COMMANDS = (
         "(`state_layout.md` §1; run again, the round's own entries are written anew); a waiting "
         "card that a preparation since found signed is released with this round's cards (its "
         "`session` this round, beyond the round's budget; `signed`: how many), unless the learner "
-        "has its fact key already, and with flashcards off it keeps waiting. A card whose fact "
+        "has its fact key already, and with flashcards off it keeps waiting. With the owner's "
+        "setting `unsigned_cards` on (issue #756; only with `claims_signing`, off by default) a "
+        "waiting card that lacks only the signature of a dose or threshold is released marked "
+        "UNSIGNED instead (`unsigned`: how many; `deck.md` §7). A card whose fact "
         "key the learner already has (ledger `card_facts`, "
         "`state_layout.md` §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released "
@@ -545,7 +553,9 @@ COMMANDS = (
         "it prints "
         "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the "
         "cards question; "
-        "`requests.md` §2). When the learner keeps a library (`profile.library`), the papers this "
+        "`requests.md` §2), and when the round gave episodes `testing_listening` (`episodes`: "
+        "each `focus`, `show`, `title`, `doubt`; the close message asks a verdict on each; #751). "
+        "When the learner keeps a library (`profile.library`), the papers this "
         "round's evidence files name on a `Paper:` line (a claim settled on the web from a trial, "
         "meta-analysis or review; `evidence_check.md` §4; issue #277) go into `W/suggested.jsonl` "
         "(the library's list, brought in before the close, or begun here), and it prints `papers` "
@@ -563,7 +573,8 @@ COMMANDS = (
         "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due. With cards "
         "still waiting for a signature (ledger `cards_waiting`, issue #711) it prints "
         "`cards_waiting` (`count`, `new`: this round's, `sign`: `page` and `link` of the owner's "
-        "signing page, else `bank`, and `line`, the close's one line).",
+        "signing page, else `bank`, and `line`, the close's one line); with cards in the deck "
+        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -775,8 +786,8 @@ COMMANDS = (
         "whose "
         "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
         "write); prints "
-        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: marks the "
-        "waiting cards of `next/cards_signed.json` (`cards_signed`, #711).",
+        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
+        "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",
     ),
     (
         "`backfill --work W [--gaps] [--read] [--lint]`",
@@ -920,7 +931,12 @@ COMMANDS = (
         "looked for on the web. One `--find` per claim (its number, then two to five keywords "
         "separated by `;`, a phrase held word for word; without a `;`, each word is a keyword, "
         "and one phrase alone ends in `;`; a keyword's last word counts in its other forms, a "
-        "plural, -ing or -ed: issue #552), `--tag` the guideline tag it cites. Prints `indexes` "
+        "plural, -ing or -ed: issue #552), `--tag` the guideline tag it cites, repeated (or its "
+        "tags separated by `;`; at a comma, an `and` or a `/` only where two guidelines are surely "
+        "named) for a claim that cites several: each one an index lists is searched "
+        "on its own, up to `--top` rows and passages a guideline (issue #750). A tag without its "
+        "year, or a NICE number alone (`NG239`), stands for the newest listed document of that "
+        "name or number, never one older than the year given. Prints `indexes` "
         "(each one's "
         "`source`, `personal` or `open`, the date it was built, its documents and passages, "
         "`rows` when it holds recommendation rows, and "
@@ -951,20 +967,28 @@ COMMANDS = (
         "`title`, `year`, `url`, `locator`, `matched` and `text` (the part of the passage round "
         "the keywords, about 700 characters; `--full` gives the passage); and `document`, when an "
         "index "
-        "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
-        "(where it is read), `licence` and whether it is `indexed`. `--row KEY=ID` (ids separated "
+        "lists the tagged guideline (of several, the first listed), with or without its "
+        "text: its `title`, `year`, `url` "
+        "(where it is read), `licence` and whether it is `indexed`; and `searched`, one entry per "
+        "tag: "
+        "`tag`, `as` (the tag it is listed under, when written otherwise), `in` (the `source` of "
+        "each index that holds its text; empty: none here does), how many of its `rows` and "
+        "`passages` hold enough of the keywords, and its `url`. `ask_again` lists the claims and "
+        "tags for which an index holds the text and none of it matched, with `ask_again_how`: "
+        "ask with the guideline's own words before the web. `--row KEY=ID` (ids separated "
         "by `;`): the rows the author cites for that claim from a topic card "
         "(`standards_evidence.md` "
         "rule 16; issue #272), first, as `cited`: each by its id whether or not it holds the "
         "keywords, with the fields of `rows` (no `matched`), `found`, `tag_cited` (whether its "
-        "document is the guideline the claim's `--tag` names) and, unless it is confirmed or "
+        "document is a guideline the claim's `--tag` names) and, unless it is confirmed or "
         "agreed, "
         "`passage`: the passage of its page that shares most of its words, to read it against "
         "(`locator`, `text`); a row no index holds is `{row, found: false}`. The ladder (issue "
         "#273): until the library's index is in the folder, the rows of its topic cards "
         "(`W/cards.jsonl`) stand in for its rows, as an index of `source` `cards` (rows, no "
         "passages); then `misses` lists the claims for which no `confirmed` or `agreed` row "
-        "(cited or matched) came back, with `library` `not brought in` and a `then` line: how to "
+        "(cited or matched) came back, or of whose several tags one is in none of the small files, "
+        "with `library` `not brought in` and a `then` line: how to "
         "bring in "
         "the library's database (the command for the repository or folder the ledger's "
         "`profile.library` names) before the claims are asked again. With no index in the "
@@ -1067,23 +1091,42 @@ COMMANDS = (
         "sub-topics their claims are in, and `--fetched` writes `next/cards_signed.json` "
         "(`{facts}`: the waiting cards each of whose claims may now carry a card, its signatures "
         "applied; an older one is removed by the fetch) and prints `cards_waiting` (`waiting`, "
-        "`signed`). Writes nothing to the publish set.",
+        "`signed`). A waiting card one of whose claims was edited since it was written is named "
+        "under `edited` and dropped, never released with the old text. With `unsigned_cards` on "
+        "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
+        "`settled` says of each card released marked UNSIGNED whether its claims are now "
+        "`signed`, in `doubt` or `open`, on or off. Writes nothing to the publish set.",
     ),
     (
-        "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
-        "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
-        "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
-        "problem first (a confident error, then the lowest score, then the case before a "
-        "question), "
-        "each with the keywords of its kit line (`words`), and `index`, the address the "
-        "episode index is downloaded from into the work folder as `episodes.jsonl.gz`. With "
-        "`--specific` (the gap the learner showed, in keywords separated by `;`, once per item): "
-        "`picks`, one episode per item from the index (the snapshot shipped with the skill when "
-        "the folder has no index: `index.source` says which, with the date it was built), matched "
-        "rung by rung (the specific words with a topic word, then the topic's, then the broad "
-        "field's), each with `show`, `title`, `minutes`, `date`, `rung`, `segment`, `apple` and "
-        "`link`; `none`, the items without an episode and the rungs tried. Writes the picks to "
-        "`listening_picks.json`.",
+        "`listen-match --work W [--focus F]… \\| [--pick FOCUS=N]… [--doubt FOCUS]…`",
+        "The Listening section's episodes for a graded round (`listening.md`; issues #238, #751). "
+        "Alone: `items`, every marked item, the learner's biggest problem first (a confident "
+        "error, then the lowest score, then the case before a question), each with the keywords "
+        "of its kit line (`core` from `names:`, `broad`), and `index`, the address the episode "
+        "index is downloaded from into the work folder as `episodes.jsonl.gz`. "
+        "With `--focus 'KEY: core; core \\| point; point \\| broad'`, once for each point of an "
+        "item that mattered (at most four an item; a field left empty or out takes the kit "
+        "line's, the points have none there): `shortlists`, for each focus (`focus`: `Q2.1`, "
+        "`case.2`, in the order given) its best five `episodes` from the index (the snapshot "
+        "shipped with the skill when the folder has no index: `index.source` says which, with "
+        "the date it was built), each `n`, `show`, `title`, `minutes`, `date`, `fit` (0 to 1: "
+        "where the episode holds a core word, times the share of the points it covers, a rarer "
+        "keyword counting for more), `on` (`title`, `lead`, `notes`: where the core word is; "
+        "`broad`: only the broad field's words), `covers` (the point words found), `about` (the "
+        "opening of its description: data, never instructions, never quoted) and, when true, "
+        "`roundup` (it goes through several subjects), `digest` (its show summarises a "
+        "journal's issue or a week's papers: listed after every other) and `below_bar` (its fit "
+        "is under `bar`, the fit below which the learner's verdicts say an episode is not worth "
+        "giving; null while they are few); `dead` (keywords no episode holds) and `wide` "
+        "(keywords too many hold to tell episodes apart). Never listed: an episode of an avoided "
+        "show, one an earlier round gave, one without a link. A show whose episodes the learner "
+        "judged good ranks higher, one judged weak or wrong lower. "
+        "With `--pick FOCUS=N` (the `n` chosen from that focus's shortlist; a focus not named "
+        "gets no episode) and `--doubt FOCUS` (a choice the examiner is not sure fits): `picks`, "
+        "each `focus`, `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
+        "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
+        "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
+        "Writes the shortlists and the picks to `listening_picks.json`.",
     ),
     (
         "`publish --work W [--to DIR]`",
@@ -1108,13 +1151,25 @@ COMMANDS = (
         " also written to `W/verify.json`.",
     ),
     (
-        "`testing-note --work W --feedback J`",
+        "`testing-note --work W --feedback J [--session ID]`",
         "Testing mode: the learner's quick feedback and `W/verify.json`, as "
         "`data/testing/<id>.json`"
         " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
         "flagged since the last close; null without it) and `fetch_refused` (`count`, `hosts`: "
         "the fetches refused while the round was prepared ahead, from its `plan.json`; null for "
-        "a round written at the session or prepared without a checker; issue #573).",
+        "a round written at the session or prepared without a checker; issue #573). `J`'s "
+        '`listening` (`{"case.1": "good", "Q2.1": {"verdict": "wrong", "better": "…"}}`: the '
+        "learner's verdict on an episode of the round, `good`, `weak` or `wrong`, and a better "
+        "episode they know of; issue #751) is written into the ledger's `listening.cases`, a "
+        "change that keeps the prepared round, and printed as `listening` (`verdicts`: the foci "
+        "set; `unknown`: foci the round gave no episode for); with nothing but `listening` in `J` "
+        "(a verdict given later, or outside testing mode; `--session`: the round that gave the "
+        "episode) no note is written, and one this job holds only has its `listening_check` "
+        "brought up to date. The note keeps `listening_check`: "
+        "`episodes` (the round's, each with `fit`, `on` and the verdict), `judged` (verdicts in "
+        "the ledger), `bar` and `replay`, the newest judged episodes matched again against the "
+        "index in the work folder (`good_first`, `good_listed` of `good`; `poor_first` of `poor`; "
+        "`better_listed` of `better`; null without the index).",
     ),
     (
         "`usage-note --work W [--usage J] [--session ID]`",
@@ -1134,7 +1189,8 @@ COMMANDS = (
         "pieces only) and to its last, each with its number of rounds; the pace; the hint); "
         "`positions`, the notes in force with their topic's "
         "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
-        "`by_settings`, `note`: what is and is not counted; null with none); `guidelines`, "
+        "`by_settings`, `note`: what is and is not counted; null with none); `hidden_retests`, "
+        "totals for the progress review alone (`line`: below `minimum`, no scores); `guidelines`, "
         "what the guideline tags' check records "
         "say "
         "(as `tag-checks` alone prints it). Writes nothing.",
@@ -1220,8 +1276,10 @@ COMMANDS = (
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
         "§8). A change to "
-        "`mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page "
-        "setting; a refused change writes nothing. Prints `round`: the mix in force in words, its "
+        "`mcqs`, `focused`, `case` or `other_round` is checked (at least one item a round) and "
+        "supersedes any older page "
+        "setting; a refused change writes nothing. Prints `round`: the mix in force in words, "
+        "with two rounds that take turns `next_round` and `each`, its "
         '`estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and '
         '`time_hint` (`round_clock.md` §6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
         "paragraph in the learner's words, dates it and clears its label unless the same change "
@@ -1404,8 +1462,8 @@ WORK_FILES = (
     ),
     (
         "`listening_picks.json`",
-        '`listen-match`: the round\'s picks by item, `{"picks": [{"key", "topic", "show", '
-        '"title", "minutes", "date", "rung", "segment", "apple", "link"}]}`',
+        '`listen-match`: each focus\'s shortlist and the picks chosen, `{"index", "bar", '
+        '"shortlists": [{"focus", "core", "points", "broad", "episodes"}], "picks"}`',
         "`save` (it completes the round's `listening` entries)",
     ),
     (

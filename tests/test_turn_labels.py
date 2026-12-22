@@ -428,7 +428,7 @@ def test_a_stop_during_the_case_closes_the_round_on_the_questions_the_case_set_a
     draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
     assert (
         "<!-- block: Q1" not in draft
-        and "the gap summary" in draft
+        and "the round summary" in draft
         and "reflection prompt" in draft
     )
     seen = finish(t, out)
@@ -953,3 +953,102 @@ def test_a_reply_sent_with_the_final_feedback_can_be_filed_as_the_feedback_too(t
     assert out["filed"] == "sent:feedback"
     with open(t.p("feedback.md"), encoding="utf-8") as fh:
         assert fh.read() == both
+
+
+# ---------------------------------------------------------------- a dispute waits until it is answered
+
+REPLY = "The grade stands: the 2024 guideline, re-read, says A."
+
+
+def notes_of(t):
+    return [x for name, x in cme.answer_blocks(t.p("answers.md")) if name == "notes"]
+
+
+@pytest.mark.parametrize("label", ["notes", "set-score", "topic-stop", "card-request"])
+def test_a_message_between_a_dispute_and_its_reply_does_not_hide_the_dispute(tmp_path, label):
+    """The reply was filed as Stage 2, and the round went on without Stage 2 being sent."""
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "stage2")
+    t.turn("--label", "dispute", input=TEXT["dispute"])
+    out = t.turn("--label", label, input=TEXT[label])
+    assert out["next"]["then"] == "turn --sent" and "dispute" in out["next"]["fix"][0]
+    assert "dispute" in t.turn()["next"]["fix"][0]  # and no step is taken
+    out = t.turn("--sent", input=REPLY)
+    assert out["filed"] == "sent:dispute" and out["phase"] == "stage2"
+    assert not os.path.exists(t.p("stage2.md"))
+    assert notes_of(t)[-1] == "Dispute, the reply as sent:\n" + REPLY
+    out = t.turn("--sent", input="Stage 2: the results.")
+    assert out["filed"] == "sent:stage2" and out["phase"] == "final"
+
+
+def test_an_answer_that_comes_before_the_reply_goes_on_once_the_reply_is_filed(tmp_path):
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "case")
+    t.turn("--label", "dispute", input=TEXT["dispute"])
+    out = t.turn("--label", "answer", input=STAGE1)
+    assert out["phase"] == "stage2" and out["next"]["bank"]
+    assert "reply" in out["next"]["fix"][0] and out["next"]["then"] == "turn --sent"
+    assert t.turn("--sent", input=REPLY)["filed"] == "sent:dispute"
+    assert t.turn()["next"]["bank"]
+    assert t.turn("--sent", input="Stage 2: the results.")["filed"] == "sent:stage2"
+
+
+def test_a_reflection_before_the_reply_keeps_the_reply_in_the_log(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    reach(t, "reflection")
+    t.turn("--label", "dispute", input=TEXT["dispute"])
+    out = t.turn("--label", "reflection", input=REFLECTION)
+    assert out["phase"] == "closing" and out["next"]["then"] == "turn --sent"
+    assert "mark" in out["next"]  # what the reflection asks for is still said
+    out = t.turn("--sent", input=REPLY)
+    assert out["filed"] == "sent:dispute" and out["next"]["then"] == "turn"
+    fill_reflection(t)
+    assert t.turn()["phase"] == "closed"
+
+
+def test_one_reply_settles_the_disputes_before_it(tmp_path):
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "stage2")
+    out = t.turn("--label", "dispute", input="Q1 was right.")
+    assert "fix" not in out["next"]  # its own `next` says how the reply goes out
+    t.turn("--label", "dispute", input="And so was Q2.")
+    assert t.turn("--sent", input=REPLY)["filed"] == "sent:dispute"
+    assert "bank" in t.turn()["next"]
+
+
+def test_a_dispute_and_a_reply_in_the_same_words_as_earlier_ones_are_filed_again(tmp_path):
+    """The same note was added once in the whole round: a second dispute in the same words was not
+    seen, and a second reply in the same words left its dispute waiting for ever."""
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "stage2")
+    for _ in range(2):
+        t.turn("--label", "dispute", input="I disagree.")
+        t.turn("--label", "dispute", input="I disagree.")  # the same command run again: once
+        assert t.turn("--sent", input="The grade stands.")["filed"] == "sent:dispute"
+    assert len(notes_of(t)) == 4
+    assert "bank" in t.turn()["next"]
+
+
+def test_an_answer_given_twice_is_still_added_once_whatever_came_between(tmp_path):
+    t = questions_only(tmp_path)
+    reach(t, "marking")
+    t.turn("--label", "notes", input="A note.")
+    t.turn("--label", "answer", input=ANSWERS)
+    assert [n for n, _ in cme.answer_blocks(t.p("answers.md"))] == ["questions", "notes"]
+
+
+@pytest.mark.parametrize("phase,name", [("stage2", "stage2.md"), ("feedback", "feedback.md")])
+def test_a_bad_time_files_nothing_and_the_message_can_be_given_again(tmp_path, phase, name):
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, phase)
+    r = t.turn("--sent", "--at", "8 o'clock", input="The message.", ok=False)
+    assert r.returncode == 2 and "--at" in json.loads(r.stdout)["error"]
+    assert not os.path.exists(t.p(name))
+    assert t.turn("--sent", input="The message.")["filed"] == "sent:" + phase
+
+
+def test_only_a_dispute_labelled_so_waits_for_a_reply(tmp_path):
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "case")
+    out = t.turn("--label", "answer", input="Dispute, the learner's words: none.")
+    assert "fix" not in out["next"] and "bank" in t.turn()["next"]

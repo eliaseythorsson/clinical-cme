@@ -255,6 +255,30 @@ def test_a_piece_in_marking_needs_an_items_draft_waiting(tmp_path):
     )
 
 
+def test_an_answer_after_the_first_piece_is_noted_not_graded(tmp_path):
+    """The first piece carries every item's reveal: an answer changed after it was still filed as
+    an answer to grade."""
+    from test_turn_case import FINAL, learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    t.turn("--at", at("08:11"))
+    # drafted, not sent: the learner has seen no key
+    assert t.turn("--label", "answer", input="Q1: C.")["filed"] == "answer:questions"
+    t.turn("--sent", "--piece", "--at", at("08:12"), input="Q1 A, Q2 C.\n\n**Q2** right.")
+    r = t.turn("--label", "answer", input="Q1: A, then.", ok=False)
+    assert r.returncode == 2 and "label it notes" in r.stdout
+    assert "answer" not in r.stdout.split("this phase takes:")[1]
+    assert t.turn("--label", "notes", input="Q1: A, then.")["filed"] == "notes:notes"
+    # the case's own answers are added to as before, once they are the part being marked
+    mark_only(t, "Q1", "Q2")
+    case = t.turn()["next"]["present"]
+    t.turn("--sent", input="**Q1** wrong.\n\nThe case follows.\n\n" + case)
+    assert t.turn("--label", "answer", input=FINAL)["phase"] == "marking"
+    assert t.turn("--label", "answer", input="And refer.")["filed"] == "answer:case"
+
+
 def test_by_item_is_only_for_questions_marked_ahead_of_a_case():
     """case_first sends one message for the whole round: no draft per item, whatever the part."""
     from test_turn import load_turn

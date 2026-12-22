@@ -6,7 +6,7 @@ topic scheduled to return according to the answers, the learner's confidence and
 reflection. This document describes the method and links to the decision records ([`adr/`](adr/)) and files
 that define each behaviour; terms are defined in [CONTEXT.md](../CONTEXT.md).
 
-It is built and used by one internist, and has no learner outcome data yet
+It is built and used by one internist, and has no learner outcome data to report yet
 ([Evaluation so far](#evaluation-so-far)).
 
 ## Architecture
@@ -27,7 +27,8 @@ which reads where the round stands from its files and prints what the model does
 
 ## What a round is
 
-A round takes about 35 minutes by default, in the mix the learner chooses: single-best-answer
+A round is in the mix the learner chooses. By default two kinds take turns, two focused questions
+(about 20 minutes with feedback), then the full case alone (about 25). The parts: single-best-answer
 MCQs, **focused questions** (a short case ending in one free-text decision, graded on the
 reasoning) and a **full case**. In order:
 
@@ -36,9 +37,11 @@ reasoning) and a **full case**. In order:
    an assessment and requests tests; Stage 2 returns the results of the tests requested, the course
    and further questions. A test that decides the case must be requested, not given (rule 7 of the
    [rulebook](../plugins/clinical-cme/skills/clinical-cme/references/standards.md)).
-3. **The final feedback**: the case discussed, a gap summary with mastery 0–5 per topic, a coding
-   line, reading pointers and, optionally, up to three podcast episodes and a short note on the
-   mechanism behind one decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
+3. **The final feedback**: the case step by step as marked, a numbered point for each rule the
+   answer got wrong (each explained once, [ADR 0040](adr/0040-one-home-per-point.md)), a round
+   summary (a few lines to remember, mastery 0–5 per topic, a coding line), reading pointers and,
+   optionally, podcast episodes for the points missed and a short note on the mechanism behind one
+   decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
 4. **A one-minute reflection**: comfort with each topic (1–5), how the learner thinks they did,
    what felt solid and what felt shaky
    ([`grading.md` §3](../plugins/clinical-cme/skills/clinical-cme/references/grading.md)).
@@ -82,7 +85,7 @@ hits rather than listing them for review. It also sees only what was sent (not t
 reasoning or tool calls), and matches a diagnosis only as the key words it.
 
 **A deliberate exception.** Rounds run in themed blocks, and the learner is told the block's domain
-("Block: Cardiology, round 4 of 12"). Domain-level blinding is given up for coherence; topics stay
+("Block: Cardiology, round 4 of 6"). Domain-level blinding is given up for coherence; topics stay
 blind ([ADR 0003](adr/0003-themed-blocks.md)).
 
 ## Who writes, who grades, who checks
@@ -155,26 +158,31 @@ at the next progress review ([ADR 0011](adr/0011-guideline-tags-overlaid-not-rew
 The schedule is computed by the engine from the ledger, under unit test
 ([`spacing.md` §4](../plugins/clinical-cme/skills/clinical-cme/references/spacing.md#4-spacing-rules-applied-by-save-and-close)).
 
-**Answers and confidence.** Each topic sits on a ladder of intervals (1, 3, 7, 16, 35, 90 days by
-default). Mastery 4 or above advances a step, 2.5–3.5 holds, 2 or below resets. A correct MCQ
-marked "guess" counts as at most 3. A wrong answer marked "sure" is a **confident error**: the step
-resets and a misconception gap opens. No topic returns within three days, so a retest is not
-answered from feedback still in short-term memory.
+**The spacing preset.** The learner chooses how soon topics return: Focused, Balanced or Wide, the
+default ([ADR 0026](adr/0026-spacing-presets-wide-by-default.md)). The numbers below are Wide's;
+all three are in [`spacing.py`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/spacing.py).
+
+**Answers and confidence.** Each topic sits on a ladder of intervals (21, 45, 90, 180, 365, 545
+days). Mastery 4 or above advances a step, 2.5–3.5 holds, 2 or below resets; a topic missed only on
+facts keeps its step, and the facts go to flashcards. A correct MCQ marked "guess" counts as at most
+3. A wrong answer marked "sure" is a **confident error**: the step resets and a misconception gap
+opens. No topic returns within 21 days, so a retest is not answered from feedback still in
+short-term memory.
 
 **Reflection.** Comfort two or more above graded mastery marks a topic overconfident: it does not
-advance and returns in three days. Mastery two or more above comfort (and at least 4) advances at
-half the interval. Each shaky area the learner names becomes a gap on a blueprint topic, due within
-a week. Comfort ratings weight how often new topics are drawn from each domain, but a high rating
+advance and returns as soon as that rest allows. Mastery two or more above comfort (and at least 4)
+advances at half the interval. Each shaky area the learner names becomes a gap on a blueprint topic,
+which also returns as soon as the rest allows. Comfort ratings weight how often new topics are drawn from each domain, but a high rating
 counts only as far as the graded answers bear it out, since physicians' self-assessment tracks
 measured performance poorly, worst where performance is weakest
 ([`analysis_framework.md` §1.1](../plugins/clinical-cme/skills/clinical-cme/references/analysis_framework.md)).
 A gap closes only when an item tests it, or when the learner closes it.
 
-**Themed blocks.** Rounds run in blocks of 12 on one domain: over a block, about 60% of short
-questions from the theme, 25% due repeats, 15% wildcards; the case always on the theme. The next
+**Themed blocks.** Rounds run in blocks of 6 on one domain: over a block, about 30% of short
+questions from the theme, 20% due repeats, 50% wildcards from other domains; the case always on the
+theme. The next
 theme is proposed from blueprint weight, measured weakness, open gaps and time since the domain's
-last block; the learner can change it. No topic appears in three rounds in a row,
-and a topic missed twice in a block waits at least a week ([ADR 0003](adr/0003-themed-blocks.md)).
+last block; the learner can change it. No topic appears in three rounds in a row ([ADR 0003](adr/0003-themed-blocks.md)).
 
 **Flashcards.** Facts that must be known by heart (a dose per kilogram, a threshold) become cloze
 cards, written by the author with the key, sealed like it, and released only when their item is
@@ -206,7 +214,7 @@ from the engine), given in the R2C2 feedback structure and ending in an agreed c
 
 ## Evaluation so far
 
-**The test suite.** About 2,190 pytest tests (8.4.0), run by CI on Python 3.12 and 3.8 for every
+**The test suite.** More than 5,800 pytest tests (8.16.0), run by CI on Python 3.12 and 3.8 for every
 pull request, cover the engine, the learner page and deck, and the simulation harness; synthetic
 ledgers pin the scheduler's behaviour ([`tests/fixtures/`](../tests/fixtures/)). They test the
 code, not the clinical content.
@@ -218,8 +226,10 @@ plays a learner persona: `strong`, `weak-overconfident` (about half wrong, "sure
 relays the messages and runs automatic checks (blinding, saving, a verbatim log, writing
 standards, marks before text, card release, the persona's expected outcome). A third agent, the **quality scorer**, rates each item, feedback message and card
 1–5 (accuracy, currency for the region, one defensible key, pitch, fairness of grades) with a note
-and concerns for a clinician. The 29 reports in [`sim/reports/`](../sim/reports/) (2026-11-21 to
-2026-11-30, versions 4.3.1 to 8.0.0) have item means of 3.5–5.0 and feedback means of 3.0–4.67.
+and concerns for a clinician. Of the 34 reports in [`sim/reports/`](../sim/reports/) (2026-11-21 to
+2026-12-11, versions 4.3.1 to 8.12.0), the 29 up to 8.0.0 were scored: item means of 3.5–5.0 and
+feedback means of 3.0–4.67. The five since had no quality scorer: they measured the evidence check
+and the preparation of the next round.
 
 Limits of this evidence:
 
@@ -228,12 +238,26 @@ Limits of this evidence:
   versions and never fail a run or block a merge
   ([ADR 0004](adr/0004-no-clinical-correctness-judge.md)).
 - **Small.** About one run per persona per version; no estimate of variance.
-- **Not the real setting.** Every committed run used `helpers=false`, so one model wrote and
+- **Not the real setting.** No committed run started a helper agent, so one model wrote and
   graded: the author–examiner split and the separate checker have not been exercised by the
   simulation. Runs happen in Claude Code, not the app.
 
-**Not evaluated.** There is no learner outcome data: no measure of knowledge gain, retention,
-transfer to practice or patient outcomes, and no comparison with other CME. Only the author has
+**Hidden retests: does the teaching stick?** About one focused question or case in eight asks a
+decision point from at least three weeks earlier again, in a new case. The points are drawn at
+random whatever the first score, since asking only the misses again would show improvement from
+regression to the mean alone. The learner is never told which item it was, and only the
+progress review shows the result: how many points, the mean score each time and how often the main
+decision was right, or, below 20 points, that they are too few to read
+([ADR 0041](adr/0041-hidden-retests.md)). It measures the learner's own results, nothing is pooled,
+and it has limits. The examiner does not know which item it is where a helper agent writes the
+round; in a session without helpers it writes the items itself, so it marks them knowing. There is
+no control, so practice, cards and other rounds in between count too;
+the second case may be easier or harder than the first; one model family writes and marks both;
+and 20 points take 7 to 8 months at three rounds a week and two years or more at one (simulated
+with the default rounds), when cases also fall short of one in eight. No result has been reported yet.
+
+**Not evaluated.** There is no learner outcome data beyond that measure: none on transfer to
+practice or patient outcomes, and no comparison with other CME. Only the author has
 used it for real rounds. No independent clinician has reviewed its clinical accuracy. The
 calibration mapping, the intervals and the theme weights are design choices informed by the cited
 literature, not fitted to data. The reasoning codes apply published instruments, but their
@@ -252,8 +276,9 @@ data ([ADR 0008](adr/0008-no-hosted-connector.md)).
 The engine makes no network calls. The model searches the web to check evidence and find
 figures; the queries name clinical topics, not the learner. Podcast episodes are not searched
 for: the model downloads the episode index, one file built weekly from the listed shows' feeds
-(`episode_index.py`, published on the repository's `episode-index` branch), and the engine
-matches the round's keywords against it locally (issue #238).
+(`episode_index.py`, published on the repository's `episode-index` branch), the engine lists
+the best few episodes for each point that mattered, and the examiner chooses among them (issues
+#238, #751). What the learner says of an episode is kept in the ledger and moves the ranking.
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. Nothing goes to the maintainer; there is no telemetry. Cases
 are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks

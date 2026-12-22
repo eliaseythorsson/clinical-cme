@@ -24,6 +24,7 @@ from .constants import (
     FOCUSED_DRILLS_EXCLUDED,
     ROUND_LIMITS,
 )
+from .hidden_retests import HiddenDraw, point_for_author
 from .record import position_for_round, standing_positions
 from .scheduling import (
     answered_well,
@@ -41,6 +42,7 @@ from .spacing import spacing_policy
 from .themed_blocks import (
     all_sessions_for_novelty,
     block_mix,
+    block_questions,
     block_status,
     next_case_format,
     pace,
@@ -107,9 +109,9 @@ def plan_options_given(given):
 
 def round_size(st, opts):
     """(case, mcqs, focused): the round's counts, the mix in force unless an option changes it."""
-    mix = plan_counts(st)
     if opts["case"] and opts["no_case"]:
         die("--case and --no-case cannot both be given")
+    mix = plan_counts(st, True if opts["case"] else False if opts["no_case"] else None)
     n_case = 0 if opts["no_case"] else 1 if opts["case"] else mix["case"]
     n_mcqs = opts["mcqs"] if opts["mcqs"] is not None else mix["mcqs"]
     n_focused = opts["focused"] if opts["focused"] is not None else mix["focused"]
@@ -327,18 +329,23 @@ class Eligible:
     def label_of(self, tid):
         return (self.topics.get(tid) or {}).get("label") or (self.bpt.get(tid) or {}).get("label")
 
-    def reason_for(self, tid, code):
+    def tested_before(self, tid):
+        """Why a topic that was tested before is asked, in the same words for all of them: never
+        whether its date had come, which a hidden retest (issue #755) would stand out by."""
         t = self.topics.get(tid) or {}
+        text = "tested before"
+        if t.get("mastery") is not None:
+            text += "; last %s/5 on %s" % (t.get("mastery"), t.get("last"))
+        if t.get("calibration") in ("overconfident", "confident_error"):
+            text += "; flagged %s last time" % t["calibration"].replace("_", " ")
+        g = self.gaps_by_topic.get(tid)
+        if g:  # true of the topic, whether or not this item asks the gap's point
+            text += "; open gap: %s" % clip(g.get("gap"), 240)
+        return text
+
+    def reason_for(self, tid, code):
         if code == "due":
-            text = "spaced review due %s" % t.get("due")
-            if t.get("mastery") is not None:
-                text += "; last %s/5 on %s" % (t.get("mastery"), t.get("last"))
-            if t.get("calibration") in ("overconfident", "confident_error"):
-                text += "; flagged %s last time" % t["calibration"].replace("_", " ")
-            g = self.gaps_by_topic.get(tid)
-            if g:
-                text += "; open gap: %s" % clip(g.get("gap"), 240)
-            return text
+            return self.tested_before(tid)
         if code == "gap":
             g = self.gaps_by_topic.get(tid) or {}
             src = g.get("source") or []
@@ -354,11 +361,7 @@ class Eligible:
                 "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)"
             )
         if code == "revisit":
-            text = (
-                "the block's theme; tested before, not yet due (last %s/5 on %s): "
-                "ask about another decision point of the topic" % (t.get("mastery"), t.get("last"))
-            )
-            return text
+            return self.tested_before(tid)
         return code
 
 
@@ -433,6 +436,35 @@ class _Slots:
                 if c["slot"] != "case" and c.get("topic")
             )
         )
+
+    # ---- a decision point tested before, asked again (issue #755)
+
+    def take_point(self, slot, again):
+        """The item of a hidden retest when `again` (HiddenDraw) draws one for `slot`: it takes the
+        slot whatever share that has. The limits on a topic hold (rest, two rounds in a row, a
+        stop), the case stays on the theme, and a point the learner disputes is not asked."""
+
+        def fits(p):
+            tid = p["topic"]
+            t, d = self.topics.get(tid) or {}, self.dom(tid)
+            stopped = t.get("stopped") and (parse_date(t.get("due")) or self.today) > self.today
+            if not self.allowed(tid) or stopped or standing_positions(self.st, self.today, tid):
+                return False
+            if slot == "case":
+                return tid != self.last_case and (not self.theme or d == self.theme)
+            return self.mcq_ok(tid, d, 1)
+
+        p = again.point(slot, fits)
+        if not p:
+            return None
+        tid, d = p["topic"], self.dom(p["topic"])
+        item = self.entry(slot, tid, d, "revisit", "theme" if d == self.theme else "repeat")
+        item["decision_point"] = point_for_author(p)
+        if not self.theme:
+            del item["share"]
+        if slot != "case":
+            item["separation"] = self.separation(item, 1)
+        return item
 
     # ---- outside a block (a one-off domain round): what is due, then the gaps, then new
 
@@ -689,11 +721,12 @@ class _Slots:
         return bool(self.log) and any(v == "new" for v in (self.log[-1].get("why") or {}).values())
 
 
-def slotted(st, el, size, opts, rng):
+def slotted(st, el, size, opts, rng, again):
     """Slotting, the second part of a plan: the case first (a block's case on its theme), then the
     short questions, focused before MCQs. In a block each short slot draws on one share (repeat,
     theme, wildcard: block_mix) and a share with nothing to give passes its slot on; outside a
     block (a one-off domain round) they take what is due, then the gaps, then something new.
+    Before either, `again` (HiddenDraw, issue #755) may give a slot to a hidden retest.
     Items of the round stay apart (unrelated topics, other domains where they can). Returns
     (the items chosen, the block's mix or None)."""
     n_case, n_mcqs, n_focused = size
@@ -701,7 +734,9 @@ def slotted(st, el, size, opts, rng):
     theme = el.theme
     for _ in range(n_case):
         # the case of a block is always on its theme
-        item = (s.take_theme("case", 0) or s.take_theme("case", 1)) if theme else None
+        item = s.take_point("case", again)
+        if not item and theme:
+            item = s.take_theme("case", 0) or s.take_theme("case", 1)
         item = item or s.take("case")
         if item:
             s.add(item)
@@ -717,7 +752,13 @@ def slotted(st, el, size, opts, rng):
         and total >= 2
         and (total >= 4 or not s.last_session_had_new())
     )
-    mix = block_mix(len(shorts), el.block["round"], el.backlog, el.policy) if theme else None
+    mix = (
+        block_mix(
+            len(shorts), el.block["round"], el.backlog, el.policy, block_questions(st, el.block)
+        )
+        if theme
+        else None
+    )
     # Due repeats take the first slots (the focused questions, when the round has them), then the
     # theme, then the wildcard.
     shares = (
@@ -730,8 +771,10 @@ def slotted(st, el, size, opts, rng):
         else [None] * len(shorts)
     )
     for i, (slot, share) in enumerate(zip(shorts, shares)):
-        item = None
-        if share:
+        item = s.take_point(slot, again)
+        if item:
+            pass
+        elif share:
             # the last theme slot is kept for new theme material when the round has nothing new yet
             last_theme = share == "theme" and "theme" not in shares[i + 1 :]
             item = s.take_share(
@@ -769,6 +812,11 @@ def briefed(st, el, chosen, mix, opts, rng):
     if basis:
         for c in basis_candidates(chosen):
             c["basis_candidate"] = True
+    # one word for every topic tested before (due, revisited or a hidden retest): the code goes
+    # into the key header, and from there into what the learner is told of why it was chosen
+    for c in chosen:
+        if c["reason_code"] in ("due", "revisit"):
+            c["reason_code"] = "repeat"
     return _plan_doc(st, el, chosen, mix, fmt, basis, used_cases)
 
 
@@ -781,6 +829,8 @@ def _brief_drill(st, today, chosen, opts, rng):
     target = cases[0] if cases else next((c for c in chosen if c["slot"] == "focused"), None)
     if target is not None and target["slot"] == "focused":
         active = [d for d in active if d.get("code") not in FOCUSED_DRILLS_EXCLUDED]
+    if target is not None and target.get("decision_point"):
+        target = None  # scored against its first time: never made harder than that was (#755)
     if active and target is not None and not opts["no_drill"]:
         d = active[rng.randrange(len(active))]
         if opts["force_drill"] or rng.random() < float(d.get("rate", 0.33)):
@@ -802,7 +852,7 @@ def _brief_retests(chosen, gaps_by_topic):
     """The open gap each item retests, with how to write the item on it."""
     for c in chosen:
         g = gaps_by_topic.get(c.get("topic"))
-        if g:
+        if g and not c.get("decision_point"):  # which has its own point to ask, the gap's or not
             c["retest_gap"] = {
                 "id": gap_ref(g),
                 "gap": clip(g.get("gap"), CLIP_GAP),
@@ -817,8 +867,11 @@ def _brief_subtopics(st, today, chosen, gaps_by_topic):
     within it, the gap's own sub-topic first, so a missed point comes back exactly."""
     sub_info = bp_subtopics(st)
     for c in chosen:
+        point = c.get("decision_point")
         sid, why = (
-            choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")), today)
+            (point.get("subtopic"), "decision_point")
+            if point
+            else choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")), today)
             if c.get("topic")
             else (None, None)
         )
@@ -829,10 +882,14 @@ def _brief_subtopics(st, today, chosen, gaps_by_topic):
                 **{k: info[k] for k in ("points", "aspects") if info.get(k)},
             )
             c["subtopic"]["how"] = (
-                "Write this item on the sub-topic, on one of its decision points (or another of the same "
-                "sub-topic), and write the line 'subtopic: %s' in the item's key header (references/standards.md, "
-                "rule 9)."
-                % sid
+                "Write this item on the sub-topic, on %s, and write the line 'subtopic: %s' in the "
+                "item's key header (references/standards.md, rule 9)."
+                % (
+                    "the item's own decision_point"
+                    if point
+                    else "one of its decision points (or another of the same sub-topic)",
+                    sid,
+                )
                 + (" It retests the gap: ask about the gap's own point." if why == "gap" else "")
             )
 
@@ -868,6 +925,10 @@ def _brief_aspects(chosen, used_stems):
     taken = []
     for c in chosen:
         if c["slot"] != "focused":
+            continue
+        if c.get("decision_point"):
+            c["aspect_hint"] = c["decision_point"]["asked"]["aspect"]
+            taken.append(c["aspect_hint"])
             continue
         pref = (
             "diagnosis",
@@ -991,8 +1052,8 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
         # the suspended cards to rewrite (#106, deck.md §5), each an update of its fact key: only
         # when there are any, and never with flashcards off
         **(
-            {"cards_rewrite": cards_rewrite(st)}
-            if cards_rewrite(st) and not caps_off(card_caps(st))
+            {"cards_rewrite": rewrites}
+            if (rewrites := cards_rewrite(st, gated=False)) and not caps_off(card_caps(st))
             else {}
         ),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
@@ -1041,13 +1102,12 @@ def plan_round(st, options, today):
     Reads only; writes and prints nothing."""
     opts = plan_options(options)
     size = round_size(st, opts)
-    rng = random.Random(
-        opts["seed"]
-        if opts["seed"] is not None
-        else int(today.strftime("%Y%m%d")) * 100 + len(st["sessions"])
-    )
+    seed = opts["seed"]
+    if seed is None:
+        seed = int(today.strftime("%Y%m%d")) * 100 + len(st["sessions"])
+    rng = random.Random(seed)
     el = Eligible(st, opts, today)
-    chosen, mix = slotted(st, el, size, opts, rng)
+    chosen, mix = slotted(st, el, size, opts, rng, HiddenDraw(st, today, seed))
     return briefed(st, el, chosen, mix, opts, rng)
 
 

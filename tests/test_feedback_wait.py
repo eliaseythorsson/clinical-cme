@@ -164,7 +164,7 @@ def test_the_questions_feedback_in_one_message_is_filed_as_before(tmp_path):
 def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_around_them(
     tmp_path,
 ):
-    """#553: the draft's first line sends each finished block as it stands, and an item's verdict,
+    """#553: the draft's first line sends each finished block as it stands, and an item's result,
     credit outside the key and a corrected key share one live slot."""
     t = learner(tmp_path, "questions_one_step")
     to_questions_feedback(t)
@@ -172,7 +172,8 @@ def test_the_draft_asks_for_finished_blocks_as_they_stand_with_one_live_slot_aro
         draft = fh.read()
     first = draft.splitlines()[0]
     assert "as it stands" in first and "drop one whole" in first
-    verdicts = [line for line in draft.splitlines() if line.startswith("[live: the verdict")]
+    assert "an earlier part of this message" in first  # the fourth test (#749)
+    verdicts = [line for line in draft.splitlines() if line.startswith("[live: the result")]
     assert verdicts and all("outside the key" in line for line in verdicts)
     assert draft.count("outside the key") == len(verdicts)  # no slot of its own any more
 
@@ -312,3 +313,63 @@ def test_the_last_piece_given_without_the_case_closes_the_feedback(tmp_path):
     assert log == "Q1 — correct.\n\nQ2 — sound.\n\nThe case follows.\n"
     words = t.read_json("times.json")["load"]["questions"]["words"]
     assert words == len(log.split()) + len(case.split())
+
+
+def feedback_log(t):
+    with open(t.p("feedback_questions.md"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def with_case(t, first_line):
+    """The sealed case's block opened with `first_line`; the block as `present` prints it."""
+    with open(t.p("sealed_case.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    mark = "<!-- present: case -->\n"
+    with open(t.p("sealed_case.md"), "w", encoding="utf-8") as fh:
+        fh.write(text.replace(mark, mark + first_line + "\n\n"))
+    return t.turn()["next"]["present"]
+
+
+LONG = "**Q1** right. Case series support it, weakly.\n\n**Q2** A long lesson on ferritin."
+
+
+@pytest.mark.parametrize("heading", ["Case", "**Case**", "## Case"])
+def test_the_word_case_in_the_feedback_is_not_taken_for_the_cases_heading(tmp_path, heading):
+    """The log's copy ended at the first "Case" of the feedback when the case opens with that word."""
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    with_case(t, heading)
+    piece = t.turn("--sent", "--piece", input=LONG)
+    assert piece["phase"] == "questions_feedback" and feedback_log(t) == LONG + "\n"
+    out = t.turn("--sent", input="**Q3** right. Case closed.\n\nThe case follows.")
+    assert out["phase"] == "case" and "fix" not in out["next"]
+    assert feedback_log(t).endswith("**Q3** right. Case closed.\n\nThe case follows.\n")
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_case_sent_after_its_heading_is_left_out_of_the_log_and_flagged_only_if_changed(
+    tmp_path, edited
+):
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    case = with_case(t, "Case")
+    sent = case.replace("\n\n", "\n\n\n") + (" And then?" if edited else "")
+    if edited:
+        sent = sent.replace("example patient", "young patient")
+    out = t.turn("--sent", input=LONG + "\n\nThe case follows.\n\n" + sent)
+    assert out["phase"] == "case"
+    assert ("the case as sent differs" in " ".join(out["next"].get("fix", []))) is edited
+    assert feedback_log(t) == LONG + "\n\nThe case follows.\n"
+
+
+def test_a_piece_given_again_is_logged_and_counted_once(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    first = t.turn("--sent", "--piece", input="**Q1** right.")
+    again = t.turn("--sent", "--piece", input="**Q1** right.\n")
+    assert again["next"] == first["next"]
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    t.turn("--sent", "--piece", input="right.")  # the end of the last piece is not that piece
+    assert feedback_log(t) == "**Q1** right.\n\n**Q2** right.\n\nright.\n"
+    assert stamps(t)["sent:questions_feedback"]["pieces"] == 3

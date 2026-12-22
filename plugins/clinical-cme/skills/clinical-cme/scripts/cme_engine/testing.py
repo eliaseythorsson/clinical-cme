@@ -6,10 +6,20 @@
 import json
 import os
 
-from .constants import SKILL_VERSION
+from .constants import LISTEN_INDEX_FILE, SKILL_VERSION
+from .listen import (
+    Episodes,
+    fit_bar,
+    listening_cases,
+    read_verdicts,
+    replay,
+    round_index,
+    session_cases,
+    set_verdicts,
+)
 from .prepared import FETCH_REFUSED_HOSTS_MAX, REFUSED_HOST_RE
-from .store import commit, store_documents
-from .usage import flashcards_on
+from .store import NEUTRAL, commit, store_documents
+from .usage import flashcards_on, listening_status
 from .utilities import CmeError, die, iso, load_json, load_json_arg, save_json, today_from
 from .work import (
     PLAN_FILE,
@@ -20,6 +30,7 @@ from .work import (
     job_session,
     publish_set,
     store_copy_file,
+    store_file,
 )
 
 # ---------------------------------------------------------------- testing mode: verify, testing-note
@@ -88,6 +99,56 @@ def testing_cards(st, doc, fed):
     }
 
 
+def testing_listening(st, sid):
+    """Testing mode (#751): what `close` prints as `testing_listening`: the episodes this round
+    gave, each {`focus`, `show`, `title`} (and `doubt`: the examiner was not sure it fits), for
+    the close message to ask the learner's verdict on each. None when testing mode is off or
+    the round gave no episode."""
+    if not st["config"].get("testing"):
+        return None
+    given = session_cases(st, sid)
+    if not given:
+        return None
+    return {
+        "ask": True,
+        "episodes": [
+            dict(
+                {k: c.get(k) for k in ("focus", "show", "title")},
+                **({"doubt": True} if c.get("doubt") else {}),
+            )
+            for c in given
+        ],
+    }
+
+
+def listening_check(work, st, sid):
+    """What a testing note keeps of the round's episodes (#751): each with its focus, fit and
+    the learner's verdict; `bar`, the fit under which their verdicts say an episode is not
+    worth giving (None while they are too few); and `replay`, the newest judged cases matched
+    again against the index in the work folder (counts; None without the index: the shipped
+    snapshot has no descriptions to match). None when the round gave no episode and the ledger
+    holds no case."""
+    cases = listening_cases(st)
+    if not cases:
+        return None
+    again = None
+    if in_work(work, LISTEN_INDEX_FILE):
+        header, rows, source = round_index(work)
+        if source == "index":
+            again = replay(Episodes(header, rows, source), cases, listening_status(st)["avoid"])
+    keep = ("focus", "topic", "show", "title", "fit", "on", "doubt", "roundup", "digest")
+    said = ("verdict", "better")
+    return {
+        "episodes": [
+            {k: c.get(k) for k in keep + said if k in said or c.get(k) is not None}
+            for c in session_cases(st, sid)
+        ],
+        "judged": sum(1 for c in cases if c.get("verdict")),
+        "bar": fit_bar(cases),
+        "replay": again,
+    }
+
+
 def prepared_fetch_refused(work, sid):
     """The fetches refused while this round was prepared ahead (`finish-prepare`'s
     `fetch_refused`, kept in its plan; issue #573): {"count", "hosts"}, or None for a round
@@ -118,6 +179,11 @@ def cmd_testing_note(args):
     st, _ = current_ledger(work, info)
     sid = job_session(work, info, st, args.session)
     fb = load_json_arg(args.feedback) or {}
+    if not isinstance(fb, dict):
+        die("testing-note --feedback takes an object: the learner's answers by question")
+    # the learner's verdict on each episode of the round goes into the ledger (#751): it is what
+    # the matching learns from, in testing mode or out of it
+    changed, unknown = set_verdicts(st, sid, read_verdicts(fb.get("listening")), today)
     ver = in_work(work, VERIFY_FILE)
     cards = info.get("testing_cards") if isinstance(info.get("testing_cards"), dict) else None
     note = {
@@ -132,12 +198,28 @@ def cmd_testing_note(args):
         else None,
         # the fetches refused while the round was prepared ahead, for the fetch gate (#555, #573)
         "fetch_refused": prepared_fetch_refused(work, sid),
+        # the round's episodes with the learner's verdicts, and the matching tried again (#751)
+        "listening_check": listening_check(work, st, sid),
     }
+    out = {"ok": True, "session": sid}
+    if changed or unknown:
+        out["listening"] = {"verdicts": changed, "unknown": unknown}
+    rel = "data/testing/%s.json" % sid
+    if fb and set(fb) <= {"listening"}:
+        # a verdict on an episode alone, given later or outside testing mode: the round's note,
+        # when this job holds one, keeps its answers and only its episodes are brought up to
+        # date; a round's note this job never read is left as it is (only the ledger changes)
+        before = store_file(work, info, rel)
+        before = load_json(before) if before else None
+        note = dict(before, listening_check=note["listening_check"]) if before else None
     commit(
         work,
         info,
-        {"ok": True, "session": sid},
-        files=[("data/testing/%s.json" % sid, note)],
+        out,
+        st,
+        today,
+        NEUTRAL if changed else None,  # no verdict set or changed: the ledger is not written
+        files=[(rel, note)] if note else [],
         indent=1,
         ascii=True,
     )

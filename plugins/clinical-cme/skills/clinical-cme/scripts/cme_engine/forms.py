@@ -97,7 +97,7 @@ def grading_guide(listening, figures=False):
         "one-line teaching points; `grade_changes`, each dispute settled (also an upheld one); `errata`, a correction "
         "to an earlier round.",
         "`reading`: the Further reading pointers of the feedback, at most two; `listening` (when "
-        "present): the Listening picks given, up to three a round, each its item's `key` and `why` "
+        "present): the Listening picks given, each its focus as `key` (`case.1`) and `why` "
         "(listening.md); `figures` (when present): the figure links the "
         "feedback gave, each with `found` kit or search (feedback_live.md section 2, Figures). Empty "
         "lists when the feedback gave none.",
@@ -141,7 +141,7 @@ def grading_guide(listening, figures=False):
     }
     if listening:
         shapes["listening"] = {
-            "key": "<the item's key id, as listen-match printed it: Q2, case>",
+            "key": "<the pick's focus, as listen-match printed it: Q2.1, case.2>",
             "why": "one line",
         }
     if figures:

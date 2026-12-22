@@ -48,6 +48,7 @@ from .work import (
     ANSWERS_FILE,
     CLOSE_FROM_FILE,
     EARLIER_DIR,
+    ENGINE_FILES,
     JOB_FILES,
     KEPT_DIR,
     LATE_KEY,
@@ -614,7 +615,8 @@ def files_back(work, aside):
 
 
 def renumber_round(work, old, new):
-    """This job's round gets the id `new` in place of `old` (another device recorded `old`)."""
+    """This job's round gets the id `new` in place of `old` (another device recorded `old`).
+    `work`: the folder its files are in, the work folder or the one they were set aside in."""
     for name, key in ((ROUND_FILE, "log_id"), (TIMES_FILE, "session")):
         path = in_work(work, name)
         if path:
@@ -625,7 +627,7 @@ def renumber_round(work, old, new):
 
 
 SETTING_NAMES = (
-    ("the round mix", ("mcqs", "focused", "case")),
+    ("the round mix", ("mcqs", "focused", "case", "other_round")),
     ("the session length", ("session_minutes",)),
 )
 PROFILE_IGNORED = (
@@ -686,7 +688,7 @@ def rebase_line(base, fresh, result, renumbered, cmds):
             "Another device saved a round (%s) while this one was open; both are kept, this one after it "
             "as %s." % (renumbered["from"], renumbered["to"])
         )
-    if ("save" in cmds or "close" in cmds) and theirs & {"mcqs", "focused", "case"}:
+    if ("save" in cmds or "close" in cmds) and theirs & {"mcqs", "focused", "case", "other_round"}:
         parts.append(
             "Your other device changed the round mix meanwhile; this round kept the mix it was played with."
         )
@@ -834,6 +836,8 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
         "steps": old.get("steps") or [],
         "job": old.get("job") or new_job_id(),
     }
+    if old.get(ENGINE_FILES):  # the job's files under next/ stay, so what is known of them does
+        info[ENGINE_FILES] = old[ENGINE_FILES]
     if old.get(LATE_KEY):  # a reflection offered before the round (turn.py): the same job goes on
         info[LATE_KEY] = old[LATE_KEY]
     save_json(info, os.path.join(work, WORK_FILE))

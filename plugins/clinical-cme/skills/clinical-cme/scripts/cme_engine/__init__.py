@@ -76,6 +76,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     sub-topics (issue #81)
 #     status
 #     nearness in the blueprint (issue #198)
+#   hidden_retests.py
+#     hidden retests (issue #755)
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)
@@ -109,13 +111,17 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     cards (rule 13; issue #102, ADR 0017)
 #     cards the learner asks for (#109) -> request-card
 #     cards waiting for a signature (#711)
+#     cards marked UNSIGNED (#756)
 #     the deck (#104, ADR 0017)
 #     reviews feed back (#106, ADR 0017)
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
 #     the lint of a written round -> keys
+#   feedback_text.py
+#     the feedback as sent: parts, repeats, points
 #   listen.py
-#     the listening picks (issue #238) -> listen-match
+#     the listening picks (issues #238, #751) -> listen-match
+#     what the learner said of an episode (issue #751)
 #   evidence.py
 #     the evidence indexes (issue #243)
 #     the ladder (issue #273) -> evidence-match

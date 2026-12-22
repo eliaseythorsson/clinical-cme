@@ -15,6 +15,7 @@ import zlib
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
+    CARDS_GATED_KEY,
     CARDS_REWRITE_MAX,
     CARDS_SIGNED_FILE,
     NOT_VERIFIED_MAX,
@@ -23,10 +24,12 @@ from .cards import (
     cards_need_recheck,
     cards_rewrite,
     deck_input,
+    deck_suspensions,
     mark_signed_cards,
     moved_card_sources,
     round_cards,
     send_rewrites_at_prepare,
+    settle_unsigned_cards,
     suspend_for_records,
 )
 from .claims import claims_round, claims_secret
@@ -78,10 +81,12 @@ from .guidelines import (
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
+    CLAIMS_PLAN_FILE,
     folder_claim_statements,
     lint_lines,
     lint_round,
     lint_summary,
+    repeated_claims_problem,
     write_lint_details,
 )
 from .network import take_network
@@ -114,6 +119,7 @@ from .utilities import (
 )
 from .websites import listed_entry, plugin_sites
 from .work import (
+    ENGINE_FILES,
     EVIDENCE_FOR,
     KIT_FOR,
     NEXT_DIR,
@@ -122,6 +128,7 @@ from .work import (
     SEALED_FILES,
     TIMES_FILE,
     current_ledger,
+    engine_file_changed,
     in_work,
     job,
     publish_json,
@@ -193,7 +200,9 @@ def cmd_prepare(args):
     if not caps_off(
         card_caps(st)
     ):  # the cards to write again, with what the records read now say (#108)
-        rewrites = cards_rewrite(st, *moved_card_sources(work, info, st), cap=None)
+        rewrites = cards_rewrite(
+            st, *moved_card_sources(work, info, st), cap=None, gated=claims_first(st)
+        )
         plan.pop("cards_rewrite", None)
         if rewrites:
             plan["cards_rewrite"] = rewrites[:CARDS_REWRITE_MAX]
@@ -589,6 +598,13 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
+    plan.pop(CARDS_GATED_KEY, None)  # written below by the claims check, never handed in (#756)
+    if plan.get("claims_first") is True and engine_file_changed(info, folder, CLAIMS_PLAN_FILE):
+        die(
+            "%s in %s is not as the engine wrote it, so what it says of a signature is not taken. "
+            "Nothing was stashed. Run `claims --work %s --fetched` again, then this command"
+            % (CLAIMS_PLAN_FILE, folder, work)
+        )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
         checks_compose(folder, plan, today_from(args), revised=args.revised)
@@ -608,6 +624,7 @@ def cmd_finish_prepare(args):
         revised=args.revised,
     )
     _stop_on_incomplete(folder, key_problems, lint)
+    lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -760,7 +777,8 @@ def _checks_warnings(args, checks):
     out = []
     if checks["keys_not_signed"]:
         out.append(
-            "%d key(s) rest on a claim not yet signed (a dose, threshold or figure, or tier 3): kept, "
+            "%d key(s) rest on a claim not yet signed (a dose, threshold or figure, or tier 3) or not "
+            "read as it now stands: kept, "
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )
@@ -957,6 +975,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             file_tag_results(st, doc, results, today_from(args), effective_guidelines(st, doc))
             tagged["filed"] = len(results)
     # the cards citing a guideline the records now say moved on are suspended (#108)
+    listed = deck_suspensions(st)
     suspended = suspend_for_records(work, info, st, doc)
     if suspended and (suspended["suspended"] or suspended["lifted"]):
         out["cards_suspended"] = suspended
@@ -978,9 +997,11 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         else:
             secret = None  # already in the ledger: no write for it
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
-    marked = _cards_signed(work, st, today_from(args)) if claims_out else 0
+    marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
     if marked:
         out["cards_signed"] = marked
+    if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
+        out["cards_settled"] = settled
 
     def stashed(out, _):
         carry = own = None
@@ -994,7 +1015,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
-    moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    moved = deck_suspensions(st) != listed  # a deleted card too, which the counts leave out
     taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
@@ -1009,24 +1030,33 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and secret is None
         and taken is None
         and not marked
+        and not settled
         else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )
 
 
-def _cards_signed(work, st, today):
+def _cards_signed(work, info, st, today):
     """#711: mark the waiting cards that `claims --fetched` found signed (W/next's
-    CARDS_SIGNED_FILE, data: only its fact keys are read); returns how many were marked now."""
-    path = os.path.join(work, NEXT_DIR, CARDS_SIGNED_FILE)
+    CARDS_SIGNED_FILE, data: only its fact keys are read), and settle those that may go, or went,
+    into the owner's deck marked UNSIGNED (#756); returns how many were marked and settled now."""
+    folder = os.path.join(work, NEXT_DIR)
+    if CARDS_SIGNED_FILE not in (info.get(ENGINE_FILES) or {}) or engine_file_changed(
+        info, folder, CARDS_SIGNED_FILE
+    ):
+        return 0, 0  # not the engine's own words: nothing is signed by it; the next one judges
+    path = os.path.join(folder, CARDS_SIGNED_FILE)
     try:
         with open(path, encoding="utf-8") as fh:
-            facts = json.load(fh).get("facts")
+            doc = json.load(fh)
+        facts = doc.get("facts")
     except (OSError, ValueError, AttributeError):
-        return 0
+        return 0, 0
     if not isinstance(facts, list):
-        return 0
-    return mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+        return 0, 0
+    marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+    return marked, settle_unsigned_cards(st, doc, today)
 
 
 def carried_claims(work, info, sid):

@@ -5,6 +5,44 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.6.0
+
+- **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and
+  thresholds that nobody has signed yet into his own deck. Each says UNSIGNED before and after the
+  answer, links to its source, and says so in the CSV and in Anki. The mark goes when the claim is
+  signed, and the card is set aside when the claim is in doubt. The setting is off by default;
+  every other deck is as before.
+
+## Flashcard deck 1.5.1
+
+- **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other
+  cards went there before it.
+- A suggestion you are writing is kept when the old cards are deleted meanwhile (they wait until
+  you send it; Cancel leaves them), and Undo stays
+  when there was none left to delete.
+
+## Page update 5.14.0
+
+- **Two kinds of round that take turns (#759).** Under Settings, What goes into a round, a switch
+  adds a second round with its own numbers of questions and with or without the case. The page
+  shows both estimates and which round is next. Your rounds stay as they are until you change them.
+
+## Flashcard deck 1.5.0
+
+- **Delete any card (#758).** Under the answer of every card, in one tap and whatever its reviews,
+  with Undo below the card and Bring back under More > Deleted cards. A deleted card's fact is not
+  made into a card again unless you ask for it in a round.
+- **Delete all the old cards with several blanks at once**, under More: asked twice, a copy (CSV)
+  saved first where the page can save files, and all of them can be brought back. Your one-blank
+  cards and their reviews are untouched.
+- Existing decks pick this up at the next round that sends cards.
+
+## Page update 5.13.1
+
+- **What Full and Economy say of themselves (#760).** The Settings tab said that Economy checks
+  sources on Sonnet and runs well on Sonnet 5.5. Both have used Opus since 8.14: Economy saves on
+  what is checked and on the size of the round, never on the model.
+
 ## Page update 5.13.0
 
 - **Websites to add (#733).** The Settings tab lists the sites your account's settings refused

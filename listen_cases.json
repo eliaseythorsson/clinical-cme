@@ -1,0 +1,586 @@
+{
+ "v": 1,
+ "kind": "listening_cases",
+ "about": "The listening benchmark (issue #751): thirty points that rounds taught, each written as a focus the way the examiner writes one (references/listening.md): `core`, the one entity an episode has to be about; `points`, what it should cover; `broad`, the wider field. `good` and `not` are regular expressions, read without regard to case, over an episode's title: an episode counts as worth giving when `good` finds its title and `not` does not. They were judged from titles on the index built 2026-12-21; for sickle-pain, checkpoint-myocarditis and transfusion-mi they hold the owner's own choices. `maintain.py listen-eval --index FILE` matches every case against an index and counts the cases whose first episode is a good one and those with a good one in the shortlist; the weekly index job runs it on each build. Add a case when a round's Listening section gave a poor episode although the index held a good one. Does not ship with the plugin.",
+ "cases": [
+  {
+   "id": "gvhd-asplenia",
+   "what": "pneumococcal sepsis with chronic graft-versus-host disease: functional asplenia, revaccination after transplant",
+   "core": [
+    "asplenia",
+    "graft-versus-host disease",
+    "GVHD",
+    "stem cell transplant"
+   ],
+   "points": [
+    "pneumococcal",
+    "vaccination",
+    "penicillin prophylaxis",
+    "encapsulated"
+   ],
+   "broad": [
+    "immunocompromised host",
+    "transplant infectious disease"
+   ],
+   "good": "asplenia|immunocompromised hosts",
+   "not": ", and more|quick hits"
+  },
+  {
+   "id": "hrt-vte",
+   "what": "hormone replacement: transdermal instead of oral oestrogen when the clot risk is raised",
+   "core": [
+    "hormone replacement therapy",
+    "menopausal hormone therapy",
+    "HRT",
+    "menopause"
+   ],
+   "points": [
+    "transdermal",
+    "venous thromboembolism",
+    "obesity"
+   ],
+   "broad": [
+    "womens health"
+   ],
+   "good": "menopaus",
+   "not": "hotcakes|epilepsy|PBC|surgical|nonhormonal|contraception|, and more"
+  },
+  {
+   "id": "thyroid-storm",
+   "what": "thyroid storm: the thionamide and its dose",
+   "core": [
+    "thyroid storm",
+    "thyrotoxicosis"
+   ],
+   "points": [
+    "propylthiouracil",
+    "thionamide",
+    "methimazole"
+   ],
+   "broad": [
+    "hyperthyroidism",
+    "endocrine emergencies"
+   ],
+   "good": "thyroid storm|thyrotoxicosis|thyroid on fire",
+   "not": null
+  },
+  {
+   "id": "ugib-anticoagulant",
+   "what": "upper gastrointestinal bleeding on an anticoagulant: transfusion threshold, restart, proton pump inhibitor",
+   "core": [
+    "upper GI bleed",
+    "upper gastrointestinal bleeding",
+    "GI bleed",
+    "peptic ulcer bleeding"
+   ],
+   "points": [
+    "anticoagulation",
+    "transfusion threshold",
+    "proton pump inhibitor",
+    "restart"
+   ],
+   "broad": [
+    "gastrointestinal haemorrhage"
+   ],
+   "good": "upper gi bleed|gi bleed with|peptic ulcer bleeding|gastrointestinal bleed",
+   "not": ", and more"
+  },
+  {
+   "id": "septic-arthritis",
+   "what": "septic arthritis of a native joint: drainage, intravenous to oral, duration",
+   "core": [
+    "septic arthritis",
+    "septic joint"
+   ],
+   "points": [
+    "oral switch",
+    "duration",
+    "Staphylococcus aureus",
+    "synovial fluid"
+   ],
+   "broad": [
+    "bone and joint infection",
+    "monoarthritis"
+   ],
+   "good": "septic arthritis|septic joint|acute monoarthritis",
+   "not": "children|best case ever|quick hits"
+  },
+  {
+   "id": "polyp-surveillance",
+   "what": "surveillance after polypectomy",
+   "core": [
+    "polypectomy",
+    "colon polyp",
+    "colonoscopy surveillance",
+    "adenoma surveillance"
+   ],
+   "points": [
+    "surveillance interval",
+    "adenoma"
+   ],
+   "broad": [
+    "colorectal cancer screening",
+    "colonoscopy"
+   ],
+   "good": "colon polyps|following polypectomy|colon cancer screening nuances",
+   "not": null
+  },
+  {
+   "id": "parvovirus-aplastic",
+   "what": "aplastic crisis from parvovirus B19 against haemolytic relapse",
+   "core": [
+    "parvovirus",
+    "aplastic crisis"
+   ],
+   "points": [
+    "reticulocyte",
+    "haemolytic anaemia",
+    "spherocytosis"
+   ],
+   "broad": [
+    "haemolysis",
+    "haemolytic anaemia"
+   ],
+   "good": "parvovirus b19|#444 macrocytosis|causes of hemolytic|autoimmune hemolytic",
+   "not": null
+  },
+  {
+   "id": "encephalitis-psychosis",
+   "what": "autoimmune encephalitis in new psychosis: cerebrospinal fluid, oligoclonal bands",
+   "core": [
+    "autoimmune encephalitis",
+    "NMDA receptor encephalitis",
+    "first episode psychosis"
+   ],
+   "points": [
+    "CSF",
+    "oligoclonal bands",
+    "lumbar puncture"
+   ],
+   "broad": [
+    "psychosis",
+    "encephalitis"
+   ],
+   "good": "first episode psychosis|autoimmune encephalitis",
+   "not": "covid|epilepsy surgery"
+  },
+  {
+   "id": "asymptomatic-bacteriuria",
+   "what": "asymptomatic bacteriuria with delirium in an older adult: not treated",
+   "core": [
+    "asymptomatic bacteriuria",
+    "urinary tract infection",
+    "UTI"
+   ],
+   "points": [
+    "delirium",
+    "older adults",
+    "urinary retention"
+   ],
+   "broad": [
+    "antimicrobial stewardship"
+   ],
+   "good": "#134 urinary tract|episode 69 - urinary tract infection|asymptomatic bacteriuria",
+   "not": ", and more|quick hits"
+  },
+  {
+   "id": "iron-deficiency",
+   "what": "iron deficiency with inflammation: the ferritin threshold and the work-up",
+   "core": [
+    "iron deficiency"
+   ],
+   "points": [
+    "ferritin",
+    "inflammation",
+    "endoscopy"
+   ],
+   "broad": [
+    "anaemia"
+   ],
+   "good": "iron deficiency",
+   "not": "aspirin|heart failure|, and more"
+  },
+  {
+   "id": "toxic-alcohol",
+   "what": "toxic alcohols: osmolar gap, fomepizole, dialysis",
+   "core": [
+    "toxic alcohol",
+    "methanol",
+    "ethylene glycol"
+   ],
+   "points": [
+    "osmolar gap",
+    "fomepizole",
+    "haemodialysis"
+   ],
+   "broad": [
+    "anion gap acidosis",
+    "toxicology"
+   ],
+   "good": "toxic alcohol|methanol",
+   "not": "quick hits"
+  },
+  {
+   "id": "asthma-discharge",
+   "what": "asthma exacerbation: discharge on steroids with a controller and follow-up",
+   "core": [
+    "asthma exacerbation",
+    "acute asthma",
+    "asthma"
+   ],
+   "points": [
+    "discharge",
+    "oral corticosteroid",
+    "inhaled corticosteroid"
+   ],
+   "broad": [
+    "obstructive lung disease"
+   ],
+   "good": "asthma exacerbation|adult asthma|corticosteroids for asthma|severe asthma",
+   "not": "children|pediatric"
+  },
+  {
+   "id": "penicillin-allergy",
+   "what": "a penicillin allergy label taken off on the history",
+   "core": [
+    "penicillin allergy",
+    "beta-lactam allergy"
+   ],
+   "points": [
+    "delabelling",
+    "PEN-FAST",
+    "cephalosporin"
+   ],
+   "broad": [
+    "antibiotic allergy",
+    "drug allergy"
+   ],
+   "good": "penicillin allerg",
+   "not": "quick hits|27-year-old"
+  },
+  {
+   "id": "endocarditis-oral",
+   "what": "infective endocarditis: oral step-down and what the echocardiogram is for",
+   "core": [
+    "endocarditis"
+   ],
+   "points": [
+    "oral antibiotics",
+    "POET",
+    "oral switch",
+    "transoesophageal echocardiography"
+   ],
+   "broad": [
+    "bloodstream infection"
+   ],
+   "good": "POET|infective endocarditis",
+   "not": ", and more"
+  },
+  {
+   "id": "valproate-toxicity",
+   "what": "valproate toxicity: carnitine and when to escalate",
+   "core": [
+    "valproate",
+    "valproic acid"
+   ],
+   "points": [
+    "carnitine",
+    "overdose",
+    "hyperammonaemia"
+   ],
+   "broad": [
+    "toxicology"
+   ],
+   "good": "valpro\\w+ (acid )?(toxicity|overdose)|hyperammonemia",
+   "not": null
+  },
+  {
+   "id": "capacity",
+   "what": "capacity to decide in a delirious patient",
+   "core": [
+    "decision-making capacity",
+    "capacity assessment",
+    "mental capacity"
+   ],
+   "points": [
+    "delirium",
+    "consent"
+   ],
+   "broad": [
+    "medical ethics"
+   ],
+   "good": "capacity",
+   "not": "lung|vital|functional|recap"
+  },
+  {
+   "id": "tumour-lysis",
+   "what": "tumour lysis syndrome: uric acid, rasburicase, G6PD, dialysis",
+   "core": [
+    "tumour lysis"
+   ],
+   "points": [
+    "rasburicase",
+    "G6PD",
+    "uric acid",
+    "dialysis"
+   ],
+   "broad": [
+    "oncologic emergencies"
+   ],
+   "good": "tumou?r lysis|oncologic emergencies",
+   "not": null
+  },
+  {
+   "id": "hypogonadism",
+   "what": "secondary hypogonadism: when to image the pituitary",
+   "core": [
+    "hypogonadism",
+    "testosterone deficiency",
+    "low testosterone"
+   ],
+   "points": [
+    "pituitary",
+    "LH",
+    "prolactin",
+    "secondary"
+   ],
+   "broad": [
+    "andrology",
+    "pituitary"
+   ],
+   "good": "hypogonadism|testosterone deficiency",
+   "not": null
+  },
+  {
+   "id": "gout-flare",
+   "what": "gout flare: steroid, injection and the colchicine interaction",
+   "core": [
+    "gout"
+   ],
+   "points": [
+    "corticosteroid",
+    "colchicine",
+    "interaction",
+    "injection"
+   ],
+   "broad": [
+    "crystal arthritis",
+    "monoarthritis"
+   ],
+   "good": "gout",
+   "not": "ultrasound|hotcakes|covid|, and more|bonus bomb|prescribing pearls"
+  },
+  {
+   "id": "status-epilepticus",
+   "what": "refractory status epilepticus: anaesthetic infusion to an EEG target",
+   "core": [
+    "status epilepticus"
+   ],
+   "points": [
+    "refractory",
+    "continuous EEG",
+    "anaesthetic",
+    "ketamine"
+   ],
+   "broad": [
+    "seizure"
+   ],
+   "good": "status epilepticus",
+   "not": "NORSE|sledding"
+  },
+  {
+   "id": "dvt-doac-interaction",
+   "what": "deep vein thrombosis on an enzyme inducer: the anticoagulant that still works",
+   "core": [
+    "deep vein thrombosis",
+    "venous thromboembolism",
+    "DVT",
+    "VTE"
+   ],
+   "points": [
+    "drug interaction",
+    "DOAC",
+    "apixaban",
+    "anticoagulation"
+   ],
+   "broad": [
+    "thrombosis"
+   ],
+   "good": "anticoagulation for venous|anticoagulation dvt|doac dilemmas|must know drug interactions|^deep vein thrombosis$|approach to dvt",
+   "not": null
+  },
+  {
+   "id": "melanoma-referral",
+   "what": "a pigmented lesion: the checklist and urgent referral",
+   "core": [
+    "melanoma",
+    "pigmented lesion",
+    "skin cancer"
+   ],
+   "points": [
+    "referral",
+    "dermoscopy",
+    "checklist"
+   ],
+   "broad": [
+    "dermatology"
+   ],
+   "good": "cutaneous melanoma|skin cancer and skin lesions",
+   "not": "overdiagnosis"
+  },
+  {
+   "id": "cervical-dissection",
+   "what": "cervical artery dissection: the antithrombotic and intracranial extension",
+   "core": [
+    "cervical artery dissection",
+    "vertebral artery dissection",
+    "carotid dissection"
+   ],
+   "points": [
+    "antiplatelet",
+    "anticoagulation",
+    "intracranial"
+   ],
+   "broad": [
+    "stroke in the young"
+   ],
+   "good": "cervical artery dissection",
+   "not": "extracellular"
+  },
+  {
+   "id": "tb-hiv-art",
+   "what": "tuberculosis with HIV: when to start antiretroviral therapy",
+   "core": [
+    "tuberculosis",
+    "TB"
+   ],
+   "points": [
+    "HIV",
+    "antiretroviral",
+    "IRIS",
+    "immune reconstitution"
+   ],
+   "broad": [
+    "opportunistic infection"
+   ],
+   "good": "tubercul|\\bTB\\b",
+   "not": "children|isolation|, and more"
+  },
+  {
+   "id": "ckd-sglt2",
+   "what": "chronic kidney disease: an SGLT2 inhibitor, the eGFR dip, sick-day rules",
+   "core": [
+    "chronic kidney disease",
+    "CKD"
+   ],
+   "points": [
+    "SGLT2",
+    "finerenone",
+    "albuminuria",
+    "sick day"
+   ],
+   "broad": [
+    "diabetic kidney disease"
+   ],
+   "good": "updates in chronic kidney disease|chronic kidney disease: what every|hypertension in ckd|sglt2|FF98",
+   "not": ", and more"
+  },
+  {
+   "id": "sickle-pain",
+   "what": "sickle cell painful crisis: a strong opioid within thirty minutes, no pethidine",
+   "core": [
+    "sickle cell",
+    "vaso-occlusive"
+   ],
+   "points": [
+    "opioid",
+    "pethidine",
+    "analgesia",
+    "pain crisis"
+   ],
+   "broad": [
+    "haemoglobinopathy"
+   ],
+   "good": "sickle cell",
+   "not": ", and more|arginine|gene therapy|stroke|double duty"
+  },
+  {
+   "id": "checkpoint-myocarditis",
+   "what": "checkpoint-inhibitor myositis and myocarditis: troponin, stop the drug",
+   "core": [
+    "checkpoint inhibitor",
+    "immune-related adverse events",
+    "pembrolizumab"
+   ],
+   "points": [
+    "myocarditis",
+    "myositis",
+    "troponin"
+   ],
+   "broad": [
+    "immunotherapy"
+   ],
+   "good": "#168 immune checkpoint|#545|adverse events from immune checkpoint|complications of immune checkpoint|checkpoint.*myocarditis",
+   "not": null
+  },
+  {
+   "id": "transfusion-mi",
+   "what": "the transfusion threshold with coronary disease (the MINT trial)",
+   "core": [
+    "transfusion threshold",
+    "red cell transfusion"
+   ],
+   "points": [
+    "myocardial infarction",
+    "coronary disease",
+    "MINT"
+   ],
+   "broad": [
+    "transfusion",
+    "anaemia"
+   ],
+   "good": "MINT trial|thresholds in myocardial infarction",
+   "not": null
+  },
+  {
+   "id": "copd-niv",
+   "what": "exacerbation of COPD: non-invasive ventilation, the repeat gas, when to intubate",
+   "core": [
+    "non-invasive ventilation",
+    "NIV",
+    "COPD exacerbation"
+   ],
+   "points": [
+    "BiPAP",
+    "hypercapnic",
+    "intubation",
+    "COPD"
+   ],
+   "broad": [
+    "respiratory failure"
+   ],
+   "good": "non.?invasive ventilation|copd exacerbation",
+   "not": "covid"
+  },
+  {
+   "id": "nocturnal-pauses",
+   "what": "nocturnal pauses and Wenckebach: no pacing, look for sleep apnoea",
+   "core": [
+    "bradycardia",
+    "atrioventricular block",
+    "Wenckebach",
+    "sinus pause"
+   ],
+   "points": [
+    "pacemaker",
+    "nocturnal",
+    "sleep apnoea"
+   ],
+   "broad": [
+    "arrhythmia"
+   ],
+   "good": "bradycardia|atrioventricular block|wenckebach",
+   "not": null
+  }
+ ]
+}

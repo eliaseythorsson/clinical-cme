@@ -22,9 +22,9 @@ section of this file.
               "notes": "free text", "onboarded_at": "2026-10-08",
               "podcast_sources": {"trusted": ["The Curbsiders"], "avoid": []}, "utc_offset": null,
               "library": null, "tools": null},
-  "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
+  "config": {"session_minutes": 35, "mcqs": 0, "focused": 2, "case": false, "other_round": {"mcqs": 0, "focused": 0, "case": true}, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
-             "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "target_sessions_per_week": 3, "review_interval_days": 42,
+             "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "unsigned_cards": false, "target_sessions_per_week": 3, "review_interval_days": 42,
              "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,
              "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
@@ -111,7 +111,7 @@ from the last summary read, waiting for a plan; the plan's `cards_rewrite` carri
 the author, not handed again while the summary lists the same text), `suggest_replies` ({fact
 key: {`text`, `on`, `reason`, `session`}}: the answer to each suggestion a saved round did not take
 into a released rewrite, sent to the deck as `cards/suggestions.json` until the summary no longer
-lists that suggestion) and `replies_sent` (what the last close sent, `<deck id>@<text>`). The page file shows it as `deck` (`page_state.md` §7):
+lists that suggestion) and `replies_sent` (what the last close sent, `<deck id>@<text>`), `deleted` (the fact keys the learner deleted, `deck.md` §3). The page file shows it as `deck` (`page_state.md` §7):
 the link, the counts and recall by topic tested, never a fact key or a gap. `suspended` (#108,
 only while there are some): the suspensions for a changed source last sent to the deck
 (`<deck id>@<round>`), so that `save` knows whether a close has a list to send (`deck_suspend`).
@@ -143,8 +143,11 @@ page; only the learner's own export (a full backup) holds it.
 
 `network` (#670): the network log, the sites jobs fetched (`commands/network.md`).
 
-`cards_waiting` (#711): cards held back only for a signature, whole, with the claims,
-`signed`, `released` (`commands/save.md`); never on the page.
+`listening` (#751): `cases`, the episodes given, each with its focus, fit and the learner's
+verdict (`commands/testing-note.md`).
+
+`cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released
+marked UNSIGNED (`deck.md` §7).
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",

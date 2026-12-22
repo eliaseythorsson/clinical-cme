@@ -20,6 +20,8 @@ maintainer live here, at the repo root, and import the engine by path:
                   docs/maintaining-guidelines.md)
   episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
   episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl)
+  listen-eval     the listening benchmark, or a learner's verdicts, against an episode index
+                  (listen_eval.py, issue #751)
   fetch-survey    which of the fetch gate's hosts answer the shell reader with content, and the
                   list a learner enters (fetch_survey.py, issue #593; docs/fetch-survey.md)
 
@@ -308,7 +310,9 @@ READING_LOAD = (
             "publishing.md",
         ),
         # +2,500 (#716): the cause rules moved here from coding.md (turn 2), read before marking
-        42500,
+        # +1,000 (#749): one home per point, the steps, the numbered points, the round summary;
+        # every row that reads feedback_guide.md rises by the same
+        43500,
     ),
     (
         "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
@@ -323,7 +327,7 @@ READING_LOAD = (
             "publishing_page_update.md",
             "grading_verify.md",
         ),
-        47000,  # +2,500 as turn 1 (#716)
+        48000,  # +2,500 as turn 1 (#716), +1,000 (#749)
     ),
     # -2,000 (#716): the cause rules went to turn 1
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13000),
@@ -331,22 +335,22 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        98000,
+        99000,  # +1,000 (#749), as the examiner's: rule 9's step, rule 8 without hit and pearls
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        94500,
+        95500,  # +1,000 (#749)
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        91000,
+        92000,  # +1,000 (#749)
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        116500,
+        117500,  # +1,000 (#749)
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -355,7 +359,7 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126500,
+        127500,  # +1,000 (#749)
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (
@@ -384,7 +388,8 @@ READING_LOAD = (
     ("Lookup: a spacing setting", ("spacing_policy.md",), 7000),
     ("Lookup: the grading form", ("round_forms.md",), 16500),
     ("Lookup: the reflection form", ("reflection_form.md",), 6000),
-    ("Lookup: a field of the ledger", ("state_layout.md",), 17000),
+    # +250 (#751): the ledger's `listening` record
+    ("Lookup: a field of the ledger", ("state_layout.md",), 17250),
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
     ("Lookup: a session entry", ("state_session.md",), 6000),
     ("Lookup: a round's usage record", ("state_usage.md",), 3000),
@@ -1405,6 +1410,16 @@ def cmd_episode_snapshot(args):
     return episode_index_module().cmd_episode_snapshot(args, cme)
 
 
+def cmd_listen_eval(args):
+    """The listening benchmark (listen_eval.py, beside this file, loaded by its path)."""
+    spec = importlib.util.spec_from_file_location(
+        "listen_eval", os.path.join(ROOT, "listen_eval.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.cmd_listen_eval(args, cme)
+
+
 def fetch_survey_module():
     """fetch_survey.py, beside this file, loaded by its path (as the episode index is)."""
     spec = importlib.util.spec_from_file_location(
@@ -1479,10 +1494,17 @@ def build_parser():
     s.add_argument("--shows", type=int)
     s.add_argument("--apple-max", type=int)
     s.add_argument("--apple-pause", type=float, default=3.0)
+    s.add_argument("--previous")
     s.add_argument("--verbose", action="store_true")
     s = command("episode-snapshot", cmd_episode_snapshot)
     s.add_argument("--index", required=True)
     s.add_argument("--out", required=True)
+    s = command("listen-eval", cmd_listen_eval)
+    s.add_argument("--index", required=True)
+    s.add_argument("--cases")
+    s.add_argument("--ledger")
+    s.add_argument("--min-first", type=int)
+    s.add_argument("--min-listed", type=int)
     s = command("fetch-survey", cmd_fetch_survey)
     s.add_argument("--out", required=True)
     s.add_argument("--bank")

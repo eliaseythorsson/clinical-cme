@@ -1,7 +1,7 @@
 {
  "v": 1,
  "kind": "podcast_shows",
- "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `apple`: the show's id in Apple's directory, where its name there differs; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
+ "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `apple`: the show's id in Apple's directory, where its name there differs; `feed_checked` false: the feed is still to be checked, and is not read. `kind` \"digest\": a show that goes through a journal's issue or a week's papers, several subjects an episode; its episodes are listed after every other show's (issue #751). The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
  "general_area": "Internal medicine",
  "areas": {
   "Cardiology": [
@@ -587,6 +587,7 @@
   {
    "name": "This Week in Cardiology",
    "area": "Journal/news",
+   "kind": "digest",
    "spotify": "https://open.spotify.com/show/5l6Umho5EXfIr39MIIkUC6",
    "feed": "https://feeds.simplecast.com/Q4CMLYQF"
   },

@@ -39,8 +39,9 @@ def apply_prefs(state, prefs, warnings=None):
     """Apply what the learner set on their page (database document cme/prefs): the round mix
     and the two paragraphs, where you are and where you're aiming.
 
-    prefs = {"round": {"mcqs": 2, "focused": 1, "case": true}, "base": <config.round_set_at the
-    page saw>, "updated": "<ISO time of the change>",
+    prefs = {"round": {"mcqs": 2, "focused": 1, "case": true, "other": null or a second mix that
+    takes turns with it (#759)}, "base": <config.round_set_at the page saw>,
+    "updated": "<ISO time of the change>",
     "journey": {"text": "…", "updated": "<ISO time>"}, "aim": {"text": "…", "updated": "<ISO time>"}};
     every part is optional. The learner's latest explicit choice wins. The mix:
     - `base` equals the ledger's round_set_at: nothing changed the mix since the page saw it, so
@@ -72,35 +73,29 @@ def apply_prefs(state, prefs, warnings=None):
         return paragraphs
     cfg = state["config"]
     set_at = cfg["round_set_at"]
+    given = prefs["round"]
     if prefs.get("base") != set_at:
         if str(prefs["updated"]) == set_at:
             return paragraphs  # applied before
         mine, theirs = parse_stamp(str(prefs["updated"])), parse_stamp(set_at)
         if set_at is not None and not (mine and theirs and mine > theirs):
             return paragraphs  # overtaken by a later change in a chat
-    shown = mix_in_force(
-        state
-    )  # the mix the page showed: the usage preset's, where the learner has none
-    trial = {k: shown[k] for k in ("mcqs", "focused", "case")}
-    for k in ("mcqs", "focused", "case"):
-        if k in prefs["round"]:
-            trial[k] = prefs["round"][k]
-    try:
-        trial["mcqs"] = int(trial["mcqs"])
-        trial["focused"] = int(trial["focused"])
-        trial["case"] = bool(trial["case"]) if trial["case"] in (True, False, 0, 1) else None
-        ok = (
-            trial["case"] is not None
-            and all(ROUND_LIMITS[k][0] <= trial[k] <= ROUND_LIMITS[k][1] for k in ROUND_LIMITS)
-            and (trial["mcqs"] or trial["focused"] or trial["case"])
-        )
-    except (TypeError, ValueError):
-        ok = False
-    if not ok:
-        warnings.append("page settings ignored: invalid round mix %s" % json.dumps(prefs["round"]))
+    # the mix the page showed: the usage preset's, where the learner has none
+    shown, shown_other = round_mixes(state)
+    trial = read_mix(dict(shown, **{k: given[k] for k in MIX_KEYS if k in given}))
+    # a page from before the two rounds names no `other`: its mix is for every round
+    other = read_mix(given["other"]) if given.get("other") is not None else None
+    if trial is None or (other is None and given.get("other") is not None):
+        warnings.append("page settings ignored: invalid round mix %s" % json.dumps(given))
         return paragraphs
+    other = None if other == trial else other
     changes = {k: v for k, v in trial.items() if shown[k] != v}
+    if other != shown_other:
+        changes[OTHER_ROUND] = other
     cfg.update(trial)
+    cfg.pop(OTHER_ROUND, None)
+    if other:
+        cfg[OTHER_ROUND] = other
     note_set_by_learner(cfg, trial)  # a mix saved on the page is the learner's own (issue #93)
     cfg["round_set_at"] = str(prefs["updated"])
     changes.update(paragraphs)
@@ -207,6 +202,7 @@ def apply_extras_pref(state, prefs, warnings):
 
 USAGE_MODES = ("full", "economy")
 MIX_KEYS = ("mcqs", "focused", "case")
+OTHER_ROUND = "other_round"  # the second of two rounds that take turns (#759); part of the mix
 USAGE_PRESETS = {
     "full": {},
     # economy: no evidence deepening, no guideline sweeps of the learner's own, and a smaller round:
@@ -267,7 +263,7 @@ USAGE_WORK = {
         "evidence": "keys",
     },
 }
-CASE_EVERY = {"economy": 2}  # the preset's mix has the case every Nth round (case_in_turn)
+CASE_EVERY = {"economy": 2}  # the preset's mix has the case every other round (round_mixes)
 # Flashcards (issue #102, ADR 0017; issue #203): a round's cards are budgeted, not capped per item.
 # The learner sets `cards_per_round` (default 16, Economy's preset 8; CARDS_PER_ROUND_LIMITS); the
 # plan carries it to the author, who spreads it over the items, gap items first (rule 13), and the
@@ -318,16 +314,24 @@ def card_caps(st=None):
     """The cards allowed per item of a round, by item type, for ledger `st` (issue #203): each
     type's share of `cards_per_round` over the round mix in effect (CARD_WEIGHTS), times
     CARD_SPREAD, rounded up, at least 1 and at most the budget; 0 for each type with flashcards
-    off. Without a ledger, the default budget over the default mix."""
+    off. With two rounds that take turns, the larger of the two: a round's cards are released
+    after its turn has passed. Without a ledger, the default budget over the default mix."""
     budget = cards_per_round(st)
     if not budget:
         return dict.fromkeys(CARD_WEIGHTS, 0)
     eff = effective_config(st["config"]) if st is not None else DEFAULT_CONFIG
-    weight = (
-        CARD_WEIGHTS["mcq"] * int(eff.get("mcqs") or 0)
-        + CARD_WEIGHTS["focused"] * int(eff.get("focused") or 0)
-        + (CARD_WEIGHTS["case"] if eff.get("case") else 0)
-    ) or sum(CARD_WEIGHTS.values())
+    # the smaller of two weights gives the larger caps (Economy's other round is its own less the
+    # case: its caps stay those of the round with it)
+    weight = min(
+        (
+            CARD_WEIGHTS["mcq"] * int(m.get("mcqs") or 0)
+            + CARD_WEIGHTS["focused"] * int(m.get("focused") or 0)
+            + (CARD_WEIGHTS["case"] if m.get("case") else 0)
+        )
+        or sum(CARD_WEIGHTS.values())
+        for m in (eff, read_mix(eff.get(OTHER_ROUND)))
+        if m
+    )
     return {
         t: min(budget, max(1, math.ceil(CARD_SPREAD * budget * w / weight)))
         for t, w in CARD_WEIGHTS.items()
@@ -362,7 +366,8 @@ def mix_set_by_learner(cfg):
 def effective_config(cfg):
     """The settings as they take effect: the config with the usage preset in place of every
     setting it decides that the learner did not set themselves, and `case_every` (1: the case in
-    every round the mix has one; 2: every other round, the preset's own mix). Reads only."""
+    every round the mix has one; 2: every other round, the preset's own mix; the learner's own
+    `other_round` is then not in force). Reads only."""
     out = dict(cfg)
     mode = usage_mode(cfg)
     mine = set(cfg.get("set_by_learner") or [])
@@ -372,9 +377,10 @@ def effective_config(cfg):
         if own_mix if k in MIX_KEYS else k in mine:
             continue
         out[k] = v
-    out["case_every"] = (
-        CASE_EVERY.get(mode, 1) if any(k in preset for k in MIX_KEYS) and not own_mix else 1
-    )
+    theirs = any(k in preset for k in MIX_KEYS) and not own_mix  # the mix is the preset's
+    out["case_every"] = CASE_EVERY.get(mode, 1) if theirs else 1
+    if theirs:
+        out.pop(OTHER_ROUND, None)
     return out
 
 
@@ -428,22 +434,85 @@ def note_set_by_learner(cfg, changes):
         cfg["set_by_learner"] = [k for k in PRESET_KEYS if k in (changes["set_by_learner"] or [])]
     mine = list(cfg.get("set_by_learner") or [])
     for k in PRESET_KEYS:
-        if k in changes and k not in mine:
+        if (k in changes or (k in MIX_KEYS and OTHER_ROUND in changes)) and k not in mine:
             mine.append(k)
     cfg["set_by_learner"] = [k for k in PRESET_KEYS if k in mine]
 
 
-def case_in_turn(st):
-    """With the preset's case every other round (`case_every` 2): whether the next round has the
-    case. It has it unless the last round recorded had one, so it goes by what was played, not by
-    a count: a round stopped before its case leaves the case for the next one. Topics not played
-    keep their schedule: the case slot is simply not planned."""
-    every = effective_config(st["config"])["case_every"]
-    if every <= 1:
-        return True
-    log = st["previous"] + st["sessions"]
-    recent = log[-(every - 1) :] if log else []
-    return not any(s.get("case") for s in recent)
+def read_mix(doc):
+    """A round mix as {"mcqs", "focused", "case"}, what it leaves out read as none; None when it
+    is not one: outside ROUND_LIMITS, or a round with nothing in it."""
+    if not isinstance(doc, dict):
+        return None
+    try:
+        out = {k: int(doc.get(k) or 0) for k in ROUND_LIMITS}
+    except (TypeError, ValueError, OverflowError):
+        return None
+    case = doc.get("case")
+    if case not in (None, True, False) or any(
+        not lo <= out[k] <= hi for k, (lo, hi) in ROUND_LIMITS.items()
+    ):
+        return None
+    out["case"] = bool(case)
+    return out if any(out.values()) else None
+
+
+def round_mixes(st):
+    """(first, other): the round mix in force and, when two rounds take turns, the second one, else
+    None (issue #759): the learner's `config.other_round`, or, with the usage preset's own mix and
+    its case every other round, the same round without the case. An `other_round` that is not a
+    mix (a hand edit), or is the same as the first, reads as none."""
+    cfg = effective_config(st["config"])
+    first = {"mcqs": int(cfg["mcqs"]), "focused": int(cfg["focused"]), "case": bool(cfg["case"])}
+    other = dict(first, case=False) if cfg["case_every"] > 1 else read_mix(cfg.get(OTHER_ROUND))
+    return first, None if other == first else other
+
+
+def start_from_preset_mix(cfg, changes):
+    """Before `changes` that name a part of the round mix are laid over `cfg`: where the mix in
+    force is the usage preset's, what they do not name starts from that mix, not from the
+    learner's stored one, which is not in force. Its other round, without the case, takes the
+    named numbers too, unless they name the case or a second round of their own."""
+    if not any(k in changes for k in MIX_KEYS + (OTHER_ROUND,)):
+        return
+    now = dict(cfg, **{k: changes[k] for k in ("usage", "set_by_learner") if k in changes})
+    if effective_config(now)["case_every"] <= 1:
+        return
+    first, other = round_mixes({"config": now})
+    cfg.update(first)
+    cfg.pop(OTHER_ROUND, None)
+    if other and "case" not in changes and OTHER_ROUND not in changes:
+        # nothing left in it: none (check_other_round drops a null)
+        named = {k: changes[k] for k in ROUND_LIMITS if k in changes}
+        cfg[OTHER_ROUND] = read_mix(dict(other, **named))
+
+
+def other_in_turn(st):
+    """With two rounds that take turns: whether the next round is the other one. It goes by what
+    was played, not by a count: the last recorded round that was one of the two hands the turn to
+    the other, and the first starts. A round is told by what the two differ in alone. So
+
+    - a round stopped part-way was not that round yet, and it comes again (stopped before what
+      makes the difference, it was the other one: the same answer);
+    - a one-off request counts as a turn when it was one of the two ("just the case today"), and
+      otherwise leaves the turn where it was;
+    - two rounds running that fell short of the one due (a small blueprint can have fewer topics
+      to give than the mix asks for) pass the turn on, so that neither is asked for ever."""
+    first, other = round_mixes(st)
+    if not other:
+        return False
+    keys = [k for k in MIX_KEYS if first[k] != other[k]]
+    due_other, short = False, 0
+    for s in reversed(st["previous"] + st["sessions"]):
+        played = {k: int(s.get(k) or 0) for k in ROUND_LIMITS}
+        played["case"] = bool(s.get("case"))
+        if all(played[k] == first[k] for k in keys):
+            due_other = True
+            break
+        if all(played[k] == other[k] for k in keys):
+            break
+        short += any(all(played[k] <= m[k] for k in MIX_KEYS) for m in (first, other))
+    return due_other != bool(short // 2 % 2)
 
 
 def listening_on(st):
@@ -529,11 +598,12 @@ KIT_BASIS = "Basis question"
 
 def basis_candidates(items):
     """The items of a round that may become its basis question: its focused questions, except the
-    one that carries the drill and those that retest a gap (each already has a point to ask)."""
+    one that carries the drill and those given a point to ask (a gap's, a decision point's)."""
     return [
         c
         for c in items or []
-        if c.get("slot") == "focused" and not c.get("drill") and not c.get("retest_gap")
+        if c.get("slot") == "focused"
+        and not (c.get("drill") or c.get("retest_gap") or c.get("decision_point"))
     ]
 
 

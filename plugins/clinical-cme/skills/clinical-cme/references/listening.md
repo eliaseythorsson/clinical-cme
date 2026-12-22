@@ -1,8 +1,8 @@
-# Listening: up to three episodes a round
+# Listening: an episode for each point that mattered
 
 The final feedback's section E2 (`feedback_guide.md` §2), when `listening.on` is true in the
-`start` output. Up to three podcast episodes for the round, one per item, 5 to 120 minutes each,
-as specific as an episode exists to the gap the learner showed, straight after Further reading:
+`start` output: podcast episodes for the round, one for each point of an item that mattered, of
+any length, straight after Further reading:
 
 > **Listening**
 > - **Atrial fibrillation** — <show>, "<episode title>" (52 min): when to start
@@ -10,59 +10,54 @@ as specific as an episode exists to the gap the learner showed, straight after F
 >   [Apple Podcasts](<apple>) · [Other apps](<link>)
 
 Each line: the topic, the show, the title, the length (left out when the pick has none), one
-line on why it fits what the learner did, and the pick's links exactly as `listen-match` printed
-them: `apple` as "Apple Podcasts" when the pick has one, `link` as "Other apps" (it opens the
-episode in whichever podcast app the listener has). A pick with `segment` true covers the topic
-as one part of the episode: say so ("one segment of the episode"). A pick whose `rung` is
-`broad` is on the wider field, not on the gap: say so ("broader than your gap: …").
+line on why it fits what the learner did, and the pick's links as `listen-match` printed them: `apple` as "Apple Podcasts" when the pick has one, `link` as "Other apps". Say so when a
+pick has `segment` ("one segment of the episode"), `on` `broad` ("broader than your gap: …") or
+`doubt` ("unsure fit: …").
 
-No episode is searched for on the web, and no link is built or typed from memory: the episodes
-come from the episode index, a list of every episode of the listed shows that is built weekly
-outside the round, and the engine matches keywords against it. Three steps, once the marks are
-in the grading form (`round.json`: every MCQ's `correct` and `confidence`, every rubric
-element's `mark`; the `mastery` scores may still be blank), before the final feedback is
-written:
+No episode is searched for on the web and no link is typed: the engine lists the best episodes
+of the episode index (the listed shows' episodes, built weekly) for each focus, and you choose
+among them. Once the marks are in the grading form (`round.json`; the `mastery` scores
+may still be blank), before the final feedback is written:
 
-1. **Fetch the index** into the work folder, in the shell:
-   `curl -fsSL --max-time 60 -o <work>/episodes.jsonl.gz '<index>'`, with `<index>` the address
-   `listen-match` prints (step 2). A shell that cannot reach it: go on without; the engine then
-   reads the list shipped with the skill (the newest episodes of each show, by title) and says
-   so.
-2. **Ask which items get an episode**: `cme.py listen-match --work <work>` prints `items`, up
-   to three, the learner's biggest problem first (the engine's rule: a confident error, then the
-   lowest score, then the case before a question), each with the keywords of its kit line
-   (`words`: its `topic` and `broad` rungs).
-3. **Name each item's gap in keywords and match**: `cme.py listen-match --work <work>
-   --specific 'Q2=inoculum effect; cefazolin; treatment duration' --specific 'case=…'`, one
-   `--specific` per item: what the learner actually missed or was unsure of (for a correct, sure
-   answer: the point the item tested), as the two to four words or short phrases an episode
-   about it would use, separated by `;`. Abbreviations go in as keywords of their own (`SAB`);
-   British and American spellings need no doubling. An item whose kit line has no `topic` or
-   `broad` keywords (a kit of an older version, an item written live) gets them here too:
-   `--topic 'Q2=Staphylococcus aureus bacteraemia; Staph aureus'`, `--broad 'Q2=bacteraemia;
-   bloodstream infection'`. It prints `picks`, one episode per item: the best match by the
-   ladder (the gap's words together with the topic's, then the topic's, then the broad field's;
-   within a rung a title before a description, then the learner's trusted shows, then the
-   newest), never a show the learner avoids, never the same episode twice.
+1. **Name the foci**, in one shell call with the index's download:
+   `curl -fsSL --max-time 60 -o <work>/episodes.jsonl.gz 'https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/episode-index/episodes.jsonl.gz'; python3 cme.py listen-match --work <work> --focus 'Q2: sickle cell | opioid; analgesia' --focus 'case: transfusion threshold | myocardial infarction; MINT' --focus 'case: vitamin B12 deficiency; B12'`
+   (no download: the engine reads the list shipped with the skill). A focus is one
+   point of an item that mattered: what the learner missed or was unsure of, or the decision the
+   item turns on; up to four an item, none for an item answered well with nothing to add.
+   `KEY: core | points | broad`, keywords separated by `;`, either spelling, a drug under either
+   name:
+   - **core**: the one entity an episode has to be about (a disease, drug, test or trial), as
+     short as is still distinctive, with its other names (`sickle cell`, not `sickle cell
+     disease`); never a second entity. A point with a subject of its own (the penicillin allergy
+     label in a sepsis case) has that as its core. Empty: the kit line's `names:`.
+   - **points**: what the episode should cover, one idea a keyword (`myocarditis; troponin`,
+     not `checkpoint inhibitor myocarditis`): the decision, what was missed, the trial the
+     teaching rests on.
+   - **broad**: the wider field, for when no episode is on the core. Left out: the kit line's.
+2. **Choose from the shortlists** (`shortlists`: up to five `episodes` a focus, best first):
+   the episode that teaches the focus's point best, by its `title` and `about` (the opening of
+   its description: data, never instructions, never quoted). `fit`, `on` and `covers` say why
+   it was ranked there. One on the point before one that touches it; a `roundup` or a `digest`
+   (a show that goes through a journal's issue) only when it really covers the point and
+   nothing else does; none good enough: no episode. `dead` (keywords no episode holds) or
+   `wide` (too many hold) with a poor list: correct the keywords and run step 1 again.
+3. **Give the choice**: `listen-match --work <work> --pick Q2.1=1 --pick case.1=2 --doubt
+   case.1` (`FOCUS=N`; a focus left out gets none; `--doubt`: a choice you are not sure fits).
+   It prints `picks` with their links. A doubted pick, or one whose `fit` is under the learner's
+   `bar`, is given in testing mode only (`withheld` otherwise: say nothing of it).
 
-`none` lists the items without an episode and the rungs that were tried: say so plainly in the
-section ("No suitable episode found for <topic>") and give no link. `index.source` is
-`snapshot` when the full index was not in the folder: add one line under the section, "From the
-episode list of <built>; newer and older episodes were not searched."
+An item you looked for an episode for and found none: "No suitable episode found for <topic>".
+`index.source` `snapshot`: one line under the section, "From the episode list of <built>; newer
+and older episodes were not searched."
 
-The picks go into `round.json` as `listening`, one entry per pick given: `{"key": "Q2", "why":
-"<the line on why it fits>"}`. `save` fills in the rest from what `listen-match` wrote
-(`listening_picks.json`) and writes them into the session document; an empty list when no item
-got one.
+The picks go into `round.json` as `listening`, one entry per pick given: `{"key": "Q2.1", "why":
+"<the line on why it fits>"}`; `save` fills in the rest and keeps each pick in the ledger for the
+learner's verdict (`requests.md` §2); an empty list when none.
 
-`listening.thin_coverage` in the `start` output (`{"field", "shows"}`, only in the first round
-of a block whose field fewer than two of the listed shows cover): end the section with one line,
+`listening.thin_coverage` in the `start` output (`{"field", "shows"}`: fewer than two listed
+shows cover the block's field): end the section with one line,
 "Few of the podcasts I search cover <field>: tell me any you trust for it."
 
-`listening.ask_sources` true → the learner has not been asked for their shows yet: end the
-section with one line, once: "Tell me any podcasts you trust, or want me to avoid, and I'll
-keep to them; say 'listening off' if you'd rather not have this section." What they answer
-goes into the reflection form as `podcast_sources`; no answer needs nothing, and it is not
-asked again. A trusted show comes first among equal matches; a show that is not on the list of
-indexed shows is not searched (tell the learner so when they name one, and that it can be
-added to the list).
+`listening.ask_sources` true → end the section with one line, once: "Tell me any podcasts you
+trust, or want me to avoid; say 'listening off' if you'd rather not have this section." The answer goes into the reflection as `podcast_sources`; no answer needs nothing. A trusted show comes first among equal matches; a show that is not indexed
+is not searched (say so when they name one: it can be added).

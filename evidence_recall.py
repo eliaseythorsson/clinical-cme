@@ -14,8 +14,10 @@ kept in the statement's order), passed as `evidence-match` reads a `--find` (the
 for a row or passage of the cited document's cited page (`match_claim` where the engine has it,
 #586): recall, its rank, and what else came
 back. `--style semi` passes "a; b; c; d" (as the briefs say), `space` "a b c d" (one `--find`
-without `;`). `--engine` is the scripts folder of the engine to measure, so that two commits can
-be compared on the same library and bank (each engine is loaded under a name of its own). A
+without `;`). `--tags several` gives the claim's tag between two that no index holds, as one
+`--tag` (issue #750: a list line that names several sources): a claim is then to come back as it
+does with its tag alone. `--engine` is the scripts folder of the engine to measure, so that two
+commits can be compared on the same library and bank (each engine is loaded under a name of its own). A
 hit counts anywhere in the answer at `--top N`: up to N rows and then N passages, so a rank can
 exceed N. The counts name what was measured (`library`: the index's build dates and documents;
 `bank_claims`). The keywords are single words, so a phrase's forms are not measured here. No
@@ -91,6 +93,9 @@ def bank_claims(bank):
     return out
 
 
+# sources a list line names beside its guideline that no library holds
+BESIDE = ("Unheld formulary 1900", "Unheld product text 1901")
+
 _loaded = itertools.count(1)
 
 
@@ -111,7 +116,7 @@ def load_evidence(engine):
     return importlib.import_module(name + ".evidence")
 
 
-def run(engine, work, bank, style="semi", top=3, limit=0):
+def run(engine, work, bank, style="semi", top=3, limit=0, tags="one"):
     """(counts, per-claim {"rank": {id: rank or None}, "items": {id: [[kind, doc, page]]}}).
     Raises RecallError when no index is read or no claim of the bank can be measured."""
     evidence = load_evidence(engine)
@@ -145,6 +150,8 @@ def run(engine, work, bank, style="semi", top=3, limit=0):
         words = parse("; ".join(ws) if style == "semi" else " ".join(ws))
         tag, page = c["source"]["title"], page_of(c["locator"])
         want = evidence._tag_key(tag)
+        if tags == "several":
+            tag = "; ".join((BESIDE[0], tag, BESIDE[1]))
         if hasattr(evidence, "match_claim"):  # rows and passages as the command gives them (#586)
             rows, found, _ = evidence.match_claim(indexes, words, tag, top)
         else:
@@ -171,6 +178,7 @@ def run(engine, work, bank, style="semi", top=3, limit=0):
     claims_n = max(1, n["claims"])
     counts = {
         "style": style,
+        "tags": tags,
         "top": top,
         "claims": n["claims"],
         "found": n["found"],
@@ -235,6 +243,7 @@ def main(argv=None):
     r.add_argument("--work", required=True, help="a folder holding library.db")
     r.add_argument("--bank", required=True, help="a clinical-cme-claims checkout")
     r.add_argument("--style", choices=("semi", "space"), default="semi")
+    r.add_argument("--tags", choices=("one", "several"), default="one")
     r.add_argument("--top", type=int, default=3)
     r.add_argument("--limit", type=int, default=0)
     r.add_argument("--out", help="write the per-claim ranks and items here, for compare")
@@ -244,7 +253,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         if a.command == "run":
-            counts, per = run(a.engine, a.work, a.bank, a.style, a.top, a.limit)
+            counts, per = run(a.engine, a.work, a.bank, a.style, a.top, a.limit, a.tags)
             if a.out:
                 with open(a.out, "w", encoding="utf-8") as fh:
                     json.dump(per, fh)

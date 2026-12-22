@@ -155,6 +155,9 @@ due repeats, 15% wildcard. The shares are met over the block, not in each round 
 what the first `n` rounds are owed less what the earlier ones got), so three short questions are
 2 theme + 1 repeat in most rounds and a wildcard takes a slot in five of the twelve.
 
+With two rounds that take turns the shares are met over the questions the block has asked, not
+over its rounds: six rounds of two questions or the case give 2 theme, 1 repeat and 3 wildcards.
+
 **A large backlog.** While six or more topics are overdue (their date has come, as `status`
 counts `due_count`), repeats take 40% and the theme 45%; the wildcard keeps its 15%. The theme
 hands the repeats, in each round, what 15% of the short questions owes the first `n` rounds
@@ -166,11 +169,11 @@ plan's `block` then carries `backlog` (`overdue`: the count, `shares`); the lear
 Each plan item says which `share` it fills:
 
 - `theme`: a theme topic that is due or has a gap ready for its retest, then an untested theme
-  topic, then the theme topic tested longest ago (`reason_code: revisit`: another decision point
+  topic, then the theme topic tested longest ago (another decision point
   of it), then the domain alone (`new_in_domain`) while the theme has an untested topic left for
   the author to choose; otherwise a short question's slot goes to whatever the ledger has, and the
-  case stays on the theme, on its topic tested longest ago though it is still resting (`revisit`;
-  not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
+  case stays on the theme, on its topic tested longest ago though it is still resting
+  (not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
   first when the round has nothing new yet. The case is not on the topic of the last round's
   case while the theme has another to give.
 - `repeat`: the most urgent due topic or gap outside the theme, then inside it. With nothing

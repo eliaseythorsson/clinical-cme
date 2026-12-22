@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.4.0">
+<meta name="cme-deck-version" content="1.6.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -91,6 +91,19 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-list{display:flex;flex-direction:column;gap:8px}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
+.retired-item .mini{flex:none}
+/* #756: a card on a dose or threshold no physician has signed: the notice above the card, before
+   and after the answer, and the mark in its text wherever the text is shown */
+.unsigned-bar{margin-bottom:10px;border:2px solid var(--again);border-radius:10px;padding:10px 12px;font-size:.88rem;display:flex;flex-direction:column;gap:4px}
+.unsigned-bar b{color:var(--again);font-size:1.05rem;letter-spacing:.06em}
+.unsigned-bar a{color:var(--accent);font-weight:600}
+.unsigned-mark{font-family:var(--sans);font-size:.72em;font-weight:700;letter-spacing:.04em;color:var(--again);border:1px solid var(--again);border-radius:6px;padding:1px 6px;white-space:nowrap}
+/* #758: delete a card, undo it, and the old cards with several blanks */
+.undo-bar{display:flex}
+#old-status{scroll-margin-bottom:110px}
+#more summary{cursor:pointer;font-weight:600;font-size:.95rem;padding:6px 0}
+#more details[open] summary{margin-bottom:8px}
+.mini.armed{color:var(--again);border-color:var(--again);font-weight:600}
 /* #207: Figures to add. The learner's own screenshot of a suggested figure, on the back only */
 .shot{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);align-self:flex-start}
 .fig-list{display:flex;flex-direction:column;gap:10px}
@@ -136,6 +149,17 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
     </div>
     <h2>Retired cards (<span id="n-retired">0</span>)</h2>
     <div class="retired-list" id="retired-list"></div>
+    <div id="old-box" hidden>
+      <h2>Old cards with several blanks (<span id="n-old">0</span>)</h2>
+      <p class="note">From before each card held one fact and one blank. Deleting them saves a copy (CSV) first where this view can save files. Their facts come back only if a later round covers them. Your other cards stay as they are.</p>
+      <div class="row"><button class="mini" id="old-delete" type="button">Delete them all</button></div>
+      <div class="status" id="old-status" role="status"></div>
+    </div>
+    <details id="deleted-box" hidden>
+      <summary>Deleted cards (<span id="n-deleted">0</span>)</summary>
+      <div class="row" id="old-restore-row" hidden><button class="mini" id="old-restore" type="button">Bring back all the old cards</button></div>
+      <div class="retired-list" id="deleted-list"></div>
+    </details>
   </section>
   <div class="cram-bar" id="cram-bar" hidden>
     <span>Cramming <b id="cram-tag"></b>, <span id="cram-left"></span> left: these reviews do not change your schedule.</span>
@@ -144,6 +168,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   <main class="card" id="card" aria-live="polite">
     <div class="empty" id="empty"><h2 id="empty-h">Loading your cards…</h2><p id="empty-p"></p></div>
     <div id="face" hidden>
+      <div class="unsigned-bar" id="unsigned" role="note" hidden></div>
       <div class="tags" id="tags"></div>
       <div class="cloze" id="cloze"></div>
       <div class="back" id="back" hidden>
@@ -161,11 +186,13 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
         <div class="card-links">
           <button class="flag" id="suggest" type="button">Suggest</button>
           <button class="flag" id="flag" type="button">This card is wrong</button>
+          <button class="flag" id="delete" type="button">Delete</button>
         </div>
       </div>
     </div>
   </main>
   <div class="status" id="status" role="status"></div>
+  <div class="undo-bar" id="undo-bar" hidden><button class="mini" id="undo-delete" type="button">Undo delete</button></div>
   <div class="bar" id="bar-show" hidden>
     <button class="btn primary" id="show-answer" type="button">Show answer</button>
   </div>
@@ -262,14 +289,19 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.4.0";
+  const VERSION = "1.6.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
-                   "replaces"];
+                   "replaces", "unsigned"];
+  // #756: how the text of a card opens while no physician has signed the dose or threshold it asks
+  // (cme.py UNSIGNED_MARK writes it, with `unsigned: true` beside it). Reviews never take it off:
+  // only applySigned does, from the engine's list.
+  const UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] ";
+  const isUnsigned = (c) => !!c && (c.unsigned === true || String(c.cloze || "").startsWith(UNSIGNED_MARK));
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -284,6 +316,8 @@ var DeckCore = (function(){
     for (const k of CONTENT) card[k] = c[k] === undefined ? null : c[k];
     card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
     card.from_gap = !!c.from_gap;
+    card.unsigned = isUnsigned(c);
+    if (card.unsigned && !card.cloze.startsWith(UNSIGNED_MARK)) card.cloze = UNSIGNED_MARK + card.cloze;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
     card.replaces = typeof c.replaces === "string" && c.replaces ? c.replaces : null;   // #664: the statement it was split from
@@ -297,7 +331,7 @@ var DeckCore = (function(){
                          suggestion: null,  // the learner's suggestion for this card: {text, on}; a rewrite settles it
                          reply: null,       // the author's answer to a suggestion not taken up: {text, reason, on}, shown once
                          retired: false,    // #107: taken out of review by the learner, with Bring back
-                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108)
+                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108), "claim_doubt" (#756)
     return card;
   }
   // #106: "This card is wrong": the card is set aside until the next preparation rewrites it;
@@ -335,11 +369,44 @@ var DeckCore = (function(){
   function flagAll(cards, card, today){
     return sameStatement(cards, card).filter(c => c && !c.gone).map(c => c.id === card.id || !c.suspended ? flag(c, today) : c);
   }
+  // #758: Delete. The card (a statement: every blank it has left) leaves the deck for good, `gone`
+  // like a card laid to rest, with `deleted` beside it: {on, old} (`old`: with all the old cards
+  // at once). Nothing else of it changes, so restore() brings it back as it was, schedule,
+  // reviews, Retire and flag included. Returns the cards that changed.
+  const isStatement = (c) => !!c && (!!c.statement || blankNumbers(c.cloze).length > 1);
+  const laidOut = (c, today, old) => Object.assign({}, c, {gone: today, deleted: {on: today, old: !!old}});
+  const laidBack = (c) => { const out = Object.assign({}, c); delete out.gone; delete out.deleted; return out; };
+  const remove = (cards, card, today) => sameStatement(cards, card).filter(c => c && !c.gone).map(c => laidOut(c, today, false));
+  const restore = (cards, card) => sameStatement(cards, card).filter(c => c && c.deleted).map(laidBack);
+  // the cards from before one fact, one blank (#664) still in the deck, retired and set-aside too
+  const oldCards = (cards) => cards.filter(c => c && !c.gone && isStatement(c));
+  const removeOld = (cards, today) => oldCards(cards).map(c => laidOut(c, today, true));
+  const restoreOld = (cards) => cards.filter(c => c && c.deleted && c.deleted.old).map(laidBack);
+  // one entry per card, a statement's blanks together: what a count and a list show
+  function perCard(cards){
+    const seen = new Set();
+    return cards.filter(c => { const k = String(c.statement || c.id); return !seen.has(k) && seen.add(k); });
+  }
+  // What a round's file may not do to a deleted card: rewrite it, split it (`replaces`) or add it
+  // again. Only a card the learner asked for in a round (`requested`, an update of its fact)
+  // takes its place; one marked `again` was asked for because its card was deleted, so a card
+  // brought back since (in the deck: not `gone`) keeps its place, its text and its reviews.
+  const askedAgain = (c) => !!c && c.requested === true && c.update === true;
+  function staysDeleted(have, incoming){
+    if (!incoming || askedAgain(incoming)) return false;
+    const root = String(incoming.id);
+    for (const c of have.values())
+      if (c && c.deleted && (c.id === root || c.statement === root || (incoming.replaces && c.fact === incoming.replaces))) return true;
+    return false;
+  }
   // What to write for one card of a round's file: merge() for the card, or for each sibling of a
   // statement. An update of a statement also lays to rest (`gone`, out of review for good) a
   // card of its old text that the new one no longer has (fewer blanks, or one blank where there
   // were several, and the other way round).
   function mergeAll(have, incoming, today, n){
+    if (staysDeleted(have, incoming)) return [];            // #758
+    if (incoming && incoming.again === true)
+      for (const c of have.values()) if (c && !c.gone && (c.id === incoming.id || c.statement === incoming.id)) return [];
     const sibs = siblings(incoming), out = [];
     for (const s of sibs) {
       const card = merge(have.get(s && s.id), s, today, n);
@@ -409,22 +476,49 @@ var DeckCore = (function(){
     return String(a.session || "") > String(b.session || "");
   }
   // #108: the suspensions the engine sent (cards/suspended.json: [{id, session, reason}], reason
-  // "source_changed": a flag is this page's own). A card listed for the version it holds (its
-  // round) is set aside; a card set aside for a changed source and no longer listed comes back. A
-  // card already set aside (a flag, #106) is left as it is. Returns the cards that changed.
+  // "source_changed", or "claim_doubt" for an UNSIGNED card whose claim was found wrong or changed,
+  // #756: a flag is this page's own). A card listed for the version it holds (its
+  // round) is set aside; a card set aside for either and no longer listed comes back. A
+  // card already set aside (a flag, #106) is left as it is. A deleted card (#758) is set aside too,
+  // for the day it is brought back, and stays so until then. Returns the cards that changed.
+  const ENGINE_REASONS = ["source_changed", "claim_doubt"];
   function applySuspensions(cards, list){
     const want = new Map();
-    for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.reason === "source_changed") want.set(String(x.id), x);
+    for (const x of Array.isArray(list) ? list : []) if (x && x.id && ENGINE_REASONS.includes(x.reason)) want.set(String(x.id), x);
     const out = [];
     for (const c of cards) {
       const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
-      } else if (c.suspended === "source_changed") {
+      } else if (ENGINE_REASONS.includes(c.suspended) && !c.deleted) {
         out.push(Object.assign({}, c, {suspended: false}));
       }
     }
     return out;
+  }
+  // #756: the cards whose claims a physician has signed since (cards/signed.json: [{id, session,
+  // signed}]): the version the deck holds (its round) loses the mark and keeps everything else, its
+  // schedule and reviews included. Returns the cards that changed.
+  function applySigned(cards, list){
+    const by = new Map();
+    for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.session) by.set(String(x.id), x);
+    const out = [];
+    for (const c of cards) {
+      const x = isUnsigned(c) ? by.get(c.id) || (c.statement ? by.get(c.statement) : undefined) : undefined;
+      if (!x || x.session !== c.session) continue;
+      const text = String(c.cloze || "");
+      out.push(Object.assign({}, c, {unsigned: false, signed: x.signed || null,
+        cloze: text.startsWith(UNSIGNED_MARK) ? text.slice(UNSIGNED_MARK.length) : text}));
+    }
+    return out;
+  }
+  // the notice of an UNSIGNED card, shown above its text on both sides, with the source's address
+  // (never the source's own words, which could give the answer away before it is shown)
+  function unsignedHTML(c){
+    if (!isUnsigned(c)) return "";
+    const link = (String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0].replace(/[.,;:)\]]+$/, "");
+    return `<b>UNSIGNED</b><span>No physician has signed the dose or threshold on this card. It was checked against its source only: read the source before you rely on it.</span>`
+      + (link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the source</a>` : "");
   }
   const active = (c) => c && !c.gone && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
@@ -479,7 +573,17 @@ var DeckCore = (function(){
   // card text): the cards failed in review (FSRS lapses; the engine decides which are struggling),
   // the cards set aside until rewritten, and recall by topic over the last RECALL_DAYS days
   // (scheduled reviews only: a second look the same day is not a test of memory).
-  const LIST_MAX = 200, RECALL_DAYS = 90;
+  // #758: the deleted cards, by fact key alone, so that no round writes them again: `deleted` the
+  // keys; the old statements' two-part keys are left out, and `no_statements` says so, once none
+  // is left in the deck (Claude passes the summary on at every close, so it is kept short).
+  const LIST_MAX = 200, RECALL_DAYS = 90, DELETED_MAX = 1000;
+  function deletions(cards){
+    const twoPart = (f) => String(f).split("/").length === 2;
+    const live = new Set(cards.filter(c => c && !c.gone && c.fact).map(c => c.fact));
+    const facts = [...new Set(cards.filter(c => c && c.deleted && c.fact).map(c => c.fact))].filter(f => !live.has(f)).sort();
+    const none = facts.some(twoPart) && ![...live].some(twoPart);
+    return {deleted: (none ? facts.filter(f => !twoPart(f)) : facts).slice(0, DELETED_MAX), no_statements: none};
+  }
   function feedback(cards, today){
     const keep = (c) => ({fact: c.fact || null, topic: c.topic || null, subtopic: c.subtopic || null});
     // one entry per key: a statement's siblings share it (#201), the most lapses kept
@@ -509,7 +613,10 @@ var DeckCore = (function(){
         t[0] += 1; if (r[1] > 1) t[1] += 1;
       }
     }
-    return {lapsed, suspended, suggested, recall_by_topic: recall, recall_days: RECALL_DAYS};
+    // #756: the cards still marked UNSIGNED (a deleted one too: it may come back), so that the close
+    // knows which marks are off
+    const unsigned = [...new Set(cards.filter(c => isUnsigned(c) && c.fact && (!c.gone || c.deleted)).map(c => c.fact))].sort().slice(0, DELETED_MAX);
+    return {unsigned, lapsed, suspended, suggested, recall_by_topic: recall, recall_days: RECALL_DAYS};
   }
   // The small document Claude reads at the close (deck/summary): counts only, no card text.
   function summary(cards, today, set, merged){
@@ -523,7 +630,7 @@ var DeckCore = (function(){
     return {format: 1, version: VERSION, updated: today, total: cards.filter(c => !c.gone).length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
-            merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
+            merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today), ...deletions(cards)};
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed. With
@@ -532,6 +639,10 @@ var DeckCore = (function(){
   function clozeHTML(text, reveal, blank){
     const re = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
     let out = "", at = 0, m;
+    if (String(text || "").startsWith(UNSIGNED_MARK)) {      // #756: wherever the text is shown
+      out = `<span class="unsigned-mark">UNSIGNED</span> `;
+      text = text.slice(UNSIGNED_MARK.length);
+    }
     while ((m = re.exec(String(text || "")))) {
       out += esc(text.slice(at, m.index));
       const hidden = !Number.isInteger(blank) || +m[1] === blank;
@@ -568,8 +679,8 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-          esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+          UNSIGNED_MARK, isUnsigned, applySigned, unsignedHTML, esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>
 
@@ -627,7 +738,7 @@ var DeckComforts = (function(){
   }
 
   // ---- exports -----------------------------------------------------------------------------
-  // CSV (RFC 4180): one row per card, every card (retired and set-aside ones too), with its
+  // CSV (RFC 4180): one row per card, every card (retired, set-aside and deleted ones too), with its
   // review history in `reviews`: date:rating:elapsed days:interval days, ";" between reviews
   // (rating 1 Again, 2 Hard, 3 Good, 4 Easy). #202: a statement (#201) is one row, as it is one
   // Anki note: under its id, its content once, its blanks' schedules summed up (`reps`, `lapses`;
@@ -636,7 +747,7 @@ var DeckComforts = (function(){
   // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
+                       "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "unsigned", "suggestion", "figure", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -679,7 +790,9 @@ var DeckComforts = (function(){
             due: one ? c.due : (dues[0] || use.map(x => x.due).filter(Boolean).sort()[0]),
             stability: one ? c.s : null, difficulty: one ? c.d : null, reps: sum("reps"), lapses: sum("lapses"),
             retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
+            deleted: (first("deleted") || {}).on || "",      // #758: the day the learner deleted it
             suspended: first("suspended"), flag: first("flag"),
+            unsigned: use.some(DeckCore.isUnsigned) ? "yes" : "",     // #756: the text says it too
             suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
             figure: (DeckCore.figureOf((use.find(x => DeckCore.figureOf(x.figure)) || {}).figure) || {}).link || "",   // #208: the suggested figure's link
             blanks: group.length > 1 && blanks.length ? blanks : "",
@@ -721,6 +834,7 @@ var DeckComforts = (function(){
       if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
+      if (DeckCore.isUnsigned(c)) tags.push("clinical-cme::unsigned");     // #756: its Text opens with the mark
       if (live.every(x => x.retired)) tags.push("clinical-cme::retired");   // a statement: every blank retired
       out += [ankiField(text(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
@@ -988,12 +1102,18 @@ var DeckFigures = (function(){
       return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
     }
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("figure-img").hidden = true;
+    showUnsigned();
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
     closeSuggest();
+  }
+  // #756: above the card on both sides, in a cram too
+  function showUnsigned(){
+    $("unsigned").innerHTML = DeckCore.unsignedHTML(cur);
+    $("unsigned").hidden = !$("unsigned").innerHTML;
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -1013,6 +1133,7 @@ var DeckFigures = (function(){
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
+    offerUndo(null);                        // #758: Bring back under More from here on
     if (cramList) return cramRate(g);       // a cram writes nothing
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
@@ -1052,6 +1173,146 @@ var DeckFigures = (function(){
     if (!$("status").className.includes("err")) showCard();
   }
 
+  // #758: Delete, on the answer side of any card, in one tap: Undo stands under the card until the
+  // next review, and Bring back under More for good.
+  let undoCard = null, oldArmed = false, copyFailed = false, copyWait = null;
+  function offerUndo(card){ undoCard = card; $("undo-bar").hidden = !card; }
+  // writes the changed cards one by one; what was written stays written when one fails
+  async function putAll(changed, each){
+    let n = 0;
+    try {
+      for (const next of changed) {
+        await Store.putCard(next);
+        const at = cards.findIndex(c => c.id === next.id);
+        if (at >= 0) cards[at] = next;
+        n++;
+        if (each) each(n);
+      }
+    } finally { if (n) scheduleSummary(); }
+  }
+  // Cards were deleted: the card shown stays as it is, answer open or not, unless it is one of them.
+  function afterDelete(){
+    const gone = new Set(cards.filter(c => c.gone).map(c => c.id));
+    if (cramList) cramList = cramList.filter(c => !gone.has(c.id));
+    if (!cur || gone.has(cur.id)) return showCard();
+    if (cramList) { $("cram-left").textContent = String(cramList.length); return renderRemoved(); }
+    q = DeckCore.queue(cards, today, set, {tag: filterTag});
+    counts();
+    renderComforts();
+  }
+  async function deleteCard(){
+    if (!cur || busy || $("back").hidden) return;
+    busy = true;
+    today = localDay();
+    const gone = cur, all = DeckCore.remove(cards, cur, today);
+    try {
+      await putAll(all);
+      status(all.length > 1 ? `Deleted, with all ${all.length} blanks of this card.` : "Deleted.");
+      offerUndo(gone);
+    } catch (e) {
+      // some blanks of a statement may be deleted, the one shown among them: never rated from here
+      const ids = new Set(all.map(c => c.id)), n = cards.filter(c => ids.has(c.id) && c.gone).length;
+      if (n) offerUndo(gone);
+      status(n ? `Only ${n} of the ${all.length} blanks of this card were deleted. Check the connection, then tap Delete on it again, or Undo delete.`
+               : "Could not delete the card. Check the connection and try again.", true);
+    } finally { busy = false; }
+    afterDelete();
+  }
+  async function restoreCard(id){
+    const card = cards.find(c => c.id === id);
+    if (!card || busy) return;
+    const all = DeckCore.restore(cards, card);
+    if (!all.length) return;
+    busy = true;
+    try {
+      await putAll(all);
+      if (cramList) cramList = all.filter(c => c.id === card.id && DeckCore.active(c) && (c.tags || []).map(String).includes(cramTag)).concat(cramList);
+      if (undoCard && all.some(c => c.id === undoCard.id)) offerUndo(null);
+      status("Back in the deck, as it was.");
+    } catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
+    finally { busy = false; }
+    showCard();
+  }
+  function restoreFromList(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+    const id = b ? b.getAttribute("data-id") : null;
+    return restoreCard(id);
+  }
+  // The old cards with several blanks, all at once: asked twice, a copy saved first where this
+  // view can save files. A copy that could not be saved stops it; tapping again goes on without.
+  // While the save waits for the learner's answer (some views never give one) the deck stays in
+  // use, and a tap goes on without the copy. What it says stands under its button (the page's own
+  // status line may be off the screen), or on that line once More is closed.
+  function sayOld(text, err){
+    if ($("more").hidden || $("old-box").hidden) return status(text, err);
+    $("old-status").textContent = text; $("old-status").className = "status" + (err ? " err" : "");
+    if ($("old-status").scrollIntoView) $("old-status").scrollIntoView({block: "nearest"});
+  }
+  function armOld(text){ oldArmed = true; $("old-delete").textContent = text; $("old-delete").className = "mini armed"; }
+  function unarmOld(){
+    if (copyWait) return;                                   // still waiting for the copy
+    oldArmed = false; copyFailed = false; $("old-delete").textContent = "Delete them all"; $("old-delete").className = "mini";
+    $("old-status").textContent = "";
+  }
+  function goOnWithout(why){
+    copyWait = null; copyFailed = true;
+    armOld("Delete without a copy? Tap again");
+    sayOld(why + " so nothing was deleted. You can delete them without it: they stay under Deleted cards, with Bring back.", true);
+  }
+  async function deleteOld(){
+    const n = DeckCore.perCard(DeckCore.oldCards(cards)).length;
+    if (!n || busy || cramList) return;
+    const typing = () => !$("suggest-box").hidden;
+    const kept = () => sayOld("The old cards are deleted once you send the suggestion you are writing. Cancel leaves them here.");
+    if (copyWait) return copyWait.ready ? kept() : goOnWithout("No copy was saved,");
+    if (!oldArmed) return armOld(`Delete ${n} card${n === 1 ? "" : "s"}? Tap again`);
+    const wait = copyWait = {ready: false};
+    if (downloads && !copyFailed) {
+      const day = localDay();
+      const copy = DeckComforts.csv(DeckCore.oldCards(cards).sort(DeckComforts.byRelease));
+      armOld("Saving a copy… Tap to go on without it");
+      sayOld("Waiting for the copy to be saved. The old cards are deleted once it is; you can go on reviewing.");
+      let ok = true;
+      try { await downloads.save({filename: `clinical-cme-old-cards-${day}.csv`, data: "\ufeff" + copy}); }
+      catch (e) { ok = false; }
+      if (copyWait !== wait) return;                        // the learner went on without it
+      if (!ok) return goOnWithout("The copy could not be saved,");
+    }
+    wait.ready = true;                                      // nothing starts it over from here
+    if (typing()) { armOld("Waiting for your suggestion"); kept(); }
+    // a review being saved, or a suggestion half typed on a card that may be one of these
+    while (busy || typing()) await new Promise(res => setTimeout(res, 100));
+    if (copyWait !== wait) return;                          // Cancel (cancelSuggest)
+    copyWait = null;
+    busy = true;
+    today = localDay();
+    let done = 0, said, failed = false;
+    try {
+      const all = DeckCore.removeOld(cards, today), m = DeckCore.perCard(all).length;    // as they are now
+      await putAll(all, (k) => { done = k; if (k % 10 === 0) $("old-delete").textContent = `Deleting… ${k} of ${all.length}`; });
+      if (m) offerUndo(null);
+      said = !m ? "No old cards were left to delete." : `Deleted ${m} old card${m === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`;
+    } catch (e) {
+      failed = true;
+      said = done ? "Stopped part-way: some of the old cards are still here. Check the connection and tap Delete them all again."
+                  : "Could not delete the old cards. Check the connection and try again.";
+    } finally { busy = false; }
+    unarmOld();
+    afterDelete();
+    sayOld(said, failed);
+  }
+  async function restoreOld(){
+    const all = DeckCore.restoreOld(cards);
+    if (!all.length || busy || cramList) return;
+    busy = true;
+    try {
+      await putAll(all, (k) => { if (k % 10 === 0) $("old-restore").textContent = `Bringing back… ${k} of ${all.length}`; });
+      status("The old cards are back, as they were.");
+    } catch (e) { status("Stopped part-way: some of the old cards are not back yet. Check the connection and try again.", true); }
+    finally { busy = false; $("old-restore").textContent = "Bring back all the old cards"; }
+    showCard();
+  }
+
   // Suggest: a box under the answer for what the learner thinks belongs on this card. The card
   // stays in review; the suggestion is kept on it until the next round's rewrite settles it.
   function showSuggested(){
@@ -1062,9 +1323,17 @@ var DeckFigures = (function(){
     $("suggest").textContent = s ? "Edit suggestion" : "Suggest";
   }
   function closeSuggest(){ $("suggest-box").hidden = true; }
+  // Cancel is no yes to a deletion that waits for the box alone: the old cards stay
+  function cancelSuggest(){
+    closeSuggest();
+    if (!copyWait || !copyWait.ready) return;
+    copyWait = null;
+    unarmOld();
+    sayOld("The old cards are still here. Tap Delete them all to delete them.");
+  }
   function openSuggest(){
     if (!cur || busy || $("back").hidden) return;
-    if (!$("suggest-box").hidden) return closeSuggest();
+    if (!$("suggest-box").hidden) return cancelSuggest();
     $("suggest-text").value = cur.suggestion ? cur.suggestion.text : "";
     $("suggest-clear").hidden = !cur.suggestion;
     $("suggest-box").hidden = false;
@@ -1137,13 +1406,25 @@ var DeckFigures = (function(){
   // (#108): cards/suspended.json, beside the round files. No file (a deck from before it): nothing.
   async function applySuspended(){
     let file = null;
-    try { file = await Store.file("cards/suspended.json"); } catch (e) { return 0; }
+    try { file = await Store.file("cards/suspended.json"); } catch (e) { return {source: 0, doubt: 0}; }
     const changed = DeckCore.applySuspensions(cards, file && file.cards);
     for (const card of changed) {
       await Store.putCard(card);
       cards = cards.map(c => c.id === card.id ? card : c);
     }
-    return changed.filter(c => c.suspended).length;
+    const n = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
+    return {source: n("source_changed"), doubt: n("claim_doubt")};
+  }
+  // #756: the marks a physician's signature has taken off
+  async function applySignedFile(){
+    let file = null;
+    try { file = await Store.file("cards/signed.json"); } catch (e) { return 0; }
+    const changed = DeckCore.applySigned(cards, file && file.cards);
+    for (const card of changed) {
+      await Store.putCard(card);
+      cards = cards.map(c => c.id === card.id ? card : c);
+    }
+    return changed.length;
   }
 
   async function applyRepliesFile(){
@@ -1175,9 +1456,14 @@ var DeckFigures = (function(){
     try { const n = await mergeRounds(); if (n) status(`${n} new card${n === 1 ? "" : "s"} from your last round${n === 1 ? "" : "s"}.`); }
     catch (e) { status("Some new cards could not be added; they will be added on your next visit.", true); }
     try {
-      const n = await applySuspended();
+      const aside = await applySuspended(), n = aside.source, d = aside.doubt;
+      if (d) status(($("status").textContent ? $("status").textContent + " " : "") + `${d} unsigned card${d === 1 ? " is" : "s are"} set aside: the dose or threshold ${d === 1 ? "it rests" : "they rest"} on is now in doubt. Do not rely on ${d === 1 ? "it" : "them"}; ${d === 1 ? "it comes" : "they come"} back once it is settled.`);
       if (n) status(($("status").textContent ? $("status").textContent + " " : "") + `${n} card${n === 1 ? " is" : "s are"} set aside: the guideline ${n === 1 ? "it rests" : "they rest"} on has changed. ${n === 1 ? "It comes" : "They come"} back rewritten after your next round.`);
     } catch (e) { /* applied on the next visit */ }
+    try {
+      const n = await applySignedFile();
+      if (n) status(($("status").textContent ? $("status").textContent + " " : "") + `${n} card${n === 1 ? " is" : "s are"} no longer marked unsigned: a physician has signed ${n === 1 ? "its" : "their"} dose or threshold.`);
+    } catch (e) { /* applied on the next visit; the mark stays until then */ }
     if (answered) status(($("status").textContent ? $("status").textContent + " " : "") + `The author answered ${answered} of your suggestion${answered === 1 ? "" : "s"}: you will see the answer on the card.`);
     await initComforts();
     showCard();
@@ -1202,12 +1488,28 @@ var DeckFigures = (function(){
     $("tag-filter").value = filterTag;
     $("cram").disabled = !filterTag;
     renderFigures();
-    const retired = cards.filter(c => c.retired).sort(DeckComforts.byRelease);
+    renderRemoved();
+  }
+  // the retired cards; #758: the old cards still here, and the deleted ones, latest first
+  function renderRemoved(){
+    const retired = cards.filter(c => c.retired && !c.deleted).sort(DeckComforts.byRelease);
     $("n-retired").textContent = String(retired.length);
     $("retired-list").innerHTML = retired.length ? retired.map(c =>
       `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
       `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("")
       : `<p class="note">None. Retire is offered for a card you got right 4 times in a row, once its interval is 3 weeks or more.</p>`;
+    const old = DeckCore.perCard(DeckCore.oldCards(cards)).length;
+    $("old-box").hidden = !old;
+    $("n-old").textContent = String(old);
+    unarmOld();
+    const deleted = DeckCore.perCard(cards.filter(c => c.deleted)).sort((a, b) =>
+      String(b.deleted.on || "").localeCompare(String(a.deleted.on || "")) || DeckComforts.byRelease(a, b));
+    $("deleted-box").hidden = !deleted.length;
+    $("n-deleted").textContent = String(deleted.length);
+    $("old-restore-row").hidden = !deleted.some(c => c.deleted.old);
+    $("deleted-list").innerHTML = deleted.map(c =>
+      `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
+      `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("");
   }
   function chooseTag(){
     if (cramList) return;
@@ -1229,10 +1531,12 @@ var DeckFigures = (function(){
   function showCram(){
     $("tools").hidden = true; $("cram-bar").hidden = false;
     $("cram-tag").textContent = cramTag; $("cram-left").textContent = String(cramList.length);
+    renderRemoved();            // #758: the panel stays open in a cram, its lists as they are now
     cur = cramList[0] || null;
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
     $("figure-img").hidden = true;
+    showUnsigned();
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
@@ -1504,13 +1808,21 @@ var DeckFigures = (function(){
   $("export-anki").addEventListener("click", () => exportFile("anki"));
   $("more-open").addEventListener("click", () => { $("more").hidden = !$("more").hidden; $("more-open").setAttribute("aria-expanded", String(!$("more").hidden)); });
   $("flag").addEventListener("click", flagCard);
+  // #758
+  $("delete").addEventListener("click", deleteCard);
+  $("undo-delete").addEventListener("click", () => restoreCard(undoCard && undoCard.id));
+  $("deleted-list").addEventListener("click", restoreFromList);
+  $("old-delete").addEventListener("click", deleteOld);
+  $("old-restore").addEventListener("click", restoreOld);
   $("suggest").addEventListener("click", openSuggest);
-  $("suggest-cancel").addEventListener("click", closeSuggest);
+  $("suggest-cancel").addEventListener("click", cancelSuggest);
   $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));
   $("suggest-clear").addEventListener("click", () => saveSuggestion(""));
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
   document.addEventListener("keydown", (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;
+    // on a focused button (Undo delete, More, a list's heading) the key is that button's own
+    if ((e.key === " " || e.key === "Enter") && e.target && e.target.closest && e.target.closest("button,a,summary")) return;
     if (e.key === " " || e.key === "Enter") { if ($("back").hidden) { e.preventDefault(); reveal(); } }
     else if (["1", "2", "3", "4"].includes(e.key)) rate(+e.key);
   });

@@ -268,11 +268,20 @@ LEDGER_OPTIONAL = {
 # `cards_waiting`: the cards held back only for a signature on a claim they rest on (#711,
 # cards.py), each {card, claims, round, since, signed, released}: a newer engine's `save` adds
 # and releases them; an older engine carries the list and releases none (they keep waiting).
+# `cards_unsigned`: the cards released marked UNSIGNED (#756, cards.py), each {fact, claims, all,
+# made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
+# sets the card aside when one is in doubt; an older engine carries the list and does neither, so
+# the mark stays on the card.
+# `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
+# it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
+# `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
     "cards_waiting": list,
+    "cards_unsigned": list,
+    "listening": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
@@ -516,7 +525,8 @@ def to_previous(sess):
             "mastery": it.get("mastery"),
             "confidence": it.get("confidence"),
         }
-        for k in ("subtopic", "recorded_under"):
+        # `stem`, `retests`, `basis`, `pair` (and the case's `twist`): what a hidden retest goes by
+        for k in ("subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
             if it.get(k):
                 ci[k] = it[k]
         if it.get("type") == "mcq":
@@ -566,7 +576,7 @@ def to_previous(sess):
     if sess.get("case"):
         out["case"] = {
             k: sess["case"].get(k)
-            for k in ("topic", "subtopic", "presentation", "diagnosis")
+            for k in ("topic", "subtopic", "presentation", "diagnosis", "twist")
             if sess["case"].get(k)
         }
     if sess.get("url"):

@@ -20,11 +20,13 @@ from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
 from .themed_blocks import based_on, block_status, next_block, plan_counts
 from .usage import (
     MIX_KEYS,
+    OTHER_ROUND,
     apply_prefs,
     figures_status,
     guideline_context,
     listening_status,
     mix_in_force,
+    round_mixes,
     spacing_preset_new,
     speed_settings,
     speed_settings_new,
@@ -108,6 +110,8 @@ def status_dict(st, path, today):
             {k: v for k, v in mix_in_force(st).items() if k != "case_every"},
             minutes=cfg["session_minutes"],
             item_order=cfg["item_order"],
+            # two rounds that take turns (issue #759): the second; the next one's is the plan's
+            **({"other_round": round_mixes(st)[1]} if round_mixes(st)[1] else {}),
         ),
         # usage: full or economy (issue #93): who writes the items, how far the evidence check goes,
         # and the settings the preset decides as they take effect
@@ -121,7 +125,7 @@ def status_dict(st, path, today):
         **guideline_context(st),  # what the examiner grades against
         # the learner's own paragraphs: the examiner pitches the feedback to them (standards.md rule 4)
         "pitch": {k: (st["profile"][k] or None) for k, _, _ in PARAGRAPHS},
-        # up to three podcast episodes in the final feedback: on or off, the shows to prefer and
+        # podcast episodes in the final feedback (listening.md): on or off, the shows to prefer and
         # to avoid, `ask_sources` while the learner has not been asked for them yet, and
         # `thin_coverage` when a block starts in a field the show list hardly covers (issue #238)
         "listening": start_listening(st),
@@ -258,7 +262,7 @@ def cmd_start(args):
             "so this round is written now."
             % (
                 "you set on your page"
-                if source == "page" and any(k in prefs_changes for k in MIX_KEYS)
+                if source == "page" and any(k in prefs_changes for k in MIX_KEYS + (OTHER_ROUND,))
                 else "of the usage you set on your page (%s)"
                 % usage_mode(st["config"]).capitalize()
                 if source == "page" and "usage" in prefs_changes

@@ -10,8 +10,9 @@ from .constants import (
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
+    LISTEN_FOCI,
     LISTEN_LINK_RE,
-    LISTEN_PICKS,
+    LISTEN_ON,
     LISTEN_RUNGS,
     PAGE_VERSION,
     READING_LINK_RE,
@@ -138,14 +139,18 @@ def session_doc_a(rnd, sid, md, today):
 
 def listening_picks(rnd, warnings, matched=None):
     """Take the examiner's `listening` list out of the round (it belongs to the session document,
-    not to the ledger) and return it as the document keeps it: up to LISTEN_PICKS picks a round,
-    each {topic, link, show, title, minutes, why} and, when it has them, `apple` (the episode's
-    Apple Podcasts page), `rung` (how close to the learner's gap the match was) and `segment`
-    (true: the topic is one part of the episode). An entry names its item (`key`) and says `why`;
-    the rest comes from `matched`, the picks `listen-match` wrote for the round ({key: pick}),
-    so that no link is retyped. An entry may also carry all of it itself. None when the round
-    has no such list (listening is off). A pick that is not complete is left out, with a warning
-    that names its place in the list and what is missing."""
+    not to the ledger) and return it as the document keeps it: an episode for each focus (a
+    point of an item that mattered; at most LISTEN_FOCI an item), each {topic, link, show,
+    title, minutes, why} and, when it has them, `focus` (the focus it was chosen for: `case.1`),
+    `apple` (the episode's Apple Podcasts page), `fit` and `on` (how well it fitted and where
+    the focus's entity was found: the title, the lead, the notes, or only the broad field),
+    `segment` (true: the focus is one part of the episode), `doubt` (true: the examiner was not
+    sure it fits) and `roundup` or `digest`. An entry names its focus (`key`: `case.1`, or the
+    item alone when it has one episode) and says `why`; the rest comes from `matched`, the
+    picks `listen-match` kept for the round ({focus: pick}), so that no link is retyped. An
+    entry may also carry all of it itself. None when the round has no such list (listening is
+    off). A pick that is not complete is left out, with a warning that names its place in the
+    list and what is missing."""
     raw = rnd.pop("listening", None)
     if raw is None:
         return None
@@ -155,14 +160,17 @@ def listening_picks(rnd, warnings, matched=None):
         )
         return None
     topics = [it.get("topic") for it in rnd.get("items") or [] if isinstance(it, dict)]
-    picks, seen = [], set()
+    matched = matched or {}
+    picks, seen, per_item = [], set(), {}
     for n, p in enumerate(raw, 1):
         tag = "listening pick %d" % n
         if not isinstance(p, dict):
             warnings.append("%s: not an object; left out" % tag)
             continue
-        key = key_id(p.get("key"))
-        p = dict((matched or {}).get(key) or {}, **{k: v for k, v in p.items() if v is not None})
+        key = focus_id(p.get("key"))
+        own = [f for f in matched if f == key or str(f).rsplit(".", 1)[0] == key]
+        found = matched.get(key) or (matched[own[0]] if len(own) == 1 else {})
+        p = dict(found, **{k: v for k, v in p.items() if v is not None})
         topic = p.get("topic")
         link = str(p.get("link") or "").strip()
         apple = str(p.get("apple") or "").strip() or None
@@ -175,8 +183,8 @@ def listening_picks(rnd, warnings, matched=None):
         ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        if len(picks) >= LISTEN_PICKS:
-            wrong.append("the list (at most %d picks a round)" % LISTEN_PICKS)
+        if per_item.get(topic, 0) >= LISTEN_FOCI:
+            wrong.append("the list (at most %d episodes an item)" % LISTEN_FOCI)
         elif link in seen:
             wrong.append("link (the same episode twice)")
         if not LISTEN_LINK_RE.match(link):
@@ -191,6 +199,7 @@ def listening_picks(rnd, warnings, matched=None):
             )
             continue
         seen.add(link)
+        per_item[topic] = per_item.get(topic, 0) + 1
         pick = {
             "topic": topic,
             "link": link,
@@ -201,10 +210,17 @@ def listening_picks(rnd, warnings, matched=None):
         }
         if apple:
             pick["apple"] = apple
+        if found.get("focus"):
+            pick["focus"] = found["focus"]
+        if isinstance(p.get("fit"), (int, float)) and not isinstance(p["fit"], bool):
+            pick["fit"] = p["fit"]
+        if p.get("on") in LISTEN_ON:
+            pick["on"] = p["on"]
         if p.get("rung") in LISTEN_RUNGS:
             pick["rung"] = p["rung"]
-        if p.get("segment") is True:
-            pick["segment"] = True
+        for flag in ("segment", "doubt", "roundup", "digest"):
+            if p.get(flag) is True:
+                pick[flag] = True
         picks.append(pick)
     return picks
 
@@ -428,3 +444,10 @@ def key_id(text):
     """A key's id as written, in its one spelling: Q1, Q2, … or case."""
     t = str(text or "").strip()
     return "case" if t.lower() == "case" else t.upper()
+
+
+def focus_id(text):
+    """A listening focus as written, in its one spelling: the item's key and the focus's number
+    in it (`Q2.1`, `case.2`); an item's key alone stays the key."""
+    key, dot, n = str(text or "").strip().partition(".")
+    return key_id(key) + (dot + n.strip() if dot else "")

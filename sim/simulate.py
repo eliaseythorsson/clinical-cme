@@ -55,7 +55,17 @@ OPENING = "Quiz me: today's CME round, please. My Clinical CME folder is {store}
 
 # Settings every simulated ledger starts with. Helper agents cannot usually start helpers of their
 # own, so the examiner also writes the items; nothing is prepared ahead unless asked for.
-SIM_CONFIG = {"helpers": False, "prepare_ahead": False, "testing": False, "reminders": False}
+# the round every report so far was run on, a focused question and the case: a new learner's own
+# first round has no case (#759), and the personas are written for one that has
+SIM_CONFIG = {
+    "helpers": False,
+    "prepare_ahead": False,
+    "testing": False,
+    "reminders": False,
+    "mcqs": 0,
+    "focused": 1,
+    "case": True,
+}
 
 PRESENT_RE = re.compile(
     r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S
@@ -1073,7 +1083,8 @@ def check_listening(rnd):
     (the any-app link and, when it has one, its Apple Podcasts page) are in the feedback as sent
     exactly as the engine gave them, and no podcast link was sent before the last answer. An
     item for which nothing suitable was found has no pick: that passes. The picks are counted
-    by how close the match was (issue #238). With listening turned off, nothing is expected."""
+    by where the episode holds its focus's entity (`on`, issue #751; `rungs` for a pick of an
+    older version, issue #238). With listening turned off, nothing is expected."""
     on = (
         rnd.plan.get("listening") is not False
         and ((rnd.start_state or rnd.state).get("config") or {}).get("listening", True) is not False
@@ -1084,6 +1095,7 @@ def check_listening(rnd):
         "picks": 0,
         "topics": len({it.get("topic") for it in rnd.items if it.get("topic")}),
         "rungs": {"specific": 0, "topic": 0, "broad": 0},
+        "where": {"title": 0, "lead": 0, "notes": 0, "broad": 0},
         "problems": [],
     }
     if not on:
@@ -1101,7 +1113,9 @@ def check_listening(rnd):
         problems.append("the final feedback has no Listening section")
     for p in picks if isinstance(picks, list) else []:
         out["picks"] += 1
-        if p.get("rung") in out["rungs"]:
+        if p.get("on") in out["where"]:
+            out["where"][p["on"]] += 1
+        elif p.get("rung") in out["rungs"]:
             out["rungs"][p["rung"]] += 1
         if not EPISODE_RE.match(str(p.get("link") or "")):
             problems.append("the pick for %s has no link to an episode" % p.get("topic"))
@@ -1131,7 +1145,7 @@ def check_listening(rnd):
 
 # ---------------------------------------------------------------- check 5: prepared feedback
 
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
 
 
 def check_prepared(rnd):
@@ -2100,7 +2114,7 @@ def quality_form(rnd):
         feedback.append(
             {
                 "id": "final",
-                "what": "the final feedback, as sent (the case feedback and the gap summary; "
+                "what": "the final feedback, as sent (the case feedback and the round summary; "
                 "in a round without a case, the feedback that closed it)",
                 "score": None,
                 "note": "",
@@ -2365,6 +2379,16 @@ def report_markdown(rep):
                     "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
                     % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
                     if "from_kit" in d  # a report of before issue #238
+                    else "%d pick(s) for %d topic(s): %d titled on the point, %d that touch it, "
+                    "%d broader"
+                    % (
+                        d["picks"],
+                        d["topics"],
+                        d["where"]["title"],
+                        d["where"]["lead"] + d["where"]["notes"],
+                        d["where"]["broad"],
+                    )
+                    if sum((d.get("where") or {}).values())  # issue #751
                     else "%d pick(s) for %d topic(s): %d on the gap, %d on the topic, %d broader"
                     % (
                         d["picks"],

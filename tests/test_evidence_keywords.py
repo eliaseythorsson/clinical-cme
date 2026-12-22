@@ -224,3 +224,35 @@ def test_a_trailing_semicolon_asks_for_one_exact_phrase(work):
     assert one["need"] == 1 and one["found"][0]["locator"] == "p. 3"
     assert one["found"][0]["matched"] == ["quillotine count"]
     assert two["need"] == 1 and two["found"] == []  # the words, but not side by side
+
+
+def test_a_short_last_word_or_a_number_finds_no_longer_one_in_any_reader(tmp_path):
+    header = dict(LIBRARY[0], documents=[OTHER])
+    rows = [
+        [0, "p. 1", "The group and the panel met on quillotine use."],
+        [0, "p. 2", "Group A quillotine is given in stage 3a only."],
+        [0, "p. 3", "In stage 30 of the quillotine the grouping ends."],
+    ]
+    indexes = [cme.LinesIndex("personal", header, rows)]
+    if ei.has_fts5():
+        ei.write_db(str(tmp_path / "library.db"), header, rows)
+        db, read = cme.open_db(str(tmp_path))
+        indexes.append(cme.DbIndex("personal", read, db))
+    for index in indexes:
+        for words in (["group A", "quillotine"], ["stage 3", "quillotine"]):
+            found, _ = cme.match_passages([index], words, tag=None)
+            assert [p["locator"] for p in found] == ["p. 2"], (index.form, words)
+
+
+@pytest.mark.parametrize(
+    "keyword, phrase",
+    [
+        ("quillotine", '"quillotine" *'),
+        ("stage 3", '"stage 3" *'),  # 3a is found; 30, fetched too, is dropped by the check
+        ("group A", '"group a"'),  # not every "group and …" among the best candidates
+        ("class II", '"class ii"'),
+        ("TB", '"tb"'),
+    ],
+)
+def test_the_full_text_search_asks_for_what_the_check_after_it_keeps(keyword, phrase):
+    assert cme._phrase(keyword) == phrase

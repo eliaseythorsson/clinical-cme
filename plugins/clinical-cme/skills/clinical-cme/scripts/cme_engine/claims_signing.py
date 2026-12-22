@@ -7,8 +7,15 @@ import json
 import os
 import re
 
-from .cards import cards_still_waiting
-from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE, claim_subtopic, claims_reduce
+from .cards import cards_still_waiting, cards_unsigned, deck_deleted
+from .claims_format import (
+    CLAIM_ID_RE,
+    CLAIM_NEEDS_SIGNATURE,
+    CLAIM_POINT_RE,
+    claim_subtopic,
+    claim_uses,
+    claims_reduce,
+)
 from .constants import CLAIMS_BANK_DIR
 from .page import ARTIFACT_LINK
 from .utilities import die
@@ -67,6 +74,45 @@ def claims_signing(st):
     """The signing page's slug from the ledger's `config.claims_signing`, or None."""
     slug = (st.get("config") or {}).get("claims_signing")
     return slug if isinstance(slug, str) and CLAIMS_SIGNING_RE.match(slug) else None
+
+
+def unsigned_cards(st):
+    """Whether this learner's own deck may take a card on a dose or threshold no physician has
+    signed yet, marked UNSIGNED (issue #756, ADR 0033): `config.unsigned_cards` set to true (missing,
+    null or anything else: no) by a learner with a signing page, the owner. The one reader of the
+    setting; nothing turns it on but the owner's own word."""
+    return (st.get("config") or {}).get("unsigned_cards") is True and claims_signing(st) is not None
+
+
+# a claim that passed its source check and that nobody has read differently
+CLAIM_UNSIGNED_STANDINGS = ("checked", "corroborated")
+
+
+def claim_card_unsigned(bank, cid):
+    """Whether claim `cid`, on which a card waits for a signature (#711), is sound but for it, so
+    that the owner's own deck may take the card marked UNSIGNED (#756): a dose or a threshold (a
+    figure under another kind keeps waiting), read against its source and by nobody differently,
+    with the second source a tier 3 one needs and no open dispute. Never what a key may rest on:
+    `claim_uses` alone says that."""
+    c = next((x for x in bank["claims"] if x["id"] == cid), None)
+    return bool(
+        c
+        and c.get("kind") in CLAIM_NEEDS_SIGNATURE
+        and c.get("standing") in CLAIM_UNSIGNED_STANDINGS
+        and not c.get("dispute")
+        and claim_uses(bank, cid)["teach"]
+    )
+
+
+def claim_edited_since(claim, made):
+    """Whether a physician changed what `claim` states, or the source or address it states it from, on
+    or after `made` (YYYY-MM-DD; "": ever): a card written from it before then says the old text or
+    links the old page, which no signature on the new one covers (#756)."""
+    return any(
+        str(h.get("at"))[:10] >= made
+        and any(k in h and h[k] != claim.get(k) for k in ("statement", "source", "url"))
+        for h in claim.get("history") or []
+    )
 
 
 def claims_signing_status(st):
@@ -228,6 +274,31 @@ def claims_private_passages(work, st, bank):
         if isinstance(passage, str) and passage.strip() and len(passage) <= CLAIMS_PASSAGE_MAX:
             out[cid] = passage.strip()
     return out
+
+
+def cards_unsigned_at_close(st, sid):
+    """What `close` prints as `cards_unsigned` (#756), or None when the deck holds no such card:
+    `count` (the cards released marked UNSIGNED and neither signed nor in doubt since), `new` (of
+    them, this round's) and `line`, the close's one line."""
+    gone = deck_deleted(st)  # the learner deleted these (#758)
+    held = [
+        e
+        for e in cards_unsigned(st)
+        if not e.get("signed") and not e.get("doubt") and e["fact"] not in gone
+    ]
+    if not held:
+        return None
+    n, new = len(held), sum(1 for e in held if e["round"] == sid)
+    slug = claims_signing(st)
+    where = "your signing page (%s)" % (ARTIFACT_LINK % slug) if slug else "the claims bank"
+    return {
+        "count": n,
+        "new": new,
+        "line": "%d card%s in your deck %s on a dose or threshold no physician has signed (%d from "
+        "this round), marked UNSIGNED: check the source before you rely on one. Signing its claims "
+        "on %s takes the mark off after the next round is prepared."
+        % (n, "" if n == 1 else "s", "rests" if n == 1 else "rest", new, where),
+    }
 
 
 def cards_waiting_at_close(st, sid):

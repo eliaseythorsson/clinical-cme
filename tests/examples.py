@@ -215,7 +215,7 @@ def miss_repeats(rnd, plan):
     as a repeat (due, an open gap, a revisit) is answered badly and the examiner writes its gap
     again. With no drill-down limit the same topics then return round after round."""
     for item, planned in zip(rnd["items"], plan["items"]):
-        if planned["reason_code"] not in ("due", "gap", "revisit"):
+        if planned["reason_code"] not in ("repeat", "gap"):
             continue
         item.update(mastery=2, confidence="unsure")
         item["coding"]["errors"] = [

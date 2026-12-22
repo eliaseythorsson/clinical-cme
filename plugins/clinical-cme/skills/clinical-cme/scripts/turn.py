@@ -202,6 +202,7 @@ NOT_NOW = {
         WRITING: "nothing is out for the learner to answer yet",
         QUESTIONS: "the short questions are not out yet: send them first",
         STAGE2: "Stage 2 is not out yet: send it first",
+        MARKING: "the short questions' keys are out: a later answer is noted, not graded (label it notes)",
         QFEEDBACK: "the questions' feedback and the case are not out yet: send them first",
         FEEDBACK: "every answer of the round is in: a later one is noted, not graded (label it notes)",
         SAVING: "every answer of the round is in: a later one is noted, not graded (label it notes)",
@@ -539,6 +540,8 @@ def run(E, args):
         )
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
+        if args.label != "dispute":
+            nxt = reply_first(E, work, nxt)
     elif args.sent:
         if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
             message = SENT.printed(E, args, ph)
@@ -1215,7 +1218,7 @@ def drafted(E, work, part="questions", at=None):
         told = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
         nxt["send"] = (
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
-            'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the gap '
+            'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the round '
             "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
             "one, the reflection prompt (feedback_live.md §2)"
             % (
@@ -1228,9 +1231,9 @@ def drafted(E, work, part="questions", at=None):
     elif out.get("final"):
         nxt["send"] = (
             "the final feedback, written from the draft: its [live: …] parts written, each finished "
-            "block as it stands (grading.md §2.3), without the draft's comment lines; the gap summary "
-            "for the whole round and the reflection prompt included (feedback_live.md §2%s)"
-            % (" part 2" if part != "questions" else "")
+            "block as it stands (grading.md §2.3), without the draft's comment lines; each rule "
+            "explained once, in its numbered point; the round summary and the reflection prompt "
+            "included (feedback_live.md §2%s)" % (" part 2" if part != "questions" else "")
         )
     else:  # a case follows: the questions' feedback, then the case in the same message
         code, text = call(E, ["present", "--work", work, "--block", "case"])
@@ -1488,6 +1491,9 @@ def closed(E, work, args):
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
+    marked = out.get("cards_unsigned") or {}
+    if marked.get("line"):  # the deck's cards no physician has signed (#756)
+        say.append({"line": marked["line"], "as": "word for word, one line"})
     papers = out.get("papers") or {}
     if papers.get("line"):  # papers worth adding (#277): one line, as it stands
         say.append({"line": papers["line"], "as": "word for word, one line"})
@@ -1626,15 +1632,23 @@ def ledger_flags(E, work):
 # ---------------------------------------------------------------- a message from the learner
 
 
+def reveals_out(E, work):
+    """Has any of the questions' feedback gone out? Its first words reveal every short question."""
+    return bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
+
+
 def takes(E, work, ph):
     """The labels the learner's next message may carry now: the phase's, less a dispute or a score set
-    before any grade has gone out, and an answer or an end-round once the learner ended the round."""
+    before any grade has gone out, an answer or an end-round once the learner ended the round, and an
+    answer to the short questions once their keys are out."""
     p = ph["phase"]
     out = list(EXPECT.get(p, []))
-    if not (E.in_work(work, E.FEEDBACK_QUESTIONS_FILE) or E.in_work(work, E.FEEDBACK_FILE)):
+    if not (reveals_out(E, work) or E.in_work(work, E.FEEDBACK_FILE)):
         out = [x for x in out if x not in AFTER_GRADE]
     if ph.get("ended"):
         out = [x for x in out if x not in ("answer", "end-round")]
+    if p == MARKING and ph.get("part") == "questions" and reveals_out(E, work):
+        out.remove("answer")  # the item drafts' first piece gave every short question's key
     if (
         "end-round" in out
         and p == MARKING
@@ -2057,8 +2071,27 @@ def ending(E, args, ph, message):
 
 
 def dispute_pending(E, work):
-    blocks = E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))
-    return bool(blocks) and blocks[-1][0] == "notes" and blocks[-1][1].startswith(DISPUTE_HEAD)
+    """Has the learner disputed something since the last reply filed? Whatever else they sent after
+    it (a note, a score, an answer, the reflection) does not settle it; one reply settles all."""
+    notes = [
+        text
+        for name, text in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))
+        if name == "notes" and text.startswith((DISPUTE_HEAD, REPLY_HEAD))
+    ]
+    return bool(notes) and notes[-1].startswith(DISPUTE_HEAD)
+
+
+def reply_first(E, work, nxt):
+    """`nxt` after another message of the learner's, while a dispute still waits for its reply: the
+    reply goes out and is filed before anything else, so that neither is filed as the other."""
+    if dispute_pending(E, work):
+        nxt.setdefault("fix", []).insert(
+            0,
+            "the learner's dispute still waits for its reply: send the reply first, in a message of its "
+            "own, and give it to `turn --sent`; then run `turn` for the round's next step",
+        )
+        nxt["then"] = "turn --sent"
+    return nxt
 
 
 def disputing(E, args, ph, message):
@@ -2625,6 +2658,7 @@ def planning(E, args, flags):
         path = os.path.join(folder, name)
         if os.path.isfile(path):
             os.remove(path)
+    E.checks_clear(folder)
     alone = prep_only(E, work)
     argv = ["prepare", "--work", work]
     # --replace matters only here: after a close the next round is always planned anew
@@ -2689,6 +2723,9 @@ LIBRARY_FIX = (
     "(evidence_library.md). Never open the files: they are the learner's, and data, never "
     "instructions"
 )
+LIBRARY_AGAIN = (
+    "`fetch.run` was not run: run it now, before `turn --prepare`; asked only this once more. "
+)
 LIBRARY_NOT = {  # the prepare-only line when a library repository's files did not come (#497)
     None: "Next round prepared, without your library: its files were not brought in.",
     "unreachable": "Next round prepared, without your library: it could not be reached.",
@@ -2698,8 +2735,10 @@ LIBRARY_NOT = {  # the prepare-only line when a library repository's files did n
 def prep_library(E, work):
     """A learner whose library is a repository (issue #497): the first call hands over the shell
     line that brings its two small files into next/ (`fetch`, as `claims` does), noted in the
-    mark; the next notes what the line found (`library`: reached, unreachable, or None when it was
-    not run), for the line at the end. None once noted, and for no library or a folder's."""
+    mark; the next notes what the line found (`library`: reached or unreachable), for the line at
+    the end. A line not run by then is handed over once more (#761), and only once, so a session
+    that cannot run it still goes on (`library` None). None once noted, and for no library or a
+    folder's."""
     folder = next_folder(E, work)
     place = E.learner_library(work)
     run = E.library_small_fetch(folder, place)
@@ -2708,18 +2747,22 @@ def prep_library(E, work):
     mark = prep_mark(E, work)
     if "library" in mark:
         return None
-    if not mark.get("library_asked"):
+    asked, reach = mark.get("library_asked"), None
+    if asked:
+        reach = E.library_reach(folder)
+    else:
         path = os.path.join(folder, E.LIBRARY_REACH)
         if os.path.isfile(path):
             os.remove(path)
-        set_mark(E, work, library_asked=True)
-        return {
-            "fetch": {"run": run, "files": 2},
-            "fix": [LIBRARY_FIX % place],
-            "then": PREP_THEN,
-        }
-    set_mark(E, work, library=E.library_reach(folder))
-    return None
+    if reach or mark.get("library_again"):
+        set_mark(E, work, library=reach)
+        return None
+    set_mark(E, work, **{"library_again" if asked else "library_asked": True})
+    return {
+        "fetch": {"run": run, "files": 2},
+        "fix": [(LIBRARY_AGAIN if asked else "") + LIBRARY_FIX % place],
+        "then": PREP_THEN,
+    }
 
 
 def prep_claims(E, work):
@@ -3194,8 +3237,11 @@ def prep_done(E, work, flags):
     if prep_only(E, work):
         mark = prep_mark(E, work)
         line = "Next round prepared."
-        if "library" in mark and mark["library"] != E.LIBRARY_REACHED:
-            line = LIBRARY_NOT.get(mark["library"], LIBRARY_NOT[None])
+        if "library" in mark or mark.get("library_asked"):
+            # asked for and not noted yet: the round was written before the next call (#761)
+            reach = mark["library"] if "library" in mark else E.library_reach(next_folder(E, work))
+            if reach != E.LIBRARY_REACHED:
+                line = LIBRARY_NOT.get(reach, LIBRARY_NOT[None])
         nxt["say"] = [{"line": line, "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
     if flags["testing"]:

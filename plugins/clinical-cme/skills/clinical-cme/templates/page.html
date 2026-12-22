@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.13.0">
+<meta name="cme-page-version" content="5.14.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -201,6 +201,8 @@ table.plain tr.sub td:first-child{padding-left:32px}
 .stepper.off{opacity:.4}
 .num-in{width:4.5em;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:inherit;font:inherit;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
 .num-in:disabled{opacity:.4}
+.mix-h{margin:0;padding:14px 0 6px;border-top:1px solid var(--line);font-size:.88rem;font-weight:600}
+.mix-h + .mix-row{border-top:0;padding-top:4px}
 .mix-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:2px}
 .mix-foot .est{color:var(--muted);font-size:.85rem;flex:1 1 220px}
 .mix-status{font-size:.84rem}
@@ -343,8 +345,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <h2 id="usage-h">How much of your Claude usage rounds use</h2>
       <p class="lead" id="usage-lead">The change applies from your next round.</p>
       <div class="usage-opts" role="radiogroup" aria-labelledby="usage-h">
-        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-full"><span class="lbl">Full</span><span class="hint">More sources are checked (on Opus), and each round ends with podcast picks. Best run in a conversation on Claude Opus 5.5 or above.</span></button>
-        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-economy"><span class="lbl">Economy</span><span class="hint">Noticeably lower usage: fewer sources are checked (on Sonnet); runs well on Claude Sonnet 5.5 or above; smaller rounds (2 MCQs and a focused question, the case every other round).</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-full"><span class="lbl">Full</span><span class="hint">Every claim the feedback rests on is checked, and the feedback goes deeper into the evidence. Best run in a conversation on Claude Opus 5.5 or above.</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-economy"><span class="lbl">Economy</span><span class="hint">Noticeably lower usage: only the claims the answers turn on are checked; smaller rounds (2 MCQs and a focused question, the case every other round). The same models as Full: best run in a conversation on Claude Opus 5.5 or above.</span></button>
       </div>
       <div class="mix-foot">
         <span class="mix-status" id="usage-status" role="status" aria-live="polite"></span>
@@ -401,27 +403,58 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <h2 id="mix-h">What goes into a round</h2>
       <p class="lead" id="mix-lead">Choose the question types for your rounds. The change applies from your next round.</p>
       <div class="mix-row">
-        <span class="lbl" id="l-mcq">Single-best-answer questions</span>
-        <span class="hint">Short stem, four or five options; answered first.</span>
-        <span class="mix-ctl">
-          <span class="stepper" id="st-mcq"><button type="button" id="dn-mcq" aria-label="Fewer single-best-answer questions">−</button><output id="n-mcq" aria-live="polite">3</output><button type="button" id="up-mcq" aria-label="More single-best-answer questions">+</button></span>
-          <label class="switch"><input type="checkbox" role="switch" id="sw-mcq" aria-labelledby="l-mcq"><span></span></label>
-        </span>
+        <span class="lbl" id="l-two">Two kinds of round that take turns</span>
+        <span class="hint">For example two focused questions in one round and the full case in the next. Off: every round is the same.</span>
+        <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-two" aria-labelledby="l-two"><span></span></label></span>
       </div>
-      <div class="mix-row">
-        <span class="lbl" id="l-foc">Focused questions</span>
-        <span class="hint">A short case ending in one free-text question on a single decision, graded on your reasoning.</span>
-        <span class="mix-ctl">
-          <span class="stepper" id="st-foc"><button type="button" id="dn-foc" aria-label="Fewer focused questions">−</button><output id="n-foc" aria-live="polite">1</output><button type="button" id="up-foc" aria-label="More focused questions">+</button></span>
-          <label class="switch"><input type="checkbox" role="switch" id="sw-foc" aria-labelledby="l-foc"><span></span></label>
-        </span>
+      <div role="group" aria-labelledby="mix-a-h">
+        <h3 class="mix-h" id="mix-a-h">Every round</h3>
+        <div class="mix-row">
+          <span class="lbl" id="l-mcq">Single-best-answer questions</span>
+          <span class="hint">Short stem, four or five options; answered first.</span>
+          <span class="mix-ctl">
+            <span class="stepper" id="st-mcq"><button type="button" id="dn-mcq" aria-label="Fewer single-best-answer questions">−</button><output id="n-mcq" aria-live="polite">3</output><button type="button" id="up-mcq" aria-label="More single-best-answer questions">+</button></span>
+            <label class="switch"><input type="checkbox" role="switch" id="sw-mcq" aria-labelledby="l-mcq"><span></span></label>
+          </span>
+        </div>
+        <div class="mix-row">
+          <span class="lbl" id="l-foc">Focused questions</span>
+          <span class="hint">A short case ending in one free-text question on a single decision, graded on your reasoning.</span>
+          <span class="mix-ctl">
+            <span class="stepper" id="st-foc"><button type="button" id="dn-foc" aria-label="Fewer focused questions">−</button><output id="n-foc" aria-live="polite">1</output><button type="button" id="up-foc" aria-label="More focused questions">+</button></span>
+            <label class="switch"><input type="checkbox" role="switch" id="sw-foc" aria-labelledby="l-foc"><span></span></label>
+          </span>
+        </div>
+        <div class="mix-row">
+          <span class="lbl" id="l-case">Full case</span>
+          <span class="hint">History and work-up; differential, tests and management in your own words.</span>
+          <span class="mix-ctl">
+            <label class="switch"><input type="checkbox" role="switch" id="sw-case" aria-labelledby="l-case"><span></span></label>
+          </span>
+        </div>
       </div>
-      <div class="mix-row">
-        <span class="lbl" id="l-case">Full case</span>
-        <span class="hint">History and work-up; differential, tests and management in your own words.</span>
-        <span class="mix-ctl">
-          <label class="switch"><input type="checkbox" role="switch" id="sw-case" aria-labelledby="l-case"><span></span></label>
-        </span>
+      <div role="group" aria-labelledby="mix-b-h" id="mix-b" hidden>
+        <h3 class="mix-h" id="mix-b-h">The other round</h3>
+        <div class="mix-row">
+          <span class="lbl" id="l-mcq-b">Single-best-answer questions</span>
+          <span class="mix-ctl">
+            <span class="stepper" id="st-mcq-b"><button type="button" id="dn-mcq-b" aria-label="Fewer single-best-answer questions, other round">−</button><output id="n-mcq-b" aria-live="polite">3</output><button type="button" id="up-mcq-b" aria-label="More single-best-answer questions, other round">+</button></span>
+            <label class="switch"><input type="checkbox" role="switch" id="sw-mcq-b" aria-labelledby="l-mcq-b"><span></span></label>
+          </span>
+        </div>
+        <div class="mix-row">
+          <span class="lbl" id="l-foc-b">Focused questions</span>
+          <span class="mix-ctl">
+            <span class="stepper" id="st-foc-b"><button type="button" id="dn-foc-b" aria-label="Fewer focused questions, other round">−</button><output id="n-foc-b" aria-live="polite">1</output><button type="button" id="up-foc-b" aria-label="More focused questions, other round">+</button></span>
+            <label class="switch"><input type="checkbox" role="switch" id="sw-foc-b" aria-labelledby="l-foc-b"><span></span></label>
+          </span>
+        </div>
+        <div class="mix-row">
+          <span class="lbl" id="l-case-b">Full case</span>
+          <span class="mix-ctl">
+            <label class="switch"><input type="checkbox" role="switch" id="sw-case-b" aria-labelledby="l-case-b"><span></span></label>
+          </span>
+        </div>
       </div>
       <div class="mix-foot">
         <span class="est" id="mix-est"></span>
@@ -873,7 +906,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     if (!page || !page.settings) { $("settings").innerHTML = ""; return; }
     const c = page.settings, w = page.who || {}, u = c.units || {};
     const rows = [["Specialty", [w.specialty, w.subspecialty].filter(Boolean).join(" · ")], ["Setting", (w.practice || []).join(", ")],
-      ["Session length", c.session_length ? c.session_length + " min" : ""], ["Round", mixText(effectiveMix()) + (mixPending() ? " (from your next round)" : "") + (c.order ? ", " + words(c.order) : "")], ["Case format", c.case_style],
+      ["Session length", c.session_length ? c.session_length + " min" : ""], ["Round", roundsText(effectiveMix()) + (mixPending() ? " (from your next round)" : nextText()) + (c.order ? ", " + words(c.order) : "")], ["Case format", c.case_style],
       ["Feedback", (c.feedback || "") + (c.coding_line ? ", with coding line" : "")], ["Target", c.per_week ? c.per_week + " sessions/week" : ""],
       ["Review interval", c.review_every_days ? c.review_every_days + " days" : ""], ["Units", (u.labs || "") + (u.gases ? ", gases in " + u.gases : "")], ["Guidelines", c.region],
       ["Usage", usageName(effectiveUsage()) + (usagePending() ? " (from your next round)" : "")],
@@ -992,79 +1025,106 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   // nothing has set the mix since, so a later change made in a chat wins. The limits and the
   // minutes per item come with the file: nothing about them is kept here.
   const R = () => (page && page.round) || {};
-  // case_every 2: the case every other round (the Economy usage's own mix); a mix saved here has it in every round
-  const fileMix = () => { const m = R().mix || {}; return {mcqs: +m.mcqs || 0, focused: +m.focused || 0, case: m.case !== false, case_every: +m.case_every || 1}; };
+  // Two rounds that take turns (issue #759): `other` is the second, null when every round is the
+  // same; the file says which is next. Economy's own mix comes as two: with its case and without.
+  const oneMix = (m) => m ? {mcqs: +m.mcqs || 0, focused: +m.focused || 0, case: m.case === true || m.case === 1} : null;
+  const fileMix = () => Object.assign(oneMix(R().mix || {case: true}), {other: oneMix(R().other)});
   const baseOf = () => R().set_at != null ? R().set_at : null;
   const mixPending = () => !!(prefs && prefs.round && (prefs.base ?? null) === baseOf());
-  const effectiveMix = () => mixPending() ? Object.assign(fileMix(), prefs.round, {case_every: 1}) : fileMix();
+  const effectiveMix = () => mixPending() ? Object.assign(oneMix(Object.assign(fileMix(), prefs.round)), {other: oneMix(prefs.round.other)}) : fileMix();
+  const nextText = () => R().other ? "; next: " + mixText(oneMix(R().next === "other" ? R().other : R().mix)) : "";
   const limits = (k) => { const l = (R().limits || {})[k] || [0, 0]; return [Math.max(1, +l[0] || 0), +l[1] || 0]; };
   function mixText(m){
     const parts = [];
     if (m.mcqs) parts.push(m.mcqs + (m.mcqs === 1 ? " MCQ" : " MCQs"));
     if (m.focused) parts.push(m.focused + (m.focused === 1 ? " focused question" : " focused questions"));
-    if (m.case) parts.push(m.case_every > 1 ? "1 case every other round" : "1 case");
+    if (m.case) parts.push("1 case");
     return parts.join(" + ") || "–";
   }
+  function roundsText(m){
+    const o = m.other;
+    if (!o) return mixText(m);
+    if (o.mcqs === m.mcqs && o.focused === m.focused) return mixText(Object.assign({}, m, {case: true})) + " every other round";
+    return mixText(m) + ", then " + mixText(o) + ", taking turns";
+  }
   function estimate(m){
-    if (same(m, fileMix()) && R().minutes != null) return R().minutes;
+    if (sameMix(m, fileMix()) && R().minutes != null) return R().minutes;
     const per = R().minutes_per;
     return per ? Math.round(per.mcq * m.mcqs + per.focused * m.focused + (m.case ? per.case : 0)) : null;
   }
   // the estimate is at the learner's own pace once their rounds are timed: say what it rests on
   const basis = () => { const n = +R().timed_rounds || 0; return n ? ", based on your last " + (n === 1 ? "round" : n + " rounds") : ""; };
-  const counts = {mcqs: 3, focused: 1};   // the stepper values, kept while a switch is off
+  // the stepper values, kept while a switch is off: the first round's, and the other's (ids in -b)
+  const counts = {"": {mcqs: 3, focused: 1}, "-b": {mcqs: 3, focused: 2}};
+  const KINDS = [["mcqs", "mcq"], ["focused", "foc"]], SIDES = ["", "-b"];
   let saved = null;                        // the mix as last saved or loaded, to enable Save only on change
-  const readMix = () => ({mcqs: $("sw-mcq").checked ? counts.mcqs : 0, focused: $("sw-foc").checked ? counts.focused : 0, case: $("sw-case").checked});
+  const readOne = (x) => ({mcqs: $("sw-mcq" + x).checked ? counts[x].mcqs : 0, focused: $("sw-foc" + x).checked ? counts[x].focused : 0, case: !!$("sw-case" + x).checked});
+  const empty = (m) => !m.mcqs && !m.focused && !m.case;
+  function readMix(){
+    const m = readOne(""), o = $("sw-two").checked ? readOne("-b") : null;
+    return Object.assign(m, {other: o && !sameMix(o, m) ? o : null});
+  }
   function paintSteppers(){
-    [["mcqs", "mcq"], ["focused", "foc"]].forEach(([k, s]) => {
-      const on = $("sw-" + s).checked && !!dbRef, [lo, hi] = limits(k);
-      $("n-" + s).textContent = counts[k];
-      $("st-" + s).classList.toggle("off", !$("sw-" + s).checked);
-      $("dn-" + s).disabled = !on || counts[k] <= lo;
-      $("up-" + s).disabled = !on || counts[k] >= hi;
-    });
+    SIDES.forEach(x => KINDS.forEach(([k, s]) => {
+      const on = $("sw-" + s + x).checked && !!dbRef, [lo, hi] = limits(k);
+      $("n-" + s + x).textContent = counts[x][k];
+      $("st-" + s + x).classList.toggle("off", !$("sw-" + s + x).checked);
+      $("dn-" + s + x).disabled = !on || counts[x][k] <= lo;
+      $("up-" + s + x).disabled = !on || counts[x][k] >= hi;
+    }));
+  }
+  function setOne(m, x){
+    KINDS.forEach(([k, s]) => { if (m[k] > 0) counts[x][k] = m[k]; $("sw-" + s + x).checked = m[k] > 0; });
+    $("sw-case" + x).checked = !!m.case;
   }
   function setMix(m){
-    if (m.mcqs > 0) counts.mcqs = m.mcqs; if (m.focused > 0) counts.focused = m.focused;
-    $("sw-mcq").checked = m.mcqs > 0; $("sw-foc").checked = m.focused > 0; $("sw-case").checked = !!m.case;
+    setOne(m, "");
+    $("sw-two").checked = !!m.other;
+    // what the other round starts as when it is switched on: what the first leaves out
+    setOne(m.other || (m.case ? {mcqs: 0, focused: 2, case: false} : {mcqs: 0, focused: 0, case: true}), "-b");
   }
-  const same = (a, b) => a && b && a.mcqs === b.mcqs && a.focused === b.focused && a.case === b.case;
+  const sameMix = (a, b) => a.mcqs === b.mcqs && a.focused === b.focused && a.case === b.case;
+  const same = (a, b) => a && b && sameMix(a, b) && (a.other && b.other ? sameMix(a.other, b.other) : !a.other === !b.other);
   function status(text, cls){ const el = $("mix-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
   function refreshMix(){
     paintSteppers();
-    const m = readMix();
-    const empty = !m.mcqs && !m.focused && !m.case;
-    const sm = page && page.settings && page.settings.session_length, est = estimate(m);
-    $("mix-est").textContent = empty ? "Choose at least one question type." :
-      (est != null ? "About " + est + " minutes with feedback" + basis() : "") + (sm ? (est != null ? " · " : "") + "your session length is " + sm + " min" : "") + "." +
+    const two = $("sw-two").checked, m = readMix(), o = m.other, none = empty(m) || (two && empty(readOne("-b")));
+    $("mix-b").hidden = !two;
+    $("mix-a-h").textContent = two ? "One round" : "Every round";
+    const sm = page && page.settings && page.settings.session_length, est = estimate(m), est2 = o ? estimate(o) : null;
+    $("mix-est").textContent = none ? "Choose at least one question type" + (two ? " for each round." : ".") :
+      (est != null ? "About " + est + (o && est2 !== est ? " and " + est2 : "") + " minutes with feedback" + (o ? ", in turn" : "") + basis() : "") + (sm ? (est != null ? " · " : "") + "your session length is " + sm + " min" : "") + "." +
+      (two && !o ? " The two rounds are the same, so every round is this one." : "") +
+      (o && !mixPending() && same(m, saved) ? " Next round: " + mixText(R().next === "other" ? o : m) + "." : "") +
       (R().time_hint ? " " + R().time_hint : "");
-    $("mix-save").disabled = !dbRef || empty || same(m, saved);
-    if (dbRef && !same(m, saved) && !empty) status("Not saved yet", "pending");
+    $("mix-save").disabled = !dbRef || none || same(m, saved);
+    if (dbRef && !same(m, saved) && !none) status("Not saved yet", "pending");
     else if (dbRef && mixPending() && same(m, saved)) status("Saved · applies from your next round", "ok");
     else status("");
   }
+  const MIX_SWITCHES = ["sw-two"].concat(...SIDES.map(x => ["sw-mcq" + x, "sw-foc" + x, "sw-case" + x]));
   function initMix(){
     if (!page || !page.round) { $("mix").hidden = true; return; }
     $("mix").hidden = false;
     const m = effectiveMix(); saved = m;
     setMix(m);
-    ["sw-mcq", "sw-foc", "sw-case"].forEach(id => { $(id).disabled = !dbRef; });
+    MIX_SWITCHES.forEach(id => { $(id).disabled = !dbRef; });
     $("mix-save").hidden = !dbRef;
     $("mix-lead").textContent = dbRef
-      ? "Choose the question types for your rounds. The change applies from your next round." + (m.case_every > 1 ? " Your rounds now have the case every other round; a mix you save here has it in every round." : "")
-      : "Your rounds: " + mixText(m) + ". To change this, ask your assistant (for example “add a focused question to my rounds”); this view of the page cannot save settings.";
+      ? "Choose the question types for your rounds. The change applies from your next round."
+      : "Your rounds: " + roundsText(m) + (mixPending() ? "" : nextText()) + ". To change this, ask your assistant (for example “add a focused question to my rounds”); this view of the page cannot save settings.";
     refreshMix();
   }
-  ["sw-mcq", "sw-foc", "sw-case"].forEach(id => $(id).addEventListener("change", refreshMix));
-  [["mcqs", "mcq"], ["focused", "foc"]].forEach(([k, s]) => {
-    $("dn-" + s).addEventListener("click", () => { counts[k] = Math.max(limits(k)[0], counts[k] - 1); refreshMix(); });
-    $("up-" + s).addEventListener("click", () => { counts[k] = Math.min(limits(k)[1], counts[k] + 1); refreshMix(); });
-  });
+  MIX_SWITCHES.forEach(id => $(id).addEventListener("change", refreshMix));
+  SIDES.forEach(x => KINDS.forEach(([k, s]) => {
+    $("dn-" + s + x).addEventListener("click", () => { counts[x][k] = Math.max(limits(k)[0], counts[x][k] - 1); refreshMix(); });
+    $("up-" + s + x).addEventListener("click", () => { counts[x][k] = Math.min(limits(k)[1], counts[x][k] + 1); refreshMix(); });
+  }));
   let saving = false;
   $("mix-save").addEventListener("click", async () => {
     if (!dbRef || saving) return;
     const m = readMix();
-    if (!m.mcqs && !m.focused && !m.case) return;
+    if (empty(m) || (m.other && empty(m.other))) return;
     saving = true; $("mix-save").disabled = true; status("Saving…");
     const doc = Object.assign({}, prefs || {}, {round: m, base: baseOf(), updated: new Date().toISOString()});
     try {

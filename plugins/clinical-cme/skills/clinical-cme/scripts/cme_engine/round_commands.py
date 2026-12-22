@@ -22,22 +22,26 @@ from .cards import (
     deck_ledger,
     deck_owe,
     deck_owed,
+    deck_parts,
+    deck_parts_cards,
     deck_rewritten,
     deck_suspend_owed,
     note_card_facts,
     note_card_sources,
+    note_deck_deleted,
     release_cards,
     requested_at_close,
     waiting_at_save,
     write_deck,
 )
-from .claims_signing import cards_waiting_at_close
+from .claims_signing import cards_unsigned_at_close, cards_waiting_at_close, unsigned_cards
 from .clock import (
     answer_blocks,
     answer_depth,
     answer_siblings,
     measured_time,
     part_keys,
+    read_times,
     round_usage,
     stamp,
     stamp_time,
@@ -48,7 +52,6 @@ from .constants import (
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
-    FEEDBACK_WORDS_TARGET,
     LISTEN_PICKS_FILE,
     PAPER_KINDS_LEADING,
     STOP_SCORE,
@@ -67,7 +70,15 @@ from .evidence import (
     read_papers,
     write_papers,
 )
+from .feedback_text import (
+    REPEATS_WARNED,
+    feedback_parts,
+    feedback_words,
+    repeated_sentences,
+    unresolved_points,
+)
 from .forms import FORM_KEY, round_from_form, write_grading_form
+from .hidden_retests import brought_back, put_away
 from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
 from .lint import (
@@ -80,6 +91,7 @@ from .lint import (
     parse_blocks,
     pointers_back,
 )
+from .listen import note_cases
 from .network import suggest_network, take_network
 from .prepared import close_submission, round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
@@ -93,7 +105,7 @@ from .round_text import (
 )
 from .scheduling import subtopic_problems
 from .store import ROUND, commit, store_kind
-from .testing import testing_cards
+from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
 from .usage import apply_prefs, figures_status, listening_status, podcast_sources
 from .utilities import (
@@ -103,6 +115,7 @@ from .utilities import (
     iso,
     load_json,
     load_json_arg,
+    parse_date,
     read_text,
     repeat_write,
     save_json,
@@ -408,7 +421,8 @@ def reflection_from_form(refl):
 
 def cmd_answer(args):
     """Append what the learner answered for one part to the work folder's answers.md, as it was
-    written. Earlier parts are never rewritten; the same text for the same part is added once."""
+    written. Earlier parts are never rewritten; the same text for the same part is added once (for
+    the notes, once in a row: a second dispute, or its reply, may use the words of the first)."""
     if not os.path.isdir(args.work):
         die("work folder not found: %s" % args.work)
     if args.file:
@@ -431,7 +445,7 @@ def cmd_answer(args):
     path = os.path.join(args.work, ANSWERS_FILE)
     have = answer_blocks(path)
     out = {"ok": True, "part": args.part, "chars": len(text)}
-    if (args.part, text.strip()) in have:
+    if (args.part, text.strip()) in (have[-1:] if args.part == "notes" else have):
         out["already_added"] = True
     else:
         before = read_text(path) if os.path.isfile(path) else ""
@@ -463,7 +477,28 @@ def cmd_answer(args):
     )
     if form:
         out["form"] = form
+    if keys:
+        _put_points_away(args.work, {h.get("type") for h in keys[0].values()})
     print(json.dumps(out, ensure_ascii=False))
+
+
+def _put_points_away(work, kinds):
+    """The hidden retests of the items just answered (issue #755) leave the plan, which the
+    examiner may open from now on, for the round's times.json, where `save` reads them. A
+    times.json that names no round (lost or damaged since the start) could not say whose they
+    are: the plan then keeps them."""
+    path = in_work(work, PLAN_FILE)
+    plan = load_json(path) if path else None
+    marks = put_away(plan, kinds) if isinstance(plan, dict) else None
+    if marks is None:
+        return
+    if marks:
+        times = read_times(work)
+        if not times.get("session"):
+            return
+        times["points"] = dict(times.get("points") or {}, **marks)
+        save_json(times, os.path.join(work, TIMES_FILE))  # before the plan loses them
+    save_json(plan, path)
 
 
 def cmd_save(args):
@@ -499,7 +534,9 @@ def cmd_save(args):
     warnings.extend(round_from_form(rnd))
     # the round record: what the author wrote in the key headers + what the examiner graded
     plan_path = in_work(work, PLAN_FILE)
-    keys = fill_round_from_keys(rnd, sealed, load_json(plan_path) if plan_path else None)
+    keys = fill_round_from_keys(
+        rnd, sealed, brought_back(load_json(plan_path) if plan_path else None, times, sid)
+    )
     if keys:
         warnings.extend(keys.pop("warnings"))
     wrong = subtopic_problems(cur, rnd.get("items"))
@@ -513,7 +550,8 @@ def cmd_save(args):
     reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
     matched = in_work(work, LISTEN_PICKS_FILE)  # what listen-match found, by item (issue #238)
     matched = (load_json(matched).get("picks") or []) if matched else []
-    listening = listening_picks(rnd, warnings, {p.get("key"): p for p in matched})
+    matched = {p.get("focus") or p.get("key"): p for p in matched if isinstance(p, dict)}
+    listening = listening_picks(rnd, warnings, matched)
     figures = figure_links(rnd, warnings, figures_status(cur))
     sent = read_text(feedback) if feedback else ""
     for pick in (listening or []) if sent else []:  # a link retyped wrong opens nothing
@@ -534,6 +572,8 @@ def cmd_save(args):
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
     waiting = []  # the cards that wait for a signature (#711)
+    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    note_deck_deleted(st, (deck or {}).get("summary"))  # #758: before any card is released
     cards = release_cards(
         work,
         rnd,
@@ -546,7 +586,10 @@ def cmd_save(args):
         waiting,
     )
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
-    cards = waiting_at_save(st, sid, today, cards, waiting)
+    made = ((load_json(plan_path) if plan_path else None) or {}).get("prepared") or {}
+    cards = waiting_at_save(
+        st, sid, today, cards, waiting, parse_date(made.get("made")), unsigned_cards(st)
+    )
     md = assemble_part_a(
         sealed,
         answers,
@@ -557,9 +600,12 @@ def cmd_save(args):
         read_text(stage2) if stage2 else None,
     )
     _sent_text_warnings(feedback_questions, feedback, stage2, warnings)
+    sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
     hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
+    # the episodes given, each with its focus, for the learner's verdicts to come (#751)
+    note_cases(st, sid, listening, matched)
     if (
         again is None
     ):  # before any file is written: a save interrupted after the ledger can run again
@@ -570,8 +616,10 @@ def cmd_save(args):
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    if sent_words:
+        doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
-    deck, sent_deck, fed = _save_deck(args, work, info, st, sid, cards, today)
+    sent_deck, fed = _save_deck(deck, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
@@ -596,10 +644,18 @@ def cmd_save(args):
             rec["deck_suspend"] = suspend
         if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
             rec["deck"] = sent_deck
-        _note_deck_in_job(info, st, sid, deck, fed)
+        _note_deck_in_job(info, st, sid, deck, fed, cards[0] if cards else [])
         save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
+        if sent_words:  # counts only: the parts stay in the session document (issue #749)
+            rec["feedback_words"] = {
+                name: {
+                    "words": sum(p["words"] for p in parts),
+                    "repeated": sum(p["repeated"] for p in parts),
+                }
+                for name, parts in sent_words.items()
+            }
         if adapted is not None:
             rec["prepared_feedback"] = {  # counts only: the shares stay in the session document
                 k: (v if isinstance(v, int) else len(v))
@@ -661,57 +717,57 @@ def _save_target(work, info, cur, rnd):
     return sid, again
 
 
-FEEDBACK_HEADING_RE = re.compile(r"^#{1,4}\s+(.+?)\s*#*\s*$")
-
-
-def feedback_parts(text):
-    """The words of a feedback as sent, part by part: [(heading, words)], the text before the
-    first heading as "(opening)"; a heading's own words count in its part (#704)."""
-    parts = []
-    for line in (text or "").splitlines():
-        m = FEEDBACK_HEADING_RE.match(line)
-        if m:
-            parts.append([m.group(1), len(m.group(1).split())])
-            continue
-        n = len(line.split())
-        if n:
-            if not parts:
-                parts.append(["(opening)", 0])
-            parts[-1][1] += n
-    return [(h, n) for h, n in parts]
-
-
-def _length_warning(feedback_questions, feedback, warnings):
-    """A feedback over the owner's length target, with the words per part: a record, never a
-    stop, and not a reason to cut (feedback_live.md section 5, #704)."""
-    found = [
-        (label, feedback_parts(read_text(path)))
-        for label, path in (
-            ("questions' feedback", feedback_questions),
-            ("final feedback", feedback),
-        )
+def sent_feedback_words(feedback_questions, feedback):
+    """The words of the feedback as sent, message by message and part by part, with the words of
+    each part that an earlier part of the same message already said (issue #749; the measure #704
+    asked for): {"questions_feedback": [{"part", "words", "repeated"}], "feedback": […]}, a
+    message that was not sent left out. The session document keeps it; nothing is cut by it."""
+    return {
+        name: feedback_words(read_text(path))
+        for name, path in (("questions_feedback", feedback_questions), ("feedback", feedback))
         if path
-    ]
-    total = sum(n for _, parts in found for _, n in parts)
-    if total <= FEEDBACK_WORDS_TARGET:
-        return
-    warnings.append(
-        f"the feedback as sent is {total:,} words over both messages, beyond the about {FEEDBACK_WORDS_TARGET:,} of "
-        "feedback_live.md section 5 (a record, not a cut); words per part: "
-        + "; ".join(
-            "%s: %s" % (label, ", ".join("%s %s" % (h, f"{n:,}") for h, n in parts))
-            for label, parts in found
-            if parts
+    }
+
+
+def _repeat_warning(label, text, warnings):
+    """One home per point (issue #749): a message that says the same thing in more than one of its
+    parts, from REPEATS_WARNED sentences, with where the first few sit; and a step that sends the
+    learner to a numbered point the message does not hold. Logged as sent."""
+    repeats = repeated_sentences(text)
+    if len(repeats) >= REPEATS_WARNED:
+        parts = [h for h, _ in feedback_parts(text)]
+        warnings.append(
+            "the %s as sent says the same thing in more than one part: %d sentences, %d words (%s): "
+            "each rule is explained once, in its point, and elsewhere named by the point's number "
+            "(feedback_guide.md section 2)"
+            % (
+                label,
+                len(repeats),
+                sum(r["words"] for r in repeats),
+                "; ".join(
+                    '"%s…" in %s after %s' % (r["text"], parts[r["part"]], parts[r["of"]])
+                    for r in repeats[:REPEATS_SHOWN]
+                ),
+            )
         )
-    )
+    lost = unresolved_points(text)
+    if lost:
+        warnings.append(
+            "the %s as sent sends the learner to a point it does not hold (%s): a step's arrow "
+            "names the number its point opens with (feedback_guide.md section 2)"
+            % (label, ", ".join(lost))
+        )
+
+
+REPEATS_SHOWN = 3  # how many repeated sentences a warning quotes
 
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
-    """Warnings on the feedback as sent: over the owner's length target (#704, a record), the
-    skill's own machinery named, a pointer back where the feedback should restate (#554), a
-    paragraph with more than one graded recommendation (#668), or the draft's comment lines left
-    in. Logged as sent; next time, written for the learner."""
-    _length_warning(feedback_questions, feedback, warnings)
+    """Warnings on the feedback as sent: the same thing said in more than one part of a message,
+    or a point's number that leads nowhere (#749), the skill's own machinery named, a pointer
+    back where the feedback should name the point (#554), a paragraph with more than one graded
+    recommendation (#668), or the draft's comment lines left in. Logged as sent; next time,
+    written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
         ("final feedback", feedback),
@@ -723,10 +779,12 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
                 "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
                 "section 6.3" % (label, ", ".join(found))
             )
+        if path and label != "Stage 2":  # the results bank's Stage 2 is no feedback
+            _repeat_warning(label, read_text(path), warnings)
         back = pointers_back(read_text(path)) if path and label != "Stage 2" else []
-        if back:  # the results bank's Stage 2 is no feedback
+        if back:
             warnings.append(
-                "the %s as sent points back instead of restating (%s): feedback_guide.md "
+                "the %s as sent points back instead of naming the point (%s): feedback_guide.md "
                 "section 6.3 (rule 11)" % (label, ", ".join(back))
             )
         graded = graded_paragraphs(read_text(path)) if path and label != "Stage 2" else 0
@@ -781,20 +839,21 @@ def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
 
 
-def _save_deck(args, work, info, st, sid, cards, today):
-    """`--deck` (a page store): the cards go to the deck now, not at the close, so that a round
+def _save_deck(deck, work, info, st, sid, cards, today):
+    """`--deck` (a page store; `deck` as read, or None): the cards go to the deck now, not at the close, so that a round
     whose reflection never comes still reaches it; its summary feeds back as at the close.
-    Returns (the deck as read, what is sent to it, what its summary fed back)."""
-    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    Returns (what is sent to it, what its summary fed back)."""
     sent_deck = fed = None
     if deck is not None:
-        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        cards = cards[0] if cards else []
+        mine, late = deck_parts_cards(deck_parts(info, sid, cards, "save"), sid, cards, "save")
+        sent_deck = write_deck(work, info, st, sid, mine, deck, today, late)
         fed = deck_feedback(st, deck.get("summary"), today, sid)
         if fed is not None:
             sent_deck = dict(
                 sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
             )
-    return deck, sent_deck, fed
+    return sent_deck, fed
 
 
 def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
@@ -812,16 +871,21 @@ def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
             rec["cards"]["deck"] = True
 
 
-def _note_deck_in_job(info, st, sid, deck, fed):
+def _note_deck_in_job(info, st, sid, deck, fed, cards):
     """What the job keeps for the close of a round whose cards went to the deck at the save: not
-    to send them again, and the deck's summary as read (for testing mode, #114)."""
+    to send them again, and the deck's summary as read (for testing mode, #114). A save of the round
+    run again without the deck keeps what the one before it sent and read (#767)."""
     if deck is not None and sid not in deck_ledger(st)["owed"]:
         info["deck_sent"] = sid  # the close does not send this round's cards again
+        info["deck_files"] = deck_parts(info, sid, cards, "save")  # one added later it does send
+    elif info.get("deck_sent") == sid:  # saved again without the deck: the close sends them again
+        info["deck_files"] = [dict(p, by="close") for p in info.get("deck_files") or []]
     else:
         info.pop("deck_sent", None)
+        info.pop("deck_files", None)
     if fed is not None:  # for the close's testing-mode check (#114)
         info["deck_fed"] = dict(fed, session=sid)
-    else:
+    elif (info.get("deck_fed") or {}).get("session") != sid:
         info.pop("deck_fed", None)
 
 
@@ -906,6 +970,11 @@ def cmd_close(args):
     waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
     if waiting_cards:
         res["cards_waiting"] = waiting_cards
+    marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
+    if marked_cards:
+        res["cards_unsigned"] = marked_cards
+    if store_kind(info) == "page":  # #758: before any card is released
+        note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")
@@ -927,6 +996,9 @@ def cmd_close(args):
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
+    episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
+    if episodes_check is not None:
+        res["testing_listening"] = episodes_check
     _close_submit(work, st, info, sid, refl, times, today, res)
 
     def then(ref, path):
@@ -1186,10 +1258,14 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     reviews feed back (#106). Returns what the deck's summary fed back, or None."""
     if store_kind(info) != "page":
         return None
-    mine = (
-        [] if info.get("deck_sent") == sid else doc.get("cards") or []
-    )  # the save sent them (`save --deck`)
-    sent = write_deck(work, info, st, sid, mine, deck, today)
+    # what the save sent (`save --deck`) goes again only beside something new; a card released
+    # since goes in a file of its own (deck_parts), kept in the job for a close run again
+    cards = doc.get("cards") or []
+    info["deck_files"] = deck_parts(info, sid, cards, "close")
+    mine, late = deck_parts_cards(info["deck_files"], sid, cards, "close")
+    own, later = deck_parts_cards(info["deck_files"], sid, cards, "save")
+    again = ([(sid, own)] if own else []) + later
+    sent = write_deck(work, info, st, sid, mine, deck, today, late, again)
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)

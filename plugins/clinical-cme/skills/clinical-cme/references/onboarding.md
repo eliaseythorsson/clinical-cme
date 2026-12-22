@@ -23,25 +23,26 @@ are in, or attach your `state.json`."
 >   free-text question on a single decision — a diagnosis, the next test, the management —
 >   graded on your reasoning); a full clinical case; and, if you want them, single-best-answer
 >   questions. Short questions come first, on unrelated topics, with their feedback as soon as
->   you answer; then the case and its feedback. Sized to the time you set (typically 15–45
->   minutes including feedback). You can change the mix at any time.
+>   you answer; then the case and its feedback. Unless you choose otherwise, two
+>   kinds of round take turns: two focused questions (about 20 minutes with feedback), then the
+>   case alone (about 25); with Economy, short questions every round and the case every other. You can change the mix at any time.
 > - **You choose how much of your Claude usage it takes.** Full, or Economy: noticeably lower
 >   usage, with less checking and smaller rounds. You can switch at any time.
 > - **No waiting.** Each round is written at the end of the one before, so it starts at once;
 >   the sources are checked while you answer; and your answers are graded by a different
 >   assistant than the one that wrote the questions.
-> - **Blind topics, in themed blocks.** Rounds come in blocks of 12 on one area (say,
->   cardiology; fewer for a small area): the case and most short questions are from it, the rest are repeats that have
->   come due and something from elsewhere. You are told the area and where you are in the
->   block, and you can change the area at any time; which topic is being tested, and why, you
->   learn after you have answered.
+> - **Blind topics, in themed blocks.** Rounds come in blocks of 6 on one area (say, cardiology;
+>   fewer for a small area): the case and some of the short questions are from it, the rest are
+>   repeats that have come due and, for about half, something from elsewhere. You are told the
+>   area and where you are in the block, and you can change the area at any time; which topic is
+>   being tested, and why, you learn after you have answered.
 > - **Realistic work-up.** Cases come with the history and the routine tests a ward team would
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
 >   summarised in the feedback itself and precise pointers to the source.
-> - **Something to listen to.** Each round ends with up to three podcast episodes, chosen for
->   what you missed, with links that open your podcast app; you can name shows you trust, or
->   turn it off.
+> - **Something to listen to.** Each round ends with podcast episodes chosen for the points
+>   you missed, with links that open your podcast app; you can name shows to avoid, or turn it
+>   off.
 > - **One-minute reflection.** You rate your comfort and name what feels shaky; with your score,
 >   this decides when each topic comes back and which areas get more weight.
 > - **A full, searchable log.** Every session is saved word for word in your own private
@@ -146,7 +147,7 @@ offers it):
 > What should each round add? Untick anything you'd rather not have:
 > - **Flashcards**: cards for the facts each question touched, released when it is graded, to
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
-> - **Podcast picks**: up to three episodes at the end of a round, for what you missed, with a
+> - **Podcast picks**: episodes at the end of a round, one for each point you missed, with a
 >   link for Apple Podcasts and one that opens any podcast app.
 > - **Under the hood**: a short note at the end of the feedback on how something behind a decision
 >   works, and what it changes. About a minute to read.
@@ -163,8 +164,10 @@ say in the same line how many cards a round makes at most (`extras.cards_per_rou
 20; one fact a card) and that they can change it; a number the learner gives (1 to 100) is passed as
 `config.cards_per_round` and stays theirs. The deck's new cards per day is set on the deck itself.
 
-Then what a round should contain. Recommend **one focused
-question and the full case** (the default, about 35 minutes): free-text answers show the
+Then what a round should contain. Recommend **two rounds that take turns: two focused
+questions (about 20 minutes), then the full case alone (about 25)**, the default: pass no `mcqs`,
+`focused`, `case` or `other_round`, and `session_minutes` 25. A learner who wants the same round every time
+gets one mix from the table below; two others may take turns too (`other_round`, `requests.md` §1). Free-text answers show the
 reasoning, which is what the feedback and the reviews work from. MCQs are there for whoever
 asks for them (quick recognition checks, exam practice); do not add them unasked. The three
 kinds, several may be chosen:
@@ -243,7 +246,7 @@ it, and the page shows it). Size the mix to the time the learner names, so that 
 
 | Mix chosen | ~15 min | ~25 min | ~35 min | ~45 min |
 |---|---|---|---|---|
-| Focused + full case (recommended) | one-step case, `focused` 0 (15) | 1 focused + one-step case (25) | 1 focused + unfolding case (35) | 2 focused + unfolding case (45) |
+| Focused + full case | one-step case, `focused` 0 (15) | 1 focused + one-step case (25) | 1 focused + unfolding case (35) | 2 focused + unfolding case (45) |
 | MCQs + full case | one-step case, `mcqs` 0 (15) | 2 MCQs + one-step case (25) | 2 MCQs + unfolding case (35) | 4 MCQs + unfolding case (45) |
 | MCQs + focused + full case | one-step case, `mcqs` 0, `focused` 0 (15) | 1 focused + one-step case, `mcqs` 0 (25) | 2 MCQs + 1 focused + one-step case (35) | 2 MCQs + 1 focused + unfolding case (45) |
 | Focused only | 1 focused (10) | 2 focused (20) | 3 focused (30) | 4 focused (40) |
@@ -266,7 +269,8 @@ pick other numbers, here or on the page.
 | Usage: Full / Economy (also "not sure", or no answer) | `usage` "full" / "economy" (Economy) |
 | Guidelines: International / UK / North America / a country / other | `guideline_region` "International" (also when skipped) / "UK" / "North America" / "<country>/Europe" for a European country, else the country / the learner's words |
 | Specialty | `profile.specialty` (default "Internal/hospital medicine") |
-| Time per session | `session_minutes` 15 / 25 / 35 / 45, and the mix from the table above |
+| Time per session | `session_minutes` 15 / 25 / 35 / 45, and the default rounds (25 or more) or the mix from the table above |
+| Two rounds that take turns (default) / one mix for every round | nothing / `mcqs`, `focused`, `case` |
 | Feedback depth | `feedback_depth` detailed (default) / standard |
 | Spacing: Wide / Balanced / Focused (or no answer) | `spacing_preset` "wide" (default) / "balanced" / "focused" |
 | No deeper evidence on topics answered well | `evidence_ladder` false (default true: `evidence_depth.md`) |
@@ -283,8 +287,9 @@ pick other numbers, here or on the page.
 ## 3. Create the ledger and the page
 
 `store.md` §5: `cme.py --today <date> init --work <work>` with the answers (the profile holds `journey`, `aim`
-and their labels; the config holds `usage` and, unless the learner took Economy's own round, `mcqs`,
-`focused`, `case`). Pass only what the learner chose or answered: `init` counts every setting a
+and their labels; the config holds `usage`, and `mcqs`, `focused`, `case`, `other_round` only for a mix the learner
+chose instead of the recommended rounds: the default passed as `mcqs` 0, `focused` 2, `case` false
+is two focused questions in every round and never a case). Pass only what the learner chose or answered: `init` counts every setting a
 usage preset decides that it is given as the learner's own, kept whatever the usage (`usage.kept`
 in its output). Then create the store from the `files` it prints: where the
 app can host a private page with files, publish `templates/page.html` with the ledger
@@ -411,17 +416,24 @@ or an older Opus) asks you first whether to go on or start again in a stronger m
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for
 a special round; otherwise it is written at the start.
 
-**What is the Listening section?** Up to three podcast episodes for the round, 5 to 120
-minutes, picked for what you missed: the closest match to your gap that exists, then to the
-topic, then to its wider field, and the section says which. Each comes with a link for Apple
-Podcasts and one that opens the episode in whichever podcast app you use. The episodes come
-from a list of about a hundred medical shows that is refreshed weekly; nothing is searched while
-you answer. Name shows you trust or want avoided at any time, or say "listening off".
+**What is the Listening section?** Podcast episodes for the round, one for each point that
+mattered, short or long: for each point the few episodes that fit it best are listed and the
+one that teaches it best is chosen, or none when none is good enough; the section says when an
+episode only touches the point. Each comes with a link for Apple Podcasts and one that opens
+the episode in whichever podcast app you use. The episodes come from a list of about a hundred
+medical shows that is refreshed weekly; nothing is searched while you answer. An episode is not
+given twice, and what you say of an episode ("that one was weak") is kept and moves its show up
+or down. Name shows you want avoided at any time, or say "listening off".
 
 **Whose guidelines does it use, and for which specialty?** The ones you chose at setup
 (International, meaning the major European and US societies, and internal/hospital medicine
 unless you said otherwise). Change either any time: "use UK guidelines", "my specialty is
 geriatrics".
+
+**What is in a round, and can I change it?** Unless you chose otherwise at setup, two kinds of
+round take turns: two focused questions (about 20 minutes with feedback), then a full case alone (about 25);
+with Economy, 2 MCQs and a focused question every round, with the case every other. Change either, or have the same mix every time, under Settings on your page or by asking. If you
+stop a round part-way, that kind comes again; "just the case today" counts as the case's turn.
 
 **Can I choose the area?** Yes: "a cardiology round". The domain is then known, the question is not.
 
@@ -451,7 +463,7 @@ Brier calibration, R2C2), adapted; it is one rater's judgement, not a validated 
 cases are built to tempt it, and the feedback says whether you avoided it.
 
 **How is the next date decided?** Spaced repetition: strong answers come back later, weak ones
-sooner, though never sooner than three days, so that a repeat tests what you kept rather than
+sooner, though never sooner than three weeks (two with Balanced spacing, one with Focused), so that a repeat tests what you kept rather than
 what you just read; feeling confident while scoring low brings a topic back quickly. A gap stays
 open until a later question tests that exact point and you answer it well.
 

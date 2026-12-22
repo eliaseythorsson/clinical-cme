@@ -8,7 +8,7 @@ the setting on, written to `author_claims.md`). A prepared block (every kind but
 factual sentences do not each end with claim ids in square brackets (`[qc3]`, `[qc3, cc1]`); a card
 without a `claims:` line; claim ids in the text to present or the results bank; an id cited that
 no claims file in the folder holds (`claims_plan.json`, `claims_<part>.jsonl`; checked only when
-one is there). What counts as a factual sentence is a simple rule, so it can be tested:
+one is there); one id on two claims. What counts as a factual sentence is a simple rule, so it can be tested:
 
 - a block is split into lines, and a line into sentences at `.`, `!` or `?` followed by a space
   and no lower-case letter ("e.g.", "vs." and "et al." do not split), after a list's own mark

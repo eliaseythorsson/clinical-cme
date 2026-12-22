@@ -292,18 +292,19 @@ def test_a_pick_that_is_not_complete_is_left_out_with_a_warning(rnd):
     assert "apple (the episode's Apple Podcasts page)" in left[4]
 
 
-def test_a_round_gets_up_to_three_picks_and_a_length_may_be_unknown(rnd):
+def test_an_item_gets_up_to_four_picks_and_a_length_may_be_unknown(rnd):
+    # issue #751: an episode for each point of an item that mattered, of any length
     picks = [
-        dict(PICKS[0], link="https://example.org/e/%d" % n, minutes=None if n == 2 else 6 * n)
-        for n in range(1, 5)
+        dict(PICKS[0], link="https://example.org/e/%d" % n, minutes=None if n == 2 else 60 * n)
+        for n in range(1, 6)
     ]
     rnd.play_to_feedback(rnd=dict(ROUND, listening=picks))
     saved = rnd.save()
     kept = rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
-    assert [p["minutes"] for p in kept] == [6, None, 18] and cme.LISTEN_PICKS == 3
+    assert [p["minutes"] for p in kept] == [60, None, 180, 240] and cme.LISTEN_FOCI == 4
     assert (
-        "listening pick 4: left out of the session document; correct the list (at most 3 picks "
-        "a round)" in saved["warnings"]
+        "listening pick 5: left out of the session document; correct the list (at most 4 "
+        "episodes an item)" in saved["warnings"]
     )
 
 
@@ -470,15 +471,27 @@ def test_sources_are_stored_in_one_form_and_a_mistyped_setting_is_refused(w):
         assert r.returncode != 0 and json.loads(r.stdout)["ok"] is False
 
 
-def test_the_references_give_the_length_range_and_the_picks_of_the_constants():
-    # issues #209, #238: constants, rule 8's Listening section and the examiner's reference agree
-    # on 5 to 120 minutes and up to three picks a round
+def test_the_references_give_what_the_constants_do():
+    # issues #209, #238, #751: the constants, rule 8's Listening section and the examiner's
+    # reference agree: an episode for each point that mattered, up to four an item, of any
+    # length, chosen from a shortlist of five
     def flat(name):
         return " ".join(read(os.path.join(SKILL, "references", name)).split())
 
-    span = "%d to %d minutes" % cme.LISTEN_MINUTES
-    assert cme.LISTEN_MINUTES == (5, 120) and cme.LISTEN_PICKS == 3
-    for name in ("standards_listening.md", "listening.md"):
-        assert span in flat(name), name
-    assert "Up to three podcast episodes for the round" in flat("listening.md")
-    assert "listen-match" in flat("listening.md") and "spotify" not in flat("listening.md").lower()
+    assert (cme.LISTEN_FOCI, cme.LISTEN_SHORTLIST) == (4, 5)
+    assert not hasattr(cme, "LISTEN_MINUTES") and not hasattr(cme, "LISTEN_PICKS")
+    listening = flat("listening.md")
+    assert "up to four an item" in listening and "up to five `episodes` a focus" in listening
+    assert "of any length" in listening and "minutes" not in listening.replace("52 min", "")
+    assert "An episode may be of any length" in flat("standards_listening.md")
+    assert "Up to three" not in listening and "5 to 120" not in listening
+    assert "listen-match" in listening and "spotify" not in listening.lower()
+    # the index's address is written into the reference, so that the download and the first
+    # call are one step
+    assert "'%s'" % cme.LISTEN_URL in listening
+    # testing mode asks a verdict on every episode given, and a verdict may come at any time
+    requests = flat("requests.md")
+    assert "`testing_listening`" in requests and "good, weak or wrong" in requests
+    assert (
+        "**A verdict on an episode**" in requests and '"listening": {"case.1": "good"' in requests
+    )

@@ -62,7 +62,7 @@ it), then the end line, which is written even when there is no finding:
 `sentence` is copied word for word as it stands, claim ids included: after the author's one
 revision you are started again on the revised part, and a teaching sentence you then quote as
 `unsupported` or `overstated` is taken out of the kit by the engine where it reads as you quote
-it. `block` is the prepared block the finding is in (`Q1 model`, `Q4.2 missed`, `case pearls`), `Q1
+it. `block` is the prepared block the finding is in (`Q1 model`, `Q4.2 missed`, `case model`), `Q1
 model` for a key's prose or an item-level finding, `card <fact key>` for a card. The engine
 reads the file: a finding of the first six kinds, `solver_disagrees` or `second_answer` sends the
 round back to the author once; after the re-check (never a second send-back), and for the other

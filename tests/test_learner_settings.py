@@ -552,23 +552,22 @@ def test_saving_the_mix_on_the_page_keeps_a_paragraph_saved_before(tmp_path):
 # ---------------------------------------------------------------- default mix and time table
 
 
-def test_a_new_learner_gets_one_focused_question_and_the_case(work):
-    cfg = cme.DEFAULT_CONFIG
-    assert (cfg["mcqs"], cfg["focused"], cfg["case"], cfg["case_format"]) == (
-        0,
-        1,
-        True,
-        "unfolding",
-    )
-    assert cfg["session_minutes"] == cme.round_minutes(0, 1, True, "unfolding") == 35
-    work.init(today=DAY, mix=None)
+def test_a_new_learner_gets_two_focused_questions_then_the_case_alone(work):
+    assert cme.NEW_LEARNER_ROUNDS == {
+        "mcqs": 0,
+        "focused": 2,
+        "case": False,
+        "other_round": {"mcqs": 0, "focused": 0, "case": True},
+    }
+    out = work.init(today=DAY, mix=None)
     r = work.start(DAY)
-    assert (r["plan"]["mcqs"], r["plan"]["focused"], r["plan"]["case"]) == (0, 1, 1)
-    assert r["plan"]["estimated_minutes"] == 35
-    assert r["opening"].startswith(
-        "Today's round: 1 focused question + the case, about 35 minutes."
-    )
-    assert work.read_ledger()["config"]["session_minutes"] == 35
+    assert (r["plan"]["mcqs"], r["plan"]["focused"], r["plan"]["case"]) == (0, 2, 0)
+    assert r["plan"]["estimated_minutes"] == cme.round_minutes(0, 2, False) == 20
+    assert r["opening"].startswith("Today's round: 2 focused questions, about 20 minutes.")
+    st = cme.make_current(work.read_ledger())
+    assert cme.mix_estimate(st, cme.round_mixes(st)[1])[1] == 25
+    # an existing ledger that lacks a setting still reads the single mix
+    assert "other_round" not in cme.DEFAULT_CONFIG and out
 
 
 CELL = re.compile(
@@ -611,12 +610,9 @@ def test_onboarding_time_table_matches_the_engines_estimates_and_fits_the_time_n
             )
             assert est == says, "%s / %s min: %r is %d minutes" % (mix, named, cell, est)
             assert est <= named, "%s / %s min: %r does not fit" % (mix, named, cell)
-    # the recommended row is first, and its 35-minute cell is the default of a new learner
-    first = next(iter(table))
-    assert "recommended" in first and dict(table[first])[35].startswith(
-        "1 focused + unfolding case"
-    )
+    # the recommendation, the default of a new learner, is the two rounds that take turns (#759)
     text = ref("onboarding.md")
+    assert "two focused\nquestions (about 20 minutes), then the full case alone (about 25)" in text
     assert "5 minutes per" in text and "25 for an unfolding one" in text
     assert (
         cme.MINUTES_PER["mcq"],

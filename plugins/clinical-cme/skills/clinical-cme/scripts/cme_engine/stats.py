@@ -18,6 +18,7 @@ from .constants import (
     LEARNER_SET_OUTCOMES,
 )
 from .guidelines import stats_guidelines
+from .hidden_retests import hidden_retest_stats
 from .page import position_lapses
 from .record import standing_positions
 from .scheduling import item_outcome
@@ -492,6 +493,8 @@ def cmd_stats(args):
             "previous_period": coding_analytics(st["previous"]) if st["previous"] else None,
             "all_time": agg_analytics(st["agg"]),
         },
+        # the hidden retests (#755), all time and as totals only
+        "hidden_retests": hidden_retest_stats(st["agg"]),
         "period_session_ids": sorted(period_ids, key=id_num),
         "previous_reviews": [
             {

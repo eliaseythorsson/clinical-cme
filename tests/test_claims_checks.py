@@ -202,6 +202,314 @@ def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_che
         "### 1. qc1:" in evidence and "Checked: " in evidence and "Keys contradicted: 0" in evidence
     )
     assert cme.checks_flags(evidence) == {}
+    # the record of the cards on signed figures travels in the stashed plan (#756)
+    assert on.payload()["plan"][cme.CARDS_GATED_KEY] == {}
+
+
+def appended(folder):
+    """The author corrects qc1 by adding a line under its id instead of replacing its line."""
+    again = claim("qc1", statement="Widgets are tuned by a machine.")
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), again]))
+
+
+def test_a_correction_added_under_the_same_id_is_refused_by_the_authors_lint(on):
+    folder = on.p("next")
+    lint = ("keys", folder, "--plan", os.path.join(folder, "plan.json"))
+    said = "1 claim id given to two claims"
+    assert said not in on.run(*lint, ok=False).stdout
+    appended(folder)
+    r = on.run(*lint, ok=False)
+    (line,) = [p for p in json.loads(r.stdout)["problems"] if said in p]
+    assert "replace the line" in line and "qc1" not in line and "machine" not in line
+    off = json.loads(read(folder, "plan.json"))
+    write(folder, "plan.json", json.dumps(dict(off, claims_first=False)))
+    assert said not in on.run(*lint, ok=False).stdout  # a round not written claims first
+
+
+@pytest.mark.parametrize("text", ["Widgets are tuned by a machine.", "Widgets are tuned by me."])
+def test_a_line_replaced_for_a_repeated_id_is_read_before_it_carries_a_key(on, text):
+    """`finish-prepare` never stops for it: the claims were read already, so a line changed then would
+    pass with a verdict that is not its own. The round goes back once, and the line is read."""
+    folder = on.p("next")
+    appended(folder)
+    checks(folder)
+    _, out = on.finish()
+    assert out["stashed"] is False and out["revise"] is True
+    evidence = read(folder, "evidence_questions.md")
+    assert "Claim qc1: one id names two claims" in evidence and "claims_questions.jsonl" in evidence
+    # the author keeps one line, the added one or a third text: neither has a verdict of its own
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1", statement=text), claim("qc2")]))
+    ran = rechecked(folder)
+    assert ran["questions"]["claims"] == 1
+    (row,) = cme.checks_lines(os.path.join(folder, "claims_to_check_questions.jsonl"))
+    assert (row["id"], row["statement"]) == ("qc1", text)
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 0
+    assert not any("two claims" in w for w in out.get("warnings") or [])
+
+
+def test_a_replaced_line_the_re_check_does_not_confirm_carries_no_key(on):
+    folder = on.p("next")
+    appended(folder)
+    checks(folder)
+    on.finish()
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1", statement="By me."), claim("qc2")]))
+    cme.checks_recheck(folder, "sealed_questions.md")
+    r = on.run("finish-prepare", "--work", on.path, "--revised", ok=False)
+    assert r.returncode and "not whole" in r.stdout + r.stderr  # the old verdict is not taken
+    rechecked(folder, verdicts={"qc1": "changed"})
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["contradicted"] == 1
+
+
+@pytest.mark.parametrize("when", ["from the start", "in the revision"])
+def test_an_author_who_never_mends_it_still_ends_in_a_round(on, when):
+    """`turn --prepare` to the end, overnight with nobody there, in a bounded number of calls."""
+    folder = on.p("next")
+    if when == "from the start":
+        appended(folder)
+    checks(folder, verdicts={} if when == "from the start" else {"qc1": "changed"})
+    phases = []
+    for _ in range(4):
+        o = turn(on)
+        phases.append(o["phase"])
+        if o["phase"] == "prepared":
+            break
+        briefs = " ".join(h["brief"] for h in o["next"].get("helpers", []))
+        assert "Parts: headers" not in briefs
+        if "Parts: revise" in briefs:
+            appended(folder)  # still, or only now
+        else:
+            rechecked(folder)
+    assert phases == ["prepare_revising", "prepare_revising", "prepared"]
+    result = o["next"]["result"]
+    assert result["stashed"] is True and result["checks"]["keys_not_signed"] == 1
+    assert any("1 claim id given to two claims" in w for w in result["warnings"])
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert "sent back once" not in evidence  # the draft shows the key as not signed
+    assert "expert opinion, not yet signed" in evidence and "one id names two claims" in evidence
+
+
+# ---- a verdict is of a text, not of an id (reviews of #776) ------------------------------------------
+
+
+OTHER = claim("qc1", statement="Widgets are tuned by the patient.")
+
+
+def to_the_end(on, revise=None, headers=None, calls=6):
+    """`turn --prepare` until the round is stashed: [(phase, what the re-check was given to read)] and
+    the last output; `revise` and `headers`: what the author does when it is started so."""
+    folder, seen = on.p("next"), []
+    for _ in range(calls):
+        o = turn(on)
+        given = []
+        if o["phase"] != "prepared":
+            briefs = " ".join(h["brief"] for h in o["next"].get("helpers", []))
+            if "Parts: headers" in briefs:
+                headers()
+            elif "Parts: revise" in briefs:
+                if revise:
+                    revise()
+            else:
+                rechecked(folder)
+                given = [
+                    c["statement"]
+                    for part in ("questions", "case")
+                    for c in cme.checks_lines(os.path.join(folder, cme.CHECKS_LIST % part))
+                ]
+        seen.append((o["phase"], given))
+        if o["phase"] == "prepared":
+            return seen, o["next"]["result"]
+    raise AssertionError("no round after %d calls: %s" % (calls, seen))
+
+
+def test_a_third_text_after_a_repeated_id_is_the_one_read(on):
+    folder = on.p("next")
+    appended(folder)
+    checks(folder)
+    kept = jsonl([OTHER, claim("qc2")])
+    seen, result = to_the_end(on, lambda: write(folder, "claims_questions.jsonl", kept))
+    assert [p for p, _ in seen] == ["prepare_revising", "prepare_revising", "prepared"]
+    assert seen[1][1] == [OTHER["statement"]] and result["checks"]["keys_not_signed"] == 0
+
+
+def test_a_claim_changed_while_another_stop_is_mended_is_read_before_it_carries_a_key(on):
+    """The older hole: an incomplete key header stops the first `finish-prepare` after the claims
+    were read, and the author changes a claim too while it mends the header."""
+    folder = on.p("next")
+    checks(folder)
+    whole = read(folder, "sealed_case.md")
+    broken = whole.replace("setting: ward\n", "", 1)
+    assert broken != whole
+    write(folder, "sealed_case.md", broken)
+
+    def mend():
+        write(folder, "sealed_case.md", whole)
+        write(folder, "claims_questions.jsonl", jsonl([OTHER, claim("qc2")]))
+
+    seen, result = to_the_end(on, headers=mend)
+    assert [t for _, t in seen if t] == [[OTHER["statement"]]]  # read once, itself alone
+    assert result["checks"]["keys_not_signed"] == 0 and result["checks"]["findings"] == {}
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert OTHER["statement"] in evidence and "sent back once" not in evidence
+
+
+def test_a_verdict_of_the_other_part_is_not_taken_for_this_ones_claim(on):
+    """The questions' qc1 was found changed; the case gave qc1 to another claim, confirmed, and the
+    author takes that one back: the first is still changed."""
+    folder = on.p("next")
+    hum = claim("qc1", statement="Widgets hum when loose.")
+    write(folder, "claims_case.jsonl", jsonl([claim("cc1"), hum]))
+    checks(folder, verdicts={"qc1": "changed"})
+    rows = [{"id": i, "verdict": "confirmed"} for i in ("cc1", "qc1")]
+    write(folder, "claims_verdicts_case.jsonl", jsonl(rows))
+    assert on.finish()[1]["revise"] is True
+    write(folder, "claims_case.jsonl", jsonl([claim("cc1"), dict(hum, id="cc2")]))
+    rechecked(folder)
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["contradicted"] == 1
+    assert "**Status:** changed" in on.payload()["files"]["evidence_questions.md"]
+
+
+@pytest.mark.parametrize("borrowed", [False, True])
+def test_a_bank_claim_takes_no_verdict_of_a_text_the_author_gave_its_id(on, borrowed):
+    folder = on.p("next")
+    held = bank("b1", "checked", statement="Widgets are tuned at dawn.")
+    doc = {"kind": "claims_plan", "items": [{"item": 1, "claims": [held]}]}
+    write(folder, "claims_plan.json", json.dumps(doc))
+    sealed = read(folder, "sealed_questions.md")
+    assert "[qc1]" in sealed
+    write(folder, "sealed_questions.md", sealed.replace("[qc1]", "[b1]"))
+    own = [claim("qc1"), claim("qc2")]
+    mine = claim("b1", statement="Widgets are tuned by a machine.")
+    write(folder, "claims_questions.jsonl", jsonl(own + ([mine] if borrowed else [])))
+    checks(folder)
+    if borrowed:
+        rows = [{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2", "b1")]
+        write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
+        assert on.finish()[1]["revise"] is True
+        write(folder, "claims_questions.jsonl", jsonl(own))
+        rechecked(folder)
+    _, out = on.finish(*(["--revised"] if borrowed else []))
+    # a checked bank claim nobody read again in this round carries no key, borrowed once or never
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 1
+    readings = out["claims_out"]["readings"]
+    assert out["checks"]["bank"] == 1
+    assert [readings[k] for k in ("agree", "disagree", "out_of_form")] == [0, 0, 0]
+
+
+def test_an_ordinary_send_back_loses_nothing_and_reads_only_what_changed(on):
+    folder = on.p("next")
+    checks(folder, verdicts={"qc2": "changed"})
+    mended = claim("qc2", statement="Widgets are oiled by hand.")
+    rows = jsonl([claim("qc1"), mended])
+    seen, result = to_the_end(on, lambda: write(folder, "claims_questions.jsonl", rows))
+    assert [p for p, _ in seen] == ["prepare_revising", "prepare_revising", "prepared"]
+    assert seen[1][1] == [mended["statement"]]
+    assert result["checks"]["claims"] == {
+        "confirmed": 3,
+        "changed": 0,
+        "overstated": 0,
+        "not verified": 0,
+    }
+    assert result["checks"]["keys_not_signed"] == 0
+    assert result["claims_out"]["not_confirmed"] == 0
+
+
+def test_a_claim_changed_after_the_re_check_ends_in_a_round_with_its_key_marked(on):
+    folder = on.p("next")
+    checks(folder, verdicts={"qc1": "changed"})
+    on.finish()
+    fixed = claim("qc1", statement="Widgets are tuned by a machine.")
+    write(folder, "claims_questions.jsonl", jsonl([fixed, claim("qc2")]))
+    rechecked(folder)
+    late = [OTHER, claim("qc2"), claim("qc3")]  # changed again, and one more nobody was given
+    write(folder, "claims_questions.jsonl", jsonl(late))
+    assert cme.checks_missing(folder, "sealed_questions.md", revised=True) == []
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 1
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert cme.UNREAD_WHY in evidence and "expert opinion, not yet signed" in evidence
+    # put back as it was read, its verdict counts again
+    write(folder, "claims_questions.jsonl", jsonl([fixed, claim("qc2")]))
+    assert on.finish("--revised")[1]["checks"]["keys_not_signed"] == 0
+
+
+def test_a_folder_without_the_lists_goes_on_as_before(on):
+    folder = on.p("next")
+    checks(folder)
+    for part in ("questions", "case"):
+        os.remove(os.path.join(folder, cme.CHECKS_LIST % part))
+    write(folder, "claims_questions.jsonl", jsonl([OTHER, claim("qc2")]))
+    _, out = on.finish()
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 0
+
+
+def test_the_list_keeps_what_the_checker_was_given_and_takes_new_ids(on):
+    folder = on.p("next")
+    sealed = "sealed_questions.md"
+    assert cme.checks_inputs(folder, sealed) == 2
+    write(folder, "claims_questions.jsonl", jsonl([OTHER, claim("qc2"), claim("qc3")]))
+    assert cme.checks_inputs(folder, sealed) == 3
+    rows = cme.checks_lines(os.path.join(folder, cme.CHECKS_LIST % "questions"))
+    assert [r["id"] for r in rows] == ["qc1", "qc2", "qc3"]
+    assert rows[0]["statement"] == claim("qc1")["statement"]
+
+
+@pytest.mark.parametrize(
+    "field", ["statement", "kind", "tier", "source", "url", "locator", "anchor"]
+)
+def test_every_field_the_checker_reads_a_claim_by_is_compared(on, field):
+    folder = on.p("next")
+    sealed = "sealed_questions.md"
+    checks(folder)
+    assert set(cme.checks_read(folder, sealed, cme.checks_used(folder))) == {"qc1", "qc2"}
+    other = {"tier": 2, "kind": "mechanism", "source": {"title": "T", "body": "B", "year": 2020}}
+    changed = claim("qc1", **{field: other.get(field, "https://example.org/other")})
+    write(folder, "claims_questions.jsonl", jsonl([changed, claim("qc2")]))
+    assert set(cme.checks_read(folder, sealed, cme.checks_used(folder))) == {"qc2"}
+    write(
+        folder, "claims_questions.jsonl", jsonl([dict(claim("qc1"), fact="tuning"), claim("qc2")])
+    )
+    assert set(cme.checks_read(folder, sealed, cme.checks_used(folder))) == {"qc1", "qc2"}
+
+
+def test_a_new_plan_clears_the_checks_of_the_round_before(on):
+    """Its claims would have the same ids, and its solver's and item check's files look whole."""
+    folder = on.p("next")
+    checks(folder, verdicts={"qc1": "changed"})
+    on.finish()
+    rechecked(folder)
+    write(folder, "claims_log_questions.md", "none")
+    keep = {n for n in os.listdir(folder) if n.startswith(("plan", "sealed", "kit", "evidence"))}
+    cme.checks_clear(folder)
+    assert set(os.listdir(folder)) == keep
+    cme.checks_clear(str(on.p("nowhere")))
+    # `turn --prepare` does it when it plans anew
+    checks(folder)
+    os.remove(os.path.join(folder, "plan.json"))
+    turn(on)
+    assert os.path.isfile(os.path.join(folder, "plan.json"))
+    assert not [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+
+
+def test_which_repeats_are_two_claims(tmp_path):
+    def ids(*rows, case=(), plan=()):
+        write(str(tmp_path), "claims_questions.jsonl", jsonl(rows))
+        write(str(tmp_path), "claims_case.jsonl", jsonl(case))
+        doc = {"items": [{"item": 1, "claims": list(plan)}]}
+        write(str(tmp_path), "claims_plan.json", json.dumps(doc))
+        return cme.repeated_claim_ids(str(tmp_path))
+
+    one, held = claim("qc1"), dict(claim("b1"), standing="signed", checked="2026-12-01")
+    assert ids(one, claim("qc2"), plan=[held]) == set()
+    assert ids(one, one) == ids(one, case=[one]) == set()  # the same claim written twice
+    assert ids(one, dict(one, locator="Section 9")) == {"qc1"}
+    assert ids(one, case=[dict(one, kind="dose")]) == {"qc1"}
+    assert ids(claim("b1"), plan=[held]) == set()  # the bank's own claim, copied
+    assert ids(dict(claim("b1"), statement="Another."), plan=[held]) == {"b1"}
+    assert ids(plan=[held, held]) == set()  # offered to two items
+    assert cme.repeated_claim_ids(str(tmp_path / "none")) == set()
 
 
 def test_planted_faults_are_each_reported_sent_back_once_then_kept_for_the_examiner(on):

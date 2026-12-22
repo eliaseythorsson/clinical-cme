@@ -30,7 +30,7 @@ from .keys import (
 )
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
-from .utilities import die, load_json, read_text
+from .utilities import CmeError, die, load_json, read_text
 from .work import KIT_FOR, SEALED_FILES
 
 # ---------------------------------------------------------------- the lint of a written round
@@ -86,9 +86,8 @@ KIT_CASE_SECTIONS = (
     "Model answer",
     "Differential",
     "Briefing",
-    "Pearls",
     "Reading",
-)  # the rubric: in the key
+)  # the rubric: in the key; no "Pearls" since issue #749 (a kit that has it is read as before)
 KIT_READING = "Reading"
 KIT_LISTENING = "Listening"
 # Both kits also have "Figures" unless the learner turned figures off (ADR 0016; rule 8's Figures
@@ -103,11 +102,14 @@ FIGURE_SLOT_RE = re.compile(
     r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I
 )
 # The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
-# part of an item's feedback and one per rubric element and mark:
+# part of an item's feedback and one per rubric element and mark it can lose a mark by:
 #   <!-- block: Q1 model -->           the item's own text (BLOCK_ITEM_KINDS)
 #   <!-- block: Q4.2 missed -->        the 2nd element of Q4's rubric block, marked missed
 #   <!-- /block -->
-# An item the plan gives an evidence depth beyond the first also has a `deeper` block.
+# An item the plan gives an evidence depth beyond the first also has a `deeper` block. Since
+# issue #749 the feedback teaches each point once: an element answered well has its step line and
+# no block, and the case has no pearls. A kit written before that holds an `n hit` block per
+# element and `case pearls`: allowed (BLOCK_ITEM_OPTIONAL, RUBRIC_MARKS), never asked for.
 BLOCK_RE = re.compile(
     r"<!--[ \t]*block:[ \t]*([A-Za-z0-9_]+?)(?:\.(\d+))?[ \t]+([A-Za-z]+)[ \t]*-->[ \t]*\n"
     r"(.*?)\n?[ \t]*<!--[ \t]*/block[ \t]*-->",
@@ -117,8 +119,10 @@ BLOCK_OPEN_RE = re.compile(r"<!--\s*block\b")
 BLOCK_ITEM_KINDS = {
     "mcq": ("reveal", "model", "distractors", "hit", "missed"),
     "focused": ("reveal", "model", "decisive"),
-    "case": ("reveal", "model", "differential", "pearls"),
+    "case": ("reveal", "model", "differential"),
 }
+BLOCK_ITEM_OPTIONAL = {"case": ("pearls",)}
+ELEMENT_BLOCK_MARKS = ("partial", "missed")  # a block per element and mark that costs marks
 BLOCK_DEEPER = "deeper"
 KIT_DEEPER = BLOCK_DEEPER
 # The Under the hood note (rule 8, standards_kits_hood.md; ADR 0017): one per round, in the kit of the
@@ -520,6 +524,56 @@ def folder_claim_ids(folder):
     per line). None when the folder holds neither. A line that is not JSON is skipped here."""
     found = folder_claim_statements(folder)
     return None if found is None else set(found)
+
+
+def repeated_claim_ids(folder):
+    """The ids under which the author's files (`claims_<part>.jsonl`) hold a claim that is not the
+    one already held under it, there or among the plan's (CLAIMS_PLAN_FILE): a correction added as a
+    second line, or an id of the bank's given to another claim. Such an id carries no key and no card
+    (claims_checks.py). The same claim written twice is no fault."""
+    held, out = {}, set()
+
+    def says(c):
+        return [c.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator")]
+
+    names = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
+    try:
+        plan = (
+            load_json(os.path.join(folder, CLAIMS_PLAN_FILE)) if CLAIMS_PLAN_FILE in names else {}
+        )
+    except CmeError:
+        plan = {}
+    for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
+        for c in (item.get("claims") if isinstance(item, dict) else None) or []:
+            if isinstance(c, dict):
+                held.setdefault(c.get("id"), says(c))
+    for name in names:
+        if not CLAIMS_PART_RE.match(name):
+            continue
+        for line in read_text(os.path.join(folder, name)).splitlines():
+            try:
+                c = json.loads(line)
+            except ValueError:
+                continue
+            if not (isinstance(c, dict) and isinstance(c.get("id"), str)):
+                continue
+            if held.setdefault(c["id"], says(c)) != says(c):
+                out.add(c["id"])
+    return out
+
+
+def repeated_claims_problem(folder, plan):
+    """[the line for repeated_claim_ids, a count only], or [] (and with `claims_first` off). `keys`
+    refuses the round for it, before any checker has read the claims; `finish-prepare`, which runs
+    after them, never stops for it: it sends the round back once (checks_compose), so that a
+    claim changed for it is read again."""
+    n = len(repeated_claim_ids(folder)) if (plan or {}).get("claims_first") else 0
+    if not n:
+        return []
+    return [
+        "%d claim id%s given to two claims (claims_<part>.jsonl, claims_plan.json): to correct a "
+        "claim, replace the line; a new claim takes a new id" % (n, "" if n == 1 else "s")
+    ]
 
 
 def folder_claim_statements(folder):
@@ -1004,17 +1058,20 @@ MCQ_TEACH_KINDS = ("reveal", "model", "distractors", BLOCK_TEACH)
 
 
 def kit_marks(plan):
-    """The blocks rule 8 asks per rubric element: one per mark, or with the plan's `claims_first`
-    (issue #452) one `teach` block, which the examiner writes the feedback on any mark from."""
+    """The blocks rule 8 asks per rubric element: one per mark that costs marks (partial, missed;
+    issue #749: an element answered well has its step line), or with the plan's `claims_first`
+    (issue #452) one `teach` block, which the examiner writes the feedback on a miss from."""
     if (plan or {}).get("claims_first") is True:
         return (BLOCK_TEACH,)
-    return RUBRIC_MARKS
+    return ELEMENT_BLOCK_MARKS
 
 
 def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
     """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
     (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth.
-    With teaching blocks (claims first) an MCQ has one `teach` block in place of `hit` and `missed`."""
+    With teaching blocks (claims first) an MCQ has one `teach` block in place of `hit` and `missed`.
+    With the default `marks`, every block a kit may hold for the item's elements (the `n hit`
+    blocks of a kit written before issue #749 too)."""
     kinds = BLOCK_ITEM_KINDS.get(typ, ())
     if typ == "mcq" and BLOCK_TEACH in marks:
         kinds = MCQ_TEACH_KINDS
@@ -1046,6 +1103,7 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         allowed.update(
             want
             + required_blocks(kid, h.get("type"), rubrics.get(kid))
+            + [block_id(kid, None, k) for k in BLOCK_ITEM_OPTIONAL.get(h.get("type"), ())]
             + [block_id(kid, None, BLOCK_DEEPER)]
         )
         if BLOCK_TEACH in kit_marks(plan):  # claims first: a teaching block stays short
@@ -1710,6 +1768,7 @@ def cmd_keys(args):
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
     claims = folder_claim_statements(folder) if folder else None
     lint = lint_round(files, plan, kits_required=False, claims=claims)
+    problems = problems + repeated_claims_problem(folder, plan)
     problems = problems + lint["blocking"]
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:

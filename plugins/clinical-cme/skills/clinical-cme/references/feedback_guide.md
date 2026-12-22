@@ -35,10 +35,16 @@ to the same, by rules 2 and 3 and rule 4 (the pitch) of `standards.md`:
 The order of the messages and of their sections, written live: `feedback_live.md` §2. What
 each section says, below.
 
+**One home per point.** A message explains each rule once. An element answered well has its
+step line and no more; an element marked down is a numbered point, the only place its rule is
+explained, and its step sends there (`→ ①`). Elements on one rule are one point; every other
+part names a point by its number or leaves it out. The elements, the learner's words and the
+gaps' full text stay in the grading form.
+
 ### A. Reveal
 For each item of the part: the topic (blueprint ID and label), and why it was chosen in plain
-words, e.g. "Due for spaced review — last tested 23 Sep, 3/5, gap on chronicity of
-hyponatraemia" or "New topic; perioperative medicine is weighted up because you rated
+words, e.g. "Tested before — last on 23 Sep, 3/5, gap on chronicity of hyponatraemia" (whether
+due or not) or "New topic; perioperative medicine is weighted up because you rated
 it 2/5". Name the prior open gaps this round re-tested. If the case was a drill
 (`drills.md`), say which pattern it targeted and whether the learner avoided it.
 
@@ -46,38 +52,38 @@ it 2/5". Name the prior open gaps this round re-tested. If the case was a drill
 In the order answered. For each question: the correct letter, the learner's answer, and the
 verdict. Then why the correct option is right (the decisive data point in the stem); why each
 tempting distractor is wrong, in one line each — what scenario it would be correct for; and an
-evidence briefing scaled to the answer (§4), with a granular source.
+evidence briefing scaled to the answer (§4), with a granular source, holding nothing those lines said.
 
 The mastery score: `feedback_live.md` §2 B.
 
 ### B2. Focused questions
 In the order answered. Grade the reasoning against the key, not how well it is written:
 
-1. **The rubric, every time**: each element with its mark (✓ hit, ◐ partial, ✗ missed) and the
-   learner's words that earned it, as a short list. The draft writes it from your marks.
-2. **The verdict** with the mastery score, opening with the learner's own words.
-3. **Best answer** in two to four sentences.
-4. **The decisive point**: the datum or rule that settles the decision, and the tempting wrong
+1. **The result**, two to four sentences opening with the learner's own words: the mastery
+   score, what was right, what cost marks (its point's number). Then the answer in one or two
+   sentences.
+2. **The answer, step by step**, every time: each element's mark (✓ hit, ◐ partial, ✗ missed)
+   and its step, a miss with its point's number. The draft writes it from your marks.
+3. **The decisive point**: the datum or rule that settles the decision, and the tempting wrong
    turn — what scenario it would be right for.
-5. **Teaching per element**, by its mark (§4), with a granular source.
+4. **What to take from it**: a numbered point for each element marked down that the decisive
+   point does not teach (§3, §4), most important first.
 
 The mastery score, 0–5, and when an answer outside the key is credited: `feedback_live.md`
 §2 B2.
 
 ### C. Case
-1. **The rubric, every time**, by stage, as for a focused question: Stage 1 reasoning
-   (differential, discriminating tests, predicted results, interim management) apart from
-   Stage 2 (final diagnosis, management, disposition). Then the verdict and mastery 0–5 from
-   the rubric, opening with the learner's own words.
-2. **Final diagnosis and one-paragraph model answer.**
-3. **Teaching per element**, by its mark (§4). A test the learner did not order is taught as
+1. **The result**, as for a focused question, then the final diagnosis in one or two sentences.
+2. **The case, step by step**, every time, by stage: Stage 1 reasoning (differential,
+   discriminating tests, predicted results, interim management) apart from Stage 2 (final
+   diagnosis, management, disposition). Read down, the steps are the model answer.
+3. **What to take from it**: the numbered points. A test the learner did not order is taught as
    §6.2 says.
 4. **How the differential separates**: a compact table, typically 3–4 rows:
    diagnosis | features for | features against | test that separates | expected result.
-   Include the incidental findings and say why they were noise.
-5. **Pearls / pitfalls**: one to three, specific and actionable.
+   No rule a point states; include the incidental findings and say why they were noise.
 
-### D. Gap summary
+### D. Round summary
 Written live: `feedback_live.md` §2 D.
 
 ### E. Further reading (optional, short)
@@ -90,7 +96,7 @@ pointers; `templates/resource_library.md` lists dependable starting points by do
 What of them goes into the grading form: `feedback_live.md` §2 E.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
-Up to three podcast episodes for the round, straight after Further reading: how each is found,
+Podcast episodes for points that mattered, straight after Further reading: how each is chosen,
 its form and what goes into `round.json` are in `listening.md`.
 
 ### Figures (when `figures.on` is true in the `start` output)
@@ -107,7 +113,7 @@ the learner replies. One reflection covers the whole round.
 ## 3. The evidence briefing
 
 For each missed or uncertain point, typically 120–300 words: an argument for this patient,
-not a run of citations.
+not a run of citations. A point's heading is its rule in one sentence.
 
 - **The rule**: the decision, threshold or step, stated plainly. ("With unknown duration,
   treat hyponatraemia as chronic: limit the rise to 8 mmol/L in 24 h, and to 6 mmol/L in
@@ -146,14 +152,15 @@ so this opening is always yours (§7).
 Two things set what an item's feedback holds: how it was answered today, and how often the
 learner has answered that topic well before (the **evidence depth**, §4.1). The prepared blocks
 follow this table: a full briefing for *missed*, a shorter one for *partial* (none for an MCQ),
-two or three lines for *hit*. The draft picks by your marks.
+two or three lines for an MCQ's *hit*. The draft picks by your marks.
 
 | Learner's answer today | Feedback |
 |---|---|
 | Wrong, any confidence | Full briefing (§3), at the first depth whatever the topic had earned |
 | Correct but marked unsure or guess, or a specific uncertainty stated | Full briefing on the uncertain point, at the first depth; with a depth of 3 or 4, two or three more lines from the depth below |
-| Correct and sure, nothing flagged | Two or three lines (why correct, one pearl, source line); with a depth of 2–4, followed by the evidence at that depth (§4.1) |
-| A rubric element (or an MCQ), with `claims_first` in the plan | Its teaching block (`teach`, rule 8): the examiner writes the feedback on the mark from its facts (a miss: the full briefing; a partial: what was lacking; a hit: two lines), adding no figure, dose or source it, the key or the answer does not hold |
+| An MCQ correct and sure, nothing flagged | Two or three lines (why correct, one thing to keep, source line); with a depth of 2–4, followed by the evidence at that depth (§4.1) |
+| A rubric element answered well | Its step line |
+| A rubric element marked down (or an MCQ), with `claims_first` in the plan | Its teaching block (`teach`, rule 8): the examiner writes the feedback on the mark from its facts, adding no figure, dose or source it, the key or the answer does not hold |
 
 For focused questions and the case, "correct" means mastery ≥ 4; a focused answer at 3 with
 the right decision but weak reasoning gets a briefing on the reasoning that was missing.
@@ -209,7 +216,7 @@ instead the feedback says so and uses it:
    not have changed management in their plan) may be quoted for completeness, marked as
    unseen, without grading down.
 
-The differential table and the model answer follow the same marking: a value the learner did
+The differential table and the steps follow the same marking: a value the learner did
 not see carries "(not ordered)" beside it. A prepared block for a missed testing element is
 written for the test not ordered; one for a hit, for the result seen.
 
@@ -223,28 +230,21 @@ Cite the guideline or paper, not this brief. `save` warns when the feedback as s
 the simulation fails a run for it.
 
 A term the learner would act on (a panel of tests, a work-up, a group of drugs) says what it
-holds where it is used; where the source does not say, the text says so. What decides the
-answer is restated, briefly, where it decides it, never pointed back to ("the four conditions
-above"): each part is read on its own, and `save` warns on such a pointer.
+holds where it is used; where the source does not say, the text says so. Within a message a
+rule is named by its point's number (`→ ①`), never by "above" or "earlier" (`save` warns);
+what another message or an earlier round taught is restated, briefly, where it decides the answer.
 
 ## 7. Prepared text and live text
 
-Most of what the feedback says does not depend on the answer: the model answer, why each
-distractor is wrong, the decisive point, the briefing on each rubric element. It is written as
-finished text when the round is prepared, in the kits' **prepared blocks** (rule 8 of
-`standards_kits.md`), and source-checked with the round. What only the answer can prompt is written
-live, once the answers are in. Live grading stays honest because the marks come first and the
-text follows them, never the other way round.
+What does not depend on the answer (the answer and its steps, why each distractor is wrong, the
+decisive point, the briefing on each rubric element) is written as finished text when the round
+is prepared, in the kits' **prepared blocks** (rule 8 of `standards_kits.md`), and
+source-checked with the round. The marks come first and the text follows them (`grading.md` §2).
 
-Live, in every message:
-
-- the glossary line (§6.1), the verdict lines and the score so far;
-- **the opening in the learner's own words**: what they wrote or doubted, answered first (§3);
-- calibration, transfer between items, the gap summary and the coding line (`feedback_live.md` §2 D);
-- the sibling line and the record line, where the form gives them (`feedback_live.md` §4.2, §4.3);
-- **credit for a defensible answer outside the key**, and **corrections to the key** (`grading.md` §2.4);
-- the reading and listening picks (§2 E, `listening.md`), the figure links and any figure found
-  for a gap the answer showed (`feedback_live.md` §2, Figures), and the reflection prompt.
-
-How the examiner marks first, then sends each block as it stands or as its §2.3 allows: `grading.md`
-§2. A prepared block is written so that it can be sent as it stands.
+Live, in every message: the glossary line (§6.1), the result and the score so far;
+**the opening in the learner's own words**, what they wrote or doubted answered first (§3); the
+order of the points and the round summary, the sibling and record lines (`feedback_live.md`
+§2 D, §4.2, §4.3); **credit for a defensible answer outside the key** and **corrections to the
+key** (`grading.md` §2.4); the reading and listening picks (§2 E, `listening.md`), the figure
+links (`feedback_live.md` §2, Figures) and the reflection prompt. A prepared block is written so
+that it can be sent as it stands.

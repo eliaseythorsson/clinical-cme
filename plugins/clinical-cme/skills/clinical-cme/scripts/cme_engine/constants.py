@@ -11,10 +11,11 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "5.13.0"  # page.html carries <meta name="cme-page-version" content="5.13.0">
+PAGE_VERSION = "5.14.0"  # page.html carries <meta name="cme-page-version" content="5.14.0">
 
 DEFAULT_CONFIG = {
-    # The mix a new learner starts with: one focused question and the case, about 35 minutes
+    # One mix for every round: one focused question and the case, about 35 minutes (what a new
+    # learner starts with is NEW_LEARNER_ROUNDS)
     # (MINUTES_PER). MCQs are the learner's choice (onboarding.md §2).
     "session_minutes": 35,
     "mcqs": 0,
@@ -35,6 +36,9 @@ DEFAULT_CONFIG = {
     # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
     "claims_signing": None,  # the owner's signing page (its slug), whose signatures not yet
     # merged into the claims bank his own rounds read at once (issue #427); null: none
+    "unsigned_cards": False,  # the owner's own deck (issue #756, ADR 0033): a card held back only
+    # for a signature on a dose or threshold is released marked UNSIGNED. Off unless he turned it
+    # on, and without a signing page it does nothing; read through claims_signing.unsigned_cards
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
@@ -79,6 +83,17 @@ DEFAULT_CONFIG = {
     # (`websites --result`, websites.py); None: never checked
     "websites": None,
     "websites_reminder": True,  # false: the learner declined the setup of the websites for good
+}
+# Two kinds of round that take turns (issue #759): `mcqs`, `focused` and `case` are the first and
+# the optional `config.other_round`, an object of the same three, is the second; without it (every
+# ledger from before) all rounds are the first. What setup gives a new learner who names no mix:
+# two focused questions, then the case alone. DEFAULT_CONFIG keeps the single mix: it is also what
+# an existing ledger that lacks a setting reads.
+NEW_LEARNER_ROUNDS = {
+    "mcqs": 0,
+    "focused": 2,
+    "case": False,
+    "other_round": {"mcqs": 0, "focused": 0, "case": True},
 }
 DEFAULT_PROFILE = {
     "display_name": None,
@@ -163,6 +178,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "spacing_preset_set_at",
     "claims_inbox",
     "claims_signing",
+    "unsigned_cards",
     "websites",
     "websites_reminder",
 )
@@ -179,18 +195,33 @@ CONTENT_NEUTRAL_PROFILE = (
     "library",
     "tools",
 )
-# Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
-# one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of
-# a length its feed does not give). The episodes come from the episode index: the file the
-# examiner downloads from LISTEN_URL into the work folder as LISTEN_INDEX_FILE, or the snapshot
-# shipped in templates/ (LISTEN_SNAPSHOT); `listen-match` writes its picks to LISTEN_PICKS_FILE,
-# which `save` reads. A keyword found in the first LISTEN_LEAD characters of a description counts
-# for more than one further down. LISTEN_LINK_RE: a pick's links (the any-app link, the episode's
-# own page, Apple Podcasts; a Spotify episode page in a session of an older version).
-LISTEN_MINUTES = (5, 120)
-LISTEN_PICKS = 3
+# Listening (issues #50, #209, #238, #751; references/listening.md): an episode for each point of
+# an item that mattered, up to LISTEN_FOCI points an item, of any length. The episodes come from
+# the episode index: the file the examiner downloads from LISTEN_URL into the work folder as
+# LISTEN_INDEX_FILE, or the snapshot shipped in templates/ (LISTEN_SNAPSHOT). `listen-match`
+# lists LISTEN_SHORTLIST episodes for each point (a focus), the examiner chooses among them, and
+# the shortlists and the choices are kept in LISTEN_PICKS_FILE, which `save` reads. A keyword
+# found in the first LISTEN_LEAD characters of a description counts for more than one further
+# down; the words of a keyword of several words may also stand within LISTEN_NEAR characters of
+# each other; a keyword found in more than LISTEN_WIDE episodes is reported as too wide to tell
+# episodes apart. LISTEN_ABOUT: the characters of an episode's description the examiner is shown.
+# What the learner said of an episode (LISTEN_VERDICTS) is kept with the pick in the ledger's
+# `listening.cases`, the newest LISTEN_CASES_MAX: from LISTEN_BAR_MIN verdicts on, the fit below
+# which episodes were not worth giving is read off them, and the newest LISTEN_REPLAY_MAX are
+# matched again at each testing note. LISTEN_LINK_RE: a pick's links (the any-app link, the
+# episode's own page, Apple Podcasts; a Spotify episode page in a session of an older version).
+LISTEN_FOCI = 4
+LISTEN_SHORTLIST = 5
 LISTEN_LEAD = 500
-LISTEN_RUNGS = ("specific", "topic", "broad")
+LISTEN_NEAR = 80
+LISTEN_WIDE = 300
+LISTEN_ABOUT = 220
+LISTEN_VERDICTS = ("good", "weak", "wrong")
+LISTEN_ON = ("title", "lead", "notes", "broad")  # where an episode holds its focus's entity
+LISTEN_CASES_MAX = 200
+LISTEN_BAR_MIN = 8
+LISTEN_REPLAY_MAX = 20
+LISTEN_RUNGS = ("specific", "topic", "broad")  # a pick of an older version says how it was found
 LISTEN_INDEX_FILE = "episodes.jsonl.gz"
 LISTEN_PICKS_FILE = "listening_picks.json"
 LISTEN_SNAPSHOT = "episode_snapshot.jsonl"
@@ -321,10 +352,6 @@ LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).
 FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"
-# The length of a round's feedback over both messages (references/feedback_live.md §5; owner,
-# 2026-12-19, #704): about this many words for a round of about 55 minutes. `save` notes a
-# feedback over it with the words per part, as a record; nobody shortens the feedback to meet it.
-FEEDBACK_WORDS_TARGET = 4500
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2
@@ -387,6 +414,14 @@ EVIDENCE_DEPTHS = (("guidance", 0), ("studies", 1), ("design", 2), ("frontier", 
 CONFIDENCE_LEVELS = ("sure", "unsure", "guess")
 CONF_PROB = {"sure": 0.9, "unsure": 0.6, "guess": 0.3}
 MIN_SESSIONS_FOR_REVIEW = 3
+# Hidden retests (issue #755, ADR 0041): the share of focused questions and of cases that ask an
+# earlier decision point again, the least and the most the chance of one item may be while it
+# makes up for the rounds before, how old that point is at least, and how many make a mean worth
+# showing.
+HIDDEN_RETEST_SHARE = 1 / 8
+HIDDEN_RETEST_CHANCE = (0.5, 4)  # as multiples of the share: 1 in 16, 1 in 2
+HIDDEN_RETEST_DAYS = 21
+HIDDEN_RETEST_MIN = 20
 REVIEW_GRACE_DAYS = 21
 ART_MAX = {"DG": 2, "PR": 2, "DDX": 2, "TEST": 2, "META": 1, "MGMT": 2}
 ART_LABELS = {
