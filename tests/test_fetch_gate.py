@@ -987,6 +987,14 @@ def test_a_helper_cannot_write_the_lists_the_gate_or_the_log(tool, agent, tmp_pa
 
 
 @pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="needs symbolic links")
+def test_a_guarded_folder_is_guarded_in_any_case():
+    # on a Mac's disk `Plugins` and `plugins` are one folder
+    places = ("/Users/x/.claude/plugins/p", None)
+    for path in ("/Users/x/.claude/Plugins/P/hooks/hooks.json", "/users/X/.claude/plugins/p/a"):
+        assert gate.guarded("Write", {"file_path": path}, places)
+    assert not gate.guarded("Write", {"file_path": "/Users/x/.claude/plugins/pq/a"}, places)
+
+
 def test_a_link_into_a_guarded_folder_is_followed(tmp_path):
     root, data = tmp_path / "plugin", tmp_path / "data"
     root.mkdir()

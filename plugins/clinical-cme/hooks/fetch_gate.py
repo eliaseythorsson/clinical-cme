@@ -324,6 +324,9 @@ def is_own_agent(agent_type):
 
 
 def _inside(path, folder):
+    """Whether a path lies in a folder; in any case, as a Mac's disk and Windows' tell none
+    apart (`Hooks` is `hooks` there)."""
+    path, folder = path.lower(), folder.lower()
     try:
         return os.path.commonpath([path, folder]) == folder
     except ValueError:  # different drives
