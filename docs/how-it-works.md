@@ -48,8 +48,9 @@ reasoning) and a **full case**. In order:
 
 Each answer may carry a confidence (sure, unsure, guess). Feedback teaches the missing point itself
 ([`feedback_guide.md`](../plugins/clinical-cme/skills/clinical-cme/references/feedback_guide.md)),
-and every free-text item opens with its rubric: each element, its mark and the learner's words that
-earned it ([ADR 0009](adr/0009-prepared-feedback-adapted-live.md)). The log of each round is
+and every free-text item shows its answer step by step: each expected element as marked, hit,
+partial or missed ([ADR 0040](adr/0040-one-home-per-point.md)); the learner's words that earned
+each mark are kept in the record. The log of each round is
 verbatim and append-only; corrections are errata, never edits.
 
 ## Blinding
@@ -108,8 +109,8 @@ scored generously and opens no gap
 
 **Marks before text.** The author prepares feedback per rubric element so the learner does not
 wait; the engine assembles it only after every element is marked against the learner's words. The
-examiner sends a finished block as it stands unless a check line, a corrected key or the
-feedback's length calls for a change, and the log records which were used, changed or dropped
+examiner sends a finished block as it stands unless a check line, a corrected key, the cause of
+the miss or a repeat calls for a change, and the log records which were used, changed or dropped
 ([ADR 0009](adr/0009-prepared-feedback-adapted-live.md)). The engine also lints a prepared round
 against the numbered rulebook ([ADR 0007](adr/0007-one-rulebook-for-items.md)).
 
@@ -280,8 +281,11 @@ for: the model downloads the episode index, one file built weekly from the liste
 the best few episodes for each point that mattered, and the examiner chooses among them (issues
 #238, #751). What the learner says of an episode is kept in the ledger and moves the ranking.
 Conversations, the store and the code run in the learner's Claude account and are processed by
-Anthropic under that account's terms. Nothing goes to the maintainer; there is no telemetry. Cases
-are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
+Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer
+unless the learner was invited to the claims bank and turned claims first on: then the facts
+behind their rounds, with their sources, and the ids of claims a dispute of theirs corrected go to
+the bank owner's inbox page, where he sees who sent them; never answers, scores or profile
+([ADR 0033](adr/0033-corroboration-signing-and-re-reading.md)). Cases are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
 it removed ([SKILL.md, "Boundaries"](../plugins/clinical-cme/skills/clinical-cme/SKILL.md)).
 
 ## Limitations
