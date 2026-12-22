@@ -3233,8 +3233,11 @@ def prep_done(E, work, flags):
     if prep_only(E, work):
         mark = prep_mark(E, work)
         line = "Next round prepared."
-        if "library" in mark and mark["library"] != E.LIBRARY_REACHED:
-            line = LIBRARY_NOT.get(mark["library"], LIBRARY_NOT[None])
+        if "library" in mark or mark.get("library_asked"):
+            # asked for and not noted yet: the round was written before the next call (#761)
+            reach = mark["library"] if "library" in mark else E.library_reach(next_folder(E, work))
+            if reach != E.LIBRARY_REACHED:
+                line = LIBRARY_NOT.get(reach, LIBRARY_NOT[None])
         nxt["say"] = [{"line": line, "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
     if flags["testing"]:
