@@ -2138,7 +2138,8 @@ def test_every_file_maintain_loads_is_named_where_a_run_compiles_or_copies_it():
         assert [m for m in CENTRAL_MODULES if "`%s.py`" % m not in text] == [], doc
     with open(os.path.join(root, ".github", "workflows", "tests.yml"), encoding="utf-8") as fh:
         ci = fh.read()
-    assert "maintain.py maintain_engine.py central_*.py" in ci
+    # every tracked file is compiled, so none can be left out of a list
+    assert "git ls-files -z '*.py' | xargs -0 python -m py_compile" in ci
 
 
 LOADER_PROBE = """

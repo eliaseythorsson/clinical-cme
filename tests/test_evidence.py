@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -437,7 +438,7 @@ def test_html_markdown_and_jats_are_read_by_their_headings(tmp_path):
     assert ei.jats_blocks(jats) == [
         (None, "Abstract", "Short summary."),
         (None, "Treatment › Duration", "Give 14 days."),
-        (None, "Duration › Table 2", "Uncomplicated 14 days"),
+        (None, "Duration › Table 2", "Uncomplicated | 14 days"),
     ]
     with pytest.raises(ValueError):
         ei.jats_blocks(b'<!DOCTYPE a [<!ENTITY x "y">]><article/>')
@@ -700,7 +701,7 @@ def test_text_is_kept_only_under_a_licence_that_permits_redistribution():
     assert docs[4]["error"] == "not found at Europe PMC" and "`expect` words" in docs[5]["error"]
     # a DOI pinned by hand that Europe PMC lacks still gives the checker its address
     assert docs[4]["url"] == "https://doi.org/10.1/gone" and docs[5]["url"] is None
-    assert ei.report(header).splitlines()[5].endswith("10.1/gone\tnot found at Europe PMC")
+    assert ei.report(header).splitlines()[5].endswith("10.1/gone\t\tnot found at Europe PMC")
     assert sum(1 for c in calls if c.endswith("/fullTextXML")) == 1  # only the open one is fetched
     assert ei.OPEN_LICENCES == ("cc0", "cc by", "cc by-sa")
 
@@ -970,7 +971,7 @@ def test_only_the_same_source_under_an_allowed_licence_is_kept():
     assert kept(nc) == (None, [])  # its text was not under a licence of this build
 
 
-def test_the_open_command_takes_the_build_before_and_goes_on_without_a_damaged_one(
+def test_the_open_command_takes_the_build_before_and_stops_at_a_damaged_one(
     tmp_path, monkeypatch, capsys
 ):
     (tmp_path / "s.json").write_text(json.dumps({"sources": [AF_SOURCE]}))
@@ -982,11 +983,13 @@ def test_the_open_command_takes_the_build_before_and_goes_on_without_a_damaged_o
         raise TimeoutError("timed out")
 
     monkeypatch.setattr(ei, "fetch", silent)
-    for name, kept in (("old.gz", 1), ("bad.gz", 0)):
-        args = ["open", "--sources", str(tmp_path / "s.json"), "--out", str(tmp_path / "o.gz")]
-        assert ei.main(args + ["--pause", "0", "--previous", str(tmp_path / name)]) == 0
-        said = json.loads(capsys.readouterr().out)
-        assert (said["unanswered"], said["kept"], said["indexed"]) == (1, kept, kept)
+    args = ["open", "--sources", str(tmp_path / "s.json"), "--pause", "0", "--out"]
+    assert ei.main(args + [str(tmp_path / "o.gz"), "--previous", str(tmp_path / "old.gz")]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert (said["unanswered"], said["kept"], said["indexed"]) == (1, 1, 1)
+    # what only the damaged build holds would be lost for good
+    assert ei.main(args + [str(tmp_path / "p.gz"), "--previous", str(tmp_path / "bad.gz")]) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False and not (tmp_path / "p.gz").exists()
 
 
 def test_a_power_a_fraction_and_a_list_of_terms_keep_their_meaning_in_the_index():
@@ -1006,6 +1009,381 @@ def test_a_power_a_fraction_and_a_list_of_terms_keep_their_meaning_in_the_index(
     ]
     deep = b"<article><body><p>" + b"<b>" * 5000 + b"x" + b"</b>" * 5000 + b"</p></body></article>"
     assert ei.jats_blocks(deep) == [(None, None, "x")]
+
+
+@pytest.mark.parametrize(
+    "markup, shown",
+    [
+        ("Give 1<sup>1</sup>/<sub>2</sub> widgets", "Give 1 1/2 widgets"),
+        ("Give 1 <sup>1</sup>\u2044<sub>2</sub> widgets", "Give 1 1/2 widgets"),
+        ("Give <sup>3</sup>/<sub>4</sub> of a widget", "Give 3/4 of a widget"),
+        ("CO<sub>2</sub> of 5 x 10<sup>9</sup>/L", "CO2 of 5 x 10^9/L"),
+        ("10<sup>9</sup>/2 widgets", "10^9/2 widgets"),  # no lowered part: a power
+    ],
+)
+def test_a_raised_and_a_lowered_figure_are_a_fraction_beside_its_whole_number(markup, shown):
+    """Read as "1^1/2", or as "11/2", one and a half is another dose."""
+    jats = "<article><body><p>%s</p></body></article>" % markup
+    assert ei.jats_blocks(jats.encode()) == [(None, None, shown)]
+    assert ei.html_blocks("<p>%s</p>" % markup) == [(None, None, shown)]
+
+
+def test_a_formulas_fraction_is_set_apart_from_the_whole_number_before_it():
+    half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>"
+
+    def shown(inner):
+        return ei.jats_blocks(("<article><body><p>%s</p></body></article>" % inner).encode())[0][2]
+
+    assert shown("Give <math><mn>1</mn>%s</math> widgets" % half) == "Give 1 1/2 widgets"
+    assert shown("Give 1<x><math><mrow>%s</mrow></math></x> of it" % half) == "Give 1 1/2 of it"
+    assert shown("Give <math>%s</math> of it" % half) == "Give 1/2 of it"
+    assert shown("Give 1<x>0</x>") == "Give 10"
+    assert shown("x<math>%s</math>" % half) == "x1/2"  # no whole number before it
+    assert shown("Give 1<x>st %s</x>" % half) == "Give 1st 1/2"
+
+
+MATH = [
+    ("<math><mroot><mn>8</mn><mn>3</mn></mroot></math>", "8^(1/3)"),
+    ("<math><msqrt><mn>16</mn></msqrt></math>", "√16"),
+    ("<math><msqrt><mi>a</mi><mo>+</mo><mi>b</mi></msqrt></math>", "√(a+b)"),
+    ("<math><msup><mn>10</mn><mrow><mn>9</mn></mrow></msup></math>", "10^9"),
+    ('<math><mfenced open="["><mi>a</mi><mi>b</mi></mfenced></math>', "[a,b)"),
+    ("<math><mn>1</mn><mfrac><mn>1</mn><mn>2</mn></mfrac></math>", "1 1/2"),
+    ("<math><mi>a</mi><annotation>\\a</annotation></math>", "a"),
+    ("30<sup>1</sup>50 mg", "30^1 50 mg"),
+    ("H<sub>2</sub>5 gear", "H2 5 gear"),
+    ("take <del>10 mg</del> 5 mg", "take [struck out: 10 mg] 5 mg"),
+]
+STYLED = 'style="Text-Decoration: line-through"'
+
+
+@pytest.mark.parametrize(
+    "markup, shown",
+    MATH
+    + [
+        ('30<a href="#r1">1</a>', "30 1"),
+        ("take <span %s>10 <span>mg</span></span> 5 mg" % STYLED, "take [struck out: 10 mg] 5 mg"),
+        ('aged <img alt="≥"> 5 and <img alt="less than">9', "aged ≥ 5 and less than 9"),
+        ('a <img alt="our building"> b<img>', "a b"),
+        ("a <img %s>b" % STYLED, "a b"),
+        ("a <svg><title>logo</title></svg>b<form>login</form>", "a b"),
+    ],
+)
+def test_an_html_page_keeps_its_figures_apart_and_its_formulas_signs(markup, shown):
+    assert ei.html_blocks("<p>%s</p><p>next</p>" % markup) == [
+        (None, None, shown),
+        (None, None, "next"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "markup, shown",
+    MATH
+    + [
+        ("30<xref>1</xref>", "30 1"),
+        (
+            "<alternatives><tex-math>\\frac12</tex-math><math><mn>5</mn></math></alternatives>",
+            "5",
+        ),
+        ("<alternatives><tex-math>x^2</tex-math><graphic/></alternatives>", "x^2"),
+        ("<alternatives><inline-graphic/><tex-math>x^2</tex-math></alternatives>", "x^2"),
+        ("aged <inline-graphic/>5 mg", "aged [image] 5 mg"),
+        ("aged <inline-graphic><alt-text>≥</alt-text></inline-graphic>5", "aged ≥5"),
+        ("take <x %s>10 mg</x> 5 mg" % STYLED, "take [struck out: 10 mg] 5 mg"),
+        ("one<break/>two", "one two"),
+    ],
+)
+def test_a_journals_xml_keeps_its_figures_apart_and_its_formulas_signs(markup, shown):
+    jats = "<article><body><p>%s</p></body></article>" % markup
+    assert ei.jats_blocks(jats.encode()) == [(None, None, shown)]
+
+
+TABLE = (
+    "<table><thead><tr><th>Gear</th><th>Low</th><th>High</th></tr></thead><tbody>"
+    "<tr><td>Widget</td><td></td><td>5 mg</td></tr>"
+    '<tr><td rowspan="2">Rod</td><td colspan="2">2 mg</td></tr>'
+    "<tr><td>1 mg</td><td><p>3 mg</p><p>4 mg</p></td></tr>"
+    '<tr><td colspan="3">Children</td></tr><tr><td></td><td></td><td></td></tr></tbody>'
+    "<tfoot><tr><td>a</td><td>b | c</td></tr></tfoot></table>"
+)
+LAID = ["Gear | Low | High", "Widget | [empty] | 5 mg", "Rod | 2 mg | [as left]"]
+
+
+def test_a_table_keeps_every_figure_under_its_own_heading():
+    """An empty cell was dropped, so a dose read under the heading before its own."""
+    rows = LAID + ["[as above] | 1 mg | 3 mg; 4 mg", "Children", "a | b ¦ c"]
+    assert [b[2] for b in ei.html_blocks("<h2>Dose</h2>" + TABLE + "<p>after</p>")] == (
+        rows + ["after"]
+    )
+    jats = "<article><body><table-wrap><label>T1</label>%s</table-wrap></body></article>" % TABLE
+    rows[3] = "[as above] | 1 mg | 3 mg 4 mg"
+    assert ei.jats_blocks(jats.encode()) == [(None, "T1", row) for row in rows]
+
+
+def html_texts(page):
+    return [(b[1], b[2]) for b in ei.html_blocks(page)]
+
+
+def test_what_stands_in_no_cell_of_a_table_stays_and_so_does_its_place():
+    page = (
+        "<h2>D</h2><p>before</p><table><caption>Doses in mg/kg</caption><tr><td>Drug</td><td>Dose"
+    )
+    page += (
+        "</td></tr>loose<tr><td>A</td><td>5</td></tr><tr><td></td><td></td></tr></table><p>after"
+    )
+    said = ["before", "Doses in mg/kg", "Drug | Dose", "loose", "A | 5", "after"]
+    assert html_texts(page) == [("D", x) for x in said]
+
+
+@pytest.mark.parametrize(
+    "cell, text",
+    [
+        ("<h4>5 mg</h4>", "5 mg"),
+        ("<h4>5 mg</h4><p>daily</p>", "5 mg; daily"),
+        ("<form>5 mg <nav>x</nav></form>", "5 mg x"),
+        ('<img alt="tick">', "[image: tick]"),
+        ("<img>", "[image]"),
+        ("<svg><text>x</text></svg>", "[image]"),
+        ("<p %s>5 mg</p><p>4 mg</p>" % STYLED, "[struck out: 5 mg]; 4 mg"),
+        ("<script>x</script>", "[empty]"),
+    ],
+)
+def test_a_cell_is_said_to_be_empty_only_when_it_is(cell, text):
+    page = "<h2>D</h2><table><tr><td>A</td><td>%s</td></tr></table><p>after</p>" % cell
+    assert html_texts(page) == [("D", "A | " + text), ("D", "after")]
+
+
+def test_a_row_struck_out_or_of_headings_and_a_page_laid_out_by_a_table():
+    page = "<table><tr><th><h4>Gear</h4><th><h4>Dose</h4><tr %s><td>A<td>5<tr><td>B<td>6" % STYLED
+    # a table that is never ended, its rows and cells left open
+    assert [x for _, x in html_texts(page)] == ["Gear | Dose", "[struck out: A | 5]", "B | 6"]
+    outer = "<h1>T</h1><table><tr><td><h2>One</h2><p>a</p>%s<h2>Two</h2>b</td></tr></table><p>c</p>"
+    inner = "<table><tr><td>x</td><td><h4>y</h4></td></tr></table>"
+    assert html_texts(outer % inner) == [
+        ("One", "a"),
+        ("One", "x | y"),
+        ("Two", "b"),
+        ("Two", "c"),
+    ]
+
+
+def test_a_heading_among_rows_or_in_a_layout_within_a_layout_is_of_what_follows():
+    row = "<tr><td>A</td><td>5</td></tr>"
+    page = "<h2>D</h2><table>%s<h3>Later</h3>%s</table>" % (row, row)
+    assert html_texts(page) == [("D", "A | 5"), ("Later", "A | 5")]
+    inner = "<table><tr><td><h3>In</h3><p>x</p></td></tr></table>"
+    page = "<table><tr><td><h2>One</h2></td><td>%s</td></tr></table>" % inner
+    assert html_texts(page) == [("In", "x")]
+
+
+def test_a_journals_other_table_keeps_its_columns():
+    def rows(table):
+        jats = '<article xmlns:o="u"><body><table-wrap><o:table>%s</o:table></table-wrap></body>'
+        return [b[2] for b in ei.jats_blocks((jats % table + "</article>").encode())]
+
+    row = "<o:row>%s</o:row>"
+    assert rows(
+        row % '<o:entry morerows="1">A</o:entry><o:entry>5</o:entry><o:entry/>'
+        + row % "<o:entry>6</o:entry><o:entry><graphic/></o:entry>"
+    ) == ["A | 5 | [empty]", "[as above] | 6 | [image]"]
+    # placed by a column's name, which is not read: no cell is said to stand under another
+    placed = (
+        '<o:entry namest="a" nameend="b" morerows="1">A</o:entry><o:entry/><o:entry>5</o:entry>'
+    )
+    rest = row % "<o:entry>B</o:entry><o:entry>6</o:entry>" + row % "<o:entry/><o:entry/>"
+    assert rows(row % placed + rest) == ["A | [empty] | 5", "B | 6"]
+
+
+def test_a_list_inside_a_table_is_read_with_its_row_only():
+    items = "<list><list-item><p>x</p></list-item><list-item><p>y</p></list-item></list>"
+    jats = "<article><body><boxed-text><table><tr><td>a</td><td>%s</td></tr></table>%s"
+    jats += "</boxed-text></body></article>"
+    assert [b[2] for b in ei.jats_blocks((jats % (items, items)).encode())] == ["a | x y", "x", "y"]
+
+
+def test_a_table_that_only_lays_out_a_page_is_left_as_its_cells():
+    one = "<table><tr><td>first</td></tr><tr><td>second</td></tr></table>"
+    outer = "<table><tr><td>menu</td><td>%s</td></tr></table>" % one
+    assert [b[2] for b in ei.html_blocks(outer)] == ["menu", "first", "second"]
+    long = "x" * (ei.CELL_LONG + 1)
+    page = "<table><tr><td>menu</td><td>%s</td></tr></table>" % long
+    assert [b[2] for b in ei.html_blocks(page)] == ["menu", long]
+    wide = '<tr><td rowspan="2" colspan="900">a</td><td>b</td></tr>' * 40
+    assert len(ei.html_blocks("<table>%s</table>" % wide)) == 80  # not blown up
+    # a cell reaches no further than its own part of the table
+    parts = '<tr><td rowspan="0">a</td><td>b</td></tr></tbody><tbody><tr><td>c</td><td>d</td></tr>'
+    page = "<table><tbody>%s</tbody></table>" % parts
+    assert [b[2] for b in ei.html_blocks(page)] == ["a | b", "c | d"]
+
+
+def test_a_title_is_read_without_its_markup():
+    title = "Care of <i>Widgetia</i> in H<sub>2</sub> gear when P < 0.05 &amp; on<sup>†☆</sup>."
+    record = dict(OPEN_AF, title=title, license="cc by")
+    source = dict(AF_SOURCE, expect=["Widgetia in H2"])
+    header, _ = ei.build_open([source], europe_pmc({"10.1/af": [record]}, []), "2026-12-08")
+    doc = header["documents"][0]
+    assert doc["title"] == "Care of Widgetia in H2 gear when P < 0.05 & on."
+    assert doc["passages"] == 1
+    # and a title an earlier build kept with its markup still holds the words it is known by
+    header["documents"][0]["title"] = title
+
+    def silent(url):
+        raise TimeoutError("timed out")
+
+    again, rows = ei.build_open([source], silent, "2026-12-15", previous=(header, [[0, "x", "y"]]))
+    assert again["documents"][0]["kept_from"] == "2026-12-08" and len(rows) == 1
+
+
+def test_the_report_gives_the_title_and_why_the_text_is_not_there():
+    records = {"10.1/af": [dict(OPEN_AF, license="cc by-nc")]}
+    header, _ = ei.build_open([AF_SOURCE], europe_pmc(records, []), "2026-12-08")
+    head, line = ei.report(header).splitlines()
+    assert head.split("\t")[5:] == ["title", "reason"]
+    assert line.split("\t")[5:] == [
+        "AF guideline",
+        "licence cc by-nc: listed without its text",
+    ]
+    header["documents"][0].update(error=None, kept_from="2026-12-01")
+    assert ei.report(header).endswith("\tAF guideline\tkept from the build of 2026-12-01\n")
+
+
+def test_the_summary_lists_the_sources_without_an_answer_first():
+    docs = [
+        {"tag": "W%d 2031" % n, "passages": 0, "error": "licence unknown", "doi": "10.1/%d" % n}
+        for n in range(ei.NOT_INDEXED_LISTED + 5)
+    ]
+    docs.append({"tag": "LAST 2031", "passages": 0, "error": "HTTP 503", "unanswered": True})
+    said = ei.summary(ei.header_of("open", "2026-12-08", docs), [], "out", b"")
+    assert said["not_indexed"][0] == {"document": "LAST 2031", "why": "HTTP 503"}
+    assert len(said["not_indexed"]) == ei.NOT_INDEXED_LISTED
+    assert said["not_indexed_count"] == ei.NOT_INDEXED_LISTED + 6
+
+
+def open_build(n, silent=(), gone=(), previous=None, today="2026-12-08", licence="cc by"):
+    """A build of `n` made-up sources, those in `silent` unanswered, those in `gone` not found."""
+    sources = [{"tag": "W%d 2031" % i, "doi": "10.1/w%d." % i} for i in range(n)]
+
+    def get(url):
+        i = int(re.search(r"w(\d+)\.|PMC(\d+)", url).group(1) or url.split("PMC")[1].split("/")[0])
+        if i in silent:
+            raise TimeoutError("timed out")
+        if url.endswith("/fullTextXML"):
+            return JATS
+        found = {"title": "Widgets", "pmcid": "PMC%d" % i, "license": licence}
+        return json.dumps({"resultList": {"result": [] if i in gone else [found]}}).encode()
+
+    return ei.build_open(sources, get, today, previous=previous)
+
+
+def test_a_source_listed_without_its_text_is_kept_through_a_second_week_without_an_answer():
+    """Its licence's "error" is what Europe PMC said of it, not that it said nothing."""
+    first = open_build(1, licence="cc by-nc-nd", today="2026-12-01")
+    second = open_build(1, silent=[0], previous=first, today="2026-12-08")
+    third = open_build(1, silent=[0], previous=second, today="2026-12-15")
+    for header, _ in (second, third):
+        doc = header["documents"][0]
+        assert doc["kept_from"] == "2026-12-01" and doc["error"].startswith("licence")
+    never = open_build(1, silent=[0], today="2026-12-01")
+    again = open_build(1, silent=[0], previous=never, today="2026-12-08")
+    assert "kept_from" not in again[0]["documents"][0]  # nothing was ever said of it
+
+
+def test_a_silent_europe_pmc_does_not_stop_publishing_and_lost_text_does():
+    before = open_build(30, today="2026-12-01")
+
+    def check(previous=before, **how):
+        return ei.publish_check(open_build(30, previous=previous, **how)[0], previous)
+
+    good = check()
+    assert good == {"problems": [], "text_before": 30, "text_lost": [], "kept_old": []}
+    assert check(silent=range(29))["problems"] == []  # each keeps the text it had
+    # answered, but with nothing: up to a tenth of those with text may go
+    assert check(gone=range(3))["text_lost"] == ["W0 2031", "W1 2031", "W2 2031"]
+    assert check(gone=range(3))["problems"] == []
+    assert check(gone=range(4))["problems"] == [
+        "4 of 30 sources lost their text (if it is gone for good, correct the sources list)"
+    ]
+    assert "no source has its text" in check(gone=range(30))["problems"]
+    # new sources on the list that never answer lose nothing
+    few = open_build(5, today="2026-12-01")
+    assert check(previous=few, silent=range(5, 30))["problems"] == []
+    # a small index may lose one, not two
+    small = open_build(5, today="2026-12-01")
+    assert ei.publish_check(open_build(5, gone=[0], previous=small)[0], small)["problems"] == []
+    assert ei.publish_check(open_build(5, gone=[0, 1], previous=small)[0], small)["problems"]
+    # no earlier build: nothing is lost, but half the answers is no index to start from
+    assert check(previous=None, silent=range(15))["problems"] == []
+    assert len(check(previous=None, silent=range(16))["problems"]) == 1
+
+
+def test_text_kept_for_too_long_is_said():
+    before = open_build(2, today="2026-10-01")
+    for today, old in (("2026-11-30", []), ("2026-12-01", ["W0 2031"])):  # 60 and 61 days
+        header, _ = open_build(2, silent=[0], previous=before, today=today)
+        assert ei.publish_check(header, before)["kept_old"] == old
+    never = open_build(2, today="2026-10-01", licence="cc by-nc")  # listed, without its text
+    header, _ = open_build(2, silent=[0], previous=never, today="2026-12-20")
+    assert ei.publish_check(header, never)["kept_old"] == []
+
+
+def test_the_open_command_says_whether_it_may_be_published(tmp_path, monkeypatch, capsys):
+    (tmp_path / "s.json").write_text(json.dumps({"sources": [AF_SOURCE]}))
+
+    def silent(url, **_):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(ei, "fetch", silent)
+    args = ["open", "--sources", str(tmp_path / "s.json"), "--out", str(tmp_path / "o.gz")]
+    assert ei.main(args + ["--pause", "0"]) == 0
+    said = json.loads(capsys.readouterr().out)["publish"]
+    assert said["text_before"] is None and len(said["problems"]) == 2
+
+
+@pytest.mark.parametrize("name", ["evidence-index.yml", "episode-index.yml"])
+@pytest.mark.parametrize(
+    "code, event, goes_on, kept",
+    [
+        ("200", "schedule", True, True),
+        ("404", "schedule", True, False),  # the first build: no such branch
+        ("404 branch", "schedule", False, False),  # the branch is there: a fault, not a first build
+        ("404 silent", "schedule", False, False),  # and where that cannot be asked
+        ("503", "schedule", False, False),
+        ("fails", "schedule", False, False),
+        ("503", "pull_request", True, False),
+    ],
+)
+def test_a_build_without_the_one_before_it_is_not_published(
+    tmp_path, name, code, event, goes_on, kept
+):
+    """The step that fetches the build before, run with a stand-in for curl."""
+    with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+        text = f.read()
+    step = text[
+        text.index("          code=$(curl") : text.index(
+            "          python e" if "evidence" in name else "          python m"
+        )
+    ]
+    step = step.replace("${{ github.repository }}", "owner/widgets")
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/bin/sh\necho body > previous.jsonl.gz\n"
+        + ("exit 6\n" if code == "fails" else "printf %s\n" % code.split()[0])
+    )
+    curl.chmod(0o755)
+    git = tmp_path / "git"
+    answer = {"404 branch": 0, "404 silent": 128}.get(code, 2)
+    git.write_text('#!/bin/sh\n[ "$1" = ls-remote ] && exit %d\n' % answer)
+    git.chmod(0o755)
+    env = dict(os.environ, PATH="%s:%s" % (tmp_path, os.environ["PATH"]), GITHUB_EVENT_NAME=event)
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step + "\necho on"],
+        cwd=str(tmp_path),
+        env=env,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    assert (b"\non\n" in b"\n" + done.stdout) == goes_on == (done.returncode == 0)
+    assert (tmp_path / "previous.jsonl.gz").exists() == kept
 
 
 WORKFLOWS = [
@@ -1028,6 +1406,29 @@ def test_a_failure_before_a_pipe_fails_the_job(path):
     assert "\npermissions:\n  contents: " in text  # never the repository's default
     if "| tee " in text:
         assert "\ndefaults:\n  run:\n    shell: bash\n" in text
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=os.path.basename)
+def test_an_action_of_someone_elses_is_pinned_to_a_commit(path):
+    """A tag can be moved to other code; GitHub's own actions are taken at their major version."""
+    with open(path, encoding="utf-8") as f:
+        used = re.findall(r"uses: (\S+)@(\S+)", f.read())
+    assert used
+    for action, ref in used:
+        assert re.fullmatch(r"v\d+" if action.startswith("actions/") else r"[0-9a-f]{40}", ref), (
+            action
+        )
+
+
+def test_the_compile_step_and_the_episode_job_name_no_list_that_can_fall_behind():
+    folder = os.path.join(ROOT, ".github", "workflows")
+    with open(os.path.join(folder, "tests.yml"), encoding="utf-8") as f:
+        assert "git ls-files -z '*.py' | xargs -0 python -m py_compile" in f.read()
+    with open(os.path.join(folder, "episode-index.yml"), encoding="utf-8") as f:
+        text = f.read()
+    paths = text[text.index("    paths:") : text.index("permissions:")]
+    for ran in ("maintain.py", "maintain_engine.py", "episode_index.py", "listen_eval.py"):
+        assert "      - %s\n" % ran in paths
 
 
 def test_a_tag_the_indexes_list_comes_back_as_the_document_to_read(work):
