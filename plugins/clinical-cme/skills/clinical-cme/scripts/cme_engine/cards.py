@@ -3582,6 +3582,8 @@ def source_rewrite(fact, v, e, recs=None):
     """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
     `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
     r = (recs or {}).get(v.get("guideline")) or {}
+    if r.get("status") != "superseded":  # the amendment's own note, not a later check's
+        r = earlier_change(r) or r
     out = {
         "fact": fact,
         "reason": v.get("reason") or SOURCE_CHANGED,

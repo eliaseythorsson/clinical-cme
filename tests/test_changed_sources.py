@@ -174,6 +174,21 @@ def test_a_later_current_does_not_bring_back_a_card_until_it_is_rewritten_or_the
     assert out == {"suspended": 0, "new": 0, "lifted": 1} and sus(st) == {}
 
 
+def test_the_rewrite_is_told_of_the_amendment_not_of_the_check_after_it():
+    """The author's entry gave the latest check's note ("latest edition") for a card set aside for
+    an amendment found before it; a superseded tag's entry gives its own."""
+    found = {"since": "2026-11-01", "source": "https://x.org/amended", "note": "amended 2026"}
+    records = idx(
+        dict(rec(OLD), note="latest edition", changed=found),
+        dict(rec("ESC X 2020", "superseded", "ESC X 2026"), note="new edition", changed=found),
+    )
+    st = ledger(**{"a/b/one": (OLD, "2026-10-01"), "c/d/two": ("ESC X 2020", "2026-10-01")})
+    moved = cme.changed_card_sources(st, records)
+    one, two = (cme.source_rewrite(f, moved[f], {}, records) for f in ("a/b/one", "c/d/two"))
+    assert (one["note"], one["record_source"]) == ("amended 2026", "https://x.org/amended")
+    assert (two["note"], two["record_source"]) == ("new edition", "https://x.org")
+
+
 def test_the_central_records_shipped_with_the_plugin_suspend_too(tmp_path, monkeypatch):
     central = {
         "kind": cme.CENTRAL_KIND,
