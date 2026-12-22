@@ -196,9 +196,14 @@ def test_only_a_dose_or_threshold_sound_but_for_its_signature_may_go(tmp_path):
 
 def test_every_claim_a_card_waits_for_must_be_a_dose_or_threshold(tmp_path):
     figure = dict(kind="recommendation", statement="Give widgetol 40 mg once daily.")
-    for name, second, ok in (("two", dict(kind="threshold"), True), ("mixed", figure, False)):
+    amount = dict(kind="dose")
+    for name, first, second, ok in (
+        ("two", amount, dict(kind="threshold"), True),
+        ("figure-last", amount, figure, False),
+        ("figure-first", figure, amount, False),
+    ):
         folder = tmp_path / name
-        text = compose_one_card(folder, [new_claim("qc1", kind="dose"), new_claim("qc3", **second)])
+        text = compose_one_card(folder, [new_claim("qc1", **first), new_claim("qc3", **second)])
         kit = next(p for p in folder.rglob("kit_questions.md"))
         kit.write_text(
             re.sub(r"claims: qc1\b", "claims: qc1, qc3", kit.read_text(encoding="utf-8"), count=1),
@@ -543,6 +548,11 @@ def test_the_close_sends_the_marks_to_take_off_until_the_deck_has_done_it(tmp_pa
     st = ledger(rnd)
     assert cme.deck_suspend_owed(st) == 0 and len(st["cards_unsigned"]) == 3
     assert [e["fact"] for e in st["deck"]["rewrite"]] == []
+    # the deck says the card is set aside: the engine's own doing, never the learner's flag
+    said = summary(merged=[], unsigned=["w/x/y"])
+    said["suspended"] = [{"fact": "w/x/z", "reason": "claim_doubt", "tags": ["WID-01"]}]
+    cme.deck_feedback(st, said, DAY, "S0002")
+    assert [e["fact"] for e in st["deck"]["rewrite"]] == []
     # the deck has taken the mark off (its summary no longer names the card): the entry goes
     for s, left in (
         (summary(merged=["S0000"], unsigned=["w/x/y"]), 3),
@@ -553,6 +563,19 @@ def test_the_close_sends_the_marks_to_take_off_until_the_deck_has_done_it(tmp_pa
         cme.note_deck_signed(st, s)
         assert len(st["cards_unsigned"]) == left
     assert cme.deck_suspend_owed(st) == 0
+
+
+def test_a_mark_to_take_off_is_sent_though_the_round_has_no_card(tmp_path):
+    st = {"cards_unsigned": [marked(signed="2026-12-22")], "deck": {"url": URL, "sessions": []}}
+    assert cme.deck_suspend_owed(st) == 1
+    deck = {"url": URL, "summary": summary()}
+    out = cme.write_deck(str(tmp_path), {}, st, "S0002", [], deck, DAY)
+    assert "cards/signed.json" in [f["as"] for f in out["files"]] and out["signed"] == 1
+    assert cme.deck_suspend_owed(st) == 0
+    # with no summary read there is no deck step to make, but the mark is still owed: sent
+    st["deck"].pop("signed_sent")
+    assert cme.write_deck(str(tmp_path), {}, st, "S0003", [], None, DAY)["signed"] == 1
+    assert cme.write_deck(str(tmp_path), {}, st, "S0004", [], None, DAY) is None  # sent once
 
 
 # ---- the setting ------------------------------------------------------------------------------------
@@ -649,7 +672,7 @@ def test_successful_reviews_never_take_the_mark_off(tmp_path):
 
 
 def test_the_cram_and_every_list_show_the_mark(tmp_path):
-    c = stored(1, GOOD4, tags=["WID"])
+    c = stored(1, GOOD4, tags=["WID"], due="2027-01-20")  # not due: only a cram shows it
     out = page(tmp_path, db=db_of(c), actions=[{"set": "tag-filter", "value": "WID"}, "cram"])
     assert not out["ids"]["cram-bar"]["hidden"]
     assert not out["ids"]["unsigned"]["hidden"]

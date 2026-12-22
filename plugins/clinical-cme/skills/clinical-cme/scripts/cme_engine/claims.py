@@ -488,8 +488,7 @@ def claims_cards_signed(bank, st, path):
         elif all(carries(cid, cid in waited) for cid in ids):
             facts.append(e["card"]["fact"])
         elif unsigned_cards(st) and all(
-            carries(cid, cid in waited) or (cid in waited and claim_card_unsigned(bank, cid))
-            for cid in ids
+            carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
         ):
             unsigned.append(e["card"]["fact"])
     for e in released:
