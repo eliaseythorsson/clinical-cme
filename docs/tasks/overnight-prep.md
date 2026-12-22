@@ -3,12 +3,12 @@
 Nightly 02:32 (Atlantic/Reykjavik). The skill in prepare-only mode: the next round is made ready
 while the learner sleeps. Behaviour is unchanged; this file adds the preflight, which copy of the skill runs, and the report.
 Model: as the skill sets its helpers (#453). Budget: the skill's own; nothing added here. The task
-asks for no repo in its prompt and the Mac is not needed. It attaches one itself, for reading:
-the learner's library (`profile.library` in the ledger, the owner's `cme-library`), so that the
-round is written from the library's topic cards and confirmed rows (#497). Its environment may
-still attach `clinical-cme` (#520), and the app gives the task no way to drop it, so the session
-may be able to push to it. The run then goes on and says so in its report (#589): it never
-pushes, never clones this repository, and its helpers read pages only with the shell reader, under the gate's list (#601).
+names no repo in its prompt and the Mac is not needed. It is made with one, for reading (README
+"Making a task", #761): the learner's library (`profile.library` in the ledger, the owner's
+`cme-library`), so that the round is written from the library's topic cards and confirmed rows
+(#497). A run cannot attach it. A task made from a chat that had `clinical-cme` can also push to
+that (#520), and the run cannot drop it: it then goes on and says so in its report (#589). It
+never pushes, takes nothing of this repository but this file (read with plain `git`), and its helpers read pages only with the shell reader, under the gate's list (#601).
 
 **Trial** (README "Trial runs"): the steps as written; one round is the unit, nothing smaller.
 When a round is already prepared, the run only reports it, unless the prompt names `--replace`
@@ -23,7 +23,7 @@ is published over it and the round the learner would have played next is gone. T
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
    run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`. On `true` do not stop
-   (#589): note it for the report (step 3) and go on; never push, commit to or clone
+   (#589): note it for the report (step 3) and go on; never push or commit to
    `clinical-cme` in this run. Then the store, the private artifact page
    "Clinical CME": its preflight read **is** the preparation's read, made once (#521). Find the
    page in the list of artifacts, then read in one parallel batch, with the artifact tools'
@@ -34,12 +34,11 @@ is published over it and the round the learner would have played next is gone. T
    print one line (`preflight failed: the Clinical CME artifact page cannot be read; open the
    app once and check the connector: see clinical-cme#455`) and stop.
    Then the library: when the ledger's `profile.library` is a repository (`owner/name`), check
-   `git ls-remote https://github.com/<owner/name> index`. If it prints a hash, the environment's
-   scope already reaches it: no attach (README "Preflight", #516). If not, attach it **for
-   reading** with `add_repo` (a deferred tool: load it with ToolSearch first; the task carries
-   the Claude_Code_Remote connector that provides it), never for push. This is no stop: if it
-   still cannot be reached, or `add_repo` is absent, go on; the preparation's line says the round
-   was prepared without the library (step 3).
+   `git ls-remote https://github.com/<owner/name> index`. If it prints no hash, go on: this is no
+   stop. The task is made with `cme-library` (read) and a run cannot attach it (#761), whatever
+   `next.fix` says of adding a repository; run the fetch `next.fetch.run` all the same, before the
+   next `turn --prepare`: the preparation's line then says the round was prepared without the
+   library (step 3).
 2. **Prepare, with the installed skill.** Load the skill with the Skill tool
    (`clinical-cme:clinical-cme`): the prompt names it, and the helpers' agent types come with
    it. Its base directory, printed as it loads, holds `scripts/cme.py` and `references/`: run
@@ -58,5 +57,5 @@ is published over it and the round the learner would have played next is gone. T
    Do not estimate the session's own tokens: the session cannot read them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
    small files (its `fetch`) and checks that the repository answered: when it did not,
    `next.say` reads "Next round prepared, without your library: it could not be reached." (or
-   "…: its files were not brought in." when the fetch was not run), so the report names it with
+   "…: its files were not brought in." when the fetch was not run, though asked for twice), so the report names it with
    no step of yours.
