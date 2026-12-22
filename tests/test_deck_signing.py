@@ -5,6 +5,7 @@ no other learner sees the controls or has an entry read, nothing but the owner's
 signature, and one made on a claim that has changed since counts for nothing. Widgets and
 placeholders only, never guideline text."""
 
+import datetime as dt
 import json
 import os
 from pathlib import Path
@@ -1202,6 +1203,33 @@ def test_an_entry_of_the_signing_page_already_merged_still_stands_over_an_older_
         ]
         == 2
     )
+
+
+@pytest.mark.parametrize(
+    "deck_, updated, applied",
+    [
+        ({}, "2026-12-14T11:00:00Z", 1),
+        ({"read": "2026-12-14T10:30:00+02:00"}, "2026-12-14T11:00:00Z", 0),  # 08:30, before it
+        ({"read": "2026-12-14T08:30:00-02:00"}, "2026-12-14T11:00:00Z", 1),  # 10:30, after it
+        ({"merged": "2026-12-14T10:30:00+02:00"}, "2026-12-14T11:00:00Z", 1),
+        ({"merged": "2026-12-14T08:30:00-02:00"}, "2026-12-14T11:00:00Z", 0),
+        ({}, "EARLY", 0),  # written an hour before the rules were in force
+        ({}, "LATE", 1),
+    ],
+)
+def test_the_decks_times_are_compared_as_moments_not_as_they_are_written(
+    owner, deck_, updated, applied
+):
+    """As the bank's merge compares them (tests/test_tools.py there)."""
+    w, sid = owner
+    since = dt.datetime.fromisoformat(SINCE.replace("Z", "+00:00"))
+    zones = {
+        "EARLY": (since - dt.timedelta(hours=1)).astimezone(dt.timezone(dt.timedelta(hours=9))),
+        "LATE": (since + dt.timedelta(hours=1)).astimezone(dt.timezone(-dt.timedelta(hours=9))),
+    }
+    when = zones[updated].isoformat() if updated in zones else updated
+    sigs = {"signatures": rows([on_card("d1", sid)], at=when)}
+    assert read_back(w, [], **dict(sigs, **deck_))["applied"] == applied
 
 
 def test_without_a_signing_page_no_deck_is_read(tmp_path):

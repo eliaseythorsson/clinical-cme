@@ -11,7 +11,12 @@ from .cards import cards_still_waiting, cards_unsigned, deck_deleted, deck_ledge
 from .claims_format import (
     CLAIM_ID_RE,
     CLAIM_NEEDS_SIGNATURE,
+    CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
+    claim_ahead,
+    claim_at_key,
+    claim_at_ok,
+    claim_signature_key,
     claim_subtopic,
     claim_uses,
     claims_reduce,
@@ -32,7 +37,8 @@ from .utilities import die, now_ts
 # merged over the bank's claims before it works out what each may be used for. The file is
 # {"merged_through": ISO time of the last merge (the page's data/queue.json) or null,
 # "signatures": [...]}: a signature at or before `merged_through` is in the bank already and is
-# skipped; the rest are applied in time order through `claims_reduce`, as the owner's: sign ->
+# skipped; the rest are applied in time order (claim_signature_key: the moments the times name, not
+# their text, an objection last at one moment) through `claims_reduce`, as the owner's: sign ->
 # `review` agreed (signed on the signature's date), withdraw -> `review` not agreed (withdrawn),
 # dispute -> `dispute` (an open dispute: no key or card until it is settled), edit -> `edit` (issue
 # #426's: the claim's statement, source, locator or links changed, the old ones to its history;
@@ -83,7 +89,6 @@ CLAIMS_PASSAGE_MAX = 8000  # characters of a private passage
 CLAIMS_SIGNER = "owner"  # who signs in the owner's own rounds: his page is his alone
 CLAIMS_SIGN_ACTIONS = ("sign", "dispute", "withdraw", "edit", "comment")
 CLAIMS_SIGN_NOTE_MAX = 1000  # characters
-CLAIMS_SIGN_AT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9:.]+(?:Z|[+-][0-9:]+)?)?$")
 CLAIMS_SIGNING_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # The owner's private comment review (issue #436): his comments on the page turned into suggested
 # edits there, which he accepts (an `edit` signature, signed) or rejects. The procedure is the
@@ -220,7 +225,7 @@ def claims_signature_problem(sig):
         return "no claim id"
     if not (isinstance(sig.get("point"), str) and CLAIM_POINT_RE.match(sig["point"])):
         return "no point"
-    if not (isinstance(sig.get("at"), str) and CLAIMS_SIGN_AT_RE.match(sig["at"])):
+    if not claim_at_ok(sig.get("at")):
         return "no time"
     note = sig.get("note")
     if note is not None and not (isinstance(note, str) and len(note) <= CLAIMS_SIGN_NOTE_MAX):
@@ -257,17 +262,17 @@ def claims_deck_signatures(doc, st):
     none = [], None, None
     deck = doc.get("deck") if isinstance(doc, dict) else None
     since = deck_ledger(st).get("signing")
-    if not claims_signing(st) or not isinstance(deck, dict) or not since:
+    if not claims_signing(st) or not isinstance(deck, dict) or not claim_at_ok(since):
         return none
     if deck.get("audience") != "owner" or not deck_rules_ok(deck.get("rules")):
         return none
     read, merged, rows = deck.get("read"), deck.get("merged"), deck.get("signatures")
     if deck.get("setting_up"):  # a set-up not finished
         return none
-    if deck.get("since") != since or not _time(read) or not isinstance(rows, list):
+    if deck.get("since") != since or not claim_at_ok(read) or not isinstance(rows, list):
         return none
     if not all(
-        isinstance(r, dict) and _time(r.get("updatedAt")) and isinstance(r.get("data"), dict)
+        isinstance(r, dict) and claim_at_ok(r.get("updatedAt")) and isinstance(r.get("data"), dict)
         for r in rows
     ):
         return none  # not read as told: none of it is taken for read
@@ -275,20 +280,16 @@ def claims_deck_signatures(doc, st):
         r["data"]
         for r in rows
         if claims_at(r["updatedAt"]) >= claims_at(since)
-        and _time(r["data"].get("at"))
+        and claim_at_ok(r["data"].get("at"))
         and claims_at(r["data"]) <= claims_at(read)
     ]
-    return found, merged if _time(merged) else None, read
-
-
-def _time(x):
-    return isinstance(x, str) and bool(CLAIMS_SIGN_AT_RE.match(x))
+    return found, merged if claim_at_ok(merged) else None, read
 
 
 def claims_at(x):
-    """A signature's time, or a time, as it is compared: to the second."""
-    text = x["at"] if isinstance(x, dict) else x
-    return text[:19]
+    """A signature's time, or a time, as the deck's are compared: to the second, in UTC (one that
+    claim_at_ok takes)."""
+    return claim_at_key(x["at"] if isinstance(x, dict) else x)[:19]
 
 
 def claim_seen(claim, sig):
@@ -306,22 +307,27 @@ def claim_in_doubt(claim):
     return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
 
 
-def claims_signed_apply(bank, doc, st=None):
+def claims_signed_apply(bank, doc, st=None, now=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
     transition) and, when there are any, of the deck's: `changed` (the claim says something else
     than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
-    signing page, merged already, stands). `st`: the ledger."""
+    signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
+    after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
+    time unless given."""
+    now = now or now_ts()
     counts = {"applied": 0, "merged": 0, "skipped": 0}
     merged = doc.get("merged_through") if isinstance(doc, dict) else None
-    merged = merged if isinstance(merged, str) else None
+    merged = claim_at_key(merged)  # None: not a time, so nothing is taken for merged
     sigs = doc.get("signatures") if isinstance(doc, dict) else None
     todo = []
     on_deck, deck_merged, _ = claims_deck_signatures(doc, st or {})
     newest = {}  # what the signing page's entries already in the bank last said of each claim
     for sig in sigs if isinstance(sigs, list) and merged else []:
-        if claims_signature_problem(sig) or sig["action"] == "comment" or sig["at"] > merged:
+        if claims_signature_problem(sig) or sig["action"] == "comment":
+            continue
+        if claim_at_key(sig["at"]) > merged:
             continue
         newest[sig["claim"]] = max(newest.get(sig["claim"], ""), claims_at(sig))
     for sig in on_deck:
@@ -336,11 +342,13 @@ def claims_signed_apply(bank, doc, st=None):
     for sig in sigs if isinstance(sigs, list) else []:
         if claims_signature_problem(sig):
             counts["skipped"] += 1
-        elif merged and sig["at"] <= merged:
+        elif merged and claim_signature_key(sig["action"], sig["at"])[0] <= merged:
             counts["merged"] += 1
+        elif sig["action"] not in CLAIM_OBJECTIONS and claim_ahead(sig["at"], now):
+            counts["ahead"] = counts.get("ahead", 0) + 1
         else:
             todo.append(dict(sig, on_deck=False))
-    for sig in sorted(todo, key=lambda s: s["at"]):
+    for sig in sorted(todo, key=lambda s: claim_signature_key(s["action"], s["at"])):
         c = next((x for x in bank["claims"] if x["id"] == sig["claim"]), None)
         if c is None or claim_subtopic(str(c.get("point"))) != claim_subtopic(sig["point"]):
             counts["skipped"] += 1

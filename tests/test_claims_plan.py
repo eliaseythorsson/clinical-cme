@@ -8,9 +8,11 @@ used for. No bank file: no claims. A file that fails the format: refused in one 
 
 import json
 import os
+import subprocess
 
 import pytest
 
+from conftest import SKILL
 from examples import cme
 from test_guideline_tags import Learner
 from test_turn_prepare import DAY, turn
@@ -83,6 +85,48 @@ def test_the_fetch_is_printed_and_written_never_run(tmp_path):
     assert len(lines) == 2 * len(wanted) and all(x.startswith("curl -fsSL") for x in lines)
     assert all("|| rm -f" in x for x in lines)  # a file the bank lacks leaves none
     assert not os.path.exists(w.p("next", "claims_plan.json"))
+
+
+def test_a_bank_file_that_failed_to_come_is_not_taken_for_one_the_bank_lacks(tmp_path):
+    """The script is run with a stand-in for curl: the first sub-topic's claims file fails with
+    what `answer` says, the bank lacks its readings (404), the rest come."""
+    w = learner(tmp_path)
+    first, others, _ = two_subtopics(w)
+    stub = tmp_path / "bin" / "curl"
+    stub.parent.mkdir()
+    env = dict(os.environ, PATH="%s%s%s" % (stub.parent, os.pathsep, os.environ["PATH"]))
+
+    def run(answer, code):
+        out = claims(w)
+        stub.write_text(
+            """#!/bin/sh
+while [ $# -gt 0 ]; do case "$1" in -o) save=$2; shift;; http*) url=$1;; esac; shift; done
+case "$url" in
+  */claims/CARD/%s.jsonl) printf part > "$save"; printf '%s'; exit %d;;
+  */readings/*) printf 404; exit 22;;
+  *) : > "$save"; printf 200;;
+esac
+"""
+            % (first, answer, code)
+        )
+        stub.chmod(0o755)
+        subprocess.run(["sh", "-c", out["run"]], env=env, check=True)
+        assert not os.path.exists(cme.claims_bank_file(w.path, first))
+        return claims(w, "--fetched")
+
+    for answer, code in (("000", 6), ("503", 22), ("429", 22), ("200", 28)):  # 28: cut short
+        out = run(answer, code)
+        assert out["not_fetched"] == 1 and "claims_fetch.sh" in out["note"], answer
+        assert first not in out["note"]  # counts only
+    assert "not_fetched" not in run("404", 22) and "note" not in claims(w, "--fetched")
+    # a file that came after all is held, whatever an earlier try answered; and the next fetch
+    # forgets the last one's answers
+    run("503", 22)
+    bank_file(w, first, [claim("c1", first, "checked")])
+    assert "not_fetched" not in claims(w, "--fetched")
+    os.remove(cme.claims_bank_file(w.path, first))
+    claims(w)
+    assert "not_fetched" not in claims(w, "--fetched")
 
 
 def two_subtopics(w):
@@ -225,13 +269,27 @@ def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp
     bank_file(w, sid, ["<html>404</html>"])  # a page of another kind saved in its place
     out = turn(w)
     assert out["next"]["helpers"][0]["role"] == "author"  # the preparation goes on
-    assert sid not in json.dumps(out) and "claims/" not in json.dumps(out)
+    said = json.dumps(out).replace(json.dumps(str(w.path))[1:-1], "W")  # its own folder's name
+    said = said.replace(json.dumps(str(SKILL))[1:-1], "SKILL")  # and the checkout's: any name
+    assert sid not in said and "claims/" not in said
     assert not os.path.exists(cme.claims_bank_file(w.path, sid))
     doc = w.read_json("next", "claims_plan.json")
     assert all(not i["claims"] for i in doc["items"])
     # issue #523: the counts come back after the refused file too (none offered)
     zero = {"offered": 0, "usable": {"key": 0, "teach": 0, "card": 0}}
     assert out["next"]["result"]["bank_claims"] == zero
+
+
+def test_turn_prepare_says_how_many_bank_files_failed_to_come(tmp_path):
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
+    turn(w, "--store", w.store())
+    sid = plan_subtopics(w)[0][0]
+    status = cme.claims_status_file(cme.claims_bank_file(w.path, sid))
+    with open(status, "w", encoding="utf-8") as fh:
+        fh.write("503")
+    nxt = turn(w)["next"]
+    assert nxt["result"]["bank_claims"]["not_fetched"] == 1
+    assert sid not in json.dumps(nxt["result"])
 
 
 def test_turn_prepare_keeps_the_plans_result_beside_the_claims_counts(tmp_path):
