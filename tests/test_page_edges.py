@@ -96,9 +96,12 @@ def test_a_save_that_cannot_read_the_settings_first_changes_nothing(tmp_path):
 
 
 def test_two_marks_made_at_once_both_stay(tmp_path):
+    page = {"library": library()}
     steps = [{"click": ["lib-done-0", "lib-done-1"], "wait": 300}]
-    out = played(tmp_path, steps, page={"library": library()}, done={"done": []})
-    assert keys_done(out) == ["0", "1"]
+    assert keys_done(played(tmp_path, steps, page=page, done={"done": []})) == ["0", "1"]
+    # the second while the first is being written
+    steps = [{"click": ["lib-done-0"], "wait": 30}, {"click": ["lib-done-1"], "wait": 300}]
+    assert keys_done(played(tmp_path, steps, page=page, done={"done": []})) == ["0", "1"]
 
 
 def test_a_mark_made_without_a_connection_goes_with_the_next(tmp_path):
@@ -139,8 +142,9 @@ LISTED = {
 }
 
 
-def test_a_session_that_could_not_be_read_is_asked_for_again(tmp_path):
-    down = [{"files": "down"}, {"click": ["s-row-S0002"], "wait": 50}]
+@pytest.mark.parametrize("how", ["down", "error"])
+def test_a_session_that_could_not_be_read_is_asked_for_again(tmp_path, how):
+    down = [{"files": how}, {"click": ["s-row-S0002"], "wait": 50}]
     out = played(tmp_path, down, page=LISTED, sessions=SESSIONS)
     assert "could not be read" in out["ids"]["s-detail"]
     up = down + [{"files": "up"}, {"click": ["back"]}, {"click": ["s-row-S0002"], "wait": 50}]
@@ -165,7 +169,7 @@ def test_a_search_says_when_it_could_not_read_everything(tmp_path):
     assert len(out["fetched"]) < 20  # it does not ask again by itself
     again = [{"files": "down"}, look, {"files": "up"}, look]
     out = played(tmp_path, again, page=LISTED, sessions=SESSIONS)
-    assert "could not be read" not in out["ids"]["s-list"]
+    assert out["ids"]["s-list"] == ""  # its row stands there: the text is searched once it is read
     out = played(tmp_path, [dict(look, value="nowhere")], page=LISTED, sessions=SESSIONS)
     assert "No session matches that search." in out["ids"]["s-list"]
 

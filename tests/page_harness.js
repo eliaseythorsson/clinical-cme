@@ -19,7 +19,8 @@
 //   (--set lvl=…), as if the learner had typed it. The text is URI-encoded.
 // --play <file>: after the clicks, the steps of this JSON list in turn: {"click": [id, …]} (at once,
 //   none waiting for another), {"set": id, "value": text} (with its input event), {"put": path, "data":
-//   doc} (another device's document), {"db": "down"|"up"}, {"files": "down"|"up"} (no connection),
+//   doc} (another device's document), {"db": "down"|"up"}, {"files": "down"|"error"|"up"} (no
+//   connection; the server answers 503),
 //   {"slow": <part of a path>, "ms": n} (that file comes late), {"wait": ms}. With it the database
 //   takes 20 ms to answer, and `focus` is the id of the element that holds the focus at the end.
 const fs = require("fs");
@@ -43,7 +44,8 @@ const play = optValue("--play") ? JSON.parse(fs.readFileSync(optValue("--play"),
 let dbDown = false, filesDown = false, slow = null;
 const answer = async () => { if (play) await new Promise(r => setTimeout(r, 20)); if (dbDown) throw new Error("offline"); };
 const db = {doc: (p) => ({
-  get: async () => { await answer(); const d = dbDocs[p]; return {exists: d != null, data: () => d}; },
+  // the document as it is when asked for, whatever is written before the answer comes
+  get: async () => { const d = dbDocs[p]; await answer(); return {exists: d != null, data: () => d}; },
   set: async (data) => { await answer(); dbDocs[p] = JSON.parse(JSON.stringify(data)); dbWrites.push({path: p, data: dbDocs[p]}); },
 })};
 
@@ -83,6 +85,7 @@ const fetch = async (url) => {
   const rel = decodeURIComponent(String(url).split("?")[0]);
   fetched.push(rel);
   if (slow && rel.includes(slow.slow)) await new Promise(r => setTimeout(r, slow.ms));
+  if (filesDown === "error") return {ok: false, status: 503, json: async () => { throw new Error("503"); }};
   if (filesDown) throw new TypeError("Failed to fetch");
   const file = path.join(storeDir, ...rel.split("/"));
   if (!rel.startsWith("data/") || rel.includes("..") || !fs.existsSync(file))
@@ -126,7 +129,7 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
     else if (a.set) { document.getElementById(a.set).value = a.value; for (const fn of byId[a.set]._on.input || []) fn({}); }
     else if (a.put) dbDocs[a.put] = a.data;
     else if (a.db) dbDown = a.db === "down";
-    else if (a.files) filesDown = a.files === "down";
+    else if (a.files) filesDown = a.files === "up" ? false : a.files;
     else if (a.slow) slow = a;
     await wait(a.wait || 10);
   }

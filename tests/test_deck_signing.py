@@ -782,6 +782,16 @@ def test_a_card_that_could_not_be_changed_is_changed_on_the_next_visit(tmp_path)
     assert "Not saved" in got["ids"]["sign-err"]["text"]
 
 
+def test_a_card_edited_here_alone_is_reviewed_as_edited(tmp_path):
+    """The write of the edited card failed: what the database holds is this page's own old text, not
+    another device's, and the review goes on the text as corrected."""
+    path = "cards/" + cme.deck_card_id("drug-1/setting/dose")
+    acts = [*edit("A widget takes 7 mg daily."), "rate-3"]
+    got = deck(tmp_path, signable(1), actions=acts, fail={path: 1})
+    assert "7 mg" in card(got, 1)["cloze"] and len(card(got, 1)["log"]) == 1
+    assert "changed meanwhile" not in got["ids"]["status"]["text"]
+
+
 def test_an_undo_that_failed_half_way_leaves_the_entry_in_force(tmp_path):
     acts = [*WRONG, "sign-undo"]
     got = deck(tmp_path, signable(1), actions=acts, fail={"delete signatures": 1})

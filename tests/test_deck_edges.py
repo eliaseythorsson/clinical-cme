@@ -179,3 +179,10 @@ def test_every_colour_used_for_text_can_be_read(page_file):
         pairs.append(("accent-ink", "accent"))
         low = {k: round(contrast(p[k[0]], p[k[1]]), 2) for k in pairs}
         assert {k: v for k, v in low.items() if v < 4.5} == {}
+
+
+def test_the_ratings_wrap_when_the_text_is_large():
+    """At text twice the size (WCAG 1.4.4) Easy stood outside a phone's screen."""
+    with open(DECK, encoding="utf-8") as fh:
+        bar = re.search(r"\.bar\{([^}]*)\}", fh.read()).group(1)
+    assert "flex-wrap:wrap" in bar

@@ -24,7 +24,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Only a rating is a rating.** Ctrl, Cmd or Alt with a digit (another tab) no longer rates the
   card, nor does a key when no card is on the screen.
 - A rating waits while you are writing a suggestion, which was lost before. By keyboard the focus goes
-  on with the review; links in a source end where the address ends; Hard is easier to read.
+  on with the review; links in a source end where the address ends; Hard is easier to read, and the
+  ratings wrap when your text is large.
 
 ## Flashcard deck 1.7.1
 

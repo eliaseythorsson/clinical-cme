@@ -55,7 +55,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .figure a{color:var(--accent)}
 .empty{color:var(--muted);text-align:center;margin:auto 0;padding:24px 8px}
 .empty h2{font-size:1.1rem;color:var(--ink);margin:0 0 6px}
-.bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+.bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(14px,env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:8px}
 .btn{font:inherit;flex:1 1 0;min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
   font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -1522,7 +1522,6 @@ var DeckSigning = (function(){
     const now = await Store.getDoc("cards/" + cur.id);
     if (!now || mark(now) === read.get(now.id)) return false;
     read.set(now.id, mark(now));
-    if (mark(now) === mark(cur)) return false;
     inMemory([now]);
     if (cramList) cramList = cramList.map(c => c.id === now.id ? now : c).filter(DeckCore.active);
     status("This card was changed meanwhile, in another window or on another device: nothing was written, and it is shown as it is now.");
