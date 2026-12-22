@@ -146,7 +146,7 @@ graded items are released. Economy checks only the claims the keys rest on, with
 ([ADR 0015](adr/0015-usage-presets-resolved-at-read-time.md)).
 
 **Guideline tags.** The default blueprint (internal and hospital medicine,
-[default-blueprint.md](default-blueprint.md)) cites the guideline behind each decision point: 391
+[default-blueprint.md](default-blueprint.md)) cites the guideline behind each decision point: 390
 distinct tags such as `ESC ACS 2023`. Whether an edition is current is the same answer for every
 learner, so it is checked centrally in this repository, for an International and a Europe region
 set, and shipped with the plugin ([ADR 0013](adr/0013-central-guideline-checks.md),

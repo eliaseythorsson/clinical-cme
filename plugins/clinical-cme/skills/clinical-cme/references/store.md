@@ -150,7 +150,9 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   answers, the feedback and the record together.
   1. The work folder is still there: `turn --work <work>` carries on (with nothing given it runs
      the waiting step again and prints its publish once more; a publish that landed already is
-     recognised on the reread, `publishing.md`).
+     recognised on the reread, `publishing.md`). A new conversation taking over while an answer is
+     awaited first reads `grading.md`, `feedback_guide.md`, `feedback_live.md` and
+     `coding_cause.md`: `turn` named them to the one before.
   2. The work folder is gone but this is the same conversation and the round was saved (its
      reflection was asked for): take the reflection as below (**Session saved without a
      reflection**), then the next round only if the learner wants one.

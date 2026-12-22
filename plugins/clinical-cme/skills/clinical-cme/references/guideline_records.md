@@ -10,7 +10,7 @@ this file.
 A decision point of the blueprint (`state_layout.md` §1) ends with the guideline it rests on, in brackets:
 `[ESC ACS 2023]`, or two or more separated by semicolons (`[GOLD 2027; ERS/ATS COPD
 exacerbations 2017]`). Each distinct citation is a **guideline tag**, the unit that is checked:
-one check of `ESC ACS 2023` covers every point that cites it (the default blueprint has 391).
+one check of `ESC ACS 2023` covers every point that cites it (the default blueprint has 390).
 The tags are a baseline (`standards.md` rule 2.4); their check records live in a store file of
 their own, so that the ledger does not grow (ADR 0011):
 
