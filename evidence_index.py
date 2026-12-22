@@ -471,6 +471,8 @@ class _Html(HTMLParser):
         elif tag in self.BLOCK or tag in self.HEAD:
             self.close_block()
             self.in_head = tag in self.HEAD
+        elif tag == "sup" and not self.skip:
+            self.text.append("^")  # 10^9/L: a raised figure is not the next digit
 
     def handle_endtag(self, tag):
         if tag in self.SKIP:
@@ -495,10 +497,33 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
+# in a formula (MathML), what stands before the second or third part of each of these
+FORMULA_SIGNS = {"mfrac": {2: "/"}, "msup": {2: "^"}, "msubsup": {3: "^"}}
+SHOWN_DEPTH = 100  # elements inside each other whose signs are read; deeper, the bare text
+
+
+def shown_text(el, depth=0):
+    """An element's text with the signs its layout stands for, as the plugin's shell reader
+    writes them (fetch_source.py): `^` before a raised part, `/` in a fraction, brackets round
+    a part of several signs."""
+    if depth > SHOWN_DEPTH:
+        return "".join(el.itertext())
+    name = _local(el.tag)
+    signs = FORMULA_SIGNS.get(name)
+    out = ["^" if name == "sup" else "", el.text or ""]
+    for n, child in enumerate(el, 1):
+        if signs:
+            out.append(signs.get(n, ""))
+        text = shown_text(child, depth + 1) if isinstance(child.tag, str) else ""
+        out.append("(%s)" % text.strip() if signs and _local(child.tag) == "mrow" else text)
+        out.append(child.tail or "")
+    return "".join(out)
+
+
 def jats_blocks(data):
     """[(None, heading, paragraph)] of a JATS article (the full text Europe PMC gives): its
-    abstract and body by section, the section titles joined as the heading; tables as one line
-    per row. Raises ValueError on XML that is not read (entities, not well formed)."""
+    abstract and body by section, the section titles joined as the heading; tables and lists of
+    terms as one line per row. Raises ValueError on XML that is not read (entities, not well formed)."""
     if re.search(rb"<!ENTITY", data, re.I):
         raise ValueError("the XML declares entities: not read")
     try:
@@ -508,7 +533,7 @@ def jats_blocks(data):
     out = []
 
     def text_of(el):
-        return " ".join("".join(el.itertext()).split())
+        return " ".join(shown_text(el).split())
 
     def walk(el, trail):
         for child in el:
@@ -520,12 +545,12 @@ def jats_blocks(data):
                 text = text_of(child)
                 if text:
                     out.append((None, " › ".join(trail[-2:]) or None, text))
-            elif name in ("table-wrap", "boxed-text", "list", "disp-quote"):
+            elif name in ("table-wrap", "boxed-text", "list", "def-list", "disp-quote"):
                 label = next((text_of(c) for c in child if _local(c.tag) in ("label", "title")), "")
                 rows = [
                     " ".join(t for t in (text_of(c) for c in r) if t) or text_of(r)
                     for r in child.iter()
-                    if _local(r.tag) in ("tr", "list-item")
+                    if _local(r.tag) in ("tr", "list-item", "def-item")
                 ]
                 where = " › ".join((trail + [label] if label else trail)[-2:]) or None
                 for row in rows or [text_of(child)]:
@@ -1978,17 +2003,106 @@ def licence_of(record):
     return " ".join(str(record.get("license") or "").lower().replace("_", " ").split())
 
 
+def no_answer(error):
+    """Whether a source's failure is Europe PMC not answering (a dropped or slow connection, a
+    busy server, a page that is not its JSON), not an answer about the source (HTTP 404)."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return isinstance(error, (OSError, json.JSONDecodeError))
+
+
+def kept_document(source, previous, licences):
+    """(document, [[locator, text]]) of the build before (`previous`: its header and rows) for a
+    source that gave no answer this time, or None: the same tag and identifiers (a source
+    corrected since is another one), a title that holds its `expect` words, and any text under a
+    licence this build allows. `kept_from` is the day of the build that read it."""
+    header, rows = previous
+    for n, doc in enumerate(header["documents"]):
+        if doc.get("tag") != source.get("tag") or doc.get("error") and doc.get("unanswered"):
+            continue
+        if any(source.get(k) and source[k] != doc.get(k) for k in ("doi", "pmcid")):
+            continue
+        if any(fold(w) not in fold(doc.get("title")) for w in source.get("expect") or []):
+            continue
+        if doc.get("passages") and doc.get("licence") not in licences:
+            continue
+        return (
+            dict(doc, kept_from=doc.get("kept_from") or header.get("built"), unanswered=True),
+            [r[1:3] for r in rows if r[0] == n],
+        )
+    return None
+
+
+def ask_europe_pmc(source, doc, get, pause, sleep, licences):
+    """What Europe PMC says of one source, written into its `doc`; returns its passages. Its
+    text is kept only under a licence of `licences`, and only when the record's title holds
+    every word of the source's `expect`. Raises OSError or ValueError when it cannot be asked."""
+    if source.get("doi") or source.get("pmcid"):
+        record = europe_pmc_record(source, get)
+    else:
+        record, doc["candidates"] = find_record(source, get)
+        doc["resolved"] = "search"
+        found = {k: record[k] for k in ("doi", "pmcid") if record and record.get(k)}
+        if found:  # the search's light record names no licence: ask for the full one
+            record = europe_pmc_record(found, get) or record
+    sleep(pause)
+    if not record:
+        doc["error"] = "not found at Europe PMC"
+        if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
+            doc["url"] = "https://doi.org/%s" % doc["doi"]
+        return []
+    title = " ".join(html.unescape(str(record.get("title") or "")).split())
+    missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
+    if missing:
+        doc["error"] = "another paper by its title (%s): %s" % (", ".join(missing), title[:90])
+        return []
+    doc["title"] = title or doc["title"]
+    year = str(record.get("pubYear") or "")
+    doc["year"] = int(year) if year.isdigit() else doc["year"]
+    doc["doi"] = record.get("doi") or doc["doi"]
+    doc["pmcid"] = record.get("pmcid") or doc["pmcid"]
+    doc["licence"] = licence_of(record) or None
+    doc["pmid"] = record.get("pmid")
+    doc["journal"] = ((record.get("journalInfo") or {}).get("journal") or {}).get("title")
+    if doc["doi"]:
+        doc["url"] = "https://doi.org/%s" % doc["doi"]
+    elif doc["pmcid"]:
+        doc["url"] = "https://europepmc.org/article/PMC/%s" % doc["pmcid"]
+    if doc["licence"] not in licences:
+        doc["error"] = "licence %s: listed without its text" % (doc["licence"] or "unknown")
+        return []
+    if not doc["pmcid"]:
+        doc["error"] = "no full text at Europe PMC"
+        return []
+    found = passages(jats_blocks(get("%s/%s/fullTextXML" % (EUROPE_PMC, doc["pmcid"]))))
+    sleep(pause)
+    return found
+
+
 def build_open(
-    sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_LICENCES, until=None, log=None
+    sources,
+    get,
+    today,
+    pause=0.0,
+    sleep=time.sleep,
+    licences=OPEN_LICENCES,
+    until=None,
+    log=None,
+    previous=None,
 ):
     """(header, rows) of the open-text index for `sources`. Each is listed with what Europe PMC
-    says of it; its text is kept only under a licence of `licences`, and only when the record's
-    title holds every word of the source's `expect` (so that a wrong identifier does not put
+    says of it (`ask_europe_pmc`: whose text is kept, and that a wrong identifier does not put
     another paper under the tag). A source with neither a doi nor a pmcid is looked for by those
-    words and its year (`find_record`), and listed as `resolved` by search."""
-    documents, rows = [], []
-    for source in sources:
-        doc = {
+    words and its year (`find_record`), and listed as `resolved` by search. A source that gives
+    no answer (`no_answer`) is marked `unanswered` and asked once more after the others; one
+    still without an answer is listed as the build before had it (`previous`, `kept_document`),
+    so that a bad day at Europe PMC takes no text out of the index."""
+    documents = [None] * len(sources)
+    texts = [[] for _ in sources]
+
+    def ask(n):
+        source = sources[n]
+        doc = documents[n] = {
             "tag": source.get("tag"),
             "title": source.get("title"),
             "year": source.get("year"),
@@ -1998,61 +2112,30 @@ def build_open(
             "pmcid": source.get("pmcid"),
             "passages": 0,
         }
-        documents.append(doc)
         if until is not None and time.time() > until:
-            doc["error"] = "not asked: the build's time ran out"
-            continue
+            doc.update(error="not asked: the build's time ran out", unanswered=True)
+            return
         try:
-            if source.get("doi") or source.get("pmcid"):
-                record = europe_pmc_record(source, get)
-            else:
-                record, doc["candidates"] = find_record(source, get)
-                doc["resolved"] = "search"
-                found = {k: record[k] for k in ("doi", "pmcid") if record and record.get(k)}
-                if found:  # the search's light record names no licence: ask for the full one
-                    record = europe_pmc_record(found, get) or record
-            sleep(pause)
-            if not record:
-                doc["error"] = "not found at Europe PMC"
-                if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
-                    doc["url"] = "https://doi.org/%s" % doc["doi"]
-                continue
-            title = " ".join(html.unescape(str(record.get("title") or "")).split())
-            missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
-            if missing:
-                doc["error"] = "another paper by its title (%s): %s" % (
-                    ", ".join(missing),
-                    title[:90],
-                )
-                continue
-            doc["title"] = title or doc["title"]
-            year = str(record.get("pubYear") or "")
-            doc["year"] = int(year) if year.isdigit() else doc["year"]
-            doc["doi"] = record.get("doi") or doc["doi"]
-            doc["pmcid"] = record.get("pmcid") or doc["pmcid"]
-            doc["licence"] = licence_of(record) or None
-            doc["pmid"] = record.get("pmid")
-            doc["journal"] = ((record.get("journalInfo") or {}).get("journal") or {}).get("title")
-            if doc["doi"]:
-                doc["url"] = "https://doi.org/%s" % doc["doi"]
-            elif doc["pmcid"]:
-                doc["url"] = "https://europepmc.org/article/PMC/%s" % doc["pmcid"]
-            if doc["licence"] not in licences:
-                doc["error"] = "licence %s: listed without its text" % (doc["licence"] or "unknown")
-                continue
-            if not doc["pmcid"]:
-                doc["error"] = "no full text at Europe PMC"
-                continue
-            found = passages(jats_blocks(get("%s/%s/fullTextXML" % (EUROPE_PMC, doc["pmcid"]))))
-            sleep(pause)
+            texts[n] = ask_europe_pmc(source, doc, get, pause, sleep, licences)
         except (OSError, ValueError) as e:
             doc["error"] = (str(e) or type(e).__name__)[:160]
-            continue
-        finally:
-            if log:
-                log("%s: %s" % (doc["tag"] or doc["pmcid"], doc.get("error") or doc["licence"]))
-        doc["passages"] = len(found)
-        rows += [[len(documents) - 1, locator, text] for locator, text in found]
+            if no_answer(e):
+                doc["unanswered"] = True
+        doc["passages"] = len(texts[n])
+        if log:
+            log("%s: %s" % (doc["tag"] or doc["pmcid"], doc.get("error") or doc["licence"]))
+
+    for n in range(len(sources)):
+        ask(n)
+    for n in [n for n, doc in enumerate(documents) if doc.get("unanswered")]:
+        if until is not None and time.time() > until:
+            break
+        ask(n)
+    for n, doc in enumerate(documents):
+        kept = kept_document(sources[n], previous, licences) if previous else None
+        if doc.get("unanswered") and kept:
+            documents[n], texts[n] = kept
+    rows = [[n, locator, text] for n, found in enumerate(texts) for locator, text in found]
     return header_of("open", today, documents), rows
 
 
@@ -2187,10 +2270,10 @@ def summary(header, lines, out, data):
             if d.get("error")
         ][:40],
         "not_indexed_count": sum(1 for d in docs if d.get("error")),
-        # sources Europe PMC gave no answer for (timed out, or the build's time ran out)
-        "unanswered": sum(
-            1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
-        ),
+        # sources Europe PMC gave no answer for (`no_answer`, or the build's time ran out), and
+        # those of them listed as an earlier build had them
+        "unanswered": sum(1 for d in docs if d.get("unanswered")),
+        "kept": sum(1 for d in docs if d.get("kept_from")),
         "check": flagged[:CHECK_LISTED],
         # files the person said are the full document (issue #285), while their hash holds
         "checked": [d.get("file") for d in docs if d.get("checked")][:60],
@@ -2625,6 +2708,7 @@ def main(argv=None):
     s.add_argument("--smoke", action="store_true")
     s.add_argument("--licences", choices=("open", "nc"), default="open")
     s.add_argument("--minutes", type=float, default=100.0)
+    s.add_argument("--previous", help="the build before: what a source without an answer keeps")
     s.add_argument("--report")
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
@@ -2701,6 +2785,24 @@ def main(argv=None):
         def log(text):
             print(text, file=sys.stderr, flush=True)
 
+        previous = None
+        if args.previous:
+            try:
+                with open(args.previous, "rb") as f:
+                    previous = read_index(f.read())
+                previous[0]["documents"][:0], previous[0]["built"]  # an index has both
+            except (
+                OSError,
+                ValueError,
+                EOFError,
+                IndexError,
+                KeyError,
+                TypeError,
+                zlib.error,
+            ) as e:
+                previous = None
+                log("the build before was not read (%s): nothing kept from it" % e)
+
         header, rows = build_open(
             sources,
             get,
@@ -2709,6 +2811,7 @@ def main(argv=None):
             licences=allowed,
             until=time.time() + 60 * args.minutes,
             log=log,
+            previous=previous,
         )
         if args.report:
             with open(args.report, "w", encoding="utf-8") as f:

@@ -13,6 +13,7 @@
 | [abbreviation-pass.md](abbreviation-pass.md) | Abbreviations written out beside a row's wording and a table's sub-headings kept as its context: the sources in order, and the model's two passes with their briefs (issue #324) |
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [tasks/](tasks/) | The scheduled tasks: one table (when, model, access, inputs, outputs, budget) and one instruction file per task, with the preflight and the rules every task follows (issue #459, spec #454) |
+| [personal-library.md](personal-library.md) | A library of one's own: the documents, how the index is built and where it is kept, and how a round reads it |
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [fetch-survey.md](fetch-survey.md) | Which hosts of the fetch gate's list answer the shell reader with a page, measured live: host names, outcome lines and counts, and the hosts left out with their reason (issue #593) |

@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   # ruff, the linter and formatter (issue #162; settings in pyproject.toml). Pinned: a new ruff
   # release can add findings, so bump it here and in pyproject.toml's comment together

@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import urllib.error
 
 import pytest
 
@@ -821,8 +822,6 @@ def test_the_checker_asks_the_indexes_before_the_web_and_the_library_stays_the_l
 
 
 def test_a_busy_server_is_tried_again_and_a_refusal_is_not():
-    import urllib.error
-
     class Reply:
         def __enter__(self):
             return self
@@ -883,6 +882,148 @@ def test_a_build_that_runs_out_of_time_lists_the_rest_as_not_asked():
     assert calls == [] and said == []
     ei.build_open(sources[:1], europe_pmc({"10.1/gone": []}, calls), "2026-12-08", log=said.append)
     assert said == ["A 2024: not found at Europe PMC"]
+
+
+OPEN_AF = {"title": "AF guideline", "pubYear": "2024", "doi": "10.1/af", "pmcid": "PMC1"}
+AF_SOURCE = {"tag": "ESC AF 2024", "doi": "10.1/af", "expect": ["AF"]}
+
+
+def test_a_source_that_gives_no_answer_is_asked_once_more_at_the_end():
+    records, calls = {"10.1/af": [dict(OPEN_AF, license="cc by")], "10.1/gone": []}, []
+    answer, order = europe_pmc(records, calls), []
+
+    def get(url):
+        if "af" in url and "/search?" in url:
+            order.append("af")
+            if len(order) == 1:
+                raise urllib.error.HTTPError(url, 503, "Busy", {}, None)
+        elif "gone" in url:
+            order.append("gone")
+        return answer(url)
+
+    sources = [AF_SOURCE, {"tag": "W 2022", "doi": "10.1/gone"}]
+    header, rows = ei.build_open(sources, get, "2026-12-08")
+    assert order == ["af", "gone", "af"]  # a refusal is an answer: asked once
+    doc = header["documents"][0]
+    assert doc["passages"] == 1 and "error" not in doc and "unanswered" not in doc
+    assert rows == [[0, "Fluids", "Give 30 mL/kg of crystalloid."]]
+
+
+@pytest.mark.parametrize(
+    "fault, unanswered",
+    [
+        (TimeoutError("The read operation timed out"), True),
+        (urllib.error.HTTPError("u", 503, "Service Temporarily Unavailable", {}, None), True),
+        (urllib.error.HTTPError("u", 429, "Too many", {}, None), True),
+        (urllib.error.URLError("connection reset"), True),
+        (b"<html>busy</html>", True),
+        (urllib.error.HTTPError("u", 404, "Not Found", {}, None), False),
+    ],
+)
+def test_no_answer_is_told_from_a_refusal_and_keeps_what_the_build_before_had(fault, unanswered):
+    good = europe_pmc({"10.1/af": [dict(OPEN_AF, license="cc by")]}, [])
+    before = ei.build_open([AF_SOURCE], good, "2026-12-01")
+
+    def get(url):
+        if isinstance(fault, bytes):
+            return fault
+        raise fault
+
+    header, rows = ei.build_open([AF_SOURCE], get, "2026-12-08")
+    said = ei.summary(header, rows, "out", b"")
+    assert (said["unanswered"], said["kept"], rows) == (int(unanswered), 0, [])
+    header, rows = ei.build_open([AF_SOURCE], get, "2026-12-08", previous=before)
+    said, doc = ei.summary(header, rows, "out", b""), header["documents"][0]
+    assert (said["unanswered"], said["kept"]) == (int(unanswered), int(unanswered))
+    assert len(rows) == int(unanswered) == doc["passages"]
+    if unanswered:
+        assert doc["kept_from"] == "2026-12-01" and doc["url"] == "https://doi.org/10.1/af"
+        assert "error" not in doc
+        again = ei.build_open([AF_SOURCE], get, "2026-12-15", previous=(header, rows))
+        assert again[0]["documents"][0]["kept_from"] == "2026-12-01" and again[1] == rows
+
+
+def test_only_the_same_source_under_an_allowed_licence_is_kept():
+    records = {
+        "10.1/af": [dict(OPEN_AF, license="cc by")],
+        "10.1/nc": [dict(OPEN_AF, doi="10.1/nc", license="cc by-nc")],
+    }
+    nc = {"tag": "NC 2024", "doi": "10.1/nc"}
+    allowed = ei.OPEN_LICENCES + ei.NC_LICENCES
+    before = ei.build_open([nc, AF_SOURCE], europe_pmc(records, []), "2026-12-01", licences=allowed)
+
+    def silent(url):
+        raise TimeoutError("timed out")
+
+    def kept(source):
+        header, rows = ei.build_open([source], silent, "2026-12-08", previous=before)
+        return header["documents"][0].get("kept_from"), rows
+
+    assert kept(AF_SOURCE)[1] == [[0, "Fluids", "Give 30 mL/kg of crystalloid."]]  # its new place
+    assert kept(dict(AF_SOURCE, doi="10.1/other")) == (None, [])  # the source was corrected
+    assert kept(dict(AF_SOURCE, expect=["Stroke"])) == (None, [])
+    assert kept(dict(AF_SOURCE, tag="ESC AF 2028")) == (None, [])
+    assert kept(nc) == (None, [])  # its text was not under a licence of this build
+
+
+def test_the_open_command_takes_the_build_before_and_goes_on_without_a_damaged_one(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "s.json").write_text(json.dumps({"sources": [AF_SOURCE]}))
+    good = europe_pmc({"10.1/af": [dict(OPEN_AF, license="cc by")]}, [])
+    (tmp_path / "old.gz").write_bytes(ei.pack(*ei.build_open([AF_SOURCE], good, "2026-12-01")))
+    (tmp_path / "bad.gz").write_bytes(b"no index")
+
+    def silent(url, **_):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(ei, "fetch", silent)
+    for name, kept in (("old.gz", 1), ("bad.gz", 0)):
+        args = ["open", "--sources", str(tmp_path / "s.json"), "--out", str(tmp_path / "o.gz")]
+        assert ei.main(args + ["--pause", "0", "--previous", str(tmp_path / name)]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert (said["unanswered"], said["kept"], said["indexed"]) == (1, kept, kept)
+
+
+def test_a_power_a_fraction_and_a_list_of_terms_keep_their_meaning_in_the_index():
+    jats = (
+        b'<article xmlns:m="http://www.w3.org/1998/Math/MathML"><body><sec><title>Under 10<sup>9'
+        b"</sup>/L</title><p>50 x 10<sup>9</sup>/L, <m:math><m:msup><m:mn>10</m:mn><m:mn>12</m:mn>"
+        b"</m:msup></m:math>/L; <m:math><m:mfrac><m:mrow><m:mi>a</m:mi><m:mo>+</m:mo><m:mi>b"
+        b"</m:mi></m:mrow><m:mn>2</m:mn></m:mfrac></m:math> of it.</p><def-list><def-item><term>"
+        b"CrCl under 30</term><def><p>15 mg</p></def></def-item></def-list></sec></body></article>"
+    )
+    assert ei.jats_blocks(jats) == [
+        (None, "Under 10^9/L", "50 x 10^9/L, 10^12/L; (a+b)/2 of it."),
+        (None, "Under 10^9/L", "CrCl under 30 15 mg"),
+    ]
+    assert ei.html_blocks("<h2>Dose</h2><p>50 x 10<sup>9</sup>/L</p>") == [
+        (None, "Dose", "50 x 10^9/L")
+    ]
+    deep = b"<article><body><p>" + b"<b>" * 5000 + b"x" + b"</b>" * 5000 + b"</p></body></article>"
+    assert ei.jats_blocks(deep) == [(None, None, "x")]
+
+
+WORKFLOWS = [
+    os.path.join(ROOT, folder, name)
+    for folder in (
+        os.path.join(".github", "workflows"),
+        os.path.join("docs", "library-template", ".github", "workflows"),
+    )
+    for name in sorted(os.listdir(os.path.join(ROOT, folder)))
+]
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=os.path.basename)
+def test_a_failure_before_a_pipe_fails_the_job(path):
+    """GitHub's default shell is `bash -e`: a command whose output goes to `tee` could fail
+    and the job go on, so that the listening benchmark's bar never held. A shell named
+    `bash` runs with pipefail."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    assert "\npermissions:\n  contents: " in text  # never the repository's default
+    if "| tee " in text:
+        assert "\ndefaults:\n  run:\n    shell: bash\n" in text
 
 
 def test_a_tag_the_indexes_list_comes_back_as_the_document_to_read(work):
