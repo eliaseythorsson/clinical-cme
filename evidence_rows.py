@@ -2188,7 +2188,7 @@ NICE_MODAL = re.compile(
 NICE_LEADS = re.compile(
     r"^(?:if|for|when|whenever|in|at|before|after|during|unless|once|while|where|as|on|from|"
     r"although|though|regardless|following|because|until|throughout|within|with|without|by|"
-    r"prior|to|whether|given|having|since|depending|instead|except|taking|bearing|using)\b",
+    r"prior|to|whether|given|having|since|depending|instead|except|taking|bearing|using|based)\b",
     re.I,
 )
 # where a main clause can start after a leading clause without a comma ("For X consider Y")
