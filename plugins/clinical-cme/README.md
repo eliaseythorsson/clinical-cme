@@ -1,8 +1,8 @@
 # clinical-cme
 
-Blinded clinical self-assessment rounds for physicians. Each round mixes single-best-answer
-MCQs, focused questions (a short case ending in one free-text decision) and a full clinical
-case, graded against current guidelines with cited sources, followed by a one-minute reflection
+Blinded clinical self-assessment rounds for physicians. Rounds are made of single-best-answer
+MCQs, focused questions (a short case ending in one free-text decision) and full clinical
+cases, graded against current guidelines with cited sources, followed by a one-minute reflection
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 

@@ -47,6 +47,7 @@ from .usage import (
     note_set_by_learner,
     podcast_sources,
     round_mixes,
+    start_from_preset_mix,
     usage_status,
 )
 from .utilities import (
@@ -395,12 +396,7 @@ def cmd_settings(args):
     cfg_changes = load_json_arg(args.config) if args.config else {}
     prof_changes = load_json_arg(args.profile) if args.profile else {}
     check_setting_changes(cfg_changes or {})
-    if (
-        any(k in (cfg_changes or {}) for k in MIX_KEYS)
-        and OTHER_ROUND not in cfg_changes
-        and usage_status(st)["case_every"] > 1
-    ):  # a mix of their own in place of the preset's: no second round from before comes with it
-        st["config"].pop(OTHER_ROUND, None)
+    start_from_preset_mix(st["config"], cfg_changes or {})
     deep_merge(st["config"], cfg_changes or {})
     note_set_by_learner(st["config"], cfg_changes or {})
     if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:

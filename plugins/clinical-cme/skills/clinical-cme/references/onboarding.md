@@ -25,7 +25,7 @@ are in, or attach your `state.json`."
 >   questions. Short questions come first, on unrelated topics, with their feedback as soon as
 >   you answer; then the case and its feedback. Unless you choose otherwise, two
 >   kinds of round take turns: two focused questions (about 20 minutes with feedback), then the
->   case alone (about 25). You can change the mix at any time.
+>   case alone (about 25); with Economy, short questions every round and the case every other. You can change the mix at any time.
 > - **You choose how much of your Claude usage it takes.** Full, or Economy: noticeably lower
 >   usage, with less checking and smaller rounds. You can switch at any time.
 > - **No waiting.** Each round is written at the end of the one before, so it starts at once;
@@ -287,8 +287,9 @@ pick other numbers, here or on the page.
 ## 3. Create the ledger and the page
 
 `store.md` §5: `cme.py --today <date> init --work <work>` with the answers (the profile holds `journey`, `aim`
-and their labels; the config holds `usage` and, unless the learner took Economy's own round, `mcqs`,
-`focused`, `case`). Pass only what the learner chose or answered: `init` counts every setting a
+and their labels; the config holds `usage`, and `mcqs`, `focused`, `case`, `other_round` only for a mix the learner
+chose instead of the recommended rounds: the default passed as `mcqs` 0, `focused` 2, `case` false
+is two focused questions in every round and never a case). Pass only what the learner chose or answered: `init` counts every setting a
 usage preset decides that it is given as the learner's own, kept whatever the usage (`usage.kept`
 in its output). Then create the store from the `files` it prints: where the
 app can host a private page with files, publish `templates/page.html` with the ledger
@@ -428,8 +429,8 @@ unless you said otherwise). Change either any time: "use UK guidelines", "my spe
 geriatrics".
 
 **What is in a round, and can I change it?** Unless you chose otherwise at setup, two kinds of
-round take turns: two focused questions (about 20 minutes with feedback), then a full case alone (about 25).
-Change either, or have the same mix every time, under Settings on your page or by asking. If you
+round take turns: two focused questions (about 20 minutes with feedback), then a full case alone (about 25);
+with Economy, 2 MCQs and a focused question every round, with the case every other. Change either, or have the same mix every time, under Settings on your page or by asking. If you
 stop a round part-way, that kind comes again; "just the case today" counts as the case's turn.
 
 **Can I choose the area?** Yes: "a cardiology round". The domain is then known, the question is not.

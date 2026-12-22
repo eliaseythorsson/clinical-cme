@@ -279,7 +279,7 @@ def check_round_mix(cfg):
     for k, (lo, hi) in ROUND_LIMITS.items():
         try:
             v = int(cfg[k] or 0)  # a change may give null
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             die("%s must be a whole number" % k)
         if not lo <= v <= hi:
             die("%s must be between %d and %d" % (k, lo, hi))

@@ -276,6 +276,49 @@ def test_economy_keeps_its_own_mix_until_the_learner_names_one(work):
     assert out["usage"]["case_every"] == 1 and out["round"]["next_round"] == "2 focused questions"
 
 
+ECO = {"mcqs": 2, "focused": 1, "case": True}
+
+
+@pytest.mark.parametrize(
+    "change, first, other",
+    [
+        # what is not named stays as Economy has it, its case every other round included
+        ({"mcqs": 0}, dict(ECO, mcqs=0), dict(ECO, mcqs=0, case=False)),
+        ({"mcqs": 3}, dict(ECO, mcqs=3), dict(ECO, mcqs=3, case=False)),
+        ({"focused": 2}, dict(ECO, focused=2), dict(ECO, focused=2, case=False)),
+        ({"mcqs": None}, dict(ECO, mcqs=0), dict(ECO, mcqs=0, case=False)),
+        # the case named is for every round, and so is the case left alone
+        ({"case": True}, ECO, None),
+        ({"case": False}, dict(ECO, case=False), None),
+        ({"mcqs": 0, "focused": 0}, CASE, None),
+        ({"mcqs": 0, "other_round": None}, dict(ECO, mcqs=0), None),
+        ({"other_round": {"mcqs": 4}}, ECO, {"mcqs": 4, "focused": 0, "case": False}),
+        # the mix in force is that of the usage named in the same change
+        ({"usage": "full", "focused": 3}, dict(QUESTIONS, focused=3), CASE),
+    ],
+)
+def test_a_part_of_the_mix_named_under_economy_is_laid_over_economys(work, change, first, other):
+    work.init(config={"usage": "economy"}, mix=None)
+    work.open(today=NEXT_DAY)
+    settings(work, change)
+    st = cme.make_current(work.read_json("publish", "data", "state.json"))
+    assert cme.round_mixes(st) == (first, other)
+
+
+def test_moving_to_economy_with_a_part_of_the_mix_named_starts_from_economys(work):
+    work.init(mix=None)
+    work.open(today=NEXT_DAY)
+    settings(work, {"usage": "economy", "mcqs": 0})
+    st = cme.make_current(work.read_json("publish", "data", "state.json"))
+    assert cme.round_mixes(st) == (dict(ECO, mcqs=0), dict(ECO, mcqs=0, case=False))
+
+
+def test_an_infinite_number_is_no_mix(work):
+    assert cme.read_mix({"mcqs": float("inf")}) is None
+    with pytest.raises(cme.CmeError):
+        cme.check_round_mix({"mcqs": float("inf"), "focused": 0, "case": True})
+
+
 # ---------------------------------------------------------------- the round prepared ahead
 
 

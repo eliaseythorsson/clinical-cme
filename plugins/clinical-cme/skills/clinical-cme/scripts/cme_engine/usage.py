@@ -446,7 +446,7 @@ def read_mix(doc):
         return None
     try:
         out = {k: int(doc.get(k) or 0) for k in ROUND_LIMITS}
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     case = doc.get("case")
     if case not in (None, True, False) or any(
@@ -466,6 +466,25 @@ def round_mixes(st):
     first = {"mcqs": int(cfg["mcqs"]), "focused": int(cfg["focused"]), "case": bool(cfg["case"])}
     other = dict(first, case=False) if cfg["case_every"] > 1 else read_mix(cfg.get(OTHER_ROUND))
     return first, None if other == first else other
+
+
+def start_from_preset_mix(cfg, changes):
+    """Before `changes` that name a part of the round mix are laid over `cfg`: where the mix in
+    force is the usage preset's, what they do not name starts from that mix, not from the
+    learner's stored one, which is not in force. Its other round, without the case, takes the
+    named numbers too, unless they name the case or a second round of their own."""
+    if not any(k in changes for k in MIX_KEYS + (OTHER_ROUND,)):
+        return
+    now = dict(cfg, **{k: changes[k] for k in ("usage", "set_by_learner") if k in changes})
+    if effective_config(now)["case_every"] <= 1:
+        return
+    first, other = round_mixes({"config": now})
+    cfg.update(first)
+    cfg.pop(OTHER_ROUND, None)
+    if other and "case" not in changes and OTHER_ROUND not in changes:
+        # nothing left in it: none (check_other_round drops a null)
+        named = {k: changes[k] for k in ROUND_LIMITS if k in changes}
+        cfg[OTHER_ROUND] = read_mix(dict(other, **named))
 
 
 def other_in_turn(st):
