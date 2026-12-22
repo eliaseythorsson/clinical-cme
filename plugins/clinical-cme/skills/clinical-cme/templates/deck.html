@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.7.0">
+<meta name="cme-deck-version" content="1.7.1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -346,7 +346,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.7.0";
+  const VERSION = "1.7.1";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -539,9 +539,12 @@ var DeckCore = (function(){
   // round) is set aside; a card set aside for either and no longer listed comes back. A
   // card already set aside (a flag, #106) is left as it is. A deleted card (#758) is set aside too,
   // for the day it is brought back, and stays so until then. Returns the cards that changed.
+  // A card on `rewritten` ([{id, session}]) is off the list because that round rewrote it: until the
+  // rewrite is here (its file missing, or not read yet) the outdated text stays aside.
   const ENGINE_REASONS = ["source_changed", "claim_doubt"];
-  function applySuspensions(cards, list){
-    const want = new Map();
+  function applySuspensions(cards, list, rewritten){
+    const want = new Map(), sent = new Map();
+    for (const x of Array.isArray(rewritten) ? rewritten : []) if (x && x.id) sent.set(String(x.id), String(x.session));
     for (const x of Array.isArray(list) ? list : []) if (x && x.id && ENGINE_REASONS.includes(x.reason)) want.set(String(x.id), x);
     const out = [];
     for (const c of cards) {
@@ -549,6 +552,8 @@ var DeckCore = (function(){
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
       } else if (ENGINE_REASONS.includes(c.suspended) && !c.deleted) {
+        const r = sent.get(c.id) || (c.statement ? sent.get(c.statement) : undefined);
+        if (r && r !== String(c.session)) continue;
         out.push(Object.assign({}, c, {suspended: false}));
       }
     }
@@ -2008,7 +2013,7 @@ var DeckSigning = (function(){
   async function applySuspended(){
     let file = null;
     try { file = await Store.file("cards/suspended.json"); } catch (e) { return {source: 0, doubt: 0}; }
-    const changed = DeckCore.applySuspensions(cards, file && file.cards);
+    const changed = DeckCore.applySuspensions(cards, file && file.cards, file && file.rewritten);
     for (const card of changed) {
       await Store.putCard(card);
       cards = cards.map(c => c.id === card.id ? card : c);
@@ -2440,9 +2445,29 @@ var DeckSigning = (function(){
     if (e.key === " " || e.key === "Enter") { if ($("back").hidden) { e.preventDefault(); reveal(); } }
     else if (["1", "2", "3", "4"].includes(e.key)) rate(+e.key);
   });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") { if (summaryTimer) writeSummary(); }
-    else if (localDay() !== today) { today = localDay(); showCard(); scheduleSummary(); }   // left open overnight
+  // Back after a while: the cards are read again, since a review made meanwhile on another device
+  // would be written over by one made here on the card as it was, and a new round's cards may be there.
+  // Not while something is being written, typed, signed or crammed, nor without a connection.
+  const AWAY_MS = 5 * 60000;
+  let hiddenAt = 0;
+  async function comeBack(){
+    const inUse = () => busy || signOn || cramList || copyWait || !$("suggest-box").hidden || !$("figs").hidden;
+    if (!Store.db || inUse()) return false;
+    busy = true;                                            // no rating on a card about to be read again
+    try {
+      try { await Store.getDoc("deck/summary"); } catch (e) { return false; }
+      offerUndo(null); offerSignUndo(null);
+      today = localDay();
+      await load();
+    } finally { busy = false; }
+    return true;
+  }
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); if (summaryTimer) writeSummary(); return; }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    if (away >= AWAY_MS && await comeBack()) return;
+    if (localDay() !== today) { today = localDay(); showCard(); scheduleSummary(); }   // left open overnight
   });
   load();
 })();

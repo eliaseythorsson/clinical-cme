@@ -5,6 +5,19 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.7.1
+
+- **A deck left open keeps up.** Back on the page after five minutes or more, the cards are read
+  again: a review made meanwhile on another device is no longer written over, and a new round's
+  cards arrive without opening the deck anew.
+- **An outdated card never comes back before its rewrite.** A card set aside because its guideline
+  changed stays aside until the deck has read the rewritten one. A round prepared a second time
+  sends its rewrites in a file of their own (the deck reads each file once), and cards whose file
+  never reached the deck are sent or asked for again.
+- An update of a card that waits for a signature is released once it is signed; a card you ask for
+  in the reflection is set aside too when its guideline changes; an old card split into single ones
+  is not asked for again; a rewritten card that fails again opens a gap again.
+
 ## Flashcard deck 1.7.0
 
 - **Sign, edit or reject a claim on its card (#757).** For a physician with a signing page. The

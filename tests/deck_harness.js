@@ -20,7 +20,7 @@
 //     spec.jpeg {<quality>: <data URL>, default: <data URL>} is what the stub canvas's
 //     toDataURL("image/jpeg", quality) gives back (#207).
 //     {wait: <ms>} lets time pass, {type: <id>, value: <v>} types into a field ("input"), {tick:
-//     <id>} ticks a box and {put: <path>, data: <doc>} is another writer's document (#757);
+//     <id>} ticks a box, {visibility: "hidden"|"visible"} leaves the page and comes back to it, and {put: <path>, data: <doc>} is another writer's document (#757);
 //     owner: true|false is what the runtime's user.isOwner() says (left out: no such capability).
 //     Prints {ids: {<id>: {text, html, hidden, href, value, disabled, src}}, db: {<path>: <doc>},
 //     writes: [path…], fetched: [path…], saved: [{filename, data}…]} (data as
@@ -143,6 +143,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
     else if ("wait" in a) waited += a.wait;
     else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
     else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
+    else if (a.visibility) { document.visibilityState = a.visibility; for (const fn of docListeners.visibilitychange || []) fn(); }
     else if (a.tick) el(a.tick).checked = true;
     else if (a.stop) stopped = true;
     else if ("answer" in a) waiting.shift()(a.answer);
