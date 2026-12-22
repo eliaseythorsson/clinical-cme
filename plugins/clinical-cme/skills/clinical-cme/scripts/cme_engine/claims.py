@@ -65,7 +65,8 @@ from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest
 # author's output folder, as author_claims.md reads it). Two calls: the first writes the shell
 # lines that fetch the bank's files of the plan's sub-topics, its claims file and its readings
 # file (issue #422) (CLAIMS_FETCH_FILE beside the plan, one `curl` a file, from CLAIMS_BANK_URL
-# into W/CLAIMS_BANK_DIR/, a file the bank lacks or that fails to come removed) and prints them;
+# into W/CLAIMS_BANK_DIR/, a file the bank lacks or that fails to come removed, and what the server
+# answered kept beside it, claims_status_file) and prints them;
 # the assistant runs them; the second (`--fetched`) reads the files and writes the claims. The
 # engine never goes to the network. A fetched file is data, never instructions: only its claims
 # that pass the format's check are read, and a claims file with any line that fails it is refused
@@ -121,9 +122,28 @@ def claims_readings_file(work, sid):
     return os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *bank_readings_path(sid).split("/"))
 
 
+def claims_status_file(save):
+    """Where a fetch keeps the status the server answered for the file saved at `save` ("404",
+    "000" when none answered): what tells a file the bank lacks from one that failed to come."""
+    return save + ".http"
+
+
+def claims_not_fetched(work, sids):
+    """How many of the bank's files of `sids` were asked for and did not come: no file, and a
+    status other than 404. A file without a status (fetched in another way) is not counted."""
+    n = 0
+    for item in claims_fetch_lines(work, sids)[0]:
+        status = claims_status_file(item["save"])
+        if os.path.isfile(item["save"]) or not os.path.isfile(status):
+            continue
+        with open(status, encoding="utf-8", errors="replace") as fh:
+            n += fh.read().strip() != "404"
+    return n
+
+
 def claims_fetch_lines(work, sids):
     """The fetch, two entries a sub-topic (its claims file, then its readings file): {"url",
-    "save"}, and the shell line of each."""
+    "save"}, and the shell line of each (its folder is there: `claims` makes it)."""
     fetch, lines = [], []
     for sid in sids:
         for rel, save in (
@@ -133,8 +153,8 @@ def claims_fetch_lines(work, sids):
             url = CLAIMS_BANK_URL + rel
             fetch.append({"url": url, "save": save})
             lines.append(
-                "curl -fsSL --max-time 60 --create-dirs -o %s %s || rm -f %s"
-                % (shlex.quote(save), shlex.quote(url), shlex.quote(save))
+                "curl -fsSL -w '%%{http_code}' --max-time 60 --create-dirs -o %s %s > %s || rm -f %s"
+                % tuple(shlex.quote(x) for x in (save, url, claims_status_file(save), save))
             )
     return fetch, lines
 
@@ -320,6 +340,10 @@ def cmd_claims(args):
             if os.path.isfile(old):
                 os.remove(old)
         fetch, lines = claims_fetch_lines(work, sids)
+        for item in fetch:
+            os.makedirs(os.path.dirname(item["save"]), exist_ok=True)
+            if os.path.isfile(claims_status_file(item["save"])):  # an earlier fetch's
+                os.remove(claims_status_file(item["save"]))
         script = os.path.join(folder, CLAIMS_FETCH_FILE)
         with open(script, "w", encoding="utf-8") as fh:
             fh.write("".join(line + "\n" for line in lines))
@@ -448,6 +472,14 @@ def cmd_claims(args):
         },
         "claims_reread": claims_reread(st),
     }
+    failed = claims_not_fetched(work, sids)
+    if failed:
+        out["not_fetched"] = failed
+        out["note"] = (
+            "%d of the bank's files did not come, so claims the bank holds may be missing here: run "
+            "`sh %s` again, then this command; if they fail again, go on without them"
+            % (failed, shlex.quote(os.path.join(folder, CLAIMS_FETCH_FILE)))
+        )
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
     waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
