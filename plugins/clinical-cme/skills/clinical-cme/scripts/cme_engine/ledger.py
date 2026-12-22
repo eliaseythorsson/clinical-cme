@@ -579,6 +579,8 @@ def to_previous(sess):
             for k in ("topic", "subtopic", "presentation", "diagnosis", "twist")
             if sess["case"].get(k)
         }
+    if sess.get("key_learning"):  # how many: whether each was re-checked (guideline_recheck)
+        out["points"] = len(sess["key_learning"])
     if sess.get("url"):
         out["url"] = sess["url"]
     if sess.get("block"):

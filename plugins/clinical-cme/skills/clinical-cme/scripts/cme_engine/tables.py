@@ -786,7 +786,7 @@ COMMANDS = (
         "central "
         "records) say is superseded, or changed after the card was checked, and lifts a suspension "
         "whose "
-        "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
+        "finding was withdrawn (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
         "write); prints "
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
         "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",

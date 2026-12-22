@@ -243,7 +243,8 @@ as read and adds nothing.
 
 A card names the guideline it rests on (rule 13). When a guideline check, the central records
 shipped with the plugin or the learner's own sweep (`tag_check.md`), finds that guideline
-superseded, or changed after the card was checked, `finish-prepare` (or `tag-checks --results`)
+superseded, or changed after the card was checked (a later `current` does not undo that; a finding made
+in error is taken back as `guideline_records.md` §10 says), `finish-prepare` (or `tag-checks --results`)
 **suspends** every card citing it (ledger `deck.rewrite`, reason `source_changed`, beside the flags; counts in
 `cards_suspended`). Nothing is written into the deck then: `save` prints `deck_suspend` and the
 next close writes the list as `cards/suspended.json` beside the round files (`deck.suspended`:

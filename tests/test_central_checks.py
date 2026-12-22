@@ -1157,6 +1157,18 @@ def test_an_earlier_amendment_is_kept_in_the_shipped_records_and_validated(copy_
         edit_records(gc, lambda name, idx, bad=bad: idx[a].update(changed=bad))
         assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
     gc.write_text(good)
+    edit_records(gc, lambda name, idx: idx[a].update(withdrawn="2999-01-01"))
+    assert "withdrawn" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    # found in error: one line takes it back, for every set
+    gc.write_text(good)
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | finding withdrawn: another document\n" % a
+    )
+    central_on("2027-03-08", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    for name in ("International", "Europe"):
+        r = records(gc, name)[a]
+        assert "changed" not in r and r["withdrawn"] == "2027-03-08"
+    gc.write_text(good)
     edit_records(gc, lambda name, idx: idx[a].update(status="changed"))
     assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
 

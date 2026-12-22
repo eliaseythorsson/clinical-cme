@@ -161,6 +161,9 @@ def central_problems(doc, today, bp_path=None):
                 or cme.tag_text_problem(kept.get("note"), cme.TAG_NOTE_MAX)
             ):
                 out.append("%s: changed %r" % (where, kept))
+            back = r.get("withdrawn")  # the day such a finding was taken back
+            if back is not None and (cme.parse_date(back) is None or cme.parse_date(back) > today):
+                out.append("%s: withdrawn %r is not a date up to today" % (where, back))
             if not cme.TAG_NAME_RE.match(r["tag"]):
                 out.append("%s: the tag is not a plain tag name" % where)
             if r.get("superseded_by") and not (

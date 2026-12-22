@@ -86,7 +86,9 @@ MAINTAIN="python3 maintain.py"
   listed again at the next run, right after the never-checked tags; filed so at two runs in a row
   (`not_read_since` before `last_checked`), it is due and sorted by its date (#660), so a site that
   always refuses the checker does not take the head of every list. `changed` and `superseded`
-  are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
+  are findings and are never downgraded. A `changed` stays on record (`changed`) when a later check says `current`;
+  one found in error is taken back, with the owner, by an edition line whose note begins `finding withdrawn:`
+  (a page read, `current`), in an `editions_results_1.md` of its own, sealed and filed as Part B step 3. Every list carries a `Blocked:` line, the routes for a
   page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
   mirror or proxy. The list names the hosts `checker_rules.md` §2 names for a guideline, and a

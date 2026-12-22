@@ -233,16 +233,39 @@ def central_guidelines(st, path=None):
     }
 
 
-def newer_records(*indexes):
-    """Per tag the record checked last ({tag: record}); on a tie the later index wins (the learner's)."""
-    out = {}
+def newest_record(recs):
+    """Of one tag's records the one checked last (on a tie the later in `recs`). An amendment that an
+    older one holds and it does not (earlier_change) goes with it, unless one of them took it back
+    (`withdrawn`, file_tag_results) on or after that day. The records given are left as they are."""
+    best = recs[0]
+    for r in recs[1:]:
+        if (r.get("last_checked") or "") >= (best.get("last_checked") or ""):
+            best = r
+    if best.get("status") not in ("current", "uncertain"):
+        return best
+    back = max((r.get("withdrawn") or "" for r in recs), default="")
+    found = [c for c in map(earlier_change, recs) if c and c["since"] > back]
+    out = {k: v for k, v in best.items() if k not in ("changed", "withdrawn")}
+    if found:
+        out["changed"] = max(found, key=lambda c: c["since"])
+    if back:
+        out["withdrawn"] = back
+    return best if out == best else out
+
+
+def newest_of(indexes):
+    """{tag: newest_record} over several {tag: record}."""
+    recs = {}
     for idx in indexes:
         for tag, r in idx.items():
-            if tag not in out or (r.get("last_checked") or "") >= (
-                out[tag].get("last_checked") or ""
-            ):
-                out[tag] = r
-    return out
+            recs.setdefault(tag, []).append(r)
+    return {tag: newest_record(rs) for tag, rs in recs.items()}
+
+
+def newer_records(*indexes):
+    """Per tag the record checked last ({tag: record}); on a tie the later index wins (the
+    learner's); an amendment found stays with it (newest_record)."""
+    return newest_of(indexes)
 
 
 def effective_guidelines(st, doc, central=None):
@@ -272,18 +295,12 @@ def swept_pool(st, idx, central):
 
 def merge_guidelines(docs):
     """Copies of the records document (the store's now, and as this job first read it) as one: the
-    copy with the highest `gen` for the rest, and per tag the record checked last."""
+    copy with the highest `gen` for the rest, and per tag the record checked last (newest_record)."""
     docs = [d for d in docs if isinstance(d, dict) and d.get("kind") == GUIDELINES_KIND]
     if not docs:
         return None
     out = copy.deepcopy(max(docs, key=lambda d: int(d.get("gen") or 0)))
-    best = {}
-    for d in docs:
-        for tag, r in guideline_records(d).items():
-            if tag not in best or (r.get("last_checked") or "") >= (
-                best[tag].get("last_checked") or ""
-            ):
-                best[tag] = r
+    best = newest_of(guideline_records(d) for d in docs)
     out["records"] = [copy.deepcopy(best[t]) for t in sorted(best)]
     return out
 
@@ -679,18 +696,24 @@ def mark_not_read(rec, old, today):
     rec["not_read_since"] = first or iso(today)
 
 
+# The one way to take back a `changed` found in error: a `current` line, with a page read, whose note
+# begins so. An ordinary `current` says only that nothing is newer since the last check.
+WITHDRAWN_RE = re.compile(r"^finding withdrawn\b", re.I)
+
+
 def earlier_change(rec):
     """The amendment in place last found on a record's tag ({"since", "source", "note"}), whether its
     status says so now or a later check answered otherwise (`changed`, kept by file_tag_results);
-    None when there was none."""
+    None when there was none, it was taken back (WITHDRAWN_RE), or its day is not known."""
     rec = rec or {}
+    found = rec.get("changed")
     if rec.get("status") == "changed":
-        return {
+        found = {
             "since": rec.get("since") or rec.get("last_checked"),
             "source": rec.get("source"),
             "note": rec.get("note"),
         }
-    return rec.get("changed")
+    return found if isinstance(found, dict) and found.get("since") else None
 
 
 def file_tag_results(st, doc, results, today, base=None):
@@ -698,7 +721,8 @@ def file_tag_results(st, doc, results, today, base=None):
     keeps `since`, the day that finding was first made (the review's queue of teaching to re-check
     counts the rounds held before it: guideline_recheck). A tag found changed that a later check calls
     current (nothing newer since that check) or uncertain keeps the finding in `changed`
-    (earlier_change): the teaching from before it is still to be re-checked. A superseded tag's successor gets a record
+    (earlier_change): the teaching from before it is still to be re-checked; a `current` whose note
+    begins "finding withdrawn" takes it back, and `withdrawn` keeps that day. A superseded tag's successor gets a record
     of its own (current, checked today) unless the results say otherwise or it has one already, in
     `doc` or in `base` (#570: a successor checked before keeps its status and its `since`). Nothing is written into the
     ledger: whether earlier teaching is wrong is decided at the review, point by point. `base`: the
@@ -725,8 +749,12 @@ def file_tag_results(st, doc, results, today, base=None):
                 old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]
             )
             rec["since"] = old.get("since") if same and old.get("since") else iso(today)
+        elif r["status"] == "current" and WITHDRAWN_RE.match(r["note"] or ""):
+            rec["withdrawn"] = iso(today)
         elif earlier_change(old):
             rec["changed"] = earlier_change(old)
+        if old.get("withdrawn"):
+            rec.setdefault("withdrawn", old["withdrawn"])
         idx[tag] = rec
         counts[r["status"]] += 1
         by = rec["superseded_by"]
@@ -797,6 +825,11 @@ def guideline_recheck(st, doc):
                 ]
                 if not points:
                     continue
+            elif s.get("points") and all(
+                ((checks.get("%s.%d" % (s["id"], i + 1)) or {}).get("checked") or "") >= since
+                for i in range(s["points"])
+            ):
+                continue  # an earlier period's, each of its points checked since (to_previous)
             else:
                 points = None
             rounds.append({"session": s.get("id"), "date": s.get("date"), "points": points})

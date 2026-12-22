@@ -25,6 +25,7 @@ from .guidelines import (
     clear_tag_lists,
     current_tag,
     due_tags,
+    earlier_change,
     effective_guidelines,
     file_tag_results,
     guideline_records,
@@ -3498,22 +3499,25 @@ def note_card_sources(st, released, plan, today):
 def changed_card_sources(st, idx):
     """The cards whose guideline the records `idx` (effective: central and the learner's) say has
     moved on: superseded (a successor down the chain), or changed in place after the card was
-    checked (the finding's `since`). {fact: what the suspension records}. A card the learner deleted
-    is among them (#758): no rewrite is asked for (cards_rewrite), and brought back it is set aside."""
+    checked (the finding's `since`; also when a later check says `current`: earlier_change, so the
+    card stays aside until it is rewritten or the finding is taken back). {fact: what the
+    suspension records}. A card the learner deleted is among them (#758): no rewrite is asked for
+    (cards_rewrite), and brought back it is set aside."""
     out = {}
     for fact, e in card_ledger(st)["cites"].items():
         tag = e.get("guideline")
         r = idx.get(tag) or {}
-        since = r.get("since") or r.get("last_checked")
         if r.get("status") == "superseded" and r.get("superseded_by"):
-            pass
-        elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
-            continue
+            status, since = "superseded", r.get("since") or r.get("last_checked")
+        else:
+            status, since = "changed", (earlier_change(r) or {}).get("since")
+            if not (since and since > str(e.get("checked") or "")):
+                continue
         out[fact] = {
             "reason": SOURCE_CHANGED,
             "session": e.get("session"),
             "guideline": tag,
-            "status": r["status"],
+            "status": status,
             "now": current_tag(tag, idx),
             "since": since,
             "topic": e.get("topic"),
