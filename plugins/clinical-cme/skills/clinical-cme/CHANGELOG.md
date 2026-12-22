@@ -5,12 +5,6 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Page update 5.13.1
-
-- **What Full and Economy say of themselves (#760).** The Settings tab said that Economy checks
-  sources on Sonnet and runs well on Sonnet 5.5. Both have used Opus since 8.14: Economy saves on
-  what is checked and on the size of the round, never on the model.
-
 ## Flashcard deck 1.6.0
 
 - **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and
@@ -28,6 +22,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   saved first where the page can save files, and all of them can be brought back. Your one-blank
   cards and their reviews are untouched.
 - Existing decks pick this up at the next round that sends cards.
+
+## Page update 5.13.1
+
+- **What Full and Economy say of themselves (#760).** The Settings tab said that Economy checks
+  sources on Sonnet and runs well on Sonnet 5.5. Both have used Opus since 8.14: Economy saves on
+  what is checked and on the size of the round, never on the model.
 
 ## Page update 5.13.0
 
