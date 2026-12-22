@@ -1616,7 +1616,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.5.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.5.0">
+DECK_VERSION = "1.5.1"  # templates/deck.html carries <meta name="cme-deck-version" content="1.5.1">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1763,18 +1763,47 @@ def deck_owed(st, sid):
     )
 
 
-def write_deck(work, info, st, sid, cards, deck, today):
+def deck_parts(info, sid, cards, by):
+    """The round files the job has written for round `sid`, in order, with the one that its `cards`
+    need now (#767): [{"round", "id", "facts", "by"}] (`by`: the step, `save` or `close`). The deck
+    page reads each file once, so a card added after the round's own file went (`<sid>`) goes in
+    the next file: `<sid>-rq`, `<sid>-rq2`, and so on. The job keeps the list as `deck_files`."""
+    parts = [p for p in info.get("deck_files") or [] if p.get("round") == sid]
+    facts = [c.get("fact") for c in cards]
+    if not parts and info.get("deck_sent") == sid:  # a job whose save kept no list: all it had
+        parts = [{"round": sid, "id": sid, "facts": facts, "by": "save"}]
+    sent = {f for p in parts for f in p["facts"]}
+    new = [f for f in facts if f not in sent]
+    if new or not parts:
+        n = len(parts)
+        fid = REQUESTED_ID % (sid, n if n > 1 else "") if parts else sid
+        parts.append({"round": sid, "id": fid, "facts": new, "by": by})
+    return parts
+
+
+def deck_parts_cards(parts, sid, cards, by):
+    """What the step `by` writes of `parts`, all of it again when it is run again: (the cards of the
+    round's own file, [(file id, its cards)] of the later ones)."""
+    got = [
+        (p["id"], [c for c in cards if c.get("fact") in p["facts"]]) for p in parts if p["by"] == by
+    ]
+    return dict(got).get(sid) or [], [(i, c) for i, c in got if i != sid and c]
+
+
+def write_deck(work, info, st, sid, cards, deck, today, late=()):
     """The cards for the deck: files in `W/deck/` (the deck page when the deck's is not current,
     deck_page_current; the index of round files, a file per round sent) and the ledger's `deck`
     (its link, the rounds sent, the due snapshot). It sends this round's cards and those of earlier
     rounds still owed (a close that never ran) whose session document this job has (`store_file`);
     one it does not have stays owed and is named in `owed`. Run again for the same round, it writes
     the same files and lists each round once. None when there is nothing to send and no deck to
-    refresh."""
+    refresh. `late`: this round's later files (deck_parts), written with them."""
     led = deck_ledger(st)
     rounds, still = [], []
     suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
-    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(led["url"] or cards)
+    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(
+        led["url"] or cards or late
+    )
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
     replied = (
         bool(replies)
@@ -1783,6 +1812,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
     )
     if cards:
         rounds.append((sid, cards))
+    rounds.extend(late)
     for o in led["owed"]:
         if o == sid:
             continue
@@ -1880,8 +1910,11 @@ def write_deck(work, info, st, sid, cards, deck, today):
         out["rounds"] = [o for o, _ in rounds]
     if still:
         out["owed"] = still
-    if moved or suspended:
-        out["suspended"] = len(suspended)
+    shown = sum(
+        1 for x in suspended if x["fact"] not in deck_deleted(st)
+    )  # #758: not a deleted one
+    if moved or shown:
+        out["suspended"] = shown
     if replies:
         out["replies"] = len(replies)
     return out
@@ -2408,7 +2441,7 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
 # release or answer them again.
 
 REWRITES_ID = "%s-rw"  # the deck's round file of the rewrites sent at finish-prepare
-REQUESTED_ID = "%s-rq"  # the deck's round file of the cards asked for after `save --deck`
+REQUESTED_ID = "%s-rq%s"  # the deck's round file of cards added after its own went (deck_parts)
 
 
 def strip_rewrites(files):
@@ -2843,12 +2876,14 @@ def record_card_suspensions(st, idx, complete=True):
     """The suspensions for a changed source, recorded in the ledger from the records `idx`: every card
     citing a guideline they say moved on is suspended, and one whose finding was taken back (a later
     check) is no longer. `complete`: `idx` holds the learner's records too; without them (the records
-    file not read) nothing is lifted. Another reason (#106's flag) is left as it is. Returns counts
+    file not read) nothing is lifted. Another reason (#106's flag) is left as it is. Returns counts,
+    a card the learner deleted (#758) in none of them: the learner is told of these cards
     ({suspended, new, lifted}), or None when no released card cites a guideline."""
     led = card_ledger(st)
     if not led["cites"] and not led["suspended"]:
         return None
-    before = {f for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
+    deleted = deck_deleted(st)
+    before = {f for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED} - deleted
     found = changed_card_sources(st, idx)
     keep = {
         f: v
@@ -2860,7 +2895,7 @@ def record_card_suspensions(st, idx, complete=True):
             keep[f] = v
     led["suspended"] = keep
     put_card_ledger(st, led)
-    now = {f for f, v in keep.items() if v.get("reason") == SOURCE_CHANGED}
+    now = {f for f, v in keep.items() if v.get("reason") == SOURCE_CHANGED} - deleted
     return {"suspended": len(now), "new": len(now - before), "lifted": len(before - now)}
 
 

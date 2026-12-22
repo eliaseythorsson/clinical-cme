@@ -5,6 +5,13 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.5.1
+
+- **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other
+  cards went there before it.
+- A suggestion you are writing is kept when the old cards are deleted meanwhile, and Undo stays
+  when there was none left to delete.
+
 ## Flashcard deck 1.5.0
 
 - **Delete any card (#758).** Under the answer of every card, in one tap and whatever its reviews,

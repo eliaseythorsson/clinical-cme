@@ -14,7 +14,6 @@ from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     DECK_TITLE,
-    REQUESTED_ID,
     anki_text,
     card_files,
     deck_feedback,
@@ -23,6 +22,8 @@ from .cards import (
     deck_ledger,
     deck_owe,
     deck_owed,
+    deck_parts,
+    deck_parts_cards,
     deck_rewritten,
     deck_suspend_owed,
     note_card_facts,
@@ -815,7 +816,9 @@ def _save_deck(deck, work, info, st, sid, cards, today):
     Returns (what is sent to it, what its summary fed back)."""
     sent_deck = fed = None
     if deck is not None:
-        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        cards = cards[0] if cards else []
+        mine, late = deck_parts_cards(deck_parts(info, sid, cards, "save"), sid, cards, "save")
+        sent_deck = write_deck(work, info, st, sid, mine, deck, today, late)
         fed = deck_feedback(st, deck.get("summary"), today, sid)
         if fed is not None:
             sent_deck = dict(
@@ -841,16 +844,17 @@ def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
 
 def _note_deck_in_job(info, st, sid, deck, fed, cards):
     """What the job keeps for the close of a round whose cards went to the deck at the save: not
-    to send them again, and the deck's summary as read (for testing mode, #114)."""
+    to send them again, and the deck's summary as read (for testing mode, #114). A save of the round
+    run again without the deck keeps what the one before it sent and read (#767)."""
     if deck is not None and sid not in deck_ledger(st)["owed"]:
         info["deck_sent"] = sid  # the close does not send this round's cards again
-        info["deck_sent_facts"] = [c["fact"] for c in cards]  # these: one added later it does send
-    else:
+        info["deck_files"] = deck_parts(info, sid, cards, "save")  # one added later it does send
+    elif info.get("deck_sent") != sid:
         info.pop("deck_sent", None)
-        info.pop("deck_sent_facts", None)
+        info.pop("deck_files", None)
     if fed is not None:  # for the close's testing-mode check (#114)
         info["deck_fed"] = dict(fed, session=sid)
-    else:
+    elif (info.get("deck_fed") or {}).get("session") != sid:
         info.pop("deck_fed", None)
 
 
@@ -1220,15 +1224,12 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     reviews feed back (#106). Returns what the deck's summary fed back, or None."""
     if store_kind(info) != "page":
         return None
-    mine, rid = doc.get("cards") or [], sid
-    if info.get("deck_sent") == sid:
-        # the save sent the round's cards (`save --deck`): only those released since go now (asked
-        # for in the reflection), as a file of their own, as the deck reads each file once
-        there = info.get("deck_sent_facts")
-        if there is None:  # a save by an engine from before #767: as it did
-            there = [c.get("fact") for c in mine]
-        mine, rid = [c for c in mine if c.get("fact") not in there], REQUESTED_ID % sid
-    sent = write_deck(work, info, st, rid, mine, deck, today)
+    # what the save sent (`save --deck`) is not sent again; a card released since goes in a file of
+    # its own (deck_parts), kept in the job for a close run again
+    cards = doc.get("cards") or []
+    info["deck_files"] = deck_parts(info, sid, cards, "close")
+    mine, late = deck_parts_cards(info["deck_files"], sid, cards, "close")
+    sent = write_deck(work, info, st, sid, mine, deck, today, late)
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
