@@ -204,16 +204,17 @@ def test_turn_prepare_hands_the_author_its_claims_only_with_the_setting_on(tmp_p
     assert nxt["fetch"]["run"] == "sh " + w.p("next", "claims_fetch.sh")
     assert nxt["fetch"]["files"] >= 1 and "raw.githubusercontent" not in json.dumps(nxt)
     sid = plan_subtopics(w)[0][0]
-    bank_file(w, sid, [claim("c1", sid, "corroborated")])
+    bank_file(w, sid, [claim("only-claim", sid, "corroborated")])
     nxt = turn(w)["next"]  # the fetch done: the claims written, then the author
     assert nxt["helpers"][0]["role"] == "author"
     doc = w.read_json("next", "claims_plan.json")
     n = sum(1 for i in doc["items"] if i["subtopic"] == sid)
-    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * n
+    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["only-claim"] * n
     # issue #523: the claims offered, counted by use as `claims` counts them; counts only
     want = {"offered": n, "usable": {"key": n, "teach": n, "card": n}}
     assert nxt["result"]["bank_claims"] == want
-    assert "c1" not in json.dumps(nxt) and sid not in json.dumps(nxt["result"])
+    # an id no random hex id can hold by chance, as "c1" could
+    assert "only-claim" not in json.dumps(nxt) and sid not in json.dumps(nxt["result"])
     assert "result" not in turn(w)["next"]  # said once, at the step that wrote the file
 
 
