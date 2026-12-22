@@ -1221,6 +1221,29 @@ def test_a_failure_before_a_pipe_fails_the_job(path):
         assert "\ndefaults:\n  run:\n    shell: bash\n" in text
 
 
+@pytest.mark.parametrize("path", WORKFLOWS, ids=os.path.basename)
+def test_an_action_of_someone_elses_is_pinned_to_a_commit(path):
+    """A tag can be moved to other code; GitHub's own actions are taken at their major version."""
+    with open(path, encoding="utf-8") as f:
+        used = re.findall(r"uses: (\S+)@(\S+)", f.read())
+    assert used
+    for action, ref in used:
+        assert re.fullmatch(r"v\d+" if action.startswith("actions/") else r"[0-9a-f]{40}", ref), (
+            action
+        )
+
+
+def test_the_compile_step_and_the_episode_job_name_no_list_that_can_fall_behind():
+    folder = os.path.join(ROOT, ".github", "workflows")
+    with open(os.path.join(folder, "tests.yml"), encoding="utf-8") as f:
+        assert "git ls-files -z '*.py' | xargs -0 python -m py_compile" in f.read()
+    with open(os.path.join(folder, "episode-index.yml"), encoding="utf-8") as f:
+        text = f.read()
+    paths = text[text.index("    paths:") : text.index("permissions:")]
+    for ran in ("maintain.py", "maintain_engine.py", "episode_index.py", "listen_eval.py"):
+        assert "      - %s\n" % ran in paths
+
+
 def test_a_tag_the_indexes_list_comes_back_as_the_document_to_read(work):
     vhd = {
         "tag": "ESC/EACTS VHD 2025",

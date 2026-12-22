@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - episode_index.py
+      - maintain.py
+      - maintain_engine.py
       - listen_eval.py
       - listen_cases.json
       - plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/listen.py
@@ -28,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build the index
@@ -68,7 +70,7 @@ jobs:
           python maintain.py listen-eval --index out/episodes.jsonl.gz \
             ${{ github.event_name != 'pull_request' && '--min-first 24 --min-listed 28' || '' }} \
             | tee out/listen_eval.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: episode-index
           path: out/
@@ -80,7 +82,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: episode-index
           path: out
