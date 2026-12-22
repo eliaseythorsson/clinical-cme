@@ -418,14 +418,24 @@ makes each one line of plain text before it is written.
    "searched 9 of 12 targets", "not searched: every web search was refused (3)"). A record of this job has no `sessions` (no round settled
    a claim from it): that is how the list tells it from a round's.
 
-7. **Put it back** when `changed`:
+7. **Put it back** when `changed`, with git first and `gh` only when git fails (a cloud session
+   may refuse a write by `gh` where git's push works, #606):
 
    ```
-   SHA=$(cat /tmp/papers/sha.txt)
-   gh api repos/$LIB/contents/suggested.jsonl -X PUT -f message='Papers worth adding (monthly)' \
+   SHA=$(cat /tmp/papers/sha.txt); P=/tmp/papers/push; rm -rf $P
+   { GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/$LIB $P \
+     && [ "$(git -C $P rev-parse -q --verify HEAD:suggested.jsonl)" = "$SHA" ] \
+     && git -C $P sparse-checkout set --no-cone /suggested.jsonl && git -C $P checkout -q \
+     && cp /tmp/papers/suggested.jsonl $P/ && git -C $P add suggested.jsonl \
+     && git -C $P -c user.name="Monthly watch" -c user.email="monthly-watch@users.noreply.github.com" \
+       commit -qm 'Papers worth adding (monthly)' \
+     && GIT_TERMINAL_PROMPT=0 git -C $P push -q origin HEAD; } \
+   || gh api repos/$LIB/contents/suggested.jsonl -X PUT -f message='Papers worth adding (monthly)' \
      -f content="$(base64 -w0 /tmp/papers/suggested.jsonl)" ${SHA:+-f sha=$SHA}
    ```
 
+   Both write only over the copy step 3 read (`sha.txt`): git compares it before it writes, `gh`
+   is refused when it differs.
    Refused because the file changed meanwhile (a round's close wrote it): read it again (step 3)
    and run step 6 again on the fresh copy, so the cap counts what the close named.
 

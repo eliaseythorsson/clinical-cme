@@ -56,10 +56,8 @@ your list file; `<skill>` the folder that holds `references/`.
    claim cites; a guideline that words its part otherwise gets a `--find` of its own; and, for
    a list line that ends with `rows: <id>; <id>`
    (rule 16: the author wrote the claim from those rows), `--row '1=<id>; <id>'`. Each passage
-   comes as the part round the keywords; when a recommendation is cut off there, ask for that
-   claim again with `--full`. When the library
-   holds the tagged guideline's recommendations as rows, the claim comes back with `rows`
-   first, then the passages (`found`). `searched` says, per tag, which index holds it (`in`) and
+   comes as the part round the keywords; when a recommendation is cut off there, ask again with
+   `--full`. The tagged guideline's rows come first (`rows`), then the passages (`found`). `searched` says, per tag, which index holds it (`in`) and
    how many `rows` and `passages` matched. **Never read on the web a guideline an index holds
    until its text was asked in its own words**: for each tag under `ask_again`, do so.
 3. **Rows of the learner's library.** When `evidence-match` prints a `read` line (rows may come

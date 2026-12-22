@@ -29,12 +29,12 @@ write ids, tags, years and links only.
 ## Access
 
 - `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
-  must have no write access to it. The task's environment may attach it anyway (#501): the
-  preflight's first check stops the run if the session can push to it.
+  must have no write access to it. A task made from a chat that had it can push to it all the
+  same (#501): the preflight's first check then has the report say so (#589).
 - `cme-library` (the ledger's `profile.library`): push access, used for three things only: Part C
   step 7 writes `suggested.jsonl`, and Part A step 5 pushes the results files and `results.digest`
-  to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); never `index`. The preflight's check decides; it is attached with `add_repo`
-  only if that check fails (README "Preflight", #516).
+  to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); never `index`. The task is made with it (push); a run cannot attach it
+  (README "Making a task", #761).
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
 
@@ -46,8 +46,8 @@ write ids, tags, years and links only.
 1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`.
    On `true` do not stop (#589): note it for the report (step 4) and go on; never push, commit,
    open a PR or comment on `clinical-cme` in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
-   `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (on failure, attach
-   it with `add_repo` for push if the tool is there and check once more); Claude_Docs answers a `guide`
+   `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (else
+   the fix to name is: make the task again from a chat with that repo added, for push); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
    `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
 2. **Part C, first.** Follow `docs/maintaining-guidelines.md`, "Part C: papers newer than the
@@ -88,7 +88,7 @@ write ids, tags, years and links only.
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the
-   session's own) with `repos: scope` or `repos: attached <names>` (README "Preflight"), the
+   session's own), the
    times (README "Times"), and `push: clinical-cme` when step 1's first check printed `true`
    (#589). A
    result of Part A is filed later in a session with the owner (Part B), not here.
