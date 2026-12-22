@@ -832,8 +832,15 @@ def started(E, args, out, resume=False, late=None):
             "; with the file in `attach` attached to that message (it is in the work folder, which the "
             "learner cannot open: never say it is in their folder)"
         )
+    info = E.work_info(args.work)  # kept until the first message is out: `presenting`
+    info[FIRST_KEY] = {k: nxt[k] for k in ("say", "attach") if k in nxt}
+    E.save_json(info, os.path.join(args.work, E.WORK_FILE))
     return nxt
 
+
+# work.json: the lines (and the file) that go with the round's first message, given with its text each
+# time it is printed, so that a conversation that did not see the start sends the message whole
+FIRST_KEY = "first_message"
 
 # The last saved round still waits for its reflection when a new conversation starts the next round
 # (#176): `turn --store` offers it first, in one message, before anything of the round is planned. The
@@ -980,11 +987,9 @@ def resume_line(out):
 
 
 def writing(E, work, first, helpers, model):
-    """The first part (`questions`, or `case` when it goes first) is not written yet: who writes it.
+    """A part (`questions` or `case`) that is to go out now is not written yet: who writes it.
     The case's sealed file is never named here: the case stays sealed until its last answer."""
-    nxt = {
-        "read": [ref("unprepared.md", "the round was not prepared: the first part is written now")]
-    }
+    nxt = {"read": [ref("unprepared.md", "the round was not prepared: this part is written now")]}
     if helpers:
         nxt["helpers"] = [author(work, first, model, wait=True)]
     if first == "questions":
@@ -1111,12 +1116,12 @@ def step_on(E, args, ph):
         code, text = call(E, ["present", "--work", work, "--block", first], at=args.at)
         if code:
             return {"fix": [error_of(text)], "then": "turn"}
-        return presenting(text)
+        return presenting(E, work, text)
     if p in (ASKED, CASE):
         if not first_filed(E, work, first):  # printed (or started prepared) but not filed as sent:
             code, text = call(E, ["present", "--work", work, "--block", first])
             if not code:  # print it again rather than lose it
-                return presenting(text)
+                return presenting(E, work, text)
         return {"then": "wait"}
     if p == QUESTIONS:
         return questions_next(E, work)
@@ -1124,9 +1129,11 @@ def step_on(E, args, ph):
         return stage2_next(E, work)
     if p == FINAL:
         return {"then": "wait"}
-    if p == MARKING and by_item(E, work, ph):
-        return item_drafted(E, work, args.at)
-    if p in (MARKING, QFEEDBACK, FEEDBACK):
+    if p == MARKING:
+        each = by_item(E, work, ph)
+        nxt = item_drafted(E, work, args.at) if each else drafted(E, work, ph["part"], args.at)
+        return nxt if "draft" in nxt else to_mark(E, work, ph, nxt)
+    if p in (QFEEDBACK, FEEDBACK):
         return drafted(E, work, ph["part"], args.at)
     if p in (SAVING, REFLECTION):  # run again after a fix: the round is recorded again (save §3.1)
         return saved(E, work, args)
@@ -1194,13 +1201,18 @@ def card_check(E, work, nxt):
     return nxt
 
 
-def presenting(text):
-    """The first part, printed by `present`: the text the learner is to see, and nothing else of it."""
-    return {
-        "present": text.strip(),
-        "send": "the lines `say` gave at the start, then `present` exactly as printed",
-        "then": PRINTED,
-    }
+def presenting(E, work, text):
+    """The first part, printed by `present`: the text the learner is to see, and nothing else of it,
+    with the lines the start gave to open it."""
+    nxt = dict(E.work_info(work).get(FIRST_KEY) or {})
+    nxt["present"] = text.strip()
+    nxt["send"] = "the lines %s, then `present` exactly as printed" % (
+        "in `say`" if nxt.get("say") else "`say` gave at the start"
+    )
+    if nxt.get("attach"):
+        nxt["send"] += "; with the file in `attach` attached to the message"
+    nxt["then"] = PRINTED
+    return nxt
 
 
 def drafted(E, work, part="questions", at=None):
@@ -1240,6 +1252,10 @@ def drafted(E, work, part="questions", at=None):
         )
     else:  # a case follows: the questions' feedback, then the case in the same message
         code, text = call(E, ["present", "--work", work, "--block", "case"])
+        if not E.in_work(work, E.SEALED_FILES[1]):  # its author stopped, or was never started
+            flags = ledger_flags(E, work)
+            nxt.update(writing(E, work, "case", flags["helpers"], flags["author"]))
+            return nxt
         if code:
             nxt["fix"] = [error_of(text)]
         else:
@@ -1260,6 +1276,40 @@ def drafted(E, work, part="questions", at=None):
             % out["cards_unverified"]
         )
     return nxt
+
+
+def to_mark(E, work, ph, nxt):
+    """`nxt`, a draft refused for the marks, with what the answers' turn gave to mark by (the files to
+    open, the briefs, `verify`) while not one mark of the part is in: that turn may have been another
+    conversation's (store.md §6), which would otherwise mark without having opened the key."""
+    if any_mark(E, work, ph["part"]):
+        return nxt
+    shape = dict(ph["shape"], case=False) if ph.get("ended") else ph["shape"]
+    out = answered(E, work, {}, ph["part"], shape, from_form=True)
+    out.pop("result")
+    out["mark"], out["fix"] = nxt["mark"], nxt["fix"] + (out.get("fix") or [])
+    briefs = SENT.first_reads(E, work, ledger_flags(E, work), now=True) + (out.get("read") or [])
+    out["read"] = [
+        dict(r, why="unless this conversation has read it: %s" % r["why"]) for r in briefs
+    ]
+    return out
+
+
+def any_mark(E, work, part):
+    """Is any item of `part` (`questions`, `case` or `all`) marked in the grading form, in part or whole?"""
+    form = E.load_json(os.path.join(work, E.ROUND_FILE)) if E.in_work(work, E.ROUND_FILE) else {}
+    items = form.get("items") if isinstance(form, dict) else None
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or part not in ("all", part_of(it)):
+            continue
+        marks = [e.get("mark") for e in it.get("rubric") or [] if isinstance(e, dict)]
+        if any(marks) or it.get("correct") is not None:
+            return True
+    return False
+
+
+def part_of(it):
+    return "case" if it.get("type") == "case" else "questions"
 
 
 def by_item(E, work, ph):
@@ -1469,7 +1519,11 @@ def closed(E, work, args):
     argv = ["close", "--work", work] + (["--deck", args.deck] if args.deck else [])
     code, out = call(E, argv, at=args.at)
     if code:
-        return {"mark": reflection_form(work), "fix": [error_of(out)], "then": "turn"}
+        nxt = {"mark": reflection_form(work), "fix": [error_of(out)], "then": "turn"}
+        if not E.in_work(work, E.PART_B_FILE):  # part B is still to write, too
+            again = reflecting(E, work, {})
+            nxt.update({k: again[k] for k in ("mark", "write", "read", "then")})
+        return nxt
     say = []
     if out.get("next_block"):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
@@ -1870,6 +1924,9 @@ def stage2_next(E, work):
 
 def questions_next(E, work):
     """case_first: Stage 1 is answered and the short questions go out, exactly as printed."""
+    if not E.in_work(work, E.SEALED_FILES[0]):  # their author stopped, or was never started
+        flags = ledger_flags(E, work)
+        return writing(E, work, "questions", flags["helpers"], flags["author"])
     code, text = call(E, ["present", "--work", work, "--block", "questions"])
     if code:
         return {"fix": [error_of(text)], "then": "turn"}
