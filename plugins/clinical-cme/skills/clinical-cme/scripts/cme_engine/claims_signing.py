@@ -11,7 +11,9 @@ from .cards import cards_still_waiting, cards_unsigned, deck_deleted, deck_ledge
 from .claims_format import (
     CLAIM_ID_RE,
     CLAIM_NEEDS_SIGNATURE,
+    CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
+    claim_ahead,
     claim_at_key,
     claim_at_ok,
     claim_signature_key,
@@ -305,13 +307,16 @@ def claim_in_doubt(claim):
     return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
 
 
-def claims_signed_apply(bank, doc, st=None):
+def claims_signed_apply(bank, doc, st=None, now=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
     transition) and, when there are any, of the deck's: `changed` (the claim says something else
     than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
-    signing page, merged already, stands). `st`: the ledger."""
+    signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
+    after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
+    time unless given."""
+    now = now or now_ts()
     counts = {"applied": 0, "merged": 0, "skipped": 0}
     merged = doc.get("merged_through") if isinstance(doc, dict) else None
     merged = claim_at_key(merged)  # None: not a time, so nothing is taken for merged
@@ -337,8 +342,10 @@ def claims_signed_apply(bank, doc, st=None):
     for sig in sigs if isinstance(sigs, list) else []:
         if claims_signature_problem(sig):
             counts["skipped"] += 1
-        elif merged and claim_at_key(sig["at"]) <= merged:
+        elif merged and claim_signature_key(sig["action"], sig["at"])[0] <= merged:
             counts["merged"] += 1
+        elif sig["action"] not in CLAIM_OBJECTIONS and claim_ahead(sig["at"], now):
+            counts["ahead"] = counts.get("ahead", 0) + 1
         else:
             todo.append(dict(sig, on_deck=False))
     for sig in sorted(todo, key=lambda s: claim_signature_key(s["action"], s["at"])):

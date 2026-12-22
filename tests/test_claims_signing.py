@@ -132,6 +132,38 @@ def test_a_later_objection_stands_however_the_two_times_are_written(signed, obje
         assert not cme.claim_uses(bank, "d1")["key"] and not cme.claim_uses(bank, "d1")["card"]
 
 
+NOW = "2026-12-22T12:00:00Z"
+
+
+def test_a_signature_dated_ahead_never_lifts_what_the_bank_holds():
+    """The bank's merge refuses a sign or an edit dated more than a day after it, so it is never
+    merged and `merged_through` never passes it: over a withdrawn dose it made every round of the
+    owner's key on it again. An objection only holds back: it counts whatever its time."""
+
+    def after(standing, *sigs, merged="2026-12-21T02:00:00Z"):
+        bank = cme.bank_from_files([claim("d1", "RHEUM-01b", standing, kind="dose")])
+        doc = {"merged_through": merged, "signatures": list(sigs)}
+        bank, counts = cme.claims_signed_apply(bank, doc, now=NOW)
+        return bank["claims"][0]["standing"], counts
+
+    def one(action, at, **more):
+        return dict(sig("d1", "RHEUM-01b", action, at=at, note="No."), **more)
+
+    far = "2027-06-01T09:00:00Z"
+    out = one("withdraw", "2026-12-20T09:00:00Z")
+    was = {"applied": 0, "merged": 1, "skipped": 0, "ahead": 1}
+    assert after("withdrawn", out, one("sign", far)) == ("withdrawn", was)
+    words = {"edit": {"locator": "Table 3"}, "sign": True}
+    assert after("withdrawn", out, one("edit", far, **words)) == ("withdrawn", was)
+    assert after("signed", one("withdraw", far))[0] == "withdrawn"
+    # a day ahead is another time zone
+    assert after("checked", one("sign", "2026-12-23T11:00:00Z"))[0] == "signed"
+    assert after("checked", one("sign", "2026-12-24T11:00:00Z"))[0] == "checked"
+    # an objection of a day without an hour: not merged until the day is over
+    assert after("signed", one("withdraw", "2026-12-21"))[0] == "withdrawn"
+    assert after("signed", one("withdraw", "2026-12-20"))[0] == "signed"
+
+
 def test_a_signature_is_merged_by_the_moment_it_was_made():
     """`merged_through` holds seconds and the page's times milliseconds: one made in the same second,
     after it, was taken for merged and lost to the round; so was one written in another zone."""
