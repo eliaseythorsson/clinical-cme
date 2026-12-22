@@ -131,6 +131,9 @@ def test_a_point_is_asked_again_once_and_not_soon_after_its_gaps_retest():
     assert refs(dict(st, sessions=st["sessions"] + [again])) == ["S0001.2"]
     retest = session("S0002", NEW, [focused("GI-02", retests="G0001")])
     assert refs(dict(st, sessions=st["sessions"] + [retest])) == ["S0001.1"]
+    # another question on the topic since is no second asking of the point
+    other = session("S0002", NEW, [focused("GI-02")])
+    assert refs(dict(st, sessions=st["sessions"] + [other])) == ["S0001.1", "S0001.2"]
     later = DAY + dt.timedelta(days=30)
     assert "S0001.2" in refs(dict(st, sessions=st["sessions"] + [retest]), later)
 
@@ -142,6 +145,10 @@ def test_compacting_a_session_keeps_what_ties_an_item_to_its_point():
     st["previous"] = [cme.to_previous(s) for s in st["sessions"]]
     st["sessions"] = []
     assert cme.decision_points(st, DAY) == before and len(before) == 2
+    # an item already asked again stays so when both rounds are compacted
+    again = session("S0003", NEW, [focused("CARD-03", pair={"of": "S0001.1"})])
+    both = dict(st, previous=st["previous"] + [cme.to_previous(again)])
+    assert refs(both) == ["S0002.1"]
     # one compacted by an engine before #755: the case still says what it was, the question not
     del st["previous"][0]["items"][0]["stem"]
     assert refs(st) == ["S0002.1"]
@@ -213,6 +220,8 @@ def test_the_limits_on_a_topic_hold(monkeypatch):
     note = {"id": "P0001", "topic": "GI-01", "point": "x", "text": "y", "set": NEW}
     none(lambda s: s["positions"].append(note))
     none(lambda s: None, domain="CARD")
+    (item,) = hidden(plan(st, 1, domain="GI", **one))  # a one-off round fills no share of a block
+    assert "share" not in item
 
 
 def test_a_case_stays_on_the_theme_and_off_the_last_rounds_case(monkeypatch):
