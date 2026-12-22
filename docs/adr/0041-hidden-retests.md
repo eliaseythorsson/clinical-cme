@@ -67,6 +67,9 @@ never planned because of one.
 - **Not blind to whoever writes the items.** In a session without helper agents the examiner is
   the author: it has read the point, marks the answer knowing it, and is only told not to say so.
   An examiner who opens the plan before the answers, against its instructions, sees it too.
+- **An open gap on the topic can still give it away to an examiner who compares.** Both items'
+  reasons name the gap, but only the ordinary one carries `retests` in its key and form, and its
+  gap closes or is reported not closed; of a hidden retest nothing is said.
 - **It is slow.** Simulated, 20 points take about 5 to 6 months at three rounds a week and about
   15 to 22 months at one, with one focused question and a case a round.
 - A learner who remembers when a topic last came can notice one back sooner than its answers

@@ -337,15 +337,14 @@ class Eligible:
             text += "; last %s/5 on %s" % (t.get("mastery"), t.get("last"))
         if t.get("calibration") in ("overconfident", "confident_error"):
             text += "; flagged %s last time" % t["calibration"].replace("_", " ")
+        g = self.gaps_by_topic.get(tid)
+        if g:  # true of the topic, whether or not this item asks the gap's point
+            text += "; open gap: %s" % clip(g.get("gap"), 240)
         return text
 
     def reason_for(self, tid, code):
         if code == "due":
-            text = self.tested_before(tid)
-            g = self.gaps_by_topic.get(tid)
-            if g:
-                text += "; open gap: %s" % clip(g.get("gap"), 240)
-            return text
+            return self.tested_before(tid)
         if code == "gap":
             g = self.gaps_by_topic.get(tid) or {}
             src = g.get("source") or []

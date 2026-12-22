@@ -148,7 +148,8 @@ def put_away(plan, kinds):
     """Take out of `plan` what would tell a hidden retest from the other items, for the items of
     `kinds`, once they are written and answered: the examiner may open the plan from then on. What
     only the writing needed goes from every one of them alike. Returns the marks, {place in the
-    plan: decision_point}, for the work folder's note; None when nothing changed."""
+    plan: decision_point with its item's kind and topic}, for the round's note (`points` in
+    times.json); None when nothing changed."""
     marks, changed = {}, False
     for n, c in enumerate(plan.get("items") or []):
         if not isinstance(c, dict) or c.get("slot") not in kinds:
@@ -157,7 +158,7 @@ def put_away(plan, kinds):
             if k in c:
                 changed, value = True, c.pop(k)
                 if k == "decision_point":
-                    marks[str(n)] = value
+                    marks[str(n)] = dict(value, slot=c.get("slot"), topic=c.get("topic"))
         if isinstance(c.get("subtopic"), dict):
             changed = bool(
                 [c["subtopic"].pop(k) for k in ("why", "how") if k in c["subtopic"]]
@@ -165,14 +166,19 @@ def put_away(plan, kinds):
     return marks if changed else None
 
 
-def brought_back(plan, marks):
-    """`plan` with the marks put_away took out, for `save`: a copy, never written."""
+def brought_back(plan, times, session):
+    """`plan` with the marks put_away took out, for `save`: a copy, never written. `times` is the
+    round's times.json, which `start` begins anew, a fresh read of the store keeps and a round set
+    aside takes along; a mark counts only for the round `session` it was made in and for the item
+    of its own kind and topic."""
+    marks = times.get("points") if times.get("session") == session else None
     if not plan or not marks:
         return plan
-    items = [
-        dict(c, decision_point=marks[str(n)]) if str(n) in marks else c
-        for n, c in enumerate(plan.get("items") or [])
-    ]
+    items = []
+    for n, c in enumerate(plan.get("items") or []):
+        m = marks.get(str(n)) or {}
+        own = m and (m.get("slot"), m.get("topic")) == (c.get("slot"), c.get("topic"))
+        items.append(dict(c, decision_point=m) if own else c)
     return dict(plan, items=items)
 
 

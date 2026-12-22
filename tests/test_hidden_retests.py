@@ -309,12 +309,11 @@ def test_the_author_is_told_what_to_write_and_not_what_for(monkeypatch):
         assert word not in said, word
     # due by its schedule or not: the same words, and the words an ordinary item on it gets
     reason = item["reason"]
-    assert reason == "tested before; last 2/5 on %s" % OLD
+    assert reason == "tested before; last 2/5 on %s; open gap: another point" % OLD
     st["topics"]["GI-01"]["due"] = NEW
     (item,) = plan(st, 1, no_case=True, focused=1)["items"]
     assert (item["reason_code"], item["reason"]) == ("repeat", reason) and hidden({"items": [item]})
     monkeypatch.setattr(cme, "HIDDEN_RETEST_SHARE", 0)
-    st["gaps"] = []
     (item,) = plan(st, 1, no_case=True, focused=1, domain="GI")["items"]
     assert (item["reason_code"], item["reason"]) == ("repeat", reason)
     assert not hidden({"items": [item]})
@@ -494,8 +493,8 @@ def everything_seen(root, outs):
     return re.sub(r'idle_cut(\\?"): [\d.]+', "IDLE", seen)
 
 
-def a_round(root, monkeypatch, mark, gap=False):
-    """A whole round through `turn`, its focused question planned as a hidden retest or not."""
+def a_learner(root, monkeypatch, mark, gap=False):
+    """A learner whose next round has its focused question planned as a hidden retest, or not."""
     t = Turns(root).setup()
     st = t.read_ledger()
     st["previous"] = [session("S0000", OLD, [focused("NEURO-04", 2, coding={"errors": []})])]
@@ -517,6 +516,12 @@ def a_round(root, monkeypatch, mark, gap=False):
         return out
 
     monkeypatch.setattr(t, "begin", begun)
+    return t
+
+
+def a_round(root, monkeypatch, mark, gap=False):
+    """A whole round of that learner through `turn`."""
+    t = a_learner(root, monkeypatch, mark, gap)
     outs = test_turn.play(t)
     with open(t.pub("data/state.json"), encoding="utf-8") as fh:
         items = json.load(fh)["sessions"][-1]["items"]
@@ -546,6 +551,59 @@ def test_with_an_open_gap_on_its_topic_no_line_points_at_the_item(tmp_path, monk
         assert word not in seen, word
 
 
+def to_feedback(t):
+    """The round up to the feedback as sent: the point is out of the plan, nothing is saved."""
+    at = test_turn.at
+    first = t.begin("--at", at("08:00"))
+    t.write("sealed_questions.md", test_turn.Q_KEYS)
+    shown = t.turn("--at", at("08:01"))
+    t.turn("--sent", "--at", at("08:02"), input=test_turn.sent_first(first, shown))
+    t.turn("--label", "answer", "--at", at("08:10"), input=test_turn.ANSWERS)
+    t.write("round.json", test_turn.fill(t.read_json("round.json")))
+    t.turn()
+    t.turn("--sent", "--at", at("08:14"), input=test_turn.FEEDBACK)
+
+
+def saved_pair(t):
+    st = t.read_json("publish", "data", "state.json")
+    return next(it for it in st["sessions"][-1]["items"] if it["type"] == "focused").get("pair")
+
+
+@pytest.mark.parametrize("saved_first", [False, True])
+def test_a_reread_of_the_store_keeps_the_mark(tmp_path, monkeypatch, saved_first):
+    t = a_learner(tmp_path, monkeypatch, True, gap=True)
+    to_feedback(t)
+    said = json.dumps(t.turn("--at", test_turn.at("08:15"))) if saved_first else ""
+    again = ("open", "--work", t.path, "--store", t.store(), "--version", "4", "--reread")
+    said += json.dumps(t.run_json(*again))
+    if not saved_first:
+        said += json.dumps(t.turn("--at", test_turn.at("08:15")))
+    assert saved_pair(t)["of"] == "S0000.1"
+    assert "G0007" not in said and "gap_retested" not in said
+
+
+def test_the_next_round_of_the_job_has_none_of_the_last_ones_marks(tmp_path, monkeypatch):
+    t = a_learner(tmp_path, monkeypatch, True)
+    to_feedback(t)
+    assert t.read_json("times.json")["points"], "a round given up before its save"
+    t.run_json("--today", test_turn.DAY, "start", "--work", t.path)
+    assert "points" not in t.read_json("times.json") and "points" not in t.read_json("work.json")
+
+
+def test_a_mark_is_only_for_its_own_round_and_item():
+    """The next round's plan holds, at the same place, the same topic again or another one."""
+    p = {"items": [{"slot": "focused", "topic": "GI-01"}]}
+    mark = {"of": "S0001.1", "slot": "focused", "topic": "GI-01"}
+    times = {"session": "S0002", "points": {"0": mark}}
+    assert cme.brought_back(p, times, "S0002")["items"][0]["decision_point"] == mark
+    assert cme.brought_back(p, times, "S0003") is p
+    for other in ({"topic": "GI-02"}, {"slot": "case"}):
+        q = {"items": [dict(p["items"][0], **other)]}
+        assert "decision_point" not in cme.brought_back(q, times, "S0002")["items"][0]
+    assert cme.brought_back(p, {"session": "S0002"}, "S0002") is p
+    assert cme.brought_back(None, times, "S0002") is None
+
+
 def test_the_plan_loses_the_point_when_its_part_is_answered_and_save_still_finds_it():
     sub = {"id": "GI-01a", "label": "x", "why": "decision_point", "how": "h"}
     case = {"slot": "case", "topic": "GI-02", "decision_point": {"of": "S0001.2"}}
@@ -555,19 +613,18 @@ def test_the_plan_loses_the_point_when_its_part_is_answered_and_save_still_finds
     p = {"items": [question, other, case]}
     whole = copy.deepcopy(p)
     marks = cme.put_away(p, {"focused"})
-    assert marks == {"0": {"of": "S0001.1"}}
+    assert marks == {"0": {"of": "S0001.1", "slot": "focused", "topic": "GI-01"}}
     assert p["items"][:2] == [
         {"slot": "focused", "topic": "GI-01", "subtopic": {"id": "GI-01a", "label": "x"}},
         {"slot": "focused", "topic": "ID-01"},
     ]
     assert p["items"][2] == whole["items"][2], "the case may still be being written"
     assert cme.put_away(p, {"focused"}) is None  # nothing left: a later message changes nothing
-    back = cme.brought_back(p, marks)
+    back = cme.brought_back(p, {"session": "S0002", "points": marks}, "S0002")
     assert (
-        back["items"][0]["decision_point"] == {"of": "S0001.1"}
+        back["items"][0]["decision_point"]["of"] == "S0001.1"
         and "decision_point" not in p["items"][0]
     )
-    assert cme.brought_back(p, None) is p and cme.brought_back(None, marks) is None
 
 
 def test_a_case_copied_from_the_earlier_one_is_refused_before_the_round():

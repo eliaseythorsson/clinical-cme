@@ -169,8 +169,8 @@ Each plan item says which `share` it fills:
   topic, then the theme topic tested longest ago (another decision point
   of it), then the domain alone (`new_in_domain`) while the theme has an untested topic left for
   the author to choose; otherwise a short question's slot goes to whatever the ledger has, and the
-  case stays on the theme, on its topic tested longest ago though it is still resting (
-  not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
+  case stays on the theme, on its topic tested longest ago though it is still resting
+  (not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
   first when the round has nothing new yet. The case is not on the topic of the last round's
   case while the theme has another to give.
 - `repeat`: the most urgent due topic or gap outside the theme, then inside it. With nothing
