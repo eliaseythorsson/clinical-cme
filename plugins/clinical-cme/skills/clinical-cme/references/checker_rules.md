@@ -44,3 +44,4 @@ A search result's extract that quotes the abstract or the recommendation with th
 question counts as reached: cite the record it quotes, and say under **Source** that it was
 read as a search extract. A secondary summary (a review, a news item, a textbook page) can
 confirm that a recommendation exists, never a figure the primary source was not seen to give.
+A preprint's record, on PubMed too, is never evidence.
