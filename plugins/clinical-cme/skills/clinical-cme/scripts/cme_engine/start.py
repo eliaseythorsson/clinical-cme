@@ -14,7 +14,7 @@ from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
 from .podcasts import thin_coverage
 from .prepared import drop_round_claims, not_allowed_line, take_prepared
-from .scheduling import review_status
+from .scheduling import review_status, topics_due
 from .spacing import spacing_notice, spacing_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
 from .themed_blocks import based_on, block_status, next_block, plan_counts
@@ -68,9 +68,8 @@ from .work import (
 
 def status_dict(st, path, today):
     cfg = st["config"]
-    topics = st["topics"]
-    due = [t for t in topics.values() if parse_date(t.get("due")) and parse_date(t["due"]) <= today]
-    all_sessions = st["sessions"]
+    due = topics_due(st, today)
+    all_sessions = st["previous"] + st["sessions"]  # a review files the period's under `previous`
     last = all_sessions[-1] if all_sessions else None
     week_ago = today - dt.timedelta(days=7)
     this_week = sum(

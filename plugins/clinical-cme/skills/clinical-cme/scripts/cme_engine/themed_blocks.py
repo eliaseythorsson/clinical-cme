@@ -46,15 +46,17 @@ def block_open(st):
     return b if int(b.get("round") or 0) < length else None
 
 
+def live_size(st, d):
+    """How many topics area `d` has that can be planned (the retired ones left out)."""
+    topics = (st["blueprint"].get(d) or {}).get("topics") or {}
+    return sum(1 for label in topics.values() if not is_retired(label))
+
+
 def block_length(st, theme):
     """The rounds in a block on `theme`: the policy's block_length, or for an area with fewer than
     short_block_topics blueprint topics a short block of short_block_rounds per topic (spacing.py)."""
     policy = spacing_policy(st)
-    n = sum(
-        1
-        for label in (((st["blueprint"].get(theme) or {}).get("topics")) or {}).values()
-        if not is_retired(label)
-    )
+    n = live_size(st, theme)
     if 0 < n < policy.short_block_topics:
         return policy.short_block_rounds * n
     return policy.block_length
@@ -88,7 +90,7 @@ def propose_theme(st, exclude=()):
     is not proposed again straight away. A small domain gets a short block (block_length)."""
     bp = st["blueprint"]
     eff = domain_weights(st)
-    sizes = {d: len((info or {}).get("topics") or {}) for d, info in bp.items()}
+    sizes = {d: live_size(st, d) for d in bp}
     pool = [d for d in bp if eff.get(d, 0) > 0 and sizes[d]] or [d for d in bp if sizes[d]]
     last = (st.get("block") or {}).get("theme") if isinstance(st.get("block"), dict) else None
     skip = set(exclude) | ({last} if last else set())
@@ -304,8 +306,7 @@ def change_theme(st, theme=None, another=False):
         theme, reason = p["theme"], p["reason"]
     else:
         theme = find_domain(st, theme)
-        n = len((st["blueprint"].get(theme) or {}).get("topics") or {})
-        if not n:
+        if not live_size(st, theme):
             die(
                 "%s has no topics in the blueprint, so it cannot be a theme"
                 % domain_name(st, theme)
@@ -388,7 +389,8 @@ def next_case_format(st):
     fmt = cfg["case_format"]
     if fmt == "alternate":
         last_fmt = next(
-            (s.get("format") for s in reversed(st["sessions"]) if s.get("format")), None
+            (s["format"] for s in reversed(st["previous"] + st["sessions"]) if s.get("format")),
+            None,
         )
         fmt = "discriminate" if last_fmt == "unfolding" else "unfolding"
     if int(cfg["session_minutes"]) <= 12 and fmt == "unfolding":

@@ -797,10 +797,10 @@ def _learner_closures(state, rnd, closures, stops, rdate, summary):
                 )
             )
             continue
-        if req.get("again") and not any(
+        if (req.get("again") or req.get("had")) and not any(
             req["gap"] in (g.get("id"), g.get("topic")) for g in state["gaps"]
         ):
-            continue  # its retest, answered well this time, closed it
+            continue  # its retest, answered well this time, closed it, or it never opened
         ch = learner_close_gap(
             state,
             req,
@@ -1060,13 +1060,16 @@ def gap_id_for(state, tid, gap_ids=None):
     want = (gap_ids or {}).get(tid)
     if want and all(g.get("id") != want for g in state["gaps"] + state["resolved"]):
         return want
-    return "G%04d" % (number_gaps(state) + 1)
+    # never an id another gap of the round is to have back
+    kept = [id_num(i) for i in (gap_ids or {}).values()]
+    return "G%04d" % (max([number_gaps(state)] + kept) + 1)
 
 
 def closure_topics(state, reqs, tested, gap_ids=None):
     """The gaps a round's `learner_closed_gaps` name, each with its topic: [(req, topic)], `req`
     as {"gap": ref, "note", "date", "again"}. A gap counts if it is open or the round may open it
-    (on a topic it tests or writes a gap on; by the id it had when the round was applied before).
+    (on a topic it tests or writes a gap on; by the id it had when the round was applied before,
+    marked `had`: with a score changed in the same breath the round may no longer open it).
     `again` marks a closure the round already had: if its gap is no longer there to close (it
     was closed elsewhere), the topic is None and the closure is kept as it was."""
     out = []
@@ -1091,6 +1094,8 @@ def closure_topics(state, reqs, tested, gap_ids=None):
                     or "none",
                 )
             )
+        if tid and (gap_ids or {}).get(tid) and ref in (tid, gap_ids[tid]):
+            req["had"] = True
         out.append((req, tid))
     return out
 
@@ -1379,9 +1384,15 @@ def apply_round_again(st, sess, rnd, today):
     ratings_now = copy.deepcopy(st["profile"]["domain_self_ratings"])
     # the gaps it opened keep their ids when it opens them again
     gap_ids = {g["topic"]: g["id"] for g in st["gaps"] if g.get("topic") in owned and g.get("id")}
-    for r in st["resolved"]:
+    for r in reversed(st["resolved"]):  # the latest: a topic may have had a gap before this one
         if r.get("topic") in owned and r.get("id"):
             gap_ids.setdefault(r["topic"], r["id"])
+    # a stop on a topic a later round owns is only on record: said again here it would close the
+    # later round's gap and take the topic out of its schedule
+    stops = [{"topic": s} if isinstance(s, str) else s for s in rnd.get("stops") or []]
+    held = [s for s in stops if s.get("topic") in later_t]
+    if held:
+        rnd = dict(rnd, stops=[s for s in stops if s.get("topic") not in later_t])
     old = undo_round(st, pos, u)
     tail, st["sessions"] = st["sessions"][pos:], st["sessions"][:pos]
     try:
@@ -1393,6 +1404,17 @@ def apply_round_again(st, sess, rnd, today):
     for k in ("block", "url"):
         if old.get(k):
             entry[k] = old[k]
+    if held:
+        entry["stops"] = list(entry.get("stops") or []) + [
+            {k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None} for s in held
+        ]
+        shut = [
+            c
+            for c in old.get("learner_closed_gaps") or []
+            if c.get("stop") and c.get("topic") in {s["topic"] for s in held}
+        ]
+        if shut:
+            entry["learner_closed_gaps"] = list(entry.get("learner_closed_gaps") or []) + shut
     outright = [s for s in old.get("stops") or [] if s.get("outright")]
     if outright:
         entry["stops"] = list(entry.get("stops") or []) + outright

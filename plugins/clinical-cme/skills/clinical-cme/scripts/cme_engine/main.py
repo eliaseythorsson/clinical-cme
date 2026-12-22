@@ -226,7 +226,8 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
         return info, st, extra
     skip, renumbered = set(), None
     sid = saved.get("session")
-    entry = next((s for s in st["sessions"] if s.get("id") == sid), None) if sid else None
+    log = st["previous"] + st["sessions"]  # another device may have done the review since
+    entry = next((s for s in log if s.get("id") == sid), None) if sid else None
     in_store = {s.get("cmd") for s in steps[: landed + 1] if not s.get("aside")}
     if entry is not None and "save" in in_store:
         skip.add("save")  # this job's round is in the store: never recorded twice
