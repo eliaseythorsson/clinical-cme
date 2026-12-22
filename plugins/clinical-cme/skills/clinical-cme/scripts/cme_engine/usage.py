@@ -265,7 +265,7 @@ USAGE_WORK = {
 }
 CASE_EVERY = {"economy": 2}  # the preset's mix has the case every other round (round_mixes)
 # Flashcards (issue #102, ADR 0017; issue #203): a round's cards are budgeted, not capped per item.
-# The learner sets `cards_per_round` (default 16, Economy's preset 8; CARDS_PER_ROUND_LIMITS); the
+# The learner sets `cards_per_round` (default 40, Economy's preset 20; CARDS_PER_ROUND_LIMITS); the
 # plan carries it to the author, who spreads it over the items, gap items first (rule 13), and the
 # lint and `save` enforce it. The per-item caps (`card_caps`, by item type) follow from it: an item
 # may take up to CARD_SPREAD times its share of the budget, its share weighted by CARD_WEIGHTS over

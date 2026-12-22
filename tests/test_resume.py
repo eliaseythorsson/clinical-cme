@@ -408,6 +408,17 @@ def named(nxt, key):
     return [os.path.basename(x["file"] if isinstance(x, dict) else x) for x in nxt.get(key) or []]
 
 
+def coding_why(out):
+    why = next(r["why"] for r in out["next"]["read"] if r["file"].endswith("coding.md"))
+    return why.replace("unless this conversation has read it: ", "")
+
+
+def test_marking_carried_on_after_the_learner_ended_the_round_is_its_last_grading(tmp_path):
+    t, _ = shaped(tmp_path, "questions_unfolding", "marking")
+    first = t.turn("--label", "end-round", input="I have to stop here.")
+    assert "final feedback" in coding_why(first) and coding_why(t.turn()) == coding_why(first)
+
+
 def test_marking_carried_on_says_again_what_to_open_and_read(tmp_path):
     """Only the mark form was named: a new conversation would have marked with the key unopened."""
     t, first = shaped(tmp_path, "questions_unfolding", "marking")
@@ -419,6 +430,7 @@ def test_marking_carried_on_says_again_what_to_open_and_read(tmp_path):
     ) - {"feedback_guide.md", "feedback_live.md", "publishing.md", "publishing_stores.md"}
     assert all(r["why"].startswith("unless this conversation") for r in again["next"]["read"])
     assert "sealed_case.md" not in json.dumps(again)  # the case is still sealed
+    assert coding_why(again) == coding_why(first)
     form = t.read_json("round.json")  # one mark in: the turn is this conversation's own
     next(it for it in form["items"] if it["type"] == "mcq")["correct"] = False
     t.write("round.json", form)
