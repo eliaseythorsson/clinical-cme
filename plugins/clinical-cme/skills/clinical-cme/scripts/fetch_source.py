@@ -265,23 +265,48 @@ _APART = frozenset(
 )
 _STRUCK = frozenset(["del", "s", "strike"])
 _VOID = frozenset(["img", "br", "hr", "input", "wbr", "col", "area", "link", "meta", "source"])
-_NEXT_ENDS = frozenset(["p", "li", "td", "th", "tr", "dt", "dd", "option"])  # the next one ends it
+# What ends an element that has no end tag of its own, as HTML allows: the start of one of these,
+# unless one of the others was opened inside it.
+_ROWS = ["tr", "thead", "tbody", "tfoot"]
+_NEXT_ENDS = {
+    "p": (
+        ["p", "div", "ul", "ol", "dl", "li", "dt", "dd", "table", "pre", "blockquote", "hr", "form"]
+        + ["h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header", "footer", "main"]
+        + ["nav", "aside", "figure", "figcaption", "fieldset", "address", "details", "center"],
+        (),
+    ),
+    "li": (["li"], ("ul", "ol", "menu")),
+    "dt": (["dt", "dd"], ("dl",)),
+    "dd": (["dt", "dd"], ("dl",)),
+    "td": (["td", "th"] + _ROWS, ("table",)),
+    "th": (["td", "th"] + _ROWS, ("table",)),
+    "tr": (_ROWS, ("table",)),
+    "option": (["option"], ()),
+}
+# These go on past the end of the paragraph they were opened in, though never out of a cell.
+_GO_ON = frozenset(["a", "b", "big", "code", "em", "font", "i", "small", "strong", "tt", "u"])
+_CELL_ENDS = frozenset(["td", "th", "tr", "table", "caption"])
 # Signs put among a page's words while it is read and gone from its text (`settled`): characters
 # Unicode keeps for a program's own use. A raised part, a lowered part, the end of either; the
-# edge of a link or a number of a formula; the brackets round a part of a formula.
-_SUP, _SUB, _END, _EDGE, _OPEN, _SHUT = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5"
-_SIGNS = re.compile("[\ufdd0-\ufdd5]")
-_FRACTION = re.compile(  # 1<sup>1</sup>/<sub>2</sub>
-    r"(\d?)%s[\s%s]*(\d{1,3})[\s%s]*%s\s*(?:[/\u2215\u2044]\s*%s|\u2044)\s*(\d{1,3})(?!\d)"
-    % (_SUP, _EDGE, _EDGE, _END, _SUB)
+# edge of a link or a part of a formula; the brackets round a part of a formula; a link's start.
+_SUP, _SUB, _END, _EDGE, _OPEN, _SHUT, _LINK = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5\ufdd6"
+_SIGNS = re.compile("[\ufdd0-\ufdd6]")
+_EDGES = _EDGE + _LINK
+_FRACTION = re.compile(  # 1<sup>1</sup>/<sub>2</sub>, never after a letter or a bracket: a power
+    r"(\d|(?<![\w)\]%s]))[%s]*%s[\s%s]*(\d{1,3})[\s%s]*%s"
+    r"\s*(?:[/\u2215\u2044]\s*%s|\u2044)\s*(\d{1,3})(?!\d|%s?/)"
+    % (_END + _EDGES, _EDGES, _SUP, _EDGES, _EDGES, _END, _SUB, _END)
 )
 _ONE_SIGN = re.compile("%s%s*([0-9.]+|\\w)%s*%s" % (_OPEN, _EDGE, _EDGE, _SHUT))
-_BETWEEN = re.compile(r"(?<=\d)[%s%s%s]+(?=\.?\d)" % (_SUB, _END, _EDGE))
-_PLAIN = {ord(c): None for c in _SUB + _END + _EDGE + "\u00ad\u200b\u2060\ufeff"}
+_BETWEEN = re.compile(r"(?<=\d)[%s%s%s]+(?=\.?\d)" % (_SUB, _END, _EDGES))
+_PLAIN = {ord(c): None for c in _SUB + _END + _EDGES + "\u00ad\u200b\u2060\ufeff"}
 _PLAIN.update({ord(_SUP): "^", ord(_OPEN): "(", ord(_SHUT): ")"})
-# an image that stands for a sign: its other text is that sign, or names it
+# an image that stands for a sign: its other text is that sign, or names it; one that may be a
+# sign or an arrow of the page's menu is said to be an image, for the reader to judge
+_MAYBE_SIGN = frozenset(["<", ">", "+", "=", "\u2212"])
 _SIGN_ALT = re.compile(
-    r"(?:[^\w\s]{1,3}|(?:is )?(?:(?:less|greater|more|fewer) than(?: or equal(?: to)?)?|equals?(?: to)?"
+    r"(?:[\u2264\u2265\u2266\u2267\u2a7d\u2a7e\u00b1\u00d7\u00f7\u2260\u2248\u223c\u00b0\u00b5\u03bc]|[<>]="
+    r"|(?:is )?(?:(?:less|greater|more|fewer) than(?: or equal(?: to)?)?|equals?(?: to)?"
     r"|at least|at most|approximately|plus|minus|plus or minus|times|micro|mu|alpha|beta|gamma))\Z",
     re.I,
 )
@@ -295,10 +320,16 @@ FORMULA_DEPTH = 64
 _FORMULA = {
     "mfrac": {2: "/"},
     "msup": {2: "^"},
-    "msubsup": {3: "^"},
+    "msub": {2: _EDGE},
+    "msubsup": {2: _EDGE, 3: "^"},
+    "munder": {2: _EDGE},
+    "mover": {2: _EDGE},
+    "munderover": {2: _EDGE, 3: _EDGE},
     "mroot": {2: "^(1/"},  # the third root of 8 is 8^(1/3)
 }
 _GROUPS = frozenset(["mrow", "mstyle", "mpadded", "mfrac"])  # may hold several signs
+# what a figure beside it is no part of: 1 before 1/2 is not 11/2, 5 after log10 is not log105
+_APART_IN_MATH = frozenset(["mfrac", "msub", "msup", "msubsup", "munder", "mover", "munderover"])
 _AGAIN = frozenset(["annotation", "annotation-xml"])  # a formula written a second time
 
 
@@ -436,9 +467,50 @@ def settled(text):
 
 
 def spans(attrs, name):
-    """How many columns or rows a cell takes, as the page writes it (0: all the rest)."""
+    """How many columns or rows a cell takes, as the page writes it (0: one column, but all the
+    rows that are left)."""
     value = (attrs.get(name) or "").strip()
-    return min(int(value) or 1000, 1000) if re.match(r"[0-9]{1,5}\Z", value) else 1
+    least = 1000 if name == "rowspan" else 1
+    return min(int(value) or least, 1000) if re.match(r"[0-9]{1,5}\Z", value) else 1
+
+
+class _Struck:
+    """An element struck out by its style, and what is open inside it: so that the mark ends
+    where the element does, its end tag written or not."""
+
+    def __init__(self, tag, in_cell):
+        self.tag, self.inner, self.count = tag, [], {}
+        self.in_cell = in_cell and tag not in ("table", "tr", "thead", "tbody", "tfoot")
+
+    def begins(self, tag):
+        """An element begins. True when that ends this one."""
+        ends, kept_by = _NEXT_ENDS.get(self.tag, ((), ()))
+        if self.in_cell and tag in _NEXT_ENDS["td"][0]:  # the next cell or row ends all in one
+            return not self.count.get("table")
+        return tag in ends and not any(self.count.get(name) for name in kept_by)
+
+    def open(self, tag):
+        self.inner.append(tag)
+        self.count[tag] = self.count.get(tag, 0) + 1
+
+    def ends(self, tag):
+        """An end tag is met: `own` when it is this element's, `around` when it ends one that
+        this lies in, else None."""
+        if self.count.get(tag):
+            while True:
+                last = self.inner.pop()
+                self.count[last] -= 1
+                if last == tag:
+                    return None
+        if tag == self.tag:
+            return "own"
+        if self.tag in _GO_ON:
+            around = tag in _CELL_ENDS
+        elif tag == "p":  # a stray one ends no block
+            around = self.tag not in _BLOCK
+        else:
+            around = tag in _BLOCK and tag not in ("br", "hr", "break") or tag == "body"
+        return "around" if around else None
 
 
 class _Table:
@@ -446,7 +518,8 @@ class _Table:
 
     def __init__(self, start):
         self.start, self.rows, self.cell, self.group = start, [], None, 0
-        self.plain = False  # not to be laid out: it holds a table, or cells placed by a name
+        self.plain = False  # not to be laid out: it holds a table, or a cell of no known column
+        self.names = {}  # the columns that the other tables of journals name: name -> place
 
     def row(self):
         self.rows.append((self.group, []))
@@ -454,11 +527,25 @@ class _Table:
     def begin(self, at, attrs):
         if not self.rows:
             self.row()
-        self.plain = self.plain or "namest" in attrs
+        place, wide = None, spans(attrs, "colspan")
+        first = attrs.get("namest") or attrs.get("colname")
+        if first or "spanname" in attrs:
+            place = self.names.get(first)
+            if place is None:
+                self.plain = True
+            elif attrs.get("nameend"):
+                wide = self.names.get(attrs["nameend"], -1) - place + 1
+                self.plain = self.plain or wide < 1
         more = attrs.get("morerows") or ""  # the other tables of journals count from 0
         down = int(more) + 1 if re.match(r"[0-9]{1,3}\Z", more) else spans(attrs, "rowspan")
-        self.cell = [at, None, spans(attrs, "colspan"), down]
+        self.cell = [at, None, wide, down, place]
         self.rows[-1][1].append(self.cell)
+
+    def column(self, attrs):
+        """A column is named (`colspec`), in its order or by its number."""
+        number = attrs.get("colnum") or ""
+        place = int(number) - 1 if re.match(r"[1-9][0-9]{0,2}\Z", number) else len(self.names)
+        self.names[attrs.get("colname") or "column %d" % place] = place
 
     def end(self, at):
         if self.cell is not None:
@@ -479,7 +566,7 @@ class _Text(html.parser.HTMLParser):
         self.mute = None  # how many of them were open where one that repeats the formula began
         self.either = None  # one formula in several forms: [TeX's place in the parts, MathML seen]
         self.tables, self.spanned = [], 0
-        self.struck = []  # elements struck out by their style: [name, how many of it are open]
+        self.struck, self.links = [], []  # open elements struck out by their style; open links
         self.parts, self.title, self.skip, self.head, self.in_title = [], [], 0, False, False
 
     def handle_starttag(self, tag, attrs):
@@ -490,11 +577,12 @@ class _Text(html.parser.HTMLParser):
         if tag == "body":  # the end tag of a head is optional: a body ends what came before
             self.skip, self.head = 0, False
         self.in_title = self.head and tag == "title"
-        if self.struck and tag == self.struck[-1][0]:
-            if tag in _NEXT_ENDS:
-                self.end_struck()
-            else:
-                self.struck[-1][1] += 1
+        while self.struck and self.struck[-1].begins(tag):
+            self.end_struck()
+        style = next((v.lower() for k, v in attrs if k == "style" and v), "")
+        struck = "line-through" in style and tag not in _VOID
+        if self.struck and not struck and tag not in _VOID:
+            self.struck[-1].open(tag)
         if tag in _SKIP:
             self.skip += 1
             if tag == "svg":
@@ -508,8 +596,12 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(_SUP)  # 10^9/L, m^2: a raised figure is not the next digit
         elif tag == "sub":
             self.parts.append(_SUB)
-        elif tag == "a" or tag == "xref":
-            self.parts.append(_EDGE)
+        elif tag == "a" or tag == "xref":  # a place that only has a name is no link
+            keys = {key for key, _value in attrs}
+            link = tag == "xref" or "href" in keys or not keys & {"name", "id"}
+            self.links.append(link)
+            if link:
+                self.parts.append(_LINK)
         elif tag in _STRUCK:
             self.parts.append("[struck out: ")
         elif tag == "img":
@@ -521,19 +613,24 @@ class _Text(html.parser.HTMLParser):
         elif tag == "tex-math":
             if self.either:
                 self.either[0] = [len(self.parts), None]
+        elif tag == "colspec" or tag == "tgroup":
+            if self.tables and tag == "colspec":
+                self.tables[-1].column(dict(attrs))
+            elif self.tables:  # a part of the table with columns of its own
+                self.tables[-1].names, self.tables[-1].group = {}, self.tables[-1].group + 1
         elif self.math or tag == "math":
             self.formula(tag, attrs)
-        for name, value in attrs:
-            if name == "style" and "line-through" in (value or "").lower() and tag not in _VOID:
-                self.struck.append([tag, 1])
-                self.parts.append("[struck out: ")
-                break
+        if struck:
+            self.struck.append(_Struck(tag, bool(self.tables)))
+            self.parts.append("[struck out: ")
 
     def image(self, alt):
         """An image: the sign it stands for; in a table, where a tick may be the whole of a
         cell, that there is one. Any other image shows nothing."""
         if _SIGN_ALT.match(alt):
-            self.parts.append(alt if len(alt) < 4 else " %s " % alt)
+            self.parts.append(alt if len(alt) < 3 else " %s " % alt)
+        elif alt in _MAYBE_SIGN:
+            self.parts.append(" [image: %s] " % alt)
         elif self.tables and self.tables[-1].cell:
             self.parts.append(" [image%s] " % (alt and ": " + re.sub(r"[\[\]]", "", alt[:60])))
 
@@ -574,7 +671,7 @@ class _Text(html.parser.HTMLParser):
         texts, out, at, held, group = [], [], table.start, {}, 0
         for _group, cells in table.rows:
             row = []
-            for start, end, _wide, _down in cells:
+            for start, end, *_rest in cells:
                 lines = "".join(self.parts[start:end]).split("\n")
                 lines = [line for line in (" ".join(line.split()) for line in lines) if line]
                 text = "; ".join(lines)
@@ -589,11 +686,17 @@ class _Text(html.parser.HTMLParser):
             if now != group:
                 group, held = now, {}
             line, column = [], 0
-            for (start, end, wide, down), text in zip(cells, row):
+            for (start, end, wide, down, place), text in zip(cells, row):
                 out += self.parts[at:start]  # a caption, or words between two rows
                 at = end
                 column = self.fill(line, column, held)
-                for step in range(wide if len(cells) > 1 or held or down > 1 else 1):
+                while place is not None and column < place and self.room():  # columns passed over
+                    line.append(ABOVE if column in held else EMPTY)
+                    column += 1
+                if place is not None and (column != place or place in held):
+                    return None
+                alone = len(cells) == 1 and not held and down == 1 and not place
+                for step in range(1 if alone else wide):
                     if step and not self.room():
                         return None
                     line.append(LEFT if step else text)
@@ -630,6 +733,7 @@ class _Text(html.parser.HTMLParser):
             place, self.either[1] = self.either[0], True
             if place and place[1]:  # the same formula in TeX before it
                 self.parts[place[0] : place[1]] = [""] * (place[1] - place[0])
+                self.either[0] = None  # once: a formula may come in many parts
         if self.math:
             around = self.math[-1]
             around[1] += 1
@@ -640,9 +744,13 @@ class _Text(html.parser.HTMLParser):
                     end = _SHUT
             elif around[0] == "mfenced" and around[1] > 1:
                 self.parts.append(",")
-        if tag == "mn":
+        if tag in _APART_IN_MATH:
+            if tag == "mfrac":
+                self.parts.append(_EDGE)
+            end = _EDGE + end
+        elif tag == "math":  # the text beside a formula is no part of its figures
             self.parts.append(_EDGE)
-            end = _EDGE
+            end = _EDGE + end
         elif tag == "msqrt":
             self.parts.append("\u221a" + _OPEN)
             end += _SHUT
@@ -661,15 +769,17 @@ class _Text(html.parser.HTMLParser):
         self.math.append([tag, 0, end])
 
     def end_struck(self):
-        self.struck[-1][1] -= 1
-        if not self.struck[-1][1]:
-            self.struck.pop()
-            self.parts.append("]")
+        self.struck.pop()
+        self.parts.append("]")
 
     def handle_endtag(self, tag):
         tag = tag.rpartition(":")[2]
-        if self.struck and tag == self.struck[-1][0]:
-            self.end_struck()
+        while self.struck:
+            ended = self.struck[-1].ends(tag)
+            if ended:
+                self.end_struck()
+            if ended != "around":
+                break
         if tag == "head":
             self.head = False
         elif tag == "title":
@@ -682,13 +792,16 @@ class _Text(html.parser.HTMLParser):
                     self.end_table()
             elif self.tables and tag in ("td", "th", "entry", "tr", "row"):
                 self.tables[-1].end(len(self.parts))
+            elif self.tables and tag in ("thead", "tbody", "tfoot"):
+                self.tables[-1].group += 1
             self.parts.append("\n")
         elif tag in _APART:
             self.parts.append(" ")
         elif tag == "sup" or tag == "sub":
-            self.parts.append(_END)
+            self.edge(_SUP if tag == "sup" else _SUB, _END)
         elif tag == "a" or tag == "xref":
-            self.parts.append(_EDGE)
+            if self.links and self.links.pop():
+                self.edge(_LINK, _EDGE)
         elif tag in _STRUCK:
             self.parts.append("]")
         elif tag == "alternatives":
@@ -707,6 +820,13 @@ class _Text(html.parser.HTMLParser):
                 self.parts.append(last[2])
                 if last[0] == tag:
                     break
+
+    def edge(self, start, end):
+        """The sign for an element's end; none at all for one that holds nothing."""
+        if self.parts and self.parts[-1] == start:
+            self.parts.pop()
+        else:
+            self.parts.append(end)
 
     def handle_data(self, data):
         if self.in_title:

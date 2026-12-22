@@ -136,6 +136,8 @@ def test_a_smaller_raised_figure_is_marked_as_one():
     assert line(ten, b"0 1.2 Td ", small, b"(9) Tj") == "x 10^9"
     assert line(ten, b"2.4 3.4 Td ", small, b"(9) Tj") == "x 10^9"
     assert line(body, b"(5.) Tj 10 3.4 Td ", small, b"(1) Tj") == "5.^1"
+    assert line(body, b"(5) Tj (,) Tj 10 3.4 Td ", small, b"(1) Tj") == "5,^1"
+    assert line(body, b"(MBq,) Tj 22 3.4 Td ", small, b"(131) Tj") == "MBq, 131"
     # none of these is a power: a letter, a lowered figure, one set apart, one a line up
     assert "^" not in line(ten, up, small, b"(th) Tj")
     assert "^" not in line(ten, b"0 -2 Td ", small, b"(2) Tj", b" 3 2 Td ", body, b"(5) Tj")
@@ -169,8 +171,12 @@ def test_two_figures_that_touch_and_are_not_one_number_are_kept_apart():
     # a note's number before its dose; a lowered figure; a figure of another size
     assert line(SMALL, b"0 3.4 Td (1) Tj 3 -3.4 Td ", BODY, b"(50 mg) Tj") == "1 50 mg"
     assert line(BODY, b"(H) Tj 5 -2 Td ", SMALL, b"(2) Tj 3 2 Td ", BODY, b"(5) Tj") == "H2 5"
-    assert line(BODY, b"(5) Tj 5 0 Td ", SMALL, b"(1) Tj") == "5 1"
-    assert line(SMALL, b"(5) Tj 3 0 Td ", BODY, b"(1) Tj") == "5 1"
+    assert line(BODY, b"(5) Tj 5 -1 Td ", SMALL, b"(1) Tj") == "5 1"
+    assert line(SMALL, b"(5) Tj 3 -1.5 Td ", BODY, b"(1) Tj") == "5 1"
+    # one number set in two sizes on one line, or with its figures drawn close
+    assert line(BODY, b"(5) Tj 5 0 Td ", SMALL, b"(0) Tj") == "50"
+    assert line(SMALL, b"(1) Tj 3 0 Td ", BODY, b"(5) Tj") == "15"
+    assert line(BODY, b"[(1)300(50)] TJ") == "150"
     assert line(BODY, b"(5) Tj 1 0 Td (6) Tj") == "5 6"
     assert line(BODY, b"(5) Tj 5 -2 Td (6) Tj") == "5 6"
     assert line(BODY, b"(5) Tj 5 0 Td (1) Tj 5 0.5 Td (2) Tj") == "512"
@@ -189,9 +195,58 @@ def test_a_fraction_of_small_figures_is_one():
     assert line(high, b"(/) Tj 3 0 Td (2) Tj", end) == "1 1/2 tablets"
     # two small figures one above the other are not guessed at, and stay on two lines
     assert line(high, b"-3 -1 Td (2) Tj") == "1^1\n2"
+    # a date after a note's number is no fraction
+    assert "1/12/2026" in line(one, b"(/12/2026) Tj") and "1 1/" not in line(one, b"(/12/2026) Tj")
+    assert line(one, b"(/) Tj 3 0 Td (12) Tj 6 0 Td (/26) Tj") == "1^1/12/26"
     # a power over something of the line's own size is none
     assert line(one, BODY, b"(/2 a) Tj") == "1^1/2 a"
+    assert line(one, b"0 -0.2 Td ", BODY, b"(/2 a) Tj") == "1^1/2 a"
     assert line(one, BODY, b"(/L) Tj 10 0 Td ", SMALL, b"(2) Tj") == "1^1/L2"
+
+
+def test_a_power_that_is_a_fraction_is_never_a_mixed_number():
+    def power(base, *parts):
+        out = [BODY, b"(%s) Tj %d 3.6 Td " % (base, 5 * len(base)), b"/F1 7 Tf "]
+        return line(*out, b" 3.5 0 Td ".join(b"(%s) Tj" % part for part in parts), b" ( mg) Tj")
+
+    assert power(b"3 x 70", b"3", b"/", b"4") == "3 x 70^3/4 mg"
+    assert power(b"70", b"3", b"/4") == "70^3/4 mg"
+    assert power(b"W", b"3", b"/", b"4") == "W^3/4 mg"
+    assert power(b"\\(70/70\\)", b"3", b"/", b"4")[:11] in ("(70/70)^3/4", "(70/70) 3/4")
+    # a fraction set as one inside the power: its lower figure is still above the line
+    nice = BODY + b"(70) Tj 10 5 Td " + SMALL + b"(3) Tj 3 -1.5 Td (/) Tj 3 -0.5 Td (4) Tj"
+    assert line(nice) == "70^3/4"
+    # after a letter or a bracket a fraction of small figures is no part of a mixed number
+    low = b" 5 3.4 Td " + SMALL + b"(1) Tj 3 -3.4 Td (/) Tj 3 0 Td (2) Tj"
+    assert line(BODY, b"(W) Tj", low) == "W^1/2"
+    assert line(BODY, b"(W ) Tj 5 0 Td", low) == "W 1/2"
+
+
+def test_a_figure_or_a_dash_of_the_line_s_own_size_set_a_little_high_is_no_power():
+    assert line(BODY, b"(5) Tj 7.5 2 Td (10 mg) Tj") == "5 10 mg"
+    assert line(BODY, b"(5) Tj 7.4 2.5 Td (10 mg) Tj") == "5 10 mg"
+    for dash in (b"-", b"\\226"):
+        shown = "5%s10 mg" % ("-" if dash == b"-" else "\u2013")
+        for tail in (b" 5 -2 Td (10 mg) Tj", b" (10 mg) Tj"):
+            assert line(BODY, b"(5) Tj 5 2 Td (" + dash + b") Tj", tail) == shown
+        # a smaller one raised by 0.12, as some fonts set a range
+        low = b"(5) Tj 5 1.2 Td /F1 8 Tf (" + dash + b") Tj 4 -1.2 Td "
+        assert line(BODY, low, BODY, b"(10 mg) Tj") == shown
+    # a smaller text set a little high beside a word or a sign, as in the cell of a table
+    for before in (b"(Dose ) Tj 25 1.2 Td ", b"(n) Tj 5 1.2 Td ", b"(=) Tj 5 3 Td "):
+        assert "^" not in line(BODY, before, b"/F1 7 Tf (50 mg) Tj")
+    # one number whose figures do not stand quite level
+    assert line(BODY, b"(1) Tj 5 1.6 Td (5) Tj 5 -1.6 Td (0) Tj") == "150"
+
+
+def test_a_figure_whose_width_is_not_told_is_still_part_of_its_number():
+    cmap = b"1 beginbfrange <0000> <0009> <0030> endbfrange"
+    steps = b"<0001> Tj 5.5 0 Td <0005> Tj 5.5 0 Td <0000> Tj"  # taken for ten wide each
+    assert pt.text_of(wide(cmap, steps))[0] == "150"
+
+
+def test_text_after_an_empty_string_is_read():
+    assert text(b"BT /F1 10 Tf () Tj (5 mg) Tj 0 -20 Td (6) Tj ET") == "5 mg\n6"
 
 
 def test_text_drawn_twice_in_its_place_to_look_bold_is_read_once():
@@ -701,6 +756,23 @@ def test_a_locked_file_is_not_opened():
     with pytest.raises(pt.Locked):
         pt.text_of(raw)
     assert pt.text_of(raw.replace(b"/Encrypt 99", b"/Encrypted 99"))[0] == "made"
+
+
+def test_a_form_or_a_table_to_unicode_that_cannot_be_unpacked_is_said():
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents 4 0 R/Resources<</Font<</F1 9 0 R>>/XObject<</X 5 0 R>>>>>>",
+        4: stream(b"BT /F1 9 Tf (made) Tj ET /X Do"),
+        9: FONT,
+    }
+    for kind in (b"LZWDecode", b"FlateDecode"):  # packed another way; bytes that do not unpack
+        objects[5] = b"<</Subtype/Form/Filter/%s>>stream\nno such bytes\nendstream" % kind
+        assert pt.text_of(build(objects)) == ("made", 1, False)
+    objects[4], objects[5] = stream(b"BT /F1 9 Tf (made) Tj ET"), objects[5]
+    assert pt.text_of(build(objects)) == ("made", 1, True)
+    objects[9] = FONT[:-2] + b"/ToUnicode 5 0 R>>"
+    assert pt.text_of(build(objects)) == ("made", 1, False)
 
 
 def test_a_part_that_is_missing_or_ends_too_early_is_said():

@@ -1059,8 +1059,8 @@ _RAISED = re.compile(r"[-+\u2212\u2013]?\d|[-+\u2212\u2013]\Z")  # a power, or t
 # Signs put among a page's words while it is read: a raised figure, a small one under a stroke
 _SUP, _SUB = "\ufdd0\ufdd1"
 _FRACTION = re.compile(
-    r"(\d?)%s ?(\d{1,2}) ?(?:%s[/\u2044] ?%s?|[/\u2044] ?%s)(\d{1,2})(?!\d)"
-    % (_SUP, _SUB, _SUB, _SUB)
+    r"(\d|(?<![\w)\]]))%s ?(\d{1,2}) ?(?:%s[/\u2044] ?%s?|[/\u2044] ?%s)(\d{1,2})(?!\d|%s?/)"
+    % (_SUP, _SUB, _SUB, _SUB, _SUB)
 )
 _LOST_RUN = re.compile(LOST + "{2,}")
 
@@ -1089,6 +1089,7 @@ class _Page:
         self.end = None  # (x, y) where the last text shown ended
         self.way = (1.0, 0.0)  # its direction on the page
         self.high = self.base = 0.0  # its height; that of the text before a small raised figure
+        self.lift = self.sunk = 0.0  # how far that figure was raised; how far down it went since
         self.last = None  # (its characters, x, y) where it began
         self.ctm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
         self.saved, self.unsaved = [], 0
@@ -1219,7 +1220,7 @@ class _Page:
             wide, high = abs(size) * long or 1.0, abs(size) * tall or 1.0
             sign = -1.0 if size < 0 else 1.0
             way = (sign * ax / long, sign * ay / long) if long else (1.0, 0.0)
-            if self.end is not None:
+            if self.last is not None:  # an empty string shown first is no text yet
                 dx, dy = x - self.end[0], y - self.end[1]
                 up = dy * way[0] - dx * way[1]
                 if ax * cy - ay * cx < 0:  # the page is turned over
@@ -1230,7 +1231,9 @@ class _Page:
                 elif way[0] * self.way[0] + way[1] * self.way[1] < 0.9:  # turned another way
                     self.out.append("\n")
                 else:
-                    self.apart(text, dx * way[0] + dy * way[1], up, wide, high)
+                    said, begun_x, begun_y = self.last
+                    over = math.hypot(x - begun_x, y - begun_y) < 0.2 * wide * len(said)
+                    self.apart(text, dx * way[0] + dy * way[1], up, wide, high, over)
             if text:
                 self.out.append(text)
                 self.length += len(text) + 1
@@ -1248,40 +1251,53 @@ class _Page:
             and math.hypot(x - self.last[1], y - self.last[2]) <= 0.12 * high
         )
 
-    def apart(self, text, along, up, wide, high):
+    def apart(self, text, along, up, wide, high, over):
         """What stands between the last text and this one, which lies `along` and `up` from its
-        end: a break, a space, the sign of a raised figure, or nothing."""
+        end (`over` it, when it begins where the last one does): a break, a space, the sign of a
+        raised figure, or nothing."""
         last = self.out[-1][-1:]
-        small = high <= 0.85 * self.high
+        small, larger = high <= 0.85 * self.high, self.high <= 0.85 * high
         if self.raised(text, last, along, up, wide, high, small):
             self.base = self.high if small else 0.0
+            self.lift, self.sunk = up, 0.0
             self.out.append(_SUP)
             return
+        self.sunk -= up
+        left = self.base > 0
         under = self.base > 0 and high <= 0.85 * self.base  # still as small as the raised one
         stroke = text[:1] in "/\u2044" or last in "/\u2044"
         if not under and text.strip() not in ("/", "\u2044"):  # a stroke may be of any size
             self.base = 0.0
+        left = left and not self.base
         figures = last.isdigit() and text[:1].isdigit()
         if abs(up) > 0.6 * high and not (stroke and abs(up) < 0.8 * self.base):
             self.out.append("\n")
         elif along > 0.2 * wide or along < -high:
             self.out.append(" ")
-        elif figures and (
-            abs(up) > 0.1 * high or small or self.high <= 0.85 * high or along < -0.3 * wide
-        ):  # they touch, but no number changes its size or its height
+        elif figures and (abs(up) > (0.1 if small or larger else 0.17) * high or over or left):
+            # they touch, but no number changes its height, nor goes on from under a stroke
             self.out.append(" ")
-        if under:  # under the stroke of a fraction?
+        # under the stroke of a fraction: back at the line, not still in the power (70^3/4)
+        if under and self.sunk > 0.1 * self.base and self.lift - self.sunk < 0.2 * self.base:
             self.out.append(_SUB)
 
     def raised(self, text, last, along, up, wide, high, small):
         """Whether a shown string is a power or a note's number: a figure straight after other
-        text, raised, and smaller than it or, after a figure, of any size."""
-        if not last or last in "\n/\u2044" or not _RAISED.match(text):
+        text, raised, and smaller than it or, after a figure, of any size. The measure is wide
+        only where the two would else read as one number: text set a little high in a cell, or the
+        dash of a range (5\u201310), is no power."""
+        before = "".join(part[-2:] for part in self.out[-2:])[-2:-1]
+        if last == "," and not before.isdigit():  # no figure for the next one to join
             return False
-        if small:
+        if not _RAISED.match(text) or not (last.isalnum() or (last and last in ")]%.,")):
+            return False
+        joins = text[0].isdigit() and (last.isdigit() or last in ".,")  # else read apart anyway
+        if small and joins:
             return 0.1 * self.high < up < self.high and abs(along) <= 0.6 * wide
-        level = high <= 1.05 * self.high and 0.15 * self.high < up < 0.6 * self.high
-        return last.isdigit() and level and abs(along) <= 0.3 * wide
+        if small:
+            return 0.15 * self.high < up < 0.7 * self.high and abs(along) <= 0.3 * wide
+        level = high <= 1.05 * self.high and 0.17 * self.high < up < 0.6 * self.high
+        return last.isdigit() and text[0].isdigit() and level and abs(along) <= 0.2 * wide
 
     def form(self, resources, label, depth, state=None):
         """A drawing placed on the page (`Do`): its own steps are read, if it is a form, in the

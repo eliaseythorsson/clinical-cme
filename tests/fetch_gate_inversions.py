@@ -320,12 +320,12 @@ GATE_INVERSIONS = [
     ),
     (
         "the files' names not guarded",
-        '    if os.path.basename(path).lower() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):\n        return True\n',
+        '    if os.path.basename(path).casefold() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):\n        return True\n',
         "",
     ),
     (
         "the names matched with their case",
-        '    if os.path.basename(path).lower() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):',
+        '    if os.path.basename(path).casefold() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):',
         '    if os.path.basename(path) in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):',
     ),
     (
@@ -375,7 +375,7 @@ GATE_INVERSIONS = [
     ),
     (
         "shell: the gate's folders not matched",
-        '        return any(mark.lower().replace("\\\\", "/") in text for mark in marks)',
+        '        return any(mark.casefold().replace("\\\\", "/") in text for mark in marks)',
         "        return False",
     ),
     (
@@ -385,7 +385,7 @@ GATE_INVERSIONS = [
     ),
     (
         "shell: case kept",
-        '        text = command.lower().replace("\\\\", "/")',
+        '        text = command.casefold().replace("\\\\", "/")',
         '        text = command.replace("\\\\", "/")',
     ),
     (
@@ -418,6 +418,22 @@ GATE_INVERSIONS = [
         "the log readable by others",
         "        fd = os.open(path, flags, 0o600)",
         "        fd = os.open(path, flags, 0o644)",
+    ),
+    # ---- after the review of 2026-12-22
+    (
+        "a letter that folds to a plain one is not guarded",
+        "path, folder = path.casefold(), folder.casefold()",
+        "path, folder = path.lower(), folder.lower()",
+    ),
+    (
+        "shell: a letter that folds to a plain one is not matched",
+        "text = command.casefold().replace",
+        "text = command.lower().replace",
+    ),
+    (
+        "a guarded folder in another case is not guarded",
+        "    path, folder = path.casefold(), folder.casefold()\n",
+        "",
     ),
 ]
 
@@ -1242,18 +1258,18 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a raised figure has no end",
-        '        elif tag == "sup" or tag == "sub":\n            self.parts.append(_END)',
-        '        elif tag == "sub":\n            self.parts.append(_END)',
+        '            self.edge(_SUP if tag == "sup" else _SUB, _END)',
+        '            if tag == "sub":\n                self.edge(_SUB, _END)',
     ),
     (
         "reader: a link has no edge before it",
-        '        elif tag == "a" or tag == "xref":\n            self.parts.append(_EDGE)\n        elif tag in _STRUCK:\n            self.parts.append("[struck',
-        '        elif tag in _STRUCK:\n            self.parts.append("[struck',
+        "                self.parts.append(_LINK)",
+        '                self.parts.append("")',
     ),
     (
         "reader: a number of a formula has no edge",
-        '        if tag == "mn":\n            self.parts.append(_EDGE)\n            end = _EDGE\n        elif tag',
-        "        if tag",
+        '            if tag == "mfrac":\n                self.parts.append(_EDGE)\n',
+        "",
     ),
     (
         "reader: brackets round one sign",
@@ -1277,13 +1293,13 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a style that strikes out is not seen",
-        '"line-through" in (value or "").lower()',
-        '"line-through" in (value or "")',
+        "        style = next((v.lower() for",
+        "        style = next((v for",
     ),
     (
         "reader: a struck paragraph without an end goes on",
-        "            if tag in _NEXT_ENDS:",
-        "            if False:",
+        "        while self.struck and self.struck[-1].begins(tag):",
+        "        while False:",
     ),
     (
         "reader: an element with no end is struck out for ever",
@@ -1347,8 +1363,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: cells placed by name are guessed at",
-        '        self.plain = self.plain or "namest" in attrs\n',
-        "",
+        "            if place is None:\n                self.plain = True\n",
+        "            if place is None:\n                pass\n",
     ),
     (
         "reader: a long cell makes a row",
@@ -1407,8 +1423,134 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: soft hyphens stay",
-        '_EDGE + "\\u00ad\\u200b\\u2060\\ufeff"}',
-        '_EDGE + "\\u200b\\u2060\\ufeff"}',
+        '_EDGES + "\\u00ad\\u200b\\u2060\\ufeff"}',
+        '_EDGES + "\\u200b\\u2060\\ufeff"}',
+    ),
+    # ---- after the review of 2026-12-22
+    (
+        "reader: a power that is a fraction reads as a fraction",
+        "(\\d|(?<![\\w)\\]%s]))[%s]*%s[\\s%s]*",
+        "(\\d|(?<![%s]))[%s]*%s[\\s%s]*",
+    ),
+    (
+        "reader: a date after a note is a fraction",
+        '(\\d{1,3})(?!\\d|%s?/)"',
+        '(\\d{1,3})(?!\\d|%s{99})"',
+    ),
+    (
+        "reader: an element that holds nothing parts a number",
+        "        if self.parts and self.parts[-1] == start:",
+        "        if False:",
+    ),
+    (
+        "reader: a figure before a formula is part of its first",
+        '        elif tag == "math":  # the text beside',
+        '        elif tag == "no math":  # the text beside',
+    ),
+    (
+        "reader: a link without an address parts nothing",
+        'or not keys & {"name", "id"}',
+        "",
+    ),
+    (
+        "reader: a place that has a name parts a number",
+        '"href" in keys or not keys & {"name", "id"}',
+        "True",
+    ),
+    (
+        "reader: a figure after a power of a formula is its next digit",
+        '            end = _EDGE + end\n        elif tag == "math":',
+        '            pass\n        elif tag == "math":',
+    ),
+    (
+        "reader: a lowered figure of a formula is the next digit",
+        '    "msub": {2: _EDGE},\n',
+        "",
+    ),
+    (
+        "reader: TeX is blanked for every part of a formula",
+        "                self.either[0] = None  # once",
+        "                pass  # once",
+    ),
+    (
+        "reader: a struck element's parent does not end it",
+        'return "around" if around else None',
+        "return None",
+    ),
+    (
+        "reader: a stray end of a paragraph ends what is struck",
+        "            around = self.tag not in _BLOCK",
+        "            around = True",
+    ),
+    (
+        "reader: a struck element ends with one inside it",
+        "        if self.count.get(tag):\n",
+        "        if False:\n",
+    ),
+    (
+        "reader: a list inside a struck item ends it",
+        "not any(self.count.get(name) for name in kept_by)",
+        "True",
+    ),
+    (
+        "reader: a table inside a struck cell ends it",
+        '            return not self.count.get("table")',
+        "            return True",
+    ),
+    (
+        "reader: the next cell does not end what is struck in one",
+        "        if self.in_cell and tag in",
+        "        if False and tag in",
+    ),
+    (
+        "reader: bold struck out ends with its paragraph",
+        "        if self.tag in _GO_ON:",
+        "        if False:",
+    ),
+    (
+        "reader: columns passed over are not said",
+        "                while place is not None and column < place and self.room():",
+        "                while False:",
+    ),
+    (
+        "reader: a column used already is written over",
+        "                if place is not None and (column != place or place in held):\n                    return None\n",
+        "",
+    ),
+    (
+        "reader: a span that runs back is laid out",
+        "                self.plain = self.plain or wide < 1\n",
+        "",
+    ),
+    (
+        "reader: a column's own number is not read",
+        'place = int(number) - 1 if re.match(r"[1-9][0-9]{0,2}\\Z", number) else',
+        "place = 0 if False else",
+    ),
+    (
+        "reader: a part of a table keeps the columns of the one before",
+        "self.tables[-1].names, self.tables[-1].group = {}, self.tables[-1].group + 1",
+        "self.tables[-1].group += 1",
+    ),
+    (
+        "reader: no columns for a cell is a thousand",
+        '    least = 1000 if name == "rowspan" else 1',
+        "    least = 1000",
+    ),
+    (
+        "reader: a head's cell reaches past the head's end",
+        '            elif self.tables and tag in ("thead", "tbody", "tfoot"):\n                self.tables[-1].group += 1\n',
+        "",
+    ),
+    (
+        "reader: an arrow of a menu is a sign",
+        '            self.parts.append(" [image: %s] " % alt)',
+        "            self.parts.append(alt)",
+    ),
+    (
+        "reader: an image that may be a sign is passed over",
+        "        elif alt in _MAYBE_SIGN:",
+        "        elif False:",
     ),
 ]
 
@@ -2840,8 +2982,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the first text of a page gets a break",
-        "            if self.end is not None:",
-        '            if self.end is None:\n                self.out.append("(first)")\n            else:',
+        "            if self.last is not None:  # an empty",
+        '            if self.last is None:\n                self.out.append("(first)")\n            else:  # an empty',
     ),
     (
         "pdf: no line ever breaks",
@@ -3478,7 +3620,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a raised figure of the same size is the next digit",
-        "        return last.isdigit() and level and",
+        "        return last.isdigit() and text[0].isdigit() and level and",
         "        return False and",
     ),
     (
@@ -3503,23 +3645,23 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a lower figure is the next digit",
-        "            abs(up) > 0.1 * high or small",
-        "            small",
+        "(abs(up) > (0.1 if small or larger else 0.17) * high or over or left)",
+        "(over or left)",
     ),
     (
         "pdf: a smaller figure is the next digit",
-        "high or small or self.high",
-        "high or self.high",
+        "(0.1 if small or larger else",
+        "(0.1 if larger else",
     ),
     (
         "pdf: a larger figure is the next digit",
-        "or self.high <= 0.85 * high or",
-        "or",
+        "(0.1 if small or larger else",
+        "(0.1 if small else",
     ),
     (
         "pdf: a figure over another is the next digit",
-        " or along < -0.3 * wide\n",
-        "\n",
+        " or over or left)",
+        " or left)",
     ),
     (
         "pdf: a fraction is a power",
@@ -3548,8 +3690,89 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a sign's height does not count under a figure",
-        "        if under:  # under the stroke",
-        "        if self.high:  # under the stroke",
+        "        if under and self.sunk >",
+        "        if self.high and self.sunk >",
+    ),
+    # ---- after the review of 2026-12-22
+    (
+        "pdf: a power that is a fraction reads as a mixed number",
+        "if under and self.sunk > 0.1 * self.base and self.lift - self.sunk < 0.2 * self.base:",
+        "if under:",
+    ),
+    (
+        "pdf: a fraction inside a power reads as a mixed number",
+        " and self.lift - self.sunk < 0.2 * self.base:",
+        ":",
+    ),
+    (
+        "pdf: a fraction after a letter is no power",
+        "(\\d|(?<![\\w)\\]]))%s ?",
+        "(\\d?)%s ?",
+    ),
+    (
+        "pdf: a dash of the line's size is a power's sign",
+        "last.isdigit() and text[0].isdigit() and level",
+        "last.isdigit() and level",
+    ),
+    (
+        "pdf: a word a little high and apart is a power",
+        "level and abs(along) <= 0.2 * wide",
+        "level and abs(along) <= 0.3 * wide",
+    ),
+    (
+        "pdf: a smaller dash a little high is a power's sign",
+        "            return 0.15 * self.high < up < 0.7 * self.high",
+        "            return 0.1 * self.high < up < 0.7 * self.high",
+    ),
+    (
+        "pdf: figures not quite level are two numbers",
+        "else 0.17) * high",
+        "else 0.1) * high",
+    ),
+    (
+        "pdf: a figure not quite level is a power",
+        "and 0.17 * self.high < up < 0.6",
+        "and 0.15 * self.high < up < 0.6",
+    ),
+    (
+        "pdf: a width not told parts a number",
+        "over = math.hypot(x - begun_x, y - begun_y) < 0.2 * wide * len(said)",
+        "over = dx * way[0] + dy * way[1] < -0.3 * wide",
+    ),
+    (
+        "pdf: a figure after a fraction is its last",
+        " or over or left)",
+        " or over)",
+    ),
+    (
+        "pdf: a date after a note is a fraction",
+        '(\\d{1,2})(?!\\d|%s?/)"',
+        '(\\d{1,2})(?!\\d|%s{99})"',
+    ),
+    (
+        "pdf: text a little high beside a word is a power",
+        "        if small and joins:",
+        "        if small:",
+    ),
+    (
+        "pdf: a mass number after a comma is a power",
+        '        if last == "," and not before.isdigit():',
+        "        if False:",
+    ),
+    (
+        "pdf: a figure after a full stop is its decimal",
+        'last in ")]%.,"',
+        'last in ")]%"',
+    ),
+    (
+        "pdf: figures drawn close are two numbers",
+        "< 0.2 * wide * len(said)",
+        "< 0.45 * wide * len(said)",
+    ),
+    (
+        "pdf: text after an empty string is lost",
+        "            if self.last is not None:  # an empty",
+        "            if self.end is not None:  # an empty",
     ),
 ]
 
