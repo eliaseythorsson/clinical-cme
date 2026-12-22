@@ -626,7 +626,7 @@ def renumber_round(work, old, new):
 
 
 SETTING_NAMES = (
-    ("the round mix", ("mcqs", "focused", "case")),
+    ("the round mix", ("mcqs", "focused", "case", "other_round")),
     ("the session length", ("session_minutes",)),
 )
 PROFILE_IGNORED = (
@@ -687,7 +687,7 @@ def rebase_line(base, fresh, result, renumbered, cmds):
             "Another device saved a round (%s) while this one was open; both are kept, this one after it "
             "as %s." % (renumbered["from"], renumbered["to"])
         )
-    if ("save" in cmds or "close" in cmds) and theirs & {"mcqs", "focused", "case"}:
+    if ("save" in cmds or "close" in cmds) and theirs & {"mcqs", "focused", "case", "other_round"}:
         parts.append(
             "Your other device changed the round mix meanwhile; this round kept the mix it was played with."
         )

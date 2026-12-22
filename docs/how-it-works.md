@@ -27,7 +27,8 @@ which reads where the round stands from its files and prints what the model does
 
 ## What a round is
 
-A round takes about 35 minutes by default, in the mix the learner chooses: single-best-answer
+A round is in the mix the learner chooses. By default two kinds take turns, two focused questions
+(about 20 minutes with feedback), then the full case alone (about 25). The parts: single-best-answer
 MCQs, **focused questions** (a short case ending in one free-text decision, graded on the
 reasoning) and a **full case**. In order:
 
@@ -252,8 +253,8 @@ and it has limits. The examiner does not know which item it is where a helper ag
 round; in a session without helpers it writes the items itself, so it marks them knowing. There is
 no control, so practice, cards and other rounds in between count too;
 the second case may be easier or harder than the first; one model family writes and marks both;
-and 20 points take about half a year at three rounds a week and a year and a half or more at one
-(simulated). No result has been reported yet.
+and 20 points take 7 to 8 months at three rounds a week and two years or more at one (simulated
+with the default rounds), when cases also fall short of one in eight. No result has been reported yet.
 
 **Not evaluated.** There is no learner outcome data beyond that measure: none on transfer to
 practice or patient outcomes, and no comparison with other CME. Only the author has

@@ -18,7 +18,7 @@ from .constants import (
     TIMED_MIN_MINUTES,
 )
 from .spacing import spacing_defaults, spacing_policy
-from .usage import case_in_turn, mix_in_force
+from .usage import other_in_turn, round_mixes
 from .utilities import canon_domain, die, iso, parse_stamp
 
 # ---------------------------------------------------------------- themed blocks (ADR 0003)
@@ -319,7 +319,7 @@ def change_theme(st, theme=None, another=False):
     return {"changed": theme != cur["theme"] or not is_open, "was": was, "reason": reason}
 
 
-def block_mix(shorts, n, backlog=False, policy=None):
+def block_mix(shorts, n, backlog=False, policy=None, before=None):
     """How many of a round's `shorts` short questions go to the theme, to due repeats and to the
     wildcard in round `n` of a block. The shares (60/25/15) are met over the block, not in each
     round: with three short questions a round would otherwise never have a wildcard. Round n gets
@@ -328,20 +328,21 @@ def block_mix(shorts, n, backlog=False, policy=None):
     difference of the two shares owes the first n rounds (rounded up, so the first round of a
     backlog gains at once) less what the first n-1 were owed; the wildcard is untouched, so its
     share over the block holds however often the backlog comes and goes. The shares are the
-    ledger's spacing `policy` (spacing.py; None: the base, spacing_defaults)."""
+    ledger's spacing `policy` (spacing.py; None: the base, spacing_defaults). `before`: the short
+    questions the block's earlier rounds asked, when they did not all ask `shorts`
+    (block_questions; None: they did)."""
     policy = policy or spacing_defaults()
+    before = shorts * (max(1, n) - 1) if before is None else before
     block_shares, backlog_shares = policy.block_shares, policy.backlog_shares
 
-    def owed(k):
-        quota = [shorts * k * pct for _, pct in block_shares]
+    def owed(asked):
+        quota = [asked * pct for _, pct in block_shares]
         got = [q // 100 for q in quota]
-        for i in sorted(range(len(got)), key=lambda i: (-(quota[i] % 100), i))[
-            : shorts * k - sum(got)
-        ]:
+        for i in sorted(range(len(got)), key=lambda i: (-(quota[i] % 100), i))[: asked - sum(got)]:
             got[i] += 1
         return got
 
-    mix = [max(0, a - b) for a, b in zip(owed(max(1, n)), owed(max(1, n) - 1))]
+    mix = [max(0, a - b) for a, b in zip(owed(before + shorts), owed(before))]
     while sum(mix) > shorts:
         mix[mix.index(max(mix))] -= 1
     mix[0] += shorts - sum(mix)
@@ -349,18 +350,35 @@ def block_mix(shorts, n, backlog=False, policy=None):
     if backlog:
         extra = dict(backlog_shares)["repeat"] - dict(block_shares)["repeat"]
 
-        def ceil_owed(k):
-            return -(-shorts * k * extra // 100)
+        def ceil_owed(asked):
+            return -(-asked * extra // 100)
 
         # (a backlog share smaller than the block's, possible only in a ledger's own policy, moves
         # slots back from the repeats, never below none)
         shift = max(
             -mix["repeat"],
-            min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1)),
+            min(mix["theme"], ceil_owed(before + shorts) - ceil_owed(before)),
         )
         mix["theme"] -= shift
         mix["repeat"] += shift
     return mix
+
+
+def block_questions(st, block):
+    """The short questions the recorded rounds of the block `block` asked, when two rounds with
+    different numbers of them take turns (issue #759): met by the round's number alone, a share
+    whose turn falls on the rounds without questions would never be given. None otherwise."""
+    first, other = round_mixes(st)
+    if not other or all(first[k] == other[k] for k in ("mcqs", "focused")):
+        return None
+    want, asked = int(block.get("round") or 0) - 1, 0
+    for s in reversed(st["previous"] + st["sessions"]):
+        b = s.get("block") or {}
+        if want < 1 or b.get("theme") != block["theme"] or int(b.get("round") or 0) != want:
+            break
+        asked += int(s.get("mcqs") or 0) + int(s.get("focused") or 0)
+        want -= 1
+    return asked
 
 
 def next_case_format(st):
@@ -627,10 +645,10 @@ def based_on(n):
     )
 
 
-def mix_estimate(st):
-    """(the round mix in force, the minutes a round of it is estimated to take at the learner's
-    pace, the number of timed rounds that pace rests on)."""
-    mix = plan_counts(st)
+def mix_estimate(st, mix=None):
+    """(the next round's mix, or `mix`, the minutes a round of it is estimated to take at the
+    learner's pace, the number of timed rounds that pace rests on)."""
+    mix = dict(mix or plan_counts(st))
     mix["case"] = bool(mix["case"])
     p = pace(st)
     return (
@@ -646,8 +664,9 @@ def mix_estimate(st):
 def time_hint(st):
     """Once HINT_MIN_ROUNDS rounds are timed: {"text", "median", "budget", "rounds", "drop",
     "saves"}, the sentence the close and the page show. Over budget, it names the one change
-    to the mix in force (some MCQs, some focused questions, the case, or a one-step case) that
-    brings a round nearest the budget, at the learner's own pace; None before that."""
+    to the mix in force (the longer of two that take turns): some MCQs, some focused questions,
+    the case, or a one-step case, that brings a round nearest the budget, at the learner's own
+    pace; None before that."""
     p = pace(st)
     if p["rounds"] < HINT_MIN_ROUNDS:
         return None
@@ -660,7 +679,8 @@ def time_hint(st):
             budget,
         )
         return out
-    mix, fmt, own = mix_estimate(st)[0], next_case_format(st), p["own"]
+    fmt, own = next_case_format(st), p["own"]
+    mix = max((m for m in round_mixes(st) if m), key=lambda m: mix_estimate(st, m)[1])
     now = round_minutes(mix["mcqs"], mix["focused"], mix["case"], fmt) * own
     items = mix["mcqs"] + mix["focused"] + (1 if mix["case"] else 0)
     options = []  # (minutes saved, what to say), smallest change first
@@ -718,12 +738,12 @@ def all_sessions_for_novelty(state):
     return cases, stems
 
 
-def plan_counts(st, args=None):
-    """The next round's mix: {"mcqs", "focused", "case": 1 or 0}; the mix in force, with the case
-    left out of a round whose turn it is not (case_in_turn)."""
-    mix = mix_in_force(st)
-    return {
-        "mcqs": mix["mcqs"],
-        "focused": mix["focused"],
-        "case": 1 if mix["case"] and case_in_turn(st) else 0,
-    }
+def plan_counts(st, case=None):
+    """The next round's mix: {"mcqs", "focused", "case": 1 or 0}; the mix in force, or of two that
+    take turns the one whose turn it is (other_in_turn). `case`, a one-off request: True, the one
+    of the two that has the case, False the one that has none, where there is one."""
+    first, other = round_mixes(st)
+    mix, rest = (other, first) if other_in_turn(st) else (first, other)
+    if case is not None and rest and mix["case"] != case and rest["case"] == case:
+        mix = rest
+    return {"mcqs": mix["mcqs"], "focused": mix["focused"], "case": 1 if mix["case"] else 0}

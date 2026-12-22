@@ -55,7 +55,17 @@ OPENING = "Quiz me: today's CME round, please. My Clinical CME folder is {store}
 
 # Settings every simulated ledger starts with. Helper agents cannot usually start helpers of their
 # own, so the examiner also writes the items; nothing is prepared ahead unless asked for.
-SIM_CONFIG = {"helpers": False, "prepare_ahead": False, "testing": False, "reminders": False}
+# the round every report so far was run on, a focused question and the case: a new learner's own
+# first round has no case (#759), and the personas are written for one that has
+SIM_CONFIG = {
+    "helpers": False,
+    "prepare_ahead": False,
+    "testing": False,
+    "reminders": False,
+    "mcqs": 0,
+    "focused": 1,
+    "case": True,
+}
 
 PRESENT_RE = re.compile(
     r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S

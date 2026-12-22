@@ -1255,8 +1255,10 @@ COMMANDS = (
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
         "§8). A change to "
-        "`mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page "
-        "setting; a refused change writes nothing. Prints `round`: the mix in force in words, its "
+        "`mcqs`, `focused`, `case` or `other_round` is checked (at least one item a round) and "
+        "supersedes any older page "
+        "setting; a refused change writes nothing. Prints `round`: the mix in force in words, "
+        "with two rounds that take turns `next_round` and `each`, its "
         '`estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and '
         '`time_hint` (`round_clock.md` §6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
         "paragraph in the learner's words, dates it and clears its label unless the same change "

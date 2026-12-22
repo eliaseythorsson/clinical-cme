@@ -14,7 +14,9 @@ never planned because of one.
   2, for what focused questions and cases, each kind by itself, are owed so far: a flat 1/8 gave
   cases only 1 in 14 (three rounds a week) to 1 in 21 (one), because a case has fewer points that
   fit. It goes by counts (`agg.drawn`), never by a score. In the scheduling simulation focused
-  questions then reach 13% and cases 11 to 13%.
+  questions then reach 13% and cases 11 to 13% with a case every round. With the default for new
+  learners (two focused questions, then a case, in turn) cases reach 12% at three rounds a week and
+  only 6% at one: a case every other week rarely meets an old case on its theme.
 - **It takes the slot, whatever share that has** (theme, repeat, wildcard). The rules on a topic
   hold as for any item: the few days' rest, never three rounds in a row, a stop, the pause. A
   block's case stays on its theme: an ordinary case always is, so one off it would show itself.
@@ -70,8 +72,9 @@ never planned because of one.
 - **An open gap on the topic can still give it away to an examiner who compares.** Both items'
   reasons name the gap, but only the ordinary one carries `retests` in its key and form, and its
   gap closes or is reported not closed; of a hidden retest nothing is said.
-- **It is slow.** Simulated, 20 points take about 5 to 6 months at three rounds a week and about
-  15 to 22 months at one, with one focused question and a case a round.
+- **It is slow.** Simulated with the default for new learners, 20 points take 7 to 8 months at
+  three rounds a week and about 2 to 2.7 years at one; with a focused question and a case in every
+  round, 5 to 6 months and 15 to 22 months.
 - A learner who remembers when a topic last came can notice one back sooner than its answers
   would have brought it.
 - An older engine that closes a round saved by this one drops the item's mark; the totals stay,

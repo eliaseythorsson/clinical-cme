@@ -37,7 +37,7 @@ asking or on the page.
   changed it). So a learner who later moves to Economy keeps their mix and their choices; the
   `usage.kept` the engine prints lets the assistant offer Economy's smaller round in one line.
 - **The case every other round** is decided in planning from the record, not from a counter:
-  the next round has the case unless the last round recorded had one (`case_in_turn`). Nothing
+  the next round has the case unless the last round recorded had one (`case_in_turn`, since #759 `other_in_turn`, below). Nothing
   new is stored, the plan stays a pure function of the ledger and the date (a prepared round
   still matches the next `start`), a round stopped before its case leaves the case for the next,
   and a round without it is planned as the same mix with no case (as `--no-case`), so topics it
@@ -66,3 +66,21 @@ preset sets the checker's model (Opus/Sonnet) and the lowest model it is meant f
 ## Amended 2026-12-08 (8.5.1)
 
 Economy no longer turns the podcast picks off: since ADR 0027 they come from the episode index and cost no search. `listening` is decided by no preset; a learner's own value stands in both modes.
+
+## Two rounds that take turns (issue #759, 2026-12-22)
+
+Decided by the owner on 2026-12-21: any two mixes can alternate, and a new learner starts with two
+focused questions, then the case alone. Existing learners keep their mix.
+
+- **Stored as one optional setting**, `config.other_round`, beside `mcqs`, `focused` and `case`.
+  Absent is one mix for every round, so no upgrade step and no ledger-format bump; an older engine
+  carries it and plays the first mix. The new default is written by `init` (`NEW_LEARNER_ROUNDS`),
+  never by the load step.
+- **The turn is read from the record** (`other_in_turn`), as the case was: the last round that was
+  one of the two gives the turn to the other, told by what the two differ in alone. A stopped
+  round therefore comes again, and a one-off counts only when it was one of the two. Two short
+  rounds running pass the turn on, or a small blueprint could ask for the same round for ever.
+- **Economy's own mix is read as two rounds**, with its case and without; what it plays is as before.
+- **The block's shares** are met over the questions asked, not the rounds: by the round's number
+  the repeats' share would fall on the case rounds and never be given. `block_length` stays 6:
+  three rounds of questions and three cases.

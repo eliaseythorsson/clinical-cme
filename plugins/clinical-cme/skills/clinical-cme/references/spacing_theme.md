@@ -48,8 +48,8 @@ start of a round in progress would be lost when `save` writes that round.
 The rest of this paragraph is the order within those shares, and the whole rule for a `--domain`
 round. Selection (the plan): due topics first (overconfident and misconception ahead, then most overdue,
 then lowest mastery), then open gaps that no item has tested since they were written and that are
-at least three days old (misconception > self > transfer > graded), then new topics by domain
-weight. A topic tested in the last two days is never chosen. Every chosen item whose topic has an
+as old as the rest, `min_return_days` (21 days with Wide, `spacing_policy.md` §4.3; misconception > self > transfer > graded), then new topics by domain
+weight. A topic still in its rest is never chosen. Every chosen item whose topic has an
 open gap carries `retest_gap` (`id`, `gap`, `how`): the author writes the item on that decision
 point and names the gap in the item's key header (`retests`), from where it reaches the round record. Every chosen item whose topic has a
 position note in force carries `positions` (`notes`: `id`, `point`, `text`, `set`, `reopened`; `how`): no item is keyed on that point (`standards_positions.md` rule 12). Slots are filled case first, then focused questions,
