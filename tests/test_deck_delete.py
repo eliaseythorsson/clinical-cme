@@ -329,8 +329,11 @@ def test_a_save_that_never_answers_leaves_the_deck_in_use(tmp_path):
     assert text(asked, "old-delete") == "Delete without a copy? Tap again"
     asked = page_with_downloads(tmp_path, db, act + [{"answer": True}], downloads="waits")
     assert cards_of(asked) == cards_of({"db": db})
-    out = page_with_downloads(tmp_path, db, act + ["old-delete"], downloads="waits")
+    out = page_with_downloads(
+        tmp_path, db, act + ["old-delete", {"answer": False}], downloads="waits"
+    )
     assert sum(1 for c in cards_of(out).values() if c.get("deleted")) == 6
+    assert text(out, "status").startswith("Deleted 2 old cards")  # not "nothing was deleted"
 
 
 def test_the_card_on_screen_stays_open_when_the_old_cards_go(tmp_path):
@@ -400,6 +403,7 @@ def test_the_ledger_follows_the_summarys_deleted_cards():
     had = with_facts(deleted=["a/b/c"])
     assert note(had, deleted=[]) == set()  # brought back
     assert note(had) == {"a/b/c"}  # a deck page from before 1.5.0 says nothing of it
+    assert note({}, deleted=["a/b/c"]) == set()  # no deck in the ledger yet
     assert cme.deck_deleted({}) == set() and "deleted" in cme.deck_ledger(had)
 
 
