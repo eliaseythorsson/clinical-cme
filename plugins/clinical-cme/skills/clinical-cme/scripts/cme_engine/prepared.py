@@ -86,6 +86,7 @@ from .lint import (
     lint_lines,
     lint_round,
     lint_summary,
+    repeated_claim_ids,
     write_lint_details,
 )
 from .network import take_network
@@ -621,6 +622,7 @@ def cmd_finish_prepare(args):
         candidates=not args.no_evidence,
         claims=folder_claim_statements(folder),
         revised=args.revised,
+        repeated=repeated_claim_ids(folder),
     )
     _stop_on_incomplete(folder, key_problems, lint)
     out = {"ok": True}

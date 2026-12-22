@@ -206,6 +206,64 @@ def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_che
     assert on.payload()["plan"][cme.CARDS_GATED_KEY] == {}
 
 
+def appended(folder):
+    """The author corrects qc1 by adding a line under its id instead of replacing its line."""
+    again = claim("qc1", statement="Widgets are tuned once a month.")
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), again]))
+
+
+def test_a_correction_added_under_the_same_id_is_refused_while_it_can_be_fixed(on):
+    folder = on.p("next")
+    lint = ("keys", folder, "--plan", os.path.join(folder, "plan.json"))
+    said = "1 claim id given to two claims"
+    assert said not in on.run(*lint, ok=False).stdout
+    appended(folder)
+    r = on.run(*lint, ok=False)
+    (line,) = [p for p in json.loads(r.stdout)["problems"] if said in p]
+    assert "replace the line" in line and "qc1" not in line and "month" not in line
+    checks(folder)
+    r = on.run("finish-prepare", "--work", on.path, ok=False)  # before the one revision: stops
+    assert r.returncode and said in r.stdout + r.stderr
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2")]))
+    assert on.finish()[1]["stashed"] is True
+
+
+def test_after_the_one_revision_it_stops_no_round_and_the_claim_carries_nothing(on):
+    folder = on.p("next")
+    checks(folder, verdicts={"qc1": "changed"})
+    on.finish()
+    appended(folder)
+    rechecked(folder)
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 1
+    assert any("1 claim id given to two claims" in w for w in out["warnings"])
+
+
+def test_a_round_not_written_claims_first_is_not_held_to_it():
+    for first, n in ((True, 1), (False, 0)):
+        lint = cme.lint_round({}, {"claims_first": first}, kits_required=False, repeated={"qc1"})
+        assert sum("two claims" in p for p in lint["blocking"] + lint["notes"]) == n
+
+
+def test_which_repeats_are_two_claims(tmp_path):
+    def ids(*rows, case=(), plan=()):
+        write(str(tmp_path), "claims_questions.jsonl", jsonl(rows))
+        write(str(tmp_path), "claims_case.jsonl", jsonl(case))
+        doc = {"items": [{"item": 1, "claims": list(plan)}]}
+        write(str(tmp_path), "claims_plan.json", json.dumps(doc))
+        return cme.repeated_claim_ids(str(tmp_path))
+
+    one, held = claim("qc1"), dict(claim("b1"), standing="signed", checked="2026-12-01")
+    assert ids(one, claim("qc2"), plan=[held]) == set()
+    assert ids(one, one) == ids(one, case=[one]) == set()  # the same claim written twice
+    assert ids(one, dict(one, locator="Section 9")) == {"qc1"}
+    assert ids(one, case=[dict(one, kind="dose")]) == {"qc1"}
+    assert ids(claim("b1"), plan=[held]) == set()  # the bank's own claim, copied
+    assert ids(dict(claim("b1"), statement="Another."), plan=[held]) == {"b1"}
+    assert ids(plan=[held, held]) == set()  # offered to two items
+    assert cme.repeated_claim_ids(str(tmp_path / "none")) == set()
+
+
 def test_planted_faults_are_each_reported_sent_back_once_then_kept_for_the_examiner(on):
     checks(on.p("next"), **FAULTS)
     r, out = on.finish()

@@ -30,7 +30,7 @@ from .keys import (
 )
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
-from .utilities import die, load_json, read_text
+from .utilities import CmeError, die, load_json, read_text
 from .work import KIT_FOR, SEALED_FILES
 
 # ---------------------------------------------------------------- the lint of a written round
@@ -524,6 +524,42 @@ def folder_claim_ids(folder):
     per line). None when the folder holds neither. A line that is not JSON is skipped here."""
     found = folder_claim_statements(folder)
     return None if found is None else set(found)
+
+
+def repeated_claim_ids(folder):
+    """The ids under which the author's files (`claims_<part>.jsonl`) hold a claim that is not the
+    one already held under it, there or among the plan's (CLAIMS_PLAN_FILE): a correction added as a
+    second line, or an id of the bank's given to another claim. Such an id carries no key and no card
+    (claims_checks.py). The same claim written twice is no fault."""
+    held, out = {}, set()
+
+    def says(c):
+        return [c.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator")]
+
+    names = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
+    try:
+        plan = (
+            load_json(os.path.join(folder, CLAIMS_PLAN_FILE)) if CLAIMS_PLAN_FILE in names else {}
+        )
+    except CmeError:
+        plan = {}
+    for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
+        for c in (item.get("claims") if isinstance(item, dict) else None) or []:
+            if isinstance(c, dict):
+                held.setdefault(c.get("id"), says(c))
+    for name in names:
+        if not CLAIMS_PART_RE.match(name):
+            continue
+        for line in read_text(os.path.join(folder, name)).splitlines():
+            try:
+                c = json.loads(line)
+            except ValueError:
+                continue
+            if not (isinstance(c, dict) and isinstance(c.get("id"), str)):
+                continue
+            if held.setdefault(c["id"], says(c)) != says(c):
+                out.add(c["id"])
+    return out
 
 
 def folder_claim_statements(folder):
@@ -1447,6 +1483,7 @@ def lint_round(
     candidates=False,
     claims=None,
     revised=False,
+    repeated=(),
 ):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
@@ -1455,7 +1492,9 @@ def lint_round(
     check found (ADR 0016), warnings that never block and never send the author back. `claims`:
     the folder's claims files, for the plan's `claims_first`: their ids (folder_claim_ids), or
     {id: statement} (folder_claim_statements), which also lets the rank words be checked.
-    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems)."""
+    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems).
+    `repeated`: the folder's ids that name two claims (repeated_claim_ids, with `claims_first`);
+    a note, too, after the one revision: the engine takes nothing from such an id."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -1495,6 +1534,12 @@ def lint_round(
     lint["review"] += known_fact_overlaps(files, plan)
     lint["review"] += judgement_cards(files)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
+    if repeated and (plan or {}).get("claims_first"):  # (#756)
+        lint["notes" if revised else "blocking"].append(
+            "%d claim id%s given to two claims (claims_<part>.jsonl, claims_plan.json): to correct a "
+            "claim, replace the line; a new claim takes a new id"
+            % (len(repeated), "" if len(repeated) == 1 else "s")
+        )
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
@@ -1717,7 +1762,9 @@ def cmd_keys(args):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
     claims = folder_claim_statements(folder) if folder else None
-    lint = lint_round(files, plan, kits_required=False, claims=claims)
+    lint = lint_round(
+        files, plan, kits_required=False, claims=claims, repeated=repeated_claim_ids(folder)
+    )
     problems = problems + lint["blocking"]
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:
