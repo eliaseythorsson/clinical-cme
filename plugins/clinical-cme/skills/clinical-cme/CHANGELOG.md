@@ -5,7 +5,6 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-<<<<<<< HEAD
 ## Flashcard deck 1.7.0
 
 - **Sign, edit or reject a claim on its card (#757).** For a physician with a signing page. The
@@ -22,8 +21,6 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   signed, and the card is set aside when the claim is in doubt. The setting is off by default;
   every other deck is as before.
 
-=======
->>>>>>> origin/main
 ## Flashcard deck 1.5.0
 
 - **Delete any card (#758).** Under the answer of every card, in one tap and whatever its reviews,

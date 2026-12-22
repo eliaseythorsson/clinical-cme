@@ -73,13 +73,8 @@ const db = docs && {
   collection: (p) => query(p, {}),
   doc: (p) => ({
     get: async () => snap(p.split("/").pop(), docs[p]),
-<<<<<<< HEAD
     set: async (data) => { const at = p.split("/")[0] + "/*"; if (spec.fail && spec.fail[at] > 0) { spec.fail[at]--; throw new Error("offline"); } if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
     delete: async () => { if (spec.fail && spec.fail["delete " + p.split("/")[0]] > 0) { spec.fail["delete " + p.split("/")[0]]--; throw new Error("offline"); } delete docs[p]; writes.push("delete " + p); },
-=======
-    set: async (data) => { if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
-    delete: async () => { delete docs[p]; writes.push("delete " + p); },
->>>>>>> origin/main
   }),
 };
 
@@ -144,13 +139,10 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   await settle();
   for (const a of spec.actions || []) {
     if (typeof a === "string") { for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
-<<<<<<< HEAD
     else if ("wait" in a) waited += a.wait;
     else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
     else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
     else if (a.tick) el(a.tick).checked = true;
-=======
->>>>>>> origin/main
     else if ("answer" in a) waiting.shift()(a.answer);
     else if (a.key) {
       const target = {tagName: a.tag, closest: (s) => s.split(",").includes(a.tag.toLowerCase()) ? target : null};

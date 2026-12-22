@@ -5,11 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<<<<<<< HEAD
 <meta name="cme-deck-version" content="1.7.0">
-=======
-<meta name="cme-deck-version" content="1.5.0">
->>>>>>> origin/main
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -96,7 +92,6 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
 .retired-item .mini{flex:none}
-<<<<<<< HEAD
 /* #756: a card on a dose or threshold no physician has signed: the notice above the card, before
    and after the answer, and the mark in its text wherever the text is shown */
 .unsigned-bar{margin-bottom:10px;border:2px solid var(--again);border-radius:10px;padding:10px 12px;font-size:.88rem;display:flex;flex-direction:column;gap:4px}
@@ -123,8 +118,6 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .sign-panel .change s{color:var(--muted)}
 .sign-panel details summary{cursor:pointer;padding:12px 0;font-size:.9rem}
 .sign-panel details[open]{display:flex;flex-direction:column;gap:10px}
-=======
->>>>>>> origin/main
 /* #758: delete a card, undo it, and the old cards with several blanks */
 .undo-bar{display:flex}
 #old-status{scroll-margin-bottom:110px}
@@ -256,10 +249,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   </main>
   <div class="status" id="status" role="status"></div>
   <div class="undo-bar" id="undo-bar" hidden><button class="mini" id="undo-delete" type="button">Undo delete</button></div>
-<<<<<<< HEAD
   <div class="undo-bar" id="sign-undo-bar" hidden><button class="mini" id="sign-undo" type="button">Undo: marked wrong</button></div>
-=======
->>>>>>> origin/main
   <div class="bar" id="bar-show" hidden>
     <button class="btn primary" id="show-answer" type="button">Show answer</button>
   </div>
@@ -356,11 +346,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-<<<<<<< HEAD
   const VERSION = "1.7.0";
-=======
-  const VERSION = "1.5.0";
->>>>>>> origin/main
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -548,19 +534,12 @@ var DeckCore = (function(){
     return String(a.session || "") > String(b.session || "");
   }
   // #108: the suspensions the engine sent (cards/suspended.json: [{id, session, reason}], reason
-<<<<<<< HEAD
   // "source_changed", or "claim_doubt" for an UNSIGNED card whose claim was found wrong or changed,
   // #756: a flag is this page's own). A card listed for the version it holds (its
   // round) is set aside; a card set aside for either and no longer listed comes back. A
   // card already set aside (a flag, #106) is left as it is. A deleted card (#758) is set aside too,
   // for the day it is brought back, and stays so until then. Returns the cards that changed.
   const ENGINE_REASONS = ["source_changed", "claim_doubt"];
-=======
-  // "source_changed": a flag is this page's own). A card listed for the version it holds (its
-  // round) is set aside; a card set aside for a changed source and no longer listed comes back. A
-  // card already set aside (a flag, #106) is left as it is. A deleted card (#758) is set aside too,
-  // for the day it is brought back, and stays so until then. Returns the cards that changed.
->>>>>>> origin/main
   function applySuspensions(cards, list){
     const want = new Map();
     for (const x of Array.isArray(list) ? list : []) if (x && x.id && ENGINE_REASONS.includes(x.reason)) want.set(String(x.id), x);
@@ -569,11 +548,7 @@ var DeckCore = (function(){
       const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
-<<<<<<< HEAD
       } else if (ENGINE_REASONS.includes(c.suspended) && !c.deleted) {
-=======
-      } else if (c.suspended === "source_changed" && !c.deleted) {
->>>>>>> origin/main
         out.push(Object.assign({}, c, {suspended: false}));
       }
     }
@@ -763,11 +738,7 @@ var DeckCore = (function(){
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
   return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-<<<<<<< HEAD
           UNSIGNED_MARK, isUnsigned, applySigned, unsignedHTML, esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
-=======
-          esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
->>>>>>> origin/main
 })();
 </script>
 
@@ -834,11 +805,7 @@ var DeckComforts = (function(){
   // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-<<<<<<< HEAD
                        "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "unsigned", "suggestion", "figure", "blanks", "reviews"];
-=======
-                       "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
->>>>>>> origin/main
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -1472,13 +1439,9 @@ var DeckSigning = (function(){
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
-<<<<<<< HEAD
     if (signOn) return status("Finish or cancel what you began on the claim first.", true);     // #757
     offerUndo(null); offerSignUndo(null);
                            // #758: Bring back under More from here on
-=======
-    offerUndo(null);                        // #758: Bring back under More from here on
->>>>>>> origin/main
     if (cramList) return cramRate(g);       // a cram writes nothing
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
@@ -1652,7 +1615,6 @@ var DeckSigning = (function(){
     showCard();
   }
 
-<<<<<<< HEAD
   // ---- #757: sign, edit or reject the claims of a card where it stands ------------------------
   // Shown only when the engine says this learner has a signing page (`signing`) and the runtime says
   // that whoever looks owns this artifact. A signature takes two taps, the second not taken in the
@@ -1872,8 +1834,6 @@ var DeckSigning = (function(){
       + (DeckSigning.mayReturn(c, sigs, signState) ? `<button class="mini" type="button" data-id="${esc(c.id)}">Bring back</button>` : "") + "</div>").join("");
   }
 
-=======
->>>>>>> origin/main
   // Suggest: a box under the answer for what the learner thinks belongs on this card. The card
   // stays in review; the suggestion is kept on it until the next round's rewrite settles it.
   function showSuggested(){
@@ -1966,7 +1926,6 @@ var DeckSigning = (function(){
       await Store.putCard(card);
       cards = cards.map(c => c.id === card.id ? card : c);
     }
-<<<<<<< HEAD
     const n = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
     return {source: n("source_changed"), doubt: n("claim_doubt")};
   }
@@ -1980,9 +1939,6 @@ var DeckSigning = (function(){
       cards = cards.map(c => c.id === card.id ? card : c);
     }
     return changed.length;
-=======
-    return changed.filter(c => c.suspended && !c.deleted).length;
->>>>>>> origin/main
   }
 
   async function applyRepliesFile(){
@@ -2049,10 +2005,7 @@ var DeckSigning = (function(){
     $("cram").disabled = !filterTag;
     renderFigures();
     renderRemoved();
-<<<<<<< HEAD
     renderSigned();
-=======
->>>>>>> origin/main
   }
   // the retired cards; #758: the old cards still here, and the deleted ones, latest first
   function renderRemoved(){
@@ -2379,7 +2332,6 @@ var DeckSigning = (function(){
   $("deleted-list").addEventListener("click", restoreFromList);
   $("old-delete").addEventListener("click", deleteOld);
   $("old-restore").addEventListener("click", restoreOld);
-<<<<<<< HEAD
   // #757
   $("claims-list").addEventListener("click", claimAction);
   $("sign-go").addEventListener("click", goSign);
@@ -2389,8 +2341,6 @@ var DeckSigning = (function(){
   $("sign-undo").addEventListener("click", () => undoSign(undoSig));
   $("signed-list").addEventListener("click", (e) => undoSign(dataId(e)));
   $("aside-list").addEventListener("click", (e) => returnCard(dataId(e)));
-=======
->>>>>>> origin/main
   $("suggest").addEventListener("click", openSuggest);
   $("suggest-cancel").addEventListener("click", closeSuggest);
   $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));

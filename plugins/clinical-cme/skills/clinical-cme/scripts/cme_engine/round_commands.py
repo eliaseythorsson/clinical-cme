@@ -936,12 +936,9 @@ def cmd_close(args):
     waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
     if waiting_cards:
         res["cards_waiting"] = waiting_cards
-<<<<<<< HEAD
     marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
     if marked_cards:
         res["cards_unsigned"] = marked_cards
-=======
->>>>>>> origin/main
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
