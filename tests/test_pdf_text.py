@@ -130,10 +130,17 @@ def test_a_smaller_raised_figure_is_marked_as_one():
     assert line(ten, b"0 4 Td ", small, b"(9) Tj 3 -4 Td ", body, b"(/L) Tj") == "x 10^9/L"
     assert line(ten, up, small, b"(-) Tj (12) Tj", b" 9 -3.4 Td ", body, b"(/L) Tj") == "x 10^-12/L"
     assert line(ten, small, b"3.4 Ts (9) Tj 0 Ts 3 0 Td ", body, b"(/L) Tj") == "x 10^9/L"
-    # none of these is a power: a letter, a lowered figure, one of the same size, one set apart
+    # one that is not smaller, after a figure: a doubt shown, never the next digit (109)
+    assert line(ten, up, b"(9) Tj") == "x 10^9"
+    assert line(ten, b"0 7.5 Td ", small, b"(9) Tj") == "x 10^9"
+    assert line(ten, b"0 1.2 Td ", small, b"(9) Tj") == "x 10^9"
+    assert line(ten, b"2.4 3.4 Td ", small, b"(9) Tj") == "x 10^9"
+    assert line(body, b"(5.) Tj 10 3.4 Td ", small, b"(1) Tj") == "5.^1"
+    assert line(body, b"(5) Tj (,) Tj 10 3.4 Td ", small, b"(1) Tj") == "5,^1"
+    assert line(body, b"(MBq,) Tj 22 3.4 Td ", small, b"(131) Tj") == "MBq, 131"
+    # none of these is a power: a letter, a lowered figure, one set apart, one a line up
     assert "^" not in line(ten, up, small, b"(th) Tj")
     assert "^" not in line(ten, b"0 -2 Td ", small, b"(2) Tj", b" 3 2 Td ", body, b"(5) Tj")
-    assert "^" not in line(ten, up, b"(9) Tj")
     assert "^" not in line(ten, b"9 3.4 Td ", small, b"(9) Tj")
     assert line(ten, b"0 12 Td ", small, b"(9) Tj") == "x 10\n9"
 
@@ -143,12 +150,161 @@ def test_a_raised_figure_is_told_from_a_lowered_one_on_a_page_drawn_from_its_top
     font = {b"F1": b"<</Type/Font/Subtype/Type1/FirstChar 32/Widths[%s]>>" % (b"500 " * 95)}
     page = b"q 1 0 0 -1 0 792 cm BT /F1 10 Tf 1 0 0 -1 0 90 Tm (10) Tj /F1 6 Tf 1 0 0 -1 10 %s Tm (9) Tj ET Q"
     assert text(page % b"86.6", fonts=font) == "10^9"
-    assert text(page % b"92", fonts=font) == "109"
+    assert text(page % b"92", fonts=font) == "10 9"
     by_steps = (
         b"q 1 0 0 -1 0 792 cm BT 1 0 0 -1 0 90 Tm /F1 10 Tf (10) Tj 10 %s Td /F1 6 Tf (9) Tj ET Q"
     )
     assert text(by_steps % b"3.4", fonts=font) == "10^9"
-    assert text(by_steps % b"-2", fonts=font) == "109"
+    assert text(by_steps % b"-2", fonts=font) == "10 9"
+
+
+EVEN = {b"F1": b"<</Type/Font/Subtype/Type1/FirstChar 32/Widths[%s]>>" % (b"500 " * 95)}
+BODY, SMALL = b"/F1 10 Tf ", b"/F1 6 Tf "
+
+
+def line(*steps):
+    """The text of one line whose every character is half as wide as its size."""
+    return text(b"BT " + b"".join(steps) + b" ET", fonts=EVEN)
+
+
+def test_two_figures_that_touch_and_are_not_one_number_are_kept_apart():
+    # a note's number before its dose; a lowered figure; a figure of another size
+    assert line(SMALL, b"0 3.4 Td (1) Tj 3 -3.4 Td ", BODY, b"(50 mg) Tj") == "1 50 mg"
+    assert line(BODY, b"(H) Tj 5 -2 Td ", SMALL, b"(2) Tj 3 2 Td ", BODY, b"(5) Tj") == "H2 5"
+    assert line(BODY, b"(5) Tj 5 -1 Td ", SMALL, b"(1) Tj") == "5 1"
+    assert line(SMALL, b"(5) Tj 3 -1.5 Td ", BODY, b"(1) Tj") == "5 1"
+    # one number set in two sizes on one line, or with its figures drawn close
+    assert line(BODY, b"(5) Tj 5 0 Td ", SMALL, b"(0) Tj") == "50"
+    assert line(SMALL, b"(1) Tj 3 0 Td ", BODY, b"(5) Tj") == "15"
+    assert line(BODY, b"[(1)300(50)] TJ") == "150"
+    assert line(BODY, b"(5) Tj 1 0 Td (6) Tj") == "5 6"
+    assert line(BODY, b"(5) Tj 5 -2 Td (6) Tj") == "5 6"
+    assert line(BODY, b"(5) Tj 5 0 Td (1) Tj 5 0.5 Td (2) Tj") == "512"
+    assert line(BODY, b"(V) Tj 1 0 Td (6) Tj") == "V6"
+
+
+def test_a_fraction_of_small_figures_is_one():
+    one = BODY + b"(1) Tj 5 3.4 Td " + SMALL + b"(1) Tj 3 -3.4 Td "
+    end = b" 3 0 Td " + BODY + b"( tablets) Tj"
+    assert line(one, b"(/) Tj 3 0 Td (2) Tj", end) == "1 1/2 tablets"
+    assert line(one, b"(/2) Tj 3 0 Td", end) == "1 1/2 tablets"
+    stroke = BODY + b"(/) Tj 5 -1 Td " + SMALL + b"(2) Tj 0 1 Td"
+    assert line(one, stroke, end) == "1 1/2 tablets"
+    assert line(one, b"(/) Tj 3 0 Td (4) Tj 3 0 Td ", BODY, b"(5) Tj") == "1 1/4 5"
+    high = BODY + b"(1) Tj 5 4 Td " + SMALL + b"(1) Tj 3 -4 Td "
+    assert line(high, b"(/) Tj 3 0 Td (2) Tj", end) == "1 1/2 tablets"
+    # two small figures one above the other are not guessed at, and stay on two lines
+    assert line(high, b"-3 -1 Td (2) Tj") == "1^1\n2"
+    # a date after a note's number is no fraction
+    assert "1/12/2026" in line(one, b"(/12/2026) Tj") and "1 1/" not in line(one, b"(/12/2026) Tj")
+    assert line(one, b"(/) Tj 3 0 Td (12) Tj 6 0 Td (/26) Tj") == "1^1/12/26"
+    # a power over something of the line's own size is none
+    assert line(one, BODY, b"(/2 a) Tj") == "1^1/2 a"
+    assert line(one, b"0 -0.2 Td ", BODY, b"(/2 a) Tj") == "1^1/2 a"
+    assert line(one, BODY, b"(/L) Tj 10 0 Td ", SMALL, b"(2) Tj") == "1^1/L2"
+
+
+def test_a_power_that_is_a_fraction_is_never_a_mixed_number():
+    def power(base, *parts):
+        out = [BODY, b"(%s) Tj %d 3.6 Td " % (base, 5 * len(base)), b"/F1 7 Tf "]
+        return line(*out, b" 3.5 0 Td ".join(b"(%s) Tj" % part for part in parts), b" ( mg) Tj")
+
+    assert power(b"3 x 70", b"3", b"/", b"4") == "3 x 70^3/4 mg"
+    assert power(b"70", b"3", b"/4") == "70^3/4 mg"
+    assert power(b"W", b"3", b"/", b"4") == "W^3/4 mg"
+    assert power(b"\\(70/70\\)", b"3", b"/", b"4")[:11] in ("(70/70)^3/4", "(70/70) 3/4")
+    # a fraction set as one inside the power: its lower figure is still above the line
+    nice = BODY + b"(70) Tj 10 5 Td " + SMALL + b"(3) Tj 3 -1.5 Td (/) Tj 3 -0.5 Td (4) Tj"
+    assert line(nice) == "70^3/4"
+    # after a letter or a bracket a fraction of small figures is no part of a mixed number
+    low = b" 5 3.4 Td " + SMALL + b"(1) Tj 3 -3.4 Td (/) Tj 3 0 Td (2) Tj"
+    assert line(BODY, b"(W) Tj", low) == "W^1/2"
+    assert line(BODY, b"(W ) Tj 5 0 Td", low) == "W 1/2"
+
+
+def test_a_figure_or_a_dash_of_the_line_s_own_size_set_a_little_high_is_no_power():
+    assert line(BODY, b"(5) Tj 7.5 2 Td (10 mg) Tj") == "5 10 mg"
+    assert line(BODY, b"(5) Tj 7.4 2.5 Td (10 mg) Tj") == "5 10 mg"
+    for dash in (b"-", b"\\226"):
+        shown = "5%s10 mg" % ("-" if dash == b"-" else "\u2013")
+        for tail in (b" 5 -2 Td (10 mg) Tj", b" (10 mg) Tj"):
+            assert line(BODY, b"(5) Tj 5 2 Td (" + dash + b") Tj", tail) == shown
+        # a smaller one raised by 0.12, as some fonts set a range
+        low = b"(5) Tj 5 1.2 Td /F1 8 Tf (" + dash + b") Tj 4 -1.2 Td "
+        assert line(BODY, low, BODY, b"(10 mg) Tj") == shown
+    # a smaller text set a little high beside a word or a sign, as in the cell of a table
+    for before in (b"(Dose ) Tj 25 1.2 Td ", b"(n) Tj 5 1.2 Td ", b"(=) Tj 5 3 Td "):
+        assert "^" not in line(BODY, before, b"/F1 7 Tf (50 mg) Tj")
+    # one number whose figures do not stand quite level
+    assert line(BODY, b"(1) Tj 5 1.6 Td (5) Tj 5 -1.6 Td (0) Tj") == "150"
+
+
+def test_a_figure_whose_width_is_not_told_is_still_part_of_its_number():
+    cmap = b"1 beginbfrange <0000> <0009> <0030> endbfrange"
+    steps = b"<0001> Tj 5.5 0 Td <0005> Tj 5.5 0 Td <0000> Tj"  # taken for ten wide each
+    assert pt.text_of(wide(cmap, steps))[0] == "150"
+
+
+def test_text_after_an_empty_string_is_read():
+    assert text(b"BT /F1 10 Tf () Tj (5 mg) Tj 0 -20 Td (6) Tj ET") == "5 mg\n6"
+
+
+def test_text_drawn_twice_in_its_place_to_look_bold_is_read_once():
+    assert line(BODY, b"(5) Tj 0.3 0 Td (5) Tj 8 0 Td (mg) Tj") == "5 mg"
+    assert line(BODY, b"(5) Tj 5 0 Td (5) Tj") == "55"
+    assert line(BODY, b"(5) Tj 0.3 0 Td (6) Tj") == "5 6"
+
+
+def test_text_turned_on_its_side_breaks_into_its_own_lines():
+    # two lines of a table set sideways lie side by side on the page
+    sideways = b"0 1 -1 0 100 50 Tm (10) Tj 0 1 -1 0 111 50 Tm (20) Tj 0 1 -1 0 111 65 Tm (mg) Tj"
+    assert line(BODY, sideways) == "10\n20 mg"
+    page = b"q 0 1 -1 0 600 0 cm BT /F1 10 Tf (10) Tj 0 -12 Td (20) Tj 15 0 Td (mg) Tj ET Q"
+    assert text(page, fonts=EVEN) == "10\n20 mg"
+    power = b"0 1 -1 0 100 50 Tm (10) Tj /F1 6 Tf 0 1 -1 0 96.6 60 Tm (9) Tj"
+    assert line(BODY, power) == "10^9"
+    assert line(BODY, b"(5) Tj 0 1 -1 0 5 0 Tm (6) Tj") == "5\n6"
+    # letters drawn upside down by their font are put right by the page: up is theirs
+    over = b"1 0 0 -1 0 0 cm BT /F1 10 Tf (10) Tj 10 3.4 Td /F1 6 Tf (9) Tj ET"
+    assert text(over, fonts=EVEN) == "10^9"
+    # a size below 0 on a page turned half round is upright text
+    assert line(b"/F1 -10 Tf -1 0 0 -1 0 0 Tm (10) Tj -10 -3.4 Td /F1 -6 Tf (9) Tj") == "10^9"
+
+
+def test_the_state_of_the_text_is_kept_and_put_back_and_a_form_takes_it_over():
+    six = b"<</Type/Font/Subtype/Type1/Encoding<</Differences[53/six]>>>>"
+    both = {b"F1": FONT, b"F2": six}
+    assert text(b"/F1 10 Tf q /F2 10 Tf Q BT (5 mg) Tj ET", fonts=both) == "5 mg"
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents 4 0 R/Resources<</Font<</F1 9 0 R/F2 8 0 R>>"
+        b"/XObject<</X 5 0 R>>>>>>",
+        4: stream(b"/F2 10 Tf q /F1 10 Tf /X Do Q BT 0 -40 Td (5) Tj ET"),
+        # it puts back what it never kept, and keeps what it never puts back
+        5: stream(b"Q BT (5) Tj ET q q /F2 10 Tf", b"/Subtype/Form"),
+        8: six,
+        9: FONT,
+    }
+    assert pt.text_of(build(objects))[0] == "5\n6"
+    objects[4] = stream(b"/F2 10 Tf /X Do")
+    assert pt.text_of(build(objects))[0] == "6"
+    # more kept than there is room for: each is still put back in its turn
+    deep = b"/F1 10 Tf q /F2 10 Tf " + b"q " * 70 + b"Q " * 70
+    deep += b"BT (5) Tj ET Q BT 0 -20 Td (5) Tj ET"
+    assert text(deep, fonts=both) == "6\n5"
+
+
+def test_a_form_s_own_matrix_places_its_text():
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents 4 0 R/Resources<</Font<</F1 9 0 R>>/XObject<</X 5 0 R>>>>>>",
+        4: stream(b"BT /F1 10 Tf (5) Tj ET /X Do"),
+        5: stream(b"BT /F1 10 Tf 5 0 Td (6) Tj ET", b"/Subtype/Form/Matrix[1 0 0 1 0 -20]"),
+        9: FONT,
+    }
+    assert pt.text_of(build(objects))[0] == "5\n6"
 
 
 def test_a_wide_gap_inside_one_step_is_a_space_and_kerning_is_none():
@@ -199,8 +355,12 @@ def test_text_placed_by_the_page_s_own_matrix_breaks_into_lines():
     assert text(b"Q Q BT /F1 10 Tf (still read) Tj ET") == "still read"
 
 
-def test_white_space_is_folded_and_what_is_no_character_is_dropped():
-    assert text(b"BT /F1 10 Tf (  made \\t up\\000\\001\\177 words  ) Tj ET") == "made up words"
+def test_white_space_is_folded_and_what_is_no_character_is_marked_once():
+    assert (
+        text(b"BT /F1 10 Tf (  made \\t up\\000\\001\\177 words  ) Tj ET") == "made up\ufffd words"
+    )
+    assert text(b"BT /F1 10 Tf (5\\t10\\0) Tj ET") == "5 10"
+    assert text(b"BT /F1 10 Tf (5\\25510) Tj ET") == "5-10"  # the hyphen a page shows
 
 
 # ---- strings, names and numbers as a PDF writes them
@@ -293,9 +453,9 @@ def test_a_wide_font_without_a_table_shows_nothing_and_the_file_is_not_whole():
 
 def test_most_codes_without_a_character_is_not_whole_and_fewer_is():
     cmap = b"1 beginbfchar <0003> <0061> endbfchar"
-    assert pt.text_of(wide(cmap, b"<000300030009> Tj")) == ("aa", 1, True)
-    assert pt.text_of(wide(cmap, b"<00030009> Tj")) == ("a", 1, True)
-    assert pt.text_of(wide(cmap, b"<000300090009> Tj")) == ("a", 1, False)
+    assert pt.text_of(wide(cmap, b"<000300030009> Tj")) == ("aa\ufffd", 1, True)
+    assert pt.text_of(wide(cmap, b"<00030009> Tj")) == ("a\ufffd", 1, True)
+    assert pt.text_of(wide(cmap, b"<000300090009> Tj")) == ("a\ufffd", 1, False)
 
 
 def test_a_wide_font_s_widths_place_the_next_text():
@@ -313,10 +473,10 @@ def test_a_range_of_the_table_ends_where_it_says_and_never_leaves_unicode():
         b"1 beginbfrange <0010> <0012> <0061> <0030> <0031> <DBFFDFFF> "
         b"<0040> <0041> [<0058> <0059> <005A>] endbfrange"
     )
-    assert pt.text_of(wide(cmap, b"<0010001200130041> Tj"))[0] == "acY"
-    assert pt.text_of(wide(cmap, b"<00420010> Tj"))[0] == "a"
+    assert pt.text_of(wide(cmap, b"<0010001200130041> Tj"))[0] == "ac\ufffdY"
+    assert pt.text_of(wide(cmap, b"<00420010> Tj"))[0] == "\ufffda"
     assert pt.text_of(wide(cmap, b"<003000310010> Tj"))[0] == "\U0010ffffa"
-    assert pt.text_of(wide(cmap, b"<000F0010> Tj"))[0] == "a"
+    assert pt.text_of(wide(cmap, b"<000F0010> Tj"))[0] == "\ufffda"
 
 
 def test_a_table_entry_of_one_byte_is_that_character():
@@ -325,7 +485,7 @@ def test_a_table_entry_of_one_byte_is_that_character():
 
 def test_a_table_holds_strings_and_words_that_are_not_entries():
     cmap = b"1 beginbfchar (a <0005> <0041> name) <0001> <0061> endbfchar <0002> <0062>"
-    assert pt.text_of(wide(cmap, b"<000100020005> Tj"))[0] == "a"
+    assert pt.text_of(wide(cmap, b"<000100020005> Tj"))[0] == "a\ufffd"
 
 
 def test_characters_named_by_the_font_instead():
@@ -333,7 +493,10 @@ def test_characters_named_by_the_font_instead():
         b"F1": b"<</Type/Font/Subtype/Type1/Encoding<</Type/Encoding"
         b"/Differences[65/eacute/fi 200/uni00B5/bullet/nosuchname 300/a]>>>>"
     }
-    assert text(b"BT /F1 10 Tf (AB\\310\\311\\312C) Tj ET", fonts=fonts) == "\u00e9fi\u00b5\u2022C"
+    assert (
+        text(b"BT /F1 10 Tf (AB\\310\\311\\312C) Tj ET", fonts=fonts)
+        == "\u00e9fi\u00b5\u2022\ufffdC"
+    )
 
 
 def test_the_mac_encoding_is_read_as_such_and_any_other_as_windows():
@@ -343,6 +506,62 @@ def test_the_mac_encoding_is_read_as_such_and_any_other_as_windows():
     assert text(b"BT /F1 10 Tf (caf\\216) Tj ET", fonts=based) == "caf\u00e9"
     assert text(b"BT /F1 10 Tf (caf\\351 \\201) Tj ET") == "caf\u00e9"
     assert text(b"BT (no font named) Tj ET") == "no font named"
+
+
+def test_a_font_of_symbols_is_read_by_its_own_encoding():
+    codes = b"BT /F1 10 Tf (5 mg \\243 \\263 \\261 \\055 \\264) Tj ET"
+    for named in (b"Symbol", b"ABCDEF+SymbolMT", b"Symbol,Bold"):
+        for more in (b"", b"/Encoding/WinAnsiEncoding"):
+            font = {b"F1": b"<</Type/Font/Subtype/Type1/BaseFont/%s%s>>" % (named, more)}
+            assert text(codes, fonts=font) == "5 \u03bc\u03b3 \u2264 \u2265 \u00b1 \u2212 \u00d7"
+    named = {b"F1": b"<</Subtype/Type1/BaseFont/Symbol/Encoding<</Differences[109/minus]>>>>"}
+    assert text(b"BT /F1 10 Tf (m\\263) Tj ET", fonts=named) == "\u2212\u2265"
+    assert set(pt._SYMBOL) >= set(range(32, 127)) | set(range(160, 224))
+
+
+def test_the_codes_word_gives_a_symbol_are_that_symbol():
+    cmap = b"1 beginbfchar <0001> <F0B3> <0002> <F0FF> endbfchar"
+    raw = wide(cmap, b"<00010002> Tj")
+    assert pt.text_of(raw)[0] == "\uf0b3\uf0ff"
+    raw = raw.replace(b"/Subtype/Type0", b"/Subtype/Type0/BaseFont/AAAAAA+Symbol")
+    assert pt.text_of(raw)[0] == "\u2265\ufffd"
+
+
+def test_a_tick_of_a_picture_font_is_not_a_figure():
+    font = {b"F1": b"<</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>", b"F2": FONT}
+    assert text(b"BT /F1 10 Tf (4 ) Tj /F2 10 Tf (5 mg) Tj ET", fonts=font) == "\ufffd 5 mg"
+
+
+def test_a_font_without_an_encoding_is_read_as_its_kind_is():
+    adobe = {b"F1": b"<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>"}
+    assert text(b"BT /F1 10 Tf (5\\26110 \\256) Tj ET", fonts=adobe) == "5\u201310 fi"
+    other = {b"F1": b"<</Type/Font/Subtype/TrueType/BaseFont/Arial>>"}
+    assert text(b"BT /F1 10 Tf (5\\2611) Tj ET", fonts=other) == "5\u00b11"
+    named = {b"F1": b"<</Type/Font/Subtype/Type1/Encoding/WinAnsiEncoding>>"}
+    assert text(b"BT /F1 10 Tf (5\\2611) Tj ET", fonts=named) == "5\u00b11"
+
+
+def test_a_figure_the_font_does_not_name_is_marked_never_left_out():
+    font = {b"F1": b"<</Subtype/Type1/Encoding<</Differences[48/g17 65/.notdef]>>>>"}
+    assert text(b"BT /F1 10 Tf (5A00 mg) Tj ET", fonts=font) == "5\ufffd mg"
+    cmap = b"1 beginbfrange <0001> <0002> <0031> endbfrange 1 beginbfchar <0009> <0002> endbfchar"
+    assert pt.text_of(wide(cmap, b"<000100090002> Tj"))[0] == "1\ufffd2"
+
+
+def test_broken_widths_cost_places_and_not_the_characters():
+    font = {b"F1": b"<</Type/Font/Subtype/Type1/FirstChar 65/Widths[null]/ToUnicode 30 0 R>>"}
+    cmap = stream(b"1 beginbfrange <41> <42> <0035> endbfrange")
+    raw = pages([b"BT /F1 10 Tf (AB) Tj ET"], fonts=font)
+    raw = raw.replace(b"trailer", b"30 0 obj\n" + cmap + b"\nendobj\ntrailer")
+    assert pt.text_of(raw) == ("56", 1, True)
+    none = b"<</Type/Font/Subtype/CIDFontType2/DW null>>"
+    assert pt.text_of(wide(b"1 beginbfchar <0001> <0035> endbfchar", b"<0001> Tj", none))[0] == "5"
+
+
+def test_the_widths_of_a_font_with_a_scale_of_its_own():
+    font = b"<</Subtype/Type3/FontMatrix[0.01 0 0 0.01 0 0]/FirstChar 48/Widths[%s]%s>>"
+    fonts = {b"F1": font % (b"50 " * 10, b"/Encoding<</Differences[48/zero/one]>>")}
+    assert text(b"BT /F1 10 Tf (1) Tj 5 0 Td (0) Tj ET", fonts=fonts) == "10"
 
 
 @pytest.mark.parametrize(
@@ -358,6 +577,14 @@ def test_the_mac_encoding_is_read_as_such_and_any_other_as_windows():
         ("u110000", ""),
         ("alpha", "\u03b1"),
         ("Omega", "\u03a9"),
+        ("lambda", "\u03bb"),
+        ("ninesuperior", "\u2079"),
+        ("twoinferior", "\u2082"),
+        ("nine.sups", "\u2079"),
+        ("one.numr", "\u00b9"),
+        ("two.dnom", "\u2082"),
+        ("nine.lf", "9"),
+        ("greaterorequalslant", "\u2265"),
         ("a.sc", "a"),
         ("thorn", "\u00fe"),
         ("fi", "fi"),
@@ -440,11 +667,13 @@ def test_objects_kept_packed_inside_another_are_found():
     assert pt.text_of(build(outside)) == ("packed away", 1, False)
 
 
-def test_an_object_written_whole_comes_before_one_of_its_number_kept_packed():
+def test_the_newer_of_an_object_written_whole_and_one_kept_packed_is_the_one():
     head, body = b"10 0 ", b"<</Type/Font/Subtype/Type1/Encoding<</Differences[65/b]>>>>"
     raw = pages([b"BT /F1 9 Tf (A) Tj ET"])
     packed = b"40 0 obj\n" + stream(head + body, b"/Type/ObjStm/N 1/First 5") + b"\nendobj\n"
-    assert pt.text_of(raw.replace(b"trailer", packed + b"trailer"))[0] == "A"
+    # a later save of a file is added at its end
+    assert pt.text_of(raw.replace(b"trailer", packed + b"trailer"))[0] == "b"
+    assert pt.text_of(raw.replace(b"10 0 obj", packed + b"10 0 obj"))[0] == "A"
     alone = raw.replace(b"10 0 obj", b"41 0 obj").replace(b"trailer", packed + b"trailer")
     assert pt.text_of(alone)[0] == "b"
 
@@ -529,12 +758,47 @@ def test_a_locked_file_is_not_opened():
     assert pt.text_of(raw.replace(b"/Encrypt 99", b"/Encrypted 99"))[0] == "made"
 
 
+def test_a_form_or_a_table_to_unicode_that_cannot_be_unpacked_is_said():
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents 4 0 R/Resources<</Font<</F1 9 0 R>>/XObject<</X 5 0 R>>>>>>",
+        4: stream(b"BT /F1 9 Tf (made) Tj ET /X Do"),
+        9: FONT,
+    }
+    for kind in (b"LZWDecode", b"FlateDecode"):  # packed another way; bytes that do not unpack
+        objects[5] = b"<</Subtype/Form/Filter/%s>>stream\nno such bytes\nendstream" % kind
+        assert pt.text_of(build(objects)) == ("made", 1, False)
+    objects[4], objects[5] = stream(b"BT /F1 9 Tf (made) Tj ET"), objects[5]
+    assert pt.text_of(build(objects)) == ("made", 1, True)
+    objects[9] = FONT[:-2] + b"/ToUnicode 5 0 R>>"
+    assert pt.text_of(build(objects)) == ("made", 1, False)
+
+
+def test_a_part_that_is_missing_or_ends_too_early_is_said():
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R>>",
+        2: b"<</Type/Pages/Kids[3 0 R]>>",
+        3: b"<</Type/Page/Contents[4 0 R 99 0 R]/Resources<</Font<</F1 9 0 R>>>>>>",
+        4: stream(b"BT /F1 9 Tf (made) Tj ET"),
+        9: FONT,
+    }
+    assert pt.text_of(build(objects)) == ("made", 1, False)
+    objects[3] = objects[3].replace(b" 99 0 R", b"")
+    assert pt.text_of(build(objects)) == ("made", 1, True)
+    body = zlib.compress(b"BT /F1 9 Tf (made) Tj " + bytes(range(40, 200)) + b" (up) Tj ET")
+    objects[4] = b"<</Filter/FlateDecode>>stream\n" + body[:60] + b"\nendstream"
+    assert pt.text_of(build(objects)) == ("made", 1, False)
+    empty = {1: objects[1], 2: objects[2], 3: b"<</Type/Page>>"}
+    assert pt.text_of(build(empty)) == ("", 1, True)
+
+
 def test_a_stream_kept_in_another_file_is_never_opened(tmp_path):
     other = tmp_path / "other.txt"
     other.write_bytes(b"BT /F1 9 Tf (from another file) Tj ET")
     outside = b"<</Length 0/F (%s)>>stream\n\nendstream" % str(other).encode()
     raw = pages([b""]).replace(stream(b""), outside)
-    assert pt.text_of(raw) == ("", 1, True)
+    assert pt.text_of(raw) == ("", 1, False)
     inline = b"<</Length 30/F (x)>>stream\nBT /F1 9 Tf (its own bytes) Tj ET\nendstream"
     assert pt.text_of(pages([b""]).replace(stream(b""), inline))[0] == ""
 
@@ -823,7 +1087,7 @@ def test_a_form_that_places_itself_ends():
         2: b"<</Type/Pages/Kids[3 0 R]>>",
         3: b"<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</F1 9 0 R>>/XObject<</X 5 0 R>>>>>>",
         4: stream(b"/X Do"),
-        5: stream(b"BT /F1 9 Tf (again) Tj ET /X Do", b"/Subtype/Form"),
+        5: stream(b"BT /F1 9 Tf (again) Tj ET 1 0 0 1 0 -9 cm /X Do", b"/Subtype/Form"),
         9: FONT,
     }
     found, _count, whole = pt.text_of(build(objects))
@@ -835,11 +1099,11 @@ def test_the_entries_kept_for_fonts_have_a_budget(monkeypatch):
     monkeypatch.setattr(pt, "MAX_CODES", 3)
     assert pt.text_of(wide(cmap, b"<000100020003> Tj")) == ("abc", 1, True)
     monkeypatch.setattr(pt, "MAX_CODES", 2)
-    assert pt.text_of(wide(cmap, b"<000100020003> Tj")) == ("ab", 1, False)
+    assert pt.text_of(wide(cmap, b"<000100020003> Tj")) == ("ab\ufffd", 1, False)
     ranges = (
         b"3 beginbfrange <0001> <0001> <0061> <0002> <0002> <0062> <0003> <0003> <0063> endbfrange"
     )
-    assert pt.text_of(wide(ranges, b"<000100020003> Tj")) == ("ab", 1, False)
+    assert pt.text_of(wide(ranges, b"<000100020003> Tj")) == ("ab\ufffd", 1, False)
     listed = b"1 beginbfrange <0001> <0003> [<0061> <0062> <0063>] endbfrange"
     assert pt.text_of(wide(listed, b"<000100020003> Tj")) == ("", 1, False)
     long_list = b"1 beginbfrange <0001> <0002> [<0061> <0062> <0063> <0064>] endbfrange"
@@ -867,7 +1131,7 @@ def test_widths_and_named_characters_count_in_that_budget_too(monkeypatch):
     doc_text = pt.text_of(
         wide(cmap, b"<00010001> Tj 18.5 0 Td <0001> Tj 0 -20 Td <0200> Tj", below)
     )
-    assert doc_text == ("BBB", 1, True)
+    assert doc_text == ("BBB\n\ufffd", 1, True)
 
 
 def test_what_is_kept_of_objects_and_fonts_has_a_bound(monkeypatch):
@@ -1077,7 +1341,7 @@ def test_one_number_before_an_r_is_no_reference():
 
 def test_a_range_of_a_table_without_characters_costs_only_its_codes():
     cmap = b"1 beginbfrange <0010> <0011> <> endbfrange 1 beginbfchar <0001> <0061> endbfchar"
-    assert pt.text_of(wide(cmap, b"<000100100001> Tj")) == ("aa", 1, True)
+    assert pt.text_of(wide(cmap, b"<000100100001> Tj")) == ("a\ufffda", 1, True)
 
 
 def test_the_ranges_of_a_table_come_in_any_order():
@@ -1324,7 +1588,7 @@ def test_a_shared_list_of_named_characters_counts_its_length_for_every_font(monk
     doc = pt._Document(raw, lambda: None)
     for node in doc.pages():
         pt._Page(doc).run(doc.contents(node), doc.resources(node))
-    kept = sum(len(f.table) for f, _ref in doc.fonts.values() if f.table is not pt._WINDOWS)
+    kept = sum(len(f.table) for f, _ref in doc.fonts.values() if f.table is not pt._STANDARD)
     assert kept <= pt.MAX_CODES and doc.codes <= pt.MAX_CODES and not doc.whole
 
 
@@ -1434,7 +1698,7 @@ def test_a_page_runs_no_further_step_once_its_text_is_past_the_cap(monkeypatch):
     monkeypatch.setattr(pt, "MAX_TEXT", 5)
     page = pt._Page(pt._Document(b"", lambda: None))
     page.run(b"BT (made-up) Tj ET 2 0 0 2 7 7 cm", {})
-    assert page.length == 7 and page.ctm == (1.0, 1.0, 0.0, 0.0)
+    assert page.length == 7 and page.ctm == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
 # ---- #643, second review: values are held at far more than their bytes

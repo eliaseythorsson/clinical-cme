@@ -35,6 +35,7 @@ Commands, for the one who runs the test (`docs/hook-probe.md`):
 import contextlib
 import json
 import os
+import stat
 import sys
 import tempfile
 import time
@@ -44,6 +45,18 @@ MARKER = os.path.join(PLACE, "on")
 LOG = os.path.join(PLACE, "log.jsonl")
 MAX_LINES = 500  # a forgotten probe stops growing
 MAX_KEYS = 40
+
+
+def own_place():
+    """Whether the probe's folder is a folder, no link to one, and this user's: in a shared
+    folder for temporary files another could have made it."""
+    try:
+        info = os.lstat(PLACE)
+    except OSError:
+        return False
+    return (
+        stat.S_ISDIR(info.st_mode) and getattr(os, "getuid", lambda: info.st_uid)() == info.st_uid
+    )
 
 
 def shape(value):
@@ -100,9 +113,15 @@ def record(event, started):
 
 def hook():
     started = time.monotonic()
-    if not os.path.exists(MARKER):
+    if not own_place() or not os.path.exists(MARKER):
         return
-    with open(LOG, "a+", encoding="utf-8") as fh:
+    # the folder for temporary files may be shared: never through a link another put there, nor
+    # into a pipe, which would hold up the prompt
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with open(os.open(LOG, flags, 0o600), "a+", encoding="utf-8") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            return
         fh.seek(0)
         if sum(1 for _ in fh) >= MAX_LINES:
             return
@@ -114,7 +133,11 @@ def hook():
 
 def command(arg):
     if arg == "--on":
-        os.makedirs(PLACE, exist_ok=True)
+        if not os.path.lexists(PLACE):
+            os.makedirs(PLACE, mode=0o700)
+        if not own_place():
+            print("hook probe not switched on:", PLACE, "is not a folder of your own")
+            return
         open(MARKER, "w").close()
         print("hook probe on: recording event names, key names and byte counts to", LOG)
     elif arg == "--off":

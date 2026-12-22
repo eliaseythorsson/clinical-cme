@@ -60,7 +60,10 @@ What it does, and nothing else:
 - a page's bytes are read as text only by a charset of a short fixed set (`CHARSETS`); a
   name outside it, from the header or the page, is passed over for UTF-8;
 - an HTML or XML page is printed as its text, JSON and plain text as they came. Anything else
-  (an image, packed or binary bytes under any type) is not printed;
+  (an image, packed or binary bytes under any type) is not printed. What the page's layout says
+  is said in signs: `10^9/L`, `1 1/2`, `[struck out: 10 mg]`; a table one line a row, ` | `
+  between its cells, with `[empty]`, `[as above]` and `[as left]` where a cell is empty or
+  another stretches over it, and `[image]` for a picture in it;
 - a PDF is printed as the text its pages show, a form feed between two pages. It is known by
   its first bytes (`%PDF-`), whatever type the server names; `pdf_text.py`, beside this file,
   reads it. Nothing in a PDF is run, opened or followed, no address is taken from it, a locked
@@ -249,6 +252,11 @@ _BLOCK = frozenset(
         "option",
         "article-title",
     ]
+    + ["hr", "header", "footer", "main", "nav", "aside", "figure", "form", "fieldset", "legend"]
+    + ["address", "details", "summary", "center", "thead", "tbody", "tfoot"]
+    # the XML of journals (JATS), its line break and the rows and cells of its other tables too
+    + ["break", "list", "list-item", "disp-formula", "disp-quote", "boxed-text", "def-item", "fn"]
+    + ["table-wrap", "table-wrap-foot", "fig", "ref", "aff", "subtitle", "row", "entry"]
 )
 # parts of a reference or a name, written with nothing between them in some XML: a space
 _APART = frozenset(
@@ -256,9 +264,73 @@ _APART = frozenset(
     + ["surname", "given-names", "button"]
 )
 _STRUCK = frozenset(["del", "s", "strike"])
+_VOID = frozenset(["img", "br", "hr", "input", "wbr", "col", "area", "link", "meta", "source"])
+# What ends an element that has no end tag of its own, as HTML allows: the start of one of these,
+# unless one of the others was opened inside it.
+_ROWS = ["tr", "thead", "tbody", "tfoot"]
+_NEXT_ENDS = {
+    "p": (
+        ["p", "div", "ul", "ol", "dl", "li", "dt", "dd", "table", "pre", "blockquote", "hr", "form"]
+        + ["h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header", "footer", "main"]
+        + ["nav", "aside", "figure", "figcaption", "fieldset", "address", "details", "center"],
+        (),
+    ),
+    "li": (["li"], ("ul", "ol", "menu")),
+    "dt": (["dt", "dd"], ("dl",)),
+    "dd": (["dt", "dd"], ("dl",)),
+    "td": (["td", "th"] + _ROWS, ("table",)),
+    "th": (["td", "th"] + _ROWS, ("table",)),
+    "tr": (_ROWS, ("table",)),
+    "option": (["option"], ()),
+}
+# These go on past the end of the paragraph they were opened in, though never out of a cell.
+_GO_ON = frozenset(["a", "b", "big", "code", "em", "font", "i", "small", "strong", "tt", "u"])
+_CELL_ENDS = frozenset(["td", "th", "tr", "table", "caption"])
+# Signs put among a page's words while it is read and gone from its text (`settled`): characters
+# Unicode keeps for a program's own use. A raised part, a lowered part, the end of either; the
+# edge of a link or a part of a formula; the brackets round a part of a formula; a link's start.
+_SUP, _SUB, _END, _EDGE, _OPEN, _SHUT, _LINK = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5\ufdd6"
+_SIGNS = re.compile("[\ufdd0-\ufdd6]")
+_EDGES = _EDGE + _LINK
+_FRACTION = re.compile(  # 1<sup>1</sup>/<sub>2</sub>, never after a letter or a bracket: a power
+    r"(\d|(?<![\w)\]%s]))[%s]*%s[\s%s]*(\d{1,3})[\s%s]*%s"
+    r"\s*(?:[/\u2215\u2044]\s*%s|\u2044)\s*(\d{1,3})(?!\d|%s?/)"
+    % (_END + _EDGES, _EDGES, _SUP, _EDGES, _EDGES, _END, _SUB, _END)
+)
+_ONE_SIGN = re.compile("%s%s*([0-9.]+|\\w)%s*%s" % (_OPEN, _EDGE, _EDGE, _SHUT))
+_BETWEEN = re.compile(r"(?<=\d)[%s%s%s]+(?=\.?\d)" % (_SUB, _END, _EDGES))
+_PLAIN = {ord(c): None for c in _SUB + _END + _EDGES + "\u00ad\u200b\u2060\ufeff"}
+_PLAIN.update({ord(_SUP): "^", ord(_OPEN): "(", ord(_SHUT): ")"})
+# an image that stands for a sign: its other text is that sign, or names it; one that may be a
+# sign or an arrow of the page's menu is said to be an image, for the reader to judge
+_MAYBE_SIGN = frozenset(["<", ">", "+", "=", "\u2212"])
+_SIGN_ALT = re.compile(
+    r"(?:[\u2264\u2265\u2266\u2267\u2a7d\u2a7e\u00b1\u00d7\u00f7\u2260\u2248\u223c\u00b0\u00b5\u03bc]|[<>]="
+    r"|(?:is )?(?:(?:less|greater|more|fewer) than(?: or equal(?: to)?)?|equals?(?: to)?"
+    r"|at least|at most|approximately|plus|minus|plus or minus|times|micro|mu|alpha|beta|gamma))\Z",
+    re.I,
+)
+# a table: how many inside one another are laid out, a cell too long for a row, the cells a
+# whole page may be given for those that others stretch over, and what stands in such a cell
+TABLE_DEPTH, CELL_LONG, SPANNED = 6, 2000, 20000
+EMPTY, ABOVE, LEFT = "[empty]", "[as above]", "[as left]"
+_NO_WORDS = re.compile(r"\[(?:image|empty|as above|as left)[^\]\n]*\]|[|\s]")
 # a formula (MathML): what stands before the second or third part of each of these
 FORMULA_DEPTH = 64
-_FORMULA = {"mfrac": {2: "/"}, "msup": {2: "^"}, "msubsup": {3: "^"}}
+_FORMULA = {
+    "mfrac": {2: "/"},
+    "msup": {2: "^"},
+    "msub": {2: _EDGE},
+    "msubsup": {2: _EDGE, 3: "^"},
+    "munder": {2: _EDGE},
+    "mover": {2: _EDGE},
+    "munderover": {2: _EDGE, 3: _EDGE},
+    "mroot": {2: "^(1/"},  # the third root of 8 is 8^(1/3)
+}
+_GROUPS = frozenset(["mrow", "mstyle", "mpadded", "mfrac"])  # may hold several signs
+# what a figure beside it is no part of: 1 before 1/2 is not 11/2, 5 after log10 is not log105
+_APART_IN_MATH = frozenset(["mfrac", "msub", "msup", "msubsup", "munder", "mover", "munderover"])
+_AGAIN = frozenset(["annotation", "annotation-xml"])  # a formula written a second time
 
 
 def load_file(path, name):
@@ -383,55 +455,331 @@ class Pace:
         return wait if self.waited + wait <= BUSY_WAIT else None
 
 
+def settled(text):
+    """A page's text with the signs of `_Text` settled: `1 1/2` for a fraction of raised and
+    lowered figures, `^` before any other raised part, a space where two figures touch that are
+    not one number (a note's number and a dose, a base and what stands lower), and characters
+    that show nothing (a soft hyphen) gone."""
+    if _SIGNS.search(text):
+        text = _FRACTION.sub(lambda m: "%s%s/%s%s" % (m[1] and m[1] + " ", m[2], m[3], _EDGE), text)
+        text = _BETWEEN.sub(" ", _ONE_SIGN.sub(_EDGE + r"\1" + _EDGE, text))
+    return text.translate(_PLAIN)
+
+
+def spans(attrs, name):
+    """How many columns or rows a cell takes, as the page writes it (0: one column, but all the
+    rows that are left)."""
+    value = (attrs.get(name) or "").strip()
+    least = 1000 if name == "rowspan" else 1
+    return min(int(value) or least, 1000) if re.match(r"[0-9]{1,5}\Z", value) else 1
+
+
+class _Struck:
+    """An element struck out by its style, and what is open inside it: so that the mark ends
+    where the element does, its end tag written or not."""
+
+    def __init__(self, tag, in_cell):
+        self.tag, self.inner, self.count = tag, [], {}
+        self.in_cell = in_cell and tag not in ("table", "tr", "thead", "tbody", "tfoot")
+
+    def begins(self, tag):
+        """An element begins. True when that ends this one."""
+        ends, kept_by = _NEXT_ENDS.get(self.tag, ((), ()))
+        if self.in_cell and tag in _NEXT_ENDS["td"][0]:  # the next cell or row ends all in one
+            return not self.count.get("table")
+        return tag in ends and not any(self.count.get(name) for name in kept_by)
+
+    def open(self, tag):
+        self.inner.append(tag)
+        self.count[tag] = self.count.get(tag, 0) + 1
+
+    def ends(self, tag):
+        """An end tag is met: `own` when it is this element's, `around` when it ends one that
+        this lies in, else None."""
+        if self.count.get(tag):
+            while True:
+                last = self.inner.pop()
+                self.count[last] -= 1
+                if last == tag:
+                    return None
+        if tag == self.tag:
+            return "own"
+        if self.tag in _GO_ON:
+            around = tag in _CELL_ENDS
+        elif tag == "p":  # a stray one ends no block
+            around = self.tag not in _BLOCK
+        else:
+            around = tag in _BLOCK and tag not in ("br", "hr", "break") or tag == "body"
+        return "around" if around else None
+
+
+class _Table:
+    """The rows of one open table, as places in the parts of the page around it."""
+
+    def __init__(self, start):
+        self.start, self.rows, self.cell, self.group = start, [], None, 0
+        self.plain = False  # not to be laid out: it holds a table, or a cell of no known column
+        self.names = {}  # the columns that the other tables of journals name: name -> place
+
+    def row(self):
+        self.rows.append((self.group, []))
+
+    def begin(self, at, attrs):
+        if not self.rows:
+            self.row()
+        place, wide = None, spans(attrs, "colspan")
+        first = attrs.get("namest") or attrs.get("colname")
+        if first or "spanname" in attrs:
+            place = self.names.get(first)
+            if place is None:
+                self.plain = True
+            elif attrs.get("nameend"):
+                wide = self.names.get(attrs["nameend"], -1) - place + 1
+                self.plain = self.plain or wide < 1
+        more = attrs.get("morerows") or ""  # the other tables of journals count from 0
+        down = int(more) + 1 if re.match(r"[0-9]{1,3}\Z", more) else spans(attrs, "rowspan")
+        self.cell = [at, None, wide, down, place]
+        self.rows[-1][1].append(self.cell)
+
+    def column(self, attrs):
+        """A column is named (`colspec`), in its order or by its number."""
+        number = attrs.get("colnum") or ""
+        place = int(number) - 1 if re.match(r"[1-9][0-9]{0,2}\Z", number) else len(self.names)
+        self.names[attrs.get("colname") or "column %d" % place] = place
+
+    def end(self, at):
+        if self.cell is not None:
+            self.cell[1] = at
+            self.cell = None
+
+
 class _Text(html.parser.HTMLParser):
     """The text of a page: the title of its head kept apart, nothing of a script or a style,
-    a line break at a block, `^` before a superscript or a power, `/` in a fraction, and what
-    is struck out said to be."""
+    a line break at a block, a table's row on one line with every cell in its column, `^`
+    before a superscript or a power, `/` in a fraction, and what is struck out said to be."""
 
     def __init__(self, kind="html"):
         super().__init__(convert_charrefs=True)
         if kind == "xml":  # a title of XML holds markup; newer Pythons read it as bare text
             self.RCDATA_CONTENT_ELEMENTS = ()
         self.math = []  # the open elements of a formula: [name, parts so far, what ends it]
+        self.mute = None  # how many of them were open where one that repeats the formula began
+        self.either = None  # one formula in several forms: [TeX's place in the parts, MathML seen]
+        self.tables, self.spanned = [], 0
+        self.struck, self.links = [], []  # open elements struck out by their style; open links
         self.parts, self.title, self.skip, self.head, self.in_title = [], [], 0, False, False
 
     def handle_starttag(self, tag, attrs):
+        tag = tag.rpartition(":")[2]
         if tag == "head":
             self.head = True
             return
         if tag == "body":  # the end tag of a head is optional: a body ends what came before
             self.skip, self.head = 0, False
         self.in_title = self.head and tag == "title"
+        while self.struck and self.struck[-1].begins(tag):
+            self.end_struck()
+        style = next((v.lower() for k, v in attrs if k == "style" and v), "")
+        struck = "line-through" in style and tag not in _VOID
+        if self.struck and not struck and tag not in _VOID:
+            self.struck[-1].open(tag)
         if tag in _SKIP:
             self.skip += 1
+            if tag == "svg":
+                self.image("")
         elif tag in _BLOCK:
             self.parts.append("\n")
+            self.table(tag, attrs)
         elif tag in _APART:
             self.parts.append(" ")
         elif tag == "sup":
-            self.parts.append("^")  # 10^9/L, m^2: a raised figure is not the next digit
+            self.parts.append(_SUP)  # 10^9/L, m^2: a raised figure is not the next digit
+        elif tag == "sub":
+            self.parts.append(_SUB)
+        elif tag == "a" or tag == "xref":  # a place that only has a name is no link
+            keys = {key for key, _value in attrs}
+            link = tag == "xref" or "href" in keys or not keys & {"name", "id"}
+            self.links.append(link)
+            if link:
+                self.parts.append(_LINK)
         elif tag in _STRUCK:
             self.parts.append("[struck out: ")
-        elif self.math or tag.rpartition(":")[2] == "math":
-            self.formula(tag.rpartition(":")[2])
+        elif tag == "img":
+            self.image(" ".join((dict(attrs).get("alt") or "").split()))
+        elif tag == "inline-graphic":
+            self.parts.append(" [image] ")
+        elif tag == "alternatives":
+            self.either = [None, False]
+        elif tag == "tex-math":
+            if self.either:
+                self.either[0] = [len(self.parts), None]
+        elif tag == "colspec" or tag == "tgroup":
+            if self.tables and tag == "colspec":
+                self.tables[-1].column(dict(attrs))
+            elif self.tables:  # a part of the table with columns of its own
+                self.tables[-1].names, self.tables[-1].group = {}, self.tables[-1].group + 1
+        elif self.math or tag == "math":
+            self.formula(tag, attrs)
+        if struck:
+            self.struck.append(_Struck(tag, bool(self.tables)))
+            self.parts.append("[struck out: ")
 
-    def formula(self, tag):
+    def image(self, alt):
+        """An image: the sign it stands for; in a table, where a tick may be the whole of a
+        cell, that there is one. Any other image shows nothing."""
+        if _SIGN_ALT.match(alt):
+            self.parts.append(alt if len(alt) < 3 else " %s " % alt)
+        elif alt in _MAYBE_SIGN:
+            self.parts.append(" [image: %s] " % alt)
+        elif self.tables and self.tables[-1].cell:
+            self.parts.append(" [image%s] " % (alt and ": " + re.sub(r"[\[\]]", "", alt[:60])))
+
+    def table(self, tag, attrs):
+        """A table, a row or a cell begins; what is nested deeper than TABLE_DEPTH is left as
+        its cells' lines."""
+        if tag == "table":
+            self.tables.append(_Table(len(self.parts)))
+            return
+        if not self.tables:
+            return
+        table = self.tables[-1]
+        if tag in ("tr", "row"):
+            table.end(len(self.parts))
+            table.row()
+        elif tag in ("td", "th", "entry"):
+            table.end(len(self.parts))
+            table.begin(len(self.parts), dict(attrs))
+        elif tag in ("thead", "tbody", "tfoot"):  # no cell reaches from one into the next
+            table.group += 1
+
+    def end_table(self):
+        """The table that ends is written row by row in the place of its cells' lines."""
+        table = self.tables.pop()
+        table.end(len(self.parts))
+        if self.tables:
+            self.tables[-1].plain = True
+        if len(self.tables) < TABLE_DEPTH and not table.plain:
+            laid = self.laid_out(table)
+            if laid is not None:
+                self.parts[table.start :] = laid
+
+    def laid_out(self, table):
+        """The parts of a table with ` | ` between two cells and one line for each row; a cell
+        with nothing in it, and one that a cell above or to the left stretches over, say so, so
+        that a dose stays under its own heading. None for a table that only lays out the page
+        (one column, or a cell too long for a row) and for one stretched past SPANNED."""
+        texts, out, at, held, group = [], [], table.start, {}, 0
+        for _group, cells in table.rows:
+            row = []
+            for start, end, *_rest in cells:
+                lines = "".join(self.parts[start:end]).split("\n")
+                lines = [line for line in (" ".join(line.split()) for line in lines) if line]
+                text = "; ".join(lines)
+                if len(text) > CELL_LONG:
+                    return None
+                text = text.replace(" | ", " \u00a6 ")
+                row.append(text if _SIGNS.sub("", text).strip() else EMPTY)
+            texts.append(row)
+        if all(len(row) < 2 for row in texts):
+            return None
+        for (now, cells), row in zip(table.rows, texts):
+            if now != group:
+                group, held = now, {}
+            line, column = [], 0
+            for (start, end, wide, down, place), text in zip(cells, row):
+                out += self.parts[at:start]  # a caption, or words between two rows
+                at = end
+                column = self.fill(line, column, held)
+                while place is not None and column < place and self.room():  # columns passed over
+                    line.append(ABOVE if column in held else EMPTY)
+                    column += 1
+                if place is not None and (column != place or place in held):
+                    return None
+                alone = len(cells) == 1 and not held and down == 1 and not place
+                for step in range(1 if alone else wide):
+                    if step and not self.room():
+                        return None
+                    line.append(LEFT if step else text)
+                    if down > 1:
+                        held[column] = down
+                    column += 1
+            self.fill(line, column, held)
+            if self.spanned > SPANNED:
+                return None
+            held = {place: left - 1 for place, left in held.items() if left > 1}
+            if any(text != EMPTY for text in row):
+                out.append("\n" + " | ".join(line) + "\n")
+        return out + self.parts[at:]
+
+    def room(self):
+        """True while the page may still be given a cell for one that another stretches over."""
+        self.spanned += 1
+        return self.spanned <= SPANNED
+
+    def fill(self, line, column, held):
+        """The next free column of a row, those a cell above reaches into filled up to it."""
+        while column in held and self.room():
+            line.append(ABOVE)
+            column += 1
+        return column
+
+    def formula(self, tag, attrs):
         """An element of a formula begins: the sign its place in the one around it calls for,
         and brackets round a part of several signs, so that (a+b)/c is not a+b/c."""
         end = ""
         if len(self.math) >= FORMULA_DEPTH:  # no formula nests so deep: its signs are left out
             return
+        if tag == "math" and self.either:
+            place, self.either[1] = self.either[0], True
+            if place and place[1]:  # the same formula in TeX before it
+                self.parts[place[0] : place[1]] = [""] * (place[1] - place[0])
+                self.either[0] = None  # once: a formula may come in many parts
         if self.math:
             around = self.math[-1]
             around[1] += 1
             if around[0] in _FORMULA:
                 self.parts.append(_FORMULA[around[0]].get(around[1], ""))
-                if tag == "mrow":
-                    self.parts.append("(")
-                    end = ")"
+                if tag in _GROUPS:
+                    self.parts.append(_OPEN)
+                    end = _SHUT
+            elif around[0] == "mfenced" and around[1] > 1:
+                self.parts.append(",")
+        if tag in _APART_IN_MATH:
+            if tag == "mfrac":
+                self.parts.append(_EDGE)
+            end = _EDGE + end
+        elif tag == "math":  # the text beside a formula is no part of its figures
+            self.parts.append(_EDGE)
+            end = _EDGE + end
+        elif tag == "msqrt":
+            self.parts.append("\u221a" + _OPEN)
+            end += _SHUT
+        elif tag == "mroot":
+            end = ")" + end
+        elif tag == "mfenced":
+            named = dict(attrs)
+            self.parts.append(named.get("open", "(") or "")
+            end = (named.get("close", ")") or "") + end
+        elif tag in ("mtr", "mlabeledtr"):
+            self.parts.append("\n")
+        elif tag in ("mtd", "mspace"):
+            self.parts.append(" ")
+        elif tag in _AGAIN and self.mute is None:
+            self.mute = len(self.math)
         self.math.append([tag, 0, end])
 
+    def end_struck(self):
+        self.struck.pop()
+        self.parts.append("]")
+
     def handle_endtag(self, tag):
+        tag = tag.rpartition(":")[2]
+        while self.struck:
+            ended = self.struck[-1].ends(tag)
+            if ended:
+                self.end_struck()
+            if ended != "around":
+                break
         if tag == "head":
             self.head = False
         elif tag == "title":
@@ -439,24 +787,52 @@ class _Text(html.parser.HTMLParser):
         if tag in _SKIP:
             self.skip = max(0, self.skip - 1)
         elif tag in _BLOCK:
+            if tag == "table":
+                if self.tables:
+                    self.end_table()
+            elif self.tables and tag in ("td", "th", "entry", "tr", "row"):
+                self.tables[-1].end(len(self.parts))
+            elif self.tables and tag in ("thead", "tbody", "tfoot"):
+                self.tables[-1].group += 1
             self.parts.append("\n")
         elif tag in _APART:
             self.parts.append(" ")
+        elif tag == "sup" or tag == "sub":
+            self.edge(_SUP if tag == "sup" else _SUB, _END)
+        elif tag == "a" or tag == "xref":
+            if self.links and self.links.pop():
+                self.edge(_LINK, _EDGE)
         elif tag in _STRUCK:
             self.parts.append("]")
+        elif tag == "alternatives":
+            self.either = None
+        elif tag == "tex-math":
+            if self.either and self.either[0]:
+                place = self.either[0]
+                place[1] = len(self.parts)
+                if self.either[1]:  # the formula was read already
+                    del self.parts[place[0] :]
         elif self.math:
-            name = tag.rpartition(":")[2]
-            while name in [m[0] for m in self.math]:
+            while tag in [m[0] for m in self.math]:
                 last = self.math.pop()
+                if self.mute is not None and len(self.math) <= self.mute:
+                    self.mute = None
                 self.parts.append(last[2])
-                if last[0] == name:
+                if last[0] == tag:
                     break
+
+    def edge(self, start, end):
+        """The sign for an element's end; none at all for one that holds nothing."""
+        if self.parts and self.parts[-1] == start:
+            self.parts.pop()
+        else:
+            self.parts.append(end)
 
     def handle_data(self, data):
         if self.in_title:
             self.title.append(data)
-        elif not self.skip:
-            self.parts.append(data)
+        elif not self.skip and self.mute is None:  # a line of the file is no line of a cell
+            self.parts.append(data.replace("\n", " ") if self.tables else data)
 
 
 def family(content_type, body=""):
@@ -506,8 +882,11 @@ def as_text(body, kind, end=None):
         in_time(end)
         parser.feed(body[at : at + CHUNK])
     parser.close()
-    lines = (" ".join(line.split()) for line in "".join(parser.parts).split("\n"))
-    return "\n".join(line for line in lines if line), " ".join("".join(parser.title).split())
+    lines = (" ".join(line.split()) for line in settled("".join(parser.parts)).split("\n"))
+    text = "\n".join(line for line in lines if line)
+    if not _NO_WORDS.sub("", text):  # images and empty cells alone are no page
+        text = ""
+    return text, " ".join("".join(parser.title).split())
 
 
 def obstacle(text, title="", kind="html"):
@@ -525,20 +904,34 @@ def obstacle(text, title="", kind="html"):
     return None
 
 
+# Bytes 0x80 to 0x9f are controls in ISO 8859 and signs (a dash, a quote) in windows-1252: a
+# page that names the first and holds them means the second, and every browser reads it so.
+_C1 = {code: bytes([code]).decode("cp1252", "replace") for code in range(0x80, 0xA0)}
+
+
 def decode(raw, content_type):
-    """The bytes as text: by the header's charset, else the one the page names in its first
-    lines (`<meta charset>`, an XML declaration), else UTF-8, else windows-1252. A name is
-    taken only from `CHARSETS`: a page does not choose its decoder among all the interpreter
-    has (one of them, punycode, takes minutes over a large page)."""
+    """The bytes as text: by the mark of UTF-8 at their start, else the header's charset, else
+    the one the page names in its first lines (`<meta charset>`, an XML declaration), else
+    UTF-8, else windows-1252. A name is taken only from `CHARSETS`: a page does not choose its
+    decoder among all the interpreter has (one of them, punycode, takes minutes over a large
+    page). A page of UTF-8 with a few bytes that are not is still one: only those are lost."""
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw[3:].decode("utf-8", "replace")
     names = [m.group(1) for m in [re.search(r"charset=\"?([\w-]+)", content_type or "", re.I)] if m]
     meta = re.search(rb"(?:charset|encoding)\s*=\s*[\"']?([\w-]+)", raw[:2048], re.I)
-    if meta:
+    if meta and not re.match(rb"utf-?16", meta.group(1), re.I):  # it was read as single bytes
         names.append(meta.group(1).decode("ascii", "replace"))
     for name in [name for name in names if CHARSETS.match(name.lower())] + ["utf-8"]:
         try:
-            return raw.decode(name)
+            text = raw.decode(name)
         except (LookupError, UnicodeDecodeError):
+            if name.lower() in ("utf-8", "utf8"):
+                text = raw.decode("utf-8", "replace")
+                lost = text.count("\ufffd")
+                if sum(1 for c in text if c > "\x7f") >= 2 * lost:  # no fewer read than lost
+                    return text
             continue
+        return text.translate(_C1) if re.match(r"iso-8859|latin", name, re.I) else text
     return raw.decode("cp1252", "replace")
 
 

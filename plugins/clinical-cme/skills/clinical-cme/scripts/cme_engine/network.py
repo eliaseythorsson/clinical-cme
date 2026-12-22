@@ -29,7 +29,8 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # does: rows are only appended, by steps, and a rebase applies each step once.
 #
 # Lines in a helper's folder `next/` are the next round's preparation (phase `prepare`, no round
-# id) and in `backfill/` the backfill's, whichever step takes them (FOLDER_PHASE). Taking them is
+# id) and in `backfill/` the backfill's, whichever step takes them (FOLDER_PHASE); lines in any
+# other folder are the job's own, with its phase and its round's id. Taking them is
 # best effort: a line too long, not JSON or nesting too deep is skipped and counted, and nothing
 # in the files can stop the step.
 #
@@ -285,7 +286,7 @@ def _take(work, info, st, today, phase, round_id, given):
     if token is None or not any(t.strip() for _, t in found):
         return None
     sources = [
-        (text, FOLDER_PHASE.get(folder, phase), None if folder else round_id)
+        (text, FOLDER_PHASE.get(folder, phase), None if folder in FOLDER_PHASE else round_id)
         for folder, text in found
     ]
     counts, skipped = read_lines(sources)

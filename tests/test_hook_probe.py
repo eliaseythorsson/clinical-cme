@@ -10,6 +10,8 @@ import re
 import subprocess
 import sys
 
+import pytest
+
 from conftest import ROOT
 
 HOOKS = os.path.join(ROOT, "plugins", "clinical-cme", "hooks")
@@ -136,6 +138,34 @@ def test_the_log_stops_growing(tmp_path):
     assert log.read_text(encoding="utf-8").count("\n") == 500
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs links and pipes")
+def test_the_log_is_never_a_link_or_a_pipe_another_put_there(tmp_path):
+    run(tmp_path, b"", "--on")
+    log, other = place(tmp_path) / "log.jsonl", tmp_path / "other.txt"
+    other.write_text("theirs\n", encoding="utf-8")
+    os.symlink(str(other), str(log))
+    assert run(tmp_path, events()[0]).returncode == 0
+    assert other.read_text(encoding="utf-8") == "theirs\n"
+    log.unlink()
+    os.mkfifo(str(log))
+    # a pipe is not waited for (the test's own time limit ends a run that waits)
+    assert run(tmp_path, events()[0]).returncode == 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs links")
+def test_a_folder_that_is_a_link_switches_nothing_on(tmp_path):
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    (theirs / "on").write_text("", encoding="utf-8")
+    os.symlink(str(theirs), str(place(tmp_path)))
+    result = run(tmp_path, events()[0])
+    assert result.returncode == 0 and result.stdout == b"" and result.stderr == b""
+    assert sorted(os.listdir(str(theirs))) == ["on"]
+    (theirs / "on").unlink()
+    assert b"not a folder of your own" in run(tmp_path, b"", "--on").stdout
+    assert os.listdir(str(theirs)) == []
+
+
 def test_registered_for_the_three_events_and_nothing_else():
     with open(os.path.join(HOOKS, "hooks.json"), encoding="utf-8") as fh:
         config = json.load(fh)["hooks"]
@@ -156,5 +186,5 @@ def test_standard_library_and_one_exit():
         source = fh.read()
     assert source.startswith("# SPDX-License-Identifier: MIT\n")
     imports = set(re.findall(r"^(?:import|from) ([a-z_]+)", source, re.M))
-    assert imports <= {"contextlib", "json", "os", "sys", "tempfile", "time"}
+    assert imports <= {"contextlib", "json", "os", "stat", "sys", "tempfile", "time"}
     assert not re.search(r"exit\(\s*[1-9]", source)

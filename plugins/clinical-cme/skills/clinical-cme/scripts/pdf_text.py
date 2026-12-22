@@ -7,9 +7,12 @@ library only. Not a program of its own: the reader loads it when an answer is a 
 What it reads, and nothing else: the page tree (`/Pages`, `/Kids`, `/Contents`, `/Resources`),
 the fonts a page names (`/ToUnicode`, `/Encoding`, the widths) and the drawings a page places
 (`Do` of a form). From these it takes the characters each page shows, in the order the page
-draws them: a new line where the text moves down or up, a space where it moves on along the
-line, a form feed between two pages, and `^` before a figure set smaller and raised (10^9/L),
-which would otherwise read as the next digit.
+draws them, however the page or its text is turned: a new line where the text moves down or up,
+a space where it moves on along the line, a form feed between two pages. Two figures that touch
+but are not one number are told apart: `^` before a raised one (10^9/L), `1 1/2` for a fraction
+of small figures, a space between any other two that differ in size or height (a note's number
+and the dose after it). A character the file does not name is shown as `LOST` (U+FFFD), one for
+a run of them, never left out in silence: `5\ufffd10` is not 510.
 
 What it never does:
 
@@ -49,6 +52,7 @@ the shown codes had no character than had one (fonts without a table to Unicode)
 """
 
 import contextlib
+import math
 import re
 import unicodedata
 import zlib
@@ -106,9 +110,13 @@ _ESCAPES = {
     0x29: b")",
     0x5C: b"\\",
 }
-_DROPPED = dict.fromkeys(
-    [c for c in range(32) if c != 10] + list(range(127, 160)) + [0xFFFD, 0xFEFF, 0xFFFE, 0xFFFF]
-)
+_BLANK = {0: "", 9: " ", 10: " ", 13: " "}  # codes that show nothing where a font names none
+LOST = "\ufffd"  # a character that could not be told, as `evidence_index.py` marks one too
+# What a font gives that is no character to print: white space is a space, a soft hyphen the
+# hyphen it shows on a page, any other control a character lost.
+_CLEANED = dict.fromkeys(list(range(32)) + list(range(127, 160)) + [0xFFFE, 0xFFFF], LOST)
+_CLEANED.update({0: None, 0xFEFF: None, 9: " ", 11: " ", 12: " ", 13: " ", 0xAD: "-"})
+del _CLEANED[10]
 
 
 class Locked(Exception):
@@ -388,6 +396,34 @@ _GLYPHS = {
     "threesuperior": "\u00b3",
     "ordfeminine": "\u00aa",
     "ordmasculine": "\u00ba",
+    "sfthyphen": "-",
+    "softhyphen": "-",
+    "fraction": "\u2044",
+    "onethird": "\u2153",
+    "twothirds": "\u2154",
+    "oneeighth": "\u215b",
+    "threeeighths": "\u215c",
+    "fiveeighths": "\u215d",
+    "seveneighths": "\u215e",
+    "perthousand": "\u2030",
+    "lessorequalslant": "\u2264",
+    "greaterorequalslant": "\u2265",
+    "lessorapproxeql": "\u2272",
+    "greaterorapproxeql": "\u2273",
+    "similar": "\u223c",
+    "equivalence": "\u2261",
+    "arrowboth": "\u2194",
+    "arrowdblright": "\u21d2",
+    "radical": "\u221a",
+    "summation": "\u2211",
+    "increment": "\u2206",
+    "minute": "\u2032",
+    "second": "\u2033",
+    "guilsinglleft": "\u2039",
+    "guilsinglright": "\u203a",
+    "florin": "\u0192",
+    "lslash": "\u0142",
+    "Lslash": "\u0141",
     "exclamdown": "\u00a1",
     "questiondown": "\u00bf",
 }
@@ -433,13 +469,83 @@ _GREEK = frozenset(
         "omega",
     ]
 )
+_DIGITS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_RAISED_DIGITS = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"
+for _at, _digit in enumerate(_DIGITS):
+    _GLYPHS[_digit + "superior"] = _RAISED_DIGITS[_at]
+    _GLYPHS[_digit + "inferior"] = chr(0x2080 + _at)
+# the forms of a figure that are not the figure on its line: `nine.sups`, `two.dnom`
+_FORMS = {"sup": "superior", "num": "superior", "inf": "inferior", "sin": "inferior"}
+_FORMS.update({"sub": "inferior", "dno": "inferior", "den": "inferior"})
+
+# The two encodings a font may have without naming one. Symbol's: its `m` is a Greek mu and its
+# byte 0xb3 is \u2265, so that read as Windows' a dose in micrograms was one in milligrams.
+_SYMBOL = {code: chr(code) for code in range(32, 127)}
+_SYMBOL.update(
+    zip(
+        b"\"$'*-@\\^`~",
+        "\u2200\u2203\u220b\u2217\u2212\u2245\u2234\u22a5\u203e\u223c",
+    )
+)
+_SYMBOL.update(
+    zip(
+        range(65, 91),
+        "\u0391\u0392\u03a7\u0394\u0395\u03a6\u0393\u0397\u0399\u03d1\u039a\u039b\u039c"
+        "\u039d\u039f\u03a0\u0398\u03a1\u03a3\u03a4\u03a5\u03c2\u03a9\u039e\u03a8\u0396",
+    )
+)
+_SYMBOL.update(
+    zip(
+        range(97, 123),
+        "\u03b1\u03b2\u03c7\u03b4\u03b5\u03c6\u03b3\u03b7\u03b9\u03d5\u03ba\u03bb\u03bc"
+        "\u03bd\u03bf\u03c0\u03b8\u03c1\u03c3\u03c4\u03c5\u03d6\u03c9\u03be\u03c8\u03b6",
+    )
+)
+_SYMBOL.update(
+    zip(
+        range(160, 224),
+        "\u20ac\u03d2\u2032\u2264\u2044\u221e\u0192\u2663\u2666\u2665\u2660\u2194\u2190\u2191\u2192\u2193"
+        "\u00b0\u00b1\u2033\u2265\u00d7\u221d\u2202\u2022\u00f7\u2260\u2261\u2248\u2026\u23d0\u23af\u21b5"
+        "\u2135\u2111\u211c\u2118\u2297\u2295\u2205\u2229\u222a\u2283\u2287\u2284\u2282\u2286\u2208\u2209"
+        "\u2220\u2207\u00ae\u00a9\u2122\u220f\u221a\u22c5\u00ac\u2227\u2228\u21d4\u21d0\u21d1\u21d2\u21d3",
+    )
+)
+_SYMBOL.update({224: "\u25ca", 229: "\u2211", 242: "\u222b"})
+_STANDARD = {  # where Adobe's standard encoding differs from Windows': its 0xb1 is a dash, not \u00b1
+    0x27: "\u2019",
+    0x60: "\u2018",
+    0xA4: "\u2044",
+    0xA6: "\u0192",
+    0xA8: "\u00a4",
+    0xA9: "'",
+    0xAA: "\u201c",
+    0xAC: "\u2039",
+    0xAD: "\u203a",
+    0xAE: "fi",
+    0xAF: "fl",
+    0xB1: "\u2013",
+    0xB2: "\u2020",
+    0xB3: "\u2021",
+    0xB4: "\u00b7",
+    0xB7: "\u2022",
+    0xB8: "\u201a",
+    0xB9: "\u201e",
+    0xBA: "\u201d",
+    0xBC: "\u2026",
+    0xBD: "\u2030",
+    0xD0: "\u2014",
+}
+_PICTURES = re.compile(r"(?:.*\+)?(?:ZapfDingbats|Wingdings|Webdings)", re.I)
+_SYMBOLS = re.compile(r"(?:.*\+)?Symbol(?!a)", re.I)
 _UNI = re.compile(r"(?:uni([0-9A-F]{4})|u([0-9A-F]{4,6}))\Z")
 
 
 def glyph(label):
     """The characters a glyph's name stands for, or "": the common names, `uni00E9`, a letter
     with its accent (`eacute`), a Greek letter."""
-    label = label.split(".")[0]  # `a.sc`, `one.oldstyle`
+    label, _dot, form = label.partition(".")  # `a.sc`, `one.oldstyle`
+    if form[:3] in _FORMS and label in _DIGITS:
+        label += _FORMS[form[:3]]
     if label in _GLYPHS:
         return _GLYPHS[label]
     if len(label) == 1 and label.isascii() and label.isalpha():
@@ -454,7 +560,8 @@ def glyph(label):
         if accent:
             return unicodedata.lookup("LATIN %s LETTER %s WITH %s" % (case, letter, accent))
         if label.lower() in _GREEK and label[1:].islower():
-            return unicodedata.lookup("GREEK %s LETTER %s" % (case, label))
+            named = "LAMDA" if label.lower() == "lambda" else label  # as Unicode spells it
+            return unicodedata.lookup("GREEK %s LETTER %s" % (case, named))
     except KeyError:
         pass
     return ""
@@ -469,6 +576,8 @@ def _base(codec):
 
 _BASES = {"MacRomanEncoding": _base("mac_roman")}
 _WINDOWS = _base("cp1252")
+_BASES["WinAnsiEncoding"] = _WINDOWS
+_STANDARD = {**_WINDOWS, **_STANDARD}
 
 
 class Font:
@@ -478,7 +587,7 @@ class Font:
 
     def __init__(self):
         self.size, self.chars, self.table = 1, {}, _WINDOWS
-        self.los, self.ranges = [], []
+        self.los, self.ranges, self.symbol = [], [], False
         self.widths, self.width, self.first = {}, 500, 0
 
     def ranged(self, code):
@@ -506,7 +615,9 @@ class Font:
                 shown = table.get(code) if table is not None else None
                 if shown is None:
                     missed += 1
-                    shown = ""
+                    shown = LOST if table is None else _BLANK.get(code, LOST)
+            elif self.symbol and "\uf020" <= shown <= "\uf0ff":  # its own codes, as Word names them
+                shown = _SYMBOL.get(ord(shown) - 0xF000, LOST)
             out.append(shown)
             width += widths.get(code, usual)
             made += len(shown)
@@ -573,6 +684,8 @@ class _Document:
                     self.whole = False
                     break
                 self.packed[inner] = (num, first + offset)
+                if self.where.get(inner, self.where[num]) < self.where[num]:
+                    del self.where[inner]  # a later save of the file packed its newer form
         except FAULTS:
             return
 
@@ -689,7 +802,7 @@ class _Document:
         except zlib.error:
             self.whole = False
             raise
-        if packer.unconsumed_tail:
+        if packer.unconsumed_tail or not packer.eof:  # cut here, or by the file's own end
             self.whole = False
         self.inflated += len(out)
         return out
@@ -722,35 +835,60 @@ class _Document:
 
     def build(self, font, entry):
         wide = entry.get("Subtype") == "Type0"
+        named = self.get(entry.get("BaseFont"))
+        named = named if isinstance(named, Name) else ""
+        font.symbol = _SYMBOLS.match(named) is not None
         if wide:
             font.size, font.table, font.width = 2, None, 1000
-            below = self.get(self.get(entry.get("DescendantFonts"))[0])
-            font.width = self.get(below.get("DW", 1000))
-            self.wide_widths(font, self.get(below.get("W")))
         else:
-            self.encoding(font, self.get(entry.get("Encoding")))
-            font.first = self.get(entry.get("FirstChar", 0))
-            widths = self.get(entry.get("Widths"))
-            if isinstance(widths, list) and self.keep(len(widths)):
-                for at, width in enumerate(widths):
-                    font.widths[font.first + at] = self.get(width) + 0
+            kind = self.get(entry.get("Subtype"))
+            base = _STANDARD if kind in ("Type1", "MMType1") else _WINDOWS
+            if font.symbol:
+                base = _SYMBOL
+            elif _PICTURES.match(named):  # a tick is its `4`: never a figure
+                base = {32: " "}
+            with contextlib.suppress(FAULTS):
+                self.encoding(font, self.get(entry.get("Encoding")), base)
+        with contextlib.suppress(FAULTS):  # a broken width costs places, never characters
+            self.measure(font, entry, wide)
         if isinstance(entry.get("ToUnicode"), Ref):
             _entry, data = self.stream(entry["ToUnicode"])
             sizes = self.cmap(font, data)
             if wide and sizes == {1}:
                 font.size = 1
 
-    def encoding(self, font, entry):
-        if isinstance(entry, Name):
-            font.table = _BASES.get(entry, _WINDOWS)
-        elif isinstance(entry, dict):
-            font.table = base = _BASES.get(self.get(entry.get("BaseEncoding")), _WINDOWS)
+    def measure(self, font, entry, wide):
+        """The widths of a font's characters."""
+        if wide:
+            below = self.get(self.get(entry.get("DescendantFonts"))[0])
+            font.width = self.get(below.get("DW", 1000)) + 0
+            self.wide_widths(font, self.get(below.get("W")))
+            return
+        scale = 1
+        if self.get(entry.get("Subtype")) == "Type3":  # its own scale, others have 0.001
+            scale = (self.get(entry.get("FontMatrix"))[0] + 0) * 1000
+        font.first = self.get(entry.get("FirstChar", 0))
+        widths = self.get(entry.get("Widths"))
+        if isinstance(widths, list) and self.keep(len(widths)):
+            for at, width in enumerate(widths):
+                font.widths[font.first + at] = self.get(width) * scale
+
+    def encoding(self, font, entry, base):
+        """A font's own names for its codes, over `base`: what they are where it names none (a
+        font of signs keeps its own, whatever encoding the file claims for it)."""
+        font.table = base
+        named = entry if isinstance(entry, Name) else None
+        if isinstance(entry, dict):
+            named = self.get(entry.get("BaseEncoding"))
+        if base in (_STANDARD, _WINDOWS):
+            font.table = base = _BASES.get(named, base)
+        if isinstance(entry, dict):
             changes = self.get(entry.get("Differences"))
             if isinstance(changes, list) and self.keep(256 + len(changes)):
                 font.table, code = dict(base), 0
                 for item in changes:
                     if isinstance(item, Name):
-                        font.table[code] = glyph(item)
+                        font.table[code] = glyph(item) or ("" if item[:1] == "." else None)
                         code += 1
                     elif type(item) is int:
                         code = item
@@ -907,6 +1045,7 @@ class _Document:
             try:
                 _entry, data = self.stream(ref)
             except FAULTS:
+                self.whole = self.whole and ref is None  # a page may have no steps at all
                 continue
             size += len(data)
             if size > MAX_STREAM:
@@ -917,6 +1056,27 @@ class _Document:
 
 
 _RAISED = re.compile(r"[-+\u2212\u2013]?\d|[-+\u2212\u2013]\Z")  # a power, or the sign before it
+# Signs put among a page's words while it is read: a raised figure, a small one under a stroke
+_SUP, _SUB = "\ufdd0\ufdd1"
+_FRACTION = re.compile(
+    r"(\d|(?<![\w)\]]))%s ?(\d{1,2}) ?(?:%s[/\u2044] ?%s?|[/\u2044] ?%s)(\d{1,2})(?!\d|%s?/)"
+    % (_SUP, _SUB, _SUB, _SUB, _SUB)
+)
+_LOST_RUN = re.compile(LOST + "{2,}")
+
+
+def _turned(m, n):
+    """The matrix that does `m` and then `n`, each (a, b, c, d, x, y)."""
+    a, b, c, d, x, y = m
+    p, q, r, s, u, v = n
+    return (
+        a * p + b * r,
+        a * q + b * s,
+        c * p + d * r,
+        c * q + d * s,
+        x * p + y * r + u,
+        x * q + y * s + v,
+    )
 
 
 class _Page:
@@ -926,28 +1086,27 @@ class _Page:
         self.doc = document
         self.out, self.length = [], 0
         self.shown = self.missed = 0
-        self.end_x = self.end_y = None
-        self.high = 0.0  # of the last text shown
-        self.ctm = (
-            1.0,
-            1.0,
-            0.0,
-            0.0,
-        )  # x scale, y scale (below 0: turned over), x, y: turns are not followed
-        self.saved = []
+        self.end = None  # (x, y) where the last text shown ended
+        self.way = (1.0, 0.0)  # its direction on the page
+        self.high = self.base = 0.0  # its height; that of the text before a small raised figure
+        self.lift = self.sunk = 0.0  # how far that figure was raised; how far down it went since
+        self.last = None  # (its characters, x, y) where it began
+        self.ctm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        self.saved, self.unsaved = [], 0
 
-    def run(self, data, resources, depth=0):
+    def run(self, data, resources, depth=0, state=None):
         doc, stack, marks, operands, steps, pos = self.doc, [], [], 0, 0, 0
-        font, size = None, 1.0
-        a = d = 1.0  # the text's own scale
-        lx = ly = x = 0.0  # where the line starts, where the next character goes
-        tc = tw = lead = rise = 0.0
-        th = 1.0
+        # the text's state, which `q` keeps and `Q` puts back, and a form takes over:
+        # font, size, spacing of characters and words, scale across, leading, rise
+        font, size, tc, tw, th, lead, rise = state or (None, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        a, b, c, d = turn = (1.0, 0.0, 0.0, 1.0)  # the text's own matrix, without its place
+        lx = ly = x = 0.0  # where the line starts; how far along it the next character goes
+        floor = len(self.saved) if depth else 0
         match = _TOKEN.match
         while True:
             found = match(data, pos)
             if found is None:
-                return
+                break
             kind = found.lastgroup
             pos = found.end()
             steps += 1
@@ -977,35 +1136,31 @@ class _Page:
             try:
                 if op == b"TJ" or op == b"Tj" or op == b"'" or op == b'"':
                     if op == b"'" or op == b'"':
-                        ly -= lead * d
-                        x = lx
+                        lx, ly, x = lx - lead * c, ly - lead * d, 0.0
                     if font is None:
                         font = Font()
                     for item in stack[-1] if op == b"TJ" else stack[-1:]:
                         if self.length > MAX_TEXT:  # within one step too
                             break
                         if isinstance(item, bytes):
-                            x += self.show(font, item, x, ly + rise * d, size, a, d, tc, tw, th)
+                            place = lx + x * a + rise * c, ly + x * b + rise * d
+                            x += self.show(font, item, place, turn, size, tc, tw, th)
                         else:
-                            x -= item / 1000.0 * size * th * a
+                            x -= item / 1000.0 * size * th
                 elif op == b"Td" or op == b"TD":
-                    lx += stack[-2] * a
-                    ly += stack[-1] * d
-                    x = lx
+                    along, up = stack[-2], stack[-1]
+                    lx, ly, x = lx + along * a + up * c, ly + along * b + up * d, 0.0
                     if op == b"TD":
-                        lead = -stack[-1]
+                        lead = -up
                 elif op == b"Tm":
-                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0
-                    d = stack[-3] + 0.0 or abs(stack[-4]) or 1.0
-                    lx, ly = stack[-2] + 0.0, stack[-1] + 0.0
-                    x = lx
+                    a, b, c, d, lx, ly = (value + 0.0 for value in stack[-6:])
+                    turn, x = (a, b, c, d), 0.0
                 elif op == b"T*":
-                    ly -= lead * d
-                    x = lx
+                    lx, ly, x = lx - lead * c, ly - lead * d, 0.0
                 elif op == b"Tf":
                     font, size = doc.font(resources, stack[-2]), stack[-1] + 0.0
                 elif op == b"BT":
-                    a = d = 1.0
+                    a, b, c, d = turn = (1.0, 0.0, 0.0, 1.0)
                     lx = ly = x = 0.0
                 elif op == b"Tc":
                     tc = stack[-1] + 0.0
@@ -1018,19 +1173,19 @@ class _Page:
                 elif op == b"TL":
                     lead = stack[-1] + 0.0
                 elif op == b"cm":
-                    sx, sy, ox, oy = self.ctm
-                    ox, oy = ox + stack[-2] * sx, oy + stack[-1] * sy
-                    sx *= abs(stack[-6]) or abs(stack[-5]) or 1.0
-                    sy *= stack[-3] + 0.0 or abs(stack[-4]) or 1.0
-                    self.ctm = (sx, sy, ox, oy)
+                    self.ctm = _turned([value + 0.0 for value in stack[-6:]], self.ctm)
                 elif op == b"q":
                     if len(self.saved) < 64:
-                        self.saved.append(self.ctm)
+                        self.saved.append((self.ctm, font, size, tc, tw, th, lead, rise))
+                    else:
+                        self.unsaved += 1
                 elif op == b"Q":
-                    if self.saved:
-                        self.ctm = self.saved.pop()
+                    if self.unsaved:
+                        self.unsaved -= 1
+                    elif len(self.saved) > floor:  # a form puts back only what it kept itself
+                        self.ctm, font, size, tc, tw, th, lead, rise = self.saved.pop()
                 elif op == b"Do":
-                    self.form(resources, stack[-1], depth)
+                    self.form(resources, stack[-1], depth, (font, size, tc, tw, th, lead, rise))
                 elif op == b"ID":  # an image written among the steps: its bytes are passed over
                     after = _IMAGE_END.search(data, pos)
                     pos = after.end() if after else len(data)
@@ -1039,49 +1194,114 @@ class _Page:
             del stack[:], marks[:]
             operands = 0
             if self.length > MAX_TEXT:  # `text_of` says that the text was cut
-                return
+                break
+        if depth:
+            del self.saved[floor:]
 
-    def show(self, font, data, x, y, size, a, d, tc, tw, th):
-        """The characters of one shown string are added, after a line break or a space where
-        the text has moved; returns how far the string moves the place of the next one."""
+    def show(self, font, data, place, turn, size, tc, tw, th):
+        """The characters of one shown string are added, after a line break, a space or a sign
+        where the text has moved; returns how far, along its own line, the string moves the
+        place of the next one."""
         if data:
             text, width, count, spaces, missed = font.read(data, MAX_TEXT - self.length)
             self.shown += count
             self.missed += missed
         else:  # what reading nothing gives, without the reading
             text, width, count, spaces = "", 0, 0, 0
-        sx, sy, ox, oy = self.ctm
-        wide, high = abs(size * a * sx) or 1.0, abs(size * d * sy) or 1.0
-        here, line = ox + x * sx, oy + y * sy
+        # the way the text runs on the page, and the way that is up for it
+        p, q, r, s, u, v = self.ctm
+        a, b, c, d = turn
+        ax, ay = a * p + b * r, a * q + b * s
+        cx, cy = c * p + d * r, c * q + d * s
+        x, y = place[0] * p + place[1] * r + u, place[0] * q + place[1] * s + v
+        long, tall = math.hypot(ax, ay), math.hypot(cx, cy)
+        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th
         if text:
-            if self.end_y is not None:
-                if self.raised(text, here - self.end_x, line - self.end_y, wide, high):
-                    self.out.append("^")
-                elif abs(line - self.end_y) > 0.6 * high:
+            wide, high = abs(size) * long or 1.0, abs(size) * tall or 1.0
+            sign = -1.0 if size < 0 else 1.0
+            way = (sign * ax / long, sign * ay / long) if long else (1.0, 0.0)
+            if self.last is not None:  # an empty string shown first is no text yet
+                dx, dy = x - self.end[0], y - self.end[1]
+                up = dy * way[0] - dx * way[1]
+                if ax * cy - ay * cx < 0:  # the page is turned over
+                    up = -up
+                if self.again(text, x, y, high):  # drawn twice, to look bold
+                    self.length += len(text) + 1  # shown or not, it counts in the bound
+                    text = ""
+                elif way[0] * self.way[0] + way[1] * self.way[1] < 0.9:  # turned another way
                     self.out.append("\n")
-                elif here - self.end_x > 0.2 * wide or here - self.end_x < -high:
-                    self.out.append(" ")
-            self.out.append(text)
-            self.length += len(text) + 1
-            self.high = high
-        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a
-        self.end_x, self.end_y = here + move * sx, line
+                else:
+                    said, begun_x, begun_y = self.last
+                    over = math.hypot(x - begun_x, y - begun_y) < 0.2 * wide * len(said)
+                    self.apart(text, dx * way[0] + dy * way[1], up, wide, high, over)
+            if text:
+                self.out.append(text)
+                self.length += len(text) + 1
+                self.last = (text, x, y)
+            self.high, self.way = high, way
+        self.end = (x + move * ax, y + move * ay)
         return move
 
-    def raised(self, text, along, up, wide, high):
-        """Whether a shown string is a power or a note's number: a figure straight after a
-        letter, a figure or a bracket, smaller than it and raised by a part of its height."""
-        last = self.out[-1][-1:] if self.out else ""
-        return bool(
-            high <= 0.85 * self.high
-            and 0.15 * self.high < up < 0.7 * self.high
-            and abs(along) <= 0.3 * wide
-            and (last.isalnum() or last in (")", "]", "%"))
-            and _RAISED.match(text)
+    def again(self, text, x, y, high):
+        """Whether a string is the last one drawn once more in its place, as a file does to make
+        it look bold: 5 is not 55."""
+        return (
+            self.last is not None
+            and text == self.last[0]
+            and math.hypot(x - self.last[1], y - self.last[2]) <= 0.12 * high
         )
 
-    def form(self, resources, label, depth):
-        """A drawing placed on the page (`Do`): its own steps are read, if it is a form."""
+    def apart(self, text, along, up, wide, high, over):
+        """What stands between the last text and this one, which lies `along` and `up` from its
+        end (`over` it, when it begins where the last one does): a break, a space, the sign of a
+        raised figure, or nothing."""
+        last = self.out[-1][-1:]
+        small, larger = high <= 0.85 * self.high, self.high <= 0.85 * high
+        if self.raised(text, last, along, up, wide, high, small):
+            self.base = self.high if small else 0.0
+            self.lift, self.sunk = up, 0.0
+            self.out.append(_SUP)
+            return
+        self.sunk -= up
+        left = self.base > 0
+        under = self.base > 0 and high <= 0.85 * self.base  # still as small as the raised one
+        stroke = text[:1] in "/\u2044" or last in "/\u2044"
+        if not under and text.strip() not in ("/", "\u2044"):  # a stroke may be of any size
+            self.base = 0.0
+        left = left and not self.base
+        figures = last.isdigit() and text[:1].isdigit()
+        if abs(up) > 0.6 * high and not (stroke and abs(up) < 0.8 * self.base):
+            self.out.append("\n")
+        elif along > 0.2 * wide or along < -high:
+            self.out.append(" ")
+        elif figures and (abs(up) > (0.1 if small or larger else 0.17) * high or over or left):
+            # they touch, but no number changes its height, nor goes on from under a stroke
+            self.out.append(" ")
+        # under the stroke of a fraction: back at the line, not still in the power (70^3/4)
+        if under and self.sunk > 0.1 * self.base and self.lift - self.sunk < 0.2 * self.base:
+            self.out.append(_SUB)
+
+    def raised(self, text, last, along, up, wide, high, small):
+        """Whether a shown string is a power or a note's number: a figure straight after other
+        text, raised, and smaller than it or, after a figure, of any size. The measure is wide
+        only where the two would else read as one number: text set a little high in a cell, or the
+        dash of a range (5\u201310), is no power."""
+        before = "".join(part[-2:] for part in self.out[-2:])[-2:-1]
+        if last == "," and not before.isdigit():  # no figure for the next one to join
+            return False
+        if not _RAISED.match(text) or not (last.isalnum() or (last and last in ")]%.,")):
+            return False
+        joins = text[0].isdigit() and (last.isdigit() or last in ".,")  # else read apart anyway
+        if small and joins:
+            return 0.1 * self.high < up < self.high and abs(along) <= 0.6 * wide
+        if small:
+            return 0.15 * self.high < up < 0.7 * self.high and abs(along) <= 0.3 * wide
+        level = high <= 1.05 * self.high and 0.17 * self.high < up < 0.6 * self.high
+        return last.isdigit() and text[0].isdigit() and level and abs(along) <= 0.2 * wide
+
+    def form(self, resources, label, depth, state=None):
+        """A drawing placed on the page (`Do`): its own steps are read, if it is a form, in the
+        place and with the text's state it is drawn with."""
         doc = self.doc
         if doc.inflated >= MAX_INFLATED:  # the budget spent: no form is read, nor looked up
             doc.whole = False
@@ -1095,9 +1315,22 @@ class _Page:
             return
         entry, data = doc.stream(ref)
         own = doc.get(entry.get("Resources"))
-        saved = self.ctm
-        self.run(data, own if isinstance(own, dict) else resources, depth + 1)
-        self.ctm = saved
+        saved, unsaved = self.ctm, self.unsaved
+        matrix = doc.get(entry.get("Matrix"))
+        if isinstance(matrix, list) and len(matrix) == 6:
+            with contextlib.suppress(FAULTS):
+                self.ctm = _turned([doc.get(value) + 0.0 for value in matrix], saved)
+        self.unsaved = 0
+        self.run(data, own if isinstance(own, dict) else resources, depth + 1, state)
+        self.ctm, self.unsaved = saved, unsaved
+
+
+def _settled(text):
+    """The text of a page with the signs of `_Page` settled and each run of lost characters
+    shown as one."""
+    text = _LOST_RUN.sub(LOST, text.translate(_CLEANED))
+    text = _FRACTION.sub(lambda m: "%s%s/%s" % (m[1] and m[1] + " ", m[2], m[3]), text)
+    return text.replace(_SUP, "^").replace(_SUB, "")
 
 
 def text_of(raw, tick=lambda: None):
@@ -1116,7 +1349,7 @@ def text_of(raw, tick=lambda: None):
             page.run(doc.contents(node), doc.resources(node))
         except FAULTS:
             doc.whole = False
-        joined = "".join(page.out).translate(_DROPPED)
+        joined = _settled("".join(page.out))
         lines = (" ".join(line.split()) for line in joined.split("\n"))
         texts.append("\n".join(line for line in lines if line))
         shown, missed, length = shown + page.shown, missed + page.missed, length + page.length
@@ -1127,5 +1360,6 @@ def text_of(raw, tick=lambda: None):
         doc.whole = False
     while texts and not texts[-1]:
         texts.pop()
-    text = "\n\f\n".join(texts) if any(texts) else ""
+    shows = any(line.strip(LOST + " \n") for line in texts)  # lost characters alone show nothing
+    text = "\n\f\n".join(texts) if shows else ""
     return text[:MAX_TEXT], len(pages), doc.whole
