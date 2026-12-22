@@ -88,8 +88,8 @@ Planning notes:
 - An item with `retest_gap` in the plan re-tests that gap: the same decision point in a new
   clinical context (transfer). Write `retests: <retest_gap.id>` in that item's key header
   (rule 9), as the plan's `how` line says; without it a good answer cannot close the gap.
-- An item with `decision_point` in the plan is written on that point and no other, in a new
-  case, as its `how` says; that it is one is never told.
+- An item with `decision_point` is written on that point alone, in a new case, as its `how`
+  says; never tell that it is one.
 - An item with `positions` in the plan is on a topic where the learner holds a position on
   one decision point, in their own words: key nothing on that point, and put the line
   rule 12 asks for on the verification list (rule 12).
