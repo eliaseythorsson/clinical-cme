@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.14.0">
+<meta name="cme-page-version" content="5.15.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -14,9 +14,9 @@
 /* Layout: a quiet clinical record. One column, a summary band, a segmented view switch,
    then lists that read like a ward sheet. Scores are on a 0–5 scale throughout. */
 :root{
-  --bg:#f3f5f4; --panel:#ffffff; --ink:#17201e; --muted:#5f6b68; --faint:#8a9592;
+  --bg:#f3f5f4; --panel:#ffffff; --ink:#17201e; --muted:#5f6b68; --faint:#626d6a;
   --line:#e2e7e5; --accent:#0e6b62; --accent-ink:#ffffff; --soft:#e6f0ee;
-  --good:#2b7a4b; --warn:#a86a12; --crit:#b33838;
+  --good:#2b7a4b; --warn:#96600f; --crit:#b33838;
   --good-bg:#e5f2ea; --warn-bg:#f8eedc; --crit-bg:#f8e4e3;
   --shadow:0 1px 2px rgba(20,32,30,.04),0 2px 8px rgba(20,32,30,.04);
   --sans:"Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -25,13 +25,13 @@
   --r:12px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#6f7c79;
+  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#8a9794;
   --line:#243030; --accent:#6cc7b8; --accent-ink:#0b1715; --soft:#1a2b29;
   --good:#6fcf98; --warn:#e2b162; --crit:#ef8582;
   --good-bg:#16291f; --warn-bg:#2c2416; --crit-bg:#2e1b1b;
   --shadow:none; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#6f7c79;
+  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#8a9794;
   --line:#243030; --accent:#6cc7b8; --accent-ink:#0b1715; --soft:#1a2b29;
   --good:#6fcf98; --warn:#e2b162; --crit:#ef8582;
   --good-bg:#16291f; --warn-bg:#2c2416; --crit-bg:#2e1b1b;
@@ -84,7 +84,7 @@ a.btn{text-decoration:none}
 .tab:hover{color:var(--ink)}
 .tab[aria-selected="true"]{background:var(--soft);color:var(--accent)}
 .tab .c{font-family:var(--mono);font-size:.72rem;color:var(--faint);font-variant-numeric:tabular-nums}
-.tab[aria-selected="true"] .c{color:var(--accent);opacity:.8}
+.tab[aria-selected="true"] .c{color:var(--accent)}
 
 .panel{display:flex;flex-direction:column;gap:14px}
 .section-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -260,7 +260,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 </head>
 <body>
 
-<div class="wrap">
+<main class="wrap">
   <header>
     <div>
       <h1>Clinical CME</h1>
@@ -315,16 +315,16 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   <section class="panel" id="v-progress" role="tabpanel" aria-labelledby="tab-progress" hidden>
     <div class="section-h"><h2>Topics tested so far</h2><span class="aside">Most recently tested first</span></div>
     <p class="note">What comes next stays hidden, so each round tests what you know rather than what you just looked up. Points you missed are in the feedback of past sessions and come back unannounced.</p>
-    <div class="tbl-wrap"><table class="plain" id="topics"></table></div>
+    <div class="tbl-wrap" role="region" aria-label="Topics tested" tabindex="0"><table class="plain" id="topics"></table></div>
     <div id="cards-wrap" hidden>
       <div class="section-h"><h2>Your flashcards</h2><span class="aside" id="cards-asof"></span></div>
       <p class="note" id="cards-note"></p>
-      <div class="tbl-wrap"><table class="plain" id="cards-recall"></table></div>
+      <div class="tbl-wrap" role="region" aria-label="Flashcard recall by topic" tabindex="0"><table class="plain" id="cards-recall"></table></div>
     </div>
     <div id="pos-wrap" hidden>
       <div class="section-h"><h2>Your positions</h2><span class="aside">In your words</span></div>
       <p class="note">What you hold on a decision point where you disagreed with the grading. Rounds on that topic respect it: no question turns on it and you are not marked down for it. Each is listed at your progress review to keep or drop, and lapses after about six months unless you keep it. To take one back, say so in a session.</p>
-      <div class="tbl-wrap"><table class="plain" id="positions"></table></div>
+      <div class="tbl-wrap" role="region" aria-label="Your positions" tabindex="0"><table class="plain" id="positions"></table></div>
     </div>
   </section>
 
@@ -521,7 +521,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <div id="tl-say"></div>
     </section>
   </section>
-</div>
+</main>
 
 <!-- marked 4.3.0 (MIT, npm, checked against the registry's checksum), carried in the page so that
      no outside server can change the code that runs here (security review 2026-11-28) -->
@@ -572,18 +572,20 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   let prefs = null;           // cme/prefs in the page database: the round mix and the paragraphs set on this page
   let dbRef = null;
   let fullText = false;       // all session files fetched for full-text search
-  const getJSON = async (path) => { const r = await fetch(path, {cache: "no-store"}); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
+  const getJSON = async (path) => { const r = await fetch(path, {cache: "no-store"}); if (!r.ok) throw Object.assign(new Error(path + " " + r.status), {absent: r.status === 404}); return r.json(); };
   async function fullSession(s){
     if (s._full) return s;
     try { const d = await getJSON("data/sessions/" + encodeURIComponent(s.id) + ".json"); Object.assign(s, d, {_full: true}); }
-    catch (e) { s._full = true; s._missing = true; }
+    catch (e) { if (e && e.absent) { s._full = true; s._missing = true; } }   // no connection: asked for again next time
     return s;
   }
-  async function loadAllSessions(){
-    if (fullText) return;
-    fullText = true;
-    const todo = sessions.filter(s => !s._full);
-    for (let i = 0; i < todo.length; i += 6) await Promise.all(todo.slice(i, i + 6).map(fullSession));
+  let loadingAll = null;
+  function loadAllSessions(){
+    return loadingAll = loadingAll || (async () => {
+      const todo = sessions.filter(s => !s._full);
+      for (let i = 0; i < todo.length; i += 6) await Promise.all(todo.slice(i, i + 6).map(fullSession));
+      fullText = sessions.every(s => s._full); loadingAll = null;
+    })();
   }
 
   // ---- views -----------------------------------------------------------------------------
@@ -666,9 +668,10 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 
   // ---- sessions ----------------------------------------------------------------------------
   const isTopicCode = (t) => /^[A-Z]{2,}-\d+$/.test(t);
+  const rowId = (s) => "s-row-" + String(s.id || "").replace(/[^A-Za-z0-9_-]/g, "");
   function sessionRow(s){
     const b = document.createElement("button");
-    b.className = "row"; b.type = "button"; b.id = "s-row-" + String(s.id || "").replace(/[^A-Za-z0-9_-]/g, "");
+    b.className = "row"; b.type = "button"; b.id = rowId(s);
     const flags = [];
     if (s.reflected === false) flags.push(`<span class="chip flag">Reflection pending</span>`);
     if (s.drill) flags.push(`<span class="chip note">Drill</span>`);
@@ -683,35 +686,54 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     return b;
   }
 
-  function renderList(){
+  // what a search looks through, lower-cased once a session and again when its text has been read
+  const hays = new WeakMap();
+  function hayOf(s){
+    let h = hays.get(s);
+    if (!h || h.full !== !!s._full) {
+      h = {full: !!s._full, text: [s.id, s.title, s.summary, (s.tags || []).join(" "), (s.topics || []).join(" "), s.transcript, s.closing, s.addendum].join(" ").toLowerCase()};
+      hays.set(s, h);
+    }
+    return h.text;
+  }
+  function renderList(loaded){
     const q = ($("q").value || "").trim().toLowerCase();
     const list = $("s-list"); list.innerHTML = "";
     $("c-sessions").textContent = sessions.length || "";
     const hits = sessions.filter(s => {
       if (!q) return true;
-      const hay = [s.id, s.title, s.summary, (s.tags || []).join(" "), (s.topics || []).join(" "), s.transcript, s.closing, s.addendum].join(" ").toLowerCase();
+      const hay = hayOf(s);
       return q.split(/\s+/).every(w => hay.includes(w));
     });
-    if (q && !fullText) { loadAllSessions().then(renderList); }
-    if (!hits.length) { list.innerHTML = `<div class="empty">${sessions.length ? "No session matches that search." : "No sessions yet. Start one with the clinical-cme skill."}</div>`; return; }
+    if (q && !fullText && !loadingAll && loaded !== true) loadAllSessions().then(() => renderList(true));
+    if (!hits.length) { list.innerHTML = `<div class="empty">${sessions.length ? (!q || fullText ? "No session matches that search." : loadingAll ? "Searching the text of your sessions…"
+      : "No session matches that search so far: some could not be read. Check the connection and search again.") : "No sessions yet. Start one with the clinical-cme skill."}</div>`; return; }
     hits.forEach(s => list.appendChild(sessionRow(s)));
   }
 
   function listMode(on){ $("s-list").hidden = !on; $("search-box").hidden = !on; $("back").hidden = on; $("s-detail").hidden = on; }
+  let opened = null;          // the session on the screen: one read more slowly must not take its place
   async function openSession(s){
     const a = $("s-detail");
+    opened = s;
     listMode(false);
+    $("back").focus({preventScroll: true});      // the row pressed is hidden now
     if (!s._full) { a.innerHTML = `<div class="empty">Loading…</div>`; await fullSession(s); }
-    const body = s.transcript ? md(s.transcript) + (s.closing ? "<hr>" + md(s.closing) : "") + (s.addendum ? "<hr>" + md(s.addendum) : "")
+    if (opened !== s) return;
+    const body = !s._full ? "<p>This session could not be read. Check the connection, then go back and open it again.</p>" : s.transcript ? md(s.transcript) + (s.closing ? "<hr>" + md(s.closing) : "") + (s.addendum ? "<hr>" + md(s.addendum) : "")
       : `<p>${safeHref(s.url) ? `This session's transcript is kept in a separate document: <a href="${esc(safeHref(s.url))}" target="_blank" rel="noopener noreferrer">open the document</a>.` : "Only the summary of this session is stored."}</p>`;
     a.innerHTML = `<h2>${esc(s.title || s.id)}</h2>
-      <div class="meta"><span>${esc(s.id)}</span><span>${fmtDate(s.date)}</span>${s.format ? `<span>${esc(s.format)}</span>` : ""}${s.drill ? `<span>drill: ${esc(s.drill)}</span>` : ""}${scoreHTML(s.score, 2)}</div>
+      <div class="meta"><span>${esc(s.id)}</span><span>${esc(fmtDate(s.date))}</span>${s.format ? `<span>${esc(s.format)}</span>` : ""}${s.drill ? `<span>drill: ${esc(s.drill)}</span>` : ""}${scoreHTML(s.score, 2)}</div>
       ${s.summary ? `<p class="lede">${esc(s.summary)}</p>` : ""}
       <div class="chips">${(s.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>
       <div class="md">${body}</div>`;
     $("back").scrollIntoView({block: "start"});
   }
-  $("back").addEventListener("click", () => { listMode(true); });
+  $("back").addEventListener("click", () => {
+    const row = opened && document.getElementById(rowId(opened));
+    opened = null; listMode(true);
+    if (row) row.focus();
+  });
   $("q").addEventListener("input", renderList);
 
   // ---- progress ----------------------------------------------------------------------------
@@ -729,11 +751,11 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       const subs = (t.subtopics || []).map((u) => {
         const um = typeof u.mastery === "number" ? u.mastery : null;
         return `<tr class="sub"><td><span class="code">${esc(u.id)}</span>${esc(u.label || "")}</td>
-        <td>${meter(um)}</td><td class="num">${u.last ? shortDate(u.last) : "–"}</td><td></td></tr>`;
+        <td>${meter(um)}</td><td class="num">${u.last ? esc(shortDate(u.last)) : "–"}</td><td></td></tr>`;
       }).join("");
       return `<tr><td><span class="code">${esc(t.id)}</span>${esc(t.label || "")}</td>
         <td>${meter(m)}</td>
-        <td class="num">${t.last ? shortDate(t.last) : "–"}</td>
+        <td class="num">${t.last ? esc(shortDate(t.last)) : "–"}</td>
         <td><span class="cal ${/over/.test(cal) ? "over" : ""}">${esc(cal)}</span></td></tr>` + subs;
     }).join("") + `</tbody>`;
   }
@@ -767,7 +789,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     if (!rows.length) { $("positions").innerHTML = ""; return; }
     $("positions").innerHTML = `<thead><tr><th>Topic</th><th>Point</th><th>Your position</th><th>Since</th></tr></thead><tbody>` + rows.map((p) =>
       `<tr><td><span class="code">${esc(p.topic || "")}</span>${esc(p.label || "")}</td><td>${esc(p.point || "")}</td>
-        <td>${esc(p.text || "")}</td><td class="num">${p.set ? shortDate(p.set) : "–"}</td></tr>`).join("") + `</tbody>`;
+        <td>${esc(p.text || "")}</td><td class="num">${p.set ? esc(shortDate(p.set)) : "–"}</td></tr>`).join("") + `</tbody>`;
   }
 
   // ---- reading, listening & figures --------------------------------------------------------
@@ -793,45 +815,50 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     return d && Array.isArray(d.done) ? d.done.filter(k => typeof k === "string") : [];
   }
   const writeDone = (list) => inTime(dbRef.doc(DONE_DOC).set({done: list, updated: new Date().toISOString()}));
-  // The database's marks become the page's; this browser's earlier marks are added to them once.
-  let syncing = null;
+  // Marks made here that the database has not taken yet ({key: done or not}), kept in this browser
+  // too: they go with the next sync, so one made without a connection is not lost.
+  const DONE_WAITS = "cme-library-done-waits";
+  let waits = {};
+  try { const o = JSON.parse(window.localStorage.getItem(DONE_WAITS) || "null"); if (o && typeof o === "object") waits = o; } catch (e) { waits = {}; }
+  const keepWaits = () => { try { window.localStorage.setItem(DONE_WAITS, JSON.stringify(waits)); } catch (e) { /* this visit only */ } };
+  const withMarks = (list, marks) => list.filter(k => !(k in marks)).concat(Object.keys(marks).filter(k => marks[k]));
+  // The database's marks become the page's, with those waiting here made on its latest list (a mark
+  // made meanwhile on another device is kept); this browser's earlier marks are added to them once.
+  // One at a time: of two taps in a row each must start from what the other wrote.
+  let doneTurn = Promise.resolve();
   function syncDone(){
     if (!dbRef) return Promise.resolve();
-    if (syncing) return syncing;
-    syncing = (async () => {
+    doneTurn = doneTurn.then(async () => {
       try {
         let list = await readDone();
-        if (!doneSynced) {
-          const extra = Object.keys(done).filter(k => !list.includes(k));
-          if (extra.length) { list = list.concat(extra); await writeDone(list); }
-          doneSynced = true; markSynced();
-        }
-        done = asDone(list); keepDone(); renderLibrary();
-      } catch (e) { /* the database is out of reach: this browser's marks stand */ }
-    })().finally(() => { syncing = null; });
-    return syncing;
+        const sent = Object.assign({}, waits), extra = doneSynced ? [] : Object.keys(done).filter(k => !list.includes(k) && !(k in sent));
+        if (extra.length || Object.keys(sent).length) { list = withMarks(list.concat(extra), sent); await writeDone(list); }
+        for (const k of Object.keys(sent)) if (waits[k] === sent[k]) delete waits[k];
+        keepWaits();
+        if (!doneSynced) { doneSynced = true; markSynced(); }
+        done = asDone(withMarks(list, waits)); keepDone(); renderLibrary();
+      } catch (e) { /* the database is out of reach: this browser's marks stand, and wait */ }
+    });
+    return doneTurn;
   }
-  // A tap shows at once; the change is then made on the database's latest marks, so a mark made
-  // meanwhile on another device is kept.
-  async function toggleDone(key){
+  // A tap shows at once; the database gets it as soon as it can be reached.
+  function toggleDone(key){
     const want = !done[key];
     if (want) done[key] = 1; else delete done[key];
-    keepDone(); renderLibrary();
-    if (!dbRef) return;
-    try {
-      if (!doneSynced) await syncDone();
-      const list = (await readDone()).filter(k => k !== key);
-      if (want) list.push(key);
-      await writeDone(list);
-      done = asDone(list); keepDone(); renderLibrary();
-    } catch (e) { /* kept in this browser; the database gets it with the next mark made here */ }
+    waits[key] = want;
+    keepDone(); keepWaits(); renderLibrary();
+    return syncDone();
   }
   // back on the page (another tab, the phone unlocked): show marks made on other devices since
   try { document.addEventListener("visibilitychange", () => { if (!document.hidden) syncDone(); }); } catch (e) {}
   const libKey = (x) => [x.session, x.kind, x.link].join("|");
   const webLink = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
   function renderLibrary(){
-    const list = $("lib-list"); list.innerHTML = "";
+    const list = $("lib-list");
+    // the list is made anew: the button in use keeps the focus, an open note stays open
+    const held = document.activeElement ? String(document.activeElement.id || "") : "";
+    const open = new Set(Array.from(list.querySelectorAll("details[open]")).map(d => d.id));
+    list.innerHTML = "";
     const items = page && Array.isArray(page.library) ? page.library : null;
     if (!items || !items.length) {
       $("c-library").textContent = ""; $("lib-count").textContent = "";
@@ -865,7 +892,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : `<span class="t">${esc(x.title || "")}</span>`}
         ${detail ? `<span class="s">${esc(detail)}</span>` : ""}
         ${listen && href ? `<span class="s lib-links">${apple ? `<a href="${esc(apple)}" target="_blank" rel="noopener noreferrer">Apple Podcasts</a> · ` : ""}<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${opens}</a></span>` : ""}
-        ${hood && x.text ? `<details class="lib-note"><summary>Read the note</summary><div class="md">${md(x.text)}</div></details>` : ""}`;
+        ${hood && x.text ? `<details class="lib-note" id="lib-note-${i}"${open.has("lib-note-" + i) ? " open" : ""}><summary>Read the note</summary><div class="md">${md(x.text)}</div></details>` : ""}`;
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn lib-done"; b.id = "lib-done-" + i;
       b.setAttribute("aria-pressed", String(isDone));
@@ -874,10 +901,12 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       b.addEventListener("click", () => toggleDone(libKey(x)));
       row.appendChild(body); row.appendChild(b); box.appendChild(row);
     });
+    if (/^lib-done-\d+$/.test(held)) { const b = document.getElementById(held); if (b) b.focus({preventScroll: true}); }
   }
 
   // ---- reviews -----------------------------------------------------------------------------
   function reviewMode(on){ $("r-list").hidden = !on; $("r-back").hidden = on; $("r-detail").hidden = on; }
+  let openedReview = null;
   function renderReviews(){
     const list = $("r-list"); list.innerHTML = "";
     $("c-reviews").textContent = reviews.length || "";
@@ -890,15 +919,17 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       b.innerHTML = `<span class="when"><b>${esc(shortDate(r.date))}</b><span>${esc(String(r.date || "").slice(0, 4))}</span></span>
         <span class="body"><span class="t">${esc(r.title || "Progress review")}</span>${r.headline ? `<span class="s">${esc(r.headline)}</span>` : ""}</span><span></span>`;
       b.addEventListener("click", async () => {
-        const a = $("r-detail"); reviewMode(false); a.innerHTML = `<div class="empty">Loading…</div>`;
+        const a = $("r-detail"); openedReview = b; reviewMode(false); a.innerHTML = `<div class="empty">Loading…</div>`;
+        $("r-back").focus({preventScroll: true});
         if (!r.report) { try { Object.assign(r, await getJSON("data/reviews/" + encodeURIComponent(r.date) + ".json")); } catch (e) {} }
-        a.innerHTML = `<h2>${esc(r.title || "Progress review")}</h2><div class="meta"><span>${fmtDate(r.date)}</span></div><div class="md">${md(r.report || r.headline || "")}</div>`;
+        if (openedReview !== b) return;
+        a.innerHTML = `<h2>${esc(r.title || "Progress review")}</h2><div class="meta"><span>${esc(fmtDate(r.date))}</span></div><div class="md">${md(r.report || r.headline || "")}</div>`;
         $("r-back").scrollIntoView({block: "start"});
       });
       list.appendChild(b);
     });
   }
-  $("r-back").addEventListener("click", () => reviewMode(true));
+  $("r-back").addEventListener("click", () => { const row = openedReview; openedReview = null; reviewMode(true); if (row) row.focus(); });
 
   // ---- settings ----------------------------------------------------------------------------
   const words = (v) => String(v || "").replace(/_/g, " ");
@@ -972,6 +1003,22 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     $("tl-say").innerHTML = list("say").map(x => `<div class="tool"><span class="t">“${esc(x.phrase)}”</span>${x.what ? `<span class="s">${esc(x.what)}</span>` : ""}</div>`).join("");
   }
 
+  // ---- saving a setting ------------------------------------------------------------------------
+  // Every setting of this page is in one document, cme/prefs. A save changes its own part of the
+  // document as the database has it now, never as this page read it (or failed to): a change made
+  // on another device, or by the save before, stays. It fails when the document cannot be read.
+  let prefsTurn = Promise.resolve();
+  function savePrefs(change){
+    const save = prefsTurn.then(async () => {
+      const snap = await inTime(dbRef.doc("cme/prefs").get());
+      const doc = Object.assign({}, snap && snap.exists ? snap.data() : null, change);
+      await dbRef.doc("cme/prefs").set(doc);
+      prefs = doc;
+    });
+    prefsTurn = save.catch(() => {});
+    return save;
+  }
+
   // ---- where you are, where you're aiming ----------------------------------------------------
   // The learner's own paragraphs with the labels derived from them. "Update" asks the same open
   // question as setup; what is written goes to cme/prefs as {text, updated}, the next round takes
@@ -1008,10 +1055,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       const text = String($(id + "-input").value || "").trim();
       if (!text) { paraStatus(id, "Write a few sentences first.", "err"); return; }
       savingPara = true; paraStatus(id, "Saving…");
-      const doc = Object.assign({}, prefs || {}, {[k]: {text, updated: new Date().toISOString()}});
       try {
-        await dbRef.doc("cme/prefs").set(doc);
-        prefs = doc; $(id + "-box").hidden = true;
+        await savePrefs({[k]: {text, updated: new Date().toISOString()}});
+        $(id + "-box").hidden = true;
         renderAbout();
       } catch (e) {
         paraStatus(id, "Could not save. Try again, or tell your assistant instead.", "err");
@@ -1126,10 +1172,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     const m = readMix();
     if (empty(m) || (m.other && empty(m.other))) return;
     saving = true; $("mix-save").disabled = true; status("Saving…");
-    const doc = Object.assign({}, prefs || {}, {round: m, base: baseOf(), updated: new Date().toISOString()});
     try {
-      await dbRef.doc("cme/prefs").set(doc);
-      prefs = doc; saved = m;
+      await savePrefs({round: m, base: baseOf(), updated: new Date().toISOString()});
+      saved = m;
       renderSettings(); refreshMix();
     } catch (e) {
       status("Could not save. Try again, or ask your assistant to change it.", "err");
@@ -1170,10 +1215,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   $("usage-save").addEventListener("click", async () => {
     if (!dbRef || savingUsage || usageChoice === effectiveUsage()) return;
     savingUsage = true; $("usage-save").disabled = true; usageStatus("Saving…");
-    const doc = Object.assign({}, prefs || {}, {usage: {value: usageChoice, updated: new Date().toISOString()}});
     try {
-      await dbRef.doc("cme/prefs").set(doc);
-      prefs = doc;
+      await savePrefs({usage: {value: usageChoice, updated: new Date().toISOString()}});
       renderSettings(); paintUsage();
     } catch (e) {
       usageStatus("Could not save. Try again, or ask your assistant to change it.", "err");
@@ -1213,10 +1256,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   $("spacing-save").addEventListener("click", async () => {
     if (!dbRef || savingSpacing || spacingChoice === effectiveSpacing()) return;
     savingSpacing = true; $("spacing-save").disabled = true; spacingStatus("Saving…");
-    const doc = Object.assign({}, prefs || {}, {spacing: {value: spacingChoice, updated: new Date().toISOString()}});
     try {
-      await dbRef.doc("cme/prefs").set(doc);
-      prefs = doc;
+      await savePrefs({spacing: {value: spacingChoice, updated: new Date().toISOString()}});
       renderSettings(); paintSpacing();
     } catch (e) {
       spacingStatus("Could not save. Try again, or ask your assistant to change it.", "err");
@@ -1283,10 +1324,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     if (now[CARDS[0]] !== shown[CARDS[0]]) changes[CARDS[0]] = now[CARDS[0]];
     savingExtras = true; $("extras-save").disabled = true; extrasStatus("Saving…");
     // only what differs from the settings as they stand: a switch left as it was stays the usage's
-    const doc = Object.assign({}, prefs || {}, {extras: Object.assign(changes, {updated: new Date().toISOString()})});
     try {
-      await dbRef.doc("cme/prefs").set(doc);
-      prefs = doc;
+      await savePrefs({extras: Object.assign(changes, {updated: new Date().toISOString()})});
       renderSettings(); refreshExtras();
     } catch (e) {
       extrasStatus("Could not save. Try again, or ask your assistant to change it.", "err");
@@ -1326,11 +1365,13 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     return true;
   }
 
-  // Export is a full backup: the ledger (read here and nowhere else), every session and review.
+  // Export is a full backup: the ledger (read here and nowhere else), every session and review. One
+  // that could not be read stops it: a backup that lacks a session must not pass for a full one.
   async function exportAll(downloads){
     const ledger = await getJSON("data/state.json");
     await loadAllSessions();
-    for (const r of reviews) { if (!r.report) { try { Object.assign(r, await getJSON("data/reviews/" + encodeURIComponent(r.date) + ".json")); } catch (e) {} } }
+    if (!fullText) throw new Error("some sessions could not be read");
+    for (const r of reviews) { if (!r.report) { try { Object.assign(r, await getJSON("data/reviews/" + encodeURIComponent(r.date) + ".json")); } catch (e) { if (!e.absent) throw e; } } }
     const clean = sessions.map(s => { const o = Object.assign({}, s); delete o._full; delete o._missing; return o; });
     await downloads.save({filename: "clinical-cme-export-" + today + ".json", data: JSON.stringify({state: ledger, sessions: clean, reviews}, null, 1)});
   }
@@ -1348,10 +1389,12 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     if (downloads && page) {
       $("export").hidden = false;
       // First the warning, then the download: the backup shows what the page keeps hidden.
-      $("export").addEventListener("click", () => { $("export-warn").hidden = !$("export-warn").hidden; });
+      const note = $("export-note").textContent;
+      $("export").addEventListener("click", () => { $("export-note").textContent = note; $("export-warn").hidden = !$("export-warn").hidden; });
       $("export-cancel").addEventListener("click", () => { $("export-warn").hidden = true; });
       $("export-go").addEventListener("click", async () => {
-        try { await exportAll(downloads); $("export-warn").hidden = true; } catch (e) { /* declined or unavailable */ }
+        try { await exportAll(downloads); $("export-warn").hidden = true; }
+        catch (e) { if (!e || e.code !== "declined") $("export-note").textContent = "No backup was saved: something could not be read or saved. Check the connection and try again."; }
       });
     }
   }

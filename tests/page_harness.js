@@ -17,6 +17,11 @@
 //   turn, firing their change handlers, as a learner's tap does;
 // --set: before a click on an element <name>-save, the input <name>-input is given this text
 //   (--set lvl=…), as if the learner had typed it. The text is URI-encoded.
+// --play <file>: after the clicks, the steps of this JSON list in turn: {"click": [id, …]} (at once,
+//   none waiting for another), {"set": id, "value": text} (with its input event), {"put": path, "data":
+//   doc} (another device's document), {"db": "down"|"up"}, {"files": "down"|"up"} (no connection),
+//   {"slow": <part of a path>, "ms": n} (that file comes late), {"wait": ms}. With it the database
+//   takes 20 ms to answer, and `focus` is the id of the element that holds the focus at the end.
 const fs = require("fs");
 const path = require("path");
 const [pagePath, storeDir, ...opts] = process.argv.slice(2);
@@ -34,9 +39,12 @@ const dbDocs = {};
 if (dbFile) dbDocs["cme/prefs"] = JSON.parse(fs.readFileSync(dbFile, "utf8"));
 if (optValue("--db-done")) dbDocs["cme/library-done"] = JSON.parse(fs.readFileSync(optValue("--db-done"), "utf8"));
 const dbWrites = [];
+const play = optValue("--play") ? JSON.parse(fs.readFileSync(optValue("--play"), "utf8")) : null;
+let dbDown = false, filesDown = false, slow = null;
+const answer = async () => { if (play) await new Promise(r => setTimeout(r, 20)); if (dbDown) throw new Error("offline"); };
 const db = {doc: (p) => ({
-  get: async () => ({exists: dbDocs[p] != null, data: () => dbDocs[p]}),
-  set: async (data) => { dbDocs[p] = JSON.parse(JSON.stringify(data)); dbWrites.push({path: p, data: dbDocs[p]}); },
+  get: async () => { await answer(); const d = dbDocs[p]; return {exists: d != null, data: () => d}; },
+  set: async (data) => { await answer(); dbDocs[p] = JSON.parse(JSON.stringify(data)); dbWrites.push({path: p, data: dbDocs[p]}); },
 })};
 
 // elements the markup hides from the start (<… id="x" … hidden>)
@@ -51,6 +59,7 @@ function el(id) {
       if (k in t) return t[k];
       if (k === "appendChild" || k === "insertBefore") return (c) => { t.children.push(c); return c; };
       if (k === "addEventListener") return (ev, fn) => { (t._on[ev] = t._on[ev] || []).push(fn); };
+      if (k === "focus") return () => { document.activeElement = byId[t.id]; };
       if (k === "querySelector" || k === "closest") return () => el();
       if (k === "querySelectorAll") return () => [];
       if (k === "classList") return {add: noop, remove: noop, toggle: () => false, contains: () => false};
@@ -73,6 +82,8 @@ const fetched = [], saved = [];
 const fetch = async (url) => {
   const rel = decodeURIComponent(String(url).split("?")[0]);
   fetched.push(rel);
+  if (slow && rel.includes(slow.slow)) await new Promise(r => setTimeout(r, slow.ms));
+  if (filesDown) throw new TypeError("Failed to fetch");
   const file = path.join(storeDir, ...rel.split("/"));
   if (!rel.startsWith("data/") || rel.includes("..") || !fs.existsSync(file))
     return {ok: false, status: 404, json: async () => { throw new Error("404"); }, text: async () => ""};
@@ -110,6 +121,16 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
     for (const fn of ((byId[id] || {})._on || {}).click || []) await fn({});
     await wait(50);
   }
+  for (const a of play || []) {
+    if (a.click) for (const id of a.click) for (const fn of ((byId[id] || {})._on || {}).click || []) fn({});
+    else if (a.set) { document.getElementById(a.set).value = a.value; for (const fn of byId[a.set]._on.input || []) fn({}); }
+    else if (a.put) dbDocs[a.put] = a.data;
+    else if (a.db) dbDown = a.db === "down";
+    else if (a.files) filesDown = a.files === "down";
+    else if (a.slow) slow = a;
+    await wait(a.wait || 10);
+  }
+  if (play) await wait(300);
   const ids = {}, styles = {}, hidden = {};
   for (const [id, e] of Object.entries(byId)) {
     ids[id] = String(e.textContent || "") + String(e.innerHTML || "");
@@ -117,7 +138,7 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
     if (Object.keys(e.style).length) styles[id] = e.style;
   }
   const text = all.map(e => String(e.textContent || "") + "\n" + String(e.innerHTML || "")).join("\n");
-  process.stdout.write(JSON.stringify({text, ids, styles, hidden, fetched, fetched_on_load: loaded, saved, db: dbWrites, db_docs: dbDocs,
+  process.stdout.write(JSON.stringify({text, ids, styles, hidden, fetched, fetched_on_load: loaded, saved, focus: (document.activeElement || {}).id || "", db: dbWrites, db_docs: dbDocs,
     storage: opts.includes("--no-storage") ? null : stored}));
   process.exit(0);
 })();

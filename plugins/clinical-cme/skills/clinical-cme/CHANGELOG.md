@@ -5,6 +5,27 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.15.0
+
+- **A setting saved here never undoes another.** Each save changes its own part of the settings as
+  they stand, so one made on another device, or before a slow start of the page, stays.
+- **A mark of done made without a connection is kept** and goes to your other devices with the next
+  sync; two taps in a row both count.
+- A session that could not be read says so and opens at the next try, instead of "only the summary is
+  stored"; a backup that would lack a session is not saved; the session you opened last is the one shown.
+- Search answers at once in a long history. By keyboard, opening and closing a session or marking an
+  entry keeps your place; small grey text is darker. Dates are shown as text whatever they hold.
+
+## Flashcard deck 1.7.2
+
+- **A card changed elsewhere is never written over.** A deck left open in another window or on
+  another device could put the old text back over a rewritten card, or undo a deletion: it now shows
+  the card as it is and writes nothing.
+- **Only a rating is a rating.** Ctrl, Cmd or Alt with a digit (another tab) no longer rates the
+  card, nor does a key when no card is on the screen.
+- A rating waits while you are writing a suggestion, which was lost before. By keyboard the focus goes
+  on with the review; links in a source end where the address ends; Hard is easier to read.
+
 ## Flashcard deck 1.7.1
 
 - **A deck left open keeps up.** Back on the page after five minutes or more, the cards are read
