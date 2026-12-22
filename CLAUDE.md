@@ -22,7 +22,7 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 ## Commands
 
 ```bash
-PYTHONPYCACHEPREFIX=/tmp/pycache git ls-files -z '*.py' | xargs -0 python3 -m py_compile   # as CI: every Python file
+git ls-files -z '*.py' | PYTHONPYCACHEPREFIX=/tmp/pycache xargs -0 python3 -m py_compile   # as CI: every Python file
 python3 -m pytest -q -n auto tests   # CI also runs CME_TEST_SUBPROCESS=1 on main
 ruff format . && ruff check .        # CI's lint job; version pinned in the workflow
 claude plugin validate . && claude plugin validate plugins/clinical-cme   # after manifest/layout changes
