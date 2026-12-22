@@ -76,6 +76,10 @@ never planned because of one.
   would have brought it.
 - An older engine that closes a round saved by this one drops the item's mark; the totals stay,
   but the earlier point may then be asked once more.
+- A mark is lost, and its item counts as an ordinary one (`save` may then name its open gap), when a job is read again after the
+  round's questions were answered but before its first save and another device has recorded a round
+  under its id meanwhile (the round's files then still carry the old id), or when `times.json` is
+  lost after the answers. The draw makes up for it; no other item gets the mark.
 - A new case is only checked against the short line on record: `keys` refuses a stem summary or
   presentation nearly the same as an earlier one, not a case reworded.
 - Since compacting now keeps a question's stem, a plan after a review tells the author more of what

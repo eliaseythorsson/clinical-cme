@@ -590,6 +590,44 @@ def test_the_next_round_of_the_job_has_none_of_the_last_ones_marks(tmp_path, mon
     assert "points" not in t.read_json("times.json") and "points" not in t.read_json("work.json")
 
 
+def test_an_earlier_round_renumbered_while_set_aside_keeps_its_mark(tmp_path, monkeypatch):
+    """The round is closed, the next one started, and the publish refused because another device
+    recorded a round under the same id: the earlier round is applied again under the next id."""
+    t = a_learner(tmp_path, monkeypatch, True)
+    test_turn.play(t)
+    t.run_json("--today", test_turn.DAY, "start", "--work", t.path)
+    fresh = t.p("fresh")
+    shutil.copytree(t.store(), fresh)
+    path = os.path.join(fresh, "data", "state.json")
+    with open(path, encoding="utf-8") as fh:
+        st = json.load(fh)
+    other = graded("CARD-03", 3, None)
+    del other["pair"]
+    rnd = {"items": [other], "title": "t", "summary": "s", "tags": ["x"]}
+    cme.record_round(st, dict(rnd, reflection={"skipped": True}), dt.date(2026, 11, 1))
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    again = ("open", "--work", t.path, "--store", fresh, "--version", "4", "--reread")
+    out = t.run_json(*again)
+    assert out["rebased"]["renumbered"] == {"from": "S0001", "to": "S0002"}
+    ids = [s["id"] for s in t.read_json("publish", "data", "state.json")["sessions"]]
+    assert ids == ["S0001", "S0002"] and saved_pair(t)["of"] == "S0000.1"
+
+
+@pytest.mark.parametrize("damage", ["missing", "broken"])
+def test_without_a_round_in_times_json_the_point_stays_in_the_plan(tmp_path, monkeypatch, damage):
+    t = a_learner(tmp_path, monkeypatch, True)
+    t.begin()
+    t.write("sealed_questions.md", test_turn.Q_KEYS)
+    os.remove(t.p("times.json")) if damage == "missing" else t.write("times.json", "{bro")
+    t.run("answer", "--work", t.path, "--part", "questions", input=test_turn.ANSWERS)
+    assert "decision_point" in json.dumps(t.read_json("plan.json"))
+    t.write("round.json", test_turn.fill(t.read_json("round.json")))
+    t.write("feedback.md", test_turn.FEEDBACK)
+    t.run("save", "--work", t.path)
+    assert saved_pair(t)["of"] == "S0000.1"
+
+
 def test_a_mark_is_only_for_its_own_round_and_item():
     """The next round's plan holds, at the same place, the same topic again or another one."""
     p = {"items": [{"slot": "focused", "topic": "GI-01"}]}

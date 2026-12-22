@@ -481,7 +481,9 @@ def cmd_answer(args):
 
 def _put_points_away(work, kinds):
     """The hidden retests of the items just answered (issue #755) leave the plan, which the
-    examiner may open from now on, for the round's times.json, where `save` reads them."""
+    examiner may open from now on, for the round's times.json, where `save` reads them. A
+    times.json that names no round (lost or damaged since the start) could not say whose they
+    are: the plan then keeps them."""
     path = in_work(work, PLAN_FILE)
     plan = load_json(path) if path else None
     marks = put_away(plan, kinds) if isinstance(plan, dict) else None
@@ -489,6 +491,8 @@ def _put_points_away(work, kinds):
         return
     if marks:
         times = read_times(work)
+        if not times.get("session"):
+            return
         times["points"] = dict(times.get("points") or {}, **marks)
         save_json(times, os.path.join(work, TIMES_FILE))  # before the plan loses them
     save_json(plan, path)
