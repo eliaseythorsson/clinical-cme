@@ -40,7 +40,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,991 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
-| Lookup: a block or the theme | `spacing_theme.md` | 6,188 | 6,500 |
+| Lookup: a block or the theme | `spacing_theme.md` | 6,185 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,445 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,700 | 6,000 |
