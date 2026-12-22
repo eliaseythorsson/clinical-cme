@@ -5,6 +5,7 @@ looked for on the web; evidence_index.py, which does not ship, builds those inde
 
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -896,7 +897,7 @@ def test_a_source_that_gives_no_answer_is_asked_once_more_at_the_end():
         if "af" in url and "/search?" in url:
             order.append("af")
             if len(order) == 1:
-                raise urllib.error.HTTPError(url, 503, "Busy", {}, None)
+                raise urllib.error.HTTPError(url, 503, "Busy", {}, io.BytesIO())
         elif "gone" in url:
             order.append("gone")
         return answer(url)
@@ -913,11 +914,14 @@ def test_a_source_that_gives_no_answer_is_asked_once_more_at_the_end():
     "fault, unanswered",
     [
         (TimeoutError("The read operation timed out"), True),
-        (urllib.error.HTTPError("u", 503, "Service Temporarily Unavailable", {}, None), True),
-        (urllib.error.HTTPError("u", 429, "Too many", {}, None), True),
+        (
+            urllib.error.HTTPError("u", 503, "Service Temporarily Unavailable", {}, io.BytesIO()),
+            True,
+        ),
+        (urllib.error.HTTPError("u", 429, "Too many", {}, io.BytesIO()), True),
         (urllib.error.URLError("connection reset"), True),
         (b"<html>busy</html>", True),
-        (urllib.error.HTTPError("u", 404, "Not Found", {}, None), False),
+        (urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO()), False),
     ],
 )
 def test_no_answer_is_told_from_a_refusal_and_keeps_what_the_build_before_had(fault, unanswered):

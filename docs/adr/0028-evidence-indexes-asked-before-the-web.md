@@ -28,8 +28,8 @@ Decided:
   listed with its identifiers and no text. A source's `expect` words must be in the title
   Europe PMC returns, so that a wrong identifier indexes nothing. No model is involved. A
   source that gives no answer is asked once more at the end and then keeps what the build
-  before had of it (added 2026-12-22: the build of 2026-12-21 was half the size of the one
-  before, and its check had passed).
+  before had of it (added 2026-12-22: the build of 2026-12-21 held the text of 8 guidelines,
+  the one before of 20, and its check had passed).
 - **A learner's own library is theirs.** Documents a learner downloaded themselves are indexed
   by the same script in a private place of theirs and copied into the work folder by the
   assistant. The index is never published, attached or committed to this repository; feedback,

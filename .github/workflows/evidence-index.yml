@@ -49,7 +49,7 @@ jobs:
               # a day Europe PMC does not answer must not replace a good index with a poorer one:
               # a source without an answer keeps what the build before had of it
               lost = s["unanswered"] - s["kept"]
-              assert lost <= s["documents"] / 20, "Europe PMC did not answer: not published"
+              assert lost <= s["documents"] / 50, "Europe PMC did not answer: not published"
               assert s["indexed"] >= 1, "no source has its text: not published"
           if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
               if not (s["indexed"] >= 1 and s["passages"] >= 20):
