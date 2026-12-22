@@ -415,7 +415,8 @@ def reflection_from_form(refl):
 
 def cmd_answer(args):
     """Append what the learner answered for one part to the work folder's answers.md, as it was
-    written. Earlier parts are never rewritten; the same text for the same part is added once."""
+    written. Earlier parts are never rewritten; the same text for the same part is added once (for
+    the notes, once in a row: a second dispute, or its reply, may use the words of the first)."""
     if not os.path.isdir(args.work):
         die("work folder not found: %s" % args.work)
     if args.file:
@@ -438,7 +439,7 @@ def cmd_answer(args):
     path = os.path.join(args.work, ANSWERS_FILE)
     have = answer_blocks(path)
     out = {"ok": True, "part": args.part, "chars": len(text)}
-    if (args.part, text.strip()) in have:
+    if (args.part, text.strip()) in (have[-1:] if args.part == "notes" else have):
         out["already_added"] = True
     else:
         before = read_text(path) if os.path.isfile(path) else ""

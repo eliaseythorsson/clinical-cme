@@ -32,6 +32,7 @@ def turn_sent(E, args, ph, message):
     """File what the assistant has just sent: the log's copy where the round keeps one, and the
     round's clock from it."""
     p, work = ph["phase"], args.work
+    E.stamp_time(args.at)  # a bad --at stops here, before anything is written
     ahead = p == T.MARKING and T.by_item(E, work, ph)  # drafted item by item (#717)
     if getattr(args, "piece", False) and (
         p != T.QFEEDBACK and not ahead or T.dispute_pending(E, work)
@@ -152,12 +153,14 @@ def questions_feedback_sent(E, work, args, message):
     before, is still taken, and the case in it compared with `present`'s."""
     code, case = T.call(E, ["present", "--work", work, "--block", "case"])
     case = case.strip() if not code else ""
-    head = case.splitlines()[0].strip() if case else ""
+    # the case's first line, as a line of its own: "Case" alone may stand anywhere in the feedback
+    first = re.escape(case.splitlines()[0].strip()) if case else ""
+    head = re.search(r"^[ \t]*%s[ \t]*$" % first, message, re.M) if first else None
     nxt = {}
     if case and case in message:
         feedback = message[: message.index(case)]
-    elif head and head in message:
-        feedback = message[: message.index(head)]
+    elif head:
+        feedback = message[: head.start()]
         if normal(case) not in normal(message):
             nxt["fix"] = [
                 "the case as sent differs from what `present` printed: send nothing again; grade what "
@@ -246,12 +249,17 @@ def feedback_piece(E, work, args, message, marking=False):
         e = {"what": "sent:questions_feedback", "at": E.stamp_time(args.at), "by": "sent"}
         e.update(open=True, pieces=0)
         doc["stamps"].append(e)
+        new = True
     else:
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write("\n" + message.rstrip() + "\n")
-    e["pieces"] += 1
-    e["words"] = len(E.read_text(path).split())
-    E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+        # the last piece given again (the command run twice) is filed already
+        new = not ("\n\n" + E.read_text(path)).endswith("\n\n" + message.rstrip() + "\n")
+        if new:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write("\n" + message.rstrip() + "\n")
+    if new:
+        e["pieces"] += 1
+        e["words"] = len(E.read_text(path).split())
+        E.save_json(doc, os.path.join(work, E.TIMES_FILE))
     key = T.next_item(E, work) if marking else None
     if key:
         return {"mark": T.grading_form(work, item=key), "then": "turn"}
