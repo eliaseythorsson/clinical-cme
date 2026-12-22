@@ -119,6 +119,7 @@ from .utilities import (
     read_text,
     repeat_write,
     save_json,
+    save_text,
     today_from,
 )
 from .work import (
@@ -449,11 +450,12 @@ def cmd_answer(args):
         out["already_added"] = True
     else:
         before = read_text(path) if os.path.isfile(path) else ""
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(
-                ("\n" if before and not before.endswith("\n") else "")
-                + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text)
-            )
+        save_text(
+            before
+            + ("\n" if before and not before.endswith("\n") else "")
+            + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text),
+            path,
+        )
         have.append((args.part, text.strip()))
         out["at"] = stamp(
             args.work, "answer:" + args.part, args.at
@@ -933,9 +935,14 @@ def cmd_close(args):
     )  # the reflection arrived: the round's clock stops
     measured = measured_time(times, sid)
     deck = deck_input(args.deck)  # the deck as read at the close (#104), before anything is written
-    refl = reflection_from_form(
-        load_json_arg(reflection) or {}
-    )  # the reflection form, without its scaffolding
+    form = load_json_arg(reflection) or {}
+    refl = reflection_from_form(form)  # the reflection form, without its scaffolding
+    if isinstance(form, dict) and FORM_KEY in form and not any(refl.values()):
+        die(
+            "the reflection form in %s is not filled in: fill it from the learner's reflection, or "
+            "set `skipped` true when they skipped it, and run close again. Nothing was recorded."
+            % REFLECTION_FILE
+        )
     filed = next((s.get("usage") for s in st["sessions"] if s.get("id") == sid), None)
     res = reflect_round(st, refl, today, sid, measured, base)
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)

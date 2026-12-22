@@ -725,3 +725,45 @@ def test_turn_run_again_in_a_phase_files_nothing_twice(tmp_path, shape, phase):
         sorted(os.listdir(t.path)),
     )
     assert after == before
+
+
+# ---------------------------------------------------------------- what was sent against what was printed
+
+
+@pytest.mark.parametrize("sent, flagged", [(None, False), ("Q1. Another stem.", True)])
+def test_the_short_questions_after_stage_1_are_compared_with_what_was_printed(
+    tmp_path, sent, flagged
+):
+    t = learner(tmp_path, "case_first")
+    drive_until(t, "questions")
+    out = t.turn("--sent", input=sent or "Now:\n\n" + t.turn()["next"]["present"])
+    assert out["phase"] == "asked"
+    assert ("does not hold the short questions exactly" in str(out["next"].get("fix"))) is flagged
+
+
+@pytest.mark.parametrize(
+    "shape, what", [("case_first", "hold the case exactly"), ("questions_one_step", "questions")]
+)
+def test_a_first_message_not_as_printed_is_flagged_by_its_part(tmp_path, shape, what):
+    for sent in (None, "Something else."):
+        folder = tmp_path / str(bool(sent))
+        folder.mkdir()
+        t = learner(folder, shape)
+        t.begin()
+        for name, text in authored(t).items():
+            t.write(name, text)
+        printed = t.turn()["next"]["present"]
+        nxt = t.turn("--sent", input=sent or "Hello.\n\n" + printed)["next"]
+        assert what in nxt["fix"][0] if sent else "fix" not in nxt
+
+
+@pytest.mark.parametrize("tail", ["", "\n\nThe case follows."])
+def test_the_feedback_is_logged_whole_when_the_case_cannot_be_printed(tmp_path, tail):
+    """The case's file gone between its print and the filing: there is no case to cut the message at,
+    and an empty one would be found at its start."""
+    t = learner(tmp_path, "questions_one_step")
+    drive_until(t, "questions_feedback")
+    os.remove(t.p("sealed_case.md"))
+    t.turn("--sent", input="**Q1** right." + tail)
+    log = Path(t.p("feedback_questions.md")).read_text(encoding="utf-8")
+    assert log == "**Q1** right." + tail + "\n"
