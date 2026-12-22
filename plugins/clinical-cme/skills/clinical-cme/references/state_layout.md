@@ -111,7 +111,7 @@ from the last summary read, waiting for a plan; the plan's `cards_rewrite` carri
 the author, not handed again while the summary lists the same text), `suggest_replies` ({fact
 key: {`text`, `on`, `reason`, `session`}}: the answer to each suggestion a saved round did not take
 into a released rewrite, sent to the deck as `cards/suggestions.json` until the summary no longer
-lists that suggestion) and `replies_sent` (what the last close sent, `<deck id>@<text>`). The page file shows it as `deck` (`page_state.md` §7):
+lists that suggestion) and `replies_sent` (what the last close sent, `<deck id>@<text>`), `deleted` (the fact keys the learner deleted, `deck.md` §3). The page file shows it as `deck` (`page_state.md` §7):
 the link, the counts and recall by topic tested, never a fact key or a gap. `suspended` (#108,
 only while there are some): the suspensions for a changed source last sent to the deck
 (`<deck id>@<round>`), so that `save` knows whether a close has a list to send (`deck_suspend`).

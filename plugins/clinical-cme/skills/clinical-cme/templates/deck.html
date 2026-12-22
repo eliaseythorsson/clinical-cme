@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.4.0">
+<meta name="cme-deck-version" content="1.5.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -91,6 +91,12 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-list{display:flex;flex-direction:column;gap:8px}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
+.retired-item .mini{flex:none}
+/* #758: delete a card, undo it, and the old cards with several blanks */
+.undo-bar{display:flex}
+#more summary{cursor:pointer;font-weight:600;font-size:.95rem;padding:6px 0}
+#more details[open] summary{margin-bottom:8px}
+.mini.armed{color:var(--again);border-color:var(--again);font-weight:600}
 /* #207: Figures to add. The learner's own screenshot of a suggested figure, on the back only */
 .shot{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);align-self:flex-start}
 .fig-list{display:flex;flex-direction:column;gap:10px}
@@ -136,6 +142,16 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
     </div>
     <h2>Retired cards (<span id="n-retired">0</span>)</h2>
     <div class="retired-list" id="retired-list"></div>
+    <div id="old-box" hidden>
+      <h2>Old cards with several blanks (<span id="n-old">0</span>)</h2>
+      <p class="note">From before each card held one fact and one blank. Deleting them saves a copy (CSV) first where this view can save files. Their facts come back only if a later round covers them. Your other cards stay as they are.</p>
+      <div class="row"><button class="mini" id="old-delete" type="button">Delete them all</button></div>
+    </div>
+    <details id="deleted-box" hidden>
+      <summary>Deleted cards (<span id="n-deleted">0</span>)</summary>
+      <div class="row" id="old-restore-row" hidden><button class="mini" id="old-restore" type="button">Bring back all the old cards</button></div>
+      <div class="retired-list" id="deleted-list"></div>
+    </details>
   </section>
   <div class="cram-bar" id="cram-bar" hidden>
     <span>Cramming <b id="cram-tag"></b>, <span id="cram-left"></span> left: these reviews do not change your schedule.</span>
@@ -161,11 +177,13 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
         <div class="card-links">
           <button class="flag" id="suggest" type="button">Suggest</button>
           <button class="flag" id="flag" type="button">This card is wrong</button>
+          <button class="flag" id="delete" type="button">Delete</button>
         </div>
       </div>
     </div>
   </main>
   <div class="status" id="status" role="status"></div>
+  <div class="undo-bar" id="undo-bar" hidden><button class="mini" id="undo-delete" type="button">Undo delete</button></div>
   <div class="bar" id="bar-show" hidden>
     <button class="btn primary" id="show-answer" type="button">Show answer</button>
   </div>
@@ -262,7 +280,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.4.0";
+  const VERSION = "1.5.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -335,11 +353,41 @@ var DeckCore = (function(){
   function flagAll(cards, card, today){
     return sameStatement(cards, card).filter(c => c && !c.gone).map(c => c.id === card.id || !c.suspended ? flag(c, today) : c);
   }
+  // #758: Delete. The card (a statement: every blank it has left) leaves the deck for good, `gone`
+  // like a card laid to rest, with `deleted` beside it: {on, old} (`old`: with all the old cards
+  // at once). Nothing else of it changes, so restore() brings it back as it was, schedule,
+  // reviews, Retire and flag included. Returns the cards that changed.
+  const isStatement = (c) => !!c && (!!c.statement || blankNumbers(c.cloze).length > 1);
+  const laidOut = (c, today, old) => Object.assign({}, c, {gone: today, deleted: {on: today, old: !!old}});
+  const laidBack = (c) => { const out = Object.assign({}, c); delete out.gone; delete out.deleted; return out; };
+  const remove = (cards, card, today) => sameStatement(cards, card).filter(c => c && !c.gone).map(c => laidOut(c, today, false));
+  const restore = (cards, card) => sameStatement(cards, card).filter(c => c && c.deleted).map(laidBack);
+  // the cards from before one fact, one blank (#664) still in the deck, retired and set-aside too
+  const oldCards = (cards) => cards.filter(c => c && !c.gone && isStatement(c));
+  const removeOld = (cards, today) => oldCards(cards).map(c => laidOut(c, today, true));
+  const restoreOld = (cards) => cards.filter(c => c && c.deleted && c.deleted.old).map(laidBack);
+  // one entry per card, a statement's blanks together: what a count and a list show
+  function perCard(cards){
+    const seen = new Set();
+    return cards.filter(c => { const k = String(c.statement || c.id); return !seen.has(k) && seen.add(k); });
+  }
+  // What a round's file may not do to a deleted card: rewrite it, split it (`replaces`) or add it
+  // again. Only a card the learner asked for in a round (`requested`, an update of its fact)
+  // takes its place.
+  const askedAgain = (c) => !!c && c.requested === true && c.update === true;
+  function staysDeleted(have, incoming){
+    if (!incoming || askedAgain(incoming)) return false;
+    const root = String(incoming.id);
+    for (const c of have.values())
+      if (c && c.deleted && (c.id === root || c.statement === root || (incoming.replaces && c.fact === incoming.replaces))) return true;
+    return false;
+  }
   // What to write for one card of a round's file: merge() for the card, or for each sibling of a
   // statement. An update of a statement also lays to rest (`gone`, out of review for good) a
   // card of its old text that the new one no longer has (fewer blanks, or one blank where there
   // were several, and the other way round).
   function mergeAll(have, incoming, today, n){
+    if (staysDeleted(have, incoming)) return [];            // #758
     const sibs = siblings(incoming), out = [];
     for (const s of sibs) {
       const card = merge(have.get(s && s.id), s, today, n);
@@ -479,7 +527,17 @@ var DeckCore = (function(){
   // card text): the cards failed in review (FSRS lapses; the engine decides which are struggling),
   // the cards set aside until rewritten, and recall by topic over the last RECALL_DAYS days
   // (scheduled reviews only: a second look the same day is not a test of memory).
-  const LIST_MAX = 200, RECALL_DAYS = 90;
+  // #758: the deleted cards, by fact key alone, so that no round writes them again: `deleted` the
+  // keys; the old statements' two-part keys are left out, and `no_statements` says so, once none
+  // is left in the deck (Claude passes the summary on at every close, so it is kept short).
+  const LIST_MAX = 200, RECALL_DAYS = 90, DELETED_MAX = 1000;
+  function deletions(cards){
+    const twoPart = (f) => String(f).split("/").length === 2;
+    const live = new Set(cards.filter(c => c && !c.gone && c.fact).map(c => c.fact));
+    const facts = [...new Set(cards.filter(c => c && c.deleted && c.fact).map(c => c.fact))].filter(f => !live.has(f)).sort();
+    const none = facts.some(twoPart) && ![...live].some(twoPart);
+    return {deleted: (none ? facts.filter(f => !twoPart(f)) : facts).slice(0, DELETED_MAX), no_statements: none};
+  }
   function feedback(cards, today){
     const keep = (c) => ({fact: c.fact || null, topic: c.topic || null, subtopic: c.subtopic || null});
     // one entry per key: a statement's siblings share it (#201), the most lapses kept
@@ -523,7 +581,7 @@ var DeckCore = (function(){
     return {format: 1, version: VERSION, updated: today, total: cards.filter(c => !c.gone).length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
-            merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
+            merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today), ...deletions(cards)};
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed. With
@@ -568,7 +626,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>
@@ -627,7 +685,7 @@ var DeckComforts = (function(){
   }
 
   // ---- exports -----------------------------------------------------------------------------
-  // CSV (RFC 4180): one row per card, every card (retired and set-aside ones too), with its
+  // CSV (RFC 4180): one row per card, every card (retired, set-aside and deleted ones too), with its
   // review history in `reviews`: date:rating:elapsed days:interval days, ";" between reviews
   // (rating 1 Again, 2 Hard, 3 Good, 4 Easy). #202: a statement (#201) is one row, as it is one
   // Anki note: under its id, its content once, its blanks' schedules summed up (`reps`, `lapses`;
@@ -636,7 +694,7 @@ var DeckComforts = (function(){
   // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
+                       "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -679,6 +737,7 @@ var DeckComforts = (function(){
             due: one ? c.due : (dues[0] || use.map(x => x.due).filter(Boolean).sort()[0]),
             stability: one ? c.s : null, difficulty: one ? c.d : null, reps: sum("reps"), lapses: sum("lapses"),
             retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
+            deleted: (first("deleted") || {}).on || "",      // #758: the day the learner deleted it
             suspended: first("suspended"), flag: first("flag"),
             suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
             figure: (DeckCore.figureOf((use.find(x => DeckCore.figureOf(x.figure)) || {}).figure) || {}).link || "",   // #208: the suggested figure's link
@@ -1013,6 +1072,7 @@ var DeckFigures = (function(){
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
+    offerUndo(null);                        // #758: Bring back under More from here on
     if (cramList) return cramRate(g);       // a cram writes nothing
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
@@ -1050,6 +1110,104 @@ var DeckFigures = (function(){
       status("Could not set the card aside. Check the connection and try again.", true);
     } finally { busy = false; }
     if (!$("status").className.includes("err")) showCard();
+  }
+
+  // #758: Delete, on the answer side of any card, in one tap: Undo stands under the card until the
+  // next review, and Bring back under More for good.
+  let undoCard = null, oldArmed = false, copyFailed = false;
+  function offerUndo(card){ undoCard = card; $("undo-bar").hidden = !card; }
+  // writes the changed cards one by one; what was written stays written when one fails
+  async function putAll(changed, each){
+    let n = 0;
+    try {
+      for (const next of changed) {
+        await Store.putCard(next);
+        const at = cards.findIndex(c => c.id === next.id);
+        if (at >= 0) cards[at] = next;
+        n++;
+        if (each) each(n);
+      }
+    } finally { if (n) scheduleSummary(); }
+  }
+  async function deleteCard(){
+    if (!cur || busy || $("back").hidden) return;
+    busy = true;
+    today = localDay();
+    const gone = cur, all = DeckCore.remove(cards, cur, today);
+    let failed = false;
+    try {
+      await putAll(all);
+      if (cramList) { const ids = new Set(all.map(c => c.id)); cramList = cramList.filter(c => !ids.has(c.id)); }
+      status(all.length > 1 ? `Deleted, with all ${all.length} blanks of this card.` : "Deleted.");
+      offerUndo(gone);
+    } catch (e) {
+      failed = true;
+      status("Could not delete the card. Check the connection and try again.", true);
+    } finally { busy = false; }
+    if (!failed) showCard();
+  }
+  async function restoreCard(id){
+    const card = cards.find(c => c.id === id);
+    if (!card || busy) return;
+    const all = DeckCore.restore(cards, card);
+    if (!all.length) return;
+    busy = true;
+    try {
+      await putAll(all);
+      if (cramList) cramList = all.filter(c => c.id === card.id && DeckCore.active(c)).concat(cramList);
+      if (undoCard && all.some(c => c.id === undoCard.id)) offerUndo(null);
+      status("Back in the deck, as it was.");
+    } catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
+    finally { busy = false; }
+    showCard();
+  }
+  function restoreFromList(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+    const id = b ? b.getAttribute("data-id") : null;
+    return restoreCard(id);
+  }
+  // The old cards with several blanks, all at once: asked twice, a copy saved first where this
+  // view can save files. A copy that could not be saved stops it; tapping again goes on without.
+  function unarmOld(){ oldArmed = false; copyFailed = false; $("old-delete").textContent = "Delete them all"; $("old-delete").className = "mini"; }
+  async function deleteOld(){
+    const old = DeckCore.oldCards(cards), n = DeckCore.perCard(old).length;
+    if (!n || busy || cramList) return;
+    const armOld = (text) => { oldArmed = true; $("old-delete").textContent = text; $("old-delete").className = "mini armed"; };
+    if (!oldArmed) return armOld(`Delete ${n} card${n === 1 ? "" : "s"}? Tap again`);
+    busy = true;
+    today = localDay();
+    let done = 0;
+    try {
+      if (downloads && !copyFailed) {
+        const copy = DeckComforts.csv(old.slice().sort(DeckComforts.byRelease));
+        try { await downloads.save({filename: `clinical-cme-old-cards-${today}.csv`, data: "\ufeff" + copy}); }
+        catch (e) {
+          copyFailed = true;
+          armOld("Delete without a copy? Tap again");
+          return status("The copy could not be saved, so nothing was deleted. You can delete them without it: they stay under Deleted cards, with Bring back.", true);
+        }
+      }
+      const all = DeckCore.removeOld(cards, today);
+      await putAll(all, (k) => { done = k; if (k % 10 === 0) $("old-delete").textContent = `Deleting… ${k} of ${all.length}`; });
+      offerUndo(null);
+      status(`Deleted ${n} old card${n === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`);
+    } catch (e) {
+      status(done ? "Stopped part-way: some of the old cards are still here. Check the connection and tap Delete them all again."
+                  : "Could not delete the old cards. Check the connection and try again.", true);
+    } finally { busy = false; }
+    unarmOld();
+    showCard();
+  }
+  async function restoreOld(){
+    const all = DeckCore.restoreOld(cards);
+    if (!all.length || busy || cramList) return;
+    busy = true;
+    try {
+      await putAll(all, (k) => { if (k % 10 === 0) $("old-restore").textContent = `Bringing back… ${k} of ${all.length}`; });
+      status("The old cards are back, as they were.");
+    } catch (e) { status("Stopped part-way: some of the old cards are not back yet. Check the connection and try again.", true); }
+    finally { busy = false; $("old-restore").textContent = "Bring back all the old cards"; }
+    showCard();
   }
 
   // Suggest: a box under the answer for what the learner thinks belongs on this card. The card
@@ -1202,12 +1360,25 @@ var DeckFigures = (function(){
     $("tag-filter").value = filterTag;
     $("cram").disabled = !filterTag;
     renderFigures();
-    const retired = cards.filter(c => c.retired).sort(DeckComforts.byRelease);
+    const retired = cards.filter(c => c.retired && !c.deleted).sort(DeckComforts.byRelease);
     $("n-retired").textContent = String(retired.length);
     $("retired-list").innerHTML = retired.length ? retired.map(c =>
       `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
       `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("")
       : `<p class="note">None. Retire is offered for a card you got right 4 times in a row, once its interval is 3 weeks or more.</p>`;
+    // #758: the old cards still here, and the deleted ones, latest first
+    const old = DeckCore.perCard(DeckCore.oldCards(cards)).length;
+    $("old-box").hidden = !old;
+    $("n-old").textContent = String(old);
+    unarmOld();
+    const deleted = DeckCore.perCard(cards.filter(c => c.deleted)).sort((a, b) =>
+      String(b.deleted.on || "").localeCompare(String(a.deleted.on || "")) || DeckComforts.byRelease(a, b));
+    $("deleted-box").hidden = !deleted.length;
+    $("n-deleted").textContent = String(deleted.length);
+    $("old-restore-row").hidden = !deleted.some(c => c.deleted.old);
+    $("deleted-list").innerHTML = deleted.map(c =>
+      `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
+      `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("");
   }
   function chooseTag(){
     if (cramList) return;
@@ -1504,6 +1675,12 @@ var DeckFigures = (function(){
   $("export-anki").addEventListener("click", () => exportFile("anki"));
   $("more-open").addEventListener("click", () => { $("more").hidden = !$("more").hidden; $("more-open").setAttribute("aria-expanded", String(!$("more").hidden)); });
   $("flag").addEventListener("click", flagCard);
+  // #758
+  $("delete").addEventListener("click", deleteCard);
+  $("undo-delete").addEventListener("click", () => restoreCard(undoCard && undoCard.id));
+  $("deleted-list").addEventListener("click", restoreFromList);
+  $("old-delete").addEventListener("click", deleteOld);
+  $("old-restore").addEventListener("click", restoreOld);
   $("suggest").addEventListener("click", openSuggest);
   $("suggest-cancel").addEventListener("click", closeSuggest);
   $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));

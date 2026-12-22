@@ -652,11 +652,17 @@ def card_fact_keys(st, exclude=None):
     return {k for k, sids in card_fact_index(st).items() if any(x != exclude for x in sids)}
 
 
-def card_facts_for_author(st):
+def card_facts_for_author(st, past=False):
     """The plan's `card_facts`: the known fact keys, compact, grouped by their subject (the part
-    before the first '/'): {"levetiracetam": ["status-epilepticus/dose", …], …}, sorted."""
+    before the first '/'): {"levetiracetam": ["status-epilepticus/dose", …], …}, sorted. A card
+    the learner deleted (#758) stays on it, so that its fact is not written again; an old
+    statement deleted does not, so that a later round may card its facts one by one, except for the
+    jobs that card past rounds (`past`: their facts are not made again)."""
     out = {}
-    for key in sorted(card_fact_keys(st)):
+    keys = card_fact_keys(st)
+    if not past:
+        keys -= {k for k in deck_deleted(st) if STATEMENT_KEY_RE.match(k)}
+    for key in sorted(keys):
         subject, _, rest = key.partition("/")
         out.setdefault(subject, []).append(rest)
     return out
@@ -871,8 +877,13 @@ def cmd_request_card(args):
         st = current_ledger(work, info)[0]
     except CmeError:  # no ledger to read: the fact-key rule waits for `save`
         st = None
+    known = known_fact_keys(work, st, info.get("session_id"))
     cards, problems = requested_cards(
-        files, headers, marked_items(work), known_fact_keys(work, st, info.get("session_id"))
+        files,
+        headers,
+        marked_items(work),
+        # a card the learner deleted may be asked for again as a new one (#758)
+        known if known is None else known - deck_deleted(st),
     )
     counts = card_checks(cards, files.get(REQUEST_EVIDENCE))
     saved = bool(info.get("saved")) and (info["saved"] or {}).get("session") == info.get(
@@ -1080,10 +1091,18 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "asked_out",
             "twice",
             "waiting",
+            "deleted",
         ),
         0,
     )
+    deleted = deck_deleted(st)
     for c in cards:
+        # #758: the learner deleted it, and did not ask for it
+        if is_deleted_card(c, deleted) and (c["item"] == REWRITE_ITEM or c["item"] in graded):
+            n["deleted"] += 1
+            continue
+        if c.get("requested") and c.get("fact") in deleted:  # asked for again: it takes its place
+            c.update(update="yes", _repeat=False, _no_original=False)
         # one fact key, one card, within the round too: a card on a fact key already released in
         # this round is left out and the first kept (the lint blocks two in a round prepared ahead;
         # a round written live reaches `save` unchecked); counted in `repeated`
@@ -1319,6 +1338,11 @@ def _release_warnings(n, warnings):
             "that fact key and the card is not marked 'update: yes' (references/standards_cards_writing.md, "
             "rule 13)" % (n["repeated"] - n["twice"])
         )
+    if n["deleted"]:
+        warnings.append(
+            "%d card(s) were not released: the learner deleted the card on that fact "
+            "(references/deck.md §3)" % n["deleted"]
+        )
     if n["twice"]:
         warnings.append(
             "%d card(s) were not released: their fact key is on a card released earlier in this "
@@ -1533,7 +1557,7 @@ def release_signed_cards(st, sid, today, have=()):
     """`save` of round `sid`: the waiting cards marked signed (or released by this round's save
     before, when it runs again), released as the round's cards; a card on a fact the learner has
     from another round, or among `have` (this round's), leaves the list unreleased."""
-    known = card_fact_keys(st, exclude=sid) | set(have)
+    known = card_fact_keys(st, exclude=sid) | set(have) | deck_deleted(st)
     out, keep = [], []
     for e in cards_waiting(st):
         if not e.get("signed") or e.get("released") not in (None, sid):
@@ -1584,7 +1608,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.4.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.4.0">
+DECK_VERSION = "1.5.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.5.0">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1889,8 +1913,9 @@ DECK_FEEDBACK_KEYS = (
     "suggested",
     "suggest_done",
     "suggest_replies",
-    "replies_sent",
-)  # the learner's suggestions
+    "replies_sent",  # the learner's suggestions
+    "deleted",  # #758
+)
 DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
 SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
 DECK_LIST_MAX = 200
@@ -1910,6 +1935,43 @@ def deck_fact_list(raw, need=()):
         ):
             out.append(e)
     return out[:DECK_LIST_MAX]
+
+
+# Deleted cards (#758): the learner deletes any card on the deck page, which keeps it out of review
+# and out of reach of every round's file until it is brought back there. The summary names the
+# deleted cards by fact key (`deleted`), and says when no old statement is left (`no_statements`)
+# in place of naming those; the close keeps the keys in the ledger (`deck.deleted`, replaced from
+# each summary, so a card brought back leaves it). From it: the fact is not written, rewritten or
+# released again, unless the learner asks for the card in a round (`requested`).
+DECK_DELETED_MAX = 1000
+
+
+def deck_deleted(st):
+    """The fact keys of the cards the learner deleted, as of the last close that read the deck."""
+    led = st.get("deck") if isinstance(st, dict) and isinstance(st.get("deck"), dict) else {}
+    got = led.get("deleted")
+    return {f for f in got if isinstance(f, str)} if isinstance(got, list) else set()
+
+
+def note_deck_deleted(st, summary):
+    """`close --deck`: the summary's deleted cards into the ledger's `deck.deleted`. A summary
+    without the list (a deck page older than 1.5.0) changes nothing."""
+    raw = summary.get("deleted")
+    if not isinstance(raw, list):
+        return
+    facts = {f for f in raw[:DECK_DELETED_MAX] if isinstance(f, str) and CARD_KEY_RE.match(f)}
+    if summary.get("no_statements") is True:
+        facts |= {f for f in card_fact_index(st) if STATEMENT_KEY_RE.match(f)}
+    if facts:
+        st["deck"]["deleted"] = sorted(facts)
+    else:
+        st["deck"].pop("deleted", None)
+
+
+def is_deleted_card(c, deleted):
+    """Whether a kit's card would bring back one the learner deleted: its fact, or the statement it
+    was split from. Never a card they asked for in the round."""
+    return not c.get("requested") and (c.get("fact") in deleted or c.get("_replaces") in deleted)
 
 
 def deck_struggling(summary):
@@ -2135,6 +2197,7 @@ def deck_feedback(st, summary, today, sid=None):
     rewritten = {f: r for f, r in (led.get("rewrite_sent") or {}).items() if r not in merged}
     suspended = deck_fact_list(summary.get("suspended"))
     flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
+    note_deck_deleted(st, summary)
     led["rewrite_sent"] = rewritten
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
@@ -2284,6 +2347,8 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
         and e.get("reason") != SOURCE_CHANGED
     ]
     suggestion_entries(led, out)  # the learner's suggestions: on their card's entry, else last
+    deleted = deck_deleted(st)
+    out = [e for e in out if e.get("fact") not in deleted]  # #758: none for a card deleted
     return out if cap is None else out[:cap]
 
 
@@ -2726,9 +2791,13 @@ def note_card_sources(st, released, plan, today):
 def changed_card_sources(st, idx):
     """The cards whose guideline the records `idx` (effective: central and the learner's) say has
     moved on: superseded (a successor down the chain), or changed in place after the card was
-    checked (the finding's `since`). {fact: what the suspension records}."""
+    checked (the finding's `since`). {fact: what the suspension records}. Not a card the learner
+    deleted (#758)."""
     out = {}
+    deleted = deck_deleted(st)
     for fact, e in card_ledger(st)["cites"].items():
+        if fact in deleted:  # #758: nothing to set aside; suspended again once brought back
+            continue
         tag = e.get("guideline")
         r = idx.get(tag) or {}
         since = r.get("since") or r.get("last_checked")
