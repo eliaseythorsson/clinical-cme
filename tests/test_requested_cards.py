@@ -9,10 +9,13 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 from examples import cme
 from test_cards import CHECKED_SOURCE, card, verdicts, with_cards
-from test_deck import SUMMARY, URL, page_round
+from test_deck import DAY, SUMMARY, URL, page_round
 from test_deck import close as deck_close
+from test_deck import page as deck_page
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 ASKED = "vancomycin/meningitis/trough"
@@ -313,6 +316,179 @@ def test_a_requested_card_reaches_the_deck_of_a_page_store(tmp_path):
         and asked[0]["id"] == cme.deck_card_id(ASKED)
         and asked[0]["requested"] is True
     )
+
+
+def deck_files(out):
+    return {f["as"]: f["path"] for f in (out.get("deck") or {}).get("files") or []}
+
+
+@pytest.mark.parametrize("kit", [True, False])
+def test_a_card_asked_for_after_the_save_sent_the_cards_goes_to_the_deck_at_the_close(
+    tmp_path, kit
+):
+    """#767: the save sent the round's cards (`save --deck`, or had none to send): the close sends
+    the one added since, alone, in a file of its own: the deck may have read the round's already."""
+    rnd = page_round(tmp_path)
+    if not kit:
+        for name in ("kit_questions.md", "kit_case.md"):
+            path = Path(rnd.path) / name
+            path.write_text(path.read_text(encoding="utf-8").split("## Cards")[0])
+    deck = json.dumps({"url": URL, "summary": SUMMARY})
+    saved = rnd.run_json("--today", DAY, "save", "--work", rnd.path, "--deck", deck)
+    assert ("cards/S0001.json" in deck_files(saved)) is kit
+    if kit:
+        assert "deck" not in deck_close(rnd)  # nothing added since: nothing sent
+    ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    first = deck_close(rnd)
+    assert first["cards"]["requested_now"] == 1
+    for out in (first, deck_close(rnd)):  # the close run again writes the same
+        files = deck_files(out)
+        # the save's file with it, in case its publish failed: a deck that read it skips it
+        assert out["deck"]["cards"] == (4 if kit else 1) and ("cards/S0001.json" in files) is kit
+        sent = json.loads(Path(files["cards/S0001-rq.json"]).read_text())
+        assert sent["session"] == "S0001-rq"
+        assert [(c["fact"], c["session"]) for c in sent["cards"]] == [(ASKED, "S0001")]
+        index = json.loads(Path(files["cards/index.json"]).read_text())["sessions"]
+        assert index == (["S0001"] if kit else []) + ["S0001-rq"]
+    # a deck opened since the save has read the round's file: it adds the card all the same
+    page = deck_page(tmp_path, db={}, files=Path(rnd.path) / "deck")
+    assert page["db"]["deck/summary"]["merged"] == index
+    before = {"deck/summary": dict(page["db"]["deck/summary"], merged=["S0001"])}
+    page = deck_page(tmp_path, db=before, files=Path(rnd.path) / "deck")
+    assert "cards/" + cme.deck_card_id(ASKED) in page["db"]
+
+
+def save_to_deck(rnd, deck=True):
+    more = ["--deck", json.dumps({"url": URL, "summary": SUMMARY})] if deck else []
+    return rnd.run_json("--today", DAY, "save", "--work", rnd.path, *more)
+
+
+def read_by_the_deck(tmp_path, rnd, db):
+    """The deck page opened on the files as published so far."""
+    return deck_page(tmp_path, db=db, files=Path(rnd.path) / "deck")["db"]
+
+
+@pytest.mark.parametrize("deck_again", [True, False])
+@pytest.mark.parametrize("asked_before", [True, False])
+def test_a_round_saved_again_still_sends_a_card_added_since_in_a_file_of_its_own(
+    tmp_path, deck_again, asked_before
+):
+    """`turn` saves again after a correction, with or without `--deck`: the facts first sent stay
+    known, so the close never puts a new card in the file the deck has read."""
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    db = read_by_the_deck(tmp_path, rnd, {})
+    if asked_before:
+        ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    again = save_to_deck(rnd, deck_again)
+    assert ("cards/S0001.json" in deck_files(again)) is deck_again
+    if not asked_before:
+        ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    closed = deck_close(rnd)
+    sent = deck_files(again) if asked_before and deck_again else deck_files(closed)
+    assert "cards/S0001-rq.json" in sent
+    assert "cards/" + cme.deck_card_id(ASKED) in read_by_the_deck(tmp_path, rnd, db)
+
+
+@pytest.mark.parametrize("asked", [True, False])
+@pytest.mark.parametrize("saved_again", [True, False])
+def test_a_close_repairs_a_publish_that_failed_at_the_save(tmp_path, saved_again, asked):
+    """The save's deck files never reached the deck: those the close writes hold them all. A round
+    saved again without the deck has them sent again by the close even with nothing added."""
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    if saved_again:
+        save_to_deck(rnd, deck=False)
+    if asked:
+        ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    for _ in range(2):
+        out = deck_close(rnd)
+        cards = [
+            c["fact"]
+            for name, path in deck_files(out).items()
+            if name.startswith("cards/S")
+            for c in json.loads(Path(path).read_text())["cards"]
+        ]
+        assert len(cards) == len(set(cards)) == (3 + asked if saved_again or asked else 0)
+        assert (ASKED in cards) is asked
+
+
+def test_a_close_that_only_refreshes_the_count_writes_no_file(tmp_path):
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    out = deck_close(rnd, {"url": URL, "summary": SUMMARY})
+    assert out["deck"]["files"] == [] and out["deck"]["cards"] == 0
+
+
+def test_a_save_with_the_deck_sends_all_again_after_one_without_it(tmp_path):
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    save_to_deck(rnd, deck=False)
+    assert "cards/S0001.json" in deck_files(save_to_deck(rnd))
+    assert "deck" not in deck_close(rnd)  # sent at the save: nothing left for the close
+
+
+def test_a_close_that_sends_only_a_list_takes_the_saves_cards_with_it(tmp_path):
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    st = rnd.read_json("publish", "data", "state.json")
+    aside = {"fact": KIT_FACT, "reason": "source_changed", "session": "S0001"}
+    st["deck"]["rewrite"] = [aside]
+    rnd.write("publish/data/state.json", json.dumps(st))
+    files = deck_files(deck_close(rnd))
+    assert {"cards/suspended.json", "cards/S0001.json"} <= set(files)
+
+
+def test_a_save_again_without_the_deck_keeps_what_its_summary_fed_back(tmp_path):
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd)
+    fed = rnd.read_json("work.json")["deck_fed"]
+    save_to_deck(rnd, deck=False)
+    assert rnd.read_json("work.json")["deck_fed"] == fed
+
+
+@pytest.mark.parametrize("sent_at_save", [True, False])
+def test_each_card_added_after_a_close_goes_in_a_new_file(tmp_path, sent_at_save):
+    rnd = page_round(tmp_path)
+    save_to_deck(rnd, sent_at_save)
+    ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    first = deck_files(deck_close(rnd))
+    assert "cards/S0001.json" in first and ("cards/S0001-rq.json" in first) is sent_at_save
+    db = read_by_the_deck(tmp_path, rnd, {})
+    assert "cards/" + cme.deck_card_id(ASKED) in db
+    ask(rnd, card("Q1", ASKED), card("Q2", ASKED2, topic="NEURO-04"), checked=(ASKED, ASKED2))
+    new = "cards/S0001-rq%s.json" % ("2" if sent_at_save else "")
+    for _ in range(2):  # and the close run again writes the same
+        files = deck_files(deck_close(rnd))
+        assert set(files) - {"index.html", "cards/index.json"} == set(first) - {
+            "index.html",
+            "cards/index.json",
+        } | {new}
+        cards = json.loads(Path(files[new]).read_text())["cards"]
+        assert [c["fact"] for c in cards] == [ASKED2]
+    db = read_by_the_deck(tmp_path, rnd, db)
+    assert "cards/" + cme.deck_card_id(ASKED2) in db
+    assert db["deck/summary"]["merged"][-1] == new[6:-5]
+
+
+def test_what_another_round_sent_is_not_taken_for_this_ones():
+    facts = [{"fact": "a/b/c"}]
+    other = {
+        "deck_sent": "S0001",
+        "deck_files": [{"id": "S0001", "facts": ["a/b/c"], "by": "save", "round": "S0001"}],
+    }
+    (part,) = cme.deck_parts(other, "S0002", facts, "save")
+    assert (part["id"], part["facts"]) == ("S0002", ["a/b/c"])
+
+
+def test_a_job_saved_by_an_older_engine_closes_as_it_did(tmp_path):
+    rnd = page_round(tmp_path)
+    deck = json.dumps({"url": URL, "summary": SUMMARY})
+    rnd.run_json("--today", DAY, "save", "--work", rnd.path, "--deck", deck)
+    info = rnd.read_json("work.json")
+    assert [len(p["facts"]) for p in info.pop("deck_files")] == [3]
+    rnd.write("work.json", json.dumps(info))
+    assert "deck" not in deck_close(rnd)
 
 
 def test_a_round_without_requests_is_unchanged(rnd):

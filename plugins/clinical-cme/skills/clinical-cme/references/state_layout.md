@@ -146,8 +146,8 @@ page; only the learner's own export (a full backup) holds it.
 `listening` (#751): `cases`, the episodes given, each with its focus, fit and the learner's
 verdict (`commands/testing-note.md`).
 
-`cards_waiting` (#711): held back for a signature (`commands/save.md`). `cards_unsigned` (#756):
-released marked UNSIGNED (`deck.md` §7).
+`cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released
+marked UNSIGNED (`deck.md` §7).
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",

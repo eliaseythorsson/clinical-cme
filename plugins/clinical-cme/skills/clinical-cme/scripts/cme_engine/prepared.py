@@ -24,6 +24,7 @@ from .cards import (
     cards_need_recheck,
     cards_rewrite,
     deck_input,
+    deck_suspensions,
     mark_signed_cards,
     moved_card_sources,
     round_cards,
@@ -971,6 +972,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             file_tag_results(st, doc, results, today_from(args), effective_guidelines(st, doc))
             tagged["filed"] = len(results)
     # the cards citing a guideline the records now say moved on are suspended (#108)
+    listed = deck_suspensions(st)
     suspended = suspend_for_records(work, info, st, doc)
     if suspended and (suspended["suspended"] or suspended["lifted"]):
         out["cards_suspended"] = suspended
@@ -1010,7 +1012,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
-    moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    moved = deck_suspensions(st) != listed  # a deleted card too, which the counts leave out
     taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
