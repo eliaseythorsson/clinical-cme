@@ -5,6 +5,8 @@ import copy
 import json
 import re
 
+import pytest
+
 from conftest import REFLECTION, ROUND, base_spacing
 
 SCORE = {
@@ -368,3 +370,56 @@ def test_a_correction_to_the_reflection_closes_the_round_again_from_where_it_sto
     )
     for k in ("topics", "gaps", "resolved", "agg", "sessions", "profile", "gen"):
         assert st[k] == want[k], k
+
+
+def test_a_disputes_new_score_that_fits_no_item_is_refused_not_dropped(work):
+    """The item named with the wrong type: the score the learner won was dropped in silence."""
+    refl = dict(
+        REFLECTION,
+        grade_changes=[DISPUTE],
+        items=[{"type": "mcq", "topic": "PULM-04", "mastery": 4.5}],
+    )
+    work.init()
+    work.save_round("2026-11-02")
+    work.write("reflection.json", refl)
+    work.write("B.md", "Reflection verbatim")
+    r = work.run("--today", "2026-11-02", "close", "--work", work.path, ok=False)
+    error = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and "names mcq PULM-04" in error and "focused PULM-04" in error
+    st = work.read_json("publish", "data", "state.json")
+    assert item(st, "PULM-04")["mastery"] == 4 and st["unreflected"] == "S0001"
+
+
+@pytest.mark.parametrize(
+    "change, score, more, said",
+    [
+        ({}, None, {}, True),  # a new score in the outcome, none on the item
+        ({}, 4.5, {}, False),
+        ({"to": 4, "outcome": "upheld"}, None, {}, False),
+        ({"from": 3, "to": 3, "outcome": "upheld"}, None, {}, False),
+        # settled before the save: the item was recorded with the new score already
+        ({"from": 3, "to": 4}, None, {}, False),
+        # the learner's own score on top: the examiner's is the one the dispute is held to
+        ({}, 4.5, {"learner_scores": [dict(SCORE, type="focused", topic="PULM-04")]}, False),
+    ],
+)
+def test_a_dispute_settled_at_a_score_the_round_does_not_hold_is_said(
+    work, change, score, more, said
+):
+    items = [{"type": "focused", "topic": "PULM-04", "mastery": score}] if score else []
+    out = closed(
+        work, dict(REFLECTION, grade_changes=[dict(DISPUTE, **change)], items=items, **more)
+    )
+    assert any("the dispute on Q1 was settled at" in w for w in out["warnings"]) is said
+
+
+def test_a_cases_idea_score_off_its_scale_is_said(work):
+    from examples import cme
+
+    case = {"type": "case", "topic": "X", "mastery": 3, "coding": {"art": {"DG": 1}}}
+    ok = dict(case, coding=dict(case["coding"], idea={"I": 4, "D": 1}))
+    bad = dict(case, coding=dict(case["coding"], idea={"I": 9, "Z": 1}))
+    count = lambda it: sum("bad Revised-IDEA" in w for w in cme.validate_round({"items": [it]}))  # noqa: E731
+    assert (count(ok), count(bad)) == (0, 2)
+    # a focused question is told once, that it has no IDEA score at all
+    assert count(dict(bad, type="focused")) == 0

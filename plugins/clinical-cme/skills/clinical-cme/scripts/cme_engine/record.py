@@ -108,6 +108,7 @@ def validate_round(rnd):
                     "%s: focused question needs 'aspect', one of %s"
                     % (tag, ", ".join(FOCUSED_ASPECTS))
                 )
+        if is_case(it):  # a score off its scale would count in the reasoning profile
             for k, v in (c.get("idea") or {}).items():
                 if (
                     k not in IDEA_MAX
@@ -1547,8 +1548,19 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
         by = {(i.get("type"), i.get("topic")): i for i in rnd["items"]}
         for ch in refl["items"]:
             it = by.get((ch.get("type"), ch.get("topic")))
-            if it:
-                it.update({k: v for k, v in ch.items() if k not in ("type", "topic")})
+            if not it:  # never dropped: it may be the score a dispute the learner won gave
+                die(
+                    "the reflection's `items` names %s %s, which round %s does not hold (items: "
+                    "%s): correct its type or topic. Nothing was recorded"
+                    % (
+                        ch.get("type"),
+                        ch.get("topic"),
+                        sid,
+                        ", ".join("%s %s" % (i.get("type"), i.get("topic")) for i in rnd["items"]),
+                    )
+                )
+            it.update({k: v for k, v in ch.items() if k not in ("type", "topic")})
+    unscored = unscored_changes(rnd["items"], refl.get("grade_changes"))
     # what the learner set themselves: after any dispute, so `graded` is the examiner's last word
     rdate = iso(parse_date(rnd.get("date")) or today)
     changes = []
@@ -1580,6 +1592,7 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     ):  # a later round still waiting for its own reflection keeps waiting
         st["unreflected"] = None
     count_write(st, today, ROUND, log=True)
+    warnings += unscored
     out = {
         "gen": st["gen"],
         "session_id": entry["id"],
@@ -1591,6 +1604,24 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     }
     if changes:
         out["learner_changes"] = changes
+    return out
+
+
+def unscored_changes(items, changes):
+    """A warning for each dispute settled with a new score (`grade_changes`, the last one on its
+    topic) that no item on that topic holds: the outcome would stand in the log and the old score
+    in the schedule. `items` as amended by the disputes, before any score the learner sets."""
+    last = {g.get("topic"): g for g in changes or [] if isinstance(g, dict) and g.get("topic")}
+    out = []
+    for tid, g in last.items():
+        held = [i.get("mastery") for i in items if i.get("topic") == tid]
+        to = g.get("to")
+        if held and isinstance(to, (int, float)) and to != g.get("from") and to not in held:
+            out.append(
+                "the dispute on %s was settled at %s, but the round still scores it %s: give the "
+                "new score in the reflection's `items` and close again (disputes.md)"
+                % (g.get("item") or tid, to, ", ".join(str(m) for m in held))
+            )
     return out
 
 
