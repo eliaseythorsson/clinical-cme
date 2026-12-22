@@ -29,8 +29,17 @@ def blanks(tmp_path, **more):
     """The old statement's three blanks as the deck stores them, reviewed."""
     cards = core(tmp_path, "DeckCore.siblings(%s)" % json.dumps(statement(**more)))
     return [
-        dict(stored_card(1), **c, state="review", s=9.0, d=5.0, reps=2, lapses=1, last="2026-11-01")
-        | {"due": "2026-11-2%d" % c["blank"], "log": [["2026-11-01", 3, 0, 9]]}
+        dict(
+            dict(stored_card(1), **c),
+            state="review",
+            s=9.0,
+            d=5.0,
+            reps=2,
+            lapses=1,
+            last="2026-11-01",
+            due="2026-11-2%d" % c["blank"],
+            log=[["2026-11-01", 3, 0, 9]],
+        )
         for c in cards
     ]
 
@@ -163,8 +172,14 @@ def test_the_page_leaves_a_deleted_card_alone_when_a_rounds_file_updates_it(tmp_
 def old_and_new(tmp_path):
     single = reviewed(5, GOOD4, fact="a/b/c")
     aside = [
-        dict(c, id=c["id"].replace("cme-", "cme-x"), statement="cme-x", fact="old/two")
-        | {"suspended": "flagged", "flag": {"on": "2026-11-02"}}
+        dict(
+            c,
+            id=c["id"].replace("cme-", "cme-x"),
+            statement="cme-x",
+            fact="old/two",
+            suspended="flagged",
+            flag={"on": "2026-11-02"},
+        )
         for c in blanks(tmp_path)
     ]
     return blanks(tmp_path) + aside, single
