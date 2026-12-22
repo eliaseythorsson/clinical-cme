@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """Init, blueprint export and validate."""
 
+import copy
 import datetime as dt
 import json
 import os
@@ -10,7 +11,14 @@ import re
 
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
 from .clock import usage_problems
-from .constants import DEFAULT_CONFIG, EXTRAS, PARAGRAPHS, SKILL_REPO, SKILL_VERSION
+from .constants import (
+    DEFAULT_CONFIG,
+    EXTRAS,
+    NEW_LEARNER_ROUNDS,
+    PARAGRAPHS,
+    SKILL_REPO,
+    SKILL_VERSION,
+)
 from .layout import PAGE_PATH, STATE_PATH
 from .ledger import (
     blank,
@@ -26,9 +34,17 @@ from .round_text import PAGE_TEMPLATE
 from .settings import check_setting_changes, round_estimate
 from .spacing import spacing_status
 from .store import ROUND, commit, written
-from .usage import extras_status, note_set_by_learner, podcast_sources, usage_status
+from .usage import (
+    MIX_KEYS,
+    OTHER_ROUND,
+    extras_status,
+    note_set_by_learner,
+    podcast_sources,
+    usage_status,
+)
 from .utilities import (
     WORK_FILE,
+    check_other_round,
     check_paragraphs,
     check_round_mix,
     deep_merge,
@@ -90,6 +106,10 @@ def cmd_init(args):
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}
     check_setting_changes(cfg_changes)
+    if not any(k in cfg_changes for k in MIX_KEYS):  # no mix named: the rounds of a new learner
+        st["config"].update(copy.deepcopy(NEW_LEARNER_ROUNDS))
+    if OTHER_ROUND in cfg_changes:  # the learner's own is whole, never laid over the default
+        st["config"].pop(OTHER_ROUND, None)
     deep_merge(st["config"], cfg_changes)
     note_set_by_learner(
         st["config"], cfg_changes
@@ -115,6 +135,7 @@ def cmd_init(args):
         )
     st["profile"]["onboarded_at"] = iso(today)
     check_round_mix(st["config"])
+    check_other_round(st["config"])
     st["config"]["round_set_at"] = st["config"]["round_set_at"] or now_ts()
     st["blueprint"] = read_blueprint(args.blueprint)
     migrate_domains(st)
