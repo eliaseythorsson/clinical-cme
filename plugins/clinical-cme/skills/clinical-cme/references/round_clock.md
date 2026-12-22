@@ -48,7 +48,7 @@ Wherever an estimate is shown with `w > 0` it says "based on your last N rounds"
 **Hint.** From 5 timed rounds, `close` prints `time_hint` and the page file carries it: "Your
 rounds take a median of 56 min against your budget of 30; dropping 3 MCQs would save about 21
 min." The median is of the last 10 timed rounds, the budget is `config.session_minutes`. The
-change named is the one to the mix in force (of two in turn, the longer: fewer MCQs or focused
+change named is the one to the mix in force (of two in turn, the longer; fewer MCQs or focused
 questions, no case, or a one-step case instead of an unfolding one) after which a
-round, at the learner's own pace, comes nearest the budget; one item always stays.
+round, at the learner's own pace, comes nearest the budget; one item stays.
 Within budget the hint says so and names nothing.
