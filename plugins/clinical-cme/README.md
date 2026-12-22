@@ -101,7 +101,8 @@ Economy: it is the safer choice on Pro.
 |---|---|---|
 | Usage | More | Noticeably less |
 | Evidence checked | Every claim the feedback rests on | The facts the answer turns on |
-| Podcast picks and deeper evidence | Yes | Off unless you ask for them |
+| Podcast picks | Yes | Yes |
+| Deeper evidence, for a topic you already answer well | Yes | Off unless you ask for it |
 | Default round | Your chosen mix (about 35 minutes) | 2 MCQs and a focused question; the full case every other round |
 | Model to start the chat in | Claude Opus 5.5 or above | Claude Opus 5.5 or above |
 

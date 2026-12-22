@@ -217,6 +217,19 @@ def test_every_fetching_brief_says_a_refused_fetch_is_not_gone_round():
     ) == {"claims": 3, "not_verified": 1, "untried": 0}
 
 
+def test_no_checker_takes_a_preprint_as_evidence_or_is_sent_to_a_repository():
+    """#573, points 5 and 7: PubMed and PubMed Central, both on the list, also index preprints;
+    the claims checker does not read checker_rules.md, so each brief says it. A university
+    repository or HAL is never on the list, so no route names one (dropped in #736)."""
+    rules = " ".join(ref("checker_rules.md").split())
+    assert "A preprint's record, on PubMed too, is never evidence." in rules
+    claims = " ".join(ref("claims_check.md").split())
+    line = claims[claims.index("- `unreachable`:") : claims.index("Before writing this")]
+    assert "a preprint" in line
+    for text in (rules, claims):
+        assert "repository" not in text and "HAL" not in text
+
+
 def test_the_routes_the_briefs_name_are_on_the_gates_list():
     """A brief must not send a helper to a host the gate refuses: every host name written in the
     route rules is allowed. Since #601 a paper is named by the reader's short forms, and no route

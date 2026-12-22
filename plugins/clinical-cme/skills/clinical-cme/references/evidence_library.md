@@ -97,16 +97,18 @@ learner's: never published, attached or sent anywhere else.
   read the library's copy again into `<work>/confirmed.theirs.jsonl` (another device may have
   confirmed rows meanwhile) and run `evidence-confirm --work <work> --merge
   <work>/confirmed.theirs.jsonl` (none there: skip both). When `<work>/confirmed.jsonl` is there
-  and differs from that copy (`cmp -s`), write it back: to a repository, `gh api -X PUT
-  repos/<owner>/<repo>/contents/confirmed.jsonl -f message='Confirmed rows' -f
-  content="$(base64 -w0 <work>/confirmed.jsonl)"`, adding `-f sha=<its sha>` (`gh api
-  repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there; when `gh`
-  fails, with git (it downloads no file but the one it writes, and keeps every other file of
-  the repository as it is):
+  and differs from that copy (`cmp -s`), write it back: to a repository, **with git first** (a
+  cloud session may refuse a write by `gh` where git's push works, #606; this downloads no file
+  but the one it writes, and keeps every other file of the repository as it is):
 
   ```
-  rm -rf "<work>/.library-push"; git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "<work>/.library-push" && git -C "<work>/.library-push" sparse-checkout set --no-cone /confirmed.jsonl && git -C "<work>/.library-push" checkout -q && cp "<work>/confirmed.jsonl" "<work>/.library-push"/ && git -C "<work>/.library-push" add confirmed.jsonl && git -C "<work>/.library-push" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "<work>/.library-push" push -q origin HEAD; r=$?; rm -rf "<work>/.library-push"; [ $r -eq 0 ]
+  rm -rf "<work>/.library-push"; GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "<work>/.library-push" && git -C "<work>/.library-push" sparse-checkout set --no-cone /confirmed.jsonl && git -C "<work>/.library-push" checkout -q && cp "<work>/confirmed.jsonl" "<work>/.library-push"/ && git -C "<work>/.library-push" add confirmed.jsonl && git -C "<work>/.library-push" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && GIT_TERMINAL_PROMPT=0 git -C "<work>/.library-push" push -q origin HEAD; r=$?; rm -rf "<work>/.library-push"; [ $r -eq 0 ]
   ```
+
+  Only when git fails, with `gh api -X PUT
+  repos/<owner>/<repo>/contents/confirmed.jsonl -f message='Confirmed rows' -f
+  content="$(base64 -w0 <work>/confirmed.jsonl)"`, adding `-f sha=<its sha>` (`gh api
+  repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there.
 
   To a folder, over the one beside the index.
 - A session that cannot write there (a repository it may only read, a folder not connected)
@@ -115,7 +117,8 @@ learner's: never published, attached or sent anywhere else.
 
 A private repository answers "not found" to a session it is not attached to: where the
 session has a tool for adding a repository, add this one for reading first (it is the learner's
-own, and they named it), then fetch (by `gh`, else by git as above).
+own, and they named it), then fetch (by `gh`, else by git as above). A scheduled task's run can add
+none, whatever tool it has: it goes on as below (its repositories are fixed when the task is made).
 
 A session that can reach it by neither goes on without it, and says so once in the testing check or
 when asked; the round is checked by the web routes as before.
@@ -154,5 +157,5 @@ Like the confirmed rows, the list is the learner's: never published, attached or
 - **Put it back** after the close when `papers.changed`: read the library's copy again into
   `<work>/suggested.theirs.jsonl`, run `evidence-confirm --work <work> --merge-papers
   <work>/suggested.theirs.jsonl` (none there: skip both), and write `<work>/suggested.jsonl` back
-  as `confirmed.jsonl` is written (`-f message='Papers worth adding'`, `-f sha=` when the file was
-  there; with git, `suggested.jsonl` and that message). A session that cannot write there goes on and says nothing.
+  as `confirmed.jsonl` is written, git first (with `suggested.jsonl` and the message `Papers worth
+  adding`), then `gh`. A session that cannot write there goes on and says nothing.
