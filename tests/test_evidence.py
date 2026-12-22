@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -700,7 +701,7 @@ def test_text_is_kept_only_under_a_licence_that_permits_redistribution():
     assert docs[4]["error"] == "not found at Europe PMC" and "`expect` words" in docs[5]["error"]
     # a DOI pinned by hand that Europe PMC lacks still gives the checker its address
     assert docs[4]["url"] == "https://doi.org/10.1/gone" and docs[5]["url"] is None
-    assert ei.report(header).splitlines()[5].endswith("10.1/gone\tnot found at Europe PMC")
+    assert ei.report(header).splitlines()[5].endswith("10.1/gone\t\tnot found at Europe PMC")
     assert sum(1 for c in calls if c.endswith("/fullTextXML")) == 1  # only the open one is fetched
     assert ei.OPEN_LICENCES == ("cc0", "cc by", "cc by-sa")
 
@@ -1037,6 +1038,165 @@ def test_a_formulas_fraction_is_set_apart_from_the_whole_number_before_it():
     assert shown("Give 1<x>0</x>") == "Give 10"
     assert shown("x<math>%s</math>" % half) == "x1/2"  # no whole number before it
     assert shown("Give 1<x>st %s</x>" % half) == "Give 1st 1/2"
+
+
+def test_a_title_is_read_without_its_markup():
+    title = "Care of <i>Widgetia</i> in H<sub>2</sub> gear when P < 0.05 &amp; on<sup>†☆</sup>."
+    record = dict(OPEN_AF, title=title, license="cc by")
+    source = dict(AF_SOURCE, expect=["Widgetia in H2"])
+    header, _ = ei.build_open([source], europe_pmc({"10.1/af": [record]}, []), "2026-12-08")
+    doc = header["documents"][0]
+    assert doc["title"] == "Care of Widgetia in H2 gear when P < 0.05 & on."
+    assert doc["passages"] == 1
+    # and a title an earlier build kept with its markup still holds the words it is known by
+    header["documents"][0]["title"] = title
+
+    def silent(url):
+        raise TimeoutError("timed out")
+
+    again, rows = ei.build_open([source], silent, "2026-12-15", previous=(header, [[0, "x", "y"]]))
+    assert again["documents"][0]["kept_from"] == "2026-12-08" and len(rows) == 1
+
+
+def test_the_report_gives_the_title_and_why_the_text_is_not_there():
+    records = {"10.1/af": [dict(OPEN_AF, license="cc by-nc")]}
+    header, _ = ei.build_open([AF_SOURCE], europe_pmc(records, []), "2026-12-08")
+    head, line = ei.report(header).splitlines()
+    assert head.split("\t")[5:] == ["title", "reason"]
+    assert line.split("\t")[5:] == [
+        "AF guideline",
+        "licence cc by-nc: listed without its text",
+    ]
+    header["documents"][0].update(error=None, kept_from="2026-12-01")
+    assert ei.report(header).endswith("\tAF guideline\tkept from the build of 2026-12-01\n")
+
+
+def test_the_summary_lists_the_sources_without_an_answer_first():
+    docs = [
+        {"tag": "W%d 2031" % n, "passages": 0, "error": "licence unknown", "doi": "10.1/%d" % n}
+        for n in range(ei.NOT_INDEXED_LISTED + 5)
+    ]
+    docs.append({"tag": "LAST 2031", "passages": 0, "error": "HTTP 503", "unanswered": True})
+    said = ei.summary(ei.header_of("open", "2026-12-08", docs), [], "out", b"")
+    assert said["not_indexed"][0] == {"document": "LAST 2031", "why": "HTTP 503"}
+    assert len(said["not_indexed"]) == ei.NOT_INDEXED_LISTED
+    assert said["not_indexed_count"] == ei.NOT_INDEXED_LISTED + 6
+
+
+def open_build(n, silent=(), gone=(), previous=None, today="2026-12-08", licence="cc by"):
+    """A build of `n` made-up sources, those in `silent` unanswered, those in `gone` not found."""
+    sources = [{"tag": "W%d 2031" % i, "doi": "10.1/w%d." % i} for i in range(n)]
+
+    def get(url):
+        i = int(re.search(r"w(\d+)\.|PMC(\d+)", url).group(1) or url.split("PMC")[1].split("/")[0])
+        if i in silent:
+            raise TimeoutError("timed out")
+        if url.endswith("/fullTextXML"):
+            return JATS
+        found = {"title": "Widgets", "pmcid": "PMC%d" % i, "license": licence}
+        return json.dumps({"resultList": {"result": [] if i in gone else [found]}}).encode()
+
+    return ei.build_open(sources, get, today, previous=previous)
+
+
+def test_a_source_listed_without_its_text_is_kept_through_a_second_week_without_an_answer():
+    """Its licence's "error" is what Europe PMC said of it, not that it said nothing."""
+    first = open_build(1, licence="cc by-nc-nd", today="2026-12-01")
+    second = open_build(1, silent=[0], previous=first, today="2026-12-08")
+    third = open_build(1, silent=[0], previous=second, today="2026-12-15")
+    for header, _ in (second, third):
+        doc = header["documents"][0]
+        assert doc["kept_from"] == "2026-12-01" and doc["error"].startswith("licence")
+    never = open_build(1, silent=[0], today="2026-12-01")
+    again = open_build(1, silent=[0], previous=never, today="2026-12-08")
+    assert "kept_from" not in again[0]["documents"][0]  # nothing was ever said of it
+
+
+def test_a_silent_europe_pmc_does_not_stop_publishing_and_lost_text_does():
+    before = open_build(30, today="2026-12-01")
+
+    def check(previous=before, **how):
+        return ei.publish_check(open_build(30, previous=previous, **how)[0], previous)
+
+    good = check()
+    assert good == {"problems": [], "text_before": 30, "text_lost": [], "kept_old": []}
+    assert check(silent=range(29))["problems"] == []  # each keeps the text it had
+    # answered, but with nothing: up to a tenth of those with text may go
+    assert check(gone=range(3))["text_lost"] == ["W0 2031", "W1 2031", "W2 2031"]
+    assert check(gone=range(3))["problems"] == []
+    assert check(gone=range(4))["problems"] == ["4 of 30 sources lost their text"]
+    assert "no source has its text" in check(gone=range(30))["problems"]
+    # new sources on the list that never answer lose nothing
+    few = open_build(5, today="2026-12-01")
+    assert check(previous=few, silent=range(5, 30))["problems"] == []
+    # a small index may lose one, not two
+    small = open_build(5, today="2026-12-01")
+    assert ei.publish_check(open_build(5, gone=[0], previous=small)[0], small)["problems"] == []
+    assert ei.publish_check(open_build(5, gone=[0, 1], previous=small)[0], small)["problems"]
+    # no earlier build: nothing is lost, but half the answers is no index to start from
+    assert check(previous=None, silent=range(15))["problems"] == []
+    assert len(check(previous=None, silent=range(16))["problems"]) == 1
+
+
+def test_text_kept_for_too_long_is_said():
+    before = open_build(2, today="2026-10-01")
+    for today, old in (("2026-11-30", []), ("2026-12-01", ["W0 2031"])):  # 60 and 61 days
+        header, _ = open_build(2, silent=[0], previous=before, today=today)
+        assert ei.publish_check(header, before)["kept_old"] == old
+
+
+def test_the_open_command_says_whether_it_may_be_published(tmp_path, monkeypatch, capsys):
+    (tmp_path / "s.json").write_text(json.dumps({"sources": [AF_SOURCE]}))
+
+    def silent(url, **_):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(ei, "fetch", silent)
+    args = ["open", "--sources", str(tmp_path / "s.json"), "--out", str(tmp_path / "o.gz")]
+    assert ei.main(args + ["--pause", "0"]) == 0
+    said = json.loads(capsys.readouterr().out)["publish"]
+    assert said["text_before"] is None and len(said["problems"]) == 2
+
+
+@pytest.mark.parametrize("name", ["evidence-index.yml", "episode-index.yml"])
+@pytest.mark.parametrize(
+    "code, event, goes_on, kept",
+    [
+        ("200", "schedule", True, True),
+        ("404", "schedule", True, False),  # the first build
+        ("503", "schedule", False, False),
+        ("fails", "schedule", False, False),
+        ("503", "pull_request", True, False),
+    ],
+)
+def test_a_build_without_the_one_before_it_is_not_published(
+    tmp_path, name, code, event, goes_on, kept
+):
+    """The step that fetches the build before, run with a stand-in for curl."""
+    with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+        text = f.read()
+    step = text[
+        text.index("          code=$(curl") : text.index(
+            "          python e" if "evidence" in name else "          python m"
+        )
+    ]
+    step = step.replace("${{ github.repository }}", "owner/widgets")
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/bin/sh\necho body > previous.jsonl.gz\n"
+        + ("exit 6\n" if code == "fails" else "printf %s\n" % code)
+    )
+    curl.chmod(0o755)
+    env = dict(os.environ, PATH="%s:%s" % (tmp_path, os.environ["PATH"]), GITHUB_EVENT_NAME=event)
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step + "\necho on"],
+        cwd=str(tmp_path),
+        env=env,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    assert (b"\non\n" in b"\n" + done.stdout) == goes_on == (done.returncode == 0)
+    assert (tmp_path / "previous.jsonl.gz").exists() == kept
 
 
 WORKFLOWS = [

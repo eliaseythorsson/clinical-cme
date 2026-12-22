@@ -297,6 +297,7 @@ SHARED_MIN = 5  # shared long passages below this are never a pair
 SHARED_DOCUMENTS = 4  # a long passage in more documents than this is boilerplate, not counted
 SHARED_LISTED = 40  # pairs the summary lists at most
 CHECK_LISTED = 60  # entries of one kind `check` lists at most; `check_not_listed` counts the rest
+NOT_INDEXED_LISTED = 40  # documents without their text the summary lists at most
 BIG_DB = 45 * 1024 * 1024  # bytes: `verify` notes a packed database over this (GitHub: 50 MB)
 REFUSED_DB = 100 * 1024 * 1024  # bytes: GitHub refuses a file of this size
 
@@ -1987,6 +1988,19 @@ def fold(text):
     return t
 
 
+TITLE_NOTE_RE = re.compile(r"<sup>[^\w<]*</sup>|<sup\s*/>", re.I)  # a title's footnote marks
+TITLE_TAG_RE = re.compile(
+    r"</?(?:i|b|u|em|strong|sub|sup|sc|italic|bold|underline|span)(?:\s[^<>]*)?/?>", re.I
+)
+
+
+def title_text(title):
+    """A title as Europe PMC gives it, without its markup ("<i>Widgetia</i>", "H<sub>2</sub>",
+    a footnote's mark raised after it): as it is shown and as `expect` words are looked for."""
+    text = TITLE_NOTE_RE.sub("", html.unescape(str(title or "")))
+    return " ".join(TITLE_TAG_RE.sub("", text).split())
+
+
 def find_record(source, get):
     """(record, candidates) for a source given by the words its title holds (`expect`) and its
     year: Europe PMC is searched by title within a year of it, and the record taken is one whose
@@ -2017,7 +2031,7 @@ def find_record(source, get):
             break
     fits = []
     for r in results:
-        title = " ".join(html.unescape(str(r.get("title") or "")).split())
+        title = title_text(r.get("title"))
         if NOT_THE_DOCUMENT_RE.search(title) or not all(fold(w) in fold(title) for w in words):
             continue
         y = str(r.get("pubYear") or "")
@@ -2055,11 +2069,16 @@ def kept_document(source, previous, licences):
     licence this build allows. `kept_from` is the day of the build that read it."""
     header, rows = previous
     for n, doc in enumerate(header["documents"]):
-        if doc.get("tag") != source.get("tag") or doc.get("error") and doc.get("unanswered"):
+        if doc.get("tag") != source.get("tag"):
+            continue
+        # no answer then either, and nothing kept from before it: there is nothing to keep
+        if doc.get("error") and doc.get("unanswered") and not doc.get("kept_from"):
             continue
         if any(source.get(k) and source[k] != doc.get(k) for k in ("doi", "pmcid")):
             continue
-        if any(fold(w) not in fold(doc.get("title")) for w in source.get("expect") or []):
+        if any(
+            fold(w) not in fold(title_text(doc.get("title"))) for w in source.get("expect") or []
+        ):
             continue
         if doc.get("passages") and doc.get("licence") not in licences:
             continue
@@ -2088,7 +2107,7 @@ def ask_europe_pmc(source, doc, get, pause, sleep, licences):
         if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
             doc["url"] = "https://doi.org/%s" % doc["doi"]
         return []
-    title = " ".join(html.unescape(str(record.get("title") or "")).split())
+    title = title_text(record.get("title"))
     missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
     if missing:
         doc["error"] = "another paper by its title (%s): %s" % (", ".join(missing), title[:90])
@@ -2133,7 +2152,8 @@ def build_open(
     words and its year (`find_record`), and listed as `resolved` by search. A source that gives
     no answer (`no_answer`) is marked `unanswered` and asked once more after the others; one
     still without an answer is listed as the build before had it (`previous`, `kept_document`),
-    so that a bad day at Europe PMC takes no text out of the index."""
+    so that a bad day at Europe PMC takes no text out of the index. A source whose text the
+    build before had and this one has not, for whatever reason, is marked `text_lost`."""
     documents = [None] * len(sources)
     texts = [[] for _ in sources]
 
@@ -2172,8 +2192,45 @@ def build_open(
         kept = kept_document(sources[n], previous, licences) if previous else None
         if doc.get("unanswered") and kept:
             documents[n], texts[n] = kept
+    had = {d.get("tag") for d in previous[0]["documents"] if d.get("passages")} if previous else ()
+    for doc in documents:
+        if doc["tag"] in had and not doc["passages"]:
+            doc["text_lost"] = True
     rows = [[n, locator, text] for n, found in enumerate(texts) for locator, text in found]
     return header_of("open", today, documents), rows
+
+
+KEPT_DAYS = 60  # days a source may go on with an earlier build's text before someone is told
+
+
+def publish_check(header, previous=None):
+    """What an open build says of its own publishing, for the workflow: {"problems": [why it must
+    not replace the build before], "text_before": sources with text in `previous` (None: no
+    earlier build was read), "text_lost": [their tags that have none now], "kept_old": [tags
+    whose text is from a build over KEPT_DAYS days old]}. Europe PMC giving no answer is no
+    problem by itself: the source keeps what it had, or, new on the list, waits. A problem is
+    an index without any text; more than a tenth of the sources with text (and more than
+    one) without it now, though Europe PMC answered (an empty result on a bad day reads as "not
+    found"); or, with no earlier build to keep anything from, half the sources unanswered."""
+    docs, problems = header["documents"], []
+    before = sum(1 for d in previous[0]["documents"] if d.get("passages")) if previous else None
+    lost = [d["tag"] for d in docs if d.get("text_lost")]
+    if not any(d["passages"] for d in docs):
+        problems.append("no source has its text")
+    if before is None and 2 * sum(1 for d in docs if d.get("unanswered")) > len(docs):
+        problems.append("Europe PMC did not answer for half the sources, and no earlier build")
+    if before is not None and len(lost) > max(1, before // 10):
+        problems.append("%d of %d sources lost their text" % (len(lost), before))
+    today = dt.date.fromisoformat(header["built"])
+    old = []
+    for d in docs:
+        try:
+            since = dt.date.fromisoformat(str(d.get("kept_from") or header["built"]))
+        except ValueError:
+            continue
+        if (today - since).days > KEPT_DAYS:
+            old.append(d["tag"])
+    return {"problems": problems, "text_before": before, "text_lost": lost, "kept_old": old}
 
 
 def smoke_sources(get, count=4):
@@ -2308,6 +2365,8 @@ def summary(header, lines, out, data):
         for d in docs
         if d.get("flag") or d.get("checked_error")
     ]
+    # those without an answer first: the others are the same every week
+    absent = sorted((d for d in docs if d.get("error")), key=lambda d: not d.get("unanswered"))
     said = {
         "ok": True,
         # a library's summary is pushed with its index: the file's name, not the path of the
@@ -2321,10 +2380,11 @@ def summary(header, lines, out, data):
         "bytes": len(data),
         "not_indexed": [
             {"document": d.get("file") or d.get("tag") or d.get("doi"), "why": d["error"]}
-            for d in docs
-            if d.get("error")
-        ][:40],
-        "not_indexed_count": sum(1 for d in docs if d.get("error")),
+            for d in absent[:NOT_INDEXED_LISTED]
+        ],
+        # all of them; `not_indexed` lists the first NOT_INDEXED_LISTED, an open build's
+        # --report every one
+        "not_indexed_count": len(absent),
         # sources Europe PMC gave no answer for (`no_answer`, or the build's time ran out), and
         # those of them listed as an earlier build had them
         "unanswered": sum(1 for d in docs if d.get("unanswered")),
@@ -2467,10 +2527,11 @@ def _count(values):
 
 def report(header):
     """The documents of an index as tab-separated lines, for a person to read through: tag,
-    year, licence, passages, identifier, title or why it is not there."""
-    lines = ["tag\tyear\tlicence\tpassages\tidentifier\ttitle or reason"]
+    year, licence, passages, identifier, title, and why its text is not there (or from which
+    build it is kept)."""
+    lines = ["tag\tyear\tlicence\tpassages\tidentifier\ttitle\treason"]
     for d in header["documents"]:
-        found = d.get("doi") or d.get("pmcid")
+        why = [d.get("error"), d.get("kept_from") and "kept from the build of %s" % d["kept_from"]]
         lines.append(
             "\t".join(
                 str(x if x is not None else "")
@@ -2479,8 +2540,9 @@ def report(header):
                     d.get("year"),
                     d.get("licence"),
                     d.get("passages"),
-                    found,
-                    (d.get("title") if found else None) or d.get("error") or "",
+                    d.get("doi") or d.get("pmcid"),
+                    d.get("title"),
+                    "; ".join(x for x in why if x),
                 )
             )
         )
@@ -2875,6 +2937,8 @@ def main(argv=None):
     with open(args.out, "wb") as f:
         f.write(data)
     said = summary(header, rows, args.out, data)
+    if args.command == "open":
+        said["publish"] = publish_check(header, previous)
     if args.command == "library":
         with open(mark, "w", encoding="utf-8") as f:
             f.write(now + "\n")
