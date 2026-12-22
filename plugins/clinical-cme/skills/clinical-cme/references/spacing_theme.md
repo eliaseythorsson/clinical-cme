@@ -16,19 +16,19 @@ The theme is proposed; the learner decides. Three places carry it:
   number of open gaps, when it last was a theme) and names no topic. Nothing is written for the
   proposal: if the learner says nothing, the next round starts that block.
 - **The opening line of a block's first round.** `open`/`start` give `block.reason` while
-  `block.starts` is true ("New block: Nephrology & Electrolytes: … . Round 1 of 12"), so a learner
+  `block.starts` is true ("New block: Nephrology & Electrolytes: … . Round 1 of 6"), so a learner
   who missed the close message can still change it before answering anything.
 - **The learner's line.** "pick another" → `theme --work W --another`; an area named
   ("cardiology next", "switch to GI") → `theme --work W --set "<what they said>"`
   (`--set` takes a domain id, a name, or a part of one that fits one domain only; otherwise it
   stops and lists the domains). Publish the `files` like a settings change and send `say` ("New
-  block: Gastroenterology & Hepatology: your choice. Round 1 of 12."; a short block says its own
+  block: Gastroenterology & Hepatology: your choice. Round 1 of 6."; a short block says its own
   length). `theme --work W` alone
   writes nothing and prints the block, the proposal if a block has just ended, and `choices`
   (every domain, the proposal's ranking first) for "which areas are there?".
 
 What the change does: the block the next round would have belonged to is replaced by a new block
-of 12 (or a short block) on the new theme, at round 0, `chosen: "learner"`. At the end of a block that is simply
+of 6 (or a short block) on the new theme, at round 0, `chosen: "learner"`. At the end of a block that is simply
 another theme for the block about to start. In the middle of one, the current block ends where
 it is and is kept in `blocks` with the rounds it had (a block changed before its first round is
 not kept); the new block starts with the next round. Nothing else in the ledger moves: history,

@@ -11,7 +11,8 @@ the learner (`<!-- suggestion: declined -->`); every one is answered. Let it sha
 cards on that topic.
 
 **Rewrites.** When the plan has `cards_rewrite` (cards the learner flagged wrong on their deck,
-`reason: flagged`, or whose guideline changed, `reason: source_changed`), write each listed fact
+`reason: flagged`, whose guideline changed, `reason: source_changed`, or whose claim is now in doubt,
+`reason: claim_doubt`: from a claim that holds, never the old figure), write each listed fact
 again, from its source, in the first kit of the round under `## Cards`, as `<!-- card: rewrite -->`
 instead of an item id, with the same fact key, the card's tags as listed (its topic id first) and
 `update: yes`: a rewrite is an update of that fact key (the listed keys count as known). It names

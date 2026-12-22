@@ -30,11 +30,11 @@ are in, or attach your `state.json`."
 > - **No waiting.** Each round is written at the end of the one before, so it starts at once;
 >   the sources are checked while you answer; and your answers are graded by a different
 >   assistant than the one that wrote the questions.
-> - **Blind topics, in themed blocks.** Rounds come in blocks of 12 on one area (say,
->   cardiology; fewer for a small area): the case and most short questions are from it, the rest are repeats that have
->   come due and something from elsewhere. You are told the area and where you are in the
->   block, and you can change the area at any time; which topic is being tested, and why, you
->   learn after you have answered.
+> - **Blind topics, in themed blocks.** Rounds come in blocks of 6 on one area (say, cardiology;
+>   fewer for a small area): the case and some of the short questions are from it, the rest are
+>   repeats that have come due and, for about half, something from elsewhere. You are told the
+>   area and where you are in the block, and you can change the area at any time; which topic is
+>   being tested, and why, you learn after you have answered.
 > - **Realistic work-up.** Cases come with the history and the routine tests a ward team would
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
@@ -451,7 +451,7 @@ Brier calibration, R2C2), adapted; it is one rater's judgement, not a validated 
 cases are built to tempt it, and the feedback says whether you avoided it.
 
 **How is the next date decided?** Spaced repetition: strong answers come back later, weak ones
-sooner, though never sooner than three days, so that a repeat tests what you kept rather than
+sooner, though never sooner than three weeks (two with Balanced spacing, one with Focused), so that a repeat tests what you kept rather than
 what you just read; feeling confident while scoring low brings a topic back quickly. A gap stays
 open until a later question tests that exact point and you answer it well.
 
