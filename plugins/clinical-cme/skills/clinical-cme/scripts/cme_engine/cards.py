@@ -1890,7 +1890,11 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
+<<<<<<< HEAD
 DECK_VERSION = "1.7.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.0">
+=======
+DECK_VERSION = "1.5.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.5.0">
+>>>>>>> origin/main
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1939,8 +1943,11 @@ def deck_card(c):
         out[CARD_REPLACES] = c[CARD_REPLACES]
     if c.get(CARD_AGAIN) is True:  # #758: only in place of a deleted card
         out[CARD_AGAIN] = True
+<<<<<<< HEAD
     if isinstance(c.get(CARD_CLAIMS), list) and c[CARD_CLAIMS]:  # #757: the owner's deck only
         out[CARD_CLAIMS] = c[CARD_CLAIMS]
+=======
+>>>>>>> origin/main
     return out
 
 
@@ -2212,7 +2219,10 @@ DECK_FEEDBACK_KEYS = (
     "suggest_replies",
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
+<<<<<<< HEAD
     "signed_sent",  # #756
+=======
+>>>>>>> origin/main
 )
 DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
 SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
@@ -2499,7 +2509,10 @@ def deck_feedback(st, summary, today, sid=None):
     suspended = deck_fact_list(summary.get("suspended"))
     flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
     note_deck_deleted(st, summary)
+<<<<<<< HEAD
     note_deck_signed(st, summary)
+=======
+>>>>>>> origin/main
     led["rewrite_sent"] = rewritten
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
