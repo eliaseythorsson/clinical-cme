@@ -450,59 +450,197 @@ def strip_running_lines(pages):
     ]
 
 
-# a fraction set as a raised and a lowered figure ("1", a raised "1", "/", a lowered "2"):
-# written "1 1/2", never "1^1/2" or "11/2". LOWERED marks where a lowered part starts until then
-LOWERED = "\x00"
-RAISED_FRACTION_RE = re.compile(r"(\d?)\^(\d{1,3})\s*[/⁄]\s*" + LOWERED + r"(\d{1,3})(?!\d)")
+# Signs put among a document's words while it is read and gone from its text (`settled`), as in
+# the plugin's shell reader (fetch_source.py): characters Unicode keeps for a program's own use.
+# A raised part, a lowered part, the end of either; the edge of a link or of a formula's number;
+# the brackets round a part of a formula.
+SUP, SUB, END, EDGE, OPEN, SHUT = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5"
+SIGNS_RE = re.compile("[\ufdd0-\ufdd5]")
+RAISED_FRACTION_RE = re.compile(  # 1<sup>1</sup>/<sub>2</sub>
+    r"(\d?)%s[\s%s]*(\d{1,3})[\s%s]*%s\s*(?:[/\u2215\u2044]\s*%s|\u2044)\s*(\d{1,3})(?!\d)"
+    % (SUP, EDGE, EDGE, END, SUB)
+)
+ONE_SIGN_RE = re.compile("%s%s*([0-9.]+|\\w)%s*%s" % (OPEN, EDGE, EDGE, SHUT))
+FIGURES_TOUCH_RE = re.compile(r"(?<=\d)[%s%s%s]+(?=\.?\d)" % (SUB, END, EDGE))
+SETTLED = {ord(c): None for c in SUB + END + EDGE + "\u00ad\u200b\u2060\ufeff"}
+SETTLED.update({ord(SUP): "^", ord(OPEN): "(", ord(SHUT): ")"})
+STRUCK = ("del", "s", "strike")  # a dose struck out is not the dose
+EMPTY, ABOVE, LEFT = "[empty]", "[as above]", "[as left]"  # what stands in a table's empty cell
+CELL_LONG, SPANNED = 2000, 20000  # a cell too long for a row; cells spans may add to a table
 
 
-def written_fractions(text):
-    """`text` with each raised and lowered pair of figures as a fraction, set apart from the
-    whole number before it, and the marks of lowered parts (LOWERED) gone."""
-    text = RAISED_FRACTION_RE.sub(
-        lambda m: "%s%s/%s" % (m.group(1) and m.group(1) + " ", m.group(2), m.group(3)), text
-    )
-    return text.replace(LOWERED, "")
+def settled(text):
+    """`text` on one line with the signs above settled: "1 1/2" for a fraction of raised and
+    lowered figures, "^" before any other raised part, a space where two figures touch that are
+    not one number (a note's number and a dose), and characters that show nothing gone."""
+    if SIGNS_RE.search(text):
+        text = RAISED_FRACTION_RE.sub(
+            lambda m: "%s%s/%s%s" % (m.group(1) and m.group(1) + " ", m.group(2), m.group(3), EDGE),
+            text,
+        )
+        text = FIGURES_TOUCH_RE.sub(" ", ONE_SIGN_RE.sub(EDGE + r"\1" + EDGE, text))
+    return " ".join(text.translate(SETTLED).split())
+
+
+def cell_span(value):
+    """How many columns or rows a cell takes, as the document writes it."""
+    value = str(value or "").strip()
+    return min(int(value) or 1000, 1000) if re.match(r"[0-9]{1,5}\Z", value) else 1
+
+
+def table_lines(rows):
+    """The lines of a table, " | " between cells, from its rows [(group, [(text, columns, rows
+    it takes)])] (group: its head, a body or its foot, which no cell reaches out of): a cell
+    with nothing in it, and one that a cell above or to the left stretches over, say so, so
+    that a dose stays under its own heading. None for a table of one column, which only lays
+    out the page, one with a cell too long for a row, and one stretched past SPANNED."""
+    if all(len(cells) < 2 for _, cells in rows):
+        return None
+    if any(len(text) > CELL_LONG for _, cells in rows for text, _, _ in cells):
+        return None
+    out, held, group, added = [], {}, None, 0
+    for now, cells in rows:
+        if now != group:
+            group, held = now, {}
+        line = []
+        # a cell across the whole of a table ("Adults") is said once
+        alone = len(cells) == 1 and not held and cells[0][2] == 1
+        for text, wide, down in cells:
+            while len(line) in held:
+                line.append(ABOVE)
+            for step in range(1 if alone else wide):
+                if down > 1:
+                    held[len(line)] = down
+                line.append(LEFT if step else text.replace(" | ", " \u00a6 ") or EMPTY)
+                added += bool(step)
+                if added > SPANNED:
+                    return None
+        while len(line) in held:
+            line.append(ABOVE)
+        added += line.count(ABOVE)
+        if added > SPANNED:
+            return None
+        held = {at: left - 1 for at, left in held.items() if left > 1}
+        if any(text for text, _, _ in cells):
+            out.append(" | ".join(line))
+    return out
 
 
 class _Html(HTMLParser):
     SKIP = ("script", "style", "nav", "footer", "header", "noscript", "svg", "form")
     BLOCK = ("p", "li", "td", "th", "div", "section", "article", "blockquote", "tr", "br", "dd")
     HEAD = ("h1", "h2", "h3", "h4", "h5")
+    PARTS = ("table", "thead", "tbody", "tfoot", "caption")
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks, self.heading, self.text, self.skip, self.in_head = [], None, [], 0, False
+        self.tables = []  # the open ones: {"start", "rows", "cell", "group", "plain"}
+        self.formula = []  # the open elements of a formula, read whole when it ends
 
     def close_block(self):
-        text = " ".join(written_fractions("".join(self.text)).split())
+        self.end_formula()
+        text = settled("".join(self.text))
         self.text = []
         if text and self.in_head:
             self.heading = text[:120]
         elif text:
             self.blocks.append((None, self.heading, text))
 
+    def end_cell(self):
+        """The cell that is open ends: its blocks' texts are its text."""
+        table = self.tables[-1]
+        if table["cell"] is not None:
+            at, wide, down = table["cell"]
+            text = "; ".join(b[2] for b in self.blocks[at:])
+            table["rows"][-1][1].append((text, wide, down))
+            table["cell"] = None
+
+    def table(self, tag, attrs):
+        """A table, a part of one, a row or a cell begins."""
+        if tag == "table":
+            if self.tables:
+                self.tables[-1]["plain"] = True  # it lays out the page
+            self.tables.append(
+                {"start": len(self.blocks), "rows": [], "cell": None, "group": 0, "plain": False}
+            )
+            return
+        if not self.tables:
+            return
+        table = self.tables[-1]
+        self.end_cell()
+        if tag == "tr" or tag in ("td", "th") and not table["rows"]:
+            table["rows"].append((table["group"], []))
+        if tag in ("td", "th"):
+            told = dict(attrs)
+            spans = cell_span(told.get("colspan")), cell_span(told.get("rowspan"))
+            table["cell"] = (len(self.blocks),) + spans
+        elif tag in self.PARTS:
+            table["group"] += 1
+
+    def end_table(self):
+        """The table that ends is one block a row, in the place of its cells' blocks."""
+        self.end_cell()
+        table = self.tables.pop()
+        lines = None if table["plain"] else table_lines(table["rows"])
+        if lines is not None:
+            self.blocks[table["start"] :] = [(None, self.heading, x) for x in lines]
+
+    def end_formula(self):
+        if self.formula:
+            self.text.append(shown_text(self.formula[0]))
+            self.formula = []
+
     def handle_starttag(self, tag, attrs):
+        tag = tag.rpartition(":")[2]
         if tag in self.SKIP:
             self.skip += 1
-        elif tag in self.BLOCK or tag in self.HEAD:
+        elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = tag in self.HEAD
-        elif tag == "sup" and not self.skip:
-            self.text.append("^")  # 10^9/L: a raised figure is not the next digit
-        elif tag == "sub" and not self.skip:
-            self.text.append(LOWERED)
+            if tag in self.PARTS + ("tr", "td", "th"):
+                self.table(tag, attrs)
+        elif self.skip:
+            pass
+        elif self.formula or tag == "math":
+            el = ET.Element(tag, {k: v or "" for k, v in attrs})
+            if self.formula:
+                self.formula[-1].append(el)
+            self.formula.append(el)
+        elif tag in MARKS:
+            self.text.append(MARKS[tag][0])
 
     def handle_endtag(self, tag):
+        tag = tag.rpartition(":")[2]
         if tag in self.SKIP:
             self.skip = max(0, self.skip - 1)
-        elif tag in self.BLOCK or tag in self.HEAD:
+        elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = False
+            if self.tables and tag == "table":
+                self.end_table()
+            elif self.tables and tag in ("td", "th", "tr"):
+                self.end_cell()
+        elif self.skip:
+            pass
+        elif self.formula:
+            if tag == "math":
+                self.end_formula()
+            elif tag in [el.tag for el in self.formula]:
+                while self.formula.pop().tag != tag:
+                    pass
+        elif tag in MARKS:
+            self.text.append(MARKS[tag][1])
 
     def handle_data(self, data):
-        if not self.skip:
+        if self.skip:
+            return
+        if not self.formula:
             self.text.append(data)
+        elif len(self.formula[-1]):
+            self.formula[-1][-1].tail = (self.formula[-1][-1].tail or "") + data
+        else:
+            self.formula[-1].text = (self.formula[-1].text or "") + data
 
 
 def html_blocks(text):
@@ -516,39 +654,81 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
+# what stands before and after the words of an element
+MARKS = {
+    "sup": (SUP, END),  # 10^9/L: a raised figure is not the next digit
+    "sub": (SUB, END),
+    "a": (EDGE, EDGE),  # a reference's number is not the dose before it
+    "xref": (EDGE, EDGE),
+    "mn": (EDGE, EDGE),
+    "msqrt": ("\u221a" + OPEN, SHUT),
+    "mroot": ("", ")"),  # the third root of 8 is 8^(1/3)
+}
+MARKS.update((name, ("[struck out: ", "]")) for name in STRUCK)
 # in a formula (MathML), what stands before the second or third part of each of these
-FORMULA_SIGNS = {"mfrac": {2: "/"}, "msup": {2: "^"}, "msubsup": {3: "^"}}
+FORMULA_SIGNS = {
+    "mfrac": {2: "/"},
+    "msup": {2: "^"},
+    "msubsup": {3: "^"},
+    "mroot": {2: "^(1/"},
+}
+FORMULA_GROUPS = ("mrow", "mstyle", "mpadded", "mfrac")  # may hold several signs: in brackets
+FORMULA_AGAIN = ("annotation", "annotation-xml")  # the formula written a second time
+# elements of a journal's XML that stand apart from the words beside them
+APART = ("p", "title", "list-item", "def-item", "term", "def", "break", "td", "th", "tr")
 SHOWN_DEPTH = 100  # elements inside each other whose signs are read; deeper, the bare text
-
-
-def _opens_with_fraction(el):
-    """Whether the first thing an element shows is a formula's fraction."""
-    while _local(el.tag) != "mfrac":
-        if (el.text or "").strip() or not len(el):
-            return False
-        el = el[0]
-    return True
 
 
 def shown_text(el, depth=0):
     """An element's text with the signs its layout stands for, as the plugin's shell reader
-    writes them (fetch_source.py): `^` before a raised part, `/` in a fraction, brackets round
-    a part of several signs, a space between a whole number and its fraction. A lowered part
-    opens with LOWERED, for `written_fractions`."""
+    writes them (fetch_source.py), still to be settled (`settled`): `^` before a raised part,
+    `/` in a fraction, a root's sign, brackets round a part of several signs, a space between a
+    whole number and its fraction. A formula given in several forms is read once."""
     if depth > SHOWN_DEPTH:
         return "".join(el.itertext())
     name = _local(el.tag)
     signs = FORMULA_SIGNS.get(name)
-    out = [{"sup": "^", "sub": LOWERED}.get(name, ""), el.text or ""]
-    for n, child in enumerate(el, 1):
-        if signs:
-            out.append(signs.get(n, ""))
-        text = shown_text(child, depth + 1) if isinstance(child.tag, str) else ""
-        if _opens_with_fraction(child) and "".join(out)[-1:].isdigit():
-            out.append(" ")  # 1 and 1/2, not 11/2
-        out.append("(%s)" % text.strip() if signs and _local(child.tag) == "mrow" else text)
+    before, after = MARKS.get(name, (" ", " ") if name in APART else ("", ""))
+    if name == "mfenced":
+        before, after = el.get("open", "("), el.get("close", ")")
+    once = name == "alternatives" and any(_local(x.tag) == "math" for x in el.iter())
+    out = [before, el.text or ""]
+    for n, child in enumerate(el, 1):  # the parser leaves comments out
+        kind = _local(child.tag)
+        if kind not in FORMULA_AGAIN and not (once and kind == "tex-math"):
+            text = shown_text(child, depth + 1)
+            if signs:
+                text = signs.get(n, "") + (OPEN + text + SHUT if kind in FORMULA_GROUPS else text)
+            elif name == "mfenced" and n > 1:
+                text = "," + text
+            out.append(text)
         out.append(child.tail or "")
-    return "".join(out)
+    return "".join(out + [after])
+
+
+def jats_table(table, text_of):
+    """The rows of a journal's table (`table_lines`, or each row's cells as they come where it
+    is not laid out)."""
+    rows, group = [], 0
+    for part in table.iter():
+        name = _local(part.tag)
+        group += name in ("thead", "tbody", "tfoot")
+        if name == "tr":
+            cells = [c for c in part if _local(c.tag) in ("td", "th")]
+            rows.append(
+                (
+                    group,
+                    [
+                        (text_of(c), cell_span(c.get("colspan")), cell_span(c.get("rowspan")))
+                        for c in cells
+                    ],
+                )
+            )
+    nested = any(x is not table and _local(x.tag) == "table" for x in table.iter())
+    lines = None if nested else table_lines(rows)
+    if lines is None:
+        lines = [" ".join(text for text, _, _ in cells if text) for _, cells in rows]
+    return lines
 
 
 def jats_blocks(data):
@@ -564,7 +744,7 @@ def jats_blocks(data):
     out = []
 
     def text_of(el):
-        return " ".join(written_fractions(shown_text(el)).split())
+        return settled(shown_text(el))
 
     def walk(el, trail):
         for child in el:
@@ -578,11 +758,15 @@ def jats_blocks(data):
                     out.append((None, " › ".join(trail[-2:]) or None, text))
             elif name in ("table-wrap", "boxed-text", "list", "def-list", "disp-quote"):
                 label = next((text_of(c) for c in child if _local(c.tag) in ("label", "title")), "")
-                rows = [
-                    " ".join(t for t in (text_of(c) for c in r) if t) or text_of(r)
-                    for r in child.iter()
-                    if _local(r.tag) in ("tr", "list-item", "def-item")
-                ]
+                rows, laid = [], set()  # laid: what stands in a table, read with its row
+                for r in child.iter():
+                    if id(r) in laid:
+                        continue
+                    if _local(r.tag) == "table":
+                        laid.update(id(x) for x in r.iter())
+                        rows += jats_table(r, text_of)
+                    elif _local(r.tag) in ("list-item", "def-item"):
+                        rows.append(text_of(r))
                 where = " › ".join((trail + [label] if label else trail)[-2:]) or None
                 for row in rows or [text_of(child)]:
                     if row:

@@ -438,7 +438,7 @@ def test_html_markdown_and_jats_are_read_by_their_headings(tmp_path):
     assert ei.jats_blocks(jats) == [
         (None, "Abstract", "Short summary."),
         (None, "Treatment › Duration", "Give 14 days."),
-        (None, "Duration › Table 2", "Uncomplicated 14 days"),
+        (None, "Duration › Table 2", "Uncomplicated | 14 days"),
     ]
     with pytest.raises(ValueError):
         ei.jats_blocks(b'<!DOCTYPE a [<!ENTITY x "y">]><article/>')
@@ -1040,6 +1040,90 @@ def test_a_formulas_fraction_is_set_apart_from_the_whole_number_before_it():
     assert shown("Give 1<x>0</x>") == "Give 10"
     assert shown("x<math>%s</math>" % half) == "x1/2"  # no whole number before it
     assert shown("Give 1<x>st %s</x>" % half) == "Give 1st 1/2"
+
+
+MATH = [
+    ("<math><mroot><mn>8</mn><mn>3</mn></mroot></math>", "8^(1/3)"),
+    ("<math><msqrt><mn>16</mn></msqrt></math>", "√16"),
+    ("<math><msqrt><mi>a</mi><mo>+</mo><mi>b</mi></msqrt></math>", "√(a+b)"),
+    ("<math><msup><mn>10</mn><mrow><mn>9</mn></mrow></msup></math>", "10^9"),
+    ('<math><mfenced open="["><mi>a</mi><mi>b</mi></mfenced></math>', "[a,b)"),
+    ("<math><mn>1</mn><mfrac><mn>1</mn><mn>2</mn></mfrac></math>", "1 1/2"),
+    ("<math><mi>a</mi><annotation>\\a</annotation></math>", "a"),
+    ("30<sup>1</sup>50 mg", "30^1 50 mg"),
+    ("H<sub>2</sub>5 gear", "H2 5 gear"),
+    ("take <del>10 mg</del> 5 mg", "take [struck out: 10 mg] 5 mg"),
+]
+
+
+@pytest.mark.parametrize("markup, shown", MATH + [('30<a href="#r1">1</a>', "30 1")])
+def test_an_html_page_keeps_its_figures_apart_and_its_formulas_signs(markup, shown):
+    assert ei.html_blocks("<p>%s</p><p>next</p>" % markup) == [
+        (None, None, shown),
+        (None, None, "next"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "markup, shown",
+    MATH
+    + [
+        ("30<xref>1</xref>", "30 1"),
+        (
+            "<alternatives><tex-math>\\frac12</tex-math><math><mn>5</mn></math></alternatives>",
+            "5",
+        ),
+        ("<alternatives><tex-math>x^2</tex-math><graphic/></alternatives>", "x^2"),
+        ("one<break/>two", "one two"),
+    ],
+)
+def test_a_journals_xml_keeps_its_figures_apart_and_its_formulas_signs(markup, shown):
+    jats = "<article><body><p>%s</p></body></article>" % markup
+    assert ei.jats_blocks(jats.encode()) == [(None, None, shown)]
+
+
+TABLE = (
+    "<table><thead><tr><th>Gear</th><th>Low</th><th>High</th></tr></thead><tbody>"
+    "<tr><td>Widget</td><td></td><td>5 mg</td></tr>"
+    '<tr><td rowspan="2">Rod</td><td colspan="2">2 mg</td></tr>'
+    "<tr><td>1 mg</td><td><p>3 mg</p><p>4 mg</p></td></tr>"
+    '<tr><td colspan="3">Children</td></tr><tr><td></td><td></td><td></td></tr></tbody>'
+    "<tfoot><tr><td>a</td><td>b | c</td></tr></tfoot></table>"
+)
+LAID = ["Gear | Low | High", "Widget | [empty] | 5 mg", "Rod | 2 mg | [as left]"]
+
+
+def test_a_table_keeps_every_figure_under_its_own_heading():
+    """An empty cell was dropped, so a dose read under the heading before its own."""
+    rows = LAID + ["[as above] | 1 mg | 3 mg; 4 mg", "Children", "a | b ¦ c"]
+    assert [b[2] for b in ei.html_blocks("<h2>Dose</h2>" + TABLE + "<p>after</p>")] == (
+        rows + ["after"]
+    )
+    jats = "<article><body><table-wrap><label>T1</label>%s</table-wrap></body></article>" % TABLE
+    rows[3] = "[as above] | 1 mg | 3 mg 4 mg"
+    assert ei.jats_blocks(jats.encode()) == [(None, "T1", row) for row in rows]
+
+
+def test_a_list_inside_a_table_is_read_with_its_row_only():
+    items = "<list><list-item><p>x</p></list-item><list-item><p>y</p></list-item></list>"
+    jats = "<article><body><boxed-text><table><tr><td>a</td><td>%s</td></tr></table>%s"
+    jats += "</boxed-text></body></article>"
+    assert [b[2] for b in ei.jats_blocks((jats % (items, items)).encode())] == ["a | x y", "x", "y"]
+
+
+def test_a_table_that_only_lays_out_a_page_is_left_as_its_cells():
+    one = "<table><tr><td>first</td></tr><tr><td>second</td></tr></table>"
+    outer = "<table><tr><td>menu</td><td>%s</td></tr></table>" % one
+    assert [b[2] for b in ei.html_blocks(outer)] == ["menu", "first", "second"]
+    long = "x" * (ei.CELL_LONG + 1)
+    page = "<table><tr><td>menu</td><td>%s</td></tr></table>" % long
+    assert [b[2] for b in ei.html_blocks(page)] == ["menu", long]
+    wide = '<tr><td rowspan="2" colspan="900">a</td><td>b</td></tr>' * 40
+    assert len(ei.html_blocks("<table>%s</table>" % wide)) == 80  # not blown up
+    # a cell reaches no further than its own part of the table
+    parts = '<tr><td rowspan="0">a</td><td>b</td></tr></tbody><tbody><tr><td>c</td><td>d</td></tr>'
+    page = "<table><tbody>%s</tbody></table>" % parts
+    assert [b[2] for b in ei.html_blocks(page)] == ["a | b", "c | d"]
 
 
 def test_a_title_is_read_without_its_markup():
