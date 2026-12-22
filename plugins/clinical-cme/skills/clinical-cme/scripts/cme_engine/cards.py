@@ -2196,8 +2196,14 @@ def deck_input(raw):
 
 
 def deck_id(url):
-    """The id in a deck's link, whatever stands after it (a slash, a query, a title)."""
-    return urlsplit(url or "").path.strip("/").split("/")[-1]
+    """The id in a deck's link, whatever stands after it (a slash, a query, a title): its UUID, else
+    what follows `artifact`."""
+    path = urlsplit(url or "").path
+    found = re.search(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", path, re.I)
+    if found:
+        return found.group(0).lower()
+    parts = [""] + path.strip("/").split("/")
+    return next((b for a, b in zip(parts, parts[1:]) if a in ("artifact", "artifacts")), parts[-1])
 
 
 def deck_ledger(st):
@@ -2329,10 +2335,13 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     led["owed"] = still
     if deck and deck.get("url"):
         if deck_id(deck["url"]) != deck_id(led["url"]):
-            led.pop("signing", None)  # another deck: its rules are not known
+            was = led.pop("signing", None)  # another deck, or a link not known for the same one
+            if was:
+                led["signing_was"] = was  # so that a set-up of ours is known again (deck.md §8)
         led["url"] = deck["url"]
     if deck and deck.get("signing") and deck_signing(st):
         led["signing"] = deck["signing"]
+        led.pop("signing_was", None)
     if deck is not None:
         led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
         led["as_of"] = iso(today)
@@ -2417,6 +2426,8 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         out["signed"] = len(signed)
     if deck_signing(st) and not led.get("signing"):
         out["signing"] = "not set up: references/deck.md §8, then pass `signing` in --deck"
+        if led.get("signing_was"):
+            out["signing"] += "; a `since` of %s is ours" % led["signing_was"]
     return out
 
 
@@ -2459,6 +2470,7 @@ DECK_FEEDBACK_KEYS = (
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
     "signing",  # #757: since when only the owner can write a signature in his deck
+    "signing_was",  # that of the deck known before by another link
     "claims_moved",
     "signed_sent",  # #756
 )

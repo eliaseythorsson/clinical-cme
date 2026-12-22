@@ -198,7 +198,7 @@ def _deck_fetch(st):
             "check": "get_artifact on the deck (its `read`) and db_rules_get (its rules). Unless "
             "`read` is owner, leave `deck` out",
             "mark": "then db_get deck/signing, and before the next read db_write to it: merge "
-            '{"read": "%s"} (ifVersion as read), nothing else. Refused, or no such document: leave '
+            '{"read": "%s"} (ifVersion as read), nothing else. Refused, no such document, or `setting_up` in it: leave '
             "`deck` out" % now,
             "read": "then its collection `signatures`, every document (follow nextCursor; a list "
             "not read to its end: leave `deck` out). Never write to `signatures`",
@@ -262,6 +262,8 @@ def claims_deck_signatures(doc, st):
     if deck.get("audience") != "owner" or not deck_rules_ok(deck.get("rules")):
         return none
     read, merged, rows = deck.get("read"), deck.get("merged"), deck.get("signatures")
+    if deck.get("setting_up"):  # a set-up not finished
+        return none
     if deck.get("since") != since or not _time(read) or not isinstance(rows, list):
         return none
     if not all(

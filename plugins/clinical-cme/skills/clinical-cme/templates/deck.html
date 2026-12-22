@@ -106,7 +106,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .claim p,.sign-panel p{margin:0}
 .claim .links{display:flex;gap:18px;flex-wrap:wrap}
 .claim .links a{color:var(--accent);font-weight:600;padding:8px 0}
-.claims .mini,.sign-panel .mini,#sign-undo-bar .mini,#signed-list .mini{min-height:44px;padding:6px 14px}
+.claims .mini,.sign-panel .mini,#sign-undo-bar .mini,.retired-list .mini{min-height:44px;padding:6px 14px}
 .sign-panel{border:2px solid var(--accent);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;scroll-margin:16px 0 110px}
 .sign-panel label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
 .sign-panel label.check{flex-direction:row;align-items:center;gap:10px;color:var(--ink);min-height:44px}
@@ -1319,7 +1319,7 @@ var DeckSigning = (function(){
   // word on the claim is Wrong
   function mayReturn(card, sigs, state){
     if (!card || card.gone || card.suspended !== ASIDE) return false;
-    return (card.rests_on || []).every(c => { const s = c.id && latest(sigs, c.id); return !s || s.action !== "dispute" || !!refusal(s, state); });
+    return (card.rests_on || []).every(c => !c.id || !against(sigs, c.id, state).some(s => s.action === "dispute"));
   }
   // whether every claim of the card carries the owner's own signature, made here
   const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && s.action !== "dispute" && !refusal(s, state); });
@@ -1688,7 +1688,7 @@ var DeckSigning = (function(){
   async function loadSigning(){
     try {
       signState = await Store.getDoc("deck/signing");
-      if (!signState || signState.since !== signing) throw new Error("not set up");
+      if (!signState || signState.setting_up || signState.since !== signing) throw new Error("not set up");
       sigs = await Store.list("signatures");
       // an entry whose cards could not all be changed when it was made (or made on another device)
       for (const s of sigs.slice().sort((a, b) => a.at < b.at ? -1 : 1)) if (!s.done) await applySign(s);

@@ -114,6 +114,8 @@ def edit(statement=None, card_=None, go=True, tick=False, **fields):
         {"signing": True},
         {"signing": "2026-11-02T08:00:00Z"},  # not when the deck says its rules came into force
         {"state": False},  # nor when it says nothing
+        {"state": {"setting_up": True}},  # nor while it is being set up
+        {"state": {"setting_up": True, "since": None}},
         {"owner": False},
         {"owner": None},
         {"owner": 1},
@@ -651,6 +653,32 @@ def test_a_card_brought_back_says_nothing_of_an_edit_the_bank_refused(tmp_path):
     assert not kept["suspended"] and kept["rests_on"] == [rests(1)]
 
 
+def test_a_wrong_that_stands_behind_a_refused_entry_still_holds_the_card(tmp_path):
+    got = deck(tmp_path, signable(1), signable(2, rests(1)), actions=WRONG)
+    (s,) = signatures(got)
+    aside = next(n for n in (1, 2) if card(got, n)["suspended"] == "claim_aside")
+    late_ = dict(s, id="sg-9", action="sign", sign=True, note=None, at="2026-11-28T13:00:00Z")
+    out = deck(tmp_path, db=got["db"], sigs=[late_], state=refused(late_, "doubt"))
+    assert card(out, aside)["suspended"] and back_buttons(out) == 0
+
+
+def test_every_link_to_one_deck_names_the_same_deck():
+    uid = "0b4e1c2d-1111-4222-8333-0123456789ab"
+    one = "https://claude.ai/public/artifacts/" + uid
+    for link in (
+        one,
+        one.upper().replace("HTTPS", "https"),
+        one + "/",
+        one + "?x=1",
+        one + "/my-deck",
+        one + "-my-deck",
+    ):
+        assert cme.deck_id(link) == uid
+    short = "https://claude.ai/artifact/K7mfYoqQ"
+    assert {cme.deck_id(short + x) for x in ("", "/", "/my-deck", "?x=1#y")} == {"K7mfYoqQ"}
+    assert cme.deck_id("https://example.org/a/deck/") == "deck" and cme.deck_id(None) == ""
+
+
 def test_a_wrong_the_bank_refused_holds_no_card(tmp_path):
     got = deck(tmp_path, signable(1), signable(2, rests(1)), actions=WRONG)
     (s,) = signatures(got)
@@ -917,6 +945,15 @@ def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_s
     other = {"url": URL + "x", "summary": None}
     cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], other, DAY)
     assert "signing" not in st["deck"]  # another deck: its rules are not known
+    # but a set-up of ours is known again by its time, and by nothing else
+    assert st["deck"]["signing_was"] == SINCE
+    said = cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], other, DAY)[
+        "signing"
+    ]
+    assert "not set up" in said and SINCE in said
+    done = dict(other, signing=SINCE)
+    out = cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], done, DAY)
+    assert "signing" not in out and "signing_was" not in st["deck"]
     # the signing page's setting taken off: no controls, whatever the deck was; nor set up without it
     given = {"url": URL, "summary": None, "signing": SINCE}
     for led in ({"url": URL, "signing": SINCE}, {"url": URL}):
@@ -1091,6 +1128,8 @@ OPEN = {"path": "", "read": "view", "write": "interact"}
         {"rules": [dict(RULES[0], read="view"), RULES[1]]},
         {"rules": [*RULES, {"path": "signatures/x", "read": "view", "write": "interact"}]},
         {"since": None},
+        {"setting_up": True},  # a set-up that stopped half-way, whatever `since` stands beside it
+        {"since": None, "setting_up": True},
         {"since": "2026-10-01T08:00:00Z"},  # not what the ledger knows
         {"read": None},  # never marked as read: the page still offers its undo
         {"read": "2026-12-14T08:59:59Z"},  # made after the read
