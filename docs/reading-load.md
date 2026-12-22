@@ -43,7 +43,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,375 | 16,500 |
-| Lookup: the reflection form | `reflection_form.md` | 5,700 | 6,000 |
+| Lookup: the reflection form | `reflection_form.md` | 5,782 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 17,245 | 17,250 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,424 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,993 | 6,000 |

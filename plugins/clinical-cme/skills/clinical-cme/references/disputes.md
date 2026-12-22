@@ -26,7 +26,7 @@ A page you read in step 3 is a live finding (`live_findings.md`, with the claims
 
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
 goes into `grade_changes` in the reflection JSON, one entry each, whatever the outcome (with
-the new score in `items` when it changed):
+the new score in `items` when it changed, with its `item`):
 `{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right"}`.
 Use `both_defensible` or `upheld` as appropriate; an upheld grade is recorded too, with `from`
 equal to `to`. Where the point rests on a bank claim (an id in the evidence file), add `"claim":
