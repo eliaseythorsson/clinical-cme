@@ -538,6 +538,144 @@ def test_the_reviews_queue_is_derived_from_the_records_and_the_rounds():
     assert cme.guideline_summary(st, doc, "read", TODAY)["teaching_to_recheck"][0]["tag"] == "G00"
 
 
+@pytest.mark.parametrize(
+    "answer, source",
+    [("current", "https://example.org"), ("uncertain", "https://example.org"), ("current", None)],
+    ids=["current", "uncertain", "page not read"],
+)
+def test_a_tag_checked_again_keeps_an_earlier_amendment_in_the_reviews_queue(answer, source):
+    """A document found amended in place answers `current` at its next check (tag_check.md: no
+    amendment since the last one), and the sweep before a review checks every tag again after 30
+    days: the finding left the queue just before the review that reads it, so teaching from before
+    the amendment was never looked at. It stays until the points are checked."""
+    st = state()
+    items = [{"type": "mcq", "topic": "CARD-02", "subtopic": "CARD-02a"}]  # cites G20
+    st["sessions"] = [
+        {"id": "S0001", "date": "2026-10-01", "items": items, "key_learning": ["a"]},
+        {"id": "S0002", "date": "2026-11-20", "items": items, "key_learning": ["b"]},
+    ]
+
+    def filed(status, day, base=None, note="", source="https://example.org"):
+        line = {"status": status, "superseded_by": None, "source": source, "note": note}
+        cme.file_tag_results(st, doc, {"G20": line}, dt.date.fromisoformat(day), base)
+
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+    filed("changed", "2026-11-01", note="amended 2026")
+    before = cme.guideline_recheck(st, doc)
+    assert [r["session"] for r in before[0]["rounds"]] == ["S0001"]
+    filed(answer, "2026-12-05", note="nothing newer", source=source)
+    r = cme.guideline_records(doc)["G20"]
+    assert r["status"] == ("current" if answer == "current" and source else "uncertain")
+    assert "since" not in r and cme.guideline_recheck(st, doc) == before
+    # carried on over any number of checks, and from the shipped record into the learner's own
+    filed("current", "2027-01-20")
+    assert cme.guideline_recheck(st, doc) == before
+    shipped, doc = doc, {"kind": cme.GUIDELINES_KIND, "records": []}
+    filed("current", "2027-04-25", base=shipped)
+    assert cme.guideline_recheck(st, doc) == before
+    # a later amendment takes its place, with the rounds held since the first
+    filed("changed", "2027-05-01")
+    q = cme.guideline_recheck(st, doc)[0]
+    assert q["since"] == "2027-05-01" and len(q["rounds"]) == 2
+    assert "changed" not in cme.guideline_records(doc)["G20"]
+    # and it leaves the queue once its points are checked
+    filed("current", "2027-08-01")
+    st["teaching_point_checks"] = {k: {"checked": "2027-08-02"} for k in ("S0001.1", "S0002.1")}
+    assert cme.guideline_recheck(st, doc) == []
+
+
+def lined(status, note="", source="https://example.org"):
+    return {"G20": {"status": status, "superseded_by": None, "source": source, "note": note}}
+
+
+def filed_on(*lines):
+    """A records document with G20 filed on each (day, line) in turn."""
+    doc = {"kind": cme.GUIDELINES_KIND, "gen": 1, "records": []}
+    for day, line in lines:
+        cme.file_tag_results(None, doc, line, dt.date.fromisoformat(day))
+    return doc
+
+
+def test_an_amendment_goes_with_the_newest_record_whichever_copy_holds_it():
+    """The newest record was taken whole: a plugin update, or another device, with a later
+    `current` hid the amendment the learner's own check had found."""
+    found = filed_on(("2026-11-01", lined("changed", "amended")))
+    later = filed_on(("2026-12-05", lined("current")))
+    was = json.dumps([found, later])
+    a, b = cme.guideline_records(found), cme.guideline_records(later)
+    for r in (
+        cme.newer_records(a, b)["G20"],
+        cme.newer_records(b, a)["G20"],
+        cme.guideline_records(cme.merge_guidelines([found, later]))["G20"],
+    ):
+        assert r["status"] == "current" and r["last_checked"] == "2026-12-05"
+        assert r["changed"]["since"] == "2026-11-01" and r["changed"]["note"] == "amended"
+    assert json.dumps([found, later]) == was  # the copies read are left as they were
+    # the later of two findings is the one kept; a finding on the newest record is its own
+    second = cme.guideline_records(
+        filed_on(("2026-11-20", lined("changed", "again")), ("2026-11-25", lined("current")))
+    )
+    assert cme.newer_records(a, second, b)["G20"]["changed"]["since"] == "2026-11-20"
+    assert "changed" not in cme.newer_records(a, filed_newest("changed"))["G20"]
+
+
+def filed_newest(status):
+    return cme.guideline_records(filed_on(("2026-12-20", lined(status))))
+
+
+def test_a_finding_made_in_error_is_taken_back_by_name_alone():
+    """A plain `current` says nothing is newer since the last check; `finding withdrawn:` on a page
+    read takes the amendment back, and no older copy brings it back."""
+    back = ("2026-12-05", lined("current", "Finding withdrawn: another document"))
+    found = ("2026-11-01", lined("changed", "amended"))
+    doc = filed_on(found, back, ("2027-03-10", lined("current")))
+    r = cme.guideline_records(doc)["G20"]
+    assert cme.earlier_change(r) is None and r["withdrawn"] == "2026-12-05"
+    older = cme.guideline_records(filed_on(found, ("2027-02-01", lined("current"))))
+    for pair in ((older, {"G20": r}), ({"G20": r}, older)):
+        assert "changed" not in cme.newer_records(*pair)["G20"]
+    # another copy checked after it, that never heard of the withdrawal
+    newest = cme.guideline_records(filed_on(found, ("2027-04-01", lined("current"))))
+    got = cme.newer_records(newest, {"G20": r})["G20"]
+    assert "changed" not in got and got["withdrawn"] == "2026-12-05"
+    # an amendment found after it counts, and no page read takes nothing back
+    again = filed_on(
+        found, back, ("2027-01-10", lined("changed")), ("2027-03-10", lined("current"))
+    )
+    assert cme.earlier_change(cme.guideline_records(again)["G20"])["since"] == "2027-01-10"
+    unread = filed_on(found, ("2026-12-05", lined("current", "finding withdrawn: x", None)))
+    assert cme.earlier_change(cme.guideline_records(unread)["G20"])["since"] == "2026-11-01"
+    unsure = filed_on(found, ("2026-12-05", lined("uncertain", "finding withdrawn: x")))
+    assert cme.earlier_change(cme.guideline_records(unsure)["G20"])["since"] == "2026-11-01"
+    # nor does a finding whose day nobody knows stop a check
+    assert cme.earlier_change({"status": "changed", "last_checked": None}) is None
+
+
+def test_a_round_whose_points_were_all_checked_leaves_the_queue_with_its_period():
+    """The review that checked a round's points closes the period; the next review listed the round
+    again, as one whose points only its document holds."""
+    st = state()
+    st["sessions"] = [
+        {
+            "id": "S0001",
+            "date": "2026-10-01",
+            "items": [{"type": "mcq", "topic": "CARD-02", "subtopic": "CARD-02a"}],
+            "key_learning": ["a", "b"],
+        }
+    ]
+    doc = filed_on(("2026-11-01", lined("changed")))
+    st["previous"], st["sessions"] = [cme.to_previous(s) for s in st["sessions"]], []
+    held = [{"session": "S0001", "date": "2026-10-01", "points": None}]
+    st["teaching_point_checks"] = {"S0001.1": {"checked": "2026-12-06"}}
+    assert cme.guideline_recheck(st, doc)[0]["rounds"] == held  # the second is still to check
+    st["teaching_point_checks"]["S0001.2"] = {"checked": "2026-10-30"}
+    assert cme.guideline_recheck(st, doc)[0]["rounds"] == held  # checked before the finding
+    st["teaching_point_checks"]["S0001.2"] = {"checked": "2026-12-06"}
+    assert cme.guideline_recheck(st, doc) == []
+    del st["previous"][0]["points"]  # a round compacted before this: not known, so listed
+    assert cme.guideline_recheck(st, doc)[0]["rounds"] == held
+
+
 def test_a_bracket_with_two_guidelines_holds_two_tags_each_checked_once():
     st = state()
     tags = cme.blueprint_tags(st)

@@ -36,15 +36,15 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,463 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,498 | 4,500 |
-| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,998 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,996 | 12,000 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,997 | 9,000 |
+| Lookup: the work folder | `work_folder.md` | 11,987 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,996 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,375 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,782 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,245 | 17,250 |
+| Lookup: a field of the ledger | `state_layout.md` | 17,242 | 17,250 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,424 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,993 | 6,000 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |

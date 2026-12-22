@@ -27,6 +27,7 @@ SPACING_SETTINGS (how config.spacing gives it); then a row in spacing_policy.md 
 should set it names it in SPACING_PRESETS (and the simulation strategy it equals, too).
 """
 
+import math
 from dataclasses import dataclass, replace
 
 from .constants import (
@@ -215,7 +216,9 @@ def _fraction(v):
 
 
 def _whole(v, least):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or v < least:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    if v != int(v) or v < least:
         return None
     return int(v)
 
@@ -228,7 +231,7 @@ def _shares(v, default):
     except (TypeError, ValueError):
         return None
     names = [name for name, _ in default]
-    if sorted(given) != sorted(names):
+    if set(given) != set(names):
         return None
     out = tuple((name, _whole(given[name], 0)) for name in names)
     if any(pct is None for _, pct in out) or sum(pct for _, pct in out) != 100:
@@ -322,7 +325,7 @@ def spacing_preset(cfg):
     """The preset in force: config.spacing_preset when it is one of SPACING_PRESETS, else the
     default (a missing or unknown value never stops a round)."""
     name = (cfg or {}).get("spacing_preset") if isinstance(cfg, dict) else None
-    return name if name in SPACING_PRESETS else SPACING_PRESET_DEFAULT
+    return name if isinstance(name, str) and name in SPACING_PRESETS else SPACING_PRESET_DEFAULT
 
 
 def spacing_policy(st=None):
