@@ -107,7 +107,7 @@ The round record, as `save` writes it to `record.json`. A
   "gaps": [{"topic": "RENAL-02", "gap": "Precise description incl. still-unresolved prior parts", "source": "graded"}],
   "resolved": [{"topic": "CARD-03", "note": "What was closed this time"}],
   "key_learning": ["One-line teaching points"],
-  "selection_reasons": {"RENAL-02": "due", "CARD-03": "new"},
+  "selection_reasons": {"RENAL-02": "repeat", "CARD-03": "new"},
   "title": "presentation — diagnosis or main point (≤ 90 chars)",
   "summary": "One or two sentences on the main teaching.",
   "tags": ["RENAL-02", "CARD-03", "hyponatraemia", "premature-closure"],

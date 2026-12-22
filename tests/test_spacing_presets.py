@@ -315,10 +315,10 @@ def test_a_case_on_a_theme_tested_through_revisits_its_topic_tested_longest_ago(
     plan = cme.plan_round(st, examples.plan_options(), today)
     assert plan["block"]["theme"] == "ENDO"
     case = [it for it in plan["items"] if it["slot"] == "case"][0]
-    assert (case["topic"], case["reason_code"], case["share"]) == ("ENDO-01", "revisit", "theme")
+    assert (case["topic"], case["reason_code"], case["share"]) == ("ENDO-01", "repeat", "theme")
     # never a slot left to the author for an untested topic the theme no longer has
     assert not any(it["topic"] is None and it["domain"] == "ENDO" for it in plan["items"])
     # not the last round's case while another theme topic is there
     st["sessions"][-1]["case"] = {"topic": "ENDO-01"}
     case = [it for it in cme.plan_round(st, examples.plan_options(), today)["items"]][0]
-    assert (case["slot"], case["topic"], case["reason_code"]) == ("case", "ENDO-02", "revisit")
+    assert (case["slot"], case["topic"], case["reason_code"]) == ("case", "ENDO-02", "repeat")

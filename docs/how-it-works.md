@@ -6,7 +6,7 @@ topic scheduled to return according to the answers, the learner's confidence and
 reflection. This document describes the method and links to the decision records ([`adr/`](adr/)) and files
 that define each behaviour; terms are defined in [CONTEXT.md](../CONTEXT.md).
 
-It is built and used by one internist, and has no learner outcome data yet
+It is built and used by one internist, and has no learner outcome data to report yet
 ([Evaluation so far](#evaluation-so-far)).
 
 ## Architecture
@@ -242,8 +242,22 @@ Limits of this evidence:
   graded: the author–examiner split and the separate checker have not been exercised by the
   simulation. Runs happen in Claude Code, not the app.
 
-**Not evaluated.** There is no learner outcome data: no measure of knowledge gain, retention,
-transfer to practice or patient outcomes, and no comparison with other CME. Only the author has
+**Hidden retests: does the teaching stick?** About one focused question or case in eight asks a
+decision point from at least three weeks earlier again, in a new case. The points are drawn at
+random whatever the first score, since asking only the misses again would show improvement from
+regression to the mean alone. The learner is never told which item it was, and only the
+progress review shows the result: how many points, the mean score each time and how often the main
+decision was right, or, below 20 points, that they are too few to read
+([ADR 0041](adr/0041-hidden-retests.md)). It measures the learner's own results, nothing is pooled,
+and it has limits. The examiner does not know which item it is where a helper agent writes the
+round; in a session without helpers it writes the items itself, so it marks them knowing. There is
+no control, so practice, cards and other rounds in between count too;
+the second case may be easier or harder than the first; one model family writes and marks both;
+and 20 points take 7 to 8 months at three rounds a week and two years or more at one (simulated
+with the default rounds), when cases also fall short of one in eight. No result has been reported yet.
+
+**Not evaluated.** There is no learner outcome data beyond that measure: none on transfer to
+practice or patient outcomes, and no comparison with other CME. Only the author has
 used it for real rounds. No independent clinician has reviewed its clinical accuracy. The
 calibration mapping, the intervals and the theme weights are design choices informed by the cited
 literature, not fitted to data. The reasoning codes apply published instruments, but their

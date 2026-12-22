@@ -167,7 +167,7 @@ def test_a_block_of_rounds_follows_the_mix_and_keeps_the_case_on_the_theme():
             if it["share"] == "theme":
                 assert it["domain"] == theme
             elif it["share"] == "repeat":
-                assert it["reason_code"] in ("due", "gap")
+                assert it["reason_code"] in ("repeat", "gap")
             else:
                 assert it["domain"] != theme and it["reason_code"] in ("new", "new_in_domain")
     shorts = 4 * cme.BLOCK_LENGTH
