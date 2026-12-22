@@ -740,7 +740,7 @@ def turn_start(E, args):
         + round_argv(E, args)
     )
     out = step(E, argv, today=args.today, at=args.at)
-    return started(E, args, out, resume=getattr(args, "resume", False))
+    return keep_first(E, args, started(E, args, out, resume=getattr(args, "resume", False)))
 
 
 def started(E, args, out, resume=False, late=None):
@@ -832,9 +832,16 @@ def started(E, args, out, resume=False, late=None):
             "; with the file in `attach` attached to that message (it is in the work folder, which the "
             "learner cannot open: never say it is in their folder)"
         )
-    info = E.work_info(args.work)  # kept until the first message is out: `presenting`
-    info[FIRST_KEY] = {k: nxt[k] for k in ("say", "attach") if k in nxt}
-    E.save_json(info, os.path.join(args.work, E.WORK_FILE))
+    return nxt
+
+
+def keep_first(E, args, nxt):
+    """`started`'s output, its opening lines kept in work.json until the first message is out: a
+    conversation that carries the round on is given them again (`presenting`)."""
+    if "say" in nxt:
+        info = E.work_info(args.work)
+        info[FIRST_KEY] = {k: nxt[k] for k in ("say", "attach") if k in nxt}
+        E.save_json(info, os.path.join(args.work, E.WORK_FILE))
     return nxt
 
 
@@ -924,7 +931,7 @@ def late_start(E, args, ph, skipped):
     info = E.work_info(args.work)
     info.pop(E.LATE_KEY, None)
     E.save_json(info, os.path.join(args.work, E.WORK_FILE))
-    return started(E, args, out, resume=late.get("resume"), late=late)
+    return keep_first(E, args, started(E, args, out, resume=late.get("resume"), late=late))
 
 
 def late_close(E, args):
