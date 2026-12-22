@@ -538,6 +538,52 @@ def test_the_reviews_queue_is_derived_from_the_records_and_the_rounds():
     assert cme.guideline_summary(st, doc, "read", TODAY)["teaching_to_recheck"][0]["tag"] == "G00"
 
 
+@pytest.mark.parametrize(
+    "answer, source",
+    [("current", "https://example.org"), ("uncertain", "https://example.org"), ("current", None)],
+    ids=["current", "uncertain", "page not read"],
+)
+def test_a_tag_checked_again_keeps_an_earlier_amendment_in_the_reviews_queue(answer, source):
+    """A document found amended in place answers `current` at its next check (tag_check.md: no
+    amendment since the last one), and the sweep before a review checks every tag again after 30
+    days: the finding left the queue just before the review that reads it, so teaching from before
+    the amendment was never looked at. It stays until the points are checked."""
+    st = state()
+    items = [{"type": "mcq", "topic": "CARD-02", "subtopic": "CARD-02a"}]  # cites G20
+    st["sessions"] = [
+        {"id": "S0001", "date": "2026-10-01", "items": items, "key_learning": ["a"]},
+        {"id": "S0002", "date": "2026-11-20", "items": items, "key_learning": ["b"]},
+    ]
+
+    def filed(status, day, base=None, note="", source="https://example.org"):
+        line = {"status": status, "superseded_by": None, "source": source, "note": note}
+        cme.file_tag_results(st, doc, {"G20": line}, dt.date.fromisoformat(day), base)
+
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+    filed("changed", "2026-11-01", note="amended 2026")
+    before = cme.guideline_recheck(st, doc)
+    assert [r["session"] for r in before[0]["rounds"]] == ["S0001"]
+    filed(answer, "2026-12-05", note="nothing newer", source=source)
+    r = cme.guideline_records(doc)["G20"]
+    assert r["status"] == ("current" if answer == "current" and source else "uncertain")
+    assert "since" not in r and cme.guideline_recheck(st, doc) == before
+    # carried on over any number of checks, and from the shipped record into the learner's own
+    filed("current", "2027-01-20")
+    assert cme.guideline_recheck(st, doc) == before
+    shipped, doc = doc, {"kind": cme.GUIDELINES_KIND, "records": []}
+    filed("current", "2027-04-25", base=shipped)
+    assert cme.guideline_recheck(st, doc) == before
+    # a later amendment takes its place, with the rounds held since the first
+    filed("changed", "2027-05-01")
+    q = cme.guideline_recheck(st, doc)[0]
+    assert q["since"] == "2027-05-01" and len(q["rounds"]) == 2
+    assert "changed" not in cme.guideline_records(doc)["G20"]
+    # and it leaves the queue once its points are checked
+    filed("current", "2027-08-01")
+    st["teaching_point_checks"] = {k: {"checked": "2027-08-02"} for k in ("S0001.1", "S0002.1")}
+    assert cme.guideline_recheck(st, doc) == []
+
+
 def test_a_bracket_with_two_guidelines_holds_two_tags_each_checked_once():
     st = state()
     tags = cme.blueprint_tags(st)

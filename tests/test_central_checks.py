@@ -1133,6 +1133,34 @@ def test_one_sets_own_line_for_a_tag_no_other_set_holds_lapses_nothing(copy_):
     assert central(copy_, "--validate")["valid"]
 
 
+def test_an_earlier_amendment_is_kept_in_the_shipped_records_and_validated(copy_):
+    """A `changed` checked again as `current` keeps the finding (cme.earlier_change): it ships, so
+    it is held to the records' rules."""
+    gc = copy_ / "gc.json"
+    a = sorted(records(gc, "Europe"))[0]
+    edit_records(gc, lambda name, idx: idx[a].update(status="changed", since=DAY, note="amended"))
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | nothing newer\n" % a
+    )
+    central_on("2027-03-07", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    kept = records(gc, "Europe")[a]
+    assert kept["status"] == "current"
+    assert kept["changed"] == {"since": DAY, "source": kept["changed"]["source"], "note": "amended"}
+    good = gc.read_text()
+    for bad in (
+        "yes",
+        dict(kept["changed"], since=None),
+        dict(kept["changed"], note="<b>x</b>"),
+        dict(kept["changed"], source="`x`"),
+    ):
+        gc.write_text(good)
+        edit_records(gc, lambda name, idx, bad=bad: idx[a].update(changed=bad))
+        assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    gc.write_text(good)
+    edit_records(gc, lambda name, idx: idx[a].update(status="changed"))
+    assert "changed" in json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+
+
 def test_an_unknown_why_cannot_ship(copy_):
     """A mistyped `why` ("regional") is no kind the readers know: refused."""
     gc = copy_ / "gc.json"

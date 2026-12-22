@@ -679,10 +679,26 @@ def mark_not_read(rec, old, today):
     rec["not_read_since"] = first or iso(today)
 
 
+def earlier_change(rec):
+    """The amendment in place last found on a record's tag ({"since", "source", "note"}), whether its
+    status says so now or a later check answered otherwise (`changed`, kept by file_tag_results);
+    None when there was none."""
+    rec = rec or {}
+    if rec.get("status") == "changed":
+        return {
+            "since": rec.get("since") or rec.get("last_checked"),
+            "source": rec.get("source"),
+            "note": rec.get("note"),
+        }
+    return rec.get("changed")
+
+
 def file_tag_results(st, doc, results, today, base=None):
     """The checker's results into the records, each checked today. A tag found changed or superseded
     keeps `since`, the day that finding was first made (the review's queue of teaching to re-check
-    counts the rounds held before it: guideline_recheck). A superseded tag's successor gets a record
+    counts the rounds held before it: guideline_recheck). A tag found changed that a later check calls
+    current (nothing newer since that check) or uncertain keeps the finding in `changed`
+    (earlier_change): the teaching from before it is still to be re-checked. A superseded tag's successor gets a record
     of its own (current, checked today) unless the results say otherwise or it has one already, in
     `doc` or in `base` (#570: a successor checked before keeps its status and its `since`). Nothing is written into the
     ledger: whether earlier teaching is wrong is decided at the review, point by point. `base`: the
@@ -709,6 +725,8 @@ def file_tag_results(st, doc, results, today, base=None):
                 old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]
             )
             rec["since"] = old.get("since") if same and old.get("since") else iso(today)
+        elif earlier_change(old):
+            rec["changed"] = earlier_change(old)
         idx[tag] = rec
         counts[r["status"]] += 1
         by = rec["superseded_by"]
@@ -727,7 +745,8 @@ def file_tag_results(st, doc, results, today, base=None):
 
 def guideline_recheck(st, doc):
     """The review's queue for its guideline-change check (review_guideline_check.md), derived from the
-    records and the rounds, never stored: for each tag found changed or superseded, the rounds held
+    records and the rounds, never stored: for each tag found changed (also when checked again since:
+    earlier_change) or superseded, the rounds held
     before that finding (`since`) with items on a sub-topic citing it (as the blueprint cites it, or
     down a chain of supersessions), and their teaching points not checked since. A round of an earlier
     period keeps no teaching points in the ledger: it is listed with `points` null (its session
@@ -739,8 +758,12 @@ def guideline_recheck(st, doc):
     out = []
     for tag in sorted(idx):
         rec = idx[tag]
-        if rec.get("status") not in ("changed", "superseded") or not rec.get("last_checked"):
+        if not rec.get("last_checked"):
             continue
+        if rec.get("status") != "superseded":
+            if not earlier_change(rec):
+                continue
+            rec = dict(earlier_change(rec), status="changed")
         since = rec.get("since") or rec["last_checked"]
 
         def cites(t, tag=tag):

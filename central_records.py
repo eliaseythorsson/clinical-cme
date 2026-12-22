@@ -152,6 +152,15 @@ def central_problems(doc, today, bp_path=None):
                 out.append("%s: region_status %r" % (where, r["region_status"]))
             if r.get("since") is not None and cme.parse_date(r["since"]) is None:
                 out.append("%s: since %r is not a date" % (where, r["since"]))
+            kept = r.get("changed")  # an earlier amendment (cme.earlier_change)
+            if kept is not None and (
+                not isinstance(kept, dict)
+                or r.get("status") not in ("current", "uncertain")
+                or cme.parse_date(kept.get("since")) is None
+                or cme.tag_text_problem(kept.get("source"), cme.TAG_SOURCE_MAX)
+                or cme.tag_text_problem(kept.get("note"), cme.TAG_NOTE_MAX)
+            ):
+                out.append("%s: changed %r" % (where, kept))
             if not cme.TAG_NAME_RE.match(r["tag"]):
                 out.append("%s: the tag is not a plain tag name" % where)
             if r.get("superseded_by") and not (
