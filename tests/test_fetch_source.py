@@ -321,6 +321,57 @@ def test_a_superscript_keeps_its_meaning():
     )
 
 
+def test_a_formula_keeps_its_powers_and_fractions():
+    xml = "application/xml"
+    ten = b"<mml:msup><mml:mn>10</mml:mn><mml:mn>9</mml:mn></mml:msup>"
+    assert text_of(b"<p>under 50 x <mml:math>" + ten + b"</mml:math>/L</p>", xml) == (
+        "under 50 x 10^9/L"
+    )
+    half = b"<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>"
+    assert text_of(b"<p>give " + half + b" tablet</p>") == "give 1/2 tablet"
+    long = (
+        b"<math><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow>"
+        b"<msup><mi>c</mi><mrow><mo>-</mo><mn>1</mn></mrow></msup></mfrac><mo>=</mo><mn>3</mn></math>"
+    )
+    assert text_of(b"<p>" + long + b"</p>") == "(a+b)/c^(-1)=3"
+    both = b"<math><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup><msub><mi>y</mi><mn>1</mn></msub></math>"
+    assert text_of(b"<p>" + both + b"</p>") == "x1^2y1"
+    assert text_of(b"<p><math><mfrac><mn>1</mn></math> then <b>one</b><b>two</b></p>") == (
+        "1 then onetwo"
+    )
+
+
+def test_a_formula_without_end_is_turned_into_text_in_seconds():
+    start = time.monotonic()
+    body = "<math>" + "<mi>" * 250000 + "x" + "</mo>" * 250000
+    assert fs.as_text(body, "html") == ("x", "")
+    assert time.monotonic() - start < 20
+
+
+def test_a_list_of_terms_and_a_caption_do_not_run_into_the_next_figure():
+    terms = b"<dl><dt>CrCl under 30</dt><dd>15 mg</dd><dt>CrCl 30 to 50</dt><dd>30 mg</dd></dl>"
+    assert text_of(terms) == "CrCl under 30\n15 mg\nCrCl 30 to 50\n30 mg"
+    table = b"<table><caption>Table 2</caption>50 mg</table><figcaption>Fig 1</figcaption>5 mg"
+    assert text_of(table) == "Table 2\n50 mg\nFig 1\n5 mg"
+    assert text_of(b"<select><option>5 mg</option><option>10 mg</option></select>") == "5 mg\n10 mg"
+    ref = (
+        b"<ref><source>J Made Up</source><year>2020</year><volume>382</volume>"
+        b"<fpage>727</fpage><lpage>33</lpage></ref>"
+    )
+    assert text_of(ref, "application/xml") == "J Made Up 2020 382 727 33"
+
+
+def test_struck_out_text_is_said_to_be():
+    for tag in (b"del", b"s", b"strike"):
+        body = b"<p>Give <" + tag + b">10 mg</" + tag + b"> <ins>5 mg</ins>.</p>"
+        assert text_of(body) == "Give [struck out: 10 mg] 5 mg."
+
+
+def test_the_markup_inside_a_title_of_xml_is_dropped_on_every_python():
+    xml = b"<sec><title>Dose of <italic>X</italic> at 10<sup>9</sup>/L</title><p>made-up</p></sec>"
+    assert text_of(xml, "application/xml") == "Dose of X at 10^9/L\nmade-up"
+
+
 def test_a_page_without_the_end_of_its_head_is_still_read():
     assert text_of(b"<html><head><title>T</title><meta name=a><body><p>made-up</p>") == "made-up"
     assert text_of(b"<head><title>T</title><link rel=x><p>made-up</p><p>two</p>") == "made-up\ntwo"

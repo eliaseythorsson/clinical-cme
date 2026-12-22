@@ -8,7 +8,8 @@ What it reads, and nothing else: the page tree (`/Pages`, `/Kids`, `/Contents`, 
 the fonts a page names (`/ToUnicode`, `/Encoding`, the widths) and the drawings a page places
 (`Do` of a form). From these it takes the characters each page shows, in the order the page
 draws them: a new line where the text moves down or up, a space where it moves on along the
-line, a form feed between two pages.
+line, a form feed between two pages, and `^` before a figure set smaller and raised (10^9/L),
+which would otherwise read as the next digit.
 
 What it never does:
 
@@ -915,6 +916,9 @@ class _Document:
         return b"\n".join(parts)
 
 
+_RAISED = re.compile(r"[-+\u2212\u2013]?\d|[-+\u2212\u2013]\Z")  # a power, or the sign before it
+
+
 class _Page:
     """The text of one page as its drawing steps show it."""
 
@@ -923,7 +927,13 @@ class _Page:
         self.out, self.length = [], 0
         self.shown = self.missed = 0
         self.end_x = self.end_y = None
-        self.ctm = (1.0, 1.0, 0.0, 0.0)  # x scale, y scale, x, y: turns are not followed
+        self.high = 0.0  # of the last text shown
+        self.ctm = (
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+        )  # x scale, y scale (below 0: turned over), x, y: turns are not followed
         self.saved = []
 
     def run(self, data, resources, depth=0):
@@ -931,7 +941,7 @@ class _Page:
         font, size = None, 1.0
         a = d = 1.0  # the text's own scale
         lx = ly = x = 0.0  # where the line starts, where the next character goes
-        tc = tw = lead = 0.0
+        tc = tw = lead = rise = 0.0
         th = 1.0
         match = _TOKEN.match
         while True:
@@ -975,7 +985,7 @@ class _Page:
                         if self.length > MAX_TEXT:  # within one step too
                             break
                         if isinstance(item, bytes):
-                            x += self.show(font, item, x, ly, size, a, d, tc, tw, th)
+                            x += self.show(font, item, x, ly + rise * d, size, a, d, tc, tw, th)
                         else:
                             x -= item / 1000.0 * size * th * a
                 elif op == b"Td" or op == b"TD":
@@ -986,7 +996,7 @@ class _Page:
                         lead = -stack[-1]
                 elif op == b"Tm":
                     a = abs(stack[-6]) or abs(stack[-5]) or 1.0
-                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0
+                    d = stack[-3] + 0.0 or abs(stack[-4]) or 1.0
                     lx, ly = stack[-2] + 0.0, stack[-1] + 0.0
                     x = lx
                 elif op == b"T*":
@@ -1003,13 +1013,15 @@ class _Page:
                     tw = stack[-1] + 0.0
                 elif op == b"Tz":
                     th = stack[-1] / 100.0
+                elif op == b"Ts":
+                    rise = stack[-1] + 0.0
                 elif op == b"TL":
                     lead = stack[-1] + 0.0
                 elif op == b"cm":
                     sx, sy, ox, oy = self.ctm
                     ox, oy = ox + stack[-2] * sx, oy + stack[-1] * sy
                     sx *= abs(stack[-6]) or abs(stack[-5]) or 1.0
-                    sy *= abs(stack[-3]) or abs(stack[-4]) or 1.0
+                    sy *= stack[-3] + 0.0 or abs(stack[-4]) or 1.0
                     self.ctm = (sx, sy, ox, oy)
                 elif op == b"q":
                     if len(self.saved) < 64:
@@ -1043,15 +1055,30 @@ class _Page:
         here, line = ox + x * sx, oy + y * sy
         if text:
             if self.end_y is not None:
-                if abs(line - self.end_y) > 0.6 * high:
+                if self.raised(text, here - self.end_x, line - self.end_y, wide, high):
+                    self.out.append("^")
+                elif abs(line - self.end_y) > 0.6 * high:
                     self.out.append("\n")
                 elif here - self.end_x > 0.2 * wide or here - self.end_x < -high:
                     self.out.append(" ")
             self.out.append(text)
             self.length += len(text) + 1
+            self.high = high
         move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a
         self.end_x, self.end_y = here + move * sx, line
         return move
+
+    def raised(self, text, along, up, wide, high):
+        """Whether a shown string is a power or a note's number: a figure straight after a
+        letter, a figure or a bracket, smaller than it and raised by a part of its height."""
+        last = self.out[-1][-1:] if self.out else ""
+        return bool(
+            high <= 0.85 * self.high
+            and 0.15 * self.high < up < 0.7 * self.high
+            and abs(along) <= 0.3 * wide
+            and (last.isalnum() or last in (")", "]", "%"))
+            and _RAISED.match(text)
+        )
 
     def form(self, resources, label, depth):
         """A drawing placed on the page (`Do`): its own steps are read, if it is a form."""
