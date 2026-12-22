@@ -146,7 +146,7 @@ def test_evidence_match_gives_the_pages_its_rows_left(tmp_path, capsys):
     (claim,) = json.loads(capsys.readouterr().out)["claims"]
     assert [r["page"] for r in claim["rows"]] == [2, 3]
     assert [p["locator"] for p in claim["found"]] == ["p. 5", "p. 2"]
-    assert list(claim) == ["key", "need", "rows", "found"]
+    assert list(claim) == ["key", "need", "rows", "found", "searched"]
 
 
 def test_a_cited_rows_page_gives_its_passages_last(tmp_path, capsys):

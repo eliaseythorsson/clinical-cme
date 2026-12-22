@@ -265,7 +265,7 @@ it before and after the answer, and the exports carry it. Say the close's line o
 the claims signed, `cards/signed.json` takes it off and leaves the schedule; one that finds a claim
 contested, disputed, withdrawn, lapsed or edited sets the card aside (reason `claim_doubt`, as in §6;
 it stays in review until the next save or close sends the deck its files) until the claim is signed or
-the card is rewritten in a round prepared claims first: no other rewrite, update or requested card
+the card is rewritten on signed claims in a round prepared claims first: no other rewrite, update or requested card
 takes an UNSIGNED card's place (`save` warns).
 
 ## 8. Signing a claim on its card (#757, ADR 0033)

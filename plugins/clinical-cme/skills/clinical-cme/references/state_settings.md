@@ -61,12 +61,10 @@ that very ladder as their own names it in `config.spacing.intervals_days` (`spac
 lowest model the preset is meant for, tier and version (`Claude Opus 5.5`), below which the
 examiner warns first; ADR 0023, ADR 0035: Opus for every helper in both presets) and how far the evidence check
 goes (`evidence`: `full`, or `keys`, `evidence_check.md` §1.1), is printed as `usage` by `start`,
-`open`, `settings` and `init`, with the preset's settings as they take effect, `case_every` and
+`open`, `settings` and `init`, with the preset's settings as they take effect, `case_every` (2 with
+Economy's own mix: one round with the case, one without, in turn as below) and
 `kept` (the ones the learner set: `mix` for the mix); the plan has `usage` (`mode`, `author`,
-`evidence`) only when it is not `full`. **The case every other round**: with Economy's own mix,
-the next round has the case unless the last round recorded had one (a round stopped before its
-case leaves it for the next); a round without it is planned as the same mix with no case, so the
-topics it does not play keep their schedule.
+`evidence`) only when it is not `full`.
 
 Where you are, where you're aiming: `profile.journey` and `profile.aim` are the learner's own
 paragraphs, the answers to the two open questions of setup (`onboarding.md` §2), kept word for
@@ -176,7 +174,7 @@ unannounced. `save` records it on the session as `basis: {"why", "asked"}` (the 
 the item's own topic, source `graded`, unless the examiner wrote one there.
 
 The learner's date (issue #84): every date the engine records (a round's, a gap's, a due
-date, the three-day rest, sessions per week) is the learner's local date, never the sandbox's.
+date, the rest, sessions per week) is the learner's local date, never the sandbox's.
 A job's date is fixed once, when the job is opened (`open`, `start`, `init`), and noted in
 `work.json` (`started`); every later command of the job reads it, so a job that crosses
 midnight dates its start, its save and its session document the same. When the job is opened
@@ -211,9 +209,11 @@ for itself, the learner's scheduled tasks: `{"tasks": [{"name": "Overnight prepa
 it in its profile); the value given replaces the one before (`{"tasks": []}` or null clears it),
 and anything out of that shape is refused. It leaves the prepared round standing (`prepared_round.md` §8).
 
-Round mix: `mcqs` (0–10), `focused` (0–6) and `case` (true/false); at least one item. A new
-learner starts with one focused question and the case (about 35 minutes; `session_minutes`
-35); a ledger that has no mix of its own keeps three MCQs and the case.
+Round mix: `mcqs` (0–10), `focused` (0–6) and `case` (true/false); at least one item. With
+`other_round`, the same three in an object, two rounds take turns (#759); absent (null when set):
+every round is the first. A new learner starts with two focused questions, then the case alone.
+The last round played that was one of the two gives the turn to the other: a round stopped
+part-way comes again, and a one-off counts only when it was one of them.
 `round_set_at` marks the last change of the mix (setup, a chat `settings` change, or a page
 setting applied). The learner can also change the mix on their page; the page stores it as its
 own settings document, `cme/prefs` (`page_state.md` §7.1), and the next round applies it.

@@ -53,7 +53,7 @@ from .constants import (
 from .lint import CLAIMS_PLAN_FILE
 from .usage import claims_first, claims_reread
 from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
-from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
+from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
 
 # ---------------------------------------------------------------- the plan's claims (issue #401)
 #
@@ -435,6 +435,11 @@ def cmd_claims(args):
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
     waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st))
+    # both go into the folder the round's author writes into: known again by their digests (#756)
+    info[ENGINE_FILES] = {
+        os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
+    }
+    save_json(info, os.path.join(work, WORK_FILE))
     if waiting:
         out["cards_waiting"] = waiting
     print(json.dumps(out))
