@@ -8,7 +8,15 @@ import json
 import os
 import re
 
-from .cards import CARD_RE, CLAIMS_GATE, UNSIGNED_OK, parse_cards
+from .cards import (
+    CARD_RE,
+    CARDS_GATED_KEY,
+    CLOZE_RE,
+    UNSIGNED_OK,
+    card_digest,
+    card_verdict,
+    parse_cards,
+)
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -18,6 +26,7 @@ from .claims_format import (
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
+    claim_figures,
     claim_line,
     claim_problems,
     claim_reading_line,
@@ -584,13 +593,30 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         )
         if may_go:
             line += " | %s" % UNSIGNED_OK
-    else:
-        line += " | %s" % CLAIMS_GATE
     return line
 
 
+def _card_replaces_mark(card, ids, claims):
+    """Whether a verified card may take the place of one marked UNSIGNED (#756), by what it rests on:
+    every claim that states a figure is signed, whatever its kind (a trial result can state a dose
+    and needs no signature of its own), and at least one claim is signed or the card's own text
+    states no figure."""
+
+    def figures(text, claim=None):
+        src = (claim or {}).get("source")
+        return claim_figures(text, src.get("year") if isinstance(src, dict) else None)
+
+    rests = [claims.get(cid) or {} for cid in ids]
+    signed = [c.get("standing") == "signed" for c in rests]
+    if any(not s and figures(c.get("statement"), c) for s, c in zip(signed, rests)):
+        return False
+    text = CLOZE_RE.sub(r"\2", "%s %s" % (card.get("cloze"), card.get("context")))
+    return bool(ids) and (any(signed) or not figures(text))
+
+
 def checks_compose(folder, plan, today, revised=False):
-    """Read the three checks' files of every written part and write its evidence file from them
+    """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
+    #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). Returns the counts, never content."""
@@ -622,6 +648,7 @@ def checks_compose(folder, plan, today, revised=False):
     verdicts = {}
     for s in parts:
         verdicts.update(checks_verdicts(folder, s))
+    plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
     uses = checks_uses(bank, all_new, verdicts, today, waits)
@@ -843,18 +870,11 @@ def _compose_part(
         lines += ["## Cards", ""]
         for card in cards:
             ids = citation_ids("[%s]" % (card.get("claims") or ""))
-            lines.append(
-                _card_line(
-                    card,
-                    ids,
-                    claims,
-                    status,
-                    uses,
-                    card.get("fact") in flagged_cards,
-                    today,
-                    waits,
-                )
-            )
+            flagged = card.get("fact") in flagged_cards
+            lines.append(_card_line(card, ids, claims, status, uses, flagged, today, waits))
+            verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
+            if verdict == "verified" and _card_replaces_mark(card, ids, claims):
+                plan[CARDS_GATED_KEY][card_digest(card)] = ids
         lines.append("")
     name = EVIDENCE_FOR[sealed]
     out["contradicted"][name] = len(contradicted)

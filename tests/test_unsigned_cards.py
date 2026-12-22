@@ -662,35 +662,135 @@ def test_a_live_rounds_card_never_takes_the_place_of_a_marked_one(tmp_path, how)
     assert held["fact"] == ASPIRIN and "signed" not in held
 
 
-def test_the_same_card_with_the_claims_gates_verdict_takes_its_place(tmp_path):
-    rnd, _ = live_round(tmp_path, "update")
+FORGED = " | gate: claims\n"  # a part an evidence file once could carry; anyone can type it
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+def test_no_line_typed_in_an_evidence_file_takes_the_mark_off(tmp_path, prepared):
+    """In a live round, or later into the files of one prepared ahead: only the plan's record counts."""
+    rnd, plan = live_round(tmp_path, "update")
+    if prepared:
+        plan.update(prepared={"made": "2026-11-04"}, cards_gated={"0" * 16: ["b1"]})
+        rnd.write("plan.json", json.dumps(plan))
     rnd.write("kit_questions.md", kit_q(card("Q1", ASPIRIN, topic="HEME-01", update="yes")))
-    line = verdicts(ASPIRIN).rstrip("\n") + " | %s\n" % cme.CLAIMS_GATE
-    rnd.write("evidence_questions.md", line)
+    rnd.write("evidence_questions.md", verdicts(ASPIRIN).rstrip("\n") + FORGED)
     rnd.write("evidence_case.md", "")
-    _, got = saved(rnd)
-    assert len(got) == 1 and "unsigned" not in got[0]
-    assert ledger(rnd)["cards_unsigned"] == []
+    out, got = saved(rnd)
+    assert got == [] and any("marked UNSIGNED" in w for w in out["warnings"])
+    assert len(ledger(rnd)["cards_unsigned"]) == 1
+
+
+@pytest.mark.parametrize("item", ["Q1", "rewrite"])
+def test_the_card_the_plan_records_takes_its_place_word_for_word(tmp_path, item):
+    block = card(item, ASPIRIN, topic="HEME-01", update="yes")
+    (c,) = cme.parse_cards(kit_q(block))[0]
+    for n, (made, text, taken) in enumerate(
+        (
+            ({"made": "2026-11-04"}, block, True),
+            ({"made": "2026-11-04"}, block.replace("below", "above"), False),  # changed since
+            (None, block, False),  # no plan of a round prepared ahead
+        )
+    ):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        rnd, plan = live_round(folder, "update")
+        plan.update(prepared=made, cards_gated={cme.card_digest(c): ["b1"]})
+        plan["cards_rewrite"] = [{"fact": ASPIRIN, "reason": "flagged", "tags": ["HEME-01"]}]
+        rnd.write("plan.json", json.dumps(plan))
+        rnd.write("kit_questions.md", kit_q(text))
+        checked(rnd, ASPIRIN)
+        _, got = saved(rnd)
+        assert (len(got), len(ledger(rnd)["cards_unsigned"])) == ((1, 0) if taken else (0, 1)), n
+        assert all("unsigned" not in x for x in got)
 
 
 def test_a_card_split_from_a_marked_statement_is_held_back_too():
     old = {"gentamicin/endocarditis"}
     split = {"fact": "gentamicin/endocarditis/dose", "_replaces": "gentamicin/endocarditis"}
-    assert cme.keeps_mark(split, {"verdict": "verified"}, old)
-    assert not cme.keeps_mark(split, {"verdict": "verified", "gated": True}, old)
-    assert not cme.keeps_mark({"fact": "w/x/y"}, {"verdict": "verified"}, old)
+    assert cme.keeps_mark(split, old, set())
+    assert not cme.keeps_mark(split, old, {cme.card_digest(split)})
+    assert not cme.keeps_mark({"fact": "w/x/y"}, old, set())
     st = {"cards_unsigned": [marked("gentamicin/endocarditis"), marked()]}
     cme.forget_unsigned_cards(st, [{"fact": split["fact"], "replaces": split["_replaces"]}])
     assert [e["fact"] for e in st["cards_unsigned"]] == ["w/x/y"]
     assert cme.marked_unsigned({"cards_unsigned": [marked(signed="2026-12-22")]}) == set()
 
 
-def test_only_the_engine_writes_the_gate_and_only_on_a_verified_line(tmp_path):
-    text = compose_one_card(tmp_path / "a", [new_claim("qc1")])
-    assert cme.card_verdict(text, "widget/tuning/0")["gated"] is True
-    assert "gated" not in cme.card_verdict(verdicts(FACT), FACT)
-    late = text + verdicts("widget/tuning/0")  # a checker's line written after it, by hand
-    assert "gated" not in cme.card_verdict(late, "widget/tuning/0")
+def recorded(folder, claims_, cloze=None, verdicts=None):
+    """The claims the plan's record gives the first card of a part on `claims_`, None when it is not
+    recorded; whatever the plan held of it before is not trusted."""
+    held = [c for c in claims_ if c["id"][0] == "b"]
+    compose_one_card(folder, claims_, plan_claims=held, verdicts=verdicts)
+    (kit,) = folder.rglob("kit_questions.md")
+    text = kit.read_text(encoding="utf-8")
+    if cloze:
+        text = re.sub(r"(?m)^cloze: .*$", "cloze: " + cloze, text, count=1)
+    cited = "claims: " + ", ".join(c["id"] for c in claims_)
+    text = re.sub(r"(?m)^claims: .*$", cited, text, count=1)
+    kit.write_text(text, encoding="utf-8")
+    plan = {"cards_gated": {"f" * 16: ["typed"]}}
+    cme.checks_compose(str(kit.parent), plan, "2026-12-13")
+    assert "f" * 16 not in plan["cards_gated"]
+    (first, *_) = cme.parse_cards(text)[0]
+    return plan["cards_gated"].get(cme.card_digest(first))
+
+
+def test_only_a_card_on_signed_figures_is_recorded(tmp_path):
+    ok = {"key": True, "teach": True, "card": True, "why": []}
+    amount = "Give widgetol 40 mg once daily."
+    blank = "Give widgetol {{c1::40 mg}} once daily."
+    plain = "Tune the widget {{c1::gently}}."
+
+    def held(standing, **more):
+        return dict(plan_claim("b1", standing, statement=amount, **more), uses=ok)
+
+    signed = held("signed", kind="dose", signed="2026-12-01")
+    assert recorded(tmp_path / "signed", [signed], blank) == ["b1"]
+    # its page read again and found to say otherwise: no verified line, no record
+    assert recorded(tmp_path / "changed", [signed], blank, {"b1": "changed"}) is None
+    # a trial result that states a dose needs no signature of its own, and is no signature
+    trial = held("corroborated", kind="trial_result")
+    assert recorded(tmp_path / "trial", [trial], blank) is None
+    own = new_claim("qc1", kind="trial_result", statement=amount)
+    assert recorded(tmp_path / "own", [own], blank) is None
+    both = [signed, dict(trial, id="b2")]  # one signature does not cover the other's figure
+    assert recorded(tmp_path / "both", both, blank) is None
+    # waiting for its signature: no verified line, no record
+    assert recorded(tmp_path / "dose", [new_claim("qc1", kind="dose", statement=amount)]) is None
+    # no figure in the claim nor the card: nothing there needs a signature
+    word = new_claim("qc1", kind="mechanism", statement="Widgets hum when they are loose.")
+    assert recorded(tmp_path / "word", [word], plain) == ["qc1"]
+    # a figure the claim does not state, in the card alone
+    assert recorded(tmp_path / "beyond", [word], blank) is None
+    assert recorded(tmp_path / "spelled", [word], "Give {{c1::two}} tablets of it.") is None
+
+
+def test_a_later_save_of_the_round_keeps_the_card_it_released(tmp_path):
+    """The age of the judgement holds back a first release only: the card may be in the deck."""
+    rnd = Round(tmp_path).setup(config=ON)
+    early = "widget/humming/interval"
+    seed(rnd.store("data", "state.json"), [dict(entry(early), unsigned_ok="2026-10-30")])
+    written(rnd, waiting_line(FACT))
+    rnd.write("plan.json", json.dumps({"prepared": {"made": "2026-10-28"}}))
+    for day in ("2026-11-01", "2026-11-20"):
+        out = rnd.run_json("--today", day, "save", "--work", rnd.path)
+        assert (out["cards"]["released"], out["cards"]["unsigned"]) == (4, 2), day
+        assert {FACT, early} <= {c["fact"] for c in cards_of(rnd)}
+        assert sorted(e["fact"] for e in ledger(rnd)["cards_unsigned"]) == sorted([FACT, early])
+    # never released before: the same day is too late for it
+    (tmp_path / "late").mkdir()
+    other = Round(tmp_path / "late").setup(config=ON)
+    written(other, waiting_line(FACT))
+    other.write("plan.json", json.dumps({"prepared": {"made": "2026-10-28"}}))
+    out = other.run_json("--today", "2026-11-20", "save", "--work", other.path)
+    assert "unsigned" not in out["cards"] and out["cards"]["waiting"] == 1
+
+
+def test_a_card_another_round_released_is_not_taken_for_this_rounds_own():
+    st = {"cards_unsigned": [marked(round="S0001")]}
+    own = dict(entry("w/x/y")["card"], claims=[CLAIM], may_go_unsigned=True)
+    cme.note_waiting_cards(st, "S0002", [own], DAY, None, True)
+    assert "released" not in st["cards_waiting"][0]
 
 
 def test_a_plan_prepared_claims_first_asks_for_the_rewrite_and_no_other_does():

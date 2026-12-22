@@ -157,10 +157,11 @@ FIGURE_NONE = "none found"
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one; a
 # `waiting` one (the engine's, #711) waits in the ledger for its claims' signature
 CARD_VERDICTS = ("verified", "dropped", "waiting")
-# the last part of a `verified` line the engine wrote from the claims check: every claim of the card
-# may carry one (claim_uses). A line without it is a checker's own reading of a page, which knows no
-# claim and no signature (#756: it never takes the place of a card marked UNSIGNED)
-CLAIMS_GATE = "gate: claims"
+# the plan's record of the round's cards that passed the claims gate on signed figures (or on none),
+# {card_digest: the ids of the claims it rests on}: `finish-prepare` writes it from the claims check
+# into the plan it stashes (claims_checks.py), and only such a card may take the place of one marked
+# UNSIGNED (keeps_mark, #756). Never read from an evidence file: a checker or the examiner writes there
+CARDS_GATED_KEY = "cards_gated"
 UNSIGNED_OK = "unsigned: ok"  # a waiting line's last part (#756)
 SIGNATURE_RE = re.compile(r"^signature[ \t]*:[ \t]*(\S.*)$", re.I)
 HELD_RE = re.compile(r"^claims[ \t]*:[ \t]*(\S.*)$", re.I)
@@ -928,8 +929,7 @@ def cmd_request_card(args):
 def card_verdict(text, fact, card=None):
     """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
     (evidence_check.md §8; the last line for that key, if the file was written twice):
-    {"verdict": "verified", "source", "date"} (and "gated": True when the engine wrote it from the
-    claims check, CLAIMS_GATE), {"verdict": "dropped", "reason", "contradicted"},
+    {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
     {"verdict": "waiting", "source", "date", "claims": [the claims to be signed, `<id>@<point>`],
     "all": [every claim of the card the bank holds]} (#711), with "unsigned": True when the line
     says that the card may go into the owner's own deck marked UNSIGNED (#756),
@@ -948,8 +948,7 @@ def card_verdict(text, fact, card=None):
     if verdict == "verified" and len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
         if card is not None and not_in_flaw(parts[1], card_guideline(card)):
             return {"verdict": None, "problem": "out of form"}
-        out = {"verdict": "verified", "source": parts[1], "date": parts[2]}
-        return dict(out, gated=True) if parts[3:] == [CLAIMS_GATE] else out
+        return {"verdict": "verified", "source": parts[1], "date": parts[2]}
     unsigned = verdict == "waiting" and parts[-1] == UNSIGNED_OK
     if unsigned:
         parts = parts[:-1]
@@ -1118,6 +1117,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         0,
     )
     deleted, marked = deck_deleted(st), marked_unsigned(st)
+    gated = cards_gated(plan)
     for c in cards:
         # #758: the learner deleted it, and did not ask for it
         if is_deleted_card(c, deleted) and (c["item"] == REWRITE_ITEM or c["item"] in graded):
@@ -1132,7 +1132,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         # a round written live reaches `save` unchecked); counted in `repeated`
         twin = not c["_flaws"] and c.get("fact") in facts_out
         if c["item"] == REWRITE_ITEM:
-            out = _released_rewrite(c, twin, evidence, sid, today, n, marked)
+            out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated)
             if out is not None:
                 released.append(out)  # counted in `updated`
                 facts_out.add(c["fact"])
@@ -1161,7 +1161,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if verdict["verdict"] != "verified":
             n["unchecked"] += 1
             continue
-        if keeps_mark(c, verdict, marked):
+        if keeps_mark(c, marked, gated):
             n["mark_kept"] += 1
             continue
         facts_out.add(c["fact"])
@@ -1242,7 +1242,7 @@ def _cards_held_off(files, warnings):
         )
 
 
-def _released_rewrite(c, twin, evidence, sid, today, n, marked=()):
+def _released_rewrite(c, twin, evidence, sid, today, n, marked=(), gated=()):
     """A suspended card rewritten (#106): released with the round, verified only, as an update; one
     in place of a card marked UNSIGNED (`marked`) only when it passed the claims gate (keeps_mark).
     Returns the card released, or None (counted in `n`)."""
@@ -1254,7 +1254,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n, marked=()):
         if not c["_flaws"]
         else {"verdict": None}
     )
-    if v["verdict"] == "verified" and keeps_mark(c, v, marked):
+    if v["verdict"] == "verified" and keeps_mark(c, marked, gated):
         n["mark_kept"] += 1
         return None
     if v["verdict"] == "verified":
@@ -1561,6 +1561,8 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
     round's own entries; a card on a fact already waiting takes its place; a card released by an
     earlier round's save leaves the list."""
     known = card_fact_keys(st, exclude=sid)  # a fact the learner has meanwhile waits no more
+    # the round's own cards an earlier save of it released marked UNSIGNED (#756)
+    gone = {e["fact"] for e in cards_unsigned(st) if e["round"] == sid}
     keep = [
         e
         for e in cards_waiting(st)
@@ -1584,6 +1586,8 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         }
         if unsigned and c.get("may_go_unsigned"):
             entry["unsigned_ok"] = entry["made"]  # the day its check was made
+            if c["fact"] in gone:
+                entry["released"] = sid
         keep.append(entry)
     keep = keep[-CARDS_WAITING_MAX:]
     if keep or CARDS_WAITING_KEY in st:
@@ -1689,8 +1693,10 @@ def release_unsigned_cards(st, sid, today, have=()):
     for e in cards_waiting(st):
         if (
             e.get("signed")
-            or not unsigned_ok_stands(e, today)
             or e.get("released") not in (None, sid)
+            # one this round's save released already is released again whatever its age: it may be in
+            # the deck
+            or not (e.get("released") == sid or unsigned_ok_stands(e, today))
             or e["card"]["fact"] in known
         ):
             keep.append(e)
@@ -1783,13 +1789,28 @@ def marked_unsigned(st):
     return {e["fact"] for e in cards_unsigned(st) if not e.get("signed")}
 
 
-def keeps_mark(c, verdict, marked):
+def card_digest(card):
+    """What names one card as written: its fact key and its texts, so that the plan's record of a
+    card stands for no other text on the fact, and tells whoever reads the plan nothing of it."""
+    text = "\n".join(str(card.get(k) or "") for k in ("fact", "cloze", "context"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def cards_gated(plan):
+    """The digests of the plan's CARDS_GATED_KEY: none in a round not prepared ahead."""
+    plan = plan if isinstance(plan, dict) else {}
+    got = plan.get(CARDS_GATED_KEY) if plan.get("prepared") else None
+    return set(got) if isinstance(got, dict) else set()
+
+
+def keeps_mark(c, marked, gated):
     """Whether card `c` may not take the place of a card marked UNSIGNED (`marked`: their facts): it
-    would (the same fact, or a card split from it) and its verdict did not pass the claims gate. A
+    would (the same fact, or a card split from it) and the claims gate did not pass it as it is
+    written (`gated`: the plan's record, cards_gated). Nothing in an evidence file counts here. A
     checker at the session reads a page and calls the card verified; that is no signature, and the
     physician may have rejected the very claim. A rewrite for any reason, an update and a card the
     learner asked for alike."""
-    return bool({c.get("fact"), c.get("_replaces")} & set(marked)) and not verdict.get("gated")
+    return bool({c.get("fact"), c.get("_replaces")} & set(marked)) and card_digest(c) not in gated
 
 
 def forget_unsigned_cards(st, released):
@@ -2747,7 +2768,7 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             n["deleted"] += 1
             continue
         twin = not c["_flaws"] and c.get("fact") in facts
-        out = _released_rewrite(c, twin, evidence, rid, today, n, marked)
+        out = _released_rewrite(c, twin, evidence, rid, today, n, marked, cards_gated(plan))
         if out is not None:
             released.append(out)
             facts.add(out["fact"])

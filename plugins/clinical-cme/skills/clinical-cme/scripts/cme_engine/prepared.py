@@ -15,6 +15,7 @@ import zlib
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
+    CARDS_GATED_KEY,
     CARDS_REWRITE_MAX,
     CARDS_SIGNED_FILE,
     NOT_VERIFIED_MAX,
@@ -592,6 +593,7 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
+    plan.pop(CARDS_GATED_KEY, None)  # written below by the claims check, never handed in (#756)
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
         checks_compose(folder, plan, today_from(args), revised=args.revised)
