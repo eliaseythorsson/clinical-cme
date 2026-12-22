@@ -41,6 +41,7 @@ from .clock import (
     answer_siblings,
     measured_time,
     part_keys,
+    read_times,
     round_usage,
     stamp,
     stamp_time,
@@ -77,6 +78,7 @@ from .feedback_text import (
     unresolved_points,
 )
 from .forms import FORM_KEY, round_from_form, write_grading_form
+from .hidden_retests import brought_back, put_away
 from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
 from .lint import (
@@ -474,7 +476,28 @@ def cmd_answer(args):
     )
     if form:
         out["form"] = form
+    if keys:
+        _put_points_away(args.work, {h.get("type") for h in keys[0].values()})
     print(json.dumps(out, ensure_ascii=False))
+
+
+def _put_points_away(work, kinds):
+    """The hidden retests of the items just answered (issue #755) leave the plan, which the
+    examiner may open from now on, for the round's times.json, where `save` reads them. A
+    times.json that names no round (lost or damaged since the start) could not say whose they
+    are: the plan then keeps them."""
+    path = in_work(work, PLAN_FILE)
+    plan = load_json(path) if path else None
+    marks = put_away(plan, kinds) if isinstance(plan, dict) else None
+    if marks is None:
+        return
+    if marks:
+        times = read_times(work)
+        if not times.get("session"):
+            return
+        times["points"] = dict(times.get("points") or {}, **marks)
+        save_json(times, os.path.join(work, TIMES_FILE))  # before the plan loses them
+    save_json(plan, path)
 
 
 def cmd_save(args):
@@ -510,7 +533,9 @@ def cmd_save(args):
     warnings.extend(round_from_form(rnd))
     # the round record: what the author wrote in the key headers + what the examiner graded
     plan_path = in_work(work, PLAN_FILE)
-    keys = fill_round_from_keys(rnd, sealed, load_json(plan_path) if plan_path else None)
+    keys = fill_round_from_keys(
+        rnd, sealed, brought_back(load_json(plan_path) if plan_path else None, times, sid)
+    )
     if keys:
         warnings.extend(keys.pop("warnings"))
     wrong = subtopic_problems(cur, rnd.get("items"))

@@ -66,8 +66,8 @@
    },
    "domain": "CARD",
    "label": "Venous thromboembolism — PE (see also PULM/HEME)",
-   "reason": "spaced review due 2026-10-04; last 5.0/5 on 2026-10-01",
-   "reason_code": "due",
+   "reason": "tested before; last 5.0/5 on 2026-10-01",
+   "reason_code": "repeat",
    "share": "theme",
    "slot": "case",
    "topic": "CARD-08"

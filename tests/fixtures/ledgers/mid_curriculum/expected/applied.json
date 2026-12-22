@@ -76,6 +76,16 @@
     "learner_right": 0,
     "upheld": 0
    },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ],
+    "focused": [
+     1,
+     0
+    ]
+   },
    "drills": {
     "avoided": 0,
     "fell_for": 0,
@@ -482,6 +492,16 @@
     "both_defensible": 0,
     "learner_right": 0,
     "upheld": 0
+   },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ],
+    "focused": [
+     1,
+     0
+    ]
    },
    "drills": {
     "avoided": 0,

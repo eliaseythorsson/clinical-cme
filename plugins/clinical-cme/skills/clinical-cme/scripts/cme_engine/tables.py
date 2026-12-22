@@ -1181,7 +1181,8 @@ COMMANDS = (
         "pieces only) and to its last, each with its number of rounds; the pace; the hint); "
         "`positions`, the notes in force with their topic's "
         "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
-        "`by_settings`, `note`: what is and is not counted; null with none); `guidelines`, "
+        "`by_settings`, `note`: what is and is not counted; null with none); `hidden_retests`, "
+        "totals for the progress review alone (`line`: below `minimum`, no scores); `guidelines`, "
         "what the guideline tags' check records "
         "say "
         "(as `tag-checks` alone prints it). Writes nothing.",

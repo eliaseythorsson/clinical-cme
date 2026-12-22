@@ -97,7 +97,9 @@ OLD_WORK_FILES = (
 VERIFY_FILE = "verify.json"
 LEDGER_READ_FILE = "ledger_read.json"  # written by open/start on a folder store: the ledger as read
 DRAFT_ITEMS_DIR = "draft_items"  # the questions' feedback drafted item by item (#717)
-TIMES_FILE = "times.json"  # written by every step of a round: when it happened (issue #47)
+# written by every step of a round: when it happened (issue #47); with it `points`, the round's
+# hidden retests once they are out of the plan (issue #755)
+TIMES_FILE = "times.json"
 PUBLISH_DIR = "publish"
 PUBLISH_FILE = "publish.json"
 KEPT_DIR = "kept"  # the log documents this job published, for a rebase (issue #57)

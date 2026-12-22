@@ -27,6 +27,7 @@ from .constants import (
     SEVERITIES,
     STOP_SCORE,
 )
+from .hidden_retests import count_pair, fill_pairs
 from .layout import session_path
 from .ledger import fill_defaults
 from .page import position_lapses
@@ -169,6 +170,8 @@ def compact_item(it):
         out["retests"] = it["retests"]
     if typ == "focused" and it.get("basis") is True:
         out["basis"] = True
+    if it.get("pair"):  # a hidden retest (#755): the earlier item it is compared with
+        out["pair"] = dict(it["pair"])
     if typ != "case" and (it.get("stem_summary") or it.get("stem")):
         out["stem"] = clip(it.get("stem_summary") or it.get("stem"), 90)
     c = it.get("coding") or {}
@@ -251,6 +254,7 @@ def agg_add_session(agg, s, sign=1):
                     add(agg["errors"][key], v, 1)
                     if agg["errors"][key][v] == 0:
                         del agg["errors"][key][v]  # taken out again: no trace of it
+        count_pair(agg, it, sign)
         conf = (it.get("confidence") or "").lower()
         out = item_outcome(it)
         if conf in CONF_PROB and out is not None:
@@ -359,6 +363,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     entry = _session_entry(
         rnd, refl, by_topic, sid, rdate, started, ended, minutes, timing, comfort_map
     )
+    fill_pairs(state, entry)
     errata_ids = _log_errata(state, rnd, sid, rdate, warnings)
     if errata_ids:
         entry["errata"] = errata_ids
@@ -670,7 +675,11 @@ def _apply_gap(
     retests = [
         i for i in by_topic.get(tid, []) if existing and i.get("retests") in (existing["id"], tid)
     ]
-    if existing and tid in by_topic and not retests:
+    # a hidden retest (issue #755) was given its own point, so nothing is said of the gap: a
+    # warning here, or a gap reported as not retested, would mark it. `retests` on the same item
+    # means what it means on any: the item asked the gap's point too, and answered well closes it
+    unsaid = not retests and any(i.get("pair") for i in by_topic.get(tid, []))
+    if existing and tid in by_topic and not retests and not unsaid:
         warnings.append(
             "%s has open gap %s and no item says it retests it; if an item tested that "
             'point, add "retests": "%s" to it (the gap stays open otherwise)'
@@ -683,7 +692,8 @@ def _apply_gap(
         _partial_notes(state, tid, notes, rdate)
     elif existing and tid in by_topic:
         calibration = summary.get(tid, {}).get("calibration")
-        summary.setdefault(tid, {})["gap_retested"] = bool(retests)
+        if not unsaid:
+            summary.setdefault(tid, {})["gap_retested"] = bool(retests)
         if _retest_closes(existing, retests, calibration, rdate):
             state["gaps"].remove(existing)
             del gap_index[tid]

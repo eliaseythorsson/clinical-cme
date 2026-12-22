@@ -76,6 +76,16 @@
     "learner_right": 0,
     "upheld": 0
    },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ],
+    "focused": [
+     1,
+     0
+    ]
+   },
    "drills": {
     "avoided": 0,
     "fell_for": 0,
@@ -311,8 +321,8 @@
    "why": {
     "GI-07": "new",
     "NEURO-01": "new",
-    "RENAL-06": "due",
-    "RHEUM-04": "due"
+    "RENAL-06": "repeat",
+    "RHEUM-04": "repeat"
    }
   },
   "session_ids": [
@@ -401,6 +411,16 @@
     "both_defensible": 0,
     "learner_right": 0,
     "upheld": 0
+   },
+   "drawn": {
+    "case": [
+     1,
+     0
+    ],
+    "focused": [
+     1,
+     0
+    ]
    },
    "drills": {
     "avoided": 0,
@@ -648,8 +668,8 @@
    "why": {
     "GI-07": "new",
     "NEURO-01": "new",
-    "RENAL-06": "due",
-    "RHEUM-04": "due"
+    "RENAL-06": "repeat",
+    "RHEUM-04": "repeat"
    }
   },
   "session_ids": [
@@ -851,8 +871,8 @@
   "selection_reasons": {
    "GI-07": "new",
    "NEURO-01": "new",
-   "RENAL-06": "due",
-   "RHEUM-04": "due"
+   "RENAL-06": "repeat",
+   "RHEUM-04": "repeat"
   },
   "summary": "Synthetic round 5 of an example ledger.",
   "tags": [

@@ -614,7 +614,8 @@ def files_back(work, aside):
 
 
 def renumber_round(work, old, new):
-    """This job's round gets the id `new` in place of `old` (another device recorded `old`)."""
+    """This job's round gets the id `new` in place of `old` (another device recorded `old`).
+    `work`: the folder its files are in, the work folder or the one they were set aside in."""
     for name, key in ((ROUND_FILE, "log_id"), (TIMES_FILE, "session")):
         path = in_work(work, name)
         if path:
