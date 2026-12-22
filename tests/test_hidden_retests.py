@@ -627,6 +627,22 @@ def test_the_plan_loses_the_point_when_its_part_is_answered_and_save_still_finds
     )
 
 
+def test_the_cases_mark_joins_the_questions_one(tmp_path):
+    def item(slot, topic, of):
+        return {"slot": slot, "topic": topic, "decision_point": {"of": of}}
+
+    plan_file, times_file = tmp_path / "plan.json", tmp_path / "times.json"
+    p = {"items": [item("focused", "GI-01", "S0001.1"), item("case", "GI-02", "S0001.2")]}
+    plan_file.write_text(json.dumps(p), encoding="utf-8")
+    times_file.write_text(json.dumps({"session": "S0002", "stamps": []}), encoding="utf-8")
+    cme._put_points_away(str(tmp_path), {"focused"})
+    cme._put_points_away(str(tmp_path), {"case"})
+    left, times = (json.loads(f.read_text(encoding="utf-8")) for f in (plan_file, times_file))
+    assert "decision_point" not in json.dumps(left) and times["session"] == "S0002"
+    back = cme.brought_back(left, times, "S0002")
+    assert [c["decision_point"]["of"] for c in back["items"]] == ["S0001.1", "S0001.2"]
+
+
 def test_a_case_copied_from_the_earlier_one_is_refused_before_the_round():
     old = "Warfarin, INR 9, minor gum bleeding, what now"
 
