@@ -9,8 +9,12 @@ Generated text only: no paper, journal article or guideline here is real."""
 import datetime as dt
 import json
 import os
+import shutil
+import subprocess
 
-from conftest import MAINTAIN, run_script
+import pytest
+
+from conftest import MAINTAIN, ROOT, run_script
 from examples import cme, maintain
 
 TODAY = dt.date(2026, 11, 20)
@@ -310,3 +314,70 @@ def test_a_target_whose_guideline_has_no_year_is_named(tmp_path):
     # a ledger whose guidelines all have years names none
     state.write_text(json.dumps(ledger()))
     assert json.loads(run_script(MAINTAIN, args).stdout)["no_year"] == []
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+@pytest.mark.parametrize("held", ["OLD", None])
+@pytest.mark.parametrize("reachable", [True, False])
+def test_the_list_goes_back_with_git_first(tmp_path, held, reachable):
+    write_back(tmp_path, held, held, True, reachable)
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+@pytest.mark.parametrize("held, read", [("NEWER", "OLD"), ("NEWER", None), (None, "OLD")])
+def test_git_never_writes_over_a_list_changed_since_it_was_read(tmp_path, held, read):
+    write_back(tmp_path, held, read, False, True)
+
+
+def write_back(tmp_path, held, read, wrote, reachable):
+    """Part C step 7's block, run as written: git writes the list only over the copy step 3 read
+    (its sha), and `gh`, a stub here, is asked only when git did not write."""
+    with open(os.path.join(ROOT, "docs", "maintaining-guidelines.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    block = text[text.index("7. **Put it back** when `changed`") :].split("```\n")[1]
+    github, seed, papers = tmp_path / "github", tmp_path / "seed", tmp_path / "papers"
+    origin, stub = github / "someone" / "library", tmp_path / "bin"
+    papers.mkdir()
+    stub.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    out = {"check": True, "capture_output": True, "text": True}
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(
+        ["git", "-C", str(origin), "config", "uploadpack.allowFilter", "true"], check=True
+    )
+    subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+    (seed / "confirmed.jsonl").write_text("ROWS\n")
+    if held:
+        (seed / "suggested.jsonl").write_text(held + "\n")
+    subprocess.run(git + ["-C", str(seed), "add", "."], check=True)
+    subprocess.run(git + ["-C", str(seed), "commit", "-q", "-m", "seed"], check=True)
+    subprocess.run(["git", "-C", str(seed), "push", "-q", str(origin), "main"], **out)
+    sha = ""
+    if read:
+        hashed = ["git", "hash-object", "--stdin"]
+        sha = subprocess.run(hashed, input=read + "\n", **out).stdout
+    (papers / "sha.txt").write_text(sha)
+    (papers / "suggested.jsonl").write_text("ADDED\n")
+    (stub / "gh").write_text('#!/bin/sh\necho "$@" > "%s"\n' % (tmp_path / "gh_asked"))
+    (stub / "gh").chmod(0o755)
+    env = dict(
+        os.environ,
+        PATH="%s%s%s" % (stub, os.pathsep, os.environ.get("PATH", "")),
+        LIB="someone/library" if reachable else "someone/no-such-library",
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="url.%s/.insteadOf" % github.as_uri(),
+        GIT_CONFIG_VALUE_0="https://github.com/",
+        GIT_ALLOW_PROTOCOL="file",
+    )
+    subprocess.run(["bash", "-c", block.replace("/tmp/papers", str(papers))], env=env, check=True)
+    by_git = wrote and reachable
+    tree = subprocess.run(["git", "-C", str(origin), "ls-tree", "--name-only", "main"], **out)
+    names = tree.stdout.split()
+    assert "confirmed.jsonl" in names and ("suggested.jsonl" in names) is bool(held or by_git)
+    if "suggested.jsonl" in names:
+        show = subprocess.run(["git", "-C", str(origin), "show", "main:suggested.jsonl"], **out)
+        assert show.stdout == ("ADDED" if by_git else held) + "\n"
+    asked = tmp_path / "gh_asked"
+    assert asked.exists() is not by_git
+    if not by_git:
+        assert ("sha=" + sha.strip() in asked.read_text()) is bool(read)
