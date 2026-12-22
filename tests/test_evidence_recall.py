@@ -92,6 +92,17 @@ def test_it_counts_the_claims_whose_cited_page_comes_back_and_keeps_no_text(fold
     assert rec.run(ENGINE, work, bank, "space")[0]["found"] == 2  # #552: words, not a phrase
 
 
+def test_a_claims_tag_among_several_comes_back_as_it_does_alone(folders):
+    """#750: a list line that names sources no index holds beside the claim's guideline."""
+    work, bank = folders
+    _, alone = rec.run(ENGINE, work, bank)
+    counts, per = rec.run(ENGINE, work, bank, tags="several")
+    assert per == alone and counts["tags"] == "several"
+    assert not {b.casefold() for b in rec.BESIDE} & {
+        d["tag"].casefold() for d in LIBRARY[0]["documents"]
+    }
+
+
 def test_each_engine_is_its_own_whatever_was_imported_before(tmp_path):
     """Two engines measured in one process are two: an engine imported before (the tests')
     is never the one measured."""
