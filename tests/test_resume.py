@@ -9,6 +9,7 @@ the last round saved (in full, or without its reflection), then what became of a
 written at its session). Each test drives a round with `turn` to a stopping point, drops the work
 folder (a new conversation: only the store is left) and starts again on the same store."""
 
+import json
 import os
 import shutil
 
@@ -16,7 +17,16 @@ import pytest
 
 from test_forms import fill
 from test_keys import Q_KEYS
-from test_turn import DAY, REFLECTION, Turns, at, fill_reflection, load_turn, prepared_store
+from test_turn import (
+    DAY,
+    PRINTED,
+    REFLECTION,
+    Turns,
+    at,
+    fill_reflection,
+    load_turn,
+    prepared_store,
+)
 from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1
 from test_turn_case import prepared as prepared_case
 
@@ -391,3 +401,217 @@ def test_without_resume_a_round_starts_as_before(tmp_path):
     t = learner_with(tmp_path, "questions")
     nxt = t.begin()["next"]
     assert not set(s["line"] for s in nxt["say"]) & lines.all()
+
+
+# ---------------------------------------------------------------- the work folder kept, the conversation gone
+
+
+def shaped(tmp_path, shape, phase):
+    from test_turn_labels import learner, reach
+
+    t = learner(tmp_path, shape)
+    return t, reach(t, phase)
+
+
+def named(nxt, key):
+    return [os.path.basename(x["file"] if isinstance(x, dict) else x) for x in nxt.get(key) or []]
+
+
+def coding_why(out):
+    why = next(r["why"] for r in out["next"]["read"] if r["file"].endswith("coding.md"))
+    return why.replace("unless this conversation has read it: ", "")
+
+
+def test_marking_carried_on_after_the_learner_ended_the_round_is_its_last_grading(tmp_path):
+    t, _ = shaped(tmp_path, "questions_unfolding", "marking")
+    first = t.turn("--label", "end-round", input="I have to stop here.")
+    assert "final feedback" in coding_why(first) and coding_why(t.turn()) == coding_why(first)
+
+
+def test_marking_carried_on_says_again_what_to_open_and_read(tmp_path):
+    """Only the mark form was named: a new conversation would have marked with the key unopened."""
+    t, first = shaped(tmp_path, "questions_unfolding", "marking")
+    again = t.turn()
+    assert again["next"]["open"] == first["next"]["open"]
+    assert again["next"]["verify"] == first["next"]["verify"]
+    assert {"grading.md", "coding_cause.md"} | set(named(first["next"], "read")) == set(
+        named(again["next"], "read")
+    ) - {"feedback_guide.md", "feedback_live.md", "publishing.md", "publishing_stores.md"}
+    assert all(r["why"].startswith("unless this conversation") for r in again["next"]["read"])
+    assert "sealed_case.md" not in json.dumps(again)  # the case is still sealed
+    assert coding_why(again) == coding_why(first)
+    form = t.read_json("round.json")  # some marks in: the key and `verify` still, not the briefs
+    for it in form["items"]:
+        if it["type"] == "mcq":
+            it["correct"] = False
+            t.write("round.json", form)
+        else:
+            it["rubric"][0]["mark"] = "hit"
+            t.write("round.json", dict(form, items=[dict(i, correct=None) for i in form["items"]]))
+        nxt = t.turn()["next"]
+        assert nxt["open"] == first["next"]["open"] and nxt["verify"] == first["next"]["verify"]
+        assert "read" not in nxt and nxt["mark"] and nxt["fix"]
+        t.write("round.json", form)
+
+
+def test_marking_the_case_carried_on_opens_it_whatever_the_questions_marks(tmp_path):
+    from test_turn_labels import advance, authored
+
+    t, out = shaped(tmp_path, "questions_unfolding", "final")
+    first = advance(t, out, authored(t))
+    assert first["phase"] == "marking"
+    again = t.turn()["next"]
+    assert named(again, "open") == named(first["next"], "open") and "sealed_case.md" in named(
+        again, "open"
+    )
+
+
+def test_the_first_message_is_printed_again_with_its_opening_lines(tmp_path):
+    t = Turns(tmp_path).setup()
+    begun = t.begin()
+    t.write("sealed_questions.md", Q_KEYS)
+    for _ in range(2):
+        nxt = t.turn()["next"]
+        assert nxt["say"] == begun["next"]["say"] and "in `say`" in nxt["send"]
+
+
+def test_a_reflection_form_left_blank_is_not_closed_on(tmp_path):
+    """`turn` with nothing given closed the round on the untouched form, the learner's shaky areas
+    in the log's words only."""
+    t, out = shaped(tmp_path, "questions_one_step", "closing")
+    again = t.turn()
+    assert again["phase"] == "closing" and "is not filled in" in again["next"]["fix"][0]
+    assert again["next"]["write"] == out["next"]["write"]
+    assert named(again["next"], "read") == named(out["next"], "read")
+    assert "`solid` or `gaps`" in again["next"]["fix"][0]
+    t.write(
+        "B.md", "### Discussion (verbatim)\n\nNone.\n"
+    )  # part B written: only the form is asked
+    assert set(t.turn()["next"]) == {"mark", "fix", "then"}
+    form = t.read_json("reflection.json")
+    form["skipped"] = True
+    t.write("reflection.json", form)
+    assert t.turn()["phase"] == "closed"
+
+
+def test_a_part_never_written_is_asked_for_when_it_is_to_go_out(tmp_path):
+    from test_turn_labels import ANSWERS, authored, learner, reach
+
+    t = learner(tmp_path / "q", "questions_one_step")
+    out = reach(t, "asked", until=lambda o: o["next"]["then"] == "wait")
+    os.remove(t.p("sealed_case.md"))
+    t.turn("--label", "answer", input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    nxt = t.turn()["next"]
+    assert "the case is not written yet" in nxt["fix"][0] and nxt["then"] == "turn"
+    assert "send" not in nxt and nxt["draft"] and "sealed_case" not in json.dumps(nxt)
+    t.write("sealed_case.md", authored(t)["sealed_case.md"])
+    assert t.turn()["next"]["present"]
+
+    t = learner(tmp_path / "c", "case_first")
+    out = reach(t, "questions")
+    assert out["next"]["present"]
+    os.rename(t.p("sealed_questions.md"), t.p("kept.md"))
+    nxt = t.turn()["next"]
+    assert "the short questions are not written yet" in nxt["fix"][0] and nxt["then"] == "turn"
+
+
+def test_a_form_that_is_no_json_is_said_and_the_turn_goes_on(tmp_path):
+    t = Turns(tmp_path).setup()
+    from test_turn_labels import reach
+
+    reach(t, "marking")
+    t.write("round.json", "{not json")
+    nxt = t.turn()["next"]
+    assert "invalid JSON" in nxt["fix"][0] and nxt["mark"]["form"] == t.p("round.json")
+
+
+def test_the_file_that_goes_with_the_first_message_is_named_each_time_it_is_printed(tmp_path):
+    t = Turns(tmp_path).setup()
+    t.begin()
+    t.write("sealed_questions.md", Q_KEYS)
+    assert "attach" not in t.turn()["next"]
+    info = t.read_json("work.json")
+    info["first_message"]["attach"] = ["/w/cards.txt"]
+    t.write("work.json", info)
+    nxt = t.turn()["next"]
+    assert nxt["attach"] == ["/w/cards.txt"] and "attached to the message" in nxt["send"]
+
+
+# ---------------------------------------------------------------- another device saves in between
+
+
+def play_to(t, out, files_, stop):
+    from test_turn_labels import advance
+
+    for _ in range(40):
+        if stop(out):
+            return out
+        out = advance(t, out, files_)
+    raise AssertionError(out["phase"])
+
+
+@pytest.mark.parametrize("when", ["saved", "closed", "asked"])
+def test_a_round_goes_on_after_another_device_saved_and_the_job_was_read_again(tmp_path, when):
+    """Two devices, their closes crossed: applied again on the fresh read, the job named the
+    ledger's next round as its own, so `turn` said no round was open."""
+    from test_turn_labels import learner
+
+    here, there = tmp_path / "a", tmp_path / "b"
+    a, b = learner(here, "questions_one_step"), learner(there, "questions_one_step")
+    a.page = b.page = False
+    b.store()
+    shutil.rmtree(b.p("store"))
+    shutil.copytree(a.store(), b.p("store"))
+    shared = a.p("store")
+    out_a, out_b = a.begin(), b.begin()
+    from test_turn_case import authored
+
+    written = authored(a)
+    waits = {"asked": "asked", "saved": "reflection", "closed": "closed"}[when]
+    out_a = play_to(
+        a, out_a, written, lambda o: o["phase"] == waits and o["next"]["then"] != PRINTED
+    )
+    if when != "asked":
+        a.run("publish", "--work", a.path)
+    # the other device plays its round whole, and the shared folder holds it
+    if when == "asked":
+        play_to(b, out_b, written, lambda o: o["phase"] == "closed")
+        b.run("publish", "--work", b.path, "--to", shared)
+        a.run("settings", "--work", a.path, "--config", '{"session_minutes": 45}')
+    else:
+        shutil.rmtree(b.p("store"))
+        shutil.copytree(shared, b.p("store"))
+        play_to(b, out_b, written, lambda o: o["phase"] == "closed")
+        b.run("publish", "--work", b.path, "--to", shared)
+    if when == "saved":
+        out_a = play_to(a, out_a, written, lambda o: o["phase"] == "closed")
+    r = json.loads(a.run("open", "--work", a.path, "--store", shared, "--reread").stdout)
+    assert r["ok"]
+    if when == "asked":
+        assert a.turn("--label", "answer", input="Q1 B")["phase"] == "marking"
+        out_a = play_to(a, a.turn(), written, lambda o: o["phase"] == "closed")
+    sent = a.turn("--sent", input="Saved.")
+    assert sent["phase"] == "closed" and sent["next"]["then"] == "turn --prepare"
+    a.run("publish", "--work", a.path)
+    st = a.read_json("store", "data", "state.json")
+    assert [s["id"] for s in st["sessions"]] == ["S0001", "S0002"]
+    assert all(s["reflection"] for s in st["sessions"])
+
+
+@pytest.mark.parametrize("shape", ["questions_one_step", "case_only"])
+def test_a_second_round_in_the_same_work_folder_starts_afresh(tmp_path, shape):
+    """The first round's drafts stayed, so the second stood at its feedback with nothing out."""
+    from examples import cme
+    from test_turn_case import authored
+    from test_turn_labels import learner
+
+    assert set(cme.DRAFT_FILES.values()) <= set(cme.ROUND_FILES)
+    t = learner(tmp_path, shape)
+    for sid in ("S0001", "S0002"):
+        out = t.begin()
+        assert out["phase"] == "writing" and not os.path.exists(t.p("draft.md"))
+        play_to(t, out, authored(t), lambda o: o["phase"] == "closed")
+        t.turn("--sent", input="Saved.")
+        t.publish()
+        assert t.read_ledger()["sessions"][-1]["id"] == sid

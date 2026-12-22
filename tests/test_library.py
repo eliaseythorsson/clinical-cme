@@ -395,10 +395,10 @@ def test_template_has_the_view_and_keeps_done_marks_in_the_page_database():
         and "Reading, listening &amp; figures" in html
     )
     assert 'target="_blank" rel="noopener noreferrer"' in html
-    # browser storage is used for the done marks only (a copy, and whether it has reached the
-    # database), and every use is guarded
+    # browser storage is used for the done marks only (a copy, whether it has reached the database,
+    # and the marks still waiting to), and every use is guarded
     uses = [line for line in html.splitlines() if "localStorage" in line]
-    assert len(uses) == 4 and all("try {" in line and "catch (e)" in line for line in uses)
+    assert len(uses) == 6 and all("try {" in line and "catch (e)" in line for line in uses)
     assert '"cme/library-done"' in html and "remembered in this browser only" not in html
     assert "sessionStorage" not in html
 

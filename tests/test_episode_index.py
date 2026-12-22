@@ -3,6 +3,7 @@
 """The podcast episode index (issue #238): episode_index.py, the maintainer's builder. No test
 goes to the network: `build` takes the function that fetches."""
 
+import gzip
 import json
 
 import pytest
@@ -495,8 +496,11 @@ def test_the_command_keeps_the_earlier_build_and_counts_only_the_feeds_read(
         "From the show that is down",
     ]
     assert head["shows"][2]["kept"] == 1 and head["shows"][2]["error"]
-    # an earlier build that cannot be read is no reason to build nothing
+    # going on without an earlier build that cannot be read would lose what only it holds
+    was = out.read_bytes()
     previous.write_bytes(b"not an index")
-    assert maintain.main(args + ["--previous", str(previous)]) == 0
+    assert maintain.main(args + ["--previous", str(previous)]) == 1
     summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert (summary["episodes"], summary["kept"], summary["merged_from"]) == (3, 0, None)
+    assert summary["ok"] is False and out.read_bytes() == was
+    previous.write_bytes(gzip.compress(b'["another form"]\n[1]\n'))
+    assert maintain.main(args + ["--previous", str(previous)]) == 1

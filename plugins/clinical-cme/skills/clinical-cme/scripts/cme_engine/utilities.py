@@ -246,6 +246,20 @@ def save_json(obj, path):
     return os.path.getsize(path)
 
 
+def save_text(text, path):
+    """Write `text` as given (no newline translated), beside the file and then moved over it: an
+    interrupted write leaves `path` as it was."""
+    fd, tmp = tempfile.mkstemp(prefix=".cme-", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
 def clip(text, n):
     text = str(text or "").strip()
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"

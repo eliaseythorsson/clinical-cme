@@ -5,14 +5,16 @@ on:
     branches: [main]
 permissions:
   contents: read
+# GitHub's own actions stand at their major version, which GitHub moves; anyone else's at a full
+# commit, with its release beside it (setup-uv has had no moving major since v8)
 jobs:
   # ruff, the linter and formatter (issue #162; settings in pyproject.toml). Pinned: a new ruff
   # release can add findings, so bump it here and in pyproject.toml's comment together
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uvx ruff@0.16.9 check --output-format=github .
       - run: uvx ruff@0.16.9 format --check --diff .
   # the fast suite: engine calls run in the test process (tests/conftest.py), on the newest Python
@@ -24,20 +26,23 @@ jobs:
       matrix:
         python-version: ["3.12", "3.8"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # uv, not setup-python: the runner image (Ubuntu 26.04) has no Python 3.8 for setup-python,
       # while uv's standalone builds still include it
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
           activate-environment: true
       # the page render tests (tests/test_page.py) run the page's script with node; without it
       # they fail here rather than skip
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: node --version
-      - run: python -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py plugins/clinical-cme/skills/clinical-cme/scripts/turn.py plugins/clinical-cme/skills/clinical-cme/scripts/turn_sent.py plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py maintain_engine.py central_*.py episode_index.py evidence_index.py evidence_rows.py evidence_export.py
+      # every Python file of the repository, so that a new one cannot be left out
+      - run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+        env:  # the bytecode elsewhere: nothing may lie beside the fetch gate (tests/test_fetch_gate.py)
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports
       # the job's Python (3.6.x on 3.8)
       - run: python --version
@@ -48,12 +53,12 @@ jobs:
   parity:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: eliaseythorsson/clinical-cme-claims
           path: clinical-cme-claims
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # a checkout without the reader would skip the test and pass: refuse that first
@@ -69,11 +74,11 @@ jobs:
     env:
       CME_TEST_SUBPROCESS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports

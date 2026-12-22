@@ -7,6 +7,8 @@ import json
 import os
 import re
 
+import pytest
+
 from test_forms import answered, fill, form, item
 from test_prepared_feedback import KIT_CASE, draft, kits, marked, read, text_of
 from test_turn import at
@@ -180,7 +182,7 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     q1 = t.turn("--at", at("08:11"))
     assert q1["phase"] == "marking" and q1["next"]["draft"] == t.p("draft_items/Q2.md")
     assert q1["next"]["then"] == "turn --sent --piece" and "present" not in q1["next"]
-    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\nQ2.")
+    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\n**Q2**")
     assert piece["phase"] == "marking" and piece["next"]["then"] == "turn"
     assert piece["next"]["mark"]["what"].startswith("Q1's marks")
     refused = t.turn("--at", at("08:13"))  # Q1 not marked yet
@@ -190,7 +192,7 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q1.md")
     case = q2["next"]["present"]
     assert q2["next"]["then"] == "turn --sent" and "The case follows." in q2["next"]["send"]
-    last = t.turn("--sent", "--at", at("08:16"), input="Q1.\n\nThe case follows.\n\n" + case)
+    last = t.turn("--sent", "--at", at("08:16"), input="**Q1**\n\nThe case follows.\n\n" + case)
     assert last["phase"] == "case" and "fix" not in last["next"]
     timing = t.read_json("times.json")["stamps"]
     from examples import cme as cme_engine
@@ -336,3 +338,201 @@ def test_one_invitation_across_the_pieces_of_a_message(rnd, monkeypatch):
     said = [p.count("reasoned disagreement is welcome") for p in pieces]
     assert said == [1, 0]
     assert read(rnd, "draft_questions.md").count("reasoned disagreement is welcome") == 1
+
+
+def test_a_stop_between_the_pieces_still_gives_the_feedback_not_sent(tmp_path):
+    """The learner ends the round after the first piece: the final draft left out the other
+    questions' feedback as if it had gone out, and called a case never shown "left ungraded"."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    t.turn("--at", at("08:11"))
+    t.turn("--sent", "--piece", "--at", at("08:12"), input="Q1 A, Q2 C.\n\n**Q2** right.")
+    stop = t.turn("--label", "end-round", "--at", at("08:13"), input="I have to stop here.")
+    assert "set aside unread" in stop["next"]["say"][0]["line"]  # it never went out
+    mark_only(t, "Q1", "Q2")
+    out = t.turn("--at", at("08:14"))
+    assert out["phase"] == "feedback"
+    assert "the feedback on Q1, which has not gone out yet" in out["next"]["send"]
+    with open(t.p("draft.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    assert "**Q1 (focused)**" in text and "**Q2**" not in text
+    assert "reveal" not in " ".join(BLOCK_RE.findall(text)) and "the reveal of" not in text
+    assert "set aside unread" in text
+
+
+def test_a_stop_once_every_piece_but_the_case_is_out_repeats_no_feedback(tmp_path):
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q2")
+    t.turn()
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    mark_only(t, "Q1", "Q2")
+    t.turn()
+    t.turn("--sent", "--piece", input="**Q1** right.")  # the case not sent with it
+    out = t.turn("--label", "end-round", input="I have to stop here.")
+    assert "nothing of it again" in out["next"]["send"]
+    assert "set aside unread" in out["next"]["say"][0]["line"]
+
+
+# ---------------------------------------------------------------- a stop between pieces that are not one item each
+
+
+def three_questions(tmp_path):
+    """Two MCQs, a focused question and a case, the answers filed: the feedback's order is Q2, Q3, Q1."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    st = t.read_ledger()
+    st["config"].update(mcqs=2, session_minutes=90)
+    t.write(os.path.join("store", "data", "state.json"), st)
+    to_marking(t)
+    assert [i["type"] for i in t.read_json("round.json")["items"]].count("mcq") == 2
+    return t
+
+
+def stopped(t):
+    t.turn("--label", "end-round", input="I have to stop here.")
+    mark_only(t, "Q1", "Q2", "Q3")
+    send = t.turn()["next"]["send"]
+    return headings(t.p("draft.md")), send
+
+
+def headings(path):
+    with open(path, encoding="utf-8") as fh:
+        return re.findall(r"^\*\*(Q\d)", fh.read(), re.M)
+
+
+def test_a_piece_of_reveals_alone_is_no_items_feedback(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    pieces = ["Q1: one. Q2: two. Q3: three."] + ["**%s** right." % k for k in order[:2]]
+    for piece in pieces:
+        t.turn("--sent", "--piece", input=piece)
+    owed, send = stopped(t)
+    assert owed == order[2:] and "the feedback on %s," % order[2] in send
+
+
+def test_the_item_skipped_is_given_and_the_one_sent_is_not_repeated(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    t.turn("--sent", "--piece", input="**%s** right." % order[1])
+    assert stopped(t)[0] == [order[0], order[2]]
+
+
+def test_two_items_in_one_piece_are_both_out(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    t.turn("--sent", "--piece", input="**%s** right.\n\n**%s** wrong." % tuple(order[:2]))
+    assert stopped(t)[0] == order[2:]
+
+
+def test_the_items_waiting_are_named_by_what_was_sent_not_by_its_count(tmp_path):
+    t = three_questions(tmp_path)
+    keys = []
+    for _ in range(2):  # two items drafted, one after the other; only the second is sent
+        refused = next(f for f in t.turn()["next"]["fix"] if "marks before text" in f)
+        keys.append(re.search(r"Q\d", refused).group())
+        mark_only(t, *keys)
+        assert t.turn()["next"]["draft"] == t.p("draft_items/%s.md" % keys[-1])
+    t.turn("--sent", "--piece", input="**%s** right." % keys[1])
+    fix = t.turn()["next"]["fix"][0]
+    assert "not sent yet: %s (" % keys[0] in fix and keys[1] not in fix.split("send it first")[0]
+
+
+# ---------------------------------------------------------------- a case never shown is not in the log
+
+
+@pytest.mark.parametrize("sent", [False, True])
+def test_a_case_the_learner_never_saw_stays_out_of_the_log(tmp_path, sent):
+    """Set aside unread, its stem was in the session document all the same, which the page shows."""
+    from test_turn_case import learner
+    from test_turn_labels import finish
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q1", "Q2")
+    nxt = t.turn()["next"]
+    if sent:
+        t.turn("--sent", input="**Q2** right.\n\n**Q1** right.\n\nThe case follows.")
+    finish(t, t.turn("--label", "end-round", input="I have to stop here."))
+    log = json.dumps(t.read_json("publish", "data", "sessions", "S0001.json"))
+    assert (nxt["present"] in log) is sent
+    assert (json.dumps("### Case \u2014 as presented")[1:-1] in log) is sent
+
+
+# ---------------------------------------------------------------- reveals whose lines begin in bold
+
+
+BOLD = "**Q1** NEURO: a gap.\n**Q2** HEME: due.\n**Q3** GEN: new topic."
+
+
+@pytest.mark.parametrize("whole", [False, True])
+@pytest.mark.parametrize("reveals", [BOLD, BOLD.replace("\n", "\n\n"), "- " + BOLD])
+def test_a_bold_reveal_is_no_items_feedback(tmp_path, reveals, whole):
+    """The first piece's reveals name every item: written in bold, each was taken for the item's
+    own heading, and the questions not reached were never given."""
+    t = three_questions(tmp_path)
+    mark_only(t, *(("Q1", "Q2", "Q3") if whole else ("Q2",)))
+    t.turn()
+    t.turn("--sent", "--piece", input=reveals + "\n\n**Q2** right.")
+    owed, send = stopped(t)
+    assert owed == ["Q3", "Q1"] and "the feedback on Q3 and Q1," in send
+
+
+def test_bold_reveals_alone_leave_every_item_owed(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    t.turn("--sent", "--piece", input=BOLD)
+    assert stopped(t)[0] == ["Q2", "Q3", "Q1"]
+
+
+def test_items_sent_after_bold_reveals_are_not_given_again(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    for piece in (BOLD + "\n\n**Q2** right.", "**Q3** right."):
+        t.turn("--sent", "--piece", input=piece)
+    assert stopped(t)[0] == ["Q1"]
+
+
+def test_a_prepared_reveal_in_bold_is_known_by_its_text(tmp_path):
+    """Only one of the reveals in bold: the kit has its words."""
+    t = three_questions(tmp_path)
+    reveal = "**Q3** GEN: new topic."
+    t.write("kit_questions.md", "## Q3\n<!-- block: Q3 reveal -->\n%s\n<!-- /block -->\n" % reveal)
+    mark_only(t, "Q1", "Q2", "Q3")
+    t.turn()
+    t.turn("--sent", "--piece", input="Q1: a gap.\n%s\n\n**Q2** right." % reveal)
+    assert stopped(t)[0] == ["Q3", "Q1"]
+
+
+@pytest.mark.parametrize("reveals", ["Q1, Q2, Q3: due.", BOLD])
+@pytest.mark.parametrize("missing", [None, "Q3"])
+def test_one_message_with_bold_reveals_names_only_the_item_it_lacks(tmp_path, reveals, missing):
+    t = three_questions(tmp_path)
+    for n in range(3):  # drafted item by item, sent in one message
+        mark_only(t, *["Q2", "Q3", "Q1"][: n + 1])
+        t.turn()
+    given = ["**%s** right." % k for k in ("Q2", "Q3", "Q1") if k != missing]
+    text = "\n\n".join([reveals] + given + ["The case follows."])
+    lost = [f for f in t.turn("--sent", input=text)["next"].get("fix") or [] if "was drafted" in f]
+    assert [f.split(" was drafted")[0] for f in lost] == (["the feedback on Q3"] if missing else [])
+
+
+def test_an_item_never_drafted_was_never_sent(tmp_path):
+    """One reveal in bold, written live: not every item is headed, so its place says nothing."""
+    t = three_questions(tmp_path)
+    mark_only(t, "Q2")
+    t.turn()
+    text = "Q2: due.\n**Q3** GEN: new.\nQ1: a gap.\n\n**Q2** right."
+    t.turn("--sent", "--piece", input=text)
+    assert stopped(t)[0] == ["Q3", "Q1"]

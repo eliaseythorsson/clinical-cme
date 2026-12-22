@@ -102,6 +102,7 @@ from .usage import (
     caps_off,
     card_caps,
     claims_first,
+    claims_inbox,
     speed_settings,
 )
 from .utilities import (
@@ -1243,7 +1244,7 @@ SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": 
 
 def round_submission(work, st, rnd, created, warnings=None):
     """Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
-    the claims inbox, when the setting `claims_inbox` names one and the round carries claims or
+    the claims inbox, when claims first is on with an inbox (`claims_inbox`) and the round carries claims or
     readings of its own (the comment above). `rnd`: the round as recorded; only the parts with an
     item in it are taken. `created`: the round's first save, so that a save run again writes the
     same document. Writes `{round, created, claims, readings, engine, checksum}` to
@@ -1255,8 +1256,8 @@ def round_submission(work, st, rnd, created, warnings=None):
     path = os.path.join(work, CLAIMS_SUBMISSION_FILE)
     if os.path.isfile(path):
         os.remove(path)
-    inbox = (st.get("config") or {}).get("claims_inbox")
-    parts = _round_claims(work) if isinstance(inbox, str) and inbox else None
+    inbox = claims_inbox(st)
+    parts = _round_claims(work) if inbox else None
     if not parts:
         return None
     graded = {
@@ -1356,7 +1357,7 @@ def _finding_text(value):
 
 def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     """The close's submission to the claims inbox (the comment above), when the setting
-    `claims_inbox` names one and the round has live findings or disputed claims to send. Writes
+    `claims_inbox` names one, claims first still on, and the round has live findings or disputed claims to send. Writes
     `{round, created, claims, readings, findings, disputed, engine, checksum}` (`findings` and
     `disputed` only when it holds some; `claims` always empty) to CLAIMS_CLOSE_FILE and returns
     the hint the assistant posts it by, with counts only (`left_out` by why); None with nothing to
@@ -1364,8 +1365,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     path = os.path.join(work, CLAIMS_CLOSE_FILE)
     if os.path.isfile(path):
         os.remove(path)
-    inbox = (st.get("config") or {}).get("claims_inbox")
-    if not (isinstance(inbox, str) and inbox):
+    inbox = claims_inbox(st)
+    if not inbox:
         return None
     try:
         held = load_json(os.path.join(work, LIVE_FINDINGS_FILE))

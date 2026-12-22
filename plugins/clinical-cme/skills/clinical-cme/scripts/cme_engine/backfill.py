@@ -27,6 +27,7 @@ from .cards import (
 )
 from .layout import session_path
 from .network import take_network
+from .round_text import TRANSCRIPT_HEADINGS, heading_name
 from .scheduling import fact_miss_kind, number_gaps
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
@@ -171,12 +172,15 @@ def backfill_candidates(st):
 
 
 def transcript_parts(text):
-    """{heading in lower case: its text} of a session document's transcript (`### ` headings)."""
+    """{heading as heading_name spells it: its text} of a session document's transcript, by the
+    transcript's own `### ` headings (TRANSCRIPT_HEADINGS and the two feedback sections'): any
+    other `### ` heading is the text's own and stays in its section (the feedback's "### Case")."""
     out, key = {}, None
     for line in str(text or "").splitlines():
-        if line.startswith("### "):
-            key = line[4:].strip().lower()
-            out[key] = []
+        name = heading_name(line) if line.startswith("### ") else ""
+        if name.startswith(TRANSCRIPT_HEADINGS + ("feedback (as sent)", "feedback — questions")):
+            key = name
+            out.setdefault(key, [])
         elif key is not None:
             out[key].append(line)
     return {k: "\n".join(v).strip() for k, v in out.items()}

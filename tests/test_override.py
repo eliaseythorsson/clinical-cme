@@ -3,7 +3,10 @@ request, in the reflection JSON handled by `close` and with `override` after the
 
 import copy
 import json
+import os
 import re
+
+import pytest
 
 from conftest import REFLECTION, ROUND, base_spacing
 
@@ -368,3 +371,160 @@ def test_a_correction_to_the_reflection_closes_the_round_again_from_where_it_sto
     )
     for k in ("topics", "gaps", "resolved", "agg", "sessions", "profile", "gen"):
         assert st[k] == want[k], k
+
+
+def test_a_disputes_new_score_that_fits_no_item_is_refused_not_dropped(work):
+    """The item named with the wrong type: the score the learner won was dropped in silence."""
+    refl = dict(
+        REFLECTION,
+        grade_changes=[DISPUTE],
+        items=[{"type": "mcq", "topic": "PULM-04", "mastery": 4.5}],
+    )
+    work.init()
+    work.save_round("2026-11-02")
+    work.write("reflection.json", refl)
+    work.write("B.md", "Reflection verbatim")
+    r = work.run("--today", "2026-11-02", "close", "--work", work.path, ok=False)
+    error = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and "names mcq PULM-04" in error and "focused PULM-04" in error
+    st = work.read_json("publish", "data", "state.json")
+    assert item(st, "PULM-04")["mastery"] == 4 and st["unreflected"] == "S0001"
+
+
+@pytest.mark.parametrize(
+    "change, score, more, said",
+    [
+        ({}, None, {}, True),  # a new score in the outcome, none on the item
+        ({}, 4.5, {}, False),
+        ({"to": 4, "outcome": "upheld"}, None, {}, False),
+        ({"from": 3, "to": 3, "outcome": "upheld"}, None, {}, False),
+        # settled before the save: the item was recorded with the new score already
+        ({"from": 3, "to": 4}, None, {}, False),
+        # the learner's own score on top: the examiner's is the one the dispute is held to
+        ({}, 4.5, {"learner_scores": [dict(SCORE, type="focused", topic="PULM-04")]}, False),
+    ],
+)
+def test_a_dispute_settled_at_a_score_the_round_does_not_hold_is_said(
+    work, change, score, more, said
+):
+    items = [{"type": "focused", "topic": "PULM-04", "mastery": score}] if score else []
+    out = closed(
+        work, dict(REFLECTION, grade_changes=[dict(DISPUTE, **change)], items=items, **more)
+    )
+    assert any("the dispute on Q1 was settled at" in w for w in out["warnings"]) is said
+
+
+def test_a_cases_idea_score_off_its_scale_is_said(work):
+    from examples import cme
+
+    case = {"type": "case", "topic": "X", "mastery": 3, "coding": {"art": {"DG": 1}}}
+    ok = dict(case, coding=dict(case["coding"], idea={"I": 4, "D": 1}))
+    bad = dict(case, coding=dict(case["coding"], idea={"I": 9, "Z": 1}))
+    count = lambda it: sum("bad Revised-IDEA" in w for w in cme.validate_round({"items": [it]}))  # noqa: E731
+    assert (count(ok), count(bad)) == (0, 2)
+    # a focused question is told once, that it has no IDEA score at all
+    assert count(dict(bad, type="focused")) == 0
+
+
+# ---------------------------------------------------------------- which item a dispute is on
+
+
+def two_on_one_topic(work):
+    """A round whose two MCQs are on one topic, scored 5 and 1, saved."""
+    rnd = copy.deepcopy(ROUND)
+    rnd["items"][3]["topic"] = "HEME-01"
+    work.init()
+    work.start("2026-11-02")
+    work.write("round.json", rnd)
+    work.write("answers.md", "<!-- answers: questions -->\nQ1 B\n<!-- /answers -->\n")
+    work.write("feedback.md", "Feedback.")
+    work.run("--today", "2026-11-02", "save", "--work", work.path)
+    record = work.read_json("record.json")  # as a round written with keys leaves it
+    for key, it in zip(("case", "Q3", "Q1", "Q2"), record["items"]):
+        it["key"] = key
+    work.write("record.json", record)
+
+
+def scores(work):
+    st = work.read_json("publish", "data", "state.json")
+    return [i["mastery"] for i in session(st)["items"] if i["topic"] == "HEME-01"]
+
+
+WON = {"item": "Q1", "topic": "HEME-01", "from": 5, "to": 4, "outcome": "learner_right"}
+NEW = {"type": "mcq", "topic": "HEME-01", "mastery": 4}
+
+
+def close_with(work, ok=True, **reflection):
+    work.write("reflection.json", dict(REFLECTION, **reflection))
+    work.write("B.md", "Reflection verbatim")
+    r = work.run("--today", "2026-11-02", "close", "--work", work.path, ok=ok)
+    return json.loads(r.stdout)
+
+
+def test_of_two_items_on_one_topic_the_one_named_gets_the_score(work):
+    two_on_one_topic(work)
+    out = close_with(work, ok=False, grade_changes=[WON], items=[NEW])
+    assert "give its `item` (Q1, Q2)" in out["error"] and scores(work) == [5, 1]
+    out = close_with(work, grade_changes=[WON], items=[dict(NEW, item="q1")])
+    assert scores(work) == [4, 1]
+    assert not any("dispute" in w for w in out.get("warnings") or [])
+
+
+def test_a_score_two_items_could_hold_is_checked_on_the_disputed_one(work):
+    two_on_one_topic(work)
+    out = close_with(work, grade_changes=[dict(WON, item="Q2", **{"from": 1, "to": 5})])
+    assert any("the dispute on Q2 was settled at 5" in w for w in out["warnings"])
+
+
+def test_two_disputes_on_one_topic_are_each_checked(work):
+    two_on_one_topic(work)
+    other = dict(WON, item="Q2", **{"from": 1, "to": 3})
+    said = close_with(work, grade_changes=[WON, other])["warnings"]
+    assert [q for q in ("Q1", "Q2") if any("dispute on %s" % q in w for w in said)] == ["Q1", "Q2"]
+
+
+@pytest.mark.parametrize("record", ["gone", "another round's", "no keys"])
+def test_without_the_job_that_saved_it_two_items_alike_are_said_to_be_so(work, record):
+    two_on_one_topic(work)
+    if record == "gone":
+        os.remove(work.p("record.json"))
+    elif record == "no keys":
+        rec = work.read_json("record.json")
+        rec["items"] = [dict(it, key=None) for it in rec["items"]]
+        work.write("record.json", rec)
+    else:
+        work.write("record.json", dict(work.read_json("record.json"), log_id="S0009"))
+    out = close_with(work, items=[NEW])
+    assert scores(work) == [5, 4] and any("cannot tell them apart" in w for w in out["warnings"])
+
+
+def test_a_learners_own_score_names_one_of_two_items_alike(work):
+    two_on_one_topic(work)
+    close_with(work, learner_scores=[{"item": "Q2", "topic": "HEME-01", "score": 4}])
+    assert scores(work) == [5, 4]
+
+
+def test_a_dispute_on_a_topic_no_item_holds_is_said(work):
+    out = closed(work, dict(REFLECTION, grade_changes=[dict(DISPUTE, topic="CARD-99")]))
+    assert any("topic CARD-99, which no item of the round is on" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize("items", [{"mastery": 4}, ["Q1"]])
+def test_reflection_items_out_of_form_are_refused_in_words(work, items):
+    two_on_one_topic(work)
+    assert "must be a list of objects" in close_with(work, ok=False, items=items)["error"]
+
+
+def test_a_reflection_given_without_the_engines_form_may_be_blank(work):
+    """Only the engine's own form left untouched is refused."""
+    two_on_one_topic(work)
+    work.write("reflection.json", {"performance": None})
+    work.write("B.md", "Reflection verbatim")
+    assert work.run("--today", "2026-11-02", "close", "--work", work.path).returncode == 0
+
+
+def test_a_key_id_on_another_topic_than_the_one_named_goes_by_the_topic(work):
+    two_on_one_topic(work)  # Q1 is the MCQ on HEME-01
+    items = [{"type": "focused", "topic": "PULM-04", "mastery": 4.5}]
+    out = close_with(work, grade_changes=[DISPUTE], items=items)
+    assert not any("dispute" in w for w in out["warnings"])

@@ -47,6 +47,32 @@ PART_A_SECTIONS = {
 }
 
 
+# The transcript's own headings (session_log.md §2 and §3), in lower case: Part A's as `save`
+# writes them, then the closing's, which an older document may hold in its transcript. Only these
+# end a feedback section (#560): the feedback's own `### ` headings ("Case", "Gap summary",
+# "Reflection prompt") stay in it. A qualifier after one is fine (startswith). Part A's feedback
+# heading is left out: a heading that starts with "Feedback" starts a feedback section first.
+TRANSCRIPT_HEADINGS = tuple(
+    h[4:].lower() for h in PART_A_SECTIONS.values() if not h[4:].lower().startswith("feedback")
+) + (
+    "notes",
+    "reflection (verbatim)",
+    "discussion (verbatim)",
+    "grade changes",
+    "coded analysis",
+    "errata",
+)
+HEADING_SPACE_RE = re.compile(r"\s*[—–-]\s*|\s+")  # a dash of any kind, or a run of spaces
+
+
+def heading_name(line):
+    """A `### ` heading's name as TRANSCRIPT_HEADINGS spells it: lower case, a dash of any kind
+    as " — ", runs of spaces as one; "### Case - as presented" is "case — as presented"."""
+    return HEADING_SPACE_RE.sub(
+        lambda m: " — " if m.group().strip() else " ", line[4:].strip().lower()
+    )
+
+
 def blocks(paths, rx):
     out = {}
     for p in paths or []:
