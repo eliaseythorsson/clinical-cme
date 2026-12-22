@@ -325,8 +325,20 @@ def test_a_suggestion_being_typed_is_kept_when_the_old_cards_go(tmp_path):
     assert all(c["deleted"] for c in got) and len(out["saved"]) == 1
     assert [c["suggestion"]["text"] for c in got if c.get("suggestion")] == ["Say why"]
     held = page_with_downloads(tmp_path, db, wait + ["old-delete", {"stop": True}], "waits")
-    assert text(held, "old-status").startswith("The old cards are deleted once you send or cancel")
+    assert text(held, "old-status").startswith("The old cards are deleted once you send")
     assert text(held, "old-delete") == "Waiting for your suggestion"
+    # Cancel, or Suggest tapped again, closes the box and leaves the old cards: asked anew
+    for close_box in ("suggest-cancel", "suggest"):
+        out = page_with_downloads(tmp_path, db, wait + [close_box], downloads="waits")
+        assert cards_of(out) == cards_of({"db": db})
+        assert text(out, "old-delete") == "Delete them all"
+        assert text(out, "old-status").startswith("The old cards are still here")
+    out = page_with_downloads(tmp_path, db, wait + ["suggest-cancel", "old-delete"], "waits")
+    assert text(out, "old-delete") == "Delete 1 card? Tap again"
+    # cancelled before the copy is saved: the box had nothing to do with it
+    act = tap + typed + ["suggest-cancel", {"answer": True}]
+    out = page_with_downloads(tmp_path, db, act, downloads="waits")
+    assert all(c["deleted"] for c in cards_of(out).values())
     # a view that saves no files: the same
     out = page(tmp_path, db=db, actions=typed + tap + ["suggest-save"])
     got = cards_of(out).values()

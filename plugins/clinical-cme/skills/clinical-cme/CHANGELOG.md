@@ -9,7 +9,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - **A card you ask for in the reflection reaches your deck (#767)**, also when the round's other
   cards went there before it.
-- A suggestion you are writing is kept when the old cards are deleted meanwhile, and Undo stays
+- A suggestion you are writing is kept when the old cards are deleted meanwhile (they wait until
+  you send it; Cancel leaves them), and Undo stays
   when there was none left to delete.
 
 ## Flashcard deck 1.5.0

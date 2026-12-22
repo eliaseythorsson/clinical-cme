@@ -64,7 +64,7 @@ card the learner asked for is to be released at the close (`request-card` printe
    is older than the skill's, or not known: its summary reports its version; the engine fills
    in the Anki header, so the page it wrote replaces the template published at creation, which
    reports no version and is replaced at a later close if this publish fails), the index, the card
-   file of each round sent (cards added after it went: `cards/<round>-rq.json`, `-rq2`, …) and, when some cards are set aside for a changed source (§6),
+   file of each round sent (cards added after it went: `cards/<round>-rq.json`, `-rq2`, …; what the save sent goes again beside them, in case that publish failed) and, when some cards are set aside for a changed source (§6),
    `cards/suspended.json`; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
    files and adds nothing twice.

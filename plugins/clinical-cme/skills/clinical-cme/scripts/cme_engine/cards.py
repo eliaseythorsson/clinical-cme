@@ -1765,10 +1765,15 @@ def deck_owed(st, sid):
 
 def deck_parts(info, sid, cards, by):
     """The round files the job has written for round `sid`, in order, with the one that its `cards`
-    need now (#767): [{"round", "id", "facts", "by"}] (`by`: the step, `save` or `close`). The deck
+    need now (#767): [{"round", "id", "facts", "by"}] (`by`: the step that sends it, `save` or
+    `close`; a save with the deck sends them all). The deck
     page reads each file once, so a card added after the round's own file went (`<sid>`) goes in
     the next file: `<sid>-rq`, `<sid>-rq2`, and so on. The job keeps the list as `deck_files`."""
-    parts = [p for p in info.get("deck_files") or [] if p.get("round") == sid]
+    parts = [
+        dict(p, by="save") if by == "save" else p
+        for p in info.get("deck_files") or []
+        if p.get("round") == sid
+    ]
     facts = [c.get("fact") for c in cards]
     if not parts and info.get("deck_sent") == sid:  # a job whose save kept no list: all it had
         parts = [{"round": sid, "id": sid, "facts": facts, "by": "save"}]
@@ -1790,14 +1795,16 @@ def deck_parts_cards(parts, sid, cards, by):
     return dict(got).get(sid) or [], [(i, c) for i, c in got if i != sid and c]
 
 
-def write_deck(work, info, st, sid, cards, deck, today, late=()):
+def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     """The cards for the deck: files in `W/deck/` (the deck page when the deck's is not current,
     deck_page_current; the index of round files, a file per round sent) and the ledger's `deck`
     (its link, the rounds sent, the due snapshot). It sends this round's cards and those of earlier
     rounds still owed (a close that never ran) whose session document this job has (`store_file`);
     one it does not have stays owed and is named in `owed`. Run again for the same round, it writes
     the same files and lists each round once. None when there is nothing to send and no deck to
-    refresh. `late`: this round's later files (deck_parts), written with them."""
+    refresh. `late`: this round's later files (deck_parts), written with them. `again`:
+    [(file id, cards)] the save has sent already, written whenever anything else is, in case its
+    publish failed (a deck that has read a file skips it)."""
     led = deck_ledger(st)
     rounds, still = [], []
     suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
@@ -1834,6 +1841,8 @@ def write_deck(work, info, st, sid, cards, deck, today, late=()):
         ):  # nothing to send: an owed round without cards is dropped
             st["deck"] = dict(led, owed=still)
         return None
+    if rounds or moved or replied:
+        rounds = list(again) + rounds
     for o, _ in rounds:
         if o not in led["sessions"]:
             led["sessions"].append(o)

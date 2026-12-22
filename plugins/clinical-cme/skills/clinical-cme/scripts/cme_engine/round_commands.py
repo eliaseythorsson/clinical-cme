@@ -849,7 +849,9 @@ def _note_deck_in_job(info, st, sid, deck, fed, cards):
     if deck is not None and sid not in deck_ledger(st)["owed"]:
         info["deck_sent"] = sid  # the close does not send this round's cards again
         info["deck_files"] = deck_parts(info, sid, cards, "save")  # one added later it does send
-    elif info.get("deck_sent") != sid:
+    elif info.get("deck_sent") == sid:  # saved again without the deck: the close sends them again
+        info["deck_files"] = [dict(p, by="close") for p in info.get("deck_files") or []]
+    else:
         info.pop("deck_sent", None)
         info.pop("deck_files", None)
     if fed is not None:  # for the close's testing-mode check (#114)
@@ -1224,12 +1226,14 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     reviews feed back (#106). Returns what the deck's summary fed back, or None."""
     if store_kind(info) != "page":
         return None
-    # what the save sent (`save --deck`) is not sent again; a card released since goes in a file of
-    # its own (deck_parts), kept in the job for a close run again
+    # what the save sent (`save --deck`) goes again only beside something new; a card released
+    # since goes in a file of its own (deck_parts), kept in the job for a close run again
     cards = doc.get("cards") or []
     info["deck_files"] = deck_parts(info, sid, cards, "close")
     mine, late = deck_parts_cards(info["deck_files"], sid, cards, "close")
-    sent = write_deck(work, info, st, sid, mine, deck, today, late)
+    own, later = deck_parts_cards(info["deck_files"], sid, cards, "save")
+    again = ([(sid, own)] if own else []) + later
+    sent = write_deck(work, info, st, sid, mine, deck, today, late, again)
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
