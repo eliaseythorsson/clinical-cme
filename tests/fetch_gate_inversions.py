@@ -2125,8 +2125,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a glyph's suffix is part of its name",
-        '    label = label.split(".")[0]  # `a.sc`, `one.oldstyle`\n',
-        "",
+        '    label, _dot, form = label.partition(".")',
+        '    form = ""',
     ),
     (
         "pdf: any one character is its own glyph",
@@ -2360,8 +2360,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a part cut at its cap is silent",
-        "        if packer.unconsumed_tail:\n            self.whole = False\n",
-        "",
+        "        if packer.unconsumed_tail or not packer.eof:",
+        "        if len(out) < room and not packer.eof:",
     ),
     (
         "pdf: what is unpacked is not counted",
@@ -2415,7 +2415,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a wide font's usual width is not read",
-        '            font.width = self.get(below.get("DW", 1000))\n',
+        '            font.width = self.get(below.get("DW", 1000)) + 0\n',
         "",
     ),
     (
@@ -2425,18 +2425,18 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a simple font's encoding is not read",
-        '            self.encoding(font, self.get(entry.get("Encoding")))\n',
-        "",
+        '                self.encoding(font, self.get(entry.get("Encoding")), base)',
+        "                font.table = base",
     ),
     (
         "pdf: a simple font's widths start at code 0",
-        '            font.first = self.get(entry.get("FirstChar", 0))',
-        "            font.first = 0",
+        '        font.first = self.get(entry.get("FirstChar", 0))',
+        "        font.first = 0",
     ),
     (
         "pdf: a simple font's widths are kept outside the budget",
-        "            if isinstance(widths, list) and self.keep(len(widths)):",
-        "            if isinstance(widths, list):",
+        "        if isinstance(widths, list) and self.keep(len(widths)):",
+        "        if isinstance(widths, list):",
     ),
     (
         "pdf: a font's table to Unicode is not read",
@@ -2455,13 +2455,13 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a named encoding is not read",
-        "        if isinstance(entry, Name):\n            font.table = _BASES.get(entry, _WINDOWS)",
-        "        if isinstance(entry, Name):\n            font.table = _WINDOWS",
+        "        named = entry if isinstance(entry, Name) else None",
+        "        named = None",
     ),
     (
         "pdf: a base encoding is not read",
-        '            font.table = base = _BASES.get(self.get(entry.get("BaseEncoding")), _WINDOWS)',
-        "            font.table = base = _WINDOWS",
+        '            named = self.get(entry.get("BaseEncoding"))',
+        "            named = None",
     ),
     (
         "pdf: named characters are kept outside the budget",
@@ -2480,8 +2480,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: named characters all land on one code",
-        "                        font.table[code] = glyph(item)\n                        code += 1",
-        "                        font.table[code] = glyph(item)",
+        'or ("" if item[:1] == "." else None)\n                        code += 1',
+        'or ("" if item[:1] == "." else None)',
     ),
     (
         "pdf: a code among the names is not read",
@@ -2635,8 +2635,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a broken content stream is a fault of the page",
-        "            except FAULTS:\n                continue\n            size += len(data)",
-        "            except ZeroDivisionError:\n                continue\n            size += len(data)",
+        "            except FAULTS:\n                self.whole = self.whole and ref is None",
+        "            except ZeroDivisionError:\n                self.whole = self.whole and ref is None",
     ),
     (
         "pdf: the streams of one page have no cap together",
@@ -2670,8 +2670,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the next-line steps stay on the line",
-        "                    if op == b\"'\" or op == b'\"':\n                        ly -= lead * d\n                        x = lx\n",
-        "",
+        "                        lx, ly, x = lx - lead * c, ly - lead * d, 0.0\n                    if font",
+        "                        pass\n                    if font",
     ),
     (
         "pdf: text without a font is not shown",
@@ -2685,48 +2685,48 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a gap inside a step moves nothing",
-        "                            x -= item / 1000.0 * size * th * a",
+        "                            x -= item / 1000.0 * size * th",
         "                            pass",
     ),
     (
         "pdf: a move along the line is not counted",
-        "                    lx += stack[-2] * a\n",
-        "",
+        "lx, ly, x = lx + along * a + up * c, ly",
+        "lx, ly, x = lx + up * c, ly",
     ),
     (
         "pdf: a move across the lines is not counted",
-        "                    ly += stack[-1] * d\n                    x = lx\n                    if op",
-        "                    x = lx\n                    if op",
+        "ly + along * b + up * d, 0.0",
+        "ly + along * b, 0.0",
     ),
     (
         "pdf: a move does not scale with the text",
-        "                    ly += stack[-1] * d\n                    x = lx\n                    if op",
-        "                    ly += stack[-1]\n                    x = lx\n                    if op",
+        "ly + along * b + up * d, 0.0",
+        "ly + along * b + up, 0.0",
     ),
     (
         "pdf: TD does not set the leading",
-        '                    if op == b"TD":\n                        lead = -stack[-1]\n',
+        '                    if op == b"TD":\n                        lead = -up\n',
         "",
     ),
     (
         "pdf: the text's matrix sets no scale",
-        "                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0\n                    lx, ly",
-        "                    lx, ly",
+        "                    turn, x = (a, b, c, d), 0.0",
+        "                    turn, x = (1.0, 0.0, 0.0, 1.0), 0.0",
     ),
     (
         "pdf: the text's matrix sets no place",
-        "                    lx, ly = stack[-2] + 0.0, stack[-1] + 0.0\n",
-        "",
+        "                    a, b, c, d, lx, ly = (value + 0.0 for value in stack[-6:])",
+        "                    a, b, c, d, _x, _y = (value + 0.0 for value in stack[-6:])",
     ),
     (
         "pdf: turned text has no scale",
-        "                    a = abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    d = abs(stack[-3]) or abs(stack[-4]) or 1.0\n                    lx, ly",
-        "                    a = abs(stack[-6])\n                    d = abs(stack[-3])\n                    lx, ly",
+        "        long, tall = math.hypot(ax, ay), math.hypot(cx, cy)",
+        "        long, tall = abs(ax), abs(cy)",
     ),
     (
         "pdf: T* stays on the line",
-        '                elif op == b"T*":\n                    ly -= lead * d',
-        '                elif op == b"T*":\n                    pass',
+        '                    lx, ly, x = lx - lead * c, ly - lead * d, 0.0\n                elif op == b"Tf"',
+        '                    pass\n                elif op == b"Tf"',
     ),
     (
         "pdf: the font is not changed",
@@ -2735,8 +2735,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a new block of text keeps the old place",
-        '                elif op == b"BT":\n                    a = d = 1.0\n                    lx = ly = x = 0.0\n',
-        "",
+        "                    a, b, c, d = turn = (1.0, 0.0, 0.0, 1.0)\n                    lx = ly = x = 0.0",
+        "                    pass",
     ),
     (
         "pdf: character spacing is not read",
@@ -2760,17 +2760,17 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the page's matrix moves nothing",
-        "                    ox, oy = ox + stack[-2] * sx, oy + stack[-1] * sy\n",
-        "",
+        "self.ctm = _turned([value + 0.0 for value in stack[-6:]], self.ctm)",
+        "self.ctm = _turned([value + 0.0 for value in stack[-6:-2]] + [0, 0], self.ctm)",
     ),
     (
         "pdf: the page's matrix scales nothing",
-        "                    sx *= abs(stack[-6]) or abs(stack[-5]) or 1.0\n                    sy *= abs(stack[-3]) or abs(stack[-4]) or 1.0\n",
-        "",
+        "self.ctm = _turned([value + 0.0 for value in stack[-6:]], self.ctm)",
+        "self.ctm = _turned([1.0, 0.0, 0.0, 1.0] + stack[-2:], self.ctm)",
     ),
     (
         "pdf: the page's matrix is not saved",
-        "                    if len(self.saved) < 64:\n                        self.saved.append(self.ctm)",
+        "                    if len(self.saved) < 64:\n                        self.saved.append((self.ctm, font, size, tc, tw, th, lead, rise))\n                    else:\n                        self.unsaved += 1",
         "                    pass",
     ),
     (
@@ -2785,18 +2785,18 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the page's matrix is not restored",
-        "                    if self.saved:\n                        self.ctm = self.saved.pop()",
-        "                    pass",
+        "                        self.ctm, font, size, tc, tw, th, lead, rise = self.saved.pop()",
+        "                        _m, font, size, tc, tw, th, lead, rise = self.saved.pop()",
     ),
     (
         "pdf: a restore with nothing saved is a fault of another kind",
-        "                    if self.saved:\n                        self.ctm = self.saved.pop()",
-        "                    self.ctm = self.saved.pop() if self.saved else None",
+        "                    elif len(self.saved) > floor:  #",
+        "                    elif True:  #",
     ),
     (
         "pdf: forms are not read",
-        "                    self.form(resources, stack[-1], depth)",
-        "                    pass",
+        '                elif op == b"Do":',
+        '                elif op == b"no form":',
     ),
     (
         "pdf: an image among the steps is read as steps",
@@ -2825,7 +2825,7 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a page's text has no cap",
-        "            if self.length > MAX_TEXT:  # `text_of` says that the text was cut\n                return\n",
+        "            if self.length > MAX_TEXT:  # `text_of` says that the text was cut\n                break\n",
         "",
     ),
     (
@@ -2840,47 +2840,47 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the first text of a page gets a break",
-        "            if self.end_y is not None:\n                if abs",
-        "            if True:\n                if abs",
+        "            if self.end is not None:",
+        '            if self.end is None:\n                self.out.append("(first)")\n            else:',
     ),
     (
         "pdf: no line ever breaks",
-        "                if abs(line - self.end_y) > 0.6 * high:",
-        "                if False:",
+        "        if abs(up) > 0.6 * high and not",
+        "        if False and not",
     ),
     (
         "pdf: a raised figure breaks the line",
-        "                if abs(line - self.end_y) > 0.6 * high:",
-        "                if abs(line - self.end_y) > 0.3 * high:",
+        "        if abs(up) > 0.6 * high and not",
+        "        if abs(up) > 0.3 * high and not",
     ),
     (
         "pdf: a line a little lower does not break",
-        "                if abs(line - self.end_y) > 0.6 * high:",
-        "                if abs(line - self.end_y) > 1.0 * high:",
+        "        if abs(up) > 0.6 * high and not",
+        "        if abs(up) > 1.0 * high and not",
     ),
     (
         "pdf: only text that moves down breaks the line",
-        "                if abs(line - self.end_y) > 0.6 * high:",
-        "                if self.end_y - line > 0.6 * high:",
+        "        if abs(up) > 0.6 * high and not",
+        "        if -up > 0.6 * high and not",
     ),
     (
         "pdf: no gap is a space",
-        '                elif here - self.end_x > 0.2 * wide or here - self.end_x < -high:\n                    self.out.append(" ")',
-        '                elif False:\n                    self.out.append(" ")',
+        "        elif along > 0.2 * wide or along < -high:",
+        "        elif False:",
     ),
     (
         "pdf: a small gap is a space",
-        "                elif here - self.end_x > 0.2 * wide or",
-        "                elif here - self.end_x > 0.1 * wide or",
+        "        elif along > 0.2 * wide or",
+        "        elif along > 0.1 * wide or",
     ),
     (
         "pdf: a wider gap is no space",
-        "                elif here - self.end_x > 0.2 * wide or",
-        "                elif here - self.end_x > 0.3 * wide or",
+        "        elif along > 0.2 * wide or",
+        "        elif along > 0.3 * wide or",
     ),
     (
         "pdf: text set far back gets no space",
-        " or here - self.end_x < -high:",
+        " or along < -high:",
         ":",
     ),
     (
@@ -2890,18 +2890,18 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: character spacing moves nothing",
-        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
-        "        move = ((width / 1000.0 * size) + spaces * tw) * th * a",
+        "size) + count * tc + spaces * tw) * th",
+        "size) + spaces * tw) * th",
     ),
     (
         "pdf: word spacing moves nothing",
-        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
-        "        move = ((width / 1000.0 * size) + count * tc) * th * a",
+        "size) + count * tc + spaces * tw) * th",
+        "size) + count * tc) * th",
     ),
     (
         "pdf: the horizontal scale moves nothing",
-        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * th * a",
-        "        move = ((width / 1000.0 * size) + count * tc + spaces * tw) * a",
+        "size) + count * tc + spaces * tw) * th",
+        "size) + count * tc + spaces * tw)",
     ),
     (
         "pdf: a shown string moves nothing",
@@ -2910,8 +2910,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: the size of the text is not scaled",
-        "        wide, high = abs(size * a * sx) or 1.0, abs(size * d * sy) or 1.0",
-        "        wide, high = abs(size) or 1.0, abs(size) or 1.0",
+        "wide, high = abs(size) * long or 1.0, abs(size) * tall or 1.0",
+        "wide, high = abs(size) or 1.0, abs(size) or 1.0",
     ),
     (
         "pdf: any placed drawing is read as a form",
@@ -2935,23 +2935,23 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a form uses the page's resources, not its own",
-        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
-        "        self.run(data, resources, depth + 1)",
+        "own if isinstance(own, dict) else resources, depth + 1, state)",
+        "resources, depth + 1, state)",
     ),
     (
         "pdf: a form without resources has none",
-        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
-        "        self.run(data, own if isinstance(own, dict) else {}, depth + 1)",
+        "own if isinstance(own, dict) else resources, depth + 1, state)",
+        "own if isinstance(own, dict) else {}, depth + 1, state)",
     ),
     (
         "pdf: forms do not count their depth",
-        "        self.run(data, own if isinstance(own, dict) else resources, depth + 1)",
-        "        self.run(data, own if isinstance(own, dict) else resources, depth)",
+        "else resources, depth + 1, state)",
+        "else resources, depth, state)",
     ),
     (
         "pdf: a form's matrix stays for the page",
-        "        self.ctm = saved\n",
-        "",
+        "        self.ctm, self.unsaved = saved, unsaved",
+        "        self.unsaved = unsaved",
     ),
     (
         "pdf: a locked file is read",
@@ -2970,8 +2970,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: what is no character is kept",
-        '        joined = "".join(page.out).translate(_DROPPED)',
-        '        joined = "".join(page.out)',
+        "text.translate(_CLEANED)",
+        "text",
     ),
     (
         "pdf: white space is not folded",
@@ -3010,8 +3010,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: no form feed between pages",
-        '    text = "\\n\\f\\n".join(texts) if any(texts) else ""',
-        '    text = "\\n".join(texts) if any(texts) else ""',
+        '    text = "\\n\\f\\n".join(texts) if shows',
+        '    text = "\\n".join(texts) if shows',
     ),
     (
         "pdf: the text is returned past its cap",
@@ -3025,8 +3025,8 @@ PDF_INVERSIONS = [
     ),
     (
         "pdf: a broken pack is a fault",
-        "                self.packed[inner] = (num, first + offset)\n        except FAULTS:\n            return",
-        "                self.packed[inner] = (num, first + offset)\n        except ZeroDivisionError:\n            return",
+        "packed its newer form\n        except FAULTS:",
+        "packed its newer form\n        except ZeroDivisionError:",
     ),
     (
         "pdf: packed objects do not count among the objects",
@@ -3329,6 +3329,227 @@ PDF_INVERSIONS = [
         "pdf: the entries of a page's parts do not ask the clock",
         "            if not at % TICK:\n                self.tick()\n            if not self.spend(0, 1):",
         "            if not self.spend(0, 1):",
+    ),
+    # ---- the 2026-12-22 pass: figures kept apart, fonts of signs, turned pages
+    (
+        "pdf: a lost character is left out",
+        "                    shown = LOST if table is None else _BLANK.get(code, LOST)",
+        '                    shown = ""',
+    ),
+    (
+        "pdf: a character without a known name is left out",
+        'glyph(item) or ("" if item[:1] == "." else None)',
+        "glyph(item)",
+    ),
+    (
+        "pdf: a tab or a line's end is a lost character",
+        "LOST if table is None else _BLANK.get(code, LOST)",
+        "LOST",
+    ),
+    (
+        "pdf: lost characters alone are a text",
+        'shows = any(line.strip(LOST + " \\n") for line in texts)',
+        "shows = any(texts)",
+    ),
+    (
+        "pdf: Symbol read as Windows' (mu is m)",
+        "            if font.symbol:\n                base = _SYMBOL\n            elif",
+        "            if",
+    ),
+    (
+        "pdf: Symbol keeps the encoding a file claims",
+        "        if base in (_STANDARD, _WINDOWS):\n            font.table",
+        "        if True:\n            font.table",
+    ),
+    (
+        "pdf: Word's codes of Symbol are not read",
+        '            elif self.symbol and "',
+        '            elif False and "',
+    ),
+    (
+        "pdf: a tick of a picture font is a figure",
+        '                base = {32: " "}',
+        "                pass",
+    ),
+    (
+        "pdf: Adobe's dash is a plus-minus",
+        'base = _STANDARD if kind in ("Type1", "MMType1") else _WINDOWS',
+        "base = _WINDOWS",
+    ),
+    (
+        "pdf: a raised form of a figure is the figure",
+        "    if form[:3] in _FORMS and label in _DIGITS:",
+        "    if False:",
+    ),
+    (
+        "pdf: a broken width costs the characters",
+        "        with contextlib.suppress(FAULTS):  # a broken width costs places, never characters\n            self.measure(font, entry, wide)",
+        "        self.measure(font, entry, wide)",
+    ),
+    (
+        "pdf: a font's own scale is not read",
+        'if self.get(entry.get("Subtype")) == "Type3":',
+        "if False:",
+    ),
+    (
+        "pdf: a stream that ends early is whole",
+        "packer.unconsumed_tail or not packer.eof:",
+        "packer.unconsumed_tail:",
+    ),
+    (
+        "pdf: a part that is not there is not said",
+        "                self.whole = self.whole and ref is None  # a page may have no steps at all\n",
+        "",
+    ),
+    (
+        "pdf: an older object hides the newer one kept packed",
+        "                    del self.where[inner]",
+        "                    pass",
+    ),
+    (
+        "pdf: a newer object is hidden by an older pack",
+        "self.where.get(inner, self.where[num]) < self.where[num]",
+        "inner in self.where",
+    ),
+    (
+        "pdf: the font is not put back",
+        "                        self.ctm, font, size, tc",
+        "                        self.ctm, _f, size, tc",
+    ),
+    (
+        "pdf: a form puts back what the page kept",
+        "floor = len(self.saved) if depth else 0",
+        "floor = 0",
+    ),
+    (
+        "pdf: a form leaves its own kept states",
+        "        if depth:\n            del self.saved[floor:]\n",
+        "",
+    ),
+    (
+        "pdf: states past the bound are not counted",
+        "                        self.unsaved += 1",
+        "                        pass",
+    ),
+    (
+        "pdf: a form does not take the text's state over",
+        "= state or (None,",
+        "= (None,",
+    ),
+    (
+        "pdf: a form's own matrix is not read",
+        "        if isinstance(matrix, list) and len(matrix) == 6:",
+        "        if False:",
+    ),
+    (
+        "pdf: text turned another way is on the line",
+        "                elif way[0] * self.way[0] + way[1] * self.way[1] < 0.9:",
+        "                elif False:",
+    ),
+    (
+        "pdf: turned text does not know what is up",
+        "                up = dy * way[0] - dx * way[1]",
+        "                up = dy",
+    ),
+    (
+        "pdf: a page turned over has up for down",
+        "                if ax * cy - ay * cx < 0:",
+        "                if False:",
+    ),
+    (
+        "pdf: a size below 0 is upside down",
+        "            sign = -1.0 if size < 0 else 1.0",
+        "            sign = 1.0",
+    ),
+    (
+        "pdf: text drawn twice is read twice",
+        "                if self.again(text, x, y, high):",
+        "                if False:",
+    ),
+    (
+        "pdf: the same figure further on is read once",
+        "<= 0.12 * high",
+        "<= 0.6 * high",
+    ),
+    (
+        "pdf: another figure in its place is dropped",
+        "            and text == self.last[0]\n",
+        "",
+    ),
+    (
+        "pdf: a raised figure of the same size is the next digit",
+        "        return last.isdigit() and level and",
+        "        return False and",
+    ),
+    (
+        "pdf: a figure raised only a little is the next digit",
+        "0.1 * self.high < up < self.high",
+        "0.15 * self.high < up < self.high",
+    ),
+    (
+        "pdf: a figure raised high breaks the line",
+        "0.1 * self.high < up < self.high",
+        "0.1 * self.high < up < 0.7 * self.high",
+    ),
+    (
+        "pdf: a raised figure a little on is a new word",
+        "up < self.high and abs(along) <= 0.6 * wide",
+        "up < self.high and abs(along) <= 0.3 * wide",
+    ),
+    (
+        "pdf: two figures that touch are one number",
+        "        elif figures and (",
+        "        elif False and (",
+    ),
+    (
+        "pdf: a lower figure is the next digit",
+        "            abs(up) > 0.1 * high or small",
+        "            small",
+    ),
+    (
+        "pdf: a smaller figure is the next digit",
+        "high or small or self.high",
+        "high or self.high",
+    ),
+    (
+        "pdf: a larger figure is the next digit",
+        "or self.high <= 0.85 * high or",
+        "or",
+    ),
+    (
+        "pdf: a figure over another is the next digit",
+        " or along < -0.3 * wide\n",
+        "\n",
+    ),
+    (
+        "pdf: a fraction is a power",
+        "    text = _FRACTION.sub(",
+        '    text = re.compile("(?!)").sub(',
+    ),
+    (
+        "pdf: the whole number runs into its fraction",
+        '(m[1] and m[1] + " ", m[2]',
+        "(m[1], m[2]",
+    ),
+    (
+        "pdf: a stroke of the line's size ends the fraction",
+        'text.strip() not in ("/", "\\u2044")',
+        "True",
+    ),
+    (
+        "pdf: two figures one above the other are on one line",
+        "not (stroke and abs(up)",
+        "not (self.base and abs(up)",
+    ),
+    (
+        "pdf: a stroke under a high figure breaks the line",
+        "and not (stroke and abs(up) < 0.8 * self.base)",
+        "and True",
+    ),
+    (
+        "pdf: a sign's height does not count under a figure",
+        "        if under:  # under the stroke",
+        "        if self.high:  # under the stroke",
     ),
 ]
 
