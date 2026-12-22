@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+from urllib.parse import urlsplit
 
 from .blueprint import bp_live_topics, bp_topics
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
@@ -161,7 +162,8 @@ CARD_VERDICTS = ("verified", "dropped", "waiting")
 # the card's back. `finish-prepare` writes them in the evidence file, only for a learner with a
 # signing page (claims_checks.card_claim_lines), one JSON line a card under CARD_CLAIMS_HEAD:
 #
-#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...], "read": <time or null>}
+#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...], "read": <time or null>,
+#    "bank": <time or null>}
 #
 # and a released card carries them as CARD_CLAIMS, outside CARD_SHAPE like CARD_FIGURE, with `read`
 # (CARD_CLAIMS_READ): when the signatures of his deck were last read for the preparation that wrote
@@ -173,6 +175,12 @@ CARD_VERDICTS = ("verified", "dropped", "waiting")
 # signed.
 CARD_CLAIMS = "rests_on"
 CARD_CLAIMS_READ = "claims_read"
+CARD_CLAIMS_BANK = (
+    "claims_bank"  # when the bank's claims were read for it: what the merge had put there
+)
+CLAIMS_MERGE_HOURS = (
+    3  # from the time a merge is named by until its claims are in the bank, at most
+)
 CARDS_CLAIMS_KEY = "cards_claims"  # the plan's {card_digest: line_digest of its claims line}
 CARD_CLAIMS_HEAD = "## Card claims"
 CARD_CLAIM_FIELDS = (
@@ -1017,15 +1025,15 @@ def line_digest(line):
 
 
 def card_claims(text, card, plan):
-    """(claims, read) of the kit card `card` as the evidence file `text` gives them (CARD_CLAIMS,
-    CARD_CLAIMS_READ), from the line whose digest the plan holds for the card as it is written; ([],
-    None) when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a statement and,
-    when it names one, an id and a point in form."""
+    """(claims, {CARD_CLAIMS_READ, CARD_CLAIMS_BANK}) of the kit card `card` as the evidence file
+    `text` gives them (CARD_CLAIMS), from the line whose digest the plan holds for the card as it is
+    written; ([], {}) when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a
+    statement and, when it names one, an id and a point in form."""
     known = plan.get(CARDS_CLAIMS_KEY) if isinstance(plan, dict) else None
     known = known.get(card_digest(card)) if isinstance(known, dict) else None
     at = (text or "").find("\n%s\n" % CARD_CLAIMS_HEAD)
     if at < 0 or not known:
-        return [], None
+        return [], {}
     for line in text[at:].splitlines():
         if not line.startswith('{"card_claims"') or line_digest(line) != known:
             continue
@@ -1037,15 +1045,15 @@ def card_claims(text, card, plan):
             and isinstance(c.get("statement"), str)
             and (c.get("id") is None or signature_claim("%s@%s" % (c["id"], c.get("point"))))
         ]
-        return found, doc.get("read")
-    return [], None
+        return found, {CARD_CLAIMS_READ: doc.get("read"), CARD_CLAIMS_BANK: doc.get("bank")}
+    return [], {}
 
 
 def with_claims(out, text, st, card, plan):
     """A released card `out` with the claims it rests on, for a learner with a signing page (#757)."""
-    found, read = card_claims(text, card, plan) if deck_signing(st) else ([], None)
+    found, when = card_claims(text, card, plan) if deck_signing(st) else ([], {})
     if found:
-        out.update({CARD_CLAIMS: found, CARD_CLAIMS_READ: read})
+        out.update({CARD_CLAIMS: found}, **when)
     return out
 
 
@@ -1055,30 +1063,43 @@ def claims_moved(st, card):
     not released. His deck names those claims in its summary (note_deck_claims)."""
     led = st.get("deck") if isinstance(st, dict) and isinstance(st.get("deck"), dict) else {}
     moved = led.get("claims_moved") if isinstance(led.get("claims_moved"), dict) else {}
-    read = str(card.get(CARD_CLAIMS_READ) or "")[:19]
     return deck_signing(st) and any(
-        str(moved.get(c.get("id")) or "")[:19] > read
+        c.get("id") in moved and not knew_entry(card, *moved[c["id"]])
         for c in card.get(CARD_CLAIMS) or []
-        if c.get("id") in moved
     )
+
+
+def knew_entry(card, at, merged=None):
+    """Whether the preparation that wrote `card` knew the owner's entry made at `at` (#757): it had
+    read his deck since, or the bank after the merge (`merged`) that carried the entry there. The deck
+    page judges a card in the same way (DeckSigning.knew)."""
+    if str(card.get(CARD_CLAIMS_READ) or "")[:19] >= at[:19]:
+        return True
+    if not merged or at[:19] > merged[:19]:
+        return False
+    there = dt.datetime.fromisoformat(merged[:19]) + dt.timedelta(hours=CLAIMS_MERGE_HOURS)
+    return str(card.get(CARD_CLAIMS_BANK) or "")[:19] >= there.isoformat()
 
 
 def note_deck_claims(st, summary):
     """`--deck`: the claims the owner disputed or edited on his cards (the summary's `claims_moved`:
-    [{id, at}]) into the ledger's `deck.claims_moved`, before a card is released. They only ever hold a
+    [{id, at, merged}]) into the ledger's `deck.claims_moved`, before a card is released. They only ever hold a
     card back; nothing here signs one. No list (another learner's deck, or an older one): unchanged."""
     raw = summary.get("claims_moved") if isinstance(summary, dict) else None
     if not isinstance(raw, list) or not isinstance(st.get("deck"), dict) or not deck_signing(st):
         return
     st["deck"]["claims_moved"] = {
-        e["id"]: e["at"]
+        e["id"]: [e["at"]] + ([e["merged"]] if _deck_time(e.get("merged")) else [])
         for e in raw[:DECK_LIST_MAX]
         if isinstance(e, dict)
         and isinstance(e.get("id"), str)
         and CLAIM_ID_RE.match(e["id"])
-        and isinstance(e.get("at"), str)
-        and DECK_AT_RE.match(e["at"])
+        and _deck_time(e.get("at"))
     }
+
+
+def _deck_time(x):
+    return isinstance(x, str) and bool(DECK_AT_RE.match(x))
 
 
 def deck_signing(st):
@@ -1694,7 +1715,7 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
             continue  # one already signed is released first; this one is not kept twice
         keep = [e for e in keep if e["card"]["fact"] != c["fact"]]
-        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS, CARD_CLAIMS_READ)
+        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS, CARD_CLAIMS_READ, CARD_CLAIMS_BANK)
         card = {k: c.get(k) for k in CARD_SHAPE + extra if k in c}
         card.update(status="waiting", released=None)
         entry = {
@@ -1715,14 +1736,15 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         st[CARDS_WAITING_KEY] = keep
 
 
-def judged_with(e, read):
-    """A waiting card's entry, its claims judged again by a preparation that read the owner's deck at
-    `read` (#757; None: it read none)."""
-    if read and e["card"].get(CARD_CLAIMS):
-        e["card"] = dict(e["card"], **{CARD_CLAIMS_READ: read})
+def judged_with(e, doc):
+    """A waiting card's entry, its claims judged again by a preparation (#757): `doc`, what it found,
+    says when it had read the owner's deck (`deck_read`) and the bank (`bank_read`)."""
+    when = {CARD_CLAIMS_READ: doc.get("deck_read"), CARD_CLAIMS_BANK: doc.get("bank_read")}
+    if e["card"].get(CARD_CLAIMS):
+        e["card"] = dict(e["card"], **{k: v for k, v in when.items() if v})
 
 
-def mark_signed_cards(st, facts, today, read=None):
+def mark_signed_cards(st, facts, today, doc=None):
     """`finish-prepare`: the waiting cards on `facts` (what `claims --fetched` found signed) are
     marked signed, for the next `save` to release. Returns how many were marked now."""
     facts, n = set(facts or ()), 0
@@ -1730,7 +1752,7 @@ def mark_signed_cards(st, facts, today, read=None):
     for e in entries:
         if not e.get("signed") and e["card"]["fact"] in facts:
             e["signed"] = iso(today)
-            judged_with(e, read)
+            judged_with(e, doc or {})
             n += 1
     if n:
         st[CARDS_WAITING_KEY] = entries
@@ -1908,7 +1930,7 @@ def settle_unsigned_cards(st, doc, today):
                 e = {k: v for k, v in e.items() if k != "unsigned_ok"}
                 if now:
                     e["unsigned_ok"] = now
-                    judged_with(e, doc.get("deck_read"))
+                    judged_with(e, doc)
         keep.append(e)
     if n:
         st[CARDS_WAITING_KEY] = keep
@@ -2104,7 +2126,7 @@ def deck_card(c):
         out[CARD_AGAIN] = True
     if isinstance(c.get(CARD_CLAIMS), list) and c[CARD_CLAIMS]:  # #757: the owner's deck only
         out[CARD_CLAIMS] = c[CARD_CLAIMS]
-        out[CARD_CLAIMS_READ] = c.get(CARD_CLAIMS_READ)
+        out.update({k: c.get(k) for k in (CARD_CLAIMS_READ, CARD_CLAIMS_BANK)})
     return out
 
 
@@ -2171,6 +2193,11 @@ def deck_input(raw):
         "summary": summary if isinstance(summary, dict) else None,
         "signing": d.get("signing"),
     }
+
+
+def deck_id(url):
+    """The id in a deck's link, whatever stands after it (a slash, a query, a title)."""
+    return urlsplit(url or "").path.strip("/").split("/")[-1]
 
 
 def deck_ledger(st):
@@ -2301,7 +2328,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     led["sessions"] = led["sessions"][-DECK_SESSIONS_KEPT:]
     led["owed"] = still
     if deck and deck.get("url"):
-        if deck["url"] != led["url"]:
+        if deck_id(deck["url"]) != deck_id(led["url"]):
             led.pop("signing", None)  # another deck: its rules are not known
         led["url"] = deck["url"]
     if deck and deck.get("signing") and deck_signing(st):

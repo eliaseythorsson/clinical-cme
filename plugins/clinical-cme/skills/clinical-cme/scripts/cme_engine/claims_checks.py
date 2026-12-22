@@ -230,14 +230,15 @@ def checks_bank_claims(folder):
     return out
 
 
-def checks_deck_read(folder):
-    """When the signatures of the owner's deck were read for this preparation, or None (#757)."""
+def checks_read_times(folder):
+    """When the signatures of the owner's deck, and the bank's claims, were read for this preparation
+    (#757; None: not read)."""
     path = os.path.join(folder, CLAIMS_PLAN_FILE)
     try:
         doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
     except ValueError:
         doc = {}
-    return doc.get("deck_read") if isinstance(doc, dict) else None
+    return {"read": doc.get("deck_read"), "bank": doc.get("bank_read")}
 
 
 def checks_bank_offered(folder):
@@ -610,11 +611,11 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
-def card_claim_line(fact, ids, claims, uses, waits, bank, read):
+def card_claim_line(fact, ids, claims, uses, waits, bank, when):
     """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
     JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
     with no id when it holds none; first the one the card cites as its source, as _card_line does. A
-    standing is the bank's word (`bank`), never the author's file's. `read`: cards.CARD_CLAIMS_READ."""
+    standing is the bank's word (`bank`), never the author's file's. `when`: checks_read_times."""
     cited = [
         cid
         for cid in ids
@@ -631,7 +632,7 @@ def card_claim_line(fact, ids, claims, uses, waits, bank, read):
             standing=(bank.get(cid) or {}).get("standing") or "checked",
         )
         rows.append(row)
-    return json.dumps({"card_claims": fact, "claims": rows, "read": read}, ensure_ascii=False)
+    return json.dumps({"card_claims": fact, "claims": rows, **when}, ensure_ascii=False)
 
 
 def _claim_clashes(bank, new):
@@ -970,8 +971,8 @@ def _compose_part(
             if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
             if signing and card.get("fact") and verdict != "dropped":
-                read = checks_deck_read(folder)
-                line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, read)
+                when = checks_read_times(folder)
+                line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, when)
                 rests.append(line)
                 plan[CARDS_CLAIMS_KEY][card_digest(card)] = line_digest(line)
         lines.append("")

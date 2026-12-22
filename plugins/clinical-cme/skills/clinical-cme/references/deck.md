@@ -280,14 +280,17 @@ by its text.
 until it is done; without it the page shows no buttons. By default every member who may open an artifact
 may write its database, so a signature is his only behind rules:
 
-1. `get_artifact`: `read` must be `owner`. `read_declaration`, then `declare_capabilities` with what is
-   declared, its `db` now `{"rules": [{"path": "signatures", "read": "owner", "write": "owner"},
-   {"path": "deck/signing", "read": "owner", "write": "owner"}]}` (other rules kept). Check them with
-   `db_rules_get`.
-2. **Then** `db_list` `signatures` and `db_get` `deck/signing`: both must be empty. Anything there was
-   written before the rules, by who knows whom: stop, leave it, and tell the owner.
-3. `db_write` one new document, `deck/signing` `{"since": "<the time now, UTC, as 2026-12-22T09:00:00Z>"}`,
-   and pass the same time as `"signing"` in `--deck`.
+1. `get_artifact`: `read` must be `owner`. `db_rules_get` and `db_get` `deck/signing`: when the two
+   rules below hold already and the document has a `since`, the deck is set up: pass that `since` as
+   `"signing"` in `--deck` and stop here.
+2. `read_declaration`, then `declare_capabilities` with what is declared, its `db` now `{"rules":
+   [{"path": "signatures", "read": "owner", "write": "owner"}, {"path": "deck/signing", "read":
+   "owner", "write": "owner"}]}` (other rules kept). Check them with `db_rules_get`.
+3. **Then** `db_list` `signatures`: it must be empty. Anything there was written before the rules, by
+   who knows whom: stop, leave it, and tell the owner.
+4. `db_write` `deck/signing`, `set` `{"setting_up": true}` (a document left there is overwritten);
+   `db_get` it and take its `updatedAt`, the database's own time; `set` it to `{"since": "<that
+   updatedAt>"}`, never a time of your own, and pass the same as `"signing"` in `--deck`.
 
 A step refused: go on without `signing`, and say in one line that claims cannot be signed on cards yet.
 Tell him once not to share the deck: while it is shared nothing on it counts, and an editor could

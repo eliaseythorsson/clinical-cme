@@ -353,7 +353,7 @@ var DeckCore = (function(){
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
-                   "replaces", "unsigned", "rests_on", "claims_read"];
+                   "replaces", "unsigned", "rests_on", "claims_read", "claims_bank"];
   // #756: how the text of a card opens while no physician has signed the dose or threshold it asks
   // (cme.py UNSIGNED_MARK writes it, with `unsigned: true` beside it). Reviews never take it off:
   // only applySigned does, from the engine's list.
@@ -1265,16 +1265,33 @@ var DeckSigning = (function(){
     }
     return out;
   }
-  // Whether a card says what the owner has since rejected or corrected (#757): a round prepared before
-  // his entry can bring the claim back, on a new card or as a rewrite of the very card. `claims_read`:
-  // when the preparation that wrote the card read this deck's entries; one it had read is in the card.
+  // Whether the preparation that wrote a card knew entry `s` (cme.py knew_entry): it had read this
+  // deck since (`claims_read`), or the bank (`claims_bank`) once the merge that carried `s` was in it,
+  // at most MERGE_HOURS after the time the merge goes by.
+  const MERGE_HOURS = 3;
+  const mergedAt = (s, state) => state && state.merged && !later(s.at, state.merged) ? state.merged : null;
+  function knew(card, s, state){
+    if (card.claims_read && !later(s.at, card.claims_read)) return true;
+    const m = mergedAt(s, state);
+    return !!(m && card.claims_bank) && Date.parse(card.claims_bank) >= Date.parse(m) + MERGE_HOURS * 36e5;
+  }
+  // The entries on a claim that can set a card aside: his Wrong while it is his last word on it, else
+  // his edits. A plain Sign sets nothing aside, and nor does what the bank refused.
+  function against(sigs, claim, state){
+    const m = mine(sigs, claim).filter(s => !refusal(s, state)), last = m[m.length - 1];
+    return !last ? [] : last.action === "dispute" ? [last] : m.filter(s => s.action === "edit");
+  }
+  // The entry by which a card says what the owner has since rejected or corrected (#757), or null: a
+  // round prepared before the entry can bring the claim back, on a new card or as a rewrite of the
+  // very card. After an edit, only a card that still says the old words (`seen`).
   function outdated(card, sigs, state){
     for (const c of (card && card.rests_on) || []) {
-      const s = c.id ? latest(sigs, c.id) : null;
-      if (!s || refusal(s, state) || (card.claims_read && !later(s.at, card.claims_read))) continue;
-      if (s.action === "dispute") return s;
-      const now = Object.assign({statement: s.seen && s.seen.statement}, s.edit);
-      if (["statement", "locator", "url"].some(k => now[k] != null && now[k] !== c[k])) return s;
+      const on = c.id ? against(sigs, c.id, state) : [], now = Object.assign({}, ...on.map(s => s.edit));
+      for (const s of on) {
+        if (knew(card, s, state)) continue;
+        if (s.action === "dispute") return s;
+        if (["statement", "locator", "url"].some(k => s.edit[k] != null && s.seen[k] === c[k] && now[k] !== c[k])) return s;
+      }
     }
     return null;
   }
@@ -1287,10 +1304,9 @@ var DeckSigning = (function(){
   // for the engine, which holds back what a round prepared earlier rests on them: each claim last
   // disputed or edited here, and when
   function moved(sigs, state){
-    const by = new Map();
-    for (const s of (sigs || []).slice().sort((a, b) => a.at < b.at ? -1 : 1))
-      if (!refusal(s, state)) { if (s.action !== "sign") by.set(s.claim, s); else if ((by.get(s.claim) || {}).action === "dispute") by.delete(s.claim); }
-    return [...by.values()].sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 200).map(s => ({id: s.claim, at: s.at}));
+    return [...new Set((sigs || []).map(s => s.claim))].map(id => against(sigs, id, state).pop()).filter(Boolean)
+      .sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 200)
+      .map(s => Object.assign({id: s.claim, at: s.at}, mergedAt(s, state) ? {merged: state.merged} : {}));
   }
   // the bank did not take entry `s` because the claim had changed: the cards that still say what it
   // said then are set aside (one rewritten since says something else)
@@ -1299,18 +1315,18 @@ var DeckSigning = (function(){
     return cards.filter(c => c && !c.gone && !c.suspended && claimOn(c, s.claim) && said.includes(claimOn(c, s.claim).statement))
                 .map(c => Object.assign({}, c, {suspended: ASIDE}));
   }
-  // a card set aside with a claim that he finds right as it stands: only when the claim's last entry
-  // is an edit the bank has not refused (a disputed claim's cards wait for their rewrite)
+  // a card set aside with a claim that he finds right as it stands: always, but while his own last
+  // word on the claim is Wrong
   function mayReturn(card, sigs, state){
     if (!card || card.gone || card.suspended !== ASIDE) return false;
-    return (card.rests_on || []).every(c => { const s = c.id && latest(sigs, c.id); return !s || (s.action !== "dispute" && !refusal(s, state)); });
+    return (card.rests_on || []).every(c => { const s = c.id && latest(sigs, c.id); return !s || s.action !== "dispute" || !!refusal(s, state); });
   }
   // whether every claim of the card carries the owner's own signature, made here
   const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && s.action !== "dispute" && !refusal(s, state); });
   // a card he brings back says what its claims say since his edits
-  function brought(card, sigs){
+  function brought(card, sigs, state){
     return Object.assign({}, card, {suspended: false, rests_on: (card.rests_on || []).map(c => {
-      const s = c.id && mine(sigs, c.id).filter(x => x.action === "edit").pop();
+      const s = c.id && mine(sigs, c.id).filter(x => x.action === "edit" && !refusal(x, state)).pop();
       return s ? edited(c, Object.assign({}, s.seen && {statement: s.seen.statement}, s.edit)) : c;
     })});
   }
@@ -1340,7 +1356,7 @@ var DeckSigning = (function(){
         + `<p class="note">${c.id ? esc(sayState(s, state, c)) : "This claim is not in the claims bank, so it cannot be signed."}</p><div class="row">${acts}</div></div>`;
     }).join("");
   }
-  return {ASIDE, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};
+  return {ASIDE, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, knew, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};
 })();
 </script>
 
@@ -1679,7 +1695,7 @@ var DeckSigning = (function(){
       // one the bank did not take because the claim had changed or was in doubt: its cards wait
       for (const s of sigs) {
         const no = DeckSigning.refusal(s, signState);
-        if (!no || no.why === "other" || s.aside) continue;
+        if (!no || !["changed", "doubt"].includes(no.why) || s.aside) continue;
         const n = DeckSigning.setAside(cards, s);
         await putAll(n);
         await putSign(Object.assign({}, s, {aside: true}));
@@ -1872,7 +1888,7 @@ var DeckSigning = (function(){
     const card = cards.find(c => c.id === id);
     if (busy || !canSign() || !DeckSigning.mayReturn(card, sigs, signState)) return;
     busy = true;
-    try { await putAll([DeckSigning.brought(card, sigs)]); status("Back in review, on its schedule."); }
+    try { await putAll([DeckSigning.brought(card, sigs, signState)]); status("Back in review, on its schedule."); }
     catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
     finally { busy = false; }
     if (!cramList) showCard(); else renderSigned();

@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A plan's claims from the claims bank (issue #401, spec #394, ADR 0032)."""
 
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -42,6 +43,7 @@ from .claims_signing import (
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
+    claims_signing,
     unsigned_cards,
 )
 from .constants import (
@@ -135,6 +137,15 @@ def claims_fetch_lines(work, sids):
                 % (shlex.quote(save), shlex.quote(url), shlex.quote(save))
             )
     return fetch, lines
+
+
+def claims_fetched_at(work, sids):
+    """When the oldest of the bank's files of `sids` in the work folder was fetched (UTC), or None."""
+    files = [p for p in (claims_bank_file(work, sid) for sid in sids) if os.path.isfile(p)]
+    if not files:
+        return None
+    at = dt.datetime.fromtimestamp(min(os.path.getmtime(p) for p in files), dt.timezone.utc)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def claims_read_file(work, sid):
@@ -412,9 +423,10 @@ def cmd_claims(args):
         "note": CLAIMS_PLAN_NOTE,
         "items": out_items,
     }
-    deck_read = claims_deck_read(work, st)  # #757
-    if deck_read:
-        doc["deck_read"] = deck_read
+    # #757: when the owner's deck and the bank were read, which his round's cards then say
+    times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
+    times = {k: v for k, v in times.items() if v and claims_signing(st)}
+    doc.update(times)
     save_json(doc, out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
@@ -438,9 +450,7 @@ def cmd_claims(args):
     }
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    waiting = claims_cards_signed(
-        bank, st, signed_path, claims_corrected_cards(work, st), deck_read
-    )
+    waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
     # both go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
         os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
@@ -451,7 +461,7 @@ def cmd_claims(args):
     print(json.dumps(out))
 
 
-def claims_cards_signed(bank, st, path, corrected=None, deck_read=None):
+def claims_cards_signed(bank, st, path, corrected=None, times=None):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
@@ -529,9 +539,7 @@ def claims_cards_signed(bank, st, path, corrected=None, deck_read=None):
             settled[e["fact"]] = (
                 "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
             )
-    doc = {"facts": facts}
-    if deck_read:
-        doc["deck_read"] = deck_read
+    doc = dict(times or {}, facts=facts)
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)
