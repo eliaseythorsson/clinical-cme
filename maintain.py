@@ -468,7 +468,10 @@ def cmd_reading_load(args):
 
 def load_object(path):
     """A JSON file that holds an object; a file missing, broken or of another shape is refused."""
-    doc = cme.load_json(path)
+    try:
+        doc = cme.load_json(path)
+    except UnicodeDecodeError:
+        cme.die("%s is not UTF-8 text" % path)
     if not isinstance(doc, dict):
         cme.die("%s is not a JSON object" % path)
     return doc
@@ -1325,6 +1328,8 @@ def cmd_monthly_papers(args):
         if not args.targets:
             cme.die("--ledger needs --targets OUT")
         st = load_object(args.ledger)
+        if not all(isinstance(st.get(k), dict) for k in ("profile", "config", "blueprint")):
+            cme.die("%s is not a ledger (no profile, config or blueprint)" % args.ledger)
         doc = dict(monthly_targets(st, today, args.days, args.blueprint), month=month)
         doc["left"] = papers_left(records, month)
         doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
@@ -1363,6 +1368,8 @@ def cmd_monthly_papers(args):
         if not os.path.isfile(p):
             cme.die("file not found: %s" % p)
     targets = load_object(args.targets).get("targets") or []
+    if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
+        cme.die("%s: targets is not the list --targets wrote" % args.targets)
     of = min(MONTHLY_TARGETS, len(targets))
     if args.searched is None or not 0 <= args.searched <= of or args.refused < 0:
         cme.die(
@@ -1539,7 +1546,7 @@ def main(argv=None):
     except cme.CmeError as e:
         print(json.dumps({"ok": False, "error": e.msg}, ensure_ascii=False))
         return e.code
-    except OSError as e:  # a file that is not there or cannot be written, named
+    except (OSError, UnicodeDecodeError) as e:  # a file missing, not writable or not UTF-8
         print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
         return 2
 
