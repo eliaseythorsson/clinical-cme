@@ -12,14 +12,16 @@ from pathlib import Path
 import pytest
 
 from examples import cme
+from test_cards import card as kit_card
 from test_claims_checks import bank as plan_claim
+from test_claims_checks import checks, cited_round, folder_with, jsonl, read, write
 from test_claims_checks import claim as new_claim
-from test_claims_checks import folder_with, jsonl, read, write
 from test_claims_format import claim as bank_claim
 from test_claims_plan import bank_file, claim, claims, learner, plan_subtopics
 from test_claims_signing import SLUG, plan_claims, sig, signed_file
 from test_deck import URL, close, core, page, page_round, round_card, round_files, stored_card
 from test_deck_comforts import GOOD4, reviewed
+from test_finish_prepare import Next
 from test_unsigned_cards import marked
 
 DAY = cme.parse_date("2026-12-22")
@@ -153,6 +155,16 @@ def test_nothing_in_a_rounds_file_is_ever_a_signature_or_markup(tmp_path):
     assert "signs" not in kept and "signatures" not in kept
     assert [c["id"] for c in kept["rests_on"]] == ["rnd-0123456789abcdef", None]
     assert "cannot be signed" in html and html.count('data-act="sign"') == 1
+
+
+def test_what_is_signed_already_is_his_to_undo_and_to_know_of(tmp_path):
+    c = signable(1, cloze=cme.UNSIGNED_MARK + "Give {{c1::1 mg}}.", unsigned=True)
+    (s,) = signatures(deck(tmp_path, c, actions=SIGN))
+    undo = [{"click": "signed-list", "data_id": s["id"]}]
+    got = deck(tmp_path, c, sigs=[s], actions=undo, owner=False)
+    assert signatures(got) and got["ids"]["signed-box"]["hidden"]
+    assert "You have signed it since" not in got["ids"]["unsigned"]["html"]
+    assert not signatures(deck(tmp_path, c, sigs=[s], actions=undo))
 
 
 # ---- signing ---------------------------------------------------------------------------------------
@@ -289,10 +301,12 @@ def test_other_words_for_the_same_answer_keep_the_schedule(tmp_path):
 
 
 def test_an_edit_of_the_source_alone_corrects_the_source_line_everywhere(tmp_path):
+    first = signable(1, log=GOOD4, due="2026-11-01")
     other = signable(2, rests(1), log=GOOD4)
     second = signable(3, rests(3, cid="b3"), rests(1))  # the claim is not the one it cites
     acts = edit(url="https://example.org/new", year="2025", locator="Table 2")
-    got = deck(tmp_path, signable(1), other, second, actions=acts)
+    got = deck(tmp_path, first, other, second, actions=acts)
+    assert signatures(got)[0]["fact"] == "drug-1/setting/dose"
     line = "Widget guild, Widget text, Table 2 — https://example.org/new"
     assert (card(got, 1)["source"], card(got, 1)["date"]) == (line, "2025")
     assert card(got, 2)["source"] == line and not card(got, 2)["suspended"]
@@ -362,6 +376,14 @@ def test_an_edit_that_fails_a_check_is_not_saved(tmp_path, acts, said):
     assert not signatures(got) and card(got, 1)["cloze"] == "Give {{c1::1 mg}}."
 
 
+def test_the_card_he_has_corrected_himself_is_left_to_him(tmp_path):
+    acts = edit("A widget takes 7 mg daily.")
+    acts.insert(1, {"type": "sg-card", "value": "Give at most {{c1::1 mg}}."})
+    assert (
+        card(deck(tmp_path, signable(1), actions=acts), 1)["cloze"] == "Give at most {{c1::1 mg}}."
+    )
+
+
 def test_a_card_that_is_right_as_it_is_stays_when_he_says_so(tmp_path):
     got = deck(tmp_path, signable(1), actions=edit("A widget is given each day.", tick=True))
     assert signatures(got)[0]["card"] is None and card(got, 1)["cloze"] == "Give {{c1::1 mg}}."
@@ -405,6 +427,8 @@ def test_the_pages_checks_refuse_all_that_the_bank_refuses(tmp_path):
         ("Give 5 mg daily.", "Give 7 mg daily.", "{{c1::5.5 mg}}", None),
         ("Give 5 mg daily.", "Give 7 mg daily.", "5 mg or {{c1::5 mg}}", None),  # twice
         ("Give 1 mg daily.", "Give 7 mg daily.", "{{c1::2 mg}}", None),  # the blank's own number
+        ("Give 5 mg daily.", "Give 7 mg daily.", "{{c1::52 mg}}", None),
+        ("Give 5 mg daily.", "Give 7 mg daily.", "{{c1::5.2 mg}}", None),
         ("Above 30.", "Above 45.", "Cut {{c1::30}}", "Cut {{c1::45}}"),
         ("Give it.", "Give it slowly.", "Give {{c1::it}}", "Give {{c1::it slowly}}"),
         ("Give it.", "Give it.", "Give {{c1::it}}", None),
@@ -439,6 +463,21 @@ def test_wrong_disputes_the_claim_with_a_note_and_takes_its_cards_out_of_review(
     for n, before in enumerate(cards, 1):
         now = card(undone, n)
         assert {k: now[k] for k in before} == before and not now.get("signs")
+
+
+def test_cards_out_of_review_already_keep_their_reason_and_a_deleted_one_is_set_aside_too(tmp_path):
+    away = signable(2, rests(1), suspended="source_changed")
+    gone = signable(3, rests(1), gone="2026-11-20", deleted={"on": "2026-11-20", "old": False})
+    flagged = signable(4, rests(1), suspended="flagged")
+    got = deck(tmp_path, signable(1), away, gone, flagged, actions=WRONG)
+    assert [card(got, n)["suspended"] for n in (2, 3, 4)] == [
+        "source_changed",
+        "claim_aside",
+        "flagged",
+    ]
+    # Bring back is for a card set aside with its claim, not for one he flagged
+    tap = [{"click": "aside-list", "data_id": card(got, 4)["id"]}]
+    assert card(deck(tmp_path, signable(1), flagged, actions=tap), 4)["suspended"] == "flagged"
 
 
 def test_undo_of_an_edit_puts_the_card_its_reviews_and_the_others_back(tmp_path):
@@ -551,11 +590,28 @@ def test_the_evidence_names_each_cards_claims_as_the_bank_will_hold_them(tmp_pat
     assert cme.card_claims(text, "widget/tuning/0") == []
 
 
+@pytest.mark.parametrize("slug", [SLUG, None])
+def test_a_preparation_writes_them_only_for_an_owner_with_a_signing_page(tmp_path, slug):
+    nxt = Next(tmp_path).setup(config={"claims_first": True, "claims_signing": slug})
+    cited_round(nxt.p("next"))
+    kit = read(nxt.p("next"), "kit_questions.md")
+    sealed = read(nxt.p("next"), "sealed_questions.md")
+    topic = cme.parse_key_headers(sealed, "sealed_questions.md")[0]["Q1"]["topic"]
+    written = kit_card("Q1", topic=topic, claims="qc1")
+    write(nxt.p("next"), "kit_questions.md", kit + "\n## Cards\n\n" + written)
+    checks(nxt.p("next"))
+    nxt.finish()
+    text = read(nxt.p("next"), "evidence_questions.md")
+    assert "\n## Cards" in text and (cme.CARD_CLAIMS_HEAD in text) == bool(slug)
+
+
 @pytest.mark.parametrize("config, has", [({"claims_signing": SLUG}, True), ({}, False)])
 def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, has):
     rnd = page_round(tmp_path, config=config)
     fact = "ferritin/iron-deficiency/threshold"
-    line = json.dumps({"card_claims": fact, "claims": [rests(1, extra="x"), {"id": "y"}]})
+    line = json.dumps(
+        {"card_claims": fact, "claims": [rests(1, extra="x"), {"id": "y"}, rests(2, "b c")]}
+    )
     path = Path(rnd.p("evidence_questions.md"))
     path.write_text(
         path.read_text(encoding="utf-8") + "\n%s\n\n%s\n" % (cme.CARD_CLAIMS_HEAD, line),

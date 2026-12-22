@@ -1105,7 +1105,6 @@ var DeckSigning = (function(){
     // of another script)
     if (!/^[A-Za-z0-9.-]+(?::[0-9]+)?$/.test(u.slice(8).split(/[/?#]/)[0])) return [name + ": a plain public host name"];
     const h = p.hostname.replace(/\.$/, "").toLowerCase();
-    if (/^\[|^[0-9.]+$/.test(h)) return [name + ": a host name, not a numeric address"];
     if (!HOST.test(h) || LOCAL.includes(h.split(".").pop())) return [name + ": a public host name"];
     return [];
   }
@@ -1220,9 +1219,10 @@ var DeckSigning = (function(){
     if (edit.source) out.source = Object.assign({}, edit.source);
     return out;
   }
+  // Applied again, an entry changes nothing.
   function apply(cards, s, today){
     if (!s || !["edit", "dispute"].includes(s.action)) return [];
-    const holds = cards.filter(c => c && (!c.gone || c.deleted) && claimOn(c, s.claim) && !(c.signs || []).some(x => x.sig === s.id));
+    const holds = cards.filter(c => c && (!c.gone || c.deleted) && claimOn(c, s.claim));
     const out = [], put = (c, fields) => { const n = change(c, s.id, fields); if (n) out.push(n); };
     for (const c of holds) {
       const here = c.fact === s.fact;
@@ -1238,7 +1238,7 @@ var DeckSigning = (function(){
         fields.source = sourceLine(fields.rests_on[0]);
         if (fields.rests_on[0].source.year) fields.date = String(fields.rests_on[0].source.year);
       }
-      if (here && typeof s.card === "string" && !cardProblems(c, s.card).length) {
+      if (here && typeof s.card === "string") {
         fields.cloze = (DeckCore.isUnsigned(c) ? DeckCore.UNSIGNED_MARK : "") + s.card;
         // another answer is another fact to learn: the card starts again, as a rewritten one does.
         // The same answer in other words keeps its schedule and its reviews.
