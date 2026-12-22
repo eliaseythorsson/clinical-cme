@@ -696,57 +696,140 @@ def _tagged(index, want):
     return {n for n, doc in enumerate(index.header["documents"]) if want in _tags(doc)}
 
 
-NICE_NUMBER_RE = re.compile(r"\b(ng|cg|ta|qs|ph|sg) ?(\d+)\b")
+# NG and CG are NICE's own; the other series only where the tag names NICE ("ATS PH 2022" is
+# pulmonary hypertension), and never a year
+NICE_NUMBER_RE = re.compile(r"\b(ng|cg|ta|qs|ph|sg) ?(?!(?:19|20)\d\d\b)(\d{1,4})\b")
 
 
-def _nice_number(key):
-    """The NICE number a tag key names ("nice ng239 2024": "ng239"), or None."""
-    m = NICE_NUMBER_RE.search(key)
-    return m.group(1) + m.group(2) if m else None
+def _nice_number(tag):
+    """The NICE number a tag names ("NICE NG239 2024": "ng239"); None for none, or for two."""
+    key = _tag_key(tag)
+    nice = "nice" in key.split()
+    found = {a + n for a, n in NICE_NUMBER_RE.findall(key) if nice or a in ("ng", "cg")}
+    return found.pop() if len(found) == 1 else None
 
 
 def held_tag(indexes, tag):
     """The tag under which the indexes list the guideline a claim's line names as `tag` (issue
     #750), or None: the tag itself; else, for a line that writes no edition ("NICE NG239") or
     writes a NICE number in other words ("NG239 (B12 deficiency)"), the newest listed document
-    of that name or number, never one older than the year the line gives."""
+    of that name or number, never one older than the year the line gives (a document's year is
+    its tag's, else its own `year`)."""
     want = _tag_key(tag)
     if not want:
         return None
     if any(_tagged(index, want) for index in indexes):
         return tag
-    (name, year), number, best = _edition(tag), _nice_number(want), None
+    (name, year), number, best = _edition(tag), _nice_number(tag), None
     for index in indexes:
         for doc in index.header["documents"]:
             for listed in [doc.get("tag")] + list(doc.get("also") or []):
                 theirs, edition = _edition(listed)
                 same = (
-                    number == _nice_number(_tag_key(listed))
+                    number == _nice_number(listed)
                     if number
                     else bool(name) and not year and name == theirs
                 )
+                edition = edition or _year(doc)
                 if same and edition >= year and (best is None or edition > best[0]):
                     best = (edition, listed)
     return best[1] if best else None
 
 
-# a comma between two tags, not the one inside a tag ("NICE NG12 2015, updated 2026")
-TAG_COMMA_RE = re.compile(r",(?!\s*(?:updated\b|\d))", re.I)
+def _year(doc):
+    return doc.get("year") if isinstance(doc.get("year"), int) else 0
+
+
+TAG_BREAK_RE = re.compile(
+    r"\s*(?:(;|\n)|(,)(?:\s*(?:and|&)\s)?|\sand\s|[/+&])\s*(?:the\s)?\s*", re.I
+)
+# words that say when or how an edition was revised, and name no guideline
+REVISED_WORDS = frozenset(
+    re.findall(
+        r"\S+",
+        """addendum a as at by date dated edition expedited focused full in interim last living
+    major minor of on online partial published rapid reviewed revised revision since the update updated
+    updates version amended amendment corrected january february march april may june july
+    august september october november december jan feb mar apr jun jul aug sep sept oct nov
+    dec""",
+    )
+)
+
+
+def _revised(piece):
+    """Whether a piece of a line only dates the guideline before it ("last updated 2027")."""
+    words = _tag_key(piece).split()
+    return all(w in REVISED_WORDS or re.match(r"\d+(?:st|nd|rd|th)?$", w) for w in words)
+
+
+def _names_a_body(piece):
+    """Whether a piece starts as a guideline's tag does: a body's initials ("ESC", "ESO-ESMINT")."""
+    return len(re.findall(r"[A-Z]", piece.split(" ", 1)[0])) >= 2
+
+
+def _split_tags(indexes, value):
+    """The tags of one `--tag` value. It is cut only where two guidelines are surely named, for a
+    tag may hold a comma, an "and" or a "/" itself, and a cut part without the year that dates
+    it would let an older edition pass for the cited one: what is not cut is looked for whole."""
+
+    def exact(text):
+        return held_tag(indexes, text) == text
+
+    if exact(value):
+        return [value]
+    pieces, breaks, at = [], [], 0  # [start, end] of each, and what stands before each
+    before = ""
+    for m in list(TAG_BREAK_RE.finditer(value)) + [None]:
+        end = m.start() if m else len(value)
+        if pieces and _revised(value[at:end]):
+            pieces[-1][1] = end
+        else:
+            pieces.append([at, end])
+            breaks.append(before)
+        if m:
+            at, before = m.end(), ";" if m.group(1) else "," if m.group(2) else "and"
+    out, start, n = [], 0, 1
+    while n <= len(pieces):
+        first = pieces[start][0]
+        runs = [k for k in range(n, len(pieces) + 1) if exact(value[first : pieces[k - 1][1]])]
+        if runs:  # a listed tag that holds a comma or an "and" itself
+            n = runs[-1]
+        left = value[first : pieces[n - 1][1]]
+        if n == len(pieces) or _two_tags(indexes, left, value, pieces[n:], breaks[n], exact):
+            out.append(left)
+            start = n
+        n += 1
+    return out
+
+
+def _two_tags(indexes, left, value, rest, before, exact):
+    """Whether the text before a break and the pieces after it name two guidelines."""
+    right = value[rest[0][0] : rest[0][1]]
+    dated = bool(_edition(left)[1] or _nice_number(left))
+    if before == ";" or (
+        _nice_number(right) and re.match(r"(?:nice|ng|cg)\b|(?:ng|cg)\d", right, re.I)
+    ):
+        return True
+    if dated and _names_a_body(right):
+        return True
+    if before != ",":
+        return False
+    return bool(
+        (exact(left) and _edition(right)[1] <= _edition(left)[1])
+        or held_tag(indexes, right)
+        or any(exact(value[rest[0][0] : end]) for _, end in rest)
+        or (held_tag(indexes, left) and _names_a_body(right) and not _edition(right)[1])
+    )
 
 
 def claim_tags(indexes, given):
     """[(tag as given, the tag it is listed under or None)] of a claim's `--tag` values (issue
-    #750), each once: a value or a list of them, each one tag or several separated by `;` (as
-    a decision point names two guidelines) or by commas. A value that is a listed tag as it
-    stands is not cut."""
+    #750), each once: a value or a list of them, each one tag or several (`_split_tags`)."""
     out = {}
     for value in [given] if isinstance(given, str) else given or []:
-        whole = held_tag(indexes, value) == value
-        for part in [value] if whole else split_words(value):
-            whole = held_tag(indexes, part) == part
-            for piece in [part] if whole else TAG_COMMA_RE.split(part):
-                if _tag_key(piece):
-                    out.setdefault(_tag_key(piece), (piece.strip(), held_tag(indexes, piece)))
+        for piece in _split_tags(indexes, value.strip()):
+            if _tag_key(piece):
+                out.setdefault(_tag_key(piece), (piece, held_tag(indexes, piece)))
     return list(out.values())
 
 
@@ -1074,7 +1157,9 @@ def cited_row(indexes, rid, words, tag, confirmed):
         row, document, text = got
         doc = index.header["documents"][document]
         own = [t for t in tags if _tag_key(t) in _tags(doc)]
-        later = [t for t in tags if newer_edition(t, doc.get("tag"))]  # the row is then stale
+        later = [
+            t for t in tags if newer_edition(t, doc.get("tag"), _year(doc))
+        ]  # the row is then stale
         out = row_out(index, row, document, text, confirmed, (own + later + tags + [None])[0])
         out["found"] = True
         if tags:
@@ -1250,14 +1335,19 @@ def cmd_evidence_match(args):
             "then ask evidence-match again for them only (evidence_check.md §0)"
             % library_fetch(args.work, learner_library(args.work))
         )
-    silent = [
-        {"key": claim["key"], "tag": s["tag"]}
-        for claim in claims
-        for s in claim.get("searched") or []
-        if set(s["in"]) - {"cards"} and not s["rows"] and not s["passages"]
+    asked = [
+        (c["key"], _tag_key(s.get("as", s["tag"])), s)
+        for c in claims
+        for s in c.get("searched") or []
     ]
+    answered = {(key, tag) for key, tag, s in asked if s["rows"] or s["passages"]}
+    silent = {  # by no `--find` of the claim, each once
+        (key, tag): {"key": key, "tag": s["tag"]}
+        for key, tag, s in asked
+        if set(s["in"]) - {"cards"} and (key, tag) not in answered
+    }
     if silent:
-        out["ask_again"] = silent
+        out["ask_again"] = list(silent.values())
         out["ask_again_how"] = ASK_AGAIN
     print(json.dumps(out, ensure_ascii=False))
 
@@ -1283,13 +1373,18 @@ def _edition(tag):
     2024)."""
     key = _tag_key(tag)
     years = EDITION_YEAR_RE.findall(key)
-    return " ".join(EDITION_YEAR_RE.sub(" ", key).split()), int(years[-1]) if years else 0
+    return " ".join(EDITION_YEAR_RE.sub(" ", key).split()), max(map(int, years), default=0)
 
 
-def newer_edition(cited, tag):
-    """Whether the tag a claim cites is a later edition of the guideline `tag` names."""
-    (name, year), (was, then) = _edition(cited), _edition(tag)
-    return bool(name) and name == was and year > then > 0
+def newer_edition(cited, tag, year=0):
+    """Whether the tag a claim cites is a later edition of the guideline `tag` names: of the same
+    name, whatever it says of its revision, or NICE number. `year`: its document's, for a tag
+    without one."""
+    (name, cites), (was, then) = _edition(cited), _edition(tag)
+    name, was = (" ".join(w for w in x.split() if w not in REVISED_WORDS) for x in (name, was))
+    number = _nice_number(cited)
+    same = bool(name) and name == was or bool(number) and number == _nice_number(tag)
+    return same and cites > (then or year) > 0
 
 
 def read_confirmed(path):
@@ -1329,7 +1424,7 @@ def row_trust(row, doc, cited, confirmations):
     sha = doc.get("sha") or split_row_id(rid)[0]
     rec = confirmations.by_row.get(rid)
     if rec and rec["sha"] == sha:
-        if newer_edition(cited, rec.get("tag")):
+        if newer_edition(cited, rec.get("tag"), _year(doc)):
             return "stale", rec.get("date")
         return "confirmed", rec.get("date")
     if row.get("source") == AGREED_SOURCE:
@@ -1339,7 +1434,7 @@ def row_trust(row, doc, cited, confirmations):
     else:
         mark = None
     if mark:
-        return ("stale" if newer_edition(cited, doc.get("tag")) else mark), None
+        return ("stale" if newer_edition(cited, doc.get("tag"), _year(doc)) else mark), None
     tags = _tags(doc)
     older = [
         r

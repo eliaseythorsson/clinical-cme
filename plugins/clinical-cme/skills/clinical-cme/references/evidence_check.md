@@ -57,9 +57,10 @@ your list file; `<skill>` the folder that holds `references/`.
    a list line that ends with `rows: <id>; <id>`
    (rule 16: the author wrote the claim from those rows), `--row '1=<id>; <id>'`. Each passage
    comes as the part round the keywords; when a recommendation is cut off there, ask again with
-   `--full`. The tagged guideline's rows come first (`rows`), then the passages (`found`). `searched` says, per tag, which index holds it (`in`) and
-   how many `rows` and `passages` matched. **Never read on the web a guideline an index holds
-   until its text was asked in its own words**: for each tag under `ask_again`, do so.
+   `--full`. The tagged guideline's rows come first (`rows`), then the passages (`found`). `searched` gives, per tag, where it is held (`in`), its
+   hits, and the name it was found under (`as`: use it only if it is the one cited).
+   **Never read a held guideline on the web until it was asked in its own words**: do so for
+   each tag under `ask_again`.
 3. **Rows of the learner's library.** When `evidence-match` prints a `read` line (rows may come
    back: `rows`, `cited`, `misses`), read the two files it names before settling anything,
    `evidence_rows.md` and `standards_evidence.md` (rule 16): a claim **settled from a row**

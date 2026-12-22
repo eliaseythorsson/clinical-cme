@@ -29,6 +29,11 @@ DOCS = [
     {"tag": OTHER, "title": "Quills", "year": 2030, "passages": 1, "rows": 0},
     {"tag": "NICE NG9 2021", "title": "Zorbulance, old", "year": 2021, "passages": 1, "rows": 0},
     {"tag": "NICE NG12 2015, updated 2026", "title": "Plexus", "year": 2015, "passages": 1},
+    {"tag": "ZE-ZM plexus 2019, expedited update 2023", "title": "Z", "year": 2019, "passages": 1},
+    {"tag": "NICE NG7", "title": "No year in its tag", "year": 2019, "passages": 1},
+    {"tag": "ZC ZR PH 2022", "title": "PH", "year": 2022, "passages": 1},
+    {"tag": "ZC flange and sprocket 2025", "title": "F", "year": 2025, "passages": 1},
+    {"tag": "QQ quill 2030 and ZF 2031", "title": "Joint", "year": 2031, "passages": 1},
     {"tag": "RR listed 2032", "title": "Listed only", "year": 2032, "url": "https://r"},
 ]
 LINES = [
@@ -129,7 +134,9 @@ def test_a_held_guideline_without_the_keywords_is_to_be_asked_again(folder, caps
         ["evidence-match", "--work", folder, "--find", "5=" + DRUG, "--find", "5=zorbulance"]
         + ["--tag", "5=" + HELD]
     )
-    both = json.loads(capsys.readouterr().out)["claims"]
+    out = json.loads(capsys.readouterr().out)
+    both = out["claims"]
+    assert "ask_again" not in out  # the claim's other `--find` was answered there
     assert [got(c)[0] for c in both] == [[], ["z:6:1"]]
 
 
@@ -151,12 +158,89 @@ def test_a_held_guideline_without_the_keywords_is_to_be_asked_again(folder, caps
         ("NICE NG12 2015, updated 2026", "NICE NG12 2015, updated 2026"),
         ("NICE NG12 2015, updated 2025", "NICE NG12 2015, updated 2026"),  # one tag, not two
         ("...", None),
+        # an update later than the edition held is another edition
+        ("ZC ZR PH 2022, focused update 2027", None),
+        ("ZC ZR PH 2022, new advice 2027", None),
+        ("NICE NG9, last updated 2035", None),
+        ("NICE NG9 2031, revised 2035", None),
+        ("NICE NG9; updated 2035", None),
+        ("NICE NG9, March 2035", None),
+        ("NICE NG9 and 2035 update", None),
+        ("NICE NG9, zorbulance deficiency 2035", None),
+        ("NICE NG9 and zorbulance deficiency 2035", None),
+        ("NICE NG9 (2035, first 2031)", None),
+        ("NICE NG9, March 2031", HELD),
+        # initials before a year are no NICE number, nor a series NICE is not named with
+        ("ZA PH 2022", None),
+        ("NICE PH 2022", None),
+        ("ZA PH 12", None),
+        ("NICE NG9 or NG7", None),  # two numbers: not known which
+        ("NICE NG7 2019", "NICE NG7"),  # the document's own year, where its tag has none
+        ("NICE NG7 2018", "NICE NG7"),
+        ("NICE NG7 2020", None),
+        # one tag that holds a break itself
+        ("ZE-ZM plexus 2019, expedited update 2023", "ZE-ZM plexus 2019, expedited update 2023"),
+        ("ZC flange and sprocket 2025", "ZC flange and sprocket 2025"),
+        ("ZC/ZR PH 2022", "ZC/ZR PH 2022"),
+        ("ZC flange and sprocket 2020", None),
+        ("QQ quill, zorbulance 2035", None),
+        ("QQ quill, ZR 2035", None),  # whose year it is cannot be said
+        ("Oral blorkin, with tepid flanges, and quills: a cohort", None),
     ],
 )
 def test_the_tag_a_line_writes_and_the_one_it_is_listed_under(written, listed):
     index = [cme.LinesIndex("personal", HEAD, LINES)]
     assert cme.held_tag(index, written) == listed
     assert [x for _, x in cme.claim_tags(index, written)] == ([] if written == "..." else [listed])
+
+
+PLEXUS = "ZE-ZM plexus 2019, expedited update 2023"
+FLANGE = "ZC flange and sprocket 2025"
+
+
+@pytest.mark.parametrize(
+    "line, named",
+    [
+        ("NG9 and NG12", [("NG9", HELD), ("NG12", DOCS[3]["tag"])]),
+        ("NICE NG9 2031/NG12", [(HELD, HELD), ("NG12", DOCS[3]["tag"])]),
+        ("NG9 + QQ quill 2030", [("NG9", HELD), (OTHER, OTHER)]),
+        ("NG9 & the QQ quill 2030", [("NG9", HELD), (OTHER, OTHER)]),
+        ("Formulary and NICE NG9", [("Formulary", None), ("NICE NG9", HELD)]),
+        ("ZA/ZB plexus 2020 and QQ quill 2030", [("ZA/ZB plexus 2020", None), (OTHER, OTHER)]),
+        (f"Formulary, {PLEXUS}, NG9", [("Formulary", None), (PLEXUS, PLEXUS), ("NG9", HELD)]),
+        (f"{PLEXUS}, and NG9", [(PLEXUS, PLEXUS), ("NG9", HELD)]),
+        (f"NG9; {FLANGE}", [("NG9", HELD), (FLANGE, FLANGE)]),
+        (f"{FLANGE} and NG9", [(FLANGE, FLANGE), ("NG9", HELD)]),
+        (f"Formulary, {FLANGE}", [("Formulary", None), (FLANGE, FLANGE)]),
+        ("Formulary, QQ quill", [("Formulary", None), ("QQ quill", OTHER)]),
+        ("QQ quill, ZB", [("QQ quill", OTHER), ("ZB", None)]),
+        ("NG9,  QQ quill 2030 ", [("NG9", HELD), (OTHER, OTHER)]),  # no space kept
+        ("  NICE NG9 2031", [(HELD, HELD)]),
+        ("QQ quill 2030, product text 2029", [(OTHER, OTHER), ("product text 2029", None)]),
+        ("QQ quill 2030, product text", [(OTHER, OTHER), ("product text", None)]),
+        ("ZC ZR PH 2022, focused update 2027, NG9",
+         [("ZC ZR PH 2022, focused update 2027", None), ("NG9", HELD)]),
+        ("QQ quill 2030 and ZF 2031, NG9",
+         [("QQ quill 2030 and ZF 2031", "QQ quill 2030 and ZF 2031"), ("NG9", HELD)]),
+        ("Formulary; product text", [("Formulary", None), ("product text", None)]),
+        ("NG9, zorbulance", [("NG9, zorbulance", HELD)]),
+        ("ZA/plexus NG9", [("ZA/plexus NG9", HELD)]),
+        # what follows is no guideline of its own: looked for whole, and said to be
+        ("NG9 and product text", [("NG9 and product text", HELD)]),
+        ("ZA/QQ quill 2030", [("ZA/QQ quill 2030", None)]),
+    ],
+)  # fmt: skip
+def test_a_line_is_cut_only_where_two_guidelines_are_named(line, named):
+    assert cme.claim_tags([cme.LinesIndex("personal", HEAD, LINES)], line) == named
+
+
+@pytest.mark.parametrize(
+    "tag, number",
+    [("NICE PH 2022", None), ("ZA PH 12", None), ("NICE PH 12", "ph12"), ("ng 9", "ng9"),
+     ("NICE TA1026", "ta1026"), ("NG9 NG7", None), ("NG9, NG9", "ng9")],
+)  # fmt: skip
+def test_the_nice_number_of_a_tag(tag, number):
+    assert cme._nice_number(tag) == number
 
 
 def test_searched_names_the_listed_tag_and_a_document_without_text(folder, capsys):
@@ -189,6 +273,28 @@ def test_a_cited_row_is_stale_for_a_later_edition_wherever_the_line_names_it():
 
     assert status("ZB 2014", HELD) == "confirmed"
     assert status("ZB 2014", "NICE NG9 2035") == "stale"
+    for later in ("NICE NG9 2031, revised 2035", "NG9 (zorbulance), March 2035"):
+        assert status(later) == "stale"
+    assert status("NICE NG9 2031, revised 2031") == "confirmed"
+    assert cme.newer_edition("ZC ZR PH 2022, focused update 2027", "ZC ZR PH 2022")
+    assert cme.newer_edition("NICE NG7 2020", "NICE NG7", 2019)
+    assert not cme.newer_edition("NICE NG7 2019", "NICE NG7", 2019)
+    assert not cme.newer_edition("updated 2027", "2022")
+
+
+@pytest.mark.parametrize("mark", [{"source": "rule+ai"}, {"confirmed": True}, {}])
+def test_a_row_of_a_tag_without_its_year_is_stale_by_its_documents_year(mark):
+    doc = {"tag": "NICE NG7", "year": 2019, "sha": "s"}
+    row = dict({"id": "s:1:1"}, **mark)
+    seen = [] if mark else [{"row": "s:1:1", "sha": "s", "tag": "NICE NG7", "date": "2031-02-01"}]
+    trust = cme.Confirmations(seen).status
+    head = dict(HEAD, documents=[dict(doc, rows=1)])
+    index = [cme.LinesIndex("personal", head, [[0, "p. 1", "Flange.", dict(row, page=1)]])]
+    tags = ["ZB 2014", "NICE NG7 2020"]
+    got = cme.cited_row(index, "s:1:1", ["flange"], tags, cme.Confirmations(seen))
+    assert (got["status"], got["tag_cited"]) == ("stale", False)
+    assert trust(row, doc, "NICE NG7 2020")[0] == "stale"
+    assert trust(row, doc, "NICE NG7 2019")[0] in ("agreed", "confirmed")
 
 
 def test_the_tagged_guideline_is_weighed_whole_whatever_the_other_documents_hold(tmp_path):

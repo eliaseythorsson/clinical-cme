@@ -153,7 +153,10 @@ Decided:
   (`searched`). Before, only one name was looked for, and a guideline the library held in full was
   read from the web, cut off, without a sign of it.
 - A tag without its year, or a NICE number alone, stands for the newest listed document of that
-  name or number, never for one older than the year the line gives.
+  name or number, never for one older than the year the line gives, and is shown (`as`). A line
+  is cut at a comma, an "and" or a "/" only where two guidelines are surely named, and wording
+  such as "focused update 2027" stays with the guideline before it: when a match is not certain
+  the tag is not held, since an older edition taken for the cited one is worse than a miss.
 - A guideline an index holds whose text has none of the claim's keywords together is listed under
   `ask_again`: silence there is a matter of words until it has been asked in its own.
 - The tagged guideline's passages are all weighed, not only those among an index's best 400.
