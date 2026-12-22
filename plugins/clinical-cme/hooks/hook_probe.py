@@ -35,6 +35,7 @@ Commands, for the one who runs the test (`docs/hook-probe.md`):
 import contextlib
 import json
 import os
+import stat
 import sys
 import tempfile
 import time
@@ -102,7 +103,13 @@ def hook():
     started = time.monotonic()
     if not os.path.exists(MARKER):
         return
-    with open(LOG, "a+", encoding="utf-8") as fh:
+    # the folder for temporary files may be shared: never through a link another put there, nor
+    # into a pipe, which would hold up the prompt
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with open(os.open(LOG, flags, 0o600), "a+", encoding="utf-8") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            return
         fh.seek(0)
         if sum(1 for _ in fh) >= MAX_LINES:
             return
