@@ -41,6 +41,8 @@ jobs:
       - run: node --version
       # every Python file of the repository, so that a new one cannot be left out
       - run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+        env:  # the bytecode elsewhere: nothing may lie beside the fetch gate (tests/test_fetch_gate.py)
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports
       # the job's Python (3.6.x on 3.8)
       - run: python --version
