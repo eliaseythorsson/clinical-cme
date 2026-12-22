@@ -26,6 +26,7 @@ from .cards import (
     deck_suspend_owed,
     note_card_facts,
     note_card_sources,
+    note_deck_deleted,
     release_cards,
     requested_at_close,
     waiting_at_save,
@@ -562,6 +563,8 @@ def cmd_save(args):
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
     waiting = []  # the cards that wait for a signature (#711)
+    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    note_deck_deleted(st, (deck or {}).get("summary"))  # #758: before any card is released
     cards = release_cards(
         work,
         rnd,
@@ -604,7 +607,7 @@ def cmd_save(args):
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
-    deck, sent_deck, fed = _save_deck(args, work, info, st, sid, cards, today)
+    sent_deck, fed = _save_deck(deck, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
@@ -824,11 +827,10 @@ def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
 
 
-def _save_deck(args, work, info, st, sid, cards, today):
-    """`--deck` (a page store): the cards go to the deck now, not at the close, so that a round
+def _save_deck(deck, work, info, st, sid, cards, today):
+    """`--deck` (a page store; `deck` as read, or None): the cards go to the deck now, not at the close, so that a round
     whose reflection never comes still reaches it; its summary feeds back as at the close.
-    Returns (the deck as read, what is sent to it, what its summary fed back)."""
-    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    Returns (what is sent to it, what its summary fed back)."""
     sent_deck = fed = None
     if deck is not None:
         sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
@@ -837,7 +839,7 @@ def _save_deck(args, work, info, st, sid, cards, today):
             sent_deck = dict(
                 sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
             )
-    return deck, sent_deck, fed
+    return sent_deck, fed
 
 
 def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
@@ -949,6 +951,8 @@ def cmd_close(args):
     waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
     if waiting_cards:
         res["cards_waiting"] = waiting_cards
+    if store_kind(info) == "page":  # #758: before any card is released
+        note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")

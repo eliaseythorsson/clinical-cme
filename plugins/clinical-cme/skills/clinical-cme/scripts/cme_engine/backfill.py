@@ -461,7 +461,7 @@ def cmd_backfill(args):
         "blood_gas_units": cfg["blood_gas_units"],
         "card_caps": caps,
         "max_cards": BACKFILL_CARDS_MAX[usage_mode(cfg)],
-        "card_facts": card_facts_for_author(st),
+        "card_facts": card_facts_for_author(st, past=True),
         "items": items,
         "work": os.path.abspath(work),  # for the author's check: `backfill --work <work> --lint`
         "write": os.path.abspath(os.path.join(folder, BACKFILL_KIT)),
@@ -887,7 +887,7 @@ def _fact_gaps_select(args, today, work, info, st):
         "blood_gas_units": cfg["blood_gas_units"],
         "card_caps": backfill_card_caps(st),
         "max_cards": BACKFILL_CARDS_MAX[usage_mode(cfg)],
-        "card_facts": card_facts_for_author(st),
+        "card_facts": card_facts_for_author(st, past=True),
         "items": items,
         # the gaps the pass may close, as they stood: one is closed only while it is still so
         "gaps": [
