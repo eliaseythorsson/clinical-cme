@@ -21,6 +21,9 @@
 //     toDataURL("image/jpeg", quality) gives back (#207).
 //     {wait: <ms>} lets time pass, {type: <id>, value: <v>} types into a field ("input"), {tick:
 //     <id>} ticks a box, {visibility: "hidden"|"visible"} leaves the page and comes back to it, and {put: <path>, data: <doc>} is another writer's document (#757);
+//     {unreadable: <path>} makes every read of that document fail from then on; {key: "3", ctrl|meta|alt: true}
+//     is a key with a modifier. A click moves the focus to the button, as focus() does; `focus` is the
+//     id of the element that holds it at the end ("" when it has been hidden since: the page's top).
 //     owner: true|false is what the runtime's user.isOwner() says (left out: no such capability).
 //     Prints {ids: {<id>: {text, html, hidden, href, value, disabled, src}}, db: {<path>: <doc>},
 //     writes: [path…], fetched: [path…], saved: [{filename, data}…]} (data as
@@ -49,6 +52,7 @@ if (mode === "core") {
 
 const spec = JSON.parse(fs.readFileSync(arg, "utf8"));
 const docs = spec.db ? JSON.parse(JSON.stringify(spec.db)) : null;
+const unreadable = new Set();                     // the action {unreadable: <path>}
 const writes = [], fetched = [], saved = [];
 const snap = (id, data) => ({id, exists: data != null, data: () => data == null ? undefined : JSON.parse(JSON.stringify(data))});
 // a query as the runtime has it: where(field, ">", v), orderBy(field), limit(1–1000); at most
@@ -72,7 +76,7 @@ function query(p, f){
 const db = docs && {
   collection: (p) => query(p, {}),
   doc: (p) => ({
-    get: async () => snap(p.split("/").pop(), docs[p]),
+    get: async () => { if (unreadable.has(p)) throw new Error("offline"); return snap(p.split("/").pop(), docs[p]); },
     set: async (data) => { const at = p.split("/")[0] + "/*"; if (spec.fail && spec.fail[at] > 0) { spec.fail[at]--; throw new Error("offline"); } if (spec.fail && spec.fail[p] > 0) { spec.fail[p]--; throw new Error("offline"); } docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
     delete: async () => { if (spec.fail && spec.fail["delete " + p.split("/")[0]] > 0) { spec.fail["delete " + p.split("/")[0]]--; throw new Error("offline"); } delete docs[p]; writes.push("delete " + p); },
   }),
@@ -84,10 +88,13 @@ const els = {};
 function el(id){
   return els[id] || (els[id] = {id, textContent: "", innerHTML: "", className: "", hidden: hiddenAtStart.has(id), href: "",
     value: "", disabled: false, _attr: {}, src: "", files: null, click(){},
+    focus(){ document.activeElement = this; }, contains(o){ return !!o && (o === this || within(this.id, o.id)); },
     setAttribute(k, v){ this._attr[k] = String(v); }, getAttribute(k){ return k in this._attr ? this._attr[k] : null; },
     _on: {}, addEventListener(ev, fn){ (this._on[ev] = this._on[ev] || []).push(fn); }});
 }
 const docListeners = {};
+// is `inner` one of the buttons of the bar `outer` (a div that holds no other div)?
+const within = (outer, inner) => { const m = html.match(new RegExp(`<div[^>]*\\bid="${outer}"[^>]*>([\\s\\S]*?)</div>`)); return !!m && m[1].includes(`id="${inner}"`); };
 // #207: a canvas whose JPEG is the spec's (by quality), and pictures decoded to their size
 const drawn = [];
 const canvas = () => ({width: 0, height: 0, getContext: () => ({fillRect(){}, drawImage(p, x, y, w, h){ drawn.push([w, h]); }}),
@@ -139,8 +146,9 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   vm.runInContext(CORE.concat(["deck-ui"]).map(script).join("\n"), ctx);
   await settle();
   for (const a of spec.actions || []) {
-    if (typeof a === "string") { for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
+    if (typeof a === "string") { el(a).focus(); for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
     else if ("wait" in a) waited += a.wait;
+    else if (a.unreadable) unreadable.add(a.unreadable);
     else if (a.put) docs[a.put] = a.data;             // #757: another writer (the nightly merge) meanwhile
     else if (a.type) { el(a.type).value = a.value; for (const fn of el(a.type)._on.input || []) fn({target: el(a.type)}); }
     else if (a.visibility) { document.visibilityState = a.visibility; for (const fn of docListeners.visibilitychange || []) fn(); }
@@ -149,7 +157,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
     else if ("answer" in a) waiting.shift()(a.answer);
     else if (a.key) {
       const target = {tagName: a.tag, closest: (s) => s.split(",").includes(a.tag.toLowerCase()) ? target : null};
-      for (const fn of docListeners.keydown || []) fn({key: a.key, target, preventDefault(){}});
+      for (const fn of docListeners.keydown || []) fn({key: a.key, ctrlKey: !!a.ctrl, metaKey: !!a.meta, altKey: !!a.alt, target, preventDefault(){}});
     }
     else if ("paste" in a) {
       const items = a.paste ? [{kind: "file", type: a.paste.type || "image/png", getAsFile: () => a.paste}] : [];
@@ -173,5 +181,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   const ids = {};
   for (const [id, e] of Object.entries(els)) ids[id] = {text: e.textContent, html: e.innerHTML, hidden: e.hidden, href: e.href,
                                                       value: e.value, disabled: e.disabled, src: e.src};
-  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved, drawn}));
+  const held = document.activeElement, bar = held && ["bar-show", "bar-rate"].find(b => within(b, held.id));
+  const focus = !held || held.hidden || (bar && el(bar).hidden) ? "" : held.id;
+  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved, drawn, focus}));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

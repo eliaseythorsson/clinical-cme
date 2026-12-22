@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.7.1">
+<meta name="cme-deck-version" content="1.7.2">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,15 +16,15 @@
 /* One card at a time, the rating buttons where a thumb reaches them. Same palette as the
    Clinical CME page; system fonts only, so the page needs nothing from another server. */
 :root{
-  --bg:#f3f5f4; --panel:#ffffff; --ink:#17201e; --muted:#5f6b68; --faint:#8a9592;
+  --bg:#f3f5f4; --panel:#ffffff; --ink:#17201e; --muted:#5f6b68; --faint:#626d6a;
   --line:#e2e7e5; --accent:#0e6b62; --accent-ink:#ffffff; --soft:#e6f0ee;
-  --again:#b33838; --hard:#a86a12; --good:#2b7a4b; --easy:#2a5d9f;
+  --again:#b33838; --hard:#96600f; --good:#2b7a4b; --easy:#2a5d9f;
   --sans:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --read:Georgia, "Times New Roman", serif;
   --r:14px;
 }
 @media (prefers-color-scheme: dark){:root{
-  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#6f7c79;
+  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#8a9794;
   --line:#243030; --accent:#6cc7b8; --accent-ink:#0b1715; --soft:#1a2b29;
   --again:#ef8582; --hard:#e2b162; --good:#6fcf98; --easy:#8db4ef; color-scheme:dark}}
 *{box-sizing:border-box}
@@ -196,7 +196,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
     <button class="mini" id="cram-stop" type="button">Stop</button>
   </div>
   <main class="card" id="card" aria-live="polite">
-    <div class="empty" id="empty"><h2 id="empty-h">Loading your cards…</h2><p id="empty-p"></p></div>
+    <div class="empty" id="empty"><h2 id="empty-h" tabindex="-1">Loading your cards…</h2><p id="empty-p"></p></div>
     <div id="face" hidden>
       <div class="unsigned-bar" id="unsigned" role="note" hidden></div>
       <div class="tags" id="tags"></div>
@@ -253,7 +253,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   <div class="bar" id="bar-show" hidden>
     <button class="btn primary" id="show-answer" type="button">Show answer</button>
   </div>
-  <div class="bar" id="bar-rate" hidden>
+  <div class="bar" id="bar-rate" role="group" aria-label="How well did you know it?" tabindex="-1" hidden>
     <button class="btn r1" id="rate-1" type="button">Again<small id="ivl-1"></small></button>
     <button class="btn r2" id="rate-2" type="button">Hard<small id="ivl-2"></small></button>
     <button class="btn r3" id="rate-3" type="button">Good<small id="ivl-3"></small></button>
@@ -346,7 +346,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.7.1";
+  const VERSION = "1.7.2";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -579,7 +579,7 @@ var DeckCore = (function(){
   // (never the source's own words, which could give the answer away before it is shown)
   function unsignedHTML(c){
     if (!isUnsigned(c)) return "";
-    const link = (String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0].replace(/[.,;:)\]]+$/, "");
+    const link = trimLink((String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0]);
     return `<b>UNSIGNED</b><span>No physician has signed the dose or threshold on this card. It was checked against its source only: read the source before you rely on it.</span>`
       + (link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the source</a>` : "");
   }
@@ -738,8 +738,20 @@ var DeckCore = (function(){
   // a source line: text escaped, https addresses alone as links (the runtime's rule for links
   // found in stored data); any other address stays text
   function sourceHTML(text){
-    return String(text || "").split(/(https:\/\/[^\s<>"']+)/i).map((part, i) =>
-      i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
+    return String(text || "").split(/(https:\/\/[^\s<>"']+)/i).map((part, i) => {
+      if (i % 2 === 0) return esc(part);
+      const url = trimLink(part);
+      return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(part.slice(url.length))}`;
+    }).join("");
+  }
+  // an address found in a line of text, without the punctuation of the sentence after it; a closing
+  // bracket stays when the address opened it (a DOI such as S0140-6736(97)11096-0 or …(97))
+  function trimLink(url){
+    for (;;) {
+      const last = url.slice(-1), n = (ch) => url.split(ch).length - 1;
+      if (!/[.,;:)\]]/.test(last) || last === ")" && n("(") >= n(")") || last === "]" && n("[") >= n("]")) return url;
+      url = url.slice(0, -1);
+    }
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
   return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
@@ -1390,7 +1402,7 @@ var DeckSigning = (function(){
       return this.db;
     },
     // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
-    listCards(){ return this.list("cards"); },
+    async listCards(){ const all = await this.list("cards"); for (const c of all) read.set(c.id, mark(c)); return all; },
     async list(name){
       const out = [], PAGE = 500;
       let after = null;
@@ -1409,7 +1421,7 @@ var DeckSigning = (function(){
     async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
     async setDoc(path, data){ await this.db.doc(path).set(data); },
     async deleteDoc(path){ await this.db.doc(path).delete(); },
-    putCard(card){ return this.setDoc("cards/" + card.id, card); },
+    async putCard(card){ await this.setDoc("cards/" + card.id, card); read.set(card.id, mark(card)); },
     // #107: the runtime's downloads (declared {"downloads": {}}), null when this view has none
     async downloads(){
       try { return (window.claude && claude.use) ? await claude.use("downloads") : null; } catch (e) { return null; }
@@ -1431,6 +1443,7 @@ var DeckSigning = (function(){
   const localDay = () => { const n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); };
   const clone = (o) => JSON.parse(JSON.stringify(o));
   let today = localDay();
+  const read = new Map();                                                  // card id → mark() of it as last read or written
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
   let marks = new Map(), figTarget = null, figBusy = false;               // #207
@@ -1447,6 +1460,7 @@ var DeckSigning = (function(){
     $("n-total").textContent = String(cards.filter(c => !c.gone).length);
   }
   function empty(h, p){
+    cur = null;                 // no card on the screen, so none to rate by a key
     $("face").hidden = true; $("bar-show").hidden = true; $("bar-rate").hidden = true;
     $("empty").hidden = false; $("empty-h").textContent = h; $("empty-p").textContent = p || "";
   }
@@ -1493,26 +1507,60 @@ var DeckSigning = (function(){
     $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
     showSuggested();
     showClaims();
+    const held = holdsFocus("bar-show");
     $("bar-show").hidden = true; $("bar-rate").hidden = false;
+    // on the group, not on a button: a second press of the same key must not rate the card
+    if (held) $("bar-rate").focus({preventScroll: true});
+  }
+  // Another window or device may have reviewed, rewritten or set aside the card shown since it was
+  // read here, and a write from here would put the old text and schedule back. The card is then taken
+  // as it is there and nothing is written: true. (A card changed here alone, its write refused, is
+  // written as usual: `read` holds the cards as the database had them.)
+  const mark = (c) => JSON.stringify([c.session, c.cloze, c.state, c.due, c.last, (c.log || []).length, !!c.gone, !!c.retired, c.suspended || false,
+                                      (c.suggestion && c.suggestion.text) || null, !!c.unsigned]);
+  async function changedElsewhere(){
+    const now = await Store.getDoc("cards/" + cur.id);
+    if (!now || mark(now) === read.get(now.id)) return false;
+    read.set(now.id, mark(now));
+    if (mark(now) === mark(cur)) return false;
+    inMemory([now]);
+    if (cramList) cramList = cramList.map(c => c.id === now.id ? now : c).filter(DeckCore.active);
+    status("This card was changed meanwhile, in another window or on another device: nothing was written, and it is shown as it is now.");
+    return true;
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
     if (signOn) return status("Finish or cancel what you began on the claim first.", true);     // #757
+    if (!$("suggest-box").hidden && $("suggest-text").value.trim() !== ((cur.suggestion && cur.suggestion.text) || ""))
+      return status("Send or cancel the suggestion you are writing first.", true);
     offerUndo(null); offerSignUndo(null);
                            // #758: Bring back under More from here on
-    if (cramList) return cramRate(g);       // a cram writes nothing
+    if (cramList) {                         // a cram writes nothing
+      cramList = DeckComforts.cramNext(cramList, g);
+      return nextCard();
+    }
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
     const next = DeckCore.review(cur, g, today, set);
     try {
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      status("");
+      if (!await changedElsewhere()) {
+        await Store.putCard(next);
+        cards = cards.map(c => c.id === next.id ? next : c);
+        status("");
+      }
       scheduleSummary();
     } catch (e) {
       status("Could not save this review. Check the connection and rate it again.", true);
     } finally { busy = false; }
-    if (!$("status").className.includes("err")) showCard();
+    if (!$("status").className.includes("err")) nextCard();
+  }
+  // The button pressed is hidden with its bar: the focus goes on to what comes next (Show answer),
+  // not back to the top of the page.
+  const holdsFocus = (id) => !!($(id).contains && document.activeElement && $(id).contains(document.activeElement));
+  function nextCard(){
+    const held = holdsFocus("bar-rate");
+    showCard();
+    if (held) $($("bar-show").hidden ? "empty-h" : "show-answer").focus({preventScroll: true});
   }
 
   // #106: "This card is wrong". The first tap asks, the second sets the card aside (suspended,
@@ -1527,6 +1575,7 @@ var DeckSigning = (function(){
     today = localDay();
     const all = DeckCore.flagAll(cards, cur, today);     // #201: a statement's siblings with it
     try {
+      if (await changedElsewhere()) { busy = false; return showCard(); }
       for (const next of all) await Store.putCard(next);
       const by = new Map(all.map(c => [c.id, c]));
       cards = cards.map(c => by.get(c.id) || c);
@@ -1572,6 +1621,7 @@ var DeckSigning = (function(){
     today = localDay();
     const gone = cur, all = DeckCore.remove(cards, cur, today);
     try {
+      if (await changedElsewhere()) { busy = false; return showCard(); }
       await putAll(all);
       status(all.length > 1 ? `Deleted, with all ${all.length} blanks of this card.` : "Deleted.");
       offerUndo(gone);
@@ -1947,6 +1997,8 @@ var DeckSigning = (function(){
     today = localDay();
     const next = DeckCore.suggest(cur, text, today);
     try {
+      // the text typed stays in its box, over the card as it is now
+      if (await changedElsewhere()) { busy = false; return refreshCards(cur.id, true); }
       await Store.putCard(next);
       cards = cards.map(c => c.id === next.id ? next : c);
       if (cramList) cramList = cramList.map(c => c.id === next.id ? next : c);
@@ -2153,16 +2205,13 @@ var DeckSigning = (function(){
     closeSuggest();
     showClaims();
   }
-  function cramRate(g){
-    cramList = DeckComforts.cramNext(cramList, g);
-    showCram();
-  }
   async function retireCurrent(){
     if (!cur || busy || cramList) return;
     const next = DeckComforts.retire(cur, localDay());
     if (!next) return;
     busy = true;
     try {
+      if (await changedElsewhere()) { busy = false; return showCard(); }
       await Store.putCard(next);
       cards = cards.map(c => c.id === next.id ? next : c);
       status("Retired. Bring it back any time under More.");
@@ -2443,7 +2492,8 @@ var DeckSigning = (function(){
     // on a focused button (Undo delete, More, a list's heading) the key is that button's own
     if ((e.key === " " || e.key === "Enter") && e.target && e.target.closest && e.target.closest("button,a,summary")) return;
     if (e.key === " " || e.key === "Enter") { if ($("back").hidden) { e.preventDefault(); reveal(); } }
-    else if (["1", "2", "3", "4"].includes(e.key)) rate(+e.key);
+    // Ctrl/Cmd/Alt with a digit is the browser's or the app's (another tab), never a rating
+    else if (["1", "2", "3", "4"].includes(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) rate(+e.key);
   });
   // Back after a while: the cards are read again, since a review made meanwhile on another device
   // would be written over by one made here on the card as it was, and a new round's cards may be there.
