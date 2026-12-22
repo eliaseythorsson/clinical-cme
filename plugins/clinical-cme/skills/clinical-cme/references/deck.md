@@ -117,6 +117,19 @@ reason to read the deck then.
   from a statement (`replaces`: the statement's key) lays the statement's blanks to rest (`gone`)
   when the deck adds it; a file read again changes nothing.
 
+- **A deleted card stays deleted** (#758; deck 1.5.0). The learner can delete any card (§4). The
+  deck keeps it out of review (`deleted`, with `gone`) and no round's file rewrites, splits or adds
+  it again; the summary names the deleted facts (`deleted`, by fact key; `no_statements` when no
+  old statement is left), and the close keeps them in the ledger (`deck.deleted`), so the author
+  does not write the fact again, no rewrite is asked for and `save` releases none (a warning
+  counts them). An old statement's facts may be carded one by one when a later round covers them,
+  never from past rounds. A card the learner **asks for** in a round on a deleted fact
+  (`requests.md` §4) is a new card in its place (`again`: a card brought back meanwhile stays, and
+  the new one is not added); one brought back on the page is as it was, or set aside when its
+  source changed while it was deleted (§6). `save`, `close` and `finish-prepare` read the
+  summary's deletions before they release a card (`finish-prepare`: `deck.deleted`, the rewrites
+  not sent for that reason).
+
 ## 4. What the learner does on the deck page
 
 Said here so Claude can answer a learner's question; none of it involves Claude.
@@ -124,6 +137,12 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
 - **Retire**: offered on a card's answer side once its last 4 reviews were Good or Easy and its
   interval is at least 21 days. A retired card leaves review but stays in the deck (listed under
   **More**, with **Bring back**, which returns it to its schedule as it was).
+- **Delete**: on any card's answer side, one tap, whatever its reviews; **Undo delete** stands under
+  the card until the next review, and **More > Deleted cards** has Bring back for good, with the
+  schedule and reviews as they were. A statement goes with all its blanks.
+- **Old cards with several blanks** (under **More**, while there are any): **Delete them all**, asked
+  twice, saves a CSV of them first where the view can save files, and leaves every one-blank
+  card alone. **Bring back all the old cards** undoes it.
 - **Tag filter**: review one tag's due and new cards. **Cram this tag**: go through every card
   of that tag, due or not, before a shift; the ratings in a cram are not saved and change no
   schedule.

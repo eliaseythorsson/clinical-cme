@@ -1,7 +1,8 @@
 # Usage measurement, 2026-11-27 (issues #92, #93, #94)
 
 > Measured on 8.0.0, when Full ran the author on the most capable model. Since 8.1.0 the author runs
-> on the conversation's model and the checker on Opus (Full) or Sonnet (Economy) (ADR 0023).
+> on the conversation's model and the checker on Opus (Full) or Sonnet (Economy) (ADR 0023);
+> since 8.14.0 both run on Opus with either preset (ADR 0035).
 
 
 Simulated rounds (`sim/`), examiner and learner on Claude Opus 5.5, first round of a new learner,

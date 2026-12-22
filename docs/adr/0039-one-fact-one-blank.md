@@ -42,3 +42,16 @@ Rejected:
   form the cards already work in; a statement is split only when it is rewritten anyway.
 - **Scaling a learner's own `cards_per_round`.** The number is theirs; the new meaning shows in
   what a round gives.
+
+## Amendment (2026-12-22, #758)
+
+- **The learner may delete any card, and all old statements at once** (the owner's decision,
+  2026-12-21). A deleted card is kept in the deck's database, out of review, so it can be brought
+  back as it was; until then no round rewrites, splits or adds it. The engine learns of it from the
+  deck's summary, by fact key.
+- **Its fact is not carded again unless the learner asks.** A deleted *statement* is different: its
+  key covers several facts, so it no longer keeps a later round from carding one of them. The jobs
+  that card past rounds still count it, so its facts are not remade from the past.
+- Rejected: erasing the document (no undo, and a round's file read again would add the card back);
+  only "Retire" with looser conditions (retiring says "I know this", and an update brings the card
+  back to review).
