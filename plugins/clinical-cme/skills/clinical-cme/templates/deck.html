@@ -100,6 +100,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .unsigned-mark{font-family:var(--sans);font-size:.72em;font-weight:700;letter-spacing:.04em;color:var(--again);border:1px solid var(--again);border-radius:6px;padding:1px 6px;white-space:nowrap}
 /* #758: delete a card, undo it, and the old cards with several blanks */
 .undo-bar{display:flex}
+#old-status{scroll-margin-bottom:110px}
 #more summary{cursor:pointer;font-weight:600;font-size:.95rem;padding:6px 0}
 #more details[open] summary{margin-bottom:8px}
 .mini.armed{color:var(--again);border-color:var(--again);font-weight:600}
@@ -152,6 +153,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <h2>Old cards with several blanks (<span id="n-old">0</span>)</h2>
       <p class="note">From before each card held one fact and one blank. Deleting them saves a copy (CSV) first where this view can save files. Their facts come back only if a later round covers them. Your other cards stay as they are.</p>
       <div class="row"><button class="mini" id="old-delete" type="button">Delete them all</button></div>
+      <div class="status" id="old-status" role="status"></div>
     </div>
     <details id="deleted-box" hidden>
       <summary>Deleted cards (<span id="n-deleted">0</span>)</summary>
@@ -387,7 +389,8 @@ var DeckCore = (function(){
   }
   // What a round's file may not do to a deleted card: rewrite it, split it (`replaces`) or add it
   // again. Only a card the learner asked for in a round (`requested`, an update of its fact)
-  // takes its place.
+  // takes its place; one marked `again` was asked for because its card was deleted, so a card
+  // brought back since (in the deck: not `gone`) keeps its place, its text and its reviews.
   const askedAgain = (c) => !!c && c.requested === true && c.update === true;
   function staysDeleted(have, incoming){
     if (!incoming || askedAgain(incoming)) return false;
@@ -402,6 +405,8 @@ var DeckCore = (function(){
   // were several, and the other way round).
   function mergeAll(have, incoming, today, n){
     if (staysDeleted(have, incoming)) return [];            // #758
+    if (incoming && incoming.again === true)
+      for (const c of have.values()) if (c && !c.gone && (c.id === incoming.id || c.statement === incoming.id)) return [];
     const sibs = siblings(incoming), out = [];
     for (const s of sibs) {
       const card = merge(have.get(s && s.id), s, today, n);
@@ -474,7 +479,8 @@ var DeckCore = (function(){
   // "source_changed", or "claim_doubt" for an UNSIGNED card whose claim was found wrong or changed,
   // #756: a flag is this page's own). A card listed for the version it holds (its
   // round) is set aside; a card set aside for either and no longer listed comes back. A
-  // card already set aside (a flag, #106) is left as it is. Returns the cards that changed.
+  // card already set aside (a flag, #106) is left as it is. A deleted card (#758) is set aside too,
+  // for the day it is brought back, and stays so until then. Returns the cards that changed.
   const ENGINE_REASONS = ["source_changed", "claim_doubt"];
   function applySuspensions(cards, list){
     const want = new Map();
@@ -484,7 +490,7 @@ var DeckCore = (function(){
       const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
-      } else if (ENGINE_REASONS.includes(c.suspended)) {
+      } else if (ENGINE_REASONS.includes(c.suspended) && !c.deleted) {
         out.push(Object.assign({}, c, {suspended: false}));
       }
     }
@@ -1169,7 +1175,7 @@ var DeckFigures = (function(){
 
   // #758: Delete, on the answer side of any card, in one tap: Undo stands under the card until the
   // next review, and Bring back under More for good.
-  let undoCard = null, oldArmed = false, copyFailed = false;
+  let undoCard = null, oldArmed = false, copyFailed = false, copyWait = null;
   function offerUndo(card){ undoCard = card; $("undo-bar").hidden = !card; }
   // writes the changed cards one by one; what was written stays written when one fails
   async function putAll(changed, each){
@@ -1184,22 +1190,33 @@ var DeckFigures = (function(){
       }
     } finally { if (n) scheduleSummary(); }
   }
+  // Cards were deleted: the card shown stays as it is, answer open or not, unless it is one of them.
+  function afterDelete(){
+    const gone = new Set(cards.filter(c => c.gone).map(c => c.id));
+    if (cramList) cramList = cramList.filter(c => !gone.has(c.id));
+    if (!cur || gone.has(cur.id)) return showCard();
+    if (cramList) { $("cram-left").textContent = String(cramList.length); return renderRemoved(); }
+    q = DeckCore.queue(cards, today, set, {tag: filterTag});
+    counts();
+    renderComforts();
+  }
   async function deleteCard(){
     if (!cur || busy || $("back").hidden) return;
     busy = true;
     today = localDay();
     const gone = cur, all = DeckCore.remove(cards, cur, today);
-    let failed = false;
     try {
       await putAll(all);
-      if (cramList) { const ids = new Set(all.map(c => c.id)); cramList = cramList.filter(c => !ids.has(c.id)); }
       status(all.length > 1 ? `Deleted, with all ${all.length} blanks of this card.` : "Deleted.");
       offerUndo(gone);
     } catch (e) {
-      failed = true;
-      status("Could not delete the card. Check the connection and try again.", true);
+      // some blanks of a statement may be deleted, the one shown among them: never rated from here
+      const ids = new Set(all.map(c => c.id)), n = cards.filter(c => ids.has(c.id) && c.gone).length;
+      if (n) offerUndo(gone);
+      status(n ? `Only ${n} of the ${all.length} blanks of this card were deleted. Check the connection, then tap Delete on it again, or Undo delete.`
+               : "Could not delete the card. Check the connection and try again.", true);
     } finally { busy = false; }
-    if (!failed) showCard();
+    afterDelete();
   }
   async function restoreCard(id){
     const card = cards.find(c => c.id === id);
@@ -1209,7 +1226,7 @@ var DeckFigures = (function(){
     busy = true;
     try {
       await putAll(all);
-      if (cramList) cramList = all.filter(c => c.id === card.id && DeckCore.active(c)).concat(cramList);
+      if (cramList) cramList = all.filter(c => c.id === card.id && DeckCore.active(c) && (c.tags || []).map(String).includes(cramTag)).concat(cramList);
       if (undoCard && all.some(c => c.id === undoCard.id)) offerUndo(null);
       status("Back in the deck, as it was.");
     } catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
@@ -1223,35 +1240,60 @@ var DeckFigures = (function(){
   }
   // The old cards with several blanks, all at once: asked twice, a copy saved first where this
   // view can save files. A copy that could not be saved stops it; tapping again goes on without.
-  function unarmOld(){ oldArmed = false; copyFailed = false; $("old-delete").textContent = "Delete them all"; $("old-delete").className = "mini"; }
+  // While the save waits for the learner's answer (some views never give one) the deck stays in
+  // use, and a tap goes on without the copy. What it says stands under its button (the page's own
+  // status line may be off the screen), or on that line once More is closed.
+  function sayOld(text, err){
+    if ($("more").hidden || $("old-box").hidden) return status(text, err);
+    $("old-status").textContent = text; $("old-status").className = "status" + (err ? " err" : "");
+    if ($("old-status").scrollIntoView) $("old-status").scrollIntoView({block: "nearest"});
+  }
+  function armOld(text){ oldArmed = true; $("old-delete").textContent = text; $("old-delete").className = "mini armed"; }
+  function unarmOld(){
+    if (copyWait) return;                                   // still waiting for the copy
+    oldArmed = false; copyFailed = false; $("old-delete").textContent = "Delete them all"; $("old-delete").className = "mini";
+    $("old-status").textContent = "";
+  }
+  function goOnWithout(why){
+    copyWait = null; copyFailed = true;
+    armOld("Delete without a copy? Tap again");
+    sayOld(why + " so nothing was deleted. You can delete them without it: they stay under Deleted cards, with Bring back.", true);
+  }
   async function deleteOld(){
-    const old = DeckCore.oldCards(cards), n = DeckCore.perCard(old).length;
+    const n = DeckCore.perCard(DeckCore.oldCards(cards)).length;
     if (!n || busy || cramList) return;
-    const armOld = (text) => { oldArmed = true; $("old-delete").textContent = text; $("old-delete").className = "mini armed"; };
+    if (copyWait) return goOnWithout("No copy was saved,");
     if (!oldArmed) return armOld(`Delete ${n} card${n === 1 ? "" : "s"}? Tap again`);
+    if (downloads && !copyFailed) {
+      const wait = copyWait = {}, day = localDay();
+      const copy = DeckComforts.csv(DeckCore.oldCards(cards).sort(DeckComforts.byRelease));
+      armOld("Saving a copy… Tap to go on without it");
+      sayOld("Waiting for the copy to be saved. The old cards are deleted once it is; you can go on reviewing.");
+      let ok = true;
+      try { await downloads.save({filename: `clinical-cme-old-cards-${day}.csv`, data: "\ufeff" + copy}); }
+      catch (e) { ok = false; }
+      if (copyWait !== wait) return;                        // the learner went on without it
+      if (!ok) return goOnWithout("The copy could not be saved,");
+      while (busy) await new Promise(res => setTimeout(res, 100));     // a review being saved
+      if (copyWait !== wait) return;
+      copyWait = null;
+    }
     busy = true;
     today = localDay();
-    let done = 0;
+    let done = 0, said, failed = false;
     try {
-      if (downloads && !copyFailed) {
-        const copy = DeckComforts.csv(old.slice().sort(DeckComforts.byRelease));
-        try { await downloads.save({filename: `clinical-cme-old-cards-${today}.csv`, data: "\ufeff" + copy}); }
-        catch (e) {
-          copyFailed = true;
-          armOld("Delete without a copy? Tap again");
-          return status("The copy could not be saved, so nothing was deleted. You can delete them without it: they stay under Deleted cards, with Bring back.", true);
-        }
-      }
-      const all = DeckCore.removeOld(cards, today);
+      const all = DeckCore.removeOld(cards, today), m = DeckCore.perCard(all).length;    // as they are now
       await putAll(all, (k) => { done = k; if (k % 10 === 0) $("old-delete").textContent = `Deleting… ${k} of ${all.length}`; });
       offerUndo(null);
-      status(`Deleted ${n} old card${n === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`);
+      said = `Deleted ${m} old card${m === 1 ? "" : "s"}. Bring them back any time under Deleted cards.`;
     } catch (e) {
-      status(done ? "Stopped part-way: some of the old cards are still here. Check the connection and tap Delete them all again."
-                  : "Could not delete the old cards. Check the connection and try again.", true);
+      failed = true;
+      said = done ? "Stopped part-way: some of the old cards are still here. Check the connection and tap Delete them all again."
+                  : "Could not delete the old cards. Check the connection and try again.";
     } finally { busy = false; }
     unarmOld();
-    showCard();
+    afterDelete();
+    sayOld(said, failed);
   }
   async function restoreOld(){
     const all = DeckCore.restoreOld(cards);
@@ -1356,7 +1398,7 @@ var DeckFigures = (function(){
       await Store.putCard(card);
       cards = cards.map(c => c.id === card.id ? card : c);
     }
-    const n = (why) => changed.filter(c => c.suspended === why).length;
+    const n = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
     return {source: n("source_changed"), doubt: n("claim_doubt")};
   }
   // #756: the marks a physician's signature has taken off
@@ -1432,13 +1474,16 @@ var DeckFigures = (function(){
     $("tag-filter").value = filterTag;
     $("cram").disabled = !filterTag;
     renderFigures();
+    renderRemoved();
+  }
+  // the retired cards; #758: the old cards still here, and the deleted ones, latest first
+  function renderRemoved(){
     const retired = cards.filter(c => c.retired && !c.deleted).sort(DeckComforts.byRelease);
     $("n-retired").textContent = String(retired.length);
     $("retired-list").innerHTML = retired.length ? retired.map(c =>
       `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
       `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("")
       : `<p class="note">None. Retire is offered for a card you got right 4 times in a row, once its interval is 3 weeks or more.</p>`;
-    // #758: the old cards still here, and the deleted ones, latest first
     const old = DeckCore.perCard(DeckCore.oldCards(cards)).length;
     $("old-box").hidden = !old;
     $("n-old").textContent = String(old);
@@ -1472,6 +1517,7 @@ var DeckFigures = (function(){
   function showCram(){
     $("tools").hidden = true; $("cram-bar").hidden = false;
     $("cram-tag").textContent = cramTag; $("cram-left").textContent = String(cramList.length);
+    renderRemoved();            // #758: the panel stays open in a cram, its lists as they are now
     cur = cramList[0] || null;
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
@@ -1761,6 +1807,8 @@ var DeckFigures = (function(){
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
   document.addEventListener("keydown", (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;
+    // on a focused button (Undo delete, More, a list's heading) the key is that button's own
+    if ((e.key === " " || e.key === "Enter") && e.target && e.target.closest && e.target.closest("button,a,summary")) return;
     if (e.key === " " || e.key === "Enter") { if ($("back").hidden) { e.preventDefault(); reveal(); } }
     else if (["1", "2", "3", "4"].includes(e.key)) rate(+e.key);
   });

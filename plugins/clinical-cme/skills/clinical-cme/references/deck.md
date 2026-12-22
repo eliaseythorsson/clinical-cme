@@ -124,7 +124,11 @@ reason to read the deck then.
   does not write the fact again, no rewrite is asked for and `save` releases none (a warning
   counts them). An old statement's facts may be carded one by one when a later round covers them,
   never from past rounds. A card the learner **asks for** in a round on a deleted fact
-  (`requests.md` §4) is a new card in its place; one brought back on the page is as it was.
+  (`requests.md` §4) is a new card in its place (`again`: a card brought back meanwhile stays, and
+  the new one is not added); one brought back on the page is as it was, or set aside when its
+  source changed while it was deleted (§6). `save`, `close` and `finish-prepare` read the
+  summary's deletions before they release a card (`finish-prepare`: `deck.deleted`, the rewrites
+  not sent for that reason).
 
 ## 4. What the learner does on the deck page
 

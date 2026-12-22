@@ -141,6 +141,10 @@ CONTEXT_SENTENCES_MAX = 3
 # is written as single cards keyed under it (`<statement>/<what>`); each released one carries
 # CARD_REPLACES, the statement's key, and the deck lays the statement's blanks to rest.
 CARD_REPLACES = "replaces"
+# A requested card on a fact whose card the learner deleted (#758) goes out as an update, so that it
+# takes the deleted card's place. The ledger's word on the deletion may be a round old: the card
+# carries CARD_AGAIN, and the deck then leaves a card brought back since as it is.
+CARD_AGAIN = "again"
 # A visual card (#206; rule 13, evidence_figures.md): the author marks a card whose fact is seen
 # (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the
 # checker, which searches, adds `figure: <link> | <source>[ (sign-in)] | look: <what to look at>`
@@ -475,9 +479,11 @@ def card_group(key):
 
 def with_replaces(out, c):
     """A released card `out` with, for a card split from a statement (`_replaces`), the
-    statement's key (CARD_REPLACES)."""
+    statement's key (CARD_REPLACES), and for one asked for in place of a deleted card, CARD_AGAIN."""
     if c.get("_replaces"):
         out[CARD_REPLACES] = c["_replaces"]
+    if c.get("_again"):
+        out[CARD_AGAIN] = True
     return out
 
 
@@ -1111,6 +1117,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             n["deleted"] += 1
             continue
         if c.get("requested") and c.get("fact") in deleted:  # asked for again: it takes its place
+            # one the examiner did not mark an update is for a deleted card only (CARD_AGAIN)
+            c["_again"] = (c.get("update") or "").lower() != "yes"
             c.update(update="yes", _repeat=False, _no_original=False)
         # one fact key, one card, within the round too: a card on a fact key already released in
         # this round is left out and the first kept (the lint blocks two in a round prepared ahead;
@@ -1855,6 +1863,8 @@ def deck_card(c):
         out[CARD_UNSIGNED] = True
     if isinstance(c.get(CARD_REPLACES), str) and c[CARD_REPLACES]:  # #664: a statement split
         out[CARD_REPLACES] = c[CARD_REPLACES]
+    if c.get(CARD_AGAIN) is True:  # #758: only in place of a deleted card
+        out[CARD_AGAIN] = True
     return out
 
 
@@ -2170,10 +2180,12 @@ def deck_deleted(st):
 
 
 def note_deck_deleted(st, summary):
-    """`close --deck`: the summary's deleted cards into the ledger's `deck.deleted`. A summary
-    without the list (a deck page older than 1.5.0) changes nothing."""
-    raw = summary.get("deleted")
-    if not isinstance(raw, list):
+    """`--deck`: the summary's deleted cards into the ledger's `deck.deleted`, before the job's
+    cards are released (`save`, `close`, `finish-prepare`), so that none goes out on a card deleted
+    since. No summary, one without the list (a deck page older than 1.5.0) or no deck in the
+    ledger: nothing changes."""
+    raw = summary.get("deleted") if isinstance(summary, dict) else None
+    if not isinstance(raw, list) or not isinstance(st.get("deck"), dict):
         return
     facts = {f for f in raw[:DECK_DELETED_MAX] if isinstance(f, str) and CARD_KEY_RE.match(f)}
     if summary.get("no_statements") is True:
@@ -2451,7 +2463,7 @@ def deck_feedback(st, summary, today, sid=None):
         "struggling": len(struggling),
         "gaps_opened": len(opened),
         "topics_pulled": len(pulled),
-        "to_rewrite": len(led["rewrite"]),
+        "to_rewrite": sum(1 for e in led["rewrite"] if e.get("fact") not in deck_deleted(st)),
         "flagged_new": flagged_new,
         "suggestions": suggested,
     }
@@ -2588,17 +2600,20 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
     if not isinstance(st.get("deck"), dict):
         return
     led = st["deck"]
+    deleted = deck_deleted(st)  # #758: no answer to a suggestion on a card deleted since
     handed = {
         e["fact"]: e["suggestion"]
         for e in (plan or {}).get("cards_rewrite") or []
         if isinstance(e, dict)
         and isinstance(e.get("fact"), str)
         and isinstance(e.get("suggestion"), str)
+        and e["fact"] not in deleted
     }
     if handed:
         led["suggest_done"] = dict(led.get("suggest_done") or {}, **handed)
+        replies = suggestion_replies(plan, files, cards, sid)
         led["suggest_replies"] = dict(
-            led.get("suggest_replies") or {}, **suggestion_replies(plan, files, cards, sid)
+            led.get("suggest_replies") or {}, **{f: r for f, r in replies.items() if f in handed}
         )
         sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
         led["suggested"] = {
@@ -2645,10 +2660,15 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     rid = REWRITES_ID % (st.get("next_id") or "next")
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     cards, _ = round_cards(files, caps=plan.get("card_caps"), rewrite=asked)
-    n = dict.fromkeys(("left_out", "dropped", "unchecked", "repeated", "twice"), 0)
+    n = dict.fromkeys(("left_out", "dropped", "unchecked", "repeated", "twice", "deleted"), 0)
     released, facts = [], set()
+    note_deck_deleted(st, (deck or {}).get("summary"))
+    deleted = deck_deleted(st)
     for c in cards:
         if c["item"] != REWRITE_ITEM:
+            continue
+        if is_deleted_card(c, deleted):  # #758: deleted since the plan asked for its rewrite
+            n["deleted"] += 1
             continue
         twin = not c["_flaws"] and c.get("fact") in facts
         out = _released_rewrite(c, twin, evidence, rid, today, n)
@@ -2672,6 +2692,8 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             "not_sent": n["dropped"] + n["unchecked"] + n["left_out"] + n["twice"],
         }
     )
+    if n["deleted"]:
+        out["deleted"] = n["deleted"]
     return out
 
 
@@ -3019,13 +3041,10 @@ def note_card_sources(st, released, plan, today):
 def changed_card_sources(st, idx):
     """The cards whose guideline the records `idx` (effective: central and the learner's) say has
     moved on: superseded (a successor down the chain), or changed in place after the card was
-    checked (the finding's `since`). {fact: what the suspension records}. Not a card the learner
-    deleted (#758)."""
+    checked (the finding's `since`). {fact: what the suspension records}. A card the learner deleted
+    is among them (#758): no rewrite is asked for (cards_rewrite), and brought back it is set aside."""
     out = {}
-    deleted = deck_deleted(st)
     for fact, e in card_ledger(st)["cites"].items():
-        if fact in deleted:  # #758: nothing to set aside; suspended again once brought back
-            continue
         tag = e.get("guideline")
         r = idx.get(tag) or {}
         since = r.get("since") or r.get("last_checked")
