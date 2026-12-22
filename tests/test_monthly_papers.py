@@ -363,13 +363,15 @@ def write_back(tmp_path, held, read, wrote, reachable):
     env = dict(
         os.environ,
         PATH="%s%s%s" % (stub, os.pathsep, os.environ.get("PATH", "")),
-        LIB="someone/library" if reachable else "someone/no-such-library",
         GIT_CONFIG_COUNT="1",
         GIT_CONFIG_KEY_0="url.%s/.insteadOf" % github.as_uri(),
         GIT_CONFIG_VALUE_0="https://github.com/",
         GIT_ALLOW_PROTOCOL="file",
     )
-    subprocess.run(["bash", "-c", block.replace("/tmp/papers", str(papers))], env=env, check=True)
+    env.pop("LIB", None)  # the block names the library itself: a fresh shell holds no LIB
+    library = "someone/library" if reachable else "someone/no-such-library"
+    block = block.replace("<profile.library>", library).replace("/tmp/papers", str(papers))
+    subprocess.run(["bash", "-c", block], env=env, check=True)
     by_git = wrote and reachable
     tree = subprocess.run(["git", "-C", str(origin), "ls-tree", "--name-only", "main"], **out)
     names = tree.stdout.split()

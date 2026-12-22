@@ -17,6 +17,7 @@ if HERE not in sys.path:  # the tools are no package; a test loads maintain.py b
 
 from central_records import (  # noqa: E402
     CENTRAL_FILE_RE,
+    DIGEST_FILE,
     EDITIONS,
     REGION_PREFIX,
     central_due,
@@ -132,6 +133,26 @@ def edition_said(sets, t):
     return "; ".join("%s %s" % (n, v) for n, v in said.items())
 
 
+def clear_lists(folder):
+    """Make room for new lists in `folder`: an earlier run's lists go, but when it holds results
+    files (searches spent, and perhaps not filed) or a seal, those move with their lists into
+    `earlier-<n>` beside them, so that no result is lost and none is paired with a new list. Returns
+    that folder, or None when nothing was kept."""
+    names = [n for n in os.listdir(folder) if CENTRAL_FILE_RE.match(n) or n == DIGEST_FILE]
+    if all("_checks_" in n for n in names):
+        for name in names:
+            os.remove(os.path.join(folder, name))
+        return None
+    n = 1
+    while os.path.exists(os.path.join(folder, "earlier-%d" % n)):
+        n += 1
+    aside = os.path.join(folder, "earlier-%d" % n)
+    os.mkdir(aside)
+    for name in names:
+        os.replace(os.path.join(folder, name), os.path.join(aside, name))
+    return aside
+
+
 def list_central(args, sets, tags, today):
     """--list: the checkers' lists (cmd_central_checks)."""
     if args.share is not None and args.share < 1:
@@ -139,9 +160,7 @@ def list_central(args, sets, tags, today):
     if args.searches is not None and args.searches < 1:
         cme.die("--searches is the web searches the run has for these checks, at least 1")
     os.makedirs(args.list, exist_ok=True)
-    for name in os.listdir(args.list):
-        if CENTRAL_FILE_RE.match(name):
-            os.remove(os.path.join(args.list, name))
+    aside = clear_lists(args.list)
     checks = None if args.searches is None else int(args.searches / CENTRAL_SEARCHES_PER_TAG)
     lists, out = [], {"ok": True}
 
@@ -216,6 +235,8 @@ def list_central(args, sets, tags, today):
             checker["searches"] = part
         checkers.append(checker)
     out.update(count=total, checkers=checkers)
+    if aside:
+        out["set_aside"] = os.path.abspath(aside)
     if args.searches is not None:
         out.update(searches=args.searches, held_back=held)
     print(json.dumps(out, ensure_ascii=False))

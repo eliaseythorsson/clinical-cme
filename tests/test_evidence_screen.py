@@ -14,7 +14,10 @@ import sqlite3
 
 import pytest
 
+from conftest import load_script
 from test_evidence import ei
+
+er = load_script("evidence_rows")
 
 LOST = "\ufffd"
 SIGNS = "≥≤<>×±"
@@ -311,6 +314,7 @@ def test_the_summary_lists_what_to_look_at_and_counts_the_screen(tmp_path, capsy
             "documents": [{"document": "ALPHA widgets 2031.txt", "passages": 1}],
         },
         "repeats_dropped": 0,
+        "garbled": {"documents": 0, "powers": 0, "signs": 0, "rows": 0},
         "short": 0,
     }
     with gzip.open(out / "library.jsonl.gz", "rt", encoding="utf-8") as f:
@@ -352,6 +356,9 @@ class Rows:
 
     def Reading(self, run):  # noqa: N802 - evidence_rows' name
         return None
+
+    flat_powers = staticmethod(er.flat_powers)
+    odd_signs = staticmethod(er.odd_signs)
 
     def read_guideline(self, path, tag, kept, reading, sha, n):
         return [[n, "p. 1", t, {"id": "r%d" % i}] for i, t in enumerate(self.texts)], {
@@ -591,3 +598,21 @@ def test_verify_checks_the_cards_file_the_summary_names(tmp_path, capsys):
     assert "2 cards, the summary says 1" in " ".join(verify(stage, capsys)["problems"])
     (stage / "cards.jsonl").write_text('{"kind": "something else"}\n')
     assert "cards.jsonl: " in " ".join(verify(stage, capsys)["problems"])
+
+
+def test_the_build_counts_the_figures_that_read_as_another(tmp_path):
+    """A power of ten read flat, or a sign read as another character, that the fixes left: the
+    document is listed with how many, and a row that holds one is counted."""
+    text = sentence(1) + " Give under 104 colony forming units, and 107-109 IU/mL of gadget."
+    text += " Widgets aged , 65 years, wide .20 mm and $3 days old."
+    (tmp_path / "WIDGET guide 2031.txt").write_text(text + "\n")
+    doc = {"tag": "WIDGET guide 2031", "year": 2031, "file": "WIDGET guide 2031.txt", "sha": "0"}
+    rows = Rows(("Give under 104 cells/L of widgets.", "Count gadgets on Mondays."))
+    got, _, _, _ = ei.index_document(str(tmp_path), doc["file"], dict(doc), 0, rows, {})
+    assert got["screen"] == {"flat_powers": 2, "odd_signs": 3, "rows_garbled": 1}
+    screen, check, _ = ei.screen_summary([got], [])
+    assert screen["garbled"] == {"documents": 1, "powers": 2, "signs": 3, "rows": 1}
+    (why,) = [c["why"] for c in check]
+    assert "2 powers of ten" in why and "3 signs" in why and "1 rows hold" in why
+    got["screen"] = {"odd_signs": ei.CHECK_SIGNS - 1}
+    assert ei.screen_summary([got], [])[1] == []  # one or two may be what they look like

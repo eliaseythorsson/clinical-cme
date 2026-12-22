@@ -315,8 +315,8 @@ COMMANDS = (
         "`claims_first` on, first `claims`: its fetch to run (`fetch`), then `claims --fetched` "
         "(a bank file it refuses removed, unnamed: the items go on without its claims), so that "
         "`next/claims_plan.json` is there before the author starts, #401; that call's "
-        "`result.bank_claims`: the claims `offered` and `usable` by use, `key`, `teach`, `card`, "
-        "#523), "
+        "`result.bank_claims`: claims `offered`, `usable` by `key`, `teach`, `card`, files "
+        "`not_fetched`, #523), "
         "`prepare_checking` (a checker per sealed file without its "
         "evidence file and a tag checker per list, waited for; the review sweep's in the "
         "background; "
@@ -786,7 +786,7 @@ COMMANDS = (
         "central "
         "records) say is superseded, or changed after the card was checked, and lifts a suspension "
         "whose "
-        "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
+        "finding was withdrawn (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
         "write); prints "
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
         "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",
@@ -1049,7 +1049,8 @@ COMMANDS = (
         "claims/<DOMAIN>/<sub-topic>.jsonl` "
         "into `W/claims_bank/<DOMAIN>/<sub-topic>.jsonl` and its readings, `readings/<DOMAIN>/"
         "<sub-topic>.jsonl`, into `W/claims_bank/readings/<DOMAIN>/<sub-topic>.jsonl` (issue "
-        "#422), a file the bank lacks removed), removes "
+        "#422), a file the bank lacks removed, the server's answer beside it, `<file>.http`), "
+        "removes "
         "an older `claims_plan.json` and prints `fetch` (`url`, `save` per file), `run` (the "
         "script, for the shell) and `then`; the engine never goes to the network. With the "
         "setting `claims_signing` (the owner's signing page's slug, issue #427, ADR 0033) it also "
@@ -1078,7 +1079,9 @@ COMMANDS = (
         "`point`, `standing` only). A learner without `claims_secret` in the ledger gets one in "
         "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims`, "
         "`set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
-        "`readings_passed_over`, `reread` (`drawn`, `contested`, `due`), `claims_reread`. "
+        "`readings_passed_over`, `reread` (`drawn`, `contested`, `due`), `claims_reread`, and, "
+        "when a file failed to come and the bank did not say that it has none (404), "
+        "`not_fetched` with a `note`: run the script once more. "
         "With `claims_signing`, "
         "the signatures in `W/claims_bank/signed.json` made after its `merged_through` are applied "
         "over the bank's claims first, in time order, as the owner's (sign: signed on its date; "
@@ -1582,11 +1585,11 @@ WORK_FILES = (
     ),
     (
         "`deck/`",
-        "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, "
-        "`index.html` (the deck page, with the Anki header filled in; "
-        "only when the deck's is older or not known), `cards/index.json` (the rounds sent), "
-        "`cards/<id>.json` (the round's cards with their deck ids) "
-        "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
+        "`save --deck`, `close`, `finish-prepare --deck` and `finish-backfill`, page store: the "
+        "deck artifact's files, `index.html` (only when the deck's is older or not known), "
+        "`cards/index.json` (the rounds sent), `cards/<id>.json` (a round's cards); if "
+        "any, `cards/suspended.json` (set aside for a changed source, #108), "
+        "`cards/suggestions.json`, `cards/signed.json`",
         "the assistant, published to the deck (`deck.md`)",
     ),
     (

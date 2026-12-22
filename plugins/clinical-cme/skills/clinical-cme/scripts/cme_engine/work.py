@@ -128,6 +128,8 @@ ROUND_FILES = (
         TIMES_FILE,
         NEXT_DIR,
         DRAFT_ITEMS_DIR,
+        "draft_questions.md",  # written by draft (draft.py's DRAFT_FILES)
+        "draft.md",
         ANKI_DIR,
         REQUEST_FILE,
         REQUEST_EVIDENCE,

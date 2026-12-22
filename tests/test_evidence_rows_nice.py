@@ -340,6 +340,7 @@ def test_a_page_number_apart_from_its_total_is_page_furniture():
         ("Give widgets only if gadgets fail. Sprockets are not recommended.", "offer"),
         # strong verbs, a "consider" later in the sentence or inside a clause
         ("Evaluate people with widgets, and consider the need for gadgets.", "offer"),
+        ("Based on the gadget count, consider: • widgets • sprockets.", "consider"),
         ("When considering widgets, take into account the gadget count.", "offer"),
         ("If a person with widgets is considered at risk, first use gadgets.", "offer"),
         ("Advise people to consider stopping widgets 4 weeks before surgery.", "offer"),

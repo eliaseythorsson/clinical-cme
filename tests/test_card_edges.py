@@ -12,7 +12,7 @@ from pathlib import Path
 
 from examples import cme
 from test_cards import card
-from test_cards_waiting import FACT, entry
+from test_cards_waiting import FACT, entry, seed, with_waiting
 from test_changed_sources import NEW, OLD
 from test_changed_sources import ledger as citing
 from test_deck import SUMMARY, URL, close, core, page, page_round, round_card, round_files
@@ -145,6 +145,30 @@ def test_a_round_whose_file_never_reached_the_deck_is_owed_again_once():
         assert st["deck"]["owed"] == []
 
 
+def test_cards_asked_for_whose_file_never_reached_the_deck_are_sent_again(tmp_path):
+    """They go in a file of their own (`-rq`): lost, only the round's own file was looked for."""
+    st = with_deck(sessions=["S0001", "S0002", "S0002-rq", "S0003"])
+    feed(st, merged=["S0001", "S0002", "S0003"])
+    assert st["deck"]["owed"] == ["S0002-rq"]
+    assert cme.deck_owed(st, "S0004") == ["S0002"]  # the session document that holds them
+    # not read: still owed, by the name of the document to read
+    out = cme.write_deck(
+        str(tmp_path), {}, copy.deepcopy(st), "S0004", [released(NEURO)], None, TODAY
+    )
+    assert out["owed"] == ["S0002"]
+    docs = tmp_path / "publish" / "data" / "sessions"
+    docs.mkdir(parents=True)
+    cards = [released(HEME, requested=False), released(NEURO, requested=True)]
+    (docs / "S0002.json").write_text(json.dumps({"id": "S0002", "cards": cards}))
+    out = cme.write_deck(str(tmp_path), {}, st, "S0004", [], None, TODAY)
+    files = {f["as"]: f["path"] for f in out["files"]}
+    sent = json.loads(Path(files["cards/S0002-rq.json"]).read_text())
+    assert [c["fact"] for c in sent["cards"]] == [NEURO] and "cards/S0002.json" not in files
+    assert st["deck"]["owed"] == []
+    feed(st, merged=["S0001", "S0002", "S0003"])
+    assert st["deck"]["owed"] == []  # once
+
+
 def test_a_rewrite_that_never_reached_the_deck_is_asked_for_again():
     sent = {HEME: "S0002-rw", NEURO: "S0002-rw"}
     st = with_deck(sessions=["S0001", "S0002-rw", "S0003"], rewrite_sent=sent)
@@ -195,6 +219,28 @@ def test_a_card_asked_for_at_the_close_is_known_by_the_guideline_it_cites(rnd): 
     rnd.close()
     cited = ledger(rnd)["cards"]["cites"][ASKED]
     assert cited["guideline"] == OLD and cited["session"] == "S0001"
+
+
+def test_a_card_that_waited_counts_as_checked_when_its_own_round_was_prepared():
+    """Its guideline changed while it waited for a signature: dated by the round that releases it, the
+    card (a dose or threshold) went out on the outdated text and was never set aside."""
+    st = with_deck()
+    held = dict(entry(FACT, "S0001", signed="2026-12-20", guideline=OLD), made="2026-11-01")
+    st["cards_waiting"] = [held]
+    out = cme.release_signed_cards(st, "S0009", TODAY)
+    plan = {"prepared": {"made": "2026-12-21"}}
+    cme.note_card_sources(st, out, plan, TODAY)
+    assert st["cards"]["cites"][FACT]["checked"] == "2026-11-01"
+    moved = {OLD: {"status": "changed", "since": "2026-12-01"}}
+    assert list(cme.changed_card_sources(st, moved)) == [FACT]
+    # its rewrite, sent when the next round is prepared, was checked then
+    cme.note_card_sources(st, [released(FACT, session="S0010-rw", guideline=OLD)], plan, TODAY)
+    assert st["cards"]["cites"][FACT]["checked"] == "2026-12-21"
+    # an entry from before `made` was kept: the day it began to wait
+    st = with_deck()
+    st["cards_waiting"] = [entry(FACT, "S0001", signed="2026-12-20", guideline=OLD)]
+    cme.note_card_sources(st, cme.release_signed_cards(st, "S0009", TODAY), plan, TODAY)
+    assert st["cards"]["cites"][FACT]["checked"] == "2026-12-01"
 
 
 def test_a_statement_split_into_cards_is_no_longer_set_aside():
@@ -258,3 +304,31 @@ def test_a_deck_left_open_gets_the_cards_of_a_round_played_meanwhile(tmp_path):
     out = page(tmp_path, db=db, files=files, actions=away)
     assert out["fetched"].count("cards/index.json") == 2
     assert "cards/" + round_card(2)["id"] in out["db"]
+
+
+# ---- a card asked for on a fact that waits for a signature
+
+
+def test_asking_for_a_card_does_not_get_round_the_signature_it_waits_for(rnd):  # noqa: F811
+    """The round's card on a threshold was held back for a physician's signature (ADR 0033); asked
+    for in the round and checked against a page, the same threshold went out as a verified card."""
+    with_waiting(rnd)
+    ask(rnd, card("Q1", FACT, topic="HEME-01"), checked=(FACT,))
+    out = rnd.save()
+    facts = [c["fact"] for c in rnd.read_json("publish", "data", "sessions", "S0001.json")["cards"]]
+    assert FACT not in facts and facts
+    assert [e["card"]["fact"] for e in ledger(rnd)["cards_waiting"]] == [FACT]
+    assert any("1 requested card(s) were not released" in w for w in out["warnings"])
+    # nor at the close
+    rnd.write("B.md", "Reflection verbatim")
+    rnd.close()
+    facts = [c["fact"] for c in rnd.read_json("publish", "data", "sessions", "S0001.json")["cards"]]
+    assert FACT not in facts
+
+
+def test_nor_in_a_later_round_while_the_card_still_waits(rnd):  # noqa: F811
+    seed(rnd.store("data", "state.json"), [entry(ASKED), entry(FACT)])
+    ask(with_cards(rnd), card("case", ASKED, topic="GEN-11"), checked=(ASKED,)).save()
+    facts = [c["fact"] for c in rnd.read_json("publish", "data", "sessions", "S0001.json")["cards"]]
+    assert ASKED not in facts and FACT in facts  # the round's own card, verified, takes its place
+    assert ASKED in [e["card"]["fact"] for e in ledger(rnd)["cards_waiting"]]

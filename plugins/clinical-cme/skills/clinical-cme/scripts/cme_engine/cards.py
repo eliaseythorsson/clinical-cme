@@ -25,6 +25,7 @@ from .guidelines import (
     clear_tag_lists,
     current_tag,
     due_tags,
+    earlier_change,
     effective_guidelines,
     file_tag_results,
     guideline_records,
@@ -1187,7 +1188,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     the cards of a round prepared before stay sealed in the kit, none is released (a warning says
     how many), and the deck is untouched; a card the learner asked for (#109) is not released
     either (its own warning). A requested card is released by the same rules (verdict, fact key),
-    and not when its fact is already one of the round's released cards. With a figure cap on the
+    and not when its fact is already one of the round's released cards, or the fact of a card that
+    waits for a signature (#711). With a figure cap on the
     round (Economy, #232) a card keeps its figure only as far as the cap leaves room after the
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
     without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
@@ -1242,10 +1244,13 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "deleted",
             "mark_kept",
             "moved",
+            "asked_waiting",
         ),
         0,
     )
     deleted, marked = deck_deleted(st), marked_unsigned(st)
+    # the facts whose card waits for a signature (#711), this round's added as they are met
+    unsigned = {e["card"]["fact"] for e in cards_still_waiting(st or {})}
     gated = cards_gated(plan)
     for c in cards:
         # #758: the learner deleted it, and did not ask for it
@@ -1278,6 +1283,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             continue
         if verdict["verdict"] == "waiting" and not c.get("requested"):
             n["waiting"] += 1
+            unsigned.add(c["fact"])
             if waiting is not None:
                 held = _released_card(
                     c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
@@ -1297,6 +1303,12 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             continue
         if keeps_mark(c, marked, gated):
             n["mark_kept"] += 1
+            continue
+        if c.get("requested") and c["fact"] in unsigned:
+            # asked for or not, a dose or threshold no physician has signed is no card (ADR 0033): the
+            # checker of a request reads a page and knows no signature. The card that waits comes
+            # when it is signed
+            n["asked_waiting"] += 1
             continue
         out = _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
         out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
@@ -1528,6 +1540,12 @@ def _release_warnings(n, warnings):
             "%d card(s) were not released: the learner's card on that fact is marked UNSIGNED, and "
             "only a card checked claims first may take its place (references/deck.md §7)"
             % n["mark_kept"]
+        )
+    if n["asked_waiting"]:
+        warnings.append(
+            "%d requested card(s) were not released: the card on that fact waits for a physician's "
+            "signature of its dose, threshold or figure, and comes when it is signed; say so in one "
+            "line" % n["asked_waiting"]
         )
     if n["twice"]:
         warnings.append(
@@ -2085,7 +2103,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.7.1"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.1">
+DECK_VERSION = "1.7.2"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.2">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -2249,11 +2267,19 @@ def deck_owe(st, sid):
     st["deck"] = led
 
 
+def round_of_file(fid):
+    """The round whose session document holds the cards of the deck's round file `fid`: `S0007` for
+    `S0007` and for the later files of cards asked for (`S0007-rq`, `-rq2`); None for another file."""
+    m = re.match(r"(S\d+)(?:-rq\d*)?\Z", str(fid))
+    return m.group(1) if m else None
+
+
 def deck_owed(st, sid):
     """The earlier rounds (not `sid`) whose cards have not reached the deck."""
-    return (
-        [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
-    )
+    if not isinstance(st.get("deck"), dict):
+        return []
+    rounds = dict.fromkeys(round_of_file(x) or x for x in deck_ledger(st)["owed"])
+    return [x for x in rounds if x != sid]
 
 
 def deck_parts(info, sid, cards, by):
@@ -2319,11 +2345,15 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     for o in led["owed"]:
         if o == sid:
             continue
-        path = store_file(work, info, session_path(o))
+        path = store_file(work, info, session_path(round_of_file(o) or o))
         if not path:
             still.append(o)
             continue
         got = load_json(path).get("cards")
+        if isinstance(got, list) and o != round_of_file(
+            o
+        ):  # a later file: the cards asked for alone
+            got = [c for c in got if isinstance(c, dict) and c.get("requested")]
         if isinstance(got, list) and got:
             rounds.append((o, got))
     if (
@@ -2431,7 +2461,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     if len(rounds) > 1 or rounds and rounds[0][0] != sid:
         out["rounds"] = [o for o, _ in rounds]
     if still:
-        out["owed"] = still
+        out["owed"] = list(dict.fromkeys(round_of_file(o) or o for o in still))
     shown = sum(
         1 for x in suspended if x["fact"] not in deck_deleted(st)
     )  # #758: not a deleted one
@@ -2796,16 +2826,14 @@ def deck_feedback(st, summary, today, sid=None):
             if isinstance(led.get(k), dict):
                 led[k].pop(f, None)
     suspended = deck_fact_list(summary.get("suspended"))
-    # a round's cards the deck never got are owed again, once; a rewrite sent on its own (no
-    # session document holds it) is asked for again
+    # a round's cards the deck never got are owed again, once, those asked for since its own file
+    # went (`-rq`) too; a rewrite sent on its own (no session document holds it) is asked for again
     lost = deck_lost(led, merged)
-    again = [
-        x for x in sorted(lost) if re.match(r"S\d+\Z", x) and x not in (led.get("resent") or [])
-    ]
+    again = [x for x in sorted(lost) if round_of_file(x) and x not in (led.get("resent") or [])]
     if again:
         led["owed"] = list(dict.fromkeys(list(led.get("owed") or []) + again))
         led["resent"] = (list(led.get("resent") or []) + again)[-DECK_SESSIONS_KEPT:]
-    gone = {f for f, r in rewritten.items() if r in lost and not re.match(r"S\d+\Z", r)}
+    gone = {f for f, r in rewritten.items() if r in lost and not round_of_file(r)}
     aside = {e["fact"] for e in suspended}
     rewritten = {f: r for f, r in rewritten.items() if f not in gone or f in aside}
     for f in gone:
@@ -3471,10 +3499,15 @@ def note_card_sources(st, released, plan, today):
     """`save`: the released cards into the ledger's index of what each cites (a card without a
     guideline leaves it); a card released again (a rewrite) is no longer suspended. `checked`: the
     day the round was prepared, when its checker verified the cards (the day of the save for a round
-    written at the session)."""
+    written at the session). A card that waited for a signature was checked when its own round was
+    prepared, not this one: a change found while it waited is a change after its check."""
     if not released:
         return
     made = parse_date(((plan or {}).get("prepared") or {}).get("made")) or today
+    waited = {
+        (e["card"]["fact"], e.get("released")): parse_date(e.get("made") or e.get("since"))
+        for e in cards_waiting(st)
+    }
     led = card_ledger(st)
     for c in released:
         led["suspended"].pop(c["fact"], None)
@@ -3484,7 +3517,7 @@ def note_card_sources(st, released, plan, today):
         if c.get("guideline"):
             led["cites"][c["fact"]] = {
                 "guideline": c["guideline"],
-                "checked": iso(min(made, today)),
+                "checked": iso(min(waited.get((c["fact"], c.get("session"))) or made, made, today)),
                 "session": c.get("session"),
                 "topic": c.get("topic"),
                 "subtopic": c.get("subtopic"),
@@ -3498,22 +3531,25 @@ def note_card_sources(st, released, plan, today):
 def changed_card_sources(st, idx):
     """The cards whose guideline the records `idx` (effective: central and the learner's) say has
     moved on: superseded (a successor down the chain), or changed in place after the card was
-    checked (the finding's `since`). {fact: what the suspension records}. A card the learner deleted
-    is among them (#758): no rewrite is asked for (cards_rewrite), and brought back it is set aside."""
+    checked (the finding's `since`; also when a later check says `current`: earlier_change, so the
+    card stays aside until it is rewritten or the finding is taken back). {fact: what the
+    suspension records}. A card the learner deleted is among them (#758): no rewrite is asked for
+    (cards_rewrite), and brought back it is set aside."""
     out = {}
     for fact, e in card_ledger(st)["cites"].items():
         tag = e.get("guideline")
         r = idx.get(tag) or {}
-        since = r.get("since") or r.get("last_checked")
         if r.get("status") == "superseded" and r.get("superseded_by"):
-            pass
-        elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
-            continue
+            status, since = "superseded", r.get("since") or r.get("last_checked")
+        else:
+            status, since = "changed", (earlier_change(r) or {}).get("since")
+            if not (since and since > str(e.get("checked") or "")):
+                continue
         out[fact] = {
             "reason": SOURCE_CHANGED,
             "session": e.get("session"),
             "guideline": tag,
-            "status": r["status"],
+            "status": status,
             "now": current_tag(tag, idx),
             "since": since,
             "topic": e.get("topic"),
@@ -3578,6 +3614,8 @@ def source_rewrite(fact, v, e, recs=None):
     """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
     `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
     r = (recs or {}).get(v.get("guideline")) or {}
+    if r.get("status") != "superseded":  # the amendment's own note, not a later check's
+        r = earlier_change(r) or r
     out = {
         "fact": fact,
         "reason": v.get("reason") or SOURCE_CHANGED,
