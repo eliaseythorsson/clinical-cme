@@ -14,6 +14,7 @@ import shlex
 from .cards import (
     CARDS_SIGNED_FILE,
     cards_still_waiting,
+    cards_unsigned,
     signature_claim,
     waiting_all,
     waiting_subtopics,
@@ -33,7 +34,14 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
-from .claims_signing import claims_private_passages, claims_signed_fetch, claims_signed_read
+from .claims_signing import (
+    claim_card_unsigned,
+    claim_edited_since,
+    claims_private_passages,
+    claims_signed_fetch,
+    claims_signed_read,
+    unsigned_cards,
+)
 from .constants import (
     CLAIMS_BANK_DIR,
     CLAIMS_BANK_URL,
@@ -289,7 +297,8 @@ def cmd_claims(args):
     out_path = os.path.join(folder, CLAIMS_PLAN_FILE)
     items = [(n, it, claims_item_subtopic(it)) for n, it in enumerate(plan.get("items") or [], 1)]
     sids = list(dict.fromkeys(sid for _, _, sid in items if sid))
-    # the sub-topics of the claims the waiting cards wait for (#711): their signatures are read too
+    # the sub-topics of the claims the waiting cards wait for (#711), and of those the cards marked
+    # UNSIGNED rest on (#756): their signatures are read too
     sids += [sid for sid in waiting_subtopics(st) if sid not in sids]
     signed_path = os.path.join(folder, CARDS_SIGNED_FILE)
 
@@ -434,9 +443,18 @@ def claims_cards_signed(bank, st, path):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
-    which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits."""
+    which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits.
+
+    A waiting card one of whose claims a physician has edited since it was written says the old
+    text: it is never released (`edited`, dropped from the list). With the owner's setting on
+    (`unsigned_cards`, #756), `unsigned` names the waiting cards whose claims lack nothing but the
+    signature of a dose or threshold. `settled` says of each card already released marked UNSIGNED
+    whether its claims are now all `signed`, one is in `doubt` (contested, disputed, withdrawn,
+    lapsed or edited), or neither (`open`); one whose claims the bank does not hold is not named.
+    Each is written and counted only when there is any."""
     pending = cards_still_waiting(st)
-    if not pending:
+    released = [e for e in cards_unsigned(st) if not e.get("signed")]
+    if not pending and not released:
         return None
     have = {c["id"]: c for c in bank["claims"]}
 
@@ -452,11 +470,54 @@ def claims_cards_signed(bank, st, path):
         # contested or disputed)
         return c["standing"] not in ("withdrawn", "lapsed", "contested") and not c.get("dispute")
 
-    facts = []
+    def edited(e, ids):
+        made = e.get("made") if isinstance(e.get("made"), str) else ""
+        return any(cid in have and claim_edited_since(have[cid], made) for cid in ids)
+
+    def claims_of(e):
+        return (
+            {signature_claim(x)[0] for x in e.get("claims") or []},
+            [signature_claim(x)[0] for x in waiting_all(e)],
+        )
+
+    facts, stale, unsigned, settled = [], [], [], {}
     for e in pending:
-        waited = {signature_claim(x)[0] for x in e.get("claims") or []}
-        ids = [signature_claim(x)[0] for x in waiting_all(e)]
-        if all(carries(cid, cid in waited) for cid in ids):
+        waited, ids = claims_of(e)
+        if edited(e, ids):
+            stale.append(e["card"]["fact"])
+        elif all(carries(cid, cid in waited) for cid in ids):
             facts.append(e["card"]["fact"])
-    save_json({"facts": facts}, path)
-    return {"waiting": len(pending), "signed": len(facts)}
+        elif unsigned_cards(st) and all(
+            carries(cid, cid in waited) or (cid in waited and claim_card_unsigned(bank, cid))
+            for cid in ids
+        ):
+            unsigned.append(e["card"]["fact"])
+    for e in released:
+        waited, ids = claims_of(e)
+        if edited(e, ids) or any(
+            cid in have
+            and (
+                have[cid]["standing"] in ("withdrawn", "lapsed", "contested")
+                or have[cid].get("dispute")
+            )
+            for cid in ids
+        ):
+            settled[e["fact"]] = "doubt"
+        elif all(cid in have for cid in ids):
+            settled[e["fact"]] = (
+                "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
+            )
+    doc = {"facts": facts}
+    out = {"waiting": len(pending), "signed": len(facts)}
+    if stale:
+        doc["edited"], out["edited"] = stale, len(stale)
+    if unsigned:
+        doc["unsigned"], out["unsigned"] = unsigned, len(unsigned)
+    if settled:
+        doc["settled"] = settled
+        for state in ("signed", "doubt"):
+            n = sum(1 for v in settled.values() if v == state)
+            if n:
+                out["unsigned_%s" % state] = n
+    save_json(doc, path)
+    return out

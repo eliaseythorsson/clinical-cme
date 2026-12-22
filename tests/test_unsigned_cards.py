@@ -1,0 +1,724 @@
+# SPDX-License-Identifier: MIT
+"""Issue #756 (the owner's decision of 2026-12-21; ADR 0033 as amended): with the owner's setting
+`unsigned_cards` on, a card held back only for the signature of a dose or threshold goes into his
+own deck marked UNSIGNED. The safety property comes first: with the setting off or absent no such
+card is ever released, and no key ever rests on such a claim, whatever the setting. Widgets and
+placeholders only, never guideline text."""
+
+import csv
+import io
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from examples import cme
+from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, closed, kit_c, kit_q, verdicts
+from test_cards_waiting import bank_of, entry, seed
+from test_claims_checks import bank as plan_claim
+from test_claims_checks import claim as new_claim
+from test_claims_checks import compose_one_card
+from test_claims_plan import DAY as PLAN_DAY
+from test_claims_plan import bank_file, claim, claims
+from test_claims_signing import SLUG, sig, signed_file
+from test_deck import URL, close, core, page, page_round, round_card, round_files, stored_card
+from test_deck_comforts import GOOD4, TODAY, db_of, reviewed
+from test_deck_feedback import summary
+from test_guideline_tags import Learner
+from test_keys import play
+from test_work_folder import Round
+
+FACT = "ferritin/iron-deficiency/threshold"  # Q1's card
+OTHER = "lumbar-puncture/thunderclap-headache/timing"  # Q2's card
+CASE = "secretitis/excision/margin"
+CLAIM = "rnd-0123456789abcdef@HEME-01a#2"
+SOURCE = CHECKED_SOURCE + " — https://example.org/widgets"
+ON = {"claims_signing": SLUG, "unsigned_cards": True}
+OFF = [
+    {},
+    {"claims_signing": SLUG},  # absent
+    {"claims_signing": SLUG, "unsigned_cards": False},
+    {"claims_signing": SLUG, "unsigned_cards": None},
+    {"claims_signing": SLUG, "unsigned_cards": "yes"},
+    {"claims_signing": SLUG, "unsigned_cards": 1},
+    {"unsigned_cards": True},  # no signing page: another learner's deck, not the owner's
+]
+WHY = "a dose or threshold is keyed and carded only once a physician has signed it"
+DAY = cme.parse_date("2026-12-22")
+
+
+def waiting_line(fact, ok=True, claims_=CLAIM):
+    line = "- %s | waiting | %s | 2021 | signature: %s" % (fact, SOURCE, claims_)
+    return line + (" | %s" % cme.UNSIGNED_OK if ok else "") + "\n"
+
+
+def written(rnd, line):
+    """The round played, its first card waiting as `line` says, the other two verified."""
+    play(rnd)
+    rnd.write("kit_questions.md", kit_q(*Q_CARDS))
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    rest = verdicts(OTHER, CASE)
+    rnd.write("evidence_questions.md", rest + line)
+    rnd.write("evidence_case.md", rest)
+    return rnd
+
+
+def ledger(rnd):
+    return rnd.read_json("publish", "data", "state.json")
+
+
+def cards_of(rnd):
+    return rnd.read_json("publish", "data", "sessions", "S0001.json")["cards"]
+
+
+# ---- the safety property --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("config", OFF, ids=[json.dumps(c) for c in OFF])
+def test_with_the_setting_off_or_absent_an_unsigned_dose_is_never_carded(tmp_path, config):
+    rnd = Round(tmp_path).setup()
+    path = rnd.store("data", "state.json")
+    seed(path, [dict(entry("widget/humming/interval"), unsigned_ok="2026-12-20")])
+    with open(path, encoding="utf-8") as fh:
+        st = json.load(fh)
+    st["config"].update(config)
+    assert cme.unsigned_cards(st) is False
+    if not isinstance(config.get("unsigned_cards", False), (bool, type(None))):
+        return  # a value of another type is refused as the ledger is read (tests/test_eras.py)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    out = written(rnd, waiting_line(FACT)).save()
+    assert (out["cards"]["released"], out["cards"]["waiting"]) == (2, 1)
+    assert "unsigned" not in out["cards"]
+    assert sorted(c["fact"] for c in cards_of(rnd)) == sorted([OTHER, CASE])
+    st = ledger(rnd)
+    assert "cards_unsigned" not in st and FACT not in st["card_facts"]
+    assert {e["card"]["fact"]: e.get("released") for e in st["cards_waiting"]} == {
+        FACT: None,
+        "widget/humming/interval": None,
+    }
+    assert "unsigned_ok" not in [e for e in st["cards_waiting"] if e["card"]["fact"] == FACT][0]
+    shut = closed(rnd)
+    assert "cards_unsigned" not in shut and shut["cards_waiting"]["count"] == 2
+    anki = Path(shut["cards"]["anki"]).read_text(encoding="utf-8")
+    assert "UNSIGNED" not in anki and "unsigned" not in anki
+
+
+@pytest.mark.parametrize("kind", ["dose", "threshold"])
+@pytest.mark.parametrize("tier", [1, 2, 3])
+def test_an_unsigned_dose_or_threshold_is_never_keyed_at_all(kind, tier):
+    """`claim_uses` alone says what a key may rest on; it knows no setting."""
+    twin = dict(kind=kind, tier=tier, fact="widget tuning interval")
+    for standing in cme.CLAIM_STANDINGS:
+        if standing == "signed":
+            continue
+        for more in ({}, {"signed": "2026-12-01"} if standing == "contested" else {}):
+            bank = bank_of(
+                claim("d1", "WID-01a", standing, **twin, **more),
+                claim(
+                    "d2",
+                    "WID-01a",
+                    "corroborated",
+                    url="https://example.org/other",
+                    source={"title": "Another text", "body": "A guild", "year": 2025},
+                    **twin,
+                ),
+            )
+            uses = cme.claim_uses(bank, "d1", "a" * 16)
+            assert uses["key"] is False and uses["card"] is False, (standing, uses)
+
+
+def test_the_setting_changes_nothing_the_author_is_handed(tmp_path):
+    """The plan's claims, and so what a key may rest on, are the same with the setting on."""
+    got = []
+    for name, on in (("off", False), ("on", True)):
+        config = {"mcqs": 1, "claims_first": True, "claims_signing": SLUG, "unsigned_cards": on}
+        w = Learner(tmp_path / name).setup(tmp_path / name, config=config)
+        w.open(today=PLAN_DAY)
+        w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
+        (first, *_) = [i for i in w.read_json("next", "plan.json")["items"]]
+        sub = first["subtopic"]["id"] if isinstance(first.get("subtopic"), dict) else None
+        claims(w)
+        bank_file(w, sub, [claim("d1", sub, "corroborated", kind="dose")])
+        claims(w, "--fetched")
+        plan = w.read_json("next", "claims_plan.json")
+        (c,) = [c for i in plan["items"] for c in i["claims"]][:1]
+        assert c["uses"]["key"] is False and c["uses"]["card"] is False
+        got.append((c["uses"], c.get("if_confirmed")))
+    assert got[0] == got[1]
+
+
+def test_a_key_on_an_unsigned_dose_stays_marked_whatever_its_card_does(tmp_path):
+    text = compose_one_card(tmp_path / "a", [new_claim("qc1", kind="dose")])
+    assert cme.UNSIGNED_OK in text
+    assert "expert opinion, not yet signed" in text
+
+
+# ---- which card may go: the check's verdict line ---------------------------------------------------
+
+
+def may_go(text):
+    v = cme.card_verdict(text, "widget/tuning/0")
+    return v["verdict"], bool(v.get("unsigned"))
+
+
+def test_only_a_dose_or_threshold_sound_but_for_its_signature_may_go(tmp_path):
+    def composed(name, claims_, **more):
+        return may_go(compose_one_card(tmp_path / name, claims_, **more))
+
+    assert composed("dose", [new_claim("qc1", kind="dose")]) == ("waiting", True)
+    assert composed("cut", [new_claim("qc1", kind="threshold")]) == ("waiting", True)
+    figure = new_claim("qc1", kind="recommendation", statement="Give widgetol 40 mg once daily.")
+    assert composed("figure", [figure]) == ("waiting", False)  # keeps waiting
+    for verdict in ("changed", "overstated", "unreachable"):
+        got = composed(verdict, [new_claim("qc1", kind="dose")], verdicts={"qc1": verdict})
+        assert got == ("dropped", False), verdict
+
+    def held(standing, why=(WHY,), **more):
+        c = plan_claim("b1", standing, kind="dose", **more)
+        c["uses"] = {"key": False, "teach": True, "card": False, "why": list(why)}
+        return c
+
+    sound = held("corroborated")
+    assert composed("bank", [sound], plan_claims=[sound]) == ("waiting", True)
+    demoted = held("contested", [cme.CLAIM_DEMOTED_WHY, WHY], signed="2026-12-01")
+    # demoted: a signature would release it (#711), but it is contested: never unsigned
+    assert composed("demoted", [demoted], plan_claims=[demoted], verdicts={"b1": "confirmed"}) in (
+        ("waiting", False),
+        ("dropped", False),
+    )
+    again = held("contested")
+    again.update(reread=True, if_confirmed=dict(again["uses"]))
+    got = composed("again", [again], plan_claims=[again], verdicts={"b1": "confirmed"})
+    assert got == ("waiting", False)  # confirmed here, still contested in the bank
+
+
+def test_every_claim_a_card_waits_for_must_be_a_dose_or_threshold(tmp_path):
+    figure = dict(kind="recommendation", statement="Give widgetol 40 mg once daily.")
+    for name, second, ok in (("two", dict(kind="threshold"), True), ("mixed", figure, False)):
+        folder = tmp_path / name
+        text = compose_one_card(folder, [new_claim("qc1", kind="dose"), new_claim("qc3", **second)])
+        kit = next(p for p in folder.rglob("kit_questions.md"))
+        kit.write_text(
+            re.sub(r"claims: qc1\b", "claims: qc1, qc3", kit.read_text(encoding="utf-8"), count=1),
+            encoding="utf-8",
+        )
+        cme.checks_compose(str(kit.parent), {}, "2026-12-13")
+        text = (kit.parent / "evidence_questions.md").read_text(encoding="utf-8")
+        assert may_go(text) == ("waiting", ok), name
+
+
+def test_the_mark_of_a_line_is_read_only_in_its_place():
+    ok = cme.card_verdict("## Cards\n\n" + waiting_line(FACT), FACT)
+    assert ok["verdict"] == "waiting" and ok["unsigned"] is True and ok["claims"] == [CLAIM]
+    assert "unsigned" not in cme.card_verdict(waiting_line(FACT, ok=False), FACT)
+    line = "- %s | verified | %s | 2021 | %s\n" % (FACT, SOURCE, cme.UNSIGNED_OK)
+    assert "unsigned" not in cme.card_verdict(line, FACT)
+    line = waiting_line(FACT).replace(cme.UNSIGNED_OK, "unsigned: maybe")
+    assert cme.card_verdict(line, FACT)["problem"] == "out of form"
+
+
+# ---- the setting on: the round's own card -----------------------------------------------------------
+
+
+def test_with_the_setting_on_the_card_is_released_with_the_mark_and_its_source(tmp_path):
+    rnd = Round(tmp_path).setup(config=ON)
+    out = written(rnd, waiting_line(FACT)).save()
+    assert out["cards"] == {
+        "released": 3,
+        "sealed": 0,
+        "dropped": 0,
+        "unchecked": 0,
+        "unsigned": 1,
+    }
+    (card,) = [c for c in cards_of(rnd) if c["fact"] == FACT]
+    assert card["unsigned"] is True and card["status"] == "unsigned"
+    assert card["cloze"].startswith(cme.UNSIGNED_MARK) and "{{c1::" in card["cloze"]
+    assert "https://example.org/widgets" in card["source"]
+    assert all("unsigned" not in c for c in cards_of(rnd) if c["fact"] != FACT)
+    st = ledger(rnd)
+    (held,) = st["cards_unsigned"]
+    assert (held["fact"], held["claims"], held["round"]) == (FACT, [CLAIM], "S0001")
+    assert held["topic"] == card["topic"] and held["tags"] == card["tags"]
+    assert st["card_facts"][FACT] == ["S0001"]  # the learner has it: no second card on the fact
+    again = rnd.save()  # run again: the same card, noted once
+    assert again["cards"] == out["cards"] and ledger(rnd)["cards_unsigned"] == [held]
+    assert [c["fact"] for c in cards_of(rnd)].count(FACT) == 1
+    shut = closed(rnd)
+    assert "cards_waiting" not in shut
+    said = shut["cards_unsigned"]
+    assert (said["count"], said["new"]) == (1, 1)
+    assert "UNSIGNED" in said["line"] and SLUG in said["line"]
+    assert "\n" not in said["line"]
+    rows = Path(shut["cards"]["anki"]).read_text(encoding="utf-8").splitlines()
+    (row,) = [r for r in rows if "UNSIGNED" in r]
+    text, back, tags, _ = row.split("\t")
+    assert text.startswith(cme.UNSIGNED_MARK) and "https://example.org/widgets" in back
+    assert "clinical-cme::unsigned" in tags.split()
+
+
+def test_a_card_whose_line_does_not_say_so_keeps_waiting_with_the_setting_on(tmp_path):
+    rnd = Round(tmp_path).setup(config=ON)
+    out = written(rnd, waiting_line(FACT, ok=False)).save()
+    assert out["cards"]["waiting"] == 1 and "unsigned" not in out["cards"]
+    assert FACT not in [c["fact"] for c in cards_of(rnd)]
+    assert "unsigned_ok" not in ledger(rnd)["cards_waiting"][0]
+
+
+def test_flashcards_off_releases_none_with_the_setting_on(tmp_path):
+    st = {"config": dict(ON, flashcards=False)}
+    st["cards_waiting"] = [dict(entry("w/x/y"), unsigned_ok="2026-12-20")]
+    assert cme.waiting_at_save(st, "S0002", DAY, None, [], None, True) is None
+    assert "cards_unsigned" not in st
+
+
+def test_a_fact_the_learner_has_or_deleted_is_not_released_unsigned():
+    for more in (
+        {"card_facts": {"w/x/y": ["S0001"]}},
+        {"deck": {"deleted": ["w/x/y"]}},
+    ):
+        st = dict({"cards_waiting": [dict(entry("w/x/y"), unsigned_ok="2026-12-20")]}, **more)
+        assert cme.release_unsigned_cards(st, "S0002", DAY) == []
+        assert "cards_unsigned" not in st
+    st = {"cards_waiting": [dict(entry("w/x/y"), unsigned_ok="2026-12-20")]}
+    assert cme.release_unsigned_cards(st, "S0002", DAY, ["w/x/y"]) == []  # the round's own card
+    st["cards_waiting"][0]["signed"] = "2026-12-21"  # signed since: released without the mark
+    assert cme.release_unsigned_cards(st, "S0002", DAY) == []
+    (card,) = cme.release_signed_cards(st, "S0002", DAY)
+    assert "unsigned" not in card and not card["cloze"].startswith("[")
+    # released by an earlier round's save: once only
+    st = {
+        "cards_waiting": [dict(entry("w/x/y"), unsigned_ok="2026-12-20", released="S0001")],
+    }
+    assert cme.release_unsigned_cards(st, "S0002", DAY) == []
+
+
+# ---- the cards already waiting when the setting comes on --------------------------------------------
+
+
+def judged(tmp_path, bank, st, **config):
+    path = str(tmp_path / cme.CARDS_SIGNED_FILE)
+    st = dict(st, config=dict(ON, **config))
+    counts = cme.claims_cards_signed(bank, st, path)
+    if counts is None:
+        return None, None
+    with open(path, encoding="utf-8") as fh:
+        return counts, json.load(fh)
+
+
+ONE = "rnd-00000000000000d1"
+
+
+def one(fact="w/x/y", **more):
+    return dict(entry(fact), claims=[ONE + "@WID-01a"], **more)
+
+
+def dose(standing="checked", **more):
+    return claim(ONE, "WID-01a", standing, **dict({"kind": "dose"}, **more))
+
+
+def test_the_preparation_finds_which_waiting_cards_may_go_unsigned(tmp_path):
+    st = {"cards_waiting": [one()]}
+    # a round's own claim enters the bank as checked: it passed its source check
+    for standing in ("checked", "corroborated"):
+        counts, doc = judged(tmp_path, bank_of(dose(standing)), st)
+        assert counts == {"waiting": 1, "signed": 0, "unsigned": 1}
+        assert doc == {"facts": [], "unsigned": ["w/x/y"]}
+    for off in OFF[2:]:
+        counts, doc = judged(tmp_path, bank_of(dose()), st, **dict({"claims_signing": None}, **off))
+        assert doc == {"facts": []} and "unsigned" not in counts
+    for standing in ("contested", "withdrawn", "lapsed"):
+        assert judged(tmp_path, bank_of(dose(standing)), st)[1] == {"facts": []}, standing
+    demoted = bank_of(dose("contested", signed="2026-12-01"))
+    assert judged(tmp_path, demoted, st)[1] == {"facts": []}
+    disputed = bank_of(dose("corroborated"))
+    disputed["claims"][0]["dispute"] = {"who": "S0003"}
+    assert judged(tmp_path, disputed, st)[1] == {"facts": []}
+    figure = bank_of(
+        dose("corroborated", kind="recommendation", statement="Give widgetol 40 mg daily.")
+    )
+    assert judged(tmp_path, figure, st)[1] == {"facts": []}
+    assert judged(tmp_path, bank_of(dose("corroborated", tier=3)), st)[1] == {"facts": []}
+    assert judged(tmp_path, bank_of(claim("p1", "WID-01a", "checked")), st)[1] == {
+        "facts": []
+    }  # not there
+    # signed: the ordinary release, no mark
+    signed = bank_of(dose("signed", signed="2026-12-20"))
+    assert judged(tmp_path, signed, st)[1] == {"facts": ["w/x/y"]}
+    # another claim of the card, not one it waited for, no longer stands
+    two = {"cards_waiting": [one(all=[ONE + "@WID-01a", "p1@WID-01a"])]}
+    for standing, ok in (("corroborated", True), ("checked", False), ("contested", False)):
+        both = bank_of(dose(), claim("p1", "WID-01a", standing))
+        assert ("unsigned" in judged(tmp_path, both, two)[1]) is ok, standing
+
+
+def edit(text="Widgets are tuned every 9 days.", at="2026-12-20T10:00:00Z", **more):
+    """The bank after the physician edited the claim, `text` its statement now."""
+    bank = bank_of(dose("corroborated"))
+    action = {"type": "edit", "who": "owner", "id": ONE, "at": at}
+    action.update(fields=dict({"statement": text} if text else {}, **more), sign=True)
+    after = cme.claims_reduce(bank, action, clinicians=("owner",))
+    assert after["changed"] == [ONE]
+    return after
+
+
+def test_a_card_whose_claim_was_edited_since_is_never_released_with_the_old_text(tmp_path):
+    """Signed on the edit: the signature is on the new number, the card says the old one."""
+    st = {"cards_waiting": [one(made="2026-12-19")]}
+    counts, doc = judged(tmp_path, edit(), st)
+    assert doc == {"facts": [], "edited": ["w/x/y"]} and counts["edited"] == 1
+    assert cme.settle_unsigned_cards(st, doc, DAY) == 1 and st["cards_waiting"] == []
+    # an entry from before `made` was kept: any edit counts
+    assert "edited" in judged(tmp_path, edit(), {"cards_waiting": [one()]})[1]
+    # written after the edit, or an edit of the locator alone: the card says what was signed
+    late = {"cards_waiting": [one(made="2026-12-21")]}
+    assert judged(tmp_path, edit(), late)[1] == {"facts": ["w/x/y"]}
+    same = edit(None, locator="Section 9")
+    assert judged(tmp_path, same, {"cards_waiting": [one()]})[1] == {"facts": ["w/x/y"]}
+
+
+def test_finish_prepare_marks_them_and_judges_them_again_each_time():
+    st = {"cards_waiting": [one(), one("w/x/z", signed="2026-12-10")]}
+    assert cme.settle_unsigned_cards(st, {"facts": [], "unsigned": ["w/x/y", "w/x/z"]}, DAY) == 1
+    assert [e.get("unsigned_ok") for e in st["cards_waiting"]] == ["2026-12-22", None]
+    assert cme.settle_unsigned_cards(st, {"facts": [], "unsigned": ["w/x/y"]}, DAY) == 0
+    assert (
+        cme.settle_unsigned_cards(st, {"facts": []}, DAY) == 1
+    )  # contested since, or switched off
+    assert "unsigned_ok" not in st["cards_waiting"][0]
+    assert cme.settle_unsigned_cards(st, {"unsigned": "w/x/y", "settled": []}, DAY) == 0
+
+
+def test_a_card_waiting_since_before_the_setting_is_released_after_the_next_preparation(tmp_path):
+    w = Learner(tmp_path / "w").setup(
+        tmp_path, config=dict({"mcqs": 1, "claims_first": True}, **ON)
+    )
+    seed(
+        w.store("data", "state.json"),
+        [
+            dict(entry("widget/humming/interval"), claims=["rnd-aaaaaaaaaaaaaaa1@ZZZ-09a#1"]),
+            dict(entry("widget/humming/torque"), claims=["rnd-aaaaaaaaaaaaaaa2@ZZZ-09a"]),
+        ],
+    )
+    w.open(today=PLAN_DAY)
+    w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
+    claims(w)
+    bank_file(
+        w,
+        "ZZZ-09a",
+        [
+            claim("rnd-aaaaaaaaaaaaaaa1", "ZZZ-09a#1", "checked", kind="dose"),
+            claim("rnd-aaaaaaaaaaaaaaa2", "ZZZ-09a", "checked", kind="threshold"),
+        ],
+    )
+    signed_file(w, [sig("rnd-aaaaaaaaaaaaaaa2", "ZZZ-09a", "dispute", note="Another value.")])
+    out = claims(w, "--fetched")
+    assert out["cards_waiting"] == {"waiting": 2, "signed": 0, "unsigned": 1}
+    doc = w.read_json("next", cme.CARDS_SIGNED_FILE)
+    st = ledger_of(w)
+    assert cme.settle_unsigned_cards(st, doc, DAY) == 1
+    cards, counts = cme.waiting_at_save(st, "S0009", DAY, None, [], None, True)
+    assert [c["fact"] for c in cards] == ["widget/humming/interval"]
+    assert counts == {"released": 1, "sealed": 0, "dropped": 0, "unchecked": 0, "unsigned": 1}
+
+
+def ledger_of(w):
+    with open(w.store("data", "state.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# ---- what becomes of the mark ----------------------------------------------------------------------
+
+
+def marked(fact="w/x/y", **more):
+    out = {
+        "fact": fact,
+        "claims": [ONE + "@WID-01a"],
+        "all": [ONE + "@WID-01a"],
+        "made": "2026-12-19",
+        "round": "S0001",
+        "tags": ["WID-01", "WID-01a"],
+        "topic": "WID-01",
+        "subtopic": "WID-01a",
+    }
+    return dict(out, **more)
+
+
+def test_a_released_cards_claims_are_read_at_every_preparation_and_settled(tmp_path):
+    st = {"cards_unsigned": [marked()], "card_facts": {"w/x/y": ["S0001"]}}
+    assert cme.waiting_subtopics(st) == ["WID-01a"]
+    signed = bank_of(dose("signed", signed="2026-12-21"))
+    disputed = bank_of(dose("corroborated"))
+    disputed["claims"][0]["dispute"] = {"who": "S0003"}
+    for bank, state in (
+        (signed, "signed"),
+        (bank_of(dose("corroborated")), "open"),
+        (bank_of(dose("contested")), "doubt"),
+        (bank_of(dose("withdrawn")), "doubt"),
+        (bank_of(dose("lapsed")), "doubt"),
+        (disputed, "doubt"),
+        (edit(), "doubt"),
+    ):
+        for off in ({}, {"unsigned_cards": False}):  # settled whether or not the setting is on
+            counts, doc = judged(tmp_path, bank, st, **off)
+            assert doc["settled"] == {"w/x/y": state}
+            assert counts.get("unsigned_%s" % state) == (None if state == "open" else 1)
+    # not in the bank (the nightly merge has not run): nothing is said, the mark stays
+    counts, doc = judged(tmp_path, bank_of(claim("p1", "WID-01a", "checked")), st)
+    assert "settled" not in doc
+    assert judged(tmp_path, signed, {}) == (None, None)
+    # signed already: its claims are read no more
+    assert cme.waiting_subtopics({"cards_unsigned": [marked(signed="2026-12-21")]}) == []
+
+
+def test_the_ledger_follows_what_the_preparation_found():
+    st = {"cards_unsigned": [marked(), marked("w/x/z")]}
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "doubt", "w/x/z": "open"}}, DAY) == 1
+    assert st["cards_unsigned"][0]["doubt"] == "2026-12-22"
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "doubt"}}, DAY) == 0
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "bad"}}, DAY) == 0
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "open"}}, DAY) == 1
+    assert "doubt" not in st["cards_unsigned"][0]
+    cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "doubt"}}, DAY)
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "signed"}}, DAY) == 1
+    got = st["cards_unsigned"][0]
+    assert got["signed"] == "2026-12-22" and "doubt" not in got
+    assert cme.settle_unsigned_cards(st, {"settled": {"w/x/y": "doubt"}}, DAY) == 0  # settled
+
+
+def test_a_card_in_doubt_is_set_aside_and_rewritten_and_the_rewrite_ends_the_entry():
+    st = {"cards_unsigned": [marked(doubt="2026-12-22"), marked("w/x/z")], "deck": {"url": URL}}
+    (aside,) = cme.deck_suspensions(st)
+    assert aside == {
+        "id": cme.deck_card_id("w/x/y"),
+        "fact": "w/x/y",
+        "session": "S0001",
+        "reason": "claim_doubt",
+    }
+    assert cme.deck_suspend_owed(st) == 1  # the close has it to send, with no card of its own
+    (rewrite,) = cme.cards_rewrite(st)
+    assert rewrite["fact"] == "w/x/y" and rewrite["reason"] == "claim_doubt"
+    assert (rewrite["topic"], rewrite["subtopic"], rewrite["tags"]) == (
+        "WID-01",
+        "WID-01a",
+        ["WID-01", "WID-01a"],
+    )
+    # the deck reports it set aside: never read as the learner's own flag
+    fed = dict(suspended=[{"fact": "w/x/y", "reason": "claim_doubt", "tags": ["WID-01"]}])
+    st.update(gaps=[], resolved=[], topics={}, config={}, blueprint={})
+    st["deck"].update(rewrite=[])
+    assert cme.deck_flagged_since(st["deck"], fed["suspended"], {}, "S0002") == 0
+    cme.note_card_facts(st, "S0002", [{"fact": "w/x/z", "unsigned": True}])
+    assert len(st["cards_unsigned"]) == 2
+    cme.note_card_facts(st, "S0002", [{"fact": "w/x/y"}])
+    assert [e["fact"] for e in st["cards_unsigned"]] == ["w/x/z"]
+    assert cme.deck_suspensions(st) == [] and cme.cards_rewrite(st) == []
+
+
+def test_the_close_sends_the_marks_to_take_off_until_the_deck_has_done_it(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    path = rnd.p("publish", "data", "state.json")
+    with open(path, encoding="utf-8") as fh:
+        st = json.load(fh)
+    st["cards_unsigned"] = [
+        marked(signed="2026-12-22", round="S0000"),
+        marked("w/x/z", doubt="2026-12-22", round="S0000"),
+        marked("w/x/open", round="S0000"),
+    ]
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    out = close(rnd, {"url": URL, "summary": summary(merged=[], unsigned=["w/x/y"])})
+    files = {f["as"]: f["path"] for f in out["deck"]["files"]}
+    sent = json.loads(Path(files["cards/signed.json"]).read_text(encoding="utf-8"))
+    assert sent == {
+        "schema": 1,
+        "cards": [{"id": cme.deck_card_id("w/x/y"), "session": "S0000", "signed": "2026-12-22"}],
+    }
+    aside = json.loads(Path(files["cards/suspended.json"]).read_text(encoding="utf-8"))["cards"]
+    assert [x["reason"] for x in aside] == ["claim_doubt"]
+    assert "index.html" in files  # the page that knows the mark goes with it
+    assert out["cards_unsigned"]["count"] == 1  # neither signed nor in doubt
+    st = ledger(rnd)
+    assert cme.deck_suspend_owed(st) == 0 and len(st["cards_unsigned"]) == 3
+    assert [e["fact"] for e in st["deck"]["rewrite"]] == []
+    # the deck has taken the mark off (its summary no longer names the card): the entry goes
+    for s, left in (
+        (summary(merged=["S0000"], unsigned=["w/x/y"]), 3),
+        (summary(merged=[], unsigned=[]), 3),
+        (summary(merged=["S0000"]), 3),  # a deck page from before the mark says nothing of it
+        (summary(merged=["S0000"], unsigned=["w/x/z"]), 2),
+    ):
+        cme.note_deck_signed(st, s)
+        assert len(st["cards_unsigned"]) == left
+    assert cme.deck_suspend_owed(st) == 0
+
+
+# ---- the setting ------------------------------------------------------------------------------------
+
+
+def test_the_setting_is_off_by_default_and_true_or_false_only():
+    assert cme.DEFAULT_CONFIG["unsigned_cards"] is False
+    assert "unsigned_cards" in cme.CONTENT_NEUTRAL_CONFIG
+    cme.check_setting_changes({"unsigned_cards": True})
+    for bad in (None, "on", 1):
+        with pytest.raises(cme.CmeError):
+            cme.check_setting_changes({"unsigned_cards": bad})
+    assert cme.unsigned_cards({"config": dict(ON)}) is True
+
+
+# ---- the deck page ----------------------------------------------------------------------------------
+
+
+MARK = cme.UNSIGNED_MARK
+
+
+def unsigned_card(n, **more):
+    c = round_card(n)
+    out = dict(c, cloze=MARK + c["cloze"], unsigned=True, status="unsigned")
+    out["source"] = "Widget society, Widget handbook, section 5 mg — https://example.org/widgets"
+    return dict(out, **more)
+
+
+def stored(n, log=None, **more):
+    c = dict(reviewed(n, log, due="2026-11-20") if log else stored_card(n), **unsigned_card(n))
+    return dict(c, **more)
+
+
+def deck_of(out):
+    return {k[6:]: v for k, v in out["db"].items() if k.startswith("cards/")}
+
+
+def test_the_mark_is_one_text_in_the_page_and_the_engine(tmp_path):
+    assert core(tmp_path, "DeckCore.UNSIGNED_MARK") == MARK
+
+
+def test_the_notice_stands_above_the_card_before_and_after_the_answer(tmp_path):
+    files = round_files(tmp_path, {"S0001": [unsigned_card(1)]})
+    front = page(tmp_path, db={}, files=files)
+    back = page(tmp_path, db={}, files=files, actions=["show-answer"])
+    for out in (front, back):
+        bar = out["ids"]["unsigned"]
+        assert not bar["hidden"] and "<b>UNSIGNED</b>" in bar["html"]
+        assert "No physician has signed" in bar["html"]
+        assert 'href="https://example.org/widgets"' in bar["html"]
+        assert "unsigned-mark" in out["ids"]["cloze"]["html"]
+        assert MARK not in out["ids"]["cloze"]["html"]  # shown as the mark, not twice
+    # before the answer the source's own words are not shown: they may give it away
+    assert "5 mg" not in front["ids"]["unsigned"]["html"]
+    (c,) = deck_of(back).values()
+    assert c["unsigned"] is True and c["cloze"].startswith(MARK)
+    plain = page(tmp_path, db=db_of(stored_card(1)), actions=["show-answer"])
+    assert plain["ids"]["unsigned"]["hidden"] and "UNSIGNED" not in plain["ids"]["cloze"]["html"]
+
+
+def test_the_notice_goes_when_the_next_card_is_a_signed_one(tmp_path):
+    db = db_of(stored(1, GOOD4[:1]), stored_card(2))
+    out = page(tmp_path, db=db, actions=["show-answer", "rate-3"])
+    assert out["ids"]["unsigned"]["hidden"] and "UNSIGNED" not in out["ids"]["cloze"]["html"]
+
+
+def test_either_sign_of_the_mark_is_enough(tmp_path):
+    """The field lost (an older page stored the card), or the text without it: still marked."""
+    for c in (stored(1, unsigned=None), stored(1, cloze=round_card(1)["cloze"])):
+        out = page(tmp_path, db=db_of(c))
+        assert not out["ids"]["unsigned"]["hidden"]
+    got = core(
+        tmp_path,
+        "DeckCore.fromRound(%s, '2026-11-28', 0)"
+        % json.dumps(unsigned_card(1, cloze=round_card(1)["cloze"])),
+    )
+    assert got["cloze"].startswith(MARK)
+
+
+def test_successful_reviews_never_take_the_mark_off(tmp_path):
+    out = core(
+        tmp_path,
+        """
+      const set = DeckCore.settings(null);
+      let c = %s;
+      for (const d of ["2026-11-28", "2026-12-05", "2027-01-05", "2027-04-05", "2027-10-05"])
+        c = DeckCore.review(c, 4, d, set);
+      c = DeckComforts.bringBack(DeckComforts.retire(c, "2027-10-05"));
+      [DeckCore.isUnsigned(c), c.cloze, c.reps]
+    """
+        % json.dumps(stored(1)),
+    )
+    assert out == [True, stored(1)["cloze"], 5]
+
+
+def test_the_cram_and_every_list_show_the_mark(tmp_path):
+    c = stored(1, GOOD4, tags=["WID"])
+    out = page(tmp_path, db=db_of(c), actions=[{"set": "tag-filter", "value": "WID"}, "cram"])
+    assert not out["ids"]["cram-bar"]["hidden"]
+    assert not out["ids"]["unsigned"]["hidden"]
+    gone = dict(c, gone=TODAY, deleted={"on": TODAY, "old": False})
+    retired = dict(stored(2, GOOD4), retired=True, retired_on="2026-11-01")
+    out = page(tmp_path, db=db_of(gone, retired))
+    for where in ("deleted-list", "retired-list"):
+        assert "unsigned-mark" in out["ids"][where]["html"]
+
+
+def test_a_signature_takes_the_mark_off_and_nothing_else(tmp_path):
+    c, other = stored(1, GOOD4), stored(2, GOOD4)
+    files = round_files(tmp_path, {})
+    (files / "cards" / "signed.json").write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "cards": [
+                    {"id": c["id"], "session": c["session"], "signed": "2026-11-27"},
+                    {"id": other["id"], "session": "S0009", "signed": "2026-11-27"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = page(tmp_path, db=db_of(c, other), files=files)
+    got = deck_of(out)
+    assert got[c["id"]] == dict(
+        c, unsigned=False, signed="2026-11-27", cloze=round_card(1)["cloze"]
+    )
+    assert got[other["id"]] == other  # another version of the card was signed, not this one
+    assert "no longer marked unsigned" in out["ids"]["status"]["text"]
+    assert out["db"]["deck/summary"]["unsigned"] == [other["fact"]]
+    again = page(tmp_path, db=out["db"], files=files)
+    assert deck_of(again) == got
+
+
+def test_a_card_in_doubt_leaves_review_and_comes_back_when_it_is_settled(tmp_path):
+    c = stored(1, GOOD4)
+    files = round_files(tmp_path, {})
+    path = files / "cards" / "suspended.json"
+    x = {"id": c["id"], "fact": c["fact"], "session": c["session"], "reason": "claim_doubt"}
+    path.write_text(json.dumps({"schema": 1, "cards": [x]}), encoding="utf-8")
+    out = page(tmp_path, db=db_of(c), files=files)
+    assert deck_of(out)[c["id"]]["suspended"] == "claim_doubt"
+    assert out["ids"]["n-due"]["text"] == "0"
+    assert "in doubt" in out["ids"]["status"]["text"]
+    assert "guideline" not in out["ids"]["status"]["text"]
+    assert out["db"]["deck/summary"]["suspended"][0]["reason"] == "claim_doubt"
+    path.write_text(json.dumps({"schema": 1, "cards": []}), encoding="utf-8")
+    back = page(tmp_path, db=out["db"], files=files)
+    assert deck_of(back)[c["id"]] == c
+
+
+def test_the_summary_names_the_unsigned_cards_a_deleted_one_too(tmp_path):
+    gone = stored(1, gone=TODAY, deleted={"on": TODAY, "old": False})
+    laid = stored(3, gone=TODAY)  # replaced: it never comes back
+    out = page(tmp_path, db=db_of(gone, stored(2), laid, stored_card(4)))
+    want = sorted([stored(1)["fact"], stored(2)["fact"]])
+    assert out["db"]["deck/summary"]["unsigned"] == want
+
+
+def test_the_exports_carry_the_mark(tmp_path):
+    cards = [stored(1), stored_card(2)]
+    text = core(tmp_path, "DeckComforts.csv(%s)" % json.dumps(cards))
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert [r["unsigned"] for r in rows] == ["yes", ""]
+    assert rows[0]["cloze"].startswith(MARK) and "https://example.org/widgets" in rows[0]["source"]
+    anki = core(tmp_path, "DeckComforts.anki(%s)" % json.dumps(cards))
+    assert anki == cme.anki_text(cards)  # the close's file and the deck's are one
+    (row,) = [r for r in anki.splitlines() if "UNSIGNED" in r]
+    assert row.startswith(MARK) and "clinical-cme::unsigned" in row

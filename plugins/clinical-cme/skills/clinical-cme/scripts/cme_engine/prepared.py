@@ -27,6 +27,7 @@ from .cards import (
     moved_card_sources,
     round_cards,
     send_rewrites_at_prepare,
+    settle_unsigned_cards,
     suspend_for_records,
 )
 from .claims import claims_round, claims_secret
@@ -978,9 +979,11 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         else:
             secret = None  # already in the ledger: no write for it
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
-    marked = _cards_signed(work, st, today_from(args)) if claims_out else 0
+    marked, settled = _cards_signed(work, st, today_from(args)) if claims_out else (0, 0)
     if marked:
         out["cards_signed"] = marked
+    if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
+        out["cards_settled"] = settled
 
     def stashed(out, _):
         carry = own = None
@@ -1009,6 +1012,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and secret is None
         and taken is None
         and not marked
+        and not settled
         else NEUTRAL,
         guidelines=doc,
         then=stashed,
@@ -1017,16 +1021,19 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
 
 def _cards_signed(work, st, today):
     """#711: mark the waiting cards that `claims --fetched` found signed (W/next's
-    CARDS_SIGNED_FILE, data: only its fact keys are read); returns how many were marked now."""
+    CARDS_SIGNED_FILE, data: only its fact keys are read), and settle those that may go, or went,
+    into the owner's deck marked UNSIGNED (#756); returns how many were marked and settled now."""
     path = os.path.join(work, NEXT_DIR, CARDS_SIGNED_FILE)
     try:
         with open(path, encoding="utf-8") as fh:
-            facts = json.load(fh).get("facts")
+            doc = json.load(fh)
+        facts = doc.get("facts")
     except (OSError, ValueError, AttributeError):
-        return 0
+        return 0, 0
     if not isinstance(facts, list):
-        return 0
-    return mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+        return 0, 0
+    marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+    return marked, settle_unsigned_cards(st, doc, today)
 
 
 def carried_claims(work, info, sid):

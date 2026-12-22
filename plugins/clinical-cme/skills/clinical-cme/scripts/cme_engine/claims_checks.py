@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .cards import CARD_RE, parse_cards
+from .cards import CARD_RE, UNSIGNED_OK, parse_cards
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -27,6 +27,7 @@ from .claims_format import (
     claim_why_waits,
     new_bank,
 )
+from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .lint import (
     BLOCK_RE,
@@ -447,7 +448,8 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
     what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
     id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
-    signature: claim_card_waits, #711)} for each claim the bank holds or will hold: a round's own
+    signature: claim_card_waits, #711, whether the owner's deck may take the card before it comes:
+    claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
     claim by checks_claim_id, a bank claim by its id."""
     records = []
     for cid, c in bank.items():
@@ -478,7 +480,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         for cid, (to, point) in bank_ids.items():
             if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
                 continue  # no sub-topic to read its signature from
-            waits[cid] = ("%s@%s" % (to, point), False)
+            waits[cid] = ("%s@%s" % (to, point), False, False)
             verdict = (verdicts.get(cid) or {}).get("verdict")
             if cid in bank:
                 # a bank claim waits only as the whole bank judged it (claims_plan.json): a
@@ -492,7 +494,10 @@ def checks_uses(bank, new, verdicts, today, waits=None):
                     continue
             try:
                 if claim_card_waits(pool, cid):
-                    waits[cid] = (waits[cid][0], True)
+                    # one the bank holds contested (demoted included) is never released unsigned,
+                    # whatever this round read
+                    sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
+                    waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
@@ -530,6 +535,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
     unsigned = []  # the bank's ids of the claims whose signature the card waits for (#711)
+    may_go = True  # each of them a dose or threshold sound but for its signature (#756)
     held = [(waits or {})[cid][0] for cid in ids if cid in (waits or {})]  # all, re-gated later
     for cid in ids:
         st = status.get(cid, ("unknown",))[0]
@@ -543,6 +549,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         u = uses.get(cid) or {}
         if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
             unsigned.append(waits[cid][0])
+            may_go = may_go and waits[cid][2]
             continue
         if not u.get("card"):
             # the first reason that holds back a card: the key's tier 3 rule is no card's (#711)
@@ -573,6 +580,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             ", ".join(dict.fromkeys(unsigned)),
             ", ".join(dict.fromkeys(held)),
         )
+        if may_go:
+            line += " | %s" % UNSIGNED_OK
     return line
 
 

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.5.0">
+<meta name="cme-deck-version" content="1.6.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -92,6 +92,12 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
 .retired-item .mini{flex:none}
+/* #756: a card on a dose or threshold no physician has signed: the notice above the card, before
+   and after the answer, and the mark in its text wherever the text is shown */
+.unsigned-bar{border:2px solid var(--again);border-radius:10px;padding:10px 12px;font-size:.88rem;display:flex;flex-direction:column;gap:4px}
+.unsigned-bar b{color:var(--again);font-size:1.05rem;letter-spacing:.06em}
+.unsigned-bar a{color:var(--accent);font-weight:600}
+.unsigned-mark{font-family:var(--sans);font-size:.72em;font-weight:700;letter-spacing:.04em;color:var(--again);border:1px solid var(--again);border-radius:6px;padding:1px 6px;white-space:nowrap}
 /* #758: delete a card, undo it, and the old cards with several blanks */
 .undo-bar{display:flex}
 #more summary{cursor:pointer;font-weight:600;font-size:.95rem;padding:6px 0}
@@ -160,6 +166,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   <main class="card" id="card" aria-live="polite">
     <div class="empty" id="empty"><h2 id="empty-h">Loading your cards…</h2><p id="empty-p"></p></div>
     <div id="face" hidden>
+      <div class="unsigned-bar" id="unsigned" role="note" hidden></div>
       <div class="tags" id="tags"></div>
       <div class="cloze" id="cloze"></div>
       <div class="back" id="back" hidden>
@@ -280,14 +287,19 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.5.0";
+  const VERSION = "1.6.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
-                   "replaces"];
+                   "replaces", "unsigned"];
+  // #756: how the text of a card opens while no physician has signed the dose or threshold it asks
+  // (cme.py UNSIGNED_MARK writes it, with `unsigned: true` beside it). Reviews never take it off:
+  // only applySigned does, from the engine's list.
+  const UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] ";
+  const isUnsigned = (c) => !!c && (c.unsigned === true || String(c.cloze || "").startsWith(UNSIGNED_MARK));
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -302,6 +314,8 @@ var DeckCore = (function(){
     for (const k of CONTENT) card[k] = c[k] === undefined ? null : c[k];
     card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
     card.from_gap = !!c.from_gap;
+    card.unsigned = isUnsigned(c);
+    if (card.unsigned && !card.cloze.startsWith(UNSIGNED_MARK)) card.cloze = UNSIGNED_MARK + card.cloze;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
     card.replaces = typeof c.replaces === "string" && c.replaces ? c.replaces : null;   // #664: the statement it was split from
@@ -315,7 +329,7 @@ var DeckCore = (function(){
                          suggestion: null,  // the learner's suggestion for this card: {text, on}; a rewrite settles it
                          reply: null,       // the author's answer to a suggestion not taken up: {text, reason, on}, shown once
                          retired: false,    // #107: taken out of review by the learner, with Bring back
-                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108)
+                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108), "claim_doubt" (#756)
     return card;
   }
   // #106: "This card is wrong": the card is set aside until the next preparation rewrites it;
@@ -457,22 +471,48 @@ var DeckCore = (function(){
     return String(a.session || "") > String(b.session || "");
   }
   // #108: the suspensions the engine sent (cards/suspended.json: [{id, session, reason}], reason
-  // "source_changed": a flag is this page's own). A card listed for the version it holds (its
-  // round) is set aside; a card set aside for a changed source and no longer listed comes back. A
+  // "source_changed", or "claim_doubt" for an UNSIGNED card whose claim was found wrong or changed,
+  // #756: a flag is this page's own). A card listed for the version it holds (its
+  // round) is set aside; a card set aside for either and no longer listed comes back. A
   // card already set aside (a flag, #106) is left as it is. Returns the cards that changed.
+  const ENGINE_REASONS = ["source_changed", "claim_doubt"];
   function applySuspensions(cards, list){
     const want = new Map();
-    for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.reason === "source_changed") want.set(String(x.id), x);
+    for (const x of Array.isArray(list) ? list : []) if (x && x.id && ENGINE_REASONS.includes(x.reason)) want.set(String(x.id), x);
     const out = [];
     for (const c of cards) {
       const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
-      } else if (c.suspended === "source_changed") {
+      } else if (ENGINE_REASONS.includes(c.suspended)) {
         out.push(Object.assign({}, c, {suspended: false}));
       }
     }
     return out;
+  }
+  // #756: the cards whose claims a physician has signed since (cards/signed.json: [{id, session,
+  // signed}]): the version the deck holds (its round) loses the mark and keeps everything else, its
+  // schedule and reviews included. Returns the cards that changed.
+  function applySigned(cards, list){
+    const by = new Map();
+    for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.session) by.set(String(x.id), x);
+    const out = [];
+    for (const c of cards) {
+      const x = isUnsigned(c) ? by.get(c.id) || (c.statement ? by.get(c.statement) : undefined) : undefined;
+      if (!x || x.session !== c.session) continue;
+      const text = String(c.cloze || "");
+      out.push(Object.assign({}, c, {unsigned: false, signed: x.signed || null,
+        cloze: text.startsWith(UNSIGNED_MARK) ? text.slice(UNSIGNED_MARK.length) : text}));
+    }
+    return out;
+  }
+  // the notice of an UNSIGNED card, shown above its text on both sides, with the source's address
+  // (never the source's own words, which could give the answer away before it is shown)
+  function unsignedHTML(c){
+    if (!isUnsigned(c)) return "";
+    const link = (String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0].replace(/[.,;:)\]]+$/, "");
+    return `<b>UNSIGNED</b><span>No physician has signed the dose or threshold on this card. It was checked against its source only: read the source before you rely on it.</span>`
+      + (link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the source</a>` : "");
   }
   const active = (c) => c && !c.gone && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
@@ -567,7 +607,10 @@ var DeckCore = (function(){
         t[0] += 1; if (r[1] > 1) t[1] += 1;
       }
     }
-    return {lapsed, suspended, suggested, recall_by_topic: recall, recall_days: RECALL_DAYS};
+    // #756: the cards still marked UNSIGNED (a deleted one too: it may come back), so that the close
+    // knows which marks are off
+    const unsigned = [...new Set(cards.filter(c => isUnsigned(c) && c.fact && (!c.gone || c.deleted)).map(c => c.fact))].sort().slice(0, DELETED_MAX);
+    return {unsigned, lapsed, suspended, suggested, recall_by_topic: recall, recall_days: RECALL_DAYS};
   }
   // The small document Claude reads at the close (deck/summary): counts only, no card text.
   function summary(cards, today, set, merged){
@@ -590,6 +633,10 @@ var DeckCore = (function(){
   function clozeHTML(text, reveal, blank){
     const re = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
     let out = "", at = 0, m;
+    if (String(text || "").startsWith(UNSIGNED_MARK)) {      // #756: wherever the text is shown
+      out = `<span class="unsigned-mark">UNSIGNED</span> `;
+      text = text.slice(UNSIGNED_MARK.length);
+    }
     while ((m = re.exec(String(text || "")))) {
       out += esc(text.slice(at, m.index));
       const hidden = !Number.isInteger(blank) || +m[1] === blank;
@@ -627,7 +674,7 @@ var DeckCore = (function(){
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
   return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-          esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
+          UNSIGNED_MARK, isUnsigned, applySigned, unsignedHTML, esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>
 
@@ -694,7 +741,7 @@ var DeckComforts = (function(){
   // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
+                       "lapses", "retired", "retired_on", "deleted", "suspended", "flag", "unsigned", "suggestion", "figure", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -739,6 +786,7 @@ var DeckComforts = (function(){
             retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
             deleted: (first("deleted") || {}).on || "",      // #758: the day the learner deleted it
             suspended: first("suspended"), flag: first("flag"),
+            unsigned: use.some(DeckCore.isUnsigned) ? "yes" : "",     // #756: the text says it too
             suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
             figure: (DeckCore.figureOf((use.find(x => DeckCore.figureOf(x.figure)) || {}).figure) || {}).link || "",   // #208: the suggested figure's link
             blanks: group.length > 1 && blanks.length ? blanks : "",
@@ -780,6 +828,7 @@ var DeckComforts = (function(){
       if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
+      if (DeckCore.isUnsigned(c)) tags.push("clinical-cme::unsigned");     // #756: its Text opens with the mark
       if (live.every(x => x.retired)) tags.push("clinical-cme::retired");   // a statement: every blank retired
       out += [ankiField(text(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
@@ -1047,12 +1096,18 @@ var DeckFigures = (function(){
       return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
     }
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("figure-img").hidden = true;
+    showUnsigned();
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
     closeSuggest();
+  }
+  // #756: above the card on both sides, in a cram too
+  function showUnsigned(){
+    $("unsigned").innerHTML = DeckCore.unsignedHTML(cur);
+    $("unsigned").hidden = !$("unsigned").innerHTML;
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -1295,13 +1350,25 @@ var DeckFigures = (function(){
   // (#108): cards/suspended.json, beside the round files. No file (a deck from before it): nothing.
   async function applySuspended(){
     let file = null;
-    try { file = await Store.file("cards/suspended.json"); } catch (e) { return 0; }
+    try { file = await Store.file("cards/suspended.json"); } catch (e) { return {source: 0, doubt: 0}; }
     const changed = DeckCore.applySuspensions(cards, file && file.cards);
     for (const card of changed) {
       await Store.putCard(card);
       cards = cards.map(c => c.id === card.id ? card : c);
     }
-    return changed.filter(c => c.suspended).length;
+    const n = (why) => changed.filter(c => c.suspended === why).length;
+    return {source: n("source_changed"), doubt: n("claim_doubt")};
+  }
+  // #756: the marks a physician's signature has taken off
+  async function applySignedFile(){
+    let file = null;
+    try { file = await Store.file("cards/signed.json"); } catch (e) { return 0; }
+    const changed = DeckCore.applySigned(cards, file && file.cards);
+    for (const card of changed) {
+      await Store.putCard(card);
+      cards = cards.map(c => c.id === card.id ? card : c);
+    }
+    return changed.length;
   }
 
   async function applyRepliesFile(){
@@ -1333,9 +1400,14 @@ var DeckFigures = (function(){
     try { const n = await mergeRounds(); if (n) status(`${n} new card${n === 1 ? "" : "s"} from your last round${n === 1 ? "" : "s"}.`); }
     catch (e) { status("Some new cards could not be added; they will be added on your next visit.", true); }
     try {
-      const n = await applySuspended();
+      const aside = await applySuspended(), n = aside.source, d = aside.doubt;
+      if (d) status(($("status").textContent ? $("status").textContent + " " : "") + `${d} unsigned card${d === 1 ? " is" : "s are"} set aside: the dose or threshold ${d === 1 ? "it rests" : "they rest"} on is now in doubt. Do not rely on ${d === 1 ? "it" : "them"}; ${d === 1 ? "it comes" : "they come"} back once it is settled.`);
       if (n) status(($("status").textContent ? $("status").textContent + " " : "") + `${n} card${n === 1 ? " is" : "s are"} set aside: the guideline ${n === 1 ? "it rests" : "they rest"} on has changed. ${n === 1 ? "It comes" : "They come"} back rewritten after your next round.`);
     } catch (e) { /* applied on the next visit */ }
+    try {
+      const n = await applySignedFile();
+      if (n) status(($("status").textContent ? $("status").textContent + " " : "") + `${n} card${n === 1 ? " is" : "s are"} no longer marked unsigned: a physician has signed ${n === 1 ? "its" : "their"} dose or threshold.`);
+    } catch (e) { /* applied on the next visit; the mark stays until then */ }
     if (answered) status(($("status").textContent ? $("status").textContent + " " : "") + `The author answered ${answered} of your suggestion${answered === 1 ? "" : "s"}: you will see the answer on the card.`);
     await initComforts();
     showCard();
@@ -1404,6 +1476,7 @@ var DeckFigures = (function(){
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
     $("figure-img").hidden = true;
+    showUnsigned();
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
