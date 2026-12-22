@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "5.13.0"  # page.html carries <meta name="cme-page-version" content="5.13.0">
+PAGE_VERSION = "5.13.1"  # page.html carries <meta name="cme-page-version" content="5.13.1">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes

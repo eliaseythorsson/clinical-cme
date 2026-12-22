@@ -84,7 +84,7 @@ hits rather than listing them for review. It also sees only what was sent (not t
 reasoning or tool calls), and matches a diagnosis only as the key words it.
 
 **A deliberate exception.** Rounds run in themed blocks, and the learner is told the block's domain
-("Block: Cardiology, round 4 of 12"). Domain-level blinding is given up for coherence; topics stay
+("Block: Cardiology, round 4 of 6"). Domain-level blinding is given up for coherence; topics stay
 blind ([ADR 0003](adr/0003-themed-blocks.md)).
 
 ## Who writes, who grades, who checks
@@ -157,26 +157,31 @@ at the next progress review ([ADR 0011](adr/0011-guideline-tags-overlaid-not-rew
 The schedule is computed by the engine from the ledger, under unit test
 ([`spacing.md` §4](../plugins/clinical-cme/skills/clinical-cme/references/spacing.md#4-spacing-rules-applied-by-save-and-close)).
 
-**Answers and confidence.** Each topic sits on a ladder of intervals (1, 3, 7, 16, 35, 90 days by
-default). Mastery 4 or above advances a step, 2.5–3.5 holds, 2 or below resets. A correct MCQ
-marked "guess" counts as at most 3. A wrong answer marked "sure" is a **confident error**: the step
-resets and a misconception gap opens. No topic returns within three days, so a retest is not
-answered from feedback still in short-term memory.
+**The spacing preset.** The learner chooses how soon topics return: Focused, Balanced or Wide, the
+default ([ADR 0026](adr/0026-spacing-presets-wide-by-default.md)). The numbers below are Wide's;
+all three are in [`spacing.py`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/spacing.py).
+
+**Answers and confidence.** Each topic sits on a ladder of intervals (21, 45, 90, 180, 365, 545
+days). Mastery 4 or above advances a step, 2.5–3.5 holds, 2 or below resets; a topic missed only on
+facts keeps its step, and the facts go to flashcards. A correct MCQ marked "guess" counts as at most
+3. A wrong answer marked "sure" is a **confident error**: the step resets and a misconception gap
+opens. No topic returns within 21 days, so a retest is not answered from feedback still in
+short-term memory.
 
 **Reflection.** Comfort two or more above graded mastery marks a topic overconfident: it does not
-advance and returns in three days. Mastery two or more above comfort (and at least 4) advances at
-half the interval. Each shaky area the learner names becomes a gap on a blueprint topic, due within
-a week. Comfort ratings weight how often new topics are drawn from each domain, but a high rating
+advance and returns as soon as that rest allows. Mastery two or more above comfort (and at least 4)
+advances at half the interval. Each shaky area the learner names becomes a gap on a blueprint topic,
+which also returns as soon as the rest allows. Comfort ratings weight how often new topics are drawn from each domain, but a high rating
 counts only as far as the graded answers bear it out, since physicians' self-assessment tracks
 measured performance poorly, worst where performance is weakest
 ([`analysis_framework.md` §1.1](../plugins/clinical-cme/skills/clinical-cme/references/analysis_framework.md)).
 A gap closes only when an item tests it, or when the learner closes it.
 
-**Themed blocks.** Rounds run in blocks of 12 on one domain: over a block, about 60% of short
-questions from the theme, 25% due repeats, 15% wildcards; the case always on the theme. The next
+**Themed blocks.** Rounds run in blocks of 6 on one domain: over a block, about 30% of short
+questions from the theme, 20% due repeats, 50% wildcards from other domains; the case always on the
+theme. The next
 theme is proposed from blueprint weight, measured weakness, open gaps and time since the domain's
-last block; the learner can change it. No topic appears in three rounds in a row,
-and a topic missed twice in a block waits at least a week ([ADR 0003](adr/0003-themed-blocks.md)).
+last block; the learner can change it. No topic appears in three rounds in a row ([ADR 0003](adr/0003-themed-blocks.md)).
 
 **Flashcards.** Facts that must be known by heart (a dose per kilogram, a threshold) become cloze
 cards, written by the author with the key, sealed like it, and released only when their item is
@@ -208,7 +213,7 @@ from the engine), given in the R2C2 feedback structure and ending in an agreed c
 
 ## Evaluation so far
 
-**The test suite.** About 2,190 pytest tests (8.4.0), run by CI on Python 3.12 and 3.8 for every
+**The test suite.** More than 5,800 pytest tests (8.16.0), run by CI on Python 3.12 and 3.8 for every
 pull request, cover the engine, the learner page and deck, and the simulation harness; synthetic
 ledgers pin the scheduler's behaviour ([`tests/fixtures/`](../tests/fixtures/)). They test the
 code, not the clinical content.
@@ -220,8 +225,10 @@ plays a learner persona: `strong`, `weak-overconfident` (about half wrong, "sure
 relays the messages and runs automatic checks (blinding, saving, a verbatim log, writing
 standards, marks before text, card release, the persona's expected outcome). A third agent, the **quality scorer**, rates each item, feedback message and card
 1–5 (accuracy, currency for the region, one defensible key, pitch, fairness of grades) with a note
-and concerns for a clinician. The 29 reports in [`sim/reports/`](../sim/reports/) (2026-11-21 to
-2026-11-30, versions 4.3.1 to 8.0.0) have item means of 3.5–5.0 and feedback means of 3.0–4.67.
+and concerns for a clinician. Of the 34 reports in [`sim/reports/`](../sim/reports/) (2026-11-21 to
+2026-12-11, versions 4.3.1 to 8.12.0), the 29 up to 8.0.0 were scored: item means of 3.5–5.0 and
+feedback means of 3.0–4.67. The five since had no quality scorer: they measured the evidence check
+and the preparation of the next round.
 
 Limits of this evidence:
 
@@ -230,7 +237,7 @@ Limits of this evidence:
   versions and never fail a run or block a merge
   ([ADR 0004](adr/0004-no-clinical-correctness-judge.md)).
 - **Small.** About one run per persona per version; no estimate of variance.
-- **Not the real setting.** Every committed run used `helpers=false`, so one model wrote and
+- **Not the real setting.** No committed run started a helper agent, so one model wrote and
   graded: the author–examiner split and the separate checker have not been exercised by the
   simulation. Runs happen in Claude Code, not the app.
 

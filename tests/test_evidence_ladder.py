@@ -343,3 +343,56 @@ def test_the_fetch_falls_back_to_git_when_gh_fails(tmp_path):
     assert sorted(os.listdir(work)) == ["library.db.gz"]  # gh's error body did not replace it
     assert (work / "library.db.gz").read_bytes() == b"the database"
     assert os.listdir(str(tmp_path / "tmp")) == []
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+def test_the_library_is_written_back_with_git_first_and_the_line_works(tmp_path):
+    """#606 (S0052): a cloud session's proxy refused the write by `gh`, and git's push worked, so
+    evidence_library.md gives git first. Its line, run as written, changes that one file only,
+    leaves no copy behind, and fails when the repository is out of reach."""
+    here = os.path.join(os.path.dirname(cme.__file__), "..", "references")
+    with open(os.path.join(here, "evidence_library.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    back = text[text.index("- **Put it back** once the checkers are done") :]
+    assert back.index("**with git first**") < back.index(".library-push") < back.index("-X PUT")
+    papers = " ".join(text[text.index("- **Put it back** after the close") :].split())
+    assert papers.index("git first") < papers.index("then `gh`")
+    command = back.split("```\n")[1]
+    github = tmp_path / "github"
+    origin = github / "someone" / "their-library"
+    seed = tmp_path / "seed"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(
+        ["git", "-C", str(origin), "config", "uploadpack.allowFilter", "true"], check=True
+    )
+    subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+    (seed / "confirmed.jsonl").write_text("OLD\n")
+    (seed / "suggested.jsonl").write_text("PAPERS\n")
+    subprocess.run(git + ["-C", str(seed), "add", "."], check=True)
+    subprocess.run(git + ["-C", str(seed), "commit", "-q", "-m", "seed"], check=True)
+    subprocess.run(["git", "-C", str(seed), "push", "-q", str(origin), "main"], check=True)
+    env = dict(
+        os.environ,
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="url.%s/.insteadOf" % github.as_uri(),
+        GIT_CONFIG_VALUE_0="https://github.com/",
+        GIT_ALLOW_PROTOCOL="file",
+    )
+    work = tmp_path / "my work"
+    work.mkdir()
+    (work / "confirmed.jsonl").write_text("NEW\n")
+
+    def write_back(repo):
+        line = command.replace("<work>", str(work)).replace("<owner>/<repo>", repo)
+        return subprocess.run(["sh", "-c", line], env=env, capture_output=True, text=True)
+
+    def held(name):
+        show = ["git", "-C", str(origin), "show", "main:" + name]
+        return subprocess.run(show, check=True, capture_output=True, text=True).stdout
+
+    run = write_back("someone/their-library")
+    assert run.returncode == 0, run.stderr
+    assert held("confirmed.jsonl") == "NEW\n" and held("suggested.jsonl") == "PAPERS\n"
+    assert write_back("someone/no-such-library").returncode != 0
+    assert os.listdir(work) == ["confirmed.jsonl"]
