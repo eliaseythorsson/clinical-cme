@@ -33,8 +33,8 @@ minutes of further reading (#710); a `reading_minutes` left in an older form is 
 - `self_gaps` map each shaky area to a blueprint ID; an untested topic is created (or pulled
   forward) to within seven days. If no ID fits, make one in the blueprint's style and say so.
 - `items` carries any score changed after a dispute (matched by `type` and `topic`, and by `item`, its key id, where
-  two are alike); the coding of a
-  changed item may be updated the same way (`"coding": {…}` replaces it).
+  two are alike: told apart only in the job that saved the round; later neither score changes, and the
+  dispute goes in part B); the coding of a changed item may be updated the same way (`"coding": {…}` replaces it).
 - `learner_scores`: a score the learner sets themselves ("record it as 4"; `disputes.md`
   §1), matched by topic, and by `item` (its key id) or `type` where the round has two items on the topic. `item` is also
   the name used in the log. Applied after `items`, so `graded` is the examiner's final score.

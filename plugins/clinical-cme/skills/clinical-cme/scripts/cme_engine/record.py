@@ -1574,11 +1574,12 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None, keys=
                             ),
                         )
                     )
-                it = hits[-1]
-                ambiguous.append(
-                    "round %s has %d items %s %s and this job cannot tell them apart: the new score "
-                    "went to the last of them" % (sid, len(hits), ch.get("type"), ch.get("topic"))
+                ambiguous.append(  # a later job, without the key's ids: no score rather than a wrong one
+                    "round %s has %d items %s %s and this job cannot tell them apart: neither score "
+                    "was changed. Tell the learner, and put the dispute in part B"
+                    % (sid, len(hits), ch.get("type"), ch.get("topic"))
                 )
+                continue
             if not it:  # never dropped: it may be the score a dispute the learner won gave
                 die(
                     "the reflection's `items` names %s %s, which round %s does not hold (items: "
