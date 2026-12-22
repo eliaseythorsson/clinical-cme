@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "5.13.1"  # page.html carries <meta name="cme-page-version" content="5.13.1">
+PAGE_VERSION = "5.14.0"  # page.html carries <meta name="cme-page-version" content="5.14.0">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -79,6 +79,17 @@ DEFAULT_CONFIG = {
     # (`websites --result`, websites.py); None: never checked
     "websites": None,
     "websites_reminder": True,  # false: the learner declined the setup of the websites for good
+}
+# Two kinds of round that take turns (issue #759): `mcqs`, `focused` and `case` are the first and
+# the optional `config.other_round`, an object of the same three, is the second; without it (every
+# ledger from before) all rounds are the first. What setup gives a new learner who names no mix:
+# two focused questions, then the case alone. DEFAULT_CONFIG keeps the single mix: it is also what
+# an existing ledger that lacks a setting reads.
+NEW_LEARNER_ROUNDS = {
+    "mcqs": 0,
+    "focused": 2,
+    "case": False,
+    "other_round": {"mcqs": 0, "focused": 0, "case": True},
 }
 DEFAULT_PROFILE = {
     "display_name": None,

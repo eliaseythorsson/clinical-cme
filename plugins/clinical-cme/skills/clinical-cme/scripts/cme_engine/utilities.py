@@ -290,6 +290,21 @@ def check_round_mix(cfg):
         die("a round needs at least one item: MCQs, focused questions or the case")
 
 
+def check_other_round(cfg):
+    """Validate config.other_round (issue #759), the second of two rounds that take turns, after a
+    change; null, or the same mix as the first, is no second round."""
+    other = cfg.get("other_round")
+    if other is not None:
+        if not isinstance(other, dict) or set(other) - {"mcqs", "focused", "case"}:
+            die('other_round must be {"mcqs": …, "focused": …, "case": …}, or null for one mix')
+        other = dict({"mcqs": 0, "focused": 0, "case": False}, **other)
+        check_round_mix(other)
+    if other is None or all(other[k] == cfg[k] for k in other):
+        cfg.pop("other_round", None)
+    else:
+        cfg["other_round"] = other
+
+
 def parse_stamp(v):
     """An ISO time as written by the page (`...Z`, with milliseconds) or by now_ts(), as an aware
     datetime; None when it is not one."""
@@ -323,6 +338,15 @@ def mix_text(counts):
             )
         )
     return " + ".join(parts) or "no items"
+
+
+def rounds_text(first, other=None):
+    """The rounds in words: one mix, or the two that take turns."""
+    if not other:
+        return mix_text(first)
+    if all(first[k] == other[k] for k in ("mcqs", "focused")):
+        return mix_text(dict(first, case=True, case_every=2))
+    return "%s, then %s, taking turns" % (mix_text(first), mix_text(other))
 
 
 def apply_paragraphs(state, prefs, warnings):

@@ -29,11 +29,14 @@ from .themed_blocks import (
     change_theme,
     domain_name,
     mix_estimate,
+    plan_counts,
     propose_theme,
     time_hint,
 )
 from .usage import (
     GUIDELINE_SWEEPS,
+    MIX_KEYS,
+    OTHER_ROUND,
     PRESET_KEYS,
     USAGE_MODES,
     effective_config,
@@ -41,13 +44,14 @@ from .usage import (
     figures_status,
     guideline_context,
     listening_status,
-    mix_in_force,
     note_set_by_learner,
     podcast_sources,
+    round_mixes,
     usage_status,
 )
 from .utilities import (
     canon_domain,
+    check_other_round,
     check_paragraphs,
     check_round_mix,
     clip,
@@ -61,6 +65,7 @@ from .utilities import (
     mix_text,
     now_ts,
     parse_date,
+    rounds_text,
     set_paragraphs,
     today_from,
     tools_profile,
@@ -280,12 +285,14 @@ def round_estimate(st):
     """What settings and init print about the round: the mix, its estimate and, once rounds
     are timed, what the estimate rests on (`basis`) and the hint."""
     mix, minutes, n = mix_estimate(st)
-    force = mix_in_force(st)
-    out = {"mix": mix_text(force if force["case_every"] > 1 else mix), "estimated_minutes": minutes}
-    if force["case_every"] > 1:
-        out["next_round"] = mix_text(
-            mix
-        )  # the estimate is for the next round, with or without its case
+    first, other = round_mixes(st)
+    out = {"mix": rounds_text(first, other), "estimated_minutes": minutes}
+    if other:  # two rounds that take turns: the estimate is the next one's, and each has its own
+        out["next_round"] = mix_text(mix)
+        out["each"] = [
+            {"mix": mix_text(m), "estimated_minutes": mix_estimate(st, m)[1]}
+            for m in (first, other)
+        ]
     if n:
         out["basis"] = based_on(n)
     hint = time_hint(st)
@@ -388,6 +395,12 @@ def cmd_settings(args):
     cfg_changes = load_json_arg(args.config) if args.config else {}
     prof_changes = load_json_arg(args.profile) if args.profile else {}
     check_setting_changes(cfg_changes or {})
+    if (
+        any(k in (cfg_changes or {}) for k in MIX_KEYS)
+        and OTHER_ROUND not in cfg_changes
+        and usage_status(st)["case_every"] > 1
+    ):  # a mix of their own in place of the preset's: no second round from before comes with it
+        st["config"].pop(OTHER_ROUND, None)
     deep_merge(st["config"], cfg_changes or {})
     note_set_by_learner(st["config"], cfg_changes or {})
     if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:
@@ -415,8 +428,9 @@ def cmd_settings(args):
         st["profile"]["podcast_sources"] = podcast_sources(
             st["profile"]["podcast_sources"], "profile.podcast_sources"
         )
-    if any(k in (cfg_changes or {}) for k in ("mcqs", "focused", "case")):
+    if any(k in (cfg_changes or {}) for k in MIX_KEYS + (OTHER_ROUND,)):
         check_round_mix(st["config"])
+        check_other_round(st["config"])
         if "round_set_at" not in cfg_changes:
             st["config"]["round_set_at"] = (
                 now_ts()
@@ -440,6 +454,11 @@ def cmd_settings(args):
         for k in changed_keys(settings_in_effect(was, "config"), settings_in_effect(st, "config"))
         if k not in CONTENT_NEUTRAL_CONFIG
     ]
+    mix_named = any(k in affects for k in MIX_KEYS + (OTHER_ROUND,))
+    # of two rounds that take turns, a change to the one that is not next leaves the next as it was
+    mix_kept = plan_counts(dict(st, config=was["config"])) == plan_counts(st)
+    if mix_kept:
+        affects = [k for k in affects if k not in MIX_KEYS + (OTHER_ROUND, "case_every")]
     affects += [
         "profile." + k
         for k in changed_keys(settings_in_effect(was, "profile"), settings_in_effect(st, "profile"))
@@ -478,7 +497,9 @@ def cmd_settings(args):
             if affects
             else {
                 "kept": True,
-                "why": "kept: nothing that changes what a round contains was changed",
+                "why": "kept: the next round's mix is as it was"
+                if mix_kept and mix_named
+                else "kept: nothing that changes what a round contains was changed",
             }
         )
         return out
