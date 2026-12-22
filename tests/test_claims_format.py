@@ -1643,6 +1643,59 @@ def test_a_date_is_a_day_of_the_calendar_and_a_time_is_on_one():
         assert not cme.claim_at_ok(bad), bad
 
 
+def test_a_time_is_compared_as_the_moment_it_names():
+    key = cme.claim_at_key
+    same = ("2026-12-13T09:00:00Z", "2026-12-13T09:00", "2026-12-13T11:00:00.000+02:00")
+    assert {key(t) for t in same + ("2026-12-13T07:30:00-01:30",)} == {"2026-12-13T09:00:00.000000"}
+    assert (
+        key("2026-12-13T09:00:00Z") < key("2026-12-13T09:00:00.0000019Z") < key("2026-12-13T09:01Z")
+    )
+    assert key("2026-12-13") == "2026-12-13T00:00:00.000000"
+    assert key("2026-12-13T00:30:00+01:00")[:10] == "2026-12-12"
+    for bad in (
+        "2026-12-13T24:00:00Z",
+        "2026-12-13T10:60Z",
+        "2026-12-13T10:00:00+24:00",
+        "2026-12-13T10:00:00+01:60",
+        "0001-01-01T00:00:00+01:00",
+        "2026-99-99",
+        20261213,
+    ):
+        assert key(bad) is None and not cme.claim_at_ok(bad), bad
+    order = cme.claim_signature_key
+    assert order("sign", "2026-12-13T09:00:00Z") < order("withdraw", "2026-12-13T09:00:00Z")
+    assert order("dispute", "2026-12-13") > order("sign", "2026-12-13T23:59:59.999999Z")
+    assert order("sign", "2026-12-13") < order("sign", "2026-12-13T00:00:01Z")
+    assert order("dispute", "soon") == ("", True)
+
+
+def test_a_signed_claim_that_is_rejected_or_lapses_loses_its_signatures_date():
+    """It kept `signed`, which the entry check takes on no such standing: the merge or the lapse
+    that wrote it left a bank that no later merge could write to."""
+    signed = claim("c1", kind="threshold", standing="signed", signed="2026-12-10")
+    bank = cme.bank_from_files([signed])
+    title = signed["source"]["title"]
+    for action in (
+        {"type": "review", "who": "owner", "id": "c1", "agree": False, "date": "2026-12-14"},
+        {"type": "new_edition", "source": title},
+    ):
+        after = cme.claims_reduce(bank, action, clinicians=("owner",))
+        assert after["changed"] == ["c1"]
+        line = {k: v for k, v in after["claims"][0].items() if k not in cme.CLAIM_PRIVATE}
+        assert line["standing"] in ("withdrawn", "lapsed") and "signed" not in line
+        assert cme.claim_problems(line) == []
+    assert bank["claims"][0]["signed"] == "2026-12-10"  # the bank given is not changed
+    # one demoted keeps it: the signing page shows that it was signed
+    reads = [
+        {"claim": "c1", "point": signed["point"], "round": "%016x" % n, "date": "2026-12-12"}
+        for n in range(3)
+    ]
+    reads = [dict(r, verdict="disagree", says="Another value.") for r in reads]
+    after = cme.claims_reduce(cme.bank_from_files([signed], reads), {"type": "demote"})
+    assert after["claims"][0]["standing"] == "contested"
+    assert after["claims"][0]["signed"] == "2026-12-10"
+
+
 @pytest.mark.parametrize(
     "name",
     ["CLAIM_ID_RE", "CLAIM_POINT_RE", "CLAIM_DATE_RE", "CLAIM_AT_RE", "CLAIM_URL_RE"]
