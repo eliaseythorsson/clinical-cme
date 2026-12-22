@@ -706,6 +706,7 @@ def card_claim_line(fact, ids, claims, uses, waits, bank, when):
 
 CLASH_WHY = "one id names two claims"
 UNREAD_WHY = "its text is not the one that was read against its page"
+UNREACHED_WHY = "its page could not be read in this round"
 
 
 def _claim_clashes(bank, new):
@@ -794,6 +795,10 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
     for c in all_new:
         if c["id"] not in verdicts and c["id"] not in clashes:
             uses[c["id"]] = {"key": False, "teach": False, "card": False, "why": [UNREAD_WHY]}
+        elif (verdicts.get(c["id"]) or {}).get("verdict") == "unreachable":
+            uses.setdefault(
+                c["id"], {"key": False, "teach": False, "card": False, "why": [UNREACHED_WHY]}
+            )
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
@@ -1114,11 +1119,15 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     for kid, ids in checks_key_claims(text).items():
         for cid in ids:
             u = uses.get(cid)
+            st = status.get(cid, ("",))[0]
+            # `not verified`: also a claim whose page could not be read, the round's own or a bank
+            # claim that the author keyed on for its `if_confirmed`
             unread = u and u.get("why") in ([UNREAD_WHY], [CLASH_WHY])
-            if (unread or status.get(cid, ("",))[0] == "confirmed") and u and not u.get("key"):
-                why = "; ".join(
-                    w for w in u.get("why") or [] if not w.startswith("checked in one session")
-                )
+            if (unread or st in ("confirmed", "not verified")) and u and not u.get("key"):
+                whys = [w for w in u.get("why") or [] if not w.startswith("checked in one session")]
+                if st == "not verified" and not unread and UNREACHED_WHY not in whys:
+                    whys.append(UNREACHED_WHY)
+                why = "; ".join(whys)
                 add(
                     {
                         "kind": "teach_only_key",

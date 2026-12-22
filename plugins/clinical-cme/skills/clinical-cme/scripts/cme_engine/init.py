@@ -297,10 +297,15 @@ def cmd_validate(args):
             "unreflected names session %s, which is not in the ledger" % st["unreflected"]
         )
     for tid, t in st["topics"].items():
-        if isinstance(t, dict) and t.get("due") and not parse_date(t["due"]):
+        if not isinstance(t, dict):
+            problems.append("topic %s is not an object" % tid)
+        elif t.get("due") and not parse_date(t["due"]):
             problems.append("topic %s has a bad due date" % tid)
     gap_ids = set()
     for g in st["gaps"]:
+        if not isinstance(g, dict):
+            problems.append("a gap that is not an object")
+            continue
         if g.get("topic") not in st["topics"]:
             problems.append("gap for unknown topic %s" % g.get("topic"))
         if g.get("id") and g["id"] in gap_ids:

@@ -470,6 +470,8 @@ def shape_problems(st):
             ok = isinstance(v, types) and not (isinstance(v, bool) and types is int)
         if not ok:
             names = types if isinstance(types, tuple) else (types,)
+            # a type of several is one of a nullable field's two (NUMBER, NONE)
+            names = [t for n in names for t in (n if isinstance(n, tuple) else (n,))]
             out.append(
                 "%s is %s, not %s"
                 % (
@@ -579,6 +581,8 @@ def to_previous(sess):
             for k in ("topic", "subtopic", "presentation", "diagnosis", "twist")
             if sess["case"].get(k)
         }
+    if sess.get("key_learning"):  # how many: whether each was re-checked (guideline_recheck)
+        out["points"] = len(sess["key_learning"])
     if sess.get("url"):
         out["url"] = sess["url"]
     if sess.get("block"):

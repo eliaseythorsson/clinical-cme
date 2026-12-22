@@ -116,6 +116,20 @@ def region_keep(r):
     return out
 
 
+def newest_edition(idx, tag):
+    """The tag a region line for `tag` answers for now: the newest edition down the chain of the
+    editions' supersessions (a region's or a set's own line ends it). A record without `why` was
+    filed before #502 and votes as an edition's (central_records.WHY)."""
+    seen = set()
+    while tag not in seen:
+        seen.add(tag)
+        r = idx.get(tag) or {}
+        if r.get("status") != "superseded" or r.get("why") not in (None, "edition"):
+            break
+        tag = r["superseded_by"]
+    return tag
+
+
 # The three kinds of results file (results_kind), each filed by a filer of its own (#613): which
 # tags it may answer when no list is beside it, which sets a line goes into, which lines it refuses,
 # whether a `current` with no page read is downgraded (#504), a superseded record's `why`, how its
@@ -137,7 +151,7 @@ class EditionLines:
     def targets(self, t, now, sets, name):
         return [n for n in sets if t in now[n]]
 
-    def refused(self, sets, name, t, r):
+    def refused(self, sets, name, t, results):
         return None
 
     def file(self, s, n, mine, today, by_set):
@@ -147,7 +161,9 @@ class EditionLines:
 
 class RegionLines:
     """A set's region list's lines (`region-<set>_results_<n>.md`): that set's `region_*` fields;
-    a `superseded` replaces the tag in that set alone, by the region's own guideline (#502)."""
+    a `superseded` replaces the tag in that set alone, by the region's own guideline (#502). A tag
+    whose new edition is on record (often filed a moment before, from the same run) keeps that
+    answer: the line is filed on the new edition (newest_edition), the document cited now."""
 
     why = "region"
     tally, statuses = "regional_filed", REGION_STATUSES
@@ -159,23 +175,46 @@ class RegionLines:
     def targets(self, t, now, sets, name):
         return [name]
 
-    def refused(self, sets, name, t, r):
-        if r["status"] == "changed":
+    def refused(self, sets, name, t, results):
+        if results[t]["status"] == "changed":
             return "changed is the edition's"
-        if not (cme.guideline_records(sets[name]).get(t) or {}).get("last_checked"):
+        idx = cme.guideline_records(sets[name])
+        if not (idx.get(t) or {}).get("last_checked"):
             return "its edition was never checked"
+        new = newest_edition(idx, t)
+        if new == t:
+            return None
+        lines = {u: r for u, r in results.items() if r["status"] != "changed"}
+        if new in lines or region_date(idx.get(new)):
+            return "its new edition (%s) has a region's answer of its own" % new
+        mine = self.answer(idx, new, results[t])
+        for u in sorted(lines):
+            if newest_edition(idx, u) == new and self.answer(idx, new, lines[u]) != mine:
+                return "%s has the same new edition (%s) and another answer" % (u, new)
         return None
+
+    def answer(self, idx, t, r):
+        """(status, the region's guideline) of the line `r` as filed on the edition `t`: a pick that
+        is `t` itself, or leads to it down its own supersessions, says there is none better."""
+        if r["status"] == "superseded" and cme.current_tag(r["superseded_by"], idx) == t:
+            return "current", None
+        return r["status"], r["superseded_by"]
 
     def file(self, s, n, mine, today, by_set):
         idx = cme.guideline_records(s)
+        answers = {}
         for t, r in mine.items():
+            t = newest_edition(idx, t)
+            status, by = self.answer(idx, t, r)
+            answers[t] = dict(r, status=status, superseded_by=by)
+        for t, r in answers.items():
             if r["status"] != "superseded":
                 rec = idx[t]
                 rec.update(region_checked=cme.iso(today), region_status=r["status"])
                 rec.pop("region_note", None)
                 if r["status"] == "uncertain" and r["note"]:
                     rec["region_note"] = r["note"]
-        sup = {t: r for t, r in mine.items() if r["status"] == "superseded"}
+        sup = {t: r for t, r in answers.items() if r["status"] == "superseded"}
         new = file_lines(
             s,
             sup,
@@ -203,7 +242,7 @@ class SetLines:
     def targets(self, t, now, sets, name):
         return [name]
 
-    def refused(self, sets, name, t, r):
+    def refused(self, sets, name, t, results):
         return None
 
     def file(self, s, n, mine, today, by_set):
@@ -213,6 +252,7 @@ class SetLines:
 
 
 FILERS = {"editions": EditionLines(), "regional": RegionLines(), "set": SetLines()}
+FILING_ORDER = ("editions", "set", "regional")
 
 
 def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
@@ -230,8 +270,12 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
     not_filed, by_set, read, not_read_all = [], {}, 0, []
     tallies = {"filed": filed, "regional_filed": regional_filed}
-    for f in args.results:
-        kind, name = results_kind(f, sets, args.region)
+    # The editions first, the regions last, whatever the order named: a region line is filed on the
+    # edition in force (RegionLines), and may answer a tag cited before this filing replaced it.
+    kinds = {f: results_kind(f, sets, args.region) for f in args.results}
+    first = {n: set(central_now(s, tags)) for n, s in sets.items()}
+    for f in sorted(args.results, key=lambda f: FILING_ORDER.index(kinds[f][0])):
+        kind, name = kinds[f]
         filer = FILERS[kind]
         if not os.path.isfile(f):
             missing.append(f)
@@ -251,17 +295,18 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
                 if line.startswith("- ")
             }
         else:
-            asked = filer.asked(now, name)
+            asked = filer.asked(now, name) | (first[name] if kind == "regional" else set())
         for t in sorted(set(results) & marked):
             not_filed.append({"set": name, "tag": t, "why": "not checkable"})
             del results[t]
         for t in sorted(set(results) - asked):
             not_listed.append(t)
             del results[t]
+        read_lines = dict(results)  # as read: a line refused below still speaks against another
         targets = {t: filer.targets(t, now, sets, name) for t in results}
         for t in sorted(results):
             r = results[t]
-            refused = filer.refused(sets, name, t, r) if targets[t] else None
+            refused = filer.refused(sets, name, t, read_lines) if targets[t] else None
             if not targets[t]:
                 not_listed.append(t)
                 del results[t]
