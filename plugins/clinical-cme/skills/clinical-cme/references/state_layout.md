@@ -86,12 +86,12 @@ job's steps the store already holds (`publishing.md`, ADR 0010); nothing else re
 
 `deck` (page store, kept from the first `save` that releases cards, `deck.md`): `{"url", "sessions",
 "owed", "due", "as_of"}`: the deck artifact's link (null until a close knows it), the rounds whose
-card files were sent (the last 60, listed in the deck's `cards/index.json`), the rounds whose
+card files were sent (the last 60), the rounds whose
 released cards no close has sent yet (a round whose close never ran is sent by a later close),
-and about how many cards were due as of the last close that read the deck's summary. With #106
-(`deck.md` §5) also, once a close read a summary: `review` (`struggling`, `suspended`, `recall`:
-{topic: [reviews, recalled]}, `recall_days`), `rewrite` (the cards to rewrite, the plan's `cards_rewrite`: `fact`, `reason`, `tags`. Reason
-`flagged`: flagged wrong on the deck page, refreshed from each summary. Reason `source_changed`
+and about how many cards were due as of the last close that read the deck's summary. Also
+(`deck.md` §5), once a close read a summary: `review` (`struggling`, `suspended`, `recall`:
+{topic: [reviews, recalled]}, `recall_days`), `rewrite` (the cards to rewrite, the plan's `cards_rewrite`: `fact`, `reason`, `tags`. Reasons
+`suggested`, `claim_doubt`: `deck.md` §5, §7. `flagged`: flagged wrong on the deck page, refreshed from each summary. Reason `source_changed`
 (#108; a folder store has a `deck` holding only this list): the card's guideline moved on, written
 by `finish-prepare` and `tag-checks --results` from the check records (the tag superseded, or
 changed with its `since` after the card's `checked`), lifted when a later check takes it back,

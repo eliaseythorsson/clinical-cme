@@ -10,7 +10,7 @@ Re-check the point, in this order, stopping once it is settled (#719):
 1. **The record** of the claim the point rests on, in the part's evidence file: its source, its
    date and how firm it is (signed, corroborated, checked, expert opinion not yet signed, not
    verified).
-2. **`cme.py evidence-match`** for the disputed point: the bank and the learner's library, no web.
+2. **`cme.py evidence-match`** for the disputed point: the open index and the learner's library, no web.
 3. **The web** (the primary source, read as SKILL.md's tools row says), whenever the learner cites a source or says guidance has
    changed; the claim is not signed or corroborated, is not verified, or its source may have a
    newer edition; steps 1 and 2 are empty or disagree; or the learner argues from something the
@@ -78,7 +78,7 @@ after your grading stands.
 Said in any words (also "stop this loop", "I disagree with the premise, drop it"), it is one
 action with one entry, the same before or after the close: the learner's score for the item
 (5 unless they name one), every open gap on that topic closed by the learner, and the topic
-scheduled at the longest interval (90 days by default), whatever drill-down or gaps would have
+scheduled at the longest interval (545 days with Wide), whatever drill-down or gaps would have
 said. The learner's judgement decides: do it at once, without arguing, and do not ask them to
 choose between a score and a gap. No topic is retired for good: after the interval it comes
 back like any other.

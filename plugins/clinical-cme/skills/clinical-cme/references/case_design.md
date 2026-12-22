@@ -21,13 +21,11 @@ are presented, answered **and given their feedback before** the case is shown
 the teaching in their feedback, from cueing the case, they must be about something else
 entirely. Everything below about MCQs applies to focused questions too. `plan` enforces this:
 
-- **Outside a domain round**, no MCQ comes from the case's domain.
+- **Only the theme** (the plan's `block`), or a domain asked for, may be shared with the case.
 - **No MCQ is related to the case topic.** Related means a blueprint cross-reference in either
   direction ("(see RENAL-02)", "(see also PULM/HEME)"), a shared reference, or a shared
   significant word in the topic labels (for example two "sepsis" topics).
-- MCQs prefer domains different from each other as well.
-- **In a domain round** ("a cardiology round"), MCQs may share the domain, but never the case's
-  topic or anything related to it.
+- Off the theme, MCQs prefer domains different from each other as well.
 
 Each MCQ and focused item from `plan` carries a `separation` note. The selector works on topic
 labels; you must also check the content:

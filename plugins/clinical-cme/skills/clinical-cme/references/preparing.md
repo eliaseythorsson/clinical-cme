@@ -20,7 +20,7 @@ round that was not prepared (in `unprepared.md`)
   the examiner may run them only after a part's answers are in. Checkers run them out of the
   conversation instead: when the round is prepared, or, for a round that was not, from the
   first minute of the session. A claim the checker's first pass did not reach is retried by
-  other routes as part of preparation (`checker_rules.md` §2; the send-back of `evidence_check.md` §2), so that the
+  other routes as part of preparation (`checker_rules.md` §2; the send-back of `evidence_check.md` §4), so that the
   session is left with no list to run: at grading the examiner searches only for what the
   answers raise (`grading.md` §1).
 - **The next round is sealed from the start.** With an author you never see it: do not read

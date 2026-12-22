@@ -120,7 +120,7 @@ A focused question tests one decision, so it is coded narrowly:
   | `prognosis` | `PR` |
 
   Add `META` (0–1) only when the lead-in asked what would change their mind.
-- **No Revised-IDEA**: it rates a full write-up; `record` warns if one is given.
+- **No Revised-IDEA**: it rates a full write-up; `save` warns if one is given.
 - **Errors** as in §3, one per ✗ or ◐ rubric element, with `art_domain`. A bias needs the
   learner's words as always; a few lines rarely show one.
 - **Calibration**: the outcome is mastery ÷ 5, as for the case (`analysis_framework.md` §1.1).

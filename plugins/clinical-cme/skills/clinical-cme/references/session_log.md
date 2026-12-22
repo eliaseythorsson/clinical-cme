@@ -41,8 +41,7 @@ first and there is one feedback section). `cme.py save` assembles it from the fi
 folder (`work_folder.md` §6.1): the sealed `present` blocks, `stage2.md`, the answers added
 with `cme.py answer`, `feedback_questions.md` and `feedback.md`. The
 "Questions" sections hold the MCQs and the focused questions together, as they were presented
-and answered; a round without a case has no case sections. Write "None." under a section with
-nothing to report. `save` adds the metadata from the round record (id, date, title, summary,
+and answered; a round without a case has no case sections. `save` adds the metadata from the round record (id, date, title, summary,
 tags, topics, score, format, drill), the reading pointers as the document's `reading` list,
 when the round had a Listening section the picks as its `listening` list, and, with figures on,
 the figure links the feedback gave as its `figures` list, and, when the final feedback as sent
@@ -51,7 +50,7 @@ carries the round's Under the hood note, the note as its `under_the_hood` (`{"it
 "Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
 and whether it was prepared with the round (`found: kit`) or found after the answers (`search`);
-the link also stays inline in the feedback as sent, beside the row it belongs to:
+the link also stays inline in the feedback as sent, beside the row it belongs to.
 
 When the feedback was written from a draft (`grading.md` §2), `save` also compares each
 draft with the message as sent and keeps, as the document's `prepared_feedback`, which prepared
@@ -123,12 +122,12 @@ An erratum corrects an earlier teaching point. Two sources:
 - **During a session**: something taught earlier was wrong or has been superseded. Put it in
   the round JSON `errata` list: `{"corrects": "S0012", "point": "…", "correction": "…", "source": "…"}`.
 - **At a review**: the guideline-change check finds a point `changed` or `superseded`;
-  `review` stores it as a pending erratum; `status` reports `pending_errata_count`; the next
+  `review` stores it as a pending erratum; `open` and `start` print `pending_errata_count`; the next
   session sets `"pending_errata_logged": "all"`.
   A guideline tag found changed or superseded while a round was prepared makes no erratum by
   itself: the teaching that rested on it is queued for this check (`guideline_records.md` §10).
 
-`record`/`reflect` assign IDs and print `errata_to_log`. Write each into part B:
+`save` and `close` assign IDs and print `errata_to_log`. Write each into part B:
 
 ```markdown
 ### Errata

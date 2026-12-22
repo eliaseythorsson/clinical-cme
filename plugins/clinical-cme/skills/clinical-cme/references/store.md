@@ -34,8 +34,8 @@ either of their two paragraphs when they rewrite it there (`page_state.md` §7.1
 writes it; the skill only reads it.
 
 A page-store learner's flashcards live in a second artifact of theirs, **CME Flashcards** (the
-deck, with its own page database), made at the first close that releases cards and read only at
-a close (`deck.md`); it is not part of the store and `start` never reads it.
+deck, with its own page database), made at the first save that releases cards and read only at
+a save or a close (`deck.md`); it is not part of the store and `start` never reads it.
 
 The engine handles the store; you only carry files. You read the store's files into a local
 folder, the **store copy** (any names: `cme.py` recognises each document by its content);

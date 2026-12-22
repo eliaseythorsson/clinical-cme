@@ -149,8 +149,7 @@ print `extras`: `{"flashcards", "cards_per_round", "card_caps", "listening", "un
 as they take effect (`start` does not, so its output never names basis questions).
 `extras_set_at` is when an extra was last set (setup, a chat, the page: `page_state.md` §7.1).
 
-Cards to rewrite (#106, `deck.md` §5): when the learner's deck has suspended cards (the deck
-card's `suspended` holds the reason, `flagged` or `source_changed`), the plan carries
+Cards to rewrite (#106, `deck.md` §5): when the learner's deck has suspended cards (the reasons: `state_layout.md` §1, `deck`), the plan carries
 `cards_rewrite` (absent otherwise, and with flashcards off): at most 6, each `{fact, reason,
 tags}`; the author writes each again as `<!-- card: rewrite -->` under `## Cards`, marked
 `update: yes` (`standards_cards_rewrite.md`, Rewrites). A rewrite is an update of its fact key (#105):

@@ -158,8 +158,8 @@ what the first `n` rounds are owed less what the earlier ones got), so three sho
 With two rounds that take turns the shares are met over the questions the block has asked, not
 over its rounds: six rounds of two questions or the case give 2 theme, 1 repeat and 3 wildcards.
 
-**A large backlog.** While six or more topics are overdue (their date has come, as `status`
-counts `due_count`), repeats take 40% and the theme 45%; the wildcard keeps its 15%. The theme
+**A large backlog.** While six or more topics are overdue (their date has come, `due_count` in
+`open`), repeats take 40% and the theme 45%; the wildcard keeps its 15%. The theme
 hands the repeats, in each round, what 15% of the short questions owes the first `n` rounds
 (rounded up, so the first round of a backlog gains a repeat at once) less what it owed the first
 `n − 1`; with three short questions that is one more repeat every other round. Below six the

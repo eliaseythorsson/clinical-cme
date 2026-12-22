@@ -76,7 +76,7 @@ its nearness to one times how recent that test is (1 the same day, fading evenly
 sub-topic it was on, the next item is on another: AF treatment tested lately holds AF back),
 another topic's at `nearness_domain` when they share a domain. The plan reads a topic as due
 `round(nearness_delay_days × pull)` days after its due date (the date stored, a gap's retest and
-`status`'s count of overdue topics are not changed), and an untested topic's weight as new or
+`due_count` are not changed), and an untested topic's weight as new or
 wildcard material is multiplied by `1 − pull`. When a topic comes, a tested sub-topic's pull
 (its own test at `nearness_subtopic`, its siblings' at `nearness_disease`) ranks it before its
 last score: the least held back first. All three weights at 0 (the base): no delay, no
