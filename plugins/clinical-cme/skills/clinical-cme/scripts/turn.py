@@ -1620,7 +1620,7 @@ def ledger_flags(E, work):
         # preparation ahead only: the author's brief is author_claims.md (spec #394, issue #402)
         "claims_first": E.claims_first(st),
         # the round's findings and disputed claims go to the claims inbox at the close (#713)
-        "claims_inbox": bool((st.get("config") or {}).get("claims_inbox")),
+        "claims_inbox": bool(E.claims_inbox(st)),
     }
 
 
