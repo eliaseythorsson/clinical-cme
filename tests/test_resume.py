@@ -536,3 +536,64 @@ def test_the_file_that_goes_with_the_first_message_is_named_each_time_it_is_prin
     t.write("work.json", info)
     nxt = t.turn()["next"]
     assert nxt["attach"] == ["/w/cards.txt"] and "attached to the message" in nxt["send"]
+
+
+# ---------------------------------------------------------------- another device saves in between
+
+
+def play_to(t, out, files_, stop):
+    from test_turn_labels import advance
+
+    for _ in range(40):
+        if stop(out):
+            return out
+        out = advance(t, out, files_)
+    raise AssertionError(out["phase"])
+
+
+@pytest.mark.parametrize("when", ["saved", "closed", "asked"])
+def test_a_round_goes_on_after_another_device_saved_and_the_job_was_read_again(tmp_path, when):
+    """Two devices, their closes crossed: applied again on the fresh read, the job named the
+    ledger's next round as its own, so `turn` said no round was open."""
+    from test_turn_labels import learner
+
+    here, there = tmp_path / "a", tmp_path / "b"
+    a, b = learner(here, "questions_one_step"), learner(there, "questions_one_step")
+    a.page = b.page = False
+    b.store()
+    shutil.rmtree(b.p("store"))
+    shutil.copytree(a.store(), b.p("store"))
+    shared = a.p("store")
+    out_a, out_b = a.begin(), b.begin()
+    from test_turn_case import authored
+
+    written = authored(a)
+    waits = {"asked": "asked", "saved": "reflection", "closed": "closed"}[when]
+    out_a = play_to(
+        a, out_a, written, lambda o: o["phase"] == waits and o["next"]["then"] != PRINTED
+    )
+    if when != "asked":
+        a.run("publish", "--work", a.path)
+    # the other device plays its round whole, and the shared folder holds it
+    if when == "asked":
+        play_to(b, out_b, written, lambda o: o["phase"] == "closed")
+        b.run("publish", "--work", b.path, "--to", shared)
+        a.run("settings", "--work", a.path, "--config", '{"session_minutes": 45}')
+    else:
+        shutil.rmtree(b.p("store"))
+        shutil.copytree(shared, b.p("store"))
+        play_to(b, out_b, written, lambda o: o["phase"] == "closed")
+        b.run("publish", "--work", b.path, "--to", shared)
+    if when == "saved":
+        out_a = play_to(a, out_a, written, lambda o: o["phase"] == "closed")
+    r = json.loads(a.run("open", "--work", a.path, "--store", shared, "--reread").stdout)
+    assert r["ok"]
+    if when == "asked":
+        assert a.turn("--label", "answer", input="Q1 B")["phase"] == "marking"
+        out_a = play_to(a, a.turn(), written, lambda o: o["phase"] == "closed")
+    sent = a.turn("--sent", input="Saved.")
+    assert sent["phase"] == "closed" and sent["next"]["then"] == "turn --prepare"
+    a.run("publish", "--work", a.path)
+    st = a.read_json("store", "data", "state.json")
+    assert [s["id"] for s in st["sessions"]] == ["S0001", "S0002"]
+    assert all(s["reflection"] for s in st["sessions"])
