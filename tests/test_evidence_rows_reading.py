@@ -484,6 +484,7 @@ def test_a_footnotes_double_dagger_before_a_figure_is_no_sign():
             "aged <3 years, >85 years, >4.5",
         ),
         ("AAO-HNS epistaxis 2020", "P = .04 (.336 3.3)", "P = .04 (.336 3.3)"),
+        ("ACG cirrhosis preventive care 2026", "of #5 L", "of ≤5 L"),
         ("ATA hypothyroidism 2014", "25 lg/d, 3 lmol/L, a bulge", "25 µg/d, 3 µmol/L, a bulge"),
     ],
 )
@@ -498,7 +499,16 @@ def test_signs_that_stand_for_one_thing_are_put_right_in_every_file():
     assert er.clean_signs("(n ¼ 12, OR ¼ .5, I2 ¼ 7%, x¼3)") == (
         "(n = 12, OR = .5, I2 = 7%, x = 3)"
     )
-    for quarter in ("give ¼ of it", "take 2 ¼ 3 times", "WG ¼ widget gear", "¼ 5"):
+    assert er.clean_signs("a change ¼ −0.5") == "a change = −0.5"
+    for quarter in (
+        "give ¼ of it",
+        "take 2 ¼ 3 times",
+        "WG ¼ widget gear",
+        "¼ 5",
+        "give over ¼–1 hour",
+        "dose ¼ 250 mg tablet",
+        "reduce by ¼ 2 weekly",
+    ):
         assert er.clean_signs(quarter) == quarter
 
 
@@ -548,3 +558,51 @@ def test_what_the_fixes_leave_is_counted():
     assert er.odd_signs(odd + ", 50 3 10⁹/L, 25 lg/d") == 10
     fine = "a T-score < −2.5, P = .04, 1, 2 mg, $18,457, aged 5 years, n = 5 12, .5 mg, 3 10 mm"
     assert er.odd_signs(fine) == 0
+
+
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        (
+            "EASL PBC 2017",
+            "by P450, ALP 640 U/L, GGT 65 U/L [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]",
+        ),
+        ("ACG UGIB 2021", "$200 per dose, $20 for each"),
+        ("AAO-HNS epistaxis 2020", "a .25% solution, .25% nasal spray"),
+    ],
+)
+def test_a_files_signs_are_not_read_into_what_is_a_name_a_price_or_a_strength(name, text):
+    assert er.clean_signs(text, name + ".pdf") == text
+
+
+@pytest.mark.parametrize("name", ["ATS IDSA CAP 2019", "ATS OHS 2019"])
+def test_a_struck_through_sign_is_at_least_or_at_most_and_the_strict_one_another_glyph(
+    tmp_path, name
+):
+    """The ATS journal prints "≥" as a ">" with a second stroke, which pdftotext gives as ">",
+    and its strict signs in a font that gives "," and "."."""
+    path = tmp_path / (name + ".pdf")
+    path.write_bytes(b"%PDF")
+
+    def run(args, **kw):
+        out = b"a rate > 30, a ratio < 250, a count , 4,000 and .30% (age >65)\f"
+        return subprocess.CompletedProcess(args, 0, out, b"")
+
+    meant = "a rate ≥ 30, a ratio ≤ 250, a count <4,000 and >30% (age ≥65)"
+    assert er.passage_pages(str(path), er.Reading(run)) == [meant, ""]
+    # a row is tidied twice, with the model's rows: its strict signs stay strict
+    rows = [{"page": 1, "text": er.pdf_pages(str(path), reading=er.Reading(run))[0].strip()}]
+    for _ in range(2):
+        rows = er.tidy(rows, str(path), er.Reading(run))
+        assert rows[0]["text"] == meant
+    other = tmp_path / "WIDGET guide 2031.pdf"
+    other.write_bytes(b"%PDF")
+    assert er.pdf_pages(str(other), reading=er.Reading(run))[0].startswith(
+        "a rate > 30, a ratio < 2"
+    )
+
+
+def test_a_sign_a_font_was_read_for_is_not_the_struck_through_one():
+    read, put_right = ["a >5 and .6"], ["a >5 and >6"]
+    name = "ATS OHS 2019.pdf"
+    assert er.struck_signs(put_right, read, name) == ["a ≥5 and >6"]

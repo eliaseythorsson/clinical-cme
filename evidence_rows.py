@@ -262,9 +262,10 @@ def pdf_pages(path, layout=False, crop=None, reading=None):
         return list(reading.pages[key])
     if reading.real:
         font_start(path, reading)
-    pages = _pdftotext(path, layout, crop, reading.run)
+    pages = as_read = _pdftotext(path, layout, crop, reading.run)
     if reading.real:  # a symbol font's glyphs put right (issue #330)
         pages = font_signs(pages, *font_runs(path, reading))
+    pages = struck_signs(pages, as_read, os.path.basename(path))
     pages = control_signs(pages, os.path.basename(path))
     if reading.keep and key is not None:
         if any(k[:3] != key[:3] for k in reading.pages):
@@ -311,10 +312,11 @@ LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", 
 #                  wording of its own, left unread (`without_summary`; owner's decision on #344)
 #   bar_signs      "> −" read as "≥" (SIGN_GROUPS "bar"), and a statement whose words the sign's
 #                  bar put out of order left out (`graded_scrambled`; #321)
-#   signs          more of SIGN_GROUPS: "dash_e", "comma_dot" (#321), and those read in the built
-#                  library's text, not against a page image (review of 2026-12-22): "pi_font",
-#                  "dollar",
-#                  "dollar_point", "dot_space", "backslash", "dot_over", "l_micro", "nine_times", "jhep_2017"
+#   signs          more of SIGN_GROUPS: "dash_e", "comma_dot" (#321), and those of 2026-12-22:
+#                  "pi_font", "dollar", "dollar_point", "dot_space", "backslash", "dot_over",
+#                  "l_micro", "nine_times", "jhep_2017"
+#   struck_signs   the file's own ">" and "<" are printed with a second slanted stroke: "at least"
+#                  and "at most", its strict signs other glyphs (`struck_signs`; the ATS journal)
 #   control        {character: sign}: the control characters pdftotext gives for a glyph with
 #                  no Unicode name (`control_signs`, #330)
 #   font_signs     FONT_SIGNS entries that hold for this file only, where the font's subset sets
@@ -347,7 +349,7 @@ DOCUMENTS = {
     "ASH VTE treatment 2020*": {"signs": ("comma_dot", "dot_space", "dollar", "pi_font")},
     "ELN AML 2022*": {"signs": ("pi_font",)},
     "EASL ALD 2018*": {"signs": ("l_micro",)},
-    "ATS IDSA CAP 2019*": {"signs": ("comma_dot",)},
+    "ATS IDSA CAP 2019*": {"struck_signs": True, "signs": ("comma_dot",)},
     "Fleischner 2017*": {"signs": ("comma_dot",)},
     "Fifth UDMI 2026*": {"signs": ("dollar", "pi_font")},
     "AAO-HNS epistaxis 2020*": {"signs": ("backslash", "dot_over")},
@@ -362,7 +364,7 @@ DOCUMENTS = {
     "ESC cardio-oncology 2022*": {"signs": ("comma_dot",)},
     "ESC NCS 2022*": {"signs": ("comma_dot",)},
     "ESC ERS PH 2022*": {"signs": ("comma_dot",)},
-    "ATS OHS 2019*": {"signs": ("comma_dot", "dot_space")},
+    "ATS OHS 2019*": {"struck_signs": True, "signs": ("comma_dot", "dot_space")},
     "ESMO CIPN 2020[ .]*": {"control": {"\x02": "≥"}},
     "ESMO CUP 2023[ .]*": {"control": {"\x06": "±", "\x15": "≥"}},
     "ESMO MDS 2021[ .]*": {
@@ -641,6 +643,22 @@ def font_signs(pages, runs, keys=None):
     return out
 
 
+STRUCK_SIGNS = {">": "≥", "<": "≤"}
+
+
+def struck_signs(pages, as_read, name):
+    """`pages` of a file whose settings say `struck_signs` with each ">" and "<" that pdftotext
+    itself gave (`as_read`, the same pages before a font's glyphs were put right, a character for
+    a character) as the sign the page prints: "≥" and "≤". Done here and once, not in
+    `clean_signs`, which reads a row twice and writes the file's strict signs as ">" and "<"."""
+    if not settings(name).get("struck_signs"):
+        return pages
+    return [
+        "".join(STRUCK_SIGNS.get(c, c) if c == was else c for c, was in zip(page, before))
+        for page, before in zip(pages, as_read)
+    ]
+
+
 def control_signs(pages, name):
     """`pages` of the file `name` with its control characters put right (DOCUMENTS' `control`:
     characters pdftotext gives for a glyph with no Unicode name, which stand for a different
@@ -685,11 +703,13 @@ SIGNS = (
     (re.compile(r"<_\s?(?=\d)"), "≤"),
     (re.compile(r"(?:^|(?<=[\s(\[])(?<!\w\w\.\s))‡\s?(?=\d)"), "≥"),
     (re.compile(r"≏\s?(?=\d)"), "~"),
-    # Elsevier's equals sign as "¼" ("n ¼ 12"), between a word or a bracket and a figure: a
-    # quarter of something stands before a word or after a figure (review of 2026-12-22)
+    # Elsevier's equals sign as "¼" ("n ¼ 12"), between a word or a bracket and a figure. Left
+    # as read where it may be a quarter: before a word or a dash, after a figure, after a word
+    # that leads to an amount ("reduce by ¼ 2 weekly") and before a dose (review of 2026-12-22)
     (
         re.compile(
-            r"(?:(?<=[^\W\d_])|(?<=[A-Za-z]\d)|(?<=[)\]%²]))[ ]?¼[ ]?(?=[<>≤≥−–-]?\s?\.?\d)"
+            r"(?:(?<=[^\W\d_])|(?<=[A-Za-z]\d)|(?<=[)\]%²]))(?<!\bby)(?<!\bover)(?<!\bof)"
+            r"[ ]?¼[ ]?(?=[<>≤≥−]?\s?\.?\d)(?!\s?[\d.,]+\s?(?:mg|g|µg|mL|ml|tablets?)\b)"
         ),
         " = ",
     ),
@@ -734,9 +754,9 @@ SIGN_GROUPS = {
         # as the font's sign is put right (FONT_SIGNS), with no space before its figure
         (re.compile(r"(?<=[\s(])([<>]) (?=\d)"), r"\1"),
     ),
-    # The groups below were found in the built library's text: every place each one changes was
-    # read there (its other reading is no quantity: "> −75 kg", "score 5 0", "25 lg/d"), but not
-    # against the page image, which only the owner's copy has (review of 2026-12-22).
+    # The groups below were found in the built library's text, where every place each one changes
+    # was read, and compared with page images of each file on the owner's computer (2026-12-22),
+    # but for EASL ALD 2018's "lg" and Fifth UDMI 2026's "5", which were not seen there.
     #
     # ACG's and ASH's sign font beside "comma_dot": ">" also with a space after it ("dot_space",
     # ATS OHS 2019 too), "≤" as "#", "=" as "5" and "×" as "3". A "5" only after what a figure
@@ -744,7 +764,7 @@ SIGN_GROUPS = {
     # so a difference is left as read
     "dot_space": ((re.compile(r"(?<=[\w)] )\.\s(?=\d)"), ">"),),
     "pi_font": (
-        (re.compile(r"(?<!\w)#\s?(?=\d+(?:\.\d+)?(?:\)|\s?[a-z%]))"), "≤"),
+        (re.compile(r"(?<!\w)#\s?(?=\d+(?:\.\d+)?(?:\)|\s?[a-z%]|\sL\b))"), "≤"),
         (re.compile(r"\b(n|N|P|RR|OR|HR\]?|NNT|I2|R2|GBS|score|population) 5 (?=\d)"), r"\1 = "),
         (re.compile(r"(?<=\d) 3 (?=10[9⁹])"), " × "),
     ),
@@ -752,7 +772,7 @@ SIGN_GROUPS = {
     "dollar": (
         (
             re.compile(
-                r"(?<![A-Za-z])\$\s?(?!\d+\.00)(?=\d{1,3}(?:\.\d+)?(?:\)|\s?[a-z%]|\s\(\d))"
+                r"(?<![A-Za-z])\$\s?(?!\d+\.00|[\d.]+\s(?:per|for|each|a)\b)(?=\d{1,3}(?:\.\d+)?(?:\)|\s?[a-z%]|\s\(\d))"
             ),
             "≥",
         ),
@@ -764,7 +784,7 @@ SIGN_GROUPS = {
     "dot_over": (
         (
             re.compile(
-                r"(?<=[\s(])\.(?=[1-9]\d{0,2}(?:\.\d|[\s-]?(?:%|dB|cm|mm|days|months|years|recent"
+                r"(?<=[\s(])\.(?!\d+\s?%\s(?:\w+\s){0,2}(?:solution|spray|saline|cream|gel)\b)(?=[1-9]\d{0,2}(?:\.\d|[\s-]?(?:%|dB|cm|mm|days|months|years|recent"
                 r"|atmospheres?)|\sto\s\d+\sdB))"
             ),
             ">",
@@ -775,9 +795,15 @@ SIGN_GROUPS = {
     # the Journal of Hepatology's signs of 2016 and 2017: "≥" as "P", ">" as "[" (a reference
     # closes its bracket), and "≤" as "6", which only the word before it tells ("ALP 640%")
     "jhep_2017": (
-        (re.compile(r"(?<![\w/-])P(?=\d)"), "≥"),
-        (re.compile(r"\[(?=\d)(?![^\[\]]{0,40}\])"), ">"),
-        (re.compile(r"(?:(?<=\bALP )|(?<=\bGGT )|(?<=\bLSM )|(?<=\bpolyps ))6(?=\d)"), "≤"),
+        (re.compile(r"(?<![\w/-])P(?!450\b)(?=\d)"), "≥"),
+        (re.compile(r"\[(?=\d)(?![\d,;\s–-]*\])(?![^\[\]]{0,40}\])"), ">"),
+        (
+            re.compile(
+                r"(?:(?<=\bALP )|(?<=\bGGT )|(?<=\bLSM )|(?<=\bpolyps ))"
+                r"6(?=\d[\d.]*\s?(?:%|mm\b|kPa\b))"
+            ),
+            "≤",
+        ),
     ),
 }
 
