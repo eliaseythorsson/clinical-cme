@@ -93,7 +93,8 @@ reason to read the deck then.
   and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
   §4) are never read or written by Claude.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
-  stay in its session document. Never report cards as in the deck when the publish failed.
+  stay in its session document. A later save or close that finds the deck went past that file prints
+  the round in `deck_owed` once more (step 0). Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
   deck page: Claude does not change them.
 - **One fact, one card** (#105). A round never sends a second card for a fact the learner has: the
@@ -221,7 +222,7 @@ as read and adds nothing.
   verify the rewrite), and the deck page shows the answer on that card the next time its answer
   is shown ("Not added: …"), once. **Both go to the deck when that round is prepared**
   (`turn --prepare --deck`, which runs `finish-prepare --deck`, `preparing.md` §2): the rewrites as a round file of their own
-  (`cards/<round>-rw.json`) and the answers as `cards/suggestions.json`, so a suggestion read at
+  (`cards/<round>-rw.json`; `-rw2`, … when that round is prepared again with others) and the answers as `cards/suggestions.json`, so a suggestion read at
   a save is answered right after that round's close, not a round later. A round prepared without
   `--deck` (or without the checkers) keeps them in its kits: its `save` releases the rewrites and
   keeps the answers (`deck.suggest_replies`; `deck_suspend` counts them, so the close has a deck
@@ -248,7 +249,8 @@ superseded, or changed after the card was checked, `finish-prepare` (or `tag-che
 next close writes the list as `cards/suspended.json` beside the round files (`deck.suspended`:
 how many), published with them in step 4. The deck page sets those cards aside (they are not
 shown, and the page says so in one line), brings back one no longer listed, and leaves a card
-flagged wrong (§5) alone. The next plan lists them in `cards_rewrite`, before flagged ones; the
+flagged wrong (§5) alone. One off the list because it was rewritten (`rewritten` in the file) stays
+aside until the deck has read the rewrite. The next plan lists them in `cards_rewrite`, before flagged ones; the
 author writes each again from the guideline in force, the checker verifies it, `save` releases it
 as an update (§3, one fact, one card) and ends the suspension. Tell the learner, in the close's
 line on the deck, how many cards were set aside because their guideline changed, and that they

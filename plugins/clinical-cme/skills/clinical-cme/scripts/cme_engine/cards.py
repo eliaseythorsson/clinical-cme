@@ -50,6 +50,7 @@ from .utilities import (
     CmeError,
     clip,
     die,
+    id_num,
     iso,
     load_json,
     load_json_arg,
@@ -1568,6 +1569,8 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     if new:
         doc["cards"] = list(doc.get("cards") or []) + new
         note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
+        plan_path = in_work(work, PLAN_FILE)  # and what they cite, for a changed source (#108)
+        note_card_sources(st, new, load_json(plan_path) if plan_path else None, today)
     have |= {c["fact"] for c in new}
     asked = {c.get("fact") for c in parse_cards(read_text(in_work(work, REQUEST_FILE)))[0]}
     if asked - have:
@@ -1676,11 +1679,20 @@ def waiting_all(e):
     return list(got) if isinstance(got, list) and got else list(e.get("claims") or [])
 
 
+def waited_past(st, e, sid=None):
+    """Whether the learner has a card meanwhile on the fact of the waiting card `e`, from a round
+    other than `sid`. A card that updates one (`update`) waits on over the card it is to replace:
+    only a card from its own round or a later one has taken its place."""
+    rounds = [x for x in card_fact_index(st).get(e["card"]["fact"], []) if x != sid]
+    if e["card"].get("update") is True:
+        rounds = [x for x in rounds if id_num(x) >= id_num(e["round"])]
+    return bool(rounds)
+
+
 def cards_still_waiting(st):
     """The waiting cards whose claims are not yet found signed, but for a fact the learner has a
     card for meanwhile (dropped from the list at the next save)."""
-    known = card_fact_keys(st)
-    return [e for e in cards_waiting(st) if not e.get("signed") and e["card"]["fact"] not in known]
+    return [e for e in cards_waiting(st) if not e.get("signed") and not waited_past(st, e)]
 
 
 def waiting_subtopics(st):
@@ -1701,7 +1713,6 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
     those that lack nothing else are marked so (`unsigned_ok`). A save run again first takes out the
     round's own entries; a card on a fact already waiting takes its place; a card released by an
     earlier round's save leaves the list."""
-    known = card_fact_keys(st, exclude=sid)  # a fact the learner has meanwhile waits no more
     # the round's own cards an earlier save of it released marked UNSIGNED (#756)
     gone = {e["fact"] for e in cards_unsigned(st) if e["round"] == sid}
     keep = [
@@ -1709,7 +1720,7 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         for e in cards_waiting(st)
         if e["round"] != sid
         and e.get("released") in (None, sid)
-        and (e.get("released") or e["card"]["fact"] not in known)
+        and (e.get("released") or not waited_past(st, e, sid))  # a fact had meanwhile waits no more
     ]
     for c in waiting or []:
         if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
@@ -1763,7 +1774,7 @@ def release_signed_cards(st, sid, today, have=()):
     """`save` of round `sid`: the waiting cards marked signed (or released by this round's save
     before, when it runs again), released as the round's cards; a card on a fact the learner has
     from another round, or among `have` (this round's), leaves the list unreleased."""
-    known = card_fact_keys(st, exclude=sid) | set(have) | deck_deleted(st)
+    known = set(have) | deck_deleted(st)
     out, keep = [], []
     for e in cards_waiting(st):
         if (
@@ -1777,7 +1788,7 @@ def release_signed_cards(st, sid, today, have=()):
                 else e
             )
             continue
-        if e["card"]["fact"] in known:
+        if e["card"]["fact"] in known or waited_past(st, e, sid):
             continue  # the learner has it already: nothing to release
         card = dict(e["card"], status="verified", session=sid, released=iso(today))
         if isinstance(card.get(CARD_CLAIMS), list):  # #757: those it waited for are signed now
@@ -2074,7 +2085,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.7.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.0">
+DECK_VERSION = "1.7.1"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.1">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -2293,6 +2304,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(
         led["url"] or cards or late
     )
+    rewritten = deck_rewrites_sent(st)  # the cards that stay aside until the deck has their rewrite
     signed = deck_signed(st)  # #756: the marks that go, sent until the deck has taken them off
     unmarked = sent_suspensions(signed) != (led.get("signed_sent") or []) and bool(led["url"])
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
@@ -2395,7 +2407,12 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
             put(
                 DECK_SUSPENDED_FILE,
                 json.dumps(
-                    {"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1
+                    dict(
+                        {"schema": DECK_SCHEMA, "cards": suspended},
+                        **({"rewritten": rewritten} if rewritten else {}),
+                    ),
+                    ensure_ascii=False,
+                    indent=1,
                 )
                 + "\n",
             )
@@ -2473,6 +2490,7 @@ DECK_FEEDBACK_KEYS = (
     "signing_was",  # that of the deck known before by another link
     "claims_moved",
     "signed_sent",  # #756
+    "resent",  # the rounds owed again because the deck never got their file (deck_lost)
 )
 DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
 SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
@@ -2750,6 +2768,17 @@ def deck_flagged_since(led, suspended, rewritten, sid):
     return sum(1 for f in now if seen[f] == sid)
 
 
+def deck_lost(led, merged):
+    """The round files the deck was sent and never got (a publish that failed): the deck reads the
+    files in the order of its index, so one it has not read (`merged`) between two it has was not
+    there. One after the last read is only not read yet, and a deck made anew has read none of the
+    rounds before its first."""
+    read = [i for i, x in enumerate(led.get("sessions") or []) if x in merged]
+    if not read:
+        return set()
+    return {x for x in led["sessions"][read[0] : read[-1]] if x not in merged}
+
+
 def deck_feedback(st, summary, today, sid=None):
     """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
     become candidate gaps (and, with card_pullback_days, pull their topic back, #197), suspended
@@ -2760,8 +2789,28 @@ def deck_feedback(st, summary, today, sid=None):
         return None
     led = st["deck"]
     merged = set(x for x in summary.get("merged") or [] if isinstance(x, str))
-    rewritten = {f: r for f, r in (led.get("rewrite_sent") or {}).items() if r not in merged}
+    sent = led.get("rewrite_sent") or {}
+    rewritten = {f: r for f, r in sent.items() if r not in merged}
+    for f in set(sent) - set(rewritten):  # rewritten, so new again: its struggles start over too
+        for k in ("struggled", "pulled"):
+            if isinstance(led.get(k), dict):
+                led[k].pop(f, None)
     suspended = deck_fact_list(summary.get("suspended"))
+    # a round's cards the deck never got are owed again, once; a rewrite sent on its own (no
+    # session document holds it) is asked for again
+    lost = deck_lost(led, merged)
+    again = [
+        x for x in sorted(lost) if re.match(r"S\d+\Z", x) and x not in (led.get("resent") or [])
+    ]
+    if again:
+        led["owed"] = list(dict.fromkeys(list(led.get("owed") or []) + again))
+        led["resent"] = (list(led.get("resent") or []) + again)[-DECK_SESSIONS_KEPT:]
+    gone = {f for f, r in rewritten.items() if r in lost and not re.match(r"S\d+\Z", r)}
+    aside = {e["fact"] for e in suspended}
+    rewritten = {f: r for f, r in rewritten.items() if f not in gone or f in aside}
+    for f in gone:
+        if isinstance(led.get("suggest_done"), dict):
+            led["suggest_done"].pop(f, None)
     flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
     note_deck_deleted(st, summary)
     note_deck_signed(st, summary)
@@ -2775,17 +2824,24 @@ def deck_feedback(st, summary, today, sid=None):
     ]
     have = {e.get("fact") for e in changed}
     led["rewrite"] = changed + [
-        {
-            "fact": e["fact"],
-            "reason": FLAGGED,
-            "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
-        }
+        dict(
+            {
+                "fact": e["fact"],
+                "reason": FLAGGED,
+                "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+            },
+            **({"lost": rewritten[e["fact"]]} if e["fact"] in gone else {}),
+        )
         for e in suspended
-        if e["fact"] not in rewritten
-        and e.get("reason") not in (SOURCE_CHANGED, CLAIM_DOUBT)
+        if (
+            e["fact"] in gone
+            or e["fact"] not in rewritten
+            and e.get("reason") not in (SOURCE_CHANGED, CLAIM_DOUBT)
+        )
         and e["fact"] not in have
     ]
-    suggested = deck_suggestions(led, summary, rewritten)
+    on_its_way = {f: r for f, r in rewritten.items() if f not in gone}
+    suggested = deck_suggestions(led, summary, on_its_way)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
     pulled = deck_struggling_pullback(st, struggling, today)
@@ -2919,10 +2975,11 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
     out += doubted
     have |= {e["fact"] for e in doubted}
     out += [
-        dict(e)
+        {k: v for k, v in e.items() if k != "lost"}
         for e in led.get("rewrite") or []
         if isinstance(e, dict)
-        and e.get("fact") not in done
+        # its rewrite is on its way, unless that is the one the deck never got (deck_lost)
+        and (e.get("fact") not in done or done[e["fact"]] == e.get("lost"))
         and e.get("fact") not in have
         and e.get("reason") != SOURCE_CHANGED
     ]
@@ -2963,9 +3020,24 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
             for f, v in sug.items()
             if not (isinstance(v, dict) and handed.get(f) == v.get("text"))
         }
-    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
+    # a card split from a statement answers for the statement (#664)
+    facts = [
+        c.get(CARD_REPLACES) or c["fact"]
+        for c in cards or []
+        if c.get(CARD_REPLACES) or c.get("update") and c.get("item") == REWRITE_ITEM
+    ]
     if facts:
         led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
+
+
+def deck_rewrites_sent(st):
+    """The rewrites the deck has not been seen to read, as `cards/suspended.json` lists them
+    (`rewritten`: the card's deck id and the round of its rewrite). A card that is no longer set
+    aside because it was rewritten comes back only as that rewrite: were its file missing or not yet
+    read, the outdated text would be reviewed again."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    sent = led.get("rewrite_sent") if isinstance(led.get("rewrite_sent"), dict) else {}
+    return [{"id": deck_card_id(f), "fact": f, "session": r} for f, r in sorted(sent.items())]
 
 
 # The rewrites of a round prepared ahead go to the deck when it is stashed, not when it is played
@@ -2977,7 +3049,9 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
 # and the plan stashed keep neither the rewrites nor the declined suggestions, so the save does not
 # release or answer them again.
 
-REWRITES_ID = "%s-rw"  # the deck's round file of the rewrites sent at finish-prepare
+# the deck's round file of the rewrites sent at finish-prepare; a round id prepared for again
+# (set aside meanwhile) with other rewrites: `-rw2`, `-rw3`, since the deck reads a file once
+REWRITES_ID = "%s-rw%s"
 REQUESTED_ID = "%s-rq%s"  # the deck's round file of cards added after its own went (deck_parts)
 
 
@@ -2991,6 +3065,26 @@ def strip_rewrites(files):
         files[kit] = re.sub(r"\n{3,}", "\n\n", SUGGESTION_RE.sub("", text))
 
 
+def rewrites_id(info, st, facts):
+    """The id of the round file for the rewrites of `facts`: a new one, unless this job sent the
+    very same before (`finish-prepare` run again; `rewrites_sent` in work.json)."""
+    nxt, mine = st.get("next_id") or "next", info.get("rewrites_sent")
+    if isinstance(mine, dict) and mine.get("next") == nxt and mine.get("facts") == facts:
+        return mine["id"]
+    used = set(deck_ledger(st)["sessions"]) | {
+        x for rounds in card_fact_index(st).values() for x in rounds
+    }
+    n = 1
+    while REWRITES_ID % (nxt, n if n > 1 else "") in used:
+        n += 1
+    info["rewrites_sent"] = {
+        "next": nxt,
+        "facts": facts,
+        "id": REWRITES_ID % (nxt, n if n > 1 else ""),
+    }
+    return info["rewrites_sent"]["id"]
+
+
 def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     """`finish-prepare --deck` (a page store, flashcards on, the plan asked for rewrites): release
     the verified rewrites of the round prepared now into the deck and answer the suggestions the
@@ -3000,9 +3094,13 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     asked = plan.get("cards_rewrite")
     if not isinstance(asked, list) or not asked:
         return None
-    rid = REWRITES_ID % (st.get("next_id") or "next")
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     cards, _ = round_cards(files, caps=plan.get("card_caps"), rewrite=asked)
+    rid = rewrites_id(
+        info,
+        st,
+        sorted({card_digest(c) for c in cards if c["item"] == REWRITE_ITEM}),
+    )
     n = dict.fromkeys(
         ("left_out", "dropped", "unchecked", "repeated", "twice", "deleted", "mark_kept", "moved"),
         0,
@@ -3380,6 +3478,9 @@ def note_card_sources(st, released, plan, today):
     led = card_ledger(st)
     for c in released:
         led["suspended"].pop(c["fact"], None)
+        if c.get(CARD_REPLACES):  # the statement it was split from is laid to rest (#664)
+            led["suspended"].pop(c[CARD_REPLACES], None)
+            led["cites"].pop(c[CARD_REPLACES], None)
         if c.get("guideline"):
             led["cites"][c["fact"]] = {
                 "guideline": c["guideline"],
