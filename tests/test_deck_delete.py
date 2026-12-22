@@ -8,10 +8,12 @@ import copy
 import csv
 import io
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
+import conftest
 from examples import cme, plan_options
 from test_cards import GRADES as CARD_GRADES
 from test_cards import card, with_cards
@@ -301,6 +303,49 @@ def test_a_copy_that_fails_stops_it_and_one_more_tap_goes_on_without(tmp_path):
     assert sum(1 for c in cards_of(out).values() if c.get("deleted")) == 6
 
 
+def test_the_last_old_card_deleted_while_the_copy_waits_keeps_its_undo(tmp_path):
+    db = db_of(*blanks(tmp_path))
+    tap = ["old-delete", "old-delete", "show-answer", "delete", {"answer": True}]
+    out = page_with_downloads(tmp_path, db, tap, downloads="waits")
+    assert text(out, "status").startswith("No old cards were left")
+    assert not out["ids"]["undo-bar"]["hidden"]
+    back = page_with_downloads(tmp_path, db, tap + ["undo-delete"], downloads="waits")
+    assert cards_of(back) == cards_of({"db": db})
+
+
+def test_a_suggestion_being_typed_is_kept_when_the_old_cards_go(tmp_path):
+    db = db_of(*blanks(tmp_path))
+    typed = ["show-answer", "suggest", {"set": "suggest-text", "value": "Say why"}]
+    tap = ["more-open", "old-delete", "old-delete"]
+    wait = tap + typed + [{"answer": True}]
+    # it waits for the box; a tap meanwhile says so and does not start over without a copy
+    act = wait + ["old-delete", "suggest-save"]
+    out = page_with_downloads(tmp_path, db, act, downloads="waits")
+    got = cards_of(out).values()
+    assert all(c["deleted"] for c in got) and len(out["saved"]) == 1
+    assert [c["suggestion"]["text"] for c in got if c.get("suggestion")] == ["Say why"]
+    held = page_with_downloads(tmp_path, db, wait + ["old-delete", {"stop": True}], "waits")
+    assert text(held, "old-status").startswith("The old cards are deleted once you send")
+    assert text(held, "old-delete") == "Waiting for your suggestion"
+    # Cancel, or Suggest tapped again, closes the box and leaves the old cards: asked anew
+    for close_box in ("suggest-cancel", "suggest"):
+        out = page_with_downloads(tmp_path, db, wait + [close_box], downloads="waits")
+        assert cards_of(out) == cards_of({"db": db})
+        assert text(out, "old-delete") == "Delete them all"
+        assert text(out, "old-status").startswith("The old cards are still here")
+    out = page_with_downloads(tmp_path, db, wait + ["suggest-cancel", "old-delete"], "waits")
+    assert text(out, "old-delete") == "Delete 1 card? Tap again"
+    # cancelled before the copy is saved: the box had nothing to do with it
+    act = tap + typed + ["suggest-cancel", {"answer": True}]
+    out = page_with_downloads(tmp_path, db, act, downloads="waits")
+    assert all(c["deleted"] for c in cards_of(out).values())
+    # a view that saves no files: the same
+    out = page(tmp_path, db=db, actions=typed + tap + ["suggest-save"])
+    got = cards_of(out).values()
+    assert all(c["deleted"] for c in got)
+    assert [c["suggestion"]["text"] for c in got if c.get("suggestion")] == ["Say why"]
+
+
 def test_a_save_that_never_answers_leaves_the_deck_in_use(tmp_path):
     old, single = old_and_new(tmp_path)
     new = stored_card(3)
@@ -427,6 +472,10 @@ def test_a_close_that_reads_a_deletion_asks_for_no_rewrite(tmp_path):
     }
     moved = {tag: {"status": "superseded", "superseded_by": "WS widgets 2025"}}
     cme.record_card_suspensions(st, moved)
+    # not counted: nothing of it comes back rewritten; nor lifted when it was set aside before
+    was = cme.record_card_suspensions(copy.deepcopy(st), moved)
+    assert was == {"suspended": 1, "new": 0, "lifted": 0}
+    assert cme.record_card_suspensions(copy.deepcopy(st), {})["lifted"] == 1
     # the deleted card is on the deck's list too: brought back, it is set aside, not in review (#108)
     assert {x["fact"] for x in cme.deck_suspensions(st)} == {fact, "x/y/z"}
     assert cme.deck_feedback(st, summary(deleted=[fact]), cme.parse_date(TODAY))["to_rewrite"] == 1
@@ -436,6 +485,38 @@ def test_a_close_that_reads_a_deletion_asks_for_no_rewrite(tmp_path):
     st["deck"].pop("deleted")  # brought back: both again
     plan = cme.plan_round(st, plan_options(), cme.parse_date("2026-11-05"))
     assert {e["fact"] for e in plan["cards_rewrite"]} == {"x/y/z", fact}
+
+
+def test_a_deleted_card_whose_guideline_moved_on_is_filed_without_being_counted(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    skill = (
+        tmp_path_factory.mktemp("copy") / "skill"
+    )  # a copy whose shipped records say one guideline was superseded
+    shutil.copytree(Path(conftest.CME).parents[1], skill)
+    seed = skill / "templates" / "guideline_checks.json"
+    doc = json.loads(seed.read_text(encoding="utf-8"))
+    region, records = next((k, s["records"]) for k, s in doc["sets"].items() if s["records"])
+    records[0].update(status="superseded", superseded_by="WS widgets 2025", since="2026-01-01")
+    seed.write_text(json.dumps(doc))
+    monkeypatch.setattr(conftest, "CME", str(skill / "scripts" / "cme.py"))
+    fact = "a/b/c"
+    r = page_round(tmp_path)
+    r.save()
+    deck = {"url": URL, "summary": summary(deleted=[fact])}
+    close(r, deck)
+    st = ledger(r)
+    st["config"]["guideline_region"] = region
+    cite = {"guideline": records[0]["tag"], "checked": "2025-01-01", "session": "S0001"}
+    st["cards"] = {"cites": {fact: cite}}
+    r.write("publish/data/state.json", json.dumps(st))
+    plan, out = prepared_with(r, "", [])
+    assert "cards_rewrite" not in plan and "cards_suspended" not in out
+    assert [x["fact"] for x in cme.deck_suspensions(ledger(r))] == [fact]
+    again = close(r, deck)["deck"]  # the deck gets it, and the learner is told of none
+    (sent,) = [f["path"] for f in again["files"] if f["as"] == "cards/suspended.json"]
+    assert [x["fact"] for x in json.loads(Path(sent).read_text())["cards"]] == [fact]
+    assert again["suspended"] == 0
 
 
 def learner_deleted(r, *facts):

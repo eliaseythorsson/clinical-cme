@@ -159,9 +159,9 @@ In this order:
 2. **Pre-flight**: one line (`case_design.md` §8, lines 6 and 10–16; the last three are
    rules 5–7).
 3. **Verification list**: one precise search per claim the feedback will rest on (guideline
-   and year, threshold or dose, trial), three to six lines, each ending with the ids of the
-   prepared blocks that state the claim (`[Q1 missed, Q4.2 missed]`; rule 8), then, for a claim
-   written from a topic card's row, `rows: <row id>` (rule 16).
+   and year, threshold or dose, trial), three to six lines, one source a line where possible
+   (a guideline by its tag), each ending with the ids of the prepared blocks that state the
+   claim (`[Q1 missed, Q4.2 missed]`; rule 8), then, for a claim written from a topic card's row, `rows: <row id>` (rule 16).
 4. **The text to present**, exactly as the learner will see it, between
    `<!-- present: questions -->` and `<!-- /present -->`: MCQs first, then focused questions,
    numbered on ("Question 4 — focused"), ending with the answer prompt (`question_design.md`
