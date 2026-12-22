@@ -2328,6 +2328,7 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
 # release or answer them again.
 
 REWRITES_ID = "%s-rw"  # the deck's round file of the rewrites sent at finish-prepare
+REQUESTED_ID = "%s-rq"  # the deck's round file of the cards asked for after `save --deck`
 
 
 def strip_rewrites(files):

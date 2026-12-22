@@ -9,10 +9,13 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 from examples import cme
 from test_cards import CHECKED_SOURCE, card, verdicts, with_cards
-from test_deck import SUMMARY, URL, page_round
+from test_deck import DAY, SUMMARY, URL, page_round
 from test_deck import close as deck_close
+from test_deck import page as deck_page
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 ASKED = "vancomycin/meningitis/trough"
@@ -313,6 +316,55 @@ def test_a_requested_card_reaches_the_deck_of_a_page_store(tmp_path):
         and asked[0]["id"] == cme.deck_card_id(ASKED)
         and asked[0]["requested"] is True
     )
+
+
+def deck_files(out):
+    return {f["as"]: f["path"] for f in (out.get("deck") or {}).get("files") or []}
+
+
+@pytest.mark.parametrize("kit", [True, False])
+def test_a_card_asked_for_after_the_save_sent_the_cards_goes_to_the_deck_at_the_close(
+    tmp_path, kit
+):
+    """#767: the save sent the round's cards (`save --deck`, or had none to send): the close sends
+    the one added since, alone, in a file of its own: the deck may have read the round's already."""
+    rnd = page_round(tmp_path)
+    if not kit:
+        for name in ("kit_questions.md", "kit_case.md"):
+            path = Path(rnd.path) / name
+            path.write_text(path.read_text(encoding="utf-8").split("## Cards")[0])
+    deck = json.dumps({"url": URL, "summary": SUMMARY})
+    saved = rnd.run_json("--today", DAY, "save", "--work", rnd.path, "--deck", deck)
+    assert ("cards/S0001.json" in deck_files(saved)) is kit
+    if kit:
+        assert "deck" not in deck_close(rnd)  # nothing added since: nothing sent
+    ask(rnd, card("Q1", ASKED), checked=(ASKED,))
+    first = deck_close(rnd)
+    assert first["cards"]["requested_now"] == 1
+    for out in (first, deck_close(rnd)):  # the close run again writes the same
+        files = deck_files(out)
+        assert out["deck"]["cards"] == 1 and "cards/S0001.json" not in files
+        sent = json.loads(Path(files["cards/S0001-rq.json"]).read_text())
+        assert sent["session"] == "S0001-rq"
+        assert [(c["fact"], c["session"]) for c in sent["cards"]] == [(ASKED, "S0001")]
+        index = json.loads(Path(files["cards/index.json"]).read_text())["sessions"]
+        assert index == (["S0001"] if kit else []) + ["S0001-rq"]
+    # a deck opened since the save has read the round's file: it adds the card all the same
+    page = deck_page(tmp_path, db={}, files=Path(rnd.path) / "deck")
+    assert page["db"]["deck/summary"]["merged"] == index
+    before = {"deck/summary": dict(page["db"]["deck/summary"], merged=["S0001"])}
+    page = deck_page(tmp_path, db=before, files=Path(rnd.path) / "deck")
+    assert "cards/" + cme.deck_card_id(ASKED) in page["db"]
+
+
+def test_a_job_saved_by_an_older_engine_closes_as_it_did(tmp_path):
+    rnd = page_round(tmp_path)
+    deck = json.dumps({"url": URL, "summary": SUMMARY})
+    rnd.run_json("--today", DAY, "save", "--work", rnd.path, "--deck", deck)
+    info = rnd.read_json("work.json")
+    assert len(info.pop("deck_sent_facts")) == 3
+    rnd.write("work.json", json.dumps(info))
+    assert "deck" not in deck_close(rnd)
 
 
 def test_a_round_without_requests_is_unchanged(rnd):

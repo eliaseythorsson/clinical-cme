@@ -14,6 +14,7 @@ from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     DECK_TITLE,
+    REQUESTED_ID,
     anki_text,
     card_files,
     deck_feedback,
@@ -610,7 +611,7 @@ def cmd_save(args):
             rec["deck_suspend"] = suspend
         if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
             rec["deck"] = sent_deck
-        _note_deck_in_job(info, st, sid, deck, fed)
+        _note_deck_in_job(info, st, sid, deck, fed, cards[0] if cards else [])
         save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
@@ -836,13 +837,15 @@ def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
             rec["cards"]["deck"] = True
 
 
-def _note_deck_in_job(info, st, sid, deck, fed):
+def _note_deck_in_job(info, st, sid, deck, fed, cards):
     """What the job keeps for the close of a round whose cards went to the deck at the save: not
     to send them again, and the deck's summary as read (for testing mode, #114)."""
     if deck is not None and sid not in deck_ledger(st)["owed"]:
         info["deck_sent"] = sid  # the close does not send this round's cards again
+        info["deck_sent_facts"] = [c["fact"] for c in cards]  # these: one added later it does send
     else:
         info.pop("deck_sent", None)
+        info.pop("deck_sent_facts", None)
     if fed is not None:  # for the close's testing-mode check (#114)
         info["deck_fed"] = dict(fed, session=sid)
     else:
@@ -1213,10 +1216,15 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     reviews feed back (#106). Returns what the deck's summary fed back, or None."""
     if store_kind(info) != "page":
         return None
-    mine = (
-        [] if info.get("deck_sent") == sid else doc.get("cards") or []
-    )  # the save sent them (`save --deck`)
-    sent = write_deck(work, info, st, sid, mine, deck, today)
+    mine, rid = doc.get("cards") or [], sid
+    if info.get("deck_sent") == sid:
+        # the save sent the round's cards (`save --deck`): only those released since go now (asked
+        # for in the reflection), as a file of their own, as the deck reads each file once
+        there = info.get("deck_sent_facts")
+        if there is None:  # a save by an engine from before #767: as it did
+            there = [c.get("fact") for c in mine]
+        mine, rid = [c for c in mine if c.get("fact") not in there], REQUESTED_ID % sid
+    sent = write_deck(work, info, st, rid, mine, deck, today)
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
