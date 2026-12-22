@@ -9,7 +9,7 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 | Task | Schedule | Model | Needs the Mac | Repos and access | Connectors | Inputs | Outputs | Budget | Last measured tokens |
 |---|---|---|---|---|---|---|---|---|---|
 | [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store; the run record, document `cme/task-run-<date>` of the store's database | the skill's own | not measured yet |
-| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page and the signing page | the bank, the claims inbox, the signing page, the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, readings | at most 6 helpers, 3 hours | not measured yet |
+| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 6 helpers, 3 hours | not measured yet |
 | [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources | the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
@@ -98,7 +98,8 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   A private repo (`cme-library`): `git ls-remote https://github.com/<o>/<r> index` prints a hash.
 - A repo the task pushes to: `gh api repos/<o>/<r> --jq .permissions.push` prints `true`.
 - A connector or the artifact pages: one cheap read (Claude_Docs: `guide` or a `read`; a page's
-  database, the claims inbox or the signing page: `db_get` of one document). The learner's store
+  database, the claims inbox or the signing page: `db_get` of one document; the flashcard deck has
+  no check, as an owner may have none). The learner's store
   is a page of files: its check is reading `data/state.json` with `read_file`, as part of the
   one read the preparation needs anyway (`overnight-prep.md` step 1), never a second read.
 

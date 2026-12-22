@@ -38,6 +38,7 @@ from .claims_signing import (
     claim_card_unsigned,
     claim_edited_since,
     claims_corrected_cards,
+    claims_deck_read,
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
@@ -411,6 +412,9 @@ def cmd_claims(args):
         "note": CLAIMS_PLAN_NOTE,
         "items": out_items,
     }
+    deck_read = claims_deck_read(work, st)  # #757
+    if deck_read:
+        doc["deck_read"] = deck_read
     save_json(doc, out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
@@ -434,7 +438,9 @@ def cmd_claims(args):
     }
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st))
+    waiting = claims_cards_signed(
+        bank, st, signed_path, claims_corrected_cards(work, st), deck_read
+    )
     # both go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
         os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
@@ -445,7 +451,7 @@ def cmd_claims(args):
     print(json.dumps(out))
 
 
-def claims_cards_signed(bank, st, path, corrected=None):
+def claims_cards_signed(bank, st, path, corrected=None, deck_read=None):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
@@ -524,6 +530,8 @@ def claims_cards_signed(bank, st, path, corrected=None):
                 "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
             )
     doc = {"facts": facts}
+    if deck_read:
+        doc["deck_read"] = deck_read
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)

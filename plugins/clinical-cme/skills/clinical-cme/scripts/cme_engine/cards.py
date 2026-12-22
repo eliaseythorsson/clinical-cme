@@ -161,13 +161,19 @@ CARD_VERDICTS = ("verified", "dropped", "waiting")
 # the card's back. `finish-prepare` writes them in the evidence file, only for a learner with a
 # signing page (claims_checks.card_claim_lines), one JSON line a card under CARD_CLAIMS_HEAD:
 #
-#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...]}
+#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...], "read": <time or null>}
 #
-# and a released card carries them as CARD_CLAIMS, outside CARD_SHAPE like CARD_FIGURE. A card
+# and a released card carries them as CARD_CLAIMS, outside CARD_SHAPE like CARD_FIGURE, with `read`
+# (CARD_CLAIMS_READ): when the signatures of his deck were last read for the preparation that wrote
+# the card, so that an entry he made after it is known not to be in the card (claims_moved). A
+# checker and the examiner write in that file too, so a line counts only when the plan holds its
+# digest under the card's (CARDS_CLAIMS_KEY, as CARDS_GATED_KEY). A card
 # without them (older, or another learner's) has no signing controls in the deck: none is matched to
 # a claim by its text. `id` is null for a claim the bank does not hold (a library's): shown, not
 # signed.
 CARD_CLAIMS = "rests_on"
+CARD_CLAIMS_READ = "claims_read"
+CARDS_CLAIMS_KEY = "cards_claims"  # the plan's {card_digest: line_digest of its claims line}
 CARD_CLAIMS_HEAD = "## Card claims"
 CARD_CLAIM_FIELDS = (
     "id",
@@ -1006,39 +1012,73 @@ def card_verdict(text, fact, card=None):
     return {"verdict": None, "problem": "out of form"}
 
 
-def card_claims(text, fact):
-    """The claims the card on `fact` rests on, as the evidence file `text` gives them (CARD_CLAIMS);
-    [] when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a statement and, when
-    it names one, an id and a point in form."""
+def line_digest(line):
+    return hashlib.sha256(line.encode("utf-8")).hexdigest()[:16]
+
+
+def card_claims(text, card, plan):
+    """(claims, read) of the kit card `card` as the evidence file `text` gives them (CARD_CLAIMS,
+    CARD_CLAIMS_READ), from the line whose digest the plan holds for the card as it is written; ([],
+    None) when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a statement and,
+    when it names one, an id and a point in form."""
+    known = plan.get(CARDS_CLAIMS_KEY) if isinstance(plan, dict) else None
+    known = known.get(card_digest(card)) if isinstance(known, dict) else None
     at = (text or "").find("\n%s\n" % CARD_CLAIMS_HEAD)
-    if at < 0:
-        return []
-    out = []
+    if at < 0 or not known:
+        return [], None
     for line in text[at:].splitlines():
-        if not line.startswith('{"card_claims"'):
+        if not line.startswith('{"card_claims"') or line_digest(line) != known:
             continue
-        try:
-            doc = json.loads(line)
-        except ValueError:
-            continue
-        if doc.get("card_claims") != fact or not isinstance(doc.get("claims"), list):
-            continue
-        out = [
+        doc = json.loads(line)
+        found = [
             {k: c[k] for k in CARD_CLAIM_FIELDS if k in c}
             for c in doc["claims"]
             if isinstance(c, dict)
             and isinstance(c.get("statement"), str)
             and (c.get("id") is None or signature_claim("%s@%s" % (c["id"], c.get("point"))))
         ]
-    return out
+        return found, doc.get("read")
+    return [], None
 
 
-def with_claims(out, text, st):
+def with_claims(out, text, st, card, plan):
     """A released card `out` with the claims it rests on, for a learner with a signing page (#757)."""
-    found = card_claims(text, out["fact"]) if deck_signing(st) else []
+    found, read = card_claims(text, card, plan) if deck_signing(st) else ([], None)
     if found:
-        out[CARD_CLAIMS] = found
+        out.update({CARD_CLAIMS: found, CARD_CLAIMS_READ: read})
     return out
+
+
+def claims_moved(st, card):
+    """Whether the owner has disputed or edited, on another card, a claim that `card` rests on since
+    the preparation that wrote it read his deck (#757): it says what he rejected or corrected, so it is
+    not released. His deck names those claims in its summary (note_deck_claims)."""
+    led = st.get("deck") if isinstance(st, dict) and isinstance(st.get("deck"), dict) else {}
+    moved = led.get("claims_moved") if isinstance(led.get("claims_moved"), dict) else {}
+    read = str(card.get(CARD_CLAIMS_READ) or "")[:19]
+    return deck_signing(st) and any(
+        str(moved.get(c.get("id")) or "")[:19] > read
+        for c in card.get(CARD_CLAIMS) or []
+        if c.get("id") in moved
+    )
+
+
+def note_deck_claims(st, summary):
+    """`--deck`: the claims the owner disputed or edited on his cards (the summary's `claims_moved`:
+    [{id, at}]) into the ledger's `deck.claims_moved`, before a card is released. They only ever hold a
+    card back; nothing here signs one. No list (another learner's deck, or an older one): unchanged."""
+    raw = summary.get("claims_moved") if isinstance(summary, dict) else None
+    if not isinstance(raw, list) or not isinstance(st.get("deck"), dict) or not deck_signing(st):
+        return
+    st["deck"]["claims_moved"] = {
+        e["id"]: e["at"]
+        for e in raw[:DECK_LIST_MAX]
+        if isinstance(e, dict)
+        and isinstance(e.get("id"), str)
+        and CLAIM_ID_RE.match(e["id"])
+        and isinstance(e.get("at"), str)
+        and DECK_AT_RE.match(e["at"])
+    }
 
 
 def deck_signing(st):
@@ -1179,6 +1219,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "waiting",
             "deleted",
             "mark_kept",
+            "moved",
         ),
         0,
     )
@@ -1200,7 +1241,11 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if c["item"] == REWRITE_ITEM:
             out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated)
             if out is not None:
-                released.append(with_claims(out, evidence.get(c["kit"]), st))  # in `updated`
+                out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
+                if claims_moved(st, out):
+                    n["moved"] += 1
+                    continue
+                released.append(out)  # counted in `updated`
                 facts_out.add(c["fact"])
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
@@ -1215,7 +1260,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 held = _released_card(
                     c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
                 )
-                with_claims(held, evidence.get(c["kit"]), st)
+                with_claims(held, evidence.get(c["kit"]), st, c, plan)
                 waiting.append(
                     dict(
                         held,
@@ -1231,9 +1276,13 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if keeps_mark(c, marked, gated):
             n["mark_kept"] += 1
             continue
-        facts_out.add(c["fact"])
         out = _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
-        released.append(with_claims(out, evidence.get(c["kit"]), st))
+        out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
+        if claims_moved(st, out):
+            n["moved"] += 1
+            continue
+        facts_out.add(c["fact"])
+        released.append(out)
     released.sort(key=lambda c: not c["from_gap"])
     # the round's budget (issue #203): beyond it, the last of the items' cards are left out, so
     # the gap cards (first) are kept; a budget lowered after the round was prepared applies here
@@ -1447,6 +1496,11 @@ def _release_warnings(n, warnings):
             "%d card(s) were not released: the learner deleted the card on that fact "
             "(references/deck.md §3)" % n["deleted"]
         )
+    if n["moved"]:
+        warnings.append(
+            "%d card(s) were not released: the owner has since disputed or edited a claim they rest "
+            "on, on another card of his deck (references/deck.md §8)" % n["moved"]
+        )
     if n["mark_kept"]:
         warnings.append(
             "%d card(s) were not released: the learner's card on that fact is marked UNSIGNED, and "
@@ -1640,7 +1694,7 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
             continue  # one already signed is released first; this one is not kept twice
         keep = [e for e in keep if e["card"]["fact"] != c["fact"]]
-        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS)
+        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS, CARD_CLAIMS_READ)
         card = {k: c.get(k) for k in CARD_SHAPE + extra if k in c}
         card.update(status="waiting", released=None)
         entry = {
@@ -1661,7 +1715,14 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         st[CARDS_WAITING_KEY] = keep
 
 
-def mark_signed_cards(st, facts, today):
+def judged_with(e, read):
+    """A waiting card's entry, its claims judged again by a preparation that read the owner's deck at
+    `read` (#757; None: it read none)."""
+    if read and e["card"].get(CARD_CLAIMS):
+        e["card"] = dict(e["card"], **{CARD_CLAIMS_READ: read})
+
+
+def mark_signed_cards(st, facts, today, read=None):
     """`finish-prepare`: the waiting cards on `facts` (what `claims --fetched` found signed) are
     marked signed, for the next `save` to release. Returns how many were marked now."""
     facts, n = set(facts or ()), 0
@@ -1669,6 +1730,7 @@ def mark_signed_cards(st, facts, today):
     for e in entries:
         if not e.get("signed") and e["card"]["fact"] in facts:
             e["signed"] = iso(today)
+            judged_with(e, read)
             n += 1
     if n:
         st[CARDS_WAITING_KEY] = entries
@@ -1682,8 +1744,16 @@ def release_signed_cards(st, sid, today, have=()):
     known = card_fact_keys(st, exclude=sid) | set(have) | deck_deleted(st)
     out, keep = [], []
     for e in cards_waiting(st):
-        if not e.get("signed") or e.get("released") not in (None, sid):
-            keep.append(e)
+        if (
+            not e.get("signed")
+            or e.get("released") not in (None, sid)
+            or claims_moved(st, e["card"])  # #757: it waits for the next preparation
+        ):
+            keep.append(
+                {k: v for k, v in e.items() if k != "signed"}
+                if e.get("signed") and not e.get("released")
+                else e
+            )
             continue
         if e["card"]["fact"] in known:
             continue  # the learner has it already: nothing to release
@@ -1772,6 +1842,7 @@ def release_unsigned_cards(st, sid, today, have=()):
             # the deck
             or not (e.get("released") == sid or unsigned_ok_stands(e, today))
             or e["card"]["fact"] in known
+            or claims_moved(st, e["card"])
         ):
             keep.append(e)
             continue
@@ -1837,6 +1908,7 @@ def settle_unsigned_cards(st, doc, today):
                 e = {k: v for k, v in e.items() if k != "unsigned_ok"}
                 if now:
                     e["unsigned_ok"] = now
+                    judged_with(e, doc.get("deck_read"))
         keep.append(e)
     if n:
         st[CARDS_WAITING_KEY] = keep
@@ -1988,6 +2060,7 @@ DECK_SESSIONS_KEPT = (
     60  # round files the deck's index lists (a deck not opened for longer misses the oldest)
 )
 DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
+DECK_AT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}(?:\.[0-9]+)?Z$")
 
 
 def deck_card_id(fact):
@@ -2031,6 +2104,7 @@ def deck_card(c):
         out[CARD_AGAIN] = True
     if isinstance(c.get(CARD_CLAIMS), list) and c[CARD_CLAIMS]:  # #757: the owner's deck only
         out[CARD_CLAIMS] = c[CARD_CLAIMS]
+        out[CARD_CLAIMS_READ] = c.get(CARD_CLAIMS_READ)
     return out
 
 
@@ -2085,10 +2159,17 @@ def deck_input(raw):
     url = d.get("url")
     if url is not None and not (isinstance(url, str) and DECK_URL_RE.match(url.strip())):
         die("--deck: url must be the deck artifact's https link")
+    if d.get("signing") is not None and not (
+        isinstance(d["signing"], str) and DECK_AT_RE.match(d["signing"])
+    ):
+        die(
+            "--deck: signing is the time written into deck/signing as `since` (references/deck.md §8)"
+        )
     summary = d.get("summary")
     return {
         "url": url.strip() if url else None,
         "summary": summary if isinstance(summary, dict) else None,
+        "signing": d.get("signing"),
     }
 
 
@@ -2181,7 +2262,11 @@ def write_deck(work, info, st, sid, cards, deck, today):
     led["sessions"] = led["sessions"][-DECK_SESSIONS_KEPT:]
     led["owed"] = still
     if deck and deck.get("url"):
+        if deck["url"] != led["url"]:
+            led.pop("signing", None)  # another deck: its rules are not known
         led["url"] = deck["url"]
+    if deck and deck.get("signing") and deck_signing(st):
+        led["signing"] = deck["signing"]
     if deck is not None:
         led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
         led["as_of"] = iso(today)
@@ -2202,8 +2287,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
         ):  # #137: a deck already current is left alone
             put("index.html", deck_page())
         index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
-        if deck_signing(st):  # #757: without it the deck page shows no signing controls
-            index["signing"] = True
+        if deck_signing(st) and led.get("signing"):
+            index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
         put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             put(
@@ -2261,6 +2346,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
         out["replies"] = len(replies)
     if signed:
         out["signed"] = len(signed)
+    if deck_signing(st) and not led.get("signing"):
+        out["signing"] = "not set up: references/deck.md §8, then pass `signing` in --deck"
     return out
 
 
@@ -2302,6 +2389,8 @@ DECK_FEEDBACK_KEYS = (
     "suggest_replies",
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
+    "signing",  # #757: since when only the owner can write a signature in his deck
+    "claims_moved",
     "signed_sent",  # #756
 )
 DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
@@ -2343,6 +2432,11 @@ def deck_deleted(st):
 
 
 def note_deck_deleted(st, summary):
+    note_deck_claims(st, summary)  # #757: read at the same moments, for the same reason
+    _note_deleted(st, summary)
+
+
+def _note_deleted(st, summary):
     """`--deck`: the summary's deleted cards into the ledger's `deck.deleted`, before the job's
     cards are released (`save`, `close`, `finish-prepare`), so that none goes out on a card deleted
     since. No summary, one without the list (a deck page older than 1.5.0) or no deck in the
@@ -2828,7 +2922,8 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     cards, _ = round_cards(files, caps=plan.get("card_caps"), rewrite=asked)
     n = dict.fromkeys(
-        ("left_out", "dropped", "unchecked", "repeated", "twice", "deleted", "mark_kept"), 0
+        ("left_out", "dropped", "unchecked", "repeated", "twice", "deleted", "mark_kept", "moved"),
+        0,
     )
     marked = marked_unsigned(st)
     released, facts = [], set()
@@ -2843,7 +2938,11 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
         twin = not c["_flaws"] and c.get("fact") in facts
         out = _released_rewrite(c, twin, evidence, rid, today, n, marked, cards_gated(plan))
         if out is not None:
-            released.append(with_claims(out, evidence.get(c["kit"]), st))
+            out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
+            if claims_moved(st, out):
+                n["moved"] += 1
+                continue
+            released.append(out)
             facts.add(out["fact"])
     replies_before = len(deck_replies(st))
     if released:
@@ -2859,7 +2958,12 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
         {
             "rewrites": len(released),
             "replies": max(0, len(deck_replies(st)) - replies_before),
-            "not_sent": n["dropped"] + n["unchecked"] + n["left_out"] + n["twice"] + n["mark_kept"],
+            "not_sent": n["dropped"]
+            + n["unchecked"]
+            + n["left_out"]
+            + n["twice"]
+            + n["mark_kept"]
+            + n["moved"],
         }
     )
     if n["deleted"]:

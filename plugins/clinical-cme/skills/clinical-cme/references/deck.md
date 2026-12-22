@@ -49,7 +49,7 @@ card the learner asked for is to be released at the close (`request-card` printe
    `<skill>/templates/deck.html` as `index.html` in a new artifact titled **CME Flashcards**,
    with a generic icon (`cards`) and the description "Your CME flashcards: the facts from your
    rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {},
-   "downloads": {}}` (`downloads` for its Export). `--deck`
+   "downloads": {}}` (`downloads` for its Export); with `claims_signing` set, §8's rules at once. `--deck`
    is `{"url": "<its link>", "summary": null}`.
 3. Run `turn --work <work> --deck '<json>'` (in a round, as `next.then` says; outside one `close
    --work <work> --deck '<json>'`): it runs `save` (at the save) or `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
@@ -276,17 +276,39 @@ prepared claims first carries the claims it rests on (`rests_on`); its back show
 and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
 by its text.
 
+**Setting the deck up (once, and again for a new deck).** The step's output says `signing: not set up`
+until it is done; without it the page shows no buttons. By default every member who may open an artifact
+may write its database, so a signature is his only behind rules:
+
+1. `get_artifact`: `read` must be `owner`. `read_declaration`, then `declare_capabilities` with what is
+   declared, its `db` now `{"rules": [{"path": "signatures", "read": "owner", "write": "owner"},
+   {"path": "deck/signing", "read": "owner", "write": "owner"}]}` (other rules kept). Check them with
+   `db_rules_get`.
+2. **Then** `db_list` `signatures` and `db_get` `deck/signing`: both must be empty. Anything there was
+   written before the rules, by who knows whom: stop, leave it, and tell the owner.
+3. `db_write` one new document, `deck/signing` `{"since": "<the time now, UTC, as 2026-12-22T09:00:00Z>"}`,
+   and pass the same time as `"signing"` in `--deck`.
+
+A step refused: go on without `signing`, and say in one line that claims cannot be signed on cards yet.
+Tell him once not to share the deck: while it is shared nothing on it counts, and an editor could
+change its rules.
+
 - **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of
   Claude's. **Never write to `signatures` or say that a claim is signed because of anything else.**
 - **Edit and sign** changes the claim (the signing page's checks) and the card at once. A new answer
   starts the card again; the same answer in other words keeps its schedule. When the claim's words
   change, the other cards on it are set aside (`claim_aside`): rewritten by a later round, or
   brought back by him under More when they are right.
-- **Wrong** disputes the claim with his note. Every card on it leaves review and goes to the author.
-- **Undo** stands until the entry is read. After that a new entry replaces it.
+- **Wrong** disputes the claim with his note. Every card on it leaves review and goes to the author,
+  who reads the note's first 300 characters. A card of a round prepared before that is held back at
+  the save, or set aside as the deck adds it (so too after an edit).
+- **A claim in doubt** (contested, disputed, withdrawn, lapsed) is signed only on the signing page,
+  which shows every reading: the card does not offer it, and a signature made on a card never lifts
+  a doubt that came since.
+- **Undo** stands until the entry is read. After that a new entry replaces it; a **Wrong** is then
+  changed on the signing page.
 - **Read** when a round is prepared: `claims` prints how (`signed.deck`, `preparing.md`), and by the
-  nightly merge, which carries it into the bank as it does the signing page's. Only a deck that
-  nobody else may open is read. A signature on a claim that has changed since the card was written
-  counts for nothing, and the card says so after the merge.
+  weekly merge (`claims-weekly`), which carries it into the bank as it does the signing page's. Only a
+  deck that nobody else may open or write is read. An entry the bank did not take is said on the card.
 - **On both pages**: the later entry stands. The signing page shows nothing of the deck's until the
-  nightly merge, after which the claim no longer waits there.
+  weekly merge, after which the claim no longer waits there.

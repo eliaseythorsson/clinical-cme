@@ -37,7 +37,7 @@ page's **Review cards (~N due as of <date>)** button.
 
 _Amended 2026-12-22 (#757, ADR 0033): in the deck of an owner who signs claims Claude also reads the
 collection `signatures`, when a round is prepared, and writes one document, `deck/signing`, that says
-it has. Cards still travel only as files._
+since when only the owner may write them and when they were read. Cards still travel only as files._
 
 Rejected:
 

@@ -1057,7 +1057,9 @@ def _cards_signed(work, info, st, today):
         return 0, 0
     if not isinstance(facts, list):
         return 0, 0
-    marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today)
+    marked = mark_signed_cards(
+        st, [f for f in facts if isinstance(f, str)], today, doc.get("deck_read")
+    )
     return marked, settle_unsigned_cards(st, doc, today)
 
 

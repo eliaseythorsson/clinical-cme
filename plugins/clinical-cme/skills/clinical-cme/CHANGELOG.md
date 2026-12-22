@@ -10,8 +10,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Sign, edit or reject a claim on its card (#757).** For a physician with a signing page. The
   back of a new card shows each claim it rests on, with its source: Sign, Edit and sign (the card
   is corrected at once), or Wrong (the claim is disputed with a note, and the cards on it leave
-  review). Each takes two taps, with Undo until it is read. It reaches the claims bank as a
-  signature on the signing page does. No other learner's deck shows it.
+  review). Each takes two taps, with Undo until it is read. It reaches the claims bank with the
+  weekly merge. A claim in doubt is still settled on the signing page. A new card on a claim you
+  rejected stays out of review. No other learner's deck shows it.
 
 ## Page update 5.14.0
 

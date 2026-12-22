@@ -19,14 +19,17 @@ from test_claims_checks import claim as new_claim
 from test_claims_format import claim as bank_claim
 from test_claims_plan import bank_file, claim, claims, learner, plan_subtopics
 from test_claims_signing import SLUG, plan_claims, sig, signed_file
-from test_deck import URL, close, core, page, page_round, round_card, round_files, stored_card
+from test_deck import URL, core, page, page_round, round_card, round_files, stored_card
 from test_deck_comforts import GOOD4, reviewed
+from test_deck_feedback import summary
 from test_finish_prepare import Next
 from test_unsigned_cards import marked
 
 DAY = cme.parse_date("2026-12-22")
 TODAY = "2026-11-28"
+SINCE = "2026-11-01T08:00:00Z"  # when the deck's rules came into force
 NOW = "2026-11-28T12"
+READ = "2026-12-14T12:00:00Z"
 SIGN = [{"click": "claims-list", "data_id": "0", "data_act": "sign"}, {"wait": 1000}, "sign-go"]
 WRONG = [
     {"click": "claims-list", "data_id": "0", "data_act": "dispute"},
@@ -60,7 +63,7 @@ def signable(n, *claims_, **more):
     return dict(c, **more)
 
 
-def deck(tmp_path, *cards, actions=(), signing=True, owner=True, state=None, sigs=(), **more):
+def deck(tmp_path, *cards, actions=(), signing=SINCE, owner=True, state=None, sigs=(), **more):
     files = round_files(tmp_path, more.pop("rounds", {}))
     index = files / "cards" / "index.json"
     doc = json.loads(index.read_text())
@@ -68,8 +71,8 @@ def deck(tmp_path, *cards, actions=(), signing=True, owner=True, state=None, sig
         doc["signing"] = signing
     index.write_text(json.dumps(doc))
     db = more.pop("db", None) or {"cards/" + c["id"]: c for c in cards}
-    if state:
-        db["deck/signing"] = state
+    if state is not False:
+        db["deck/signing"] = dict(db.get("deck/signing") or {"since": SINCE}, **(state or {}))
     db.update({"signatures/" + s["id"]: s for s in sigs})
     if owner is not None:
         more["owner"] = owner
@@ -105,7 +108,16 @@ def edit(statement=None, card_=None, go=True, tick=False, **fields):
 
 
 @pytest.mark.parametrize(
-    "who", [{"signing": None}, {"signing": "yes"}, {"owner": False}, {"owner": None}, {"owner": 1}]
+    "who",
+    [
+        {"signing": None},
+        {"signing": True},
+        {"signing": "2026-11-02T08:00:00Z"},  # not when the deck says its rules came into force
+        {"state": False},  # nor when it says nothing
+        {"owner": False},
+        {"owner": None},
+        {"owner": 1},
+    ],
 )
 def test_the_controls_are_the_owners_alone_and_no_tap_signs_without_them(tmp_path, who):
     got = deck(tmp_path, signable(1), actions=SIGN + WRONG, **who)
@@ -192,6 +204,7 @@ def test_a_signature_takes_two_taps_and_a_double_tap_makes_none(tmp_path):
             "statement": "A widget takes 1 mg daily.",
             "locator": "Section 5",
             "url": "https://example.org/widgets",
+            "standing": "checked",
         },
     }
     assert cme.claims_signature_problem(s) is None
@@ -237,7 +250,7 @@ def test_undo_until_it_is_read_and_a_new_entry_after(tmp_path):
 def test_what_became_of_a_signature_is_said_on_the_card(tmp_path):
     (s,) = signatures(deck(tmp_path, signable(1), actions=SIGN))
     for state, said in (
-        (None, "next nightly merge"),
+        (None, "next weekly merge"),
         ({"read": NOW + ":30:00Z"}, "It has been read"),
         ({"read": NOW + ":30:00Z", "merged": NOW + ":30:00Z"}, "It is in the claims bank"),
         (
@@ -262,7 +275,8 @@ def test_a_refusal_because_the_claim_changed_sets_its_cards_aside_once(tmp_path)
         False,
     ]
     assert signatures(got)[0]["aside"] is True
-    back = page(tmp_path, db=dict(got["db"], **{"cards/z": signable(1, id="z")}), owner=True,
+    late = signable(1, id="z", claims_read="2026-11-29T00:00:00Z")
+    back = page(tmp_path, db=dict(got["db"], **{"cards/z": late}), owner=True,
                 files=tmp_path / "deck-files")  # fmt: skip
     assert back["db"]["cards/z"]["suspended"] is False
 
@@ -480,6 +494,100 @@ def test_cards_out_of_review_already_keep_their_reason_and_a_deleted_one_is_set_
     assert card(deck(tmp_path, signable(1), flagged, actions=tap), 4)["suspended"] == "flagged"
 
 
+def late(n, claim_=None, **more):
+    """A card from a round prepared before the owner's entry (or, with claims_read, after it)."""
+    card_ = dict(round_card(n, session="S0009"), rests_on=[claim_ or rests(1)])
+    return dict(card_, released="2026-11-29", **more)
+
+
+KNEW = {"claims_read": "2026-11-28T13:00:00Z"}
+
+
+@pytest.mark.parametrize("more, aside", [({}, "claim_aside"), (KNEW, False)])
+@pytest.mark.parametrize("n", [5, 1], ids=["a new card", "a rewrite of the very card"])
+def test_a_round_prepared_earlier_does_not_bring_a_rejected_claim_back(tmp_path, n, more, aside):
+    got = deck(tmp_path, signable(1, log=GOOD4), actions=WRONG)
+    new = late(n, update=n == 1, **more)
+    back = deck(tmp_path, db=got["db"], rounds={"S0009": [new]})
+    assert card(back, n)["suspended"] == aside
+    assert back["ids"]["face"]["hidden"] == bool(aside)  # and it is never shown
+    told = back["ids"]["status"]["text"]
+    assert ("set aside" in told) == bool(aside)
+    # said to the engine, which holds back what else is on its way
+    assert back["db"]["deck/summary"]["claims_moved"] == [
+        {"id": "rnd-0123456789abcdef", "at": signatures(got)[0]["at"]}
+    ]
+
+
+@pytest.mark.parametrize("says, aside", [(1, "claim_aside"), (7, False)])
+def test_nor_the_words_he_has_corrected(tmp_path, says, aside):
+    got = deck(tmp_path, signable(1), actions=edit("A widget takes 7 mg daily."))
+    db = dict(got["db"], **{"cards/x": signable(1, rests(7), id="x", fact="drug-1/setting/dose")})
+    del db["cards/" + cme.deck_card_id("drug-1/setting/dose")]
+    back = deck(tmp_path, db=db, rounds={"S0009": [late(5, rests(says))]})
+    assert card(back, 5)["suspended"] == aside and not back["db"]["cards/x"]["suspended"]
+    if aside:  # he finds it right as it stands: it stays, at the next visit too
+        tap = [{"click": "aside-list", "data_id": card(back, 5)["id"]}]
+        kept = deck(tmp_path, db=back["db"], actions=tap)
+        assert card(kept, 5)["suspended"] is False
+        assert card(deck(tmp_path, db=kept["db"]), 5)["suspended"] is False
+
+
+def test_a_later_signature_on_the_same_words_lets_its_cards_stay(tmp_path):
+    (s,) = signatures(deck(tmp_path, signable(1), actions=SIGN))
+    no = dict(s, id="sg-0", action="dispute", sign=False, note="No.", at="2026-11-27T12:00:00Z")
+    got = deck(tmp_path, signable(1), sigs=[no, s], rounds={"S0009": [late(5)]})
+    assert not card(got, 5)["suspended"] and got["db"]["deck/summary"]["claims_moved"] == []
+    refused = {"refused": {"sg-0": {"why": "other", "reason": "no claim"}}}
+    got = deck(tmp_path, signable(1), sigs=[no], rounds={"S0009": [late(5)]}, state=refused)
+    assert not card(got, 5)["suspended"]  # the bank did not take it: it holds nothing back
+
+
+def test_undo_brings_back_what_came_late_too(tmp_path):
+    got = deck(tmp_path, signable(1), actions=WRONG)
+    undo = [{"click": "signed-list", "data_id": signatures(got)[0]["id"]}]
+    back = deck(tmp_path, db=got["db"], rounds={"S0009": [late(5)]}, actions=undo)
+    assert not card(back, 5)["suspended"] and not card(back, 1)["suspended"]
+
+
+def test_a_card_marked_wrong_is_out_of_review_though_it_could_not_be_saved(tmp_path):
+    got = deck(tmp_path, signable(1), actions=WRONG, fail={"cards/*": 1})
+    assert len(signatures(got)) == 1 and got["ids"]["face"]["hidden"]
+    assert card(deck(tmp_path, db=got["db"]), 1)["suspended"] == "flagged"
+    first = deck(tmp_path, signable(1), actions=WRONG)
+    late_ = deck(tmp_path, db=first["db"], rounds={"S0009": [late(5)]}, fail={"cards/*": 0})
+    assert late_["ids"]["face"]["hidden"]
+
+
+def test_nothing_anothers_hand_wrote_is_finished_before_the_owner_is_known(tmp_path):
+    (s,) = signatures(deck(tmp_path, signable(1), actions=edit("A widget takes 90 mg daily.")))
+    planted = dict(s, done=False)
+    for who in ({"owner": False}, {"owner": None}, {"signing": None}, {"state": False}):
+        got = deck(tmp_path, signable(1), sigs=[planted], **who)
+        assert card(got, 1)["cloze"] == "Give {{c1::1 mg}}." and signatures(got) == [planted]
+    # until then what the engine was last told stands
+    said = {"claims_moved": [{"id": "b1", "at": "2026-11-20T00:00:00Z"}]}
+    db = {"cards/" + signable(1)["id"]: signable(1), "deck/summary": said}
+    assert deck(tmp_path, db=db, owner=False)["db"]["deck/summary"]["claims_moved"]
+
+
+@pytest.mark.parametrize("standing", ["contested", "withdrawn", "lapsed"])
+def test_a_claim_in_doubt_is_settled_on_the_signing_page(tmp_path, standing):
+    acts = [*SIGN, {"click": "claims-list", "data_id": "0", "data_act": "edit"}]
+    got = deck(tmp_path, signable(1, rests(1, standing=standing)), actions=acts)
+    html = shown(got)
+    assert not signatures(got) and "sign-panel" not in got["ids"]  # never opened
+    assert 'data-act="sign"' not in html and 'data-act="edit"' not in html
+    assert standing in html and "signing page" in html and 'data-act="dispute"' in html
+
+
+def test_a_claim_marked_wrong_is_changed_on_the_signing_page_once_read(tmp_path):
+    (s,) = signatures(deck(tmp_path, signable(1), actions=WRONG))
+    for state in ({"read": "2026-11-29T00:00:00Z"}, {"merged": "2026-11-29T00:00:00Z"}):
+        got = deck(tmp_path, signable(1, **KNEW), sigs=[s], state=state)
+        assert "change it on your signing page" in shown(got) and "data-act" not in shown(got)
+
+
 def test_undo_of_an_edit_puts_the_card_its_reviews_and_the_others_back(tmp_path):
     cards = [signable(1, log=GOOD4), signable(2, rests(1), log=GOOD4)]
     undo = [{"click": "claims-list", "data_id": "0", "data_act": "undo"}]
@@ -554,7 +662,7 @@ def test_a_card_rejected_in_a_cram_leaves_it(tmp_path):
 # ---- the engine: which claims a card carries ---------------------------------------------------------
 
 
-def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None):
+def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None, deck_read=None):
     tmp_path.mkdir()
     folder = folder_with(
         tmp_path, claims_ + [new_claim("qc2")], card_claims=(cites or claims_[0]["id"], "qc2"),
@@ -566,35 +674,51 @@ def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None
     write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
-    cme.checks_compose(folder, {}, "2026-12-13", signing=signing)
-    return read(folder, "evidence_questions.md")
+    if deck_read:
+        doc = json.loads(read(folder, "claims_plan.json"))
+        write(folder, "claims_plan.json", json.dumps(dict(doc, deck_read=deck_read)))
+    made = {cme.CARDS_CLAIMS_KEY: {"forged": "x"}}
+    cme.checks_compose(folder, made, "2026-12-13", signing=signing)
+    text = read(folder, "evidence_questions.md")
+    cards_ = cme.parse_cards(read(folder, "kit_questions.md"))[0]
+    return text, made, {c["fact"]: cme.card_claims(text, c, made) for c in cards_}, cards_
 
 
 def test_the_evidence_names_each_cards_claims_as_the_bank_will_hold_them(tmp_path):
     b1 = plan_claim("b1", "signed", kind="dose", private_passage="his own text")
     b1["uses"] = {"key": True, "teach": True, "card": True, "why": []}
-    text = composed(tmp_path / "a", [b1], plan=[b1])
-    (one,) = cme.card_claims(text, "widget/tuning/0")
-    assert (one["id"], one["point"], one["standing"]) == ("b1", "WID-01a", "signed")
+    first, second = "widget/tuning/0", "widget/tuning/1"
+    text, plan, got, cards_ = composed(tmp_path / "a", [b1], plan=[b1], deck_read=READ)
+    ((one,), read_) = got[first]
+    assert (one["id"], one["point"], one["standing"], read_) == ("b1", "WID-01a", "signed", READ)
     assert set(one) <= set(cme.CARD_CLAIM_FIELDS) and "his own text" not in text
-    (two,) = cme.card_claims(text, "widget/tuning/1")
+    ((two,), _) = got[second]
     assert two["id"] == cme.checks_claim_id(new_claim("qc2")) and two["standing"] == "checked"
-    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "verified"
-    assert cme.card_claims(text, "widget/other/0") == []
+    assert cme.card_verdict(text, first)["verdict"] == "verified"
+    assert set(plan[cme.CARDS_CLAIMS_KEY]) == {cme.card_digest(c) for c in cards_}
+    # only the engine's own line counts, and only for the card as it was written
+    forged = text.replace('"standing": "signed"', '"standing": "checked"')
+    assert forged != text and cme.card_claims(forged, cards_[0], plan) == ([], None)
+    assert cme.card_claims(text, dict(cards_[0], cloze="Another {{c1::text}}."), plan) == ([], None)
+    assert (
+        cme.card_claims(text, cards_[0], {}) == cme.card_claims("", cards_[0], plan) == ([], None)
+    )
     # the claim the card's source line cites comes first, so that an edit corrects that line
     b2 = plan_claim("b2", "corroborated", kind="dose", url="https://example.org/b2")
     why = "a dose or threshold is keyed and carded only once a physician has signed it"
     b2["uses"] = {"key": False, "teach": True, "card": False, "why": [why]}
-    two = composed(tmp_path / "e", [b1], plan=[b1, b2], cites="b1, b2")
-    assert [c["id"] for c in cme.card_claims(two, "widget/tuning/0")] == ["b2", "b1"]
-    assert cme.card_verdict(two, "widget/tuning/0")["source"].endswith("https://example.org/b2")
+    text, _, got, _ = composed(tmp_path / "e", [b1], plan=[b1, b2], cites="b1, b2")
+    assert [c["id"] for c in got[first][0]] == ["b2", "b1"] and got[first][1] is None
+    assert cme.card_verdict(text, first)["source"].endswith("https://example.org/b2")
     # another learner's round: nothing of it
-    assert cme.CARD_CLAIMS_HEAD not in composed(tmp_path / "b", [b1], plan=[b1], signing=False)
+    text, plan, _, _ = composed(tmp_path / "b", [b1], plan=[b1], signing=False)
+    assert cme.CARD_CLAIMS_HEAD not in text and cme.CARDS_CLAIMS_KEY not in plan
     # a library's claim is not the bank's: shown, never signed; a dropped card carries none
-    text = composed(tmp_path / "c", [new_claim("qc1", origin="library")])
-    assert cme.card_claims(text, "widget/tuning/0")[0]["id"] is None
-    text = composed(tmp_path / "d", [new_claim("qc1")], verdicts={"qc1": "changed"})
-    assert cme.card_claims(text, "widget/tuning/0") == []
+    own = new_claim("qc1", origin="library", standing="signed")  # the author's word is no signature
+    got = composed(tmp_path / "c", [own])[2][first][0][0]
+    assert got["id"] is None and got["standing"] == "checked"
+    got = composed(tmp_path / "d", [new_claim("qc1")], verdicts={"qc1": "changed"})[2]
+    assert got[first] == ([], None)
 
 
 @pytest.mark.parametrize("slug", [SLUG, None])
@@ -612,43 +736,131 @@ def test_a_preparation_writes_them_only_for_an_owner_with_a_signing_page(tmp_pat
     assert "\n## Cards" in text and (cme.CARD_CLAIMS_HEAD in text) == bool(slug)
 
 
-@pytest.mark.parametrize("config, has", [({"claims_signing": SLUG}, True), ({}, False)])
-def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, has):
+def carded(tmp_path, config, moved=None, signing=None, read_=READ):
+    """A round on a page store whose first card rests on rests(1), saved and closed with a deck whose
+    summary names the claims `moved`: (what save printed, the deck's files, the session's cards)."""
     rnd = page_round(tmp_path, config=config)
-    fact = "ferritin/iron-deficiency/threshold"
-    line = json.dumps(
-        {"card_claims": fact, "claims": [rests(1, extra="x"), {"id": "y"}, rests(2, "b c")]}
-    )
+    kit = cme.parse_cards(Path(rnd.p("kit_questions.md")).read_text(encoding="utf-8"))[0]
+    (c,) = [c for c in kit if c["fact"] == FACT]
+    claims_ = [rests(1, extra="x"), {"id": "y"}, rests(2, "b c")]
+    line = json.dumps({"card_claims": FACT, "claims": claims_, "read": read_})
     path = Path(rnd.p("evidence_questions.md"))
     path.write_text(
         path.read_text(encoding="utf-8") + "\n%s\n\n%s\n" % (cme.CARD_CLAIMS_HEAD, line),
         encoding="utf-8",
     )
-    rnd.save()
-    out = close(rnd, {"url": URL, "summary": None})
-    files = {f["as"]: json.loads(Path(f["path"]).read_text(encoding="utf-8"))
-             for f in out["deck"]["files"] if f["as"].endswith(".json")}  # fmt: skip
-    assert files["cards/index.json"].get("signing") == (True if has else None)
-    sent = {c["fact"]: c.get("rests_on") for c in files["cards/S0001.json"]["cards"]}
-    assert sent.pop(fact) == ([rests(1)] if has else None)
-    assert set(sent.values()) == {None}
+    path = Path(rnd.p("plan.json"))
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    plan[cme.CARDS_CLAIMS_KEY] = {cme.card_digest(c): cme.line_digest(line)}
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    ledger_ = Path(rnd.store("data", "state.json"))
+    st = json.loads(ledger_.read_text(encoding="utf-8"))
+    st["deck"] = {"url": URL, "sessions": []}
+    ledger_.write_text(json.dumps(st), encoding="utf-8")
+    said = summary(**({"claims_moved": moved} if moved is not None else {}))
+    deck_ = {"url": URL, "summary": said}
+    if signing:
+        deck_["signing"] = signing
+    out = rnd.run_json("save", "--work", rnd.path, "--deck", json.dumps(deck_))
+    files = {
+        f["as"]: json.loads(Path(f["path"]).read_text(encoding="utf-8"))
+        for f in out["deck"]["files"]
+        if f["as"].endswith(".json")
+    }
+    return out, files
 
 
-def test_a_waiting_card_keeps_its_claims_and_they_are_signed_when_it_is_released():
-    st = {"config": {"claims_signing": SLUG}}
-    text = "\n%s\n%s\n" % (
-        cme.CARD_CLAIMS_HEAD,
-        json.dumps({"card_claims": "w/x/y", "claims": [rests(1), rests(2, cid="b2")]}),
-    )
-    held = cme.with_claims({"fact": "w/x/y"}, text, st)
-    held["claims"] = ["rnd-0123456789abcdef@WID-01a"]
-    cme.note_waiting_cards(st, "S0001", [held], DAY)
+FACT = "ferritin/iron-deficiency/threshold"
+ON = {"claims_signing": SLUG}
+
+
+@pytest.mark.parametrize("config, has", [(ON, True), ({}, False)])
+def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, has):
+    out, files = carded(tmp_path, config, signing=SINCE)
+    assert files["cards/index.json"].get("signing") == (SINCE if has else None)
+    assert "signing" not in out["deck"]
+    sent = {c["fact"]: c for c in files["cards/S0001.json"]["cards"]}
+    assert sent[FACT].get("rests_on") == ([rests(1)] if has else None)
+    assert sent.pop(FACT).get("claims_read") == (READ if has else None)
+    assert {c.get("rests_on") for c in sent.values()} == {None}
+
+
+def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_so(tmp_path):
+    out, files = carded(tmp_path, ON)
+    assert "signing" not in files["cards/index.json"] and "§8" in out["deck"]["signing"]
+    st = {"config": dict(ON), "deck": {"url": URL, "signing": SINCE}}
+    other = {"url": URL + "x", "summary": None}
+    cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], other, DAY)
+    assert "signing" not in st["deck"]  # another deck: its rules are not known
+    for bad in ("yes", 3, "2026-11-01"):
+        with pytest.raises(cme.CmeError):
+            cme.deck_input(json.dumps({"url": URL, "signing": bad}))
+
+
+@pytest.mark.parametrize(
+    "moved, read_, goes",
+    [
+        ([{"id": "rnd-0123456789abcdef", "at": "2026-12-14T12:00:01.000Z"}], READ, False),
+        ([{"id": "rnd-0123456789abcdef", "at": "2026-12-14T12:00:01.000Z"}], None, False),
+        ([{"id": "rnd-0123456789abcdef", "at": READ}], READ, True),  # the preparation had read it
+        ([{"id": "b9", "at": "2026-12-15T12:00:00Z"}], READ, True),
+        ([], None, True),
+        ([{"id": "rnd-0123456789abcdef", "at": "later"}, "x"], READ, True),
+    ],
+)
+def test_a_card_on_a_claim_he_rejected_since_it_was_prepared_is_not_released(
+    tmp_path, moved, read_, goes
+):
+    out, files = carded(tmp_path, ON, moved=moved, read_=read_)
+    facts = [c["fact"] for c in files["cards/S0001.json"]["cards"]]
+    assert (FACT in facts) == goes and len(facts) == (3 if goes else 2)
+    assert any("since disputed or edited" in w for w in out.get("warnings") or []) == (not goes)
+
+
+def test_what_holds_a_card_back_is_the_owners_alone_to_say():
+    said = {"claims_moved": [{"id": "b1", "at": "2026-12-15T12:00:00Z"}]}
+    st = {"config": {}, "deck": {"url": URL}}
+    cme.note_deck_claims(st, said)
+    assert "claims_moved" not in st["deck"]
+    st["config"] = dict(ON)
+    cme.note_deck_claims(st, said)
+    assert st["deck"]["claims_moved"] == {"b1": "2026-12-15T12:00:00Z"}
+    cme.note_deck_claims(st, {})  # an older page says nothing of them
+    assert st["deck"]["claims_moved"]
+    cme.note_deck_claims(st, {"claims_moved": []})
+    assert st["deck"]["claims_moved"] == {}
+
+
+def test_a_waiting_card_keeps_its_claims_and_waits_on_when_one_is_rejected():
+    st = {"config": dict(ON), "deck": {"url": URL}}
+    held = {"fact": "w/x/y", "rests_on": [rests(1), rests(2, cid="b2")], "claims_read": READ}
+    held.update(claims=["rnd-0123456789abcdef@WID-01a"], may_go_unsigned=True)
+    cme.note_waiting_cards(st, "S0001", [held], DAY, None, True)
     cme.mark_signed_cards(st, ["w/x/y"], DAY)
+    at = {"b2": "2026-12-20T12:00:00Z"}
+    st["deck"]["claims_moved"] = at
+    assert cme.release_signed_cards(st, "S0002", DAY) == []
+    (e,) = st["cards_waiting"]
+    assert "signed" not in e and cme.release_unsigned_cards(st, "S0002", DAY) == []
+    # judged again by a preparation that had read his entry
+    doc = {"facts": [], "unsigned": ["w/x/y"], "deck_read": "2026-12-21T12:00:00Z"}
+    e["unsigned_ok"] = None
+    cme.settle_unsigned_cards(st, doc, DAY)
+    assert st["cards_waiting"][0]["card"]["claims_read"] == "2026-12-21T12:00:00Z"
+    st["cards_waiting"][0]["card"]["claims_read"] = READ
+    cme.mark_signed_cards(st, ["w/x/y"], DAY, "2026-12-21T12:00:00Z")
     (out,) = cme.release_signed_cards(st, "S0002", DAY)
     assert [c["standing"] for c in out["rests_on"]] == ["signed", "checked"]
+    assert cme.deck_card(out)["claims_read"] == "2026-12-21T12:00:00Z"
 
 
 # ---- the engine: the deck's signatures ----------------------------------------------------------------
+
+
+RULES = [
+    {"path": "signatures", "read": "owner", "write": "owner"},
+    {"path": "deck/signing", "read": "owner", "write": "owner"},
+]
 
 
 def on_card(cid, sid, action="sign", at="2026-12-14T09:00:00.000Z", seen=None, **more):
@@ -658,6 +870,22 @@ def on_card(cid, sid, action="sign", at="2026-12-14T09:00:00.000Z", seen=None, *
     return dict(out, **more)
 
 
+def rows(sigs, at="2026-12-14T11:00:00Z"):
+    return [{"updatedAt": at, "data": s} for s in sigs]
+
+
+def set_up(st):
+    st["deck"] = {"url": URL, "signing": SINCE}
+    return st
+
+
+def in_ledger(w, change):
+    """The ledger as the open job holds it, changed."""
+    for path in (Path(w.store("data", "state.json")), Path(w.p("ledger_read.json"))):
+        if path.exists():
+            path.write_text(json.dumps(change(json.loads(path.read_text("utf-8")))), "utf-8")
+
+
 def read_back(w, deck_sigs, page_sigs=(), **deck_):
     doc = {
         "merged_through": "2026-12-14T02:00:00Z",
@@ -665,9 +893,11 @@ def read_back(w, deck_sigs, page_sigs=(), **deck_):
         "deck": dict(
             {
                 "audience": "owner",
-                "read": "2026-12-14T12:00:00Z",
+                "rules": RULES,
+                "since": SINCE,
+                "read": READ,
                 "merged": None,
-                "signatures": deck_sigs,
+                "signatures": rows(deck_sigs),
             },
             **deck_,
         ),
@@ -681,6 +911,7 @@ def owner(tmp_path):
     w = learner(tmp_path, claims_signing=SLUG)
     sid = plan_subtopics(w)[0][0]
     bank_file(w, sid, [claim("d1", sid, "corroborated", kind="dose")])
+    in_ledger(w, set_up)
     claims(w)
     return w, sid
 
@@ -692,25 +923,89 @@ def test_a_signature_made_on_a_card_counts_as_one_made_on_the_signing_page(owner
     assert got["standing"] == "signed" and got["uses"]["key"] and got["signed"] == "2026-12-14"
 
 
+OPEN = {"path": "", "read": "view", "write": "interact"}
+
+
 @pytest.mark.parametrize(
     "deck_",
     [
-        {"audience": "org"},  # another may open it, so another may have written the entry
-        {"audience": "users"},
+        {"audience": "org"},  # another may open it
         {"audience": None},
+        {"rules": []},  # by default every member who may open it may write
+        {"rules": None},
+        {"rules": RULES[:1]},
+        {"rules": [dict(RULES[0], write="admin"), RULES[1]]},
+        {"rules": [{"path": "signatures", "read": "owner"}, RULES[1]]},
+        {"rules": [*RULES, {"path": "signatures/x", "read": "view", "write": "interact"}]},
+        {"since": None},
+        {"since": "2026-10-01T08:00:00Z"},  # not what the ledger knows
         {"read": None},  # never marked as read: the page still offers its undo
         {"read": "2026-12-14T08:59:59Z"},  # made after the read
         {"merged": "2026-12-14T09:00:00Z"},  # in the bank already
         {"signatures": {"claim": "d1"}},
+        {"signatures": [on_card("d1", "CARD-01a")]},
     ],
 )
 def test_a_deck_that_is_not_the_owners_alone_or_not_read_signs_nothing(owner, deck_):
     w, sid = owner
-    sigs = deck_.get("signatures") or [on_card("d1", sid, who="owner")]
-    assert read_back(w, sigs, **dict({}, **{k: v for k, v in deck_.items() if k != "signatures"}))[
-        "applied"
-    ] == 0  # fmt: skip
+    assert read_back(w, [on_card("d1", sid, who="owner")], **deck_)["applied"] == 0
     assert plan_claims(w)[0]["d1"]["standing"] == "corroborated"
+    if "merged" not in deck_ and deck_.get("read") != "2026-12-14T08:59:59Z":
+        assert "deck_read" not in w.read_json("next", "claims_plan.json")
+
+
+def test_the_rules_may_be_beside_others_and_what_was_written_before_them_never_counts(owner):
+    w, sid = owner
+    assert read_back(w, [on_card("d1", sid)], rules=[OPEN, *RULES])["applied"] == 1
+    planted = rows([on_card("d1", sid)], at="2026-11-01T07:59:59Z")
+    assert read_back(w, [], signatures=planted)["applied"] == 0
+    in_ledger(w, lambda st: dict(st, deck={"url": URL}))  # a deck never set up
+    assert read_back(w, [on_card("d1", sid)])["applied"] == 0
+
+
+def test_a_refusal_for_a_doubt_or_a_later_entry_sets_the_cards_aside_too(tmp_path):
+    (s,) = signatures(deck(tmp_path, signable(1), actions=SIGN))
+    for why, aside in (("doubt", "claim_aside"), ("superseded", "claim_aside"), ("other", False)):
+        state = {"refused": {s["id"]: {"why": why, "reason": "settle it on your signing page"}}}
+        got = deck(tmp_path, signable(1), sigs=[s], state=state)
+        assert card(got, 1)["suspended"] == aside
+        assert ("settle it" in shown(got, "signed-list")) and "in the claims bank" not in shown(got)
+
+
+@pytest.mark.parametrize("standing", ["contested", "withdrawn", "lapsed", "disputed"])
+def test_a_signature_on_a_card_never_lifts_a_doubt(owner, standing):
+    """The card said nothing of it: he settles it on his signing page, which shows every reading."""
+    w, sid = owner
+    was = "corroborated" if standing == "disputed" else standing
+    bank_file(w, sid, [claim("d1", sid, was, kind="dose")])
+    no = [sig("d1", sid, "dispute", at="2026-12-14T08:00:00Z", note="Another value.")]
+    for s in (
+        on_card("d1", sid),
+        on_card("d1", sid, "edit", edit={"locator": "Table 9"}, sign=True),
+    ):
+        got = read_back(w, [s], no if standing == "disputed" else [])
+        assert got["doubt"] == 1 and got["applied"] == (standing == "disputed")
+    held, aside = plan_claims(w)
+    if "d1" in aside:
+        assert aside["d1"] == standing
+    else:
+        assert not held["d1"]["uses"]["card"] and held["d1"]["standing"] == was
+
+
+def test_an_entry_of_the_signing_page_already_merged_still_stands_over_an_older_one(owner):
+    w, sid = owner
+    old = on_card("d1", sid, at="2026-12-13T09:00:00.000Z")
+    merged = [sig("d1", sid, "sign", at="2026-12-13T10:00:00Z")]
+    assert read_back(w, [old], merged)["later"] == 1
+    note = [sig("d1", sid, "comment", at="2026-12-13T10:00:00Z", note="Fine.")]
+    before = [sig("d1", sid, "sign", at="2026-12-13T08:00:00Z")]
+    assert read_back(w, [old], note + before)["applied"] == 1
+    assert (
+        read_back(w, [on_card("d1", sid, "withdraw"), on_card("d1", sid, "comment", note="x")])[
+            "skipped"
+        ]
+        == 2
+    )
 
 
 def test_without_a_signing_page_no_deck_is_read(tmp_path):
@@ -718,7 +1013,9 @@ def test_without_a_signing_page_no_deck_is_read(tmp_path):
     sid = plan_subtopics(w)[0][0]
     bank_file(w, sid, [claim("d1", sid, "corroborated", kind="dose")])
     claims(w)
-    doc = {"deck": {"audience": "owner", "read": "2027", "signatures": [on_card("d1", sid)]}}
+    in_ledger(w, set_up)
+    doc = {"audience": "owner", "rules": RULES, "since": SINCE, "read": READ}
+    doc = {"deck": dict(doc, signatures=rows([on_card("d1", sid)]))}
     signed_file(w, json.dumps(doc))
     assert "signed" not in claims(w, "--fetched")
     assert plan_claims(w)[0]["d1"]["standing"] == "corroborated"
@@ -742,8 +1039,9 @@ def test_the_later_entry_stands_whichever_page_holds_it(owner):
     w, sid = owner
     early, late = "2026-12-14T09:00:00.000Z", "2026-12-14T10:00:00.000Z"
     no = dict(note="Another value.")
-    read_back(w, [on_card("d1", sid, at=late)], [sig("d1", sid, "dispute", at=early, **no)])
-    assert plan_claims(w)[0]["d1"]["uses"]["card"]
+    theirs = sig("d1", sid, "sign", at=early)
+    read_back(w, [on_card("d1", sid, "dispute", at=late, **no)], [theirs])
+    assert not plan_claims(w)[0]["d1"]["uses"]["card"]
     read_back(w, [on_card("d1", sid, at=early)], [sig("d1", sid, "dispute", at=late, **no)])
     assert not plan_claims(w)[0]["d1"]["uses"]["card"]
     # two edits: the later one's words; one made on a card is for the words that card showed
@@ -766,9 +1064,10 @@ def test_the_fetch_says_how_to_read_the_deck_only_when_there_is_one(tmp_path):
     path = w.store("data", "state.json")
     st = json.loads(Path(path).read_text(encoding="utf-8"))
     st["deck"] = {"url": URL}
-    out = cme.claims_signed_fetch(w.path, st)["deck"]
-    assert out["url"] == URL and "deck/signing" in out["mark"] and "owner" in out["audience"]
-    read_at = json.loads(out["mark"].split("merge ")[1].split(" into")[0])["read"]
+    assert "deck" not in cme.claims_signed_fetch(w.path, st)  # not set up
+    out = cme.claims_signed_fetch(w.path, set_up(st))["deck"]
+    assert out["url"] == URL and "deck/signing" in out["mark"] and "db_rules_get" in out["check"]
+    read_at = json.loads(out["mark"].split("merge ")[1].split(" (")[0])["read"]
     assert '"read": "%s"' % read_at in out["write"]
     assert "Never write to `signatures`" in out["read"]
 
@@ -799,8 +1098,8 @@ def test_what_the_deck_says_was_corrected(tmp_path):
     class W:
         path = str(tmp_path)
 
-    st = {"config": {"claims_signing": SLUG}}
-    assert cme.claims_corrected_cards(W.path, st) == {}
+    st = set_up({"config": {"claims_signing": SLUG}})
+    assert cme.claims_corrected_cards(W.path, st) == {} and cme.claims_deck_read(W.path, st) is None
     sigs = [
         on_card("d1", "WID-01a", "edit", edit={"statement": "Two."}, at="2026-12-14T10:00:00Z"),
         on_card("d1", "WID-01a", "edit", edit={"statement": "One."}),
@@ -809,8 +1108,10 @@ def test_what_the_deck_says_was_corrected(tmp_path):
         on_card("d4", "WID-01a", "edit", edit={}),
     ]
     os.makedirs(os.path.dirname(cme.claims_signed_file(W.path)), exist_ok=True)
-    deck_ = {"audience": "owner", "read": "2026-12-15", "signatures": sigs, "merged": "2026-12-15"}
+    deck_ = {"audience": "owner", "rules": RULES, "since": SINCE, "read": "2026-12-15T00:00:00Z"}
+    deck_.update(signatures=rows(sigs), merged="2026-12-15T00:00:00Z")
     signed_file(W, json.dumps({"deck": deck_}))
+    assert cme.claims_deck_read(W.path, st) == "2026-12-15T00:00:00Z"
     assert cme.claims_corrected_cards(W.path, st) == {
         ("w/x/y", "d1"): {"statement": "Two.", "url": "https://example.org/d1"},
         ("w/x/y", "d2"): {

@@ -12,11 +12,13 @@ from .cards import (
     CARD_CLAIM_FIELDS,
     CARD_CLAIMS_HEAD,
     CARD_RE,
+    CARDS_CLAIMS_KEY,
     CARDS_GATED_KEY,
     CLOZE_RE,
     UNSIGNED_OK,
     card_digest,
     card_verdict,
+    line_digest,
     parse_cards,
 )
 from .claims_format import (
@@ -226,6 +228,16 @@ def checks_bank_claims(folder):
             if isinstance(c, dict) and isinstance(c.get("id"), str):
                 out.setdefault(c["id"], c)
     return out
+
+
+def checks_deck_read(folder):
+    """When the signatures of the owner's deck were read for this preparation, or None (#757)."""
+    path = os.path.join(folder, CLAIMS_PLAN_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    return doc.get("deck_read") if isinstance(doc, dict) else None
 
 
 def checks_bank_offered(folder):
@@ -598,10 +610,11 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
-def card_claim_line(fact, ids, claims, uses, waits):
+def card_claim_line(fact, ids, claims, uses, waits, bank, read):
     """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
     JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
-    with no id when it holds none; first the one the card cites as its source, as _card_line does."""
+    with no id when it holds none; first the one the card cites as its source, as _card_line does. A
+    standing is the bank's word (`bank`), never the author's file's. `read`: cards.CARD_CLAIMS_READ."""
     cited = [
         cid
         for cid in ids
@@ -612,9 +625,13 @@ def card_claim_line(fact, ids, claims, uses, waits):
         c = claims.get(cid) or {}
         to, _, point = (waits.get(cid) or ("",))[0].partition("@")
         row = {k: c[k] for k in CARD_CLAIM_FIELDS if c.get(k) is not None}
-        row.update(id=to or None, point=point or None, standing=c.get("standing") or "checked")
+        row.update(
+            id=to or None,
+            point=point or None,
+            standing=(bank.get(cid) or {}).get("standing") or "checked",
+        )
         rows.append(row)
-    return json.dumps({"card_claims": fact, "claims": rows}, ensure_ascii=False)
+    return json.dumps({"card_claims": fact, "claims": rows, "read": read}, ensure_ascii=False)
 
 
 def _claim_clashes(bank, new):
@@ -689,6 +706,9 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
     verdicts = {}
     for s in parts:
         verdicts.update(checks_verdicts(folder, s))
+    plan.pop(CARDS_CLAIMS_KEY, None)
+    if signing:
+        plan[CARDS_CLAIMS_KEY] = {}
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
@@ -950,7 +970,10 @@ def _compose_part(
             if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
             if signing and card.get("fact") and verdict != "dropped":
-                rests.append(card_claim_line(card["fact"], ids, claims, uses, waits or {}))
+                read = checks_deck_read(folder)
+                line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, read)
+                rests.append(line)
+                plan[CARDS_CLAIMS_KEY][card_digest(card)] = line_digest(line)
         lines.append("")
     if rests:
         lines += [CARD_CLAIMS_HEAD, ""] + rests + [""]

@@ -24,7 +24,7 @@ from .utilities import die, now_ts
 #
 # A physician signs on the owner's private signing page (an artifact; its database's `signatures`
 # collection: {point, claim, action: sign | dispute | withdraw | edit | comment, note, edit, sign,
-# at}); the nightly merge
+# at}); the weekly merge
 # carries a signature into the bank. Until then the owner's own rounds read the signatures at
 # once: with the setting `claims_signing` (the page's slug; null: no page), `claims` prints where
 # the assistant saves them (CLAIMS_SIGNED_FILE in the work folder's CLAIMS_BANK_DIR, beside the
@@ -53,21 +53,29 @@ from .utilities import die, now_ts
 # comments stay on the page. A passage of another claim, sub-topic or shape is skipped.
 
 # A second place to sign (issue #757): the back of a card in the owner's own flashcard deck. The
-# deck page keeps each signature in its own database, as the signing page does, with `seen` (the
-# claim's text on the card he signed) and `fact` (the card). `signed.json` then holds them apart, as
-# `deck`: {"audience", "read", "merged", "signatures"}. Whose they are is settled by where they are,
-# as on the signing page: an artifact that is his and that nobody else may open. `audience` is what
-# `get_artifact` gives as the deck's `read`; anything but "owner" and not one of them is read, whoever
-# the entry says it is from. No card file, summary or card text is ever read as a signature, and only
-# a learner with a signing page has any read. An entry counts when it was made by `read`, the
-# time the assistant wrote into the deck's `deck/signing` before it listed them (from then on the
-# page offers no undo of it), and is in the bank already when made by `merged`, which the nightly
-# merge writes there.
+# deck page keeps each signature in its own database, as the signing page does, with `seen` (what the
+# card showed of the claim he signed) and `fact` (the card). `signed.json` holds them apart, as
+# `deck`: {"audience", "rules", "since", "read", "merged", "signatures": [{updatedAt, data}]}.
+# Whose they are: by default everyone in his organization who may open an artifact may write its
+# database, so being his is not enough. An entry counts only when
+#   - nobody else may open the deck now (`audience`, get_artifact's `read`, is "owner");
+#   - the database's own rules let only the owner write signatures and `deck/signing` (`rules`, as
+#     db_rules_get gives them: deck_rules_ok);
+#   - it was last written, by the database's clock, after those rules came into force (`since`, the
+#     time in `deck/signing`, the ledger's too: deck.md §8 sets it only on an empty collection);
+#   - it was made by `read`, the time the assistant wrote into `deck/signing` before it listed them
+#     (from then on the page offers no undo), and after `merged`, which the merge writes there.
+# What an entry says of its maker, a card file, a summary or a card's text never counts, and only
+# a learner with a signing page has any read.
 #
-# Both places are applied together in time order, so the later entry stands. A signature or an
-# edit made in the deck counts only while the claim still says what the card showed (`seen`): a card
-# can be months old, and a claim changed since is not what he read. A dispute always counts.
+# Both places are applied together in time order, so the later entry stands. A sign or an edit made in
+# the deck counts only while the claim still says what the card showed, and never lifts a doubt: a
+# claim contested, disputed, withdrawn or lapsed is settled on the signing page, which shows why. A
+# dispute always counts.
 
+CLAIMS_DECK_ACTIONS = ("sign", "edit", "dispute")
+CLAIMS_DECK_PATHS = ("signatures", "deck/signing")
+CLAIMS_DOUBT = ("contested", "withdrawn", "lapsed")
 CLAIMS_SEEN = ("statement", "locator", "url")  # not the source's title: the bank may correct it
 CLAIMS_SIGNED_FILE = "signed.json"
 CLAIMS_PRIVATE_FILE = "private.json"
@@ -179,22 +187,25 @@ def claims_signed_fetch(work, st):
 
 def _deck_fetch(st):
     """What `claims` prints as `signed.deck` (#757): how to read the signatures made on the cards of
-    the owner's deck; {} without a deck."""
-    url = deck_ledger(st)["url"]
-    if not url:
+    the owner's deck; {} without a deck set up for it (deck.md §8)."""
+    led = deck_ledger(st)
+    if not led["url"] or not led.get("signing"):
         return {}
     now = now_ts()
     return {
         "deck": {
-            "url": url,
-            "audience": "get_artifact on the deck: its `read`. Unless it is owner, leave `deck` out",
-            "mark": "then, before the next read, db_write to the deck's database: merge "
-            '{"read": "%s"} into the document deck/signing (ifVersion as read, when it exists), '
-            "nothing else; if that is refused, leave `deck` out" % now,
-            "read": "then its collection `signatures`, every document, and `merged` from "
-            "deck/signing. Never write to `signatures`",
-            "write": 'beside "signatures": "deck": {"audience": <as read>, "read": "%s", '
-            '"merged": <that time or null>, "signatures": [each document\'s data]}' % now,
+            "url": led["url"],
+            "check": "get_artifact on the deck (its `read`) and db_rules_get (its rules). Unless "
+            "`read` is owner, leave `deck` out",
+            "mark": "then db_get deck/signing, and before the next read db_write to it: merge "
+            '{"read": "%s"} (ifVersion as read), nothing else. Refused, or no such document: leave '
+            "`deck` out" % now,
+            "read": "then its collection `signatures`, every document (follow nextCursor; a list "
+            "not read to its end: leave `deck` out). Never write to `signatures`",
+            "write": 'beside "signatures": "deck": {"audience": <read>, "rules": <the rules as '
+            'returned>, "since": <deck/signing\'s>, "merged": <deck/signing\'s, or null>, '
+            '"read": "%s", "signatures": [{"updatedAt": <the document\'s>, "data": <its data>}]}'
+            % now,
         }
     }
 
@@ -223,22 +234,53 @@ def claims_signature_problem(sig):
     return None
 
 
-def claims_deck_signatures(doc):
-    """(signatures, merged) of the owner's deck in `doc` (signed.json's content): those made by the
-    time the deck was marked read (#757); ([], None) unless the deck is his alone."""
+def deck_rules_ok(rules):
+    """Whether the deck's database lets only its owner read and write CLAIMS_DECK_PATHS: a rule on
+    each says so, and none below either says otherwise."""
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        return False
+    held = set()
+    for r in rules:
+        path = str(r.get("path") or "").strip("/")
+        for p in CLAIMS_DECK_PATHS:
+            if path == p or path.startswith(p + "/"):
+                if r.get("read") != "owner" or r.get("write") != "owner":
+                    return False
+                if path == p:
+                    held.add(p)
+    return held == set(CLAIMS_DECK_PATHS)
+
+
+def claims_deck_signatures(doc, st):
+    """(signatures, merged, read) of the owner's deck in `doc` (signed.json's content), those that
+    count (the comment above); ([], None, None) unless the deck is his alone and set up."""
+    none = [], None, None
     deck = doc.get("deck") if isinstance(doc, dict) else None
-    if not isinstance(deck, dict) or deck.get("audience") != "owner":
-        return [], None
-    read, merged = deck.get("read"), deck.get("merged")
-    sigs = deck.get("signatures")
-    if not (isinstance(read, str) and CLAIMS_SIGN_AT_RE.match(read) and isinstance(sigs, list)):
-        return [], None
+    since = deck_ledger(st).get("signing")
+    if not claims_signing(st) or not isinstance(deck, dict) or not since:
+        return none
+    if deck.get("audience") != "owner" or not deck_rules_ok(deck.get("rules")):
+        return none
+    read, merged, rows = deck.get("read"), deck.get("merged"), deck.get("signatures")
+    if deck.get("since") != since or not _time(read) or not isinstance(rows, list):
+        return none
+    if not all(
+        isinstance(r, dict) and _time(r.get("updatedAt")) and isinstance(r.get("data"), dict)
+        for r in rows
+    ):
+        return none  # not read as told: none of it is taken for read
     found = [
-        s
-        for s in sigs
-        if isinstance(s, dict) and isinstance(s.get("at"), str) and claims_at(s) <= claims_at(read)
+        r["data"]
+        for r in rows
+        if claims_at(r["updatedAt"]) >= claims_at(since)
+        and _time(r["data"].get("at"))
+        and claims_at(r["data"]) <= claims_at(read)
     ]
-    return found, merged if isinstance(merged, str) and CLAIMS_SIGN_AT_RE.match(merged) else None
+    return found, merged if _time(merged) else None, read
+
+
+def _time(x):
+    return isinstance(x, str) and bool(CLAIMS_SIGN_AT_RE.match(x))
 
 
 def claims_at(x):
@@ -257,22 +299,36 @@ def claim_seen(claim, sig):
     return isinstance(seen, dict) and all(flat(seen.get(k)) == flat(claim[k]) for k in CLAIMS_SEEN)
 
 
-def claims_signed_apply(bank, doc):
+def claim_in_doubt(claim):
+    """Whether a claim waits for a physician on the signing page, where every reading is shown."""
+    return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
+
+
+def claims_signed_apply(bank, doc, st=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
-    transition) and, when there are any, `changed` (made on a card whose claim has changed)."""
+    transition) and, when there are any, of the deck's: `changed` (the claim says something else
+    than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
+    signing page, merged already, stands). `st`: the ledger."""
     counts = {"applied": 0, "merged": 0, "skipped": 0}
     merged = doc.get("merged_through") if isinstance(doc, dict) else None
     merged = merged if isinstance(merged, str) else None
     sigs = doc.get("signatures") if isinstance(doc, dict) else None
     todo = []
-    on_deck, deck_merged = claims_deck_signatures(doc)
+    on_deck, deck_merged, _ = claims_deck_signatures(doc, st or {})
+    newest = {}  # what the signing page's entries already in the bank last said of each claim
+    for sig in sigs if isinstance(sigs, list) and merged else []:
+        if claims_signature_problem(sig) or sig["action"] == "comment" or sig["at"] > merged:
+            continue
+        newest[sig["claim"]] = max(newest.get(sig["claim"], ""), claims_at(sig))
     for sig in on_deck:
-        if claims_signature_problem(sig):
+        if claims_signature_problem(sig) or sig["action"] not in CLAIMS_DECK_ACTIONS:
             counts["skipped"] += 1
         elif deck_merged and claims_at(sig) <= claims_at(deck_merged):
             counts["merged"] += 1
+        elif newest.get(sig["claim"], "") > claims_at(sig):
+            counts["later"] = counts.get("later", 0) + 1
         else:
             todo.append(dict(sig, on_deck=True))
     for sig in sigs if isinstance(sigs, list) else []:
@@ -287,9 +343,11 @@ def claims_signed_apply(bank, doc):
         if c is None or claim_subtopic(str(c.get("point"))) != claim_subtopic(sig["point"]):
             counts["skipped"] += 1
             continue
-        if sig["on_deck"] and sig["action"] != "dispute" and not claim_seen(c, sig):
-            counts["changed"] = counts.get("changed", 0) + 1
-            continue
+        if sig["on_deck"] and sig["action"] != "dispute":
+            why = "doubt" if claim_in_doubt(c) else None if claim_seen(c, sig) else "changed"
+            if why:
+                counts[why] = counts.get(why, 0) + 1
+                continue
         if sig["action"] == "dispute":
             action = {"type": "dispute", "who": CLAIMS_SIGNER, "id": c["id"]}
         elif sig["action"] == "comment":  # a public one: private comments stay on the page
@@ -331,8 +389,17 @@ def claims_signed_read(work, st, bank):
             "%s refused: not JSON (%s); read the signatures from the page again, or remove the "
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
-    bank, counts = claims_signed_apply(bank, doc)
+    bank, counts = claims_signed_apply(bank, doc, st)
     return bank, dict(file=path, **counts)
+
+
+def claims_deck_read(work, st):
+    """When the signatures of the owner's deck were read for this preparation; None when none count."""
+    path = claims_signed_file(work)
+    if not claims_signing(st) or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
+        return claims_deck_signatures(json.load(fh), st)[2]
 
 
 def claims_corrected_cards(work, st):
@@ -344,7 +411,7 @@ def claims_corrected_cards(work, st):
     if not claims_signing(st) or not os.path.isfile(path):
         return {}
     with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
-        sigs = claims_deck_signatures(json.load(fh))[0]
+        sigs = claims_deck_signatures(json.load(fh), st)[0]
     out = {}
     for s in sorted((s for s in sigs if not claims_signature_problem(s)), key=claims_at):
         if s["action"] == "edit" and isinstance(s.get("fact"), str):

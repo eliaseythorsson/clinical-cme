@@ -1055,7 +1055,7 @@ COMMANDS = (
         "the page's `signatures` collection and the `merged_through` of its `data/queue.json`, "
         "`write`: the file's shape; `private_save`, `private_read`, `private_write`: the same for "
         "the owner's private source passages, `W/claims_bank/private.json`, also removed; with a "
-        "flashcard deck, `deck` (#757): how to read the signatures made on its cards, `audience`, "
+        "flashcard deck, `deck` (#757): how to read the signatures made on its cards, `check`, "
         "`mark`, `read` and `write` in that order, `deck.md` §8). With "
         "`--fetched`: reads those files (none: no claims, not an error; a file with a line that "
         "fails the claim format is refused in one line, naming the file and its first problem; a "
