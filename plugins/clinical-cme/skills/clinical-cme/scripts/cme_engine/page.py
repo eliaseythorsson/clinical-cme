@@ -27,8 +27,6 @@ from .themed_blocks import (
     mix_estimate,
     next_case_format,
     pace,
-    paced,
-    round_minutes,
     time_hint,
 )
 from .usage import (
@@ -38,7 +36,8 @@ from .usage import (
     effective_config,
     extras_status,
     guideline_context,
-    mix_in_force,
+    other_in_turn,
+    round_mixes,
     usage_mode,
 )
 from .utilities import LIBRARY_REPO_RE, id_num, parse_date
@@ -389,22 +388,17 @@ def _page_round(st):
     your last N rounds"); `time_hint` is the sentence on how their rounds compare with their
     budget, from HINT_MIN_ROUNDS timed rounds."""
     cfg = st["config"]
-    mix, minutes, timed = mix_estimate(st)
+    first, other = round_mixes(st)
+    _, minutes, timed = mix_estimate(st, first)
     factor, hint = pace(st)["factor"], time_hint(st)
 
     def per(k):
         return MINUTES_PER[k] if factor == 1.0 else round(MINUTES_PER[k] * factor, 2)
 
-    force = mix_in_force(st)
-    if (
-        force["case_every"] > 1
-    ):  # the usage preset's mix, the case every other round: shown with its case
-        mix = force
-        minutes = paced(
-            round_minutes(mix["mcqs"], mix["focused"], True, next_case_format(st)), factor
-        )
     return {
-        "mix": mix,
+        "mix": first,
+        # two rounds that take turns (issue #759): the second, and which of them is next
+        **({"other": other, "next": "other" if other_in_turn(st) else "mix"} if other else {}),
         "set_at": cfg["round_set_at"],
         "minutes": minutes,
         "minutes_per": {

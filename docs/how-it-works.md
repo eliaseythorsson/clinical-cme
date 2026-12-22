@@ -27,7 +27,8 @@ which reads where the round stands from its files and prints what the model does
 
 ## What a round is
 
-A round takes about 35 minutes by default, in the mix the learner chooses: single-best-answer
+A round is in the mix the learner chooses. By default two kinds take turns, two focused questions
+(about 20 minutes with feedback), then the full case alone (about 25). The parts: single-best-answer
 MCQs, **focused questions** (a short case ending in one free-text decision, graded on the
 reasoning) and a **full case**. In order:
 
