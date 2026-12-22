@@ -208,11 +208,11 @@ def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_che
 
 def appended(folder):
     """The author corrects qc1 by adding a line under its id instead of replacing its line."""
-    again = claim("qc1", statement="Widgets are tuned once a month.")
+    again = claim("qc1", statement="Widgets are tuned by a machine.")
     write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), again]))
 
 
-def test_a_correction_added_under_the_same_id_is_refused_while_it_can_be_fixed(on):
+def test_a_correction_added_under_the_same_id_is_refused_by_the_authors_lint(on):
     folder = on.p("next")
     lint = ("keys", folder, "--plan", os.path.join(folder, "plan.json"))
     said = "1 claim id given to two claims"
@@ -220,29 +220,74 @@ def test_a_correction_added_under_the_same_id_is_refused_while_it_can_be_fixed(o
     appended(folder)
     r = on.run(*lint, ok=False)
     (line,) = [p for p in json.loads(r.stdout)["problems"] if said in p]
-    assert "replace the line" in line and "qc1" not in line and "month" not in line
-    checks(folder)
-    r = on.run("finish-prepare", "--work", on.path, ok=False)  # before the one revision: stops
-    assert r.returncode and said in r.stdout + r.stderr
-    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2")]))
-    assert on.finish()[1]["stashed"] is True
+    assert "replace the line" in line and "qc1" not in line and "machine" not in line
+    off = json.loads(read(folder, "plan.json"))
+    write(folder, "plan.json", json.dumps(dict(off, claims_first=False)))
+    assert said not in on.run(*lint, ok=False).stdout  # a round not written claims first
 
 
-def test_after_the_one_revision_it_stops_no_round_and_the_claim_carries_nothing(on):
+@pytest.mark.parametrize("text", ["Widgets are tuned by a machine.", "Widgets are tuned by me."])
+def test_a_line_replaced_for_a_repeated_id_is_read_before_it_carries_a_key(on, text):
+    """`finish-prepare` never stops for it: the claims were read already, so a line changed then would
+    pass with a verdict that is not its own. The round goes back once, and the line is read."""
     folder = on.p("next")
-    checks(folder, verdicts={"qc1": "changed"})
-    on.finish()
     appended(folder)
-    rechecked(folder)
+    checks(folder)
+    _, out = on.finish()
+    assert out["stashed"] is False and out["revise"] is True
+    evidence = read(folder, "evidence_questions.md")
+    assert "Claim qc1: one id names two claims" in evidence and "claims_questions.jsonl" in evidence
+    # the author keeps one line, the added one or a third text: neither has a verdict of its own
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1", statement=text), claim("qc2")]))
+    ran = rechecked(folder)
+    assert ran["questions"]["claims"] == 1
+    (row,) = cme.checks_lines(os.path.join(folder, "claims_to_check_questions.jsonl"))
+    assert (row["id"], row["statement"]) == ("qc1", text)
     _, out = on.finish("--revised")
-    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 1
-    assert any("1 claim id given to two claims" in w for w in out["warnings"])
+    assert out["stashed"] is True and out["checks"]["keys_not_signed"] == 0
+    assert not any("two claims" in w for w in out.get("warnings") or [])
 
 
-def test_a_round_not_written_claims_first_is_not_held_to_it():
-    for first, n in ((True, 1), (False, 0)):
-        lint = cme.lint_round({}, {"claims_first": first}, kits_required=False, repeated={"qc1"})
-        assert sum("two claims" in p for p in lint["blocking"] + lint["notes"]) == n
+def test_a_replaced_line_the_re_check_does_not_confirm_carries_no_key(on):
+    folder = on.p("next")
+    appended(folder)
+    checks(folder)
+    on.finish()
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1", statement="By me."), claim("qc2")]))
+    cme.checks_recheck(folder, "sealed_questions.md")
+    r = on.run("finish-prepare", "--work", on.path, "--revised", ok=False)
+    assert r.returncode and "not whole" in r.stdout + r.stderr  # the old verdict is not taken
+    rechecked(folder, verdicts={"qc1": "changed"})
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["contradicted"] == 1
+
+
+@pytest.mark.parametrize("when", ["from the start", "in the revision"])
+def test_an_author_who_never_mends_it_still_ends_in_a_round(on, when):
+    """`turn --prepare` to the end, overnight with nobody there, in a bounded number of calls."""
+    folder = on.p("next")
+    if when == "from the start":
+        appended(folder)
+    checks(folder, verdicts={} if when == "from the start" else {"qc1": "changed"})
+    phases = []
+    for _ in range(4):
+        o = turn(on)
+        phases.append(o["phase"])
+        if o["phase"] == "prepared":
+            break
+        briefs = " ".join(h["brief"] for h in o["next"].get("helpers", []))
+        assert "Parts: headers" not in briefs
+        if "Parts: revise" in briefs:
+            appended(folder)  # still, or only now
+        else:
+            rechecked(folder)
+    assert phases == ["prepare_revising", "prepare_revising", "prepared"]
+    result = o["next"]["result"]
+    assert result["stashed"] is True and result["checks"]["keys_not_signed"] == 1
+    assert any("1 claim id given to two claims" in w for w in result["warnings"])
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert "sent back once" not in evidence  # the draft shows the key as not signed
+    assert "expert opinion, not yet signed" in evidence and "one id names two claims" in evidence
 
 
 def test_which_repeats_are_two_claims(tmp_path):

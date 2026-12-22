@@ -562,6 +562,20 @@ def repeated_claim_ids(folder):
     return out
 
 
+def repeated_claims_problem(folder, plan):
+    """[the line for repeated_claim_ids, a count only], or [] (and with `claims_first` off). `keys`
+    refuses the round for it, before any checker has read the claims; `finish-prepare`, which runs
+    after them, never stops for it: it sends the round back once (checks_compose), so that a
+    claim changed for it is read again."""
+    n = len(repeated_claim_ids(folder)) if (plan or {}).get("claims_first") else 0
+    if not n:
+        return []
+    return [
+        "%d claim id%s given to two claims (claims_<part>.jsonl, claims_plan.json): to correct a "
+        "claim, replace the line; a new claim takes a new id" % (n, "" if n == 1 else "s")
+    ]
+
+
 def folder_claim_statements(folder):
     """{claim id: statement} of a folder's claims files (as `folder_claim_ids` reads them); None
     when the folder holds neither file."""
@@ -1483,7 +1497,6 @@ def lint_round(
     candidates=False,
     claims=None,
     revised=False,
-    repeated=(),
 ):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
@@ -1492,9 +1505,7 @@ def lint_round(
     check found (ADR 0016), warnings that never block and never send the author back. `claims`:
     the folder's claims files, for the plan's `claims_first`: their ids (folder_claim_ids), or
     {id: statement} (folder_claim_statements), which also lets the rank words be checked.
-    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems).
-    `repeated`: the folder's ids that name two claims (repeated_claim_ids, with `claims_first`);
-    a note, too, after the one revision: the engine takes nothing from such an id."""
+    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems)."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -1534,12 +1545,6 @@ def lint_round(
     lint["review"] += known_fact_overlaps(files, plan)
     lint["review"] += judgement_cards(files)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
-    if repeated and (plan or {}).get("claims_first"):  # (#756)
-        lint["notes" if revised else "blocking"].append(
-            "%d claim id%s given to two claims (claims_<part>.jsonl, claims_plan.json): to correct a "
-            "claim, replace the line; a new claim takes a new id"
-            % (len(repeated), "" if len(repeated) == 1 else "s")
-        )
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
@@ -1762,9 +1767,8 @@ def cmd_keys(args):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
     claims = folder_claim_statements(folder) if folder else None
-    lint = lint_round(
-        files, plan, kits_required=False, claims=claims, repeated=repeated_claim_ids(folder)
-    )
+    lint = lint_round(files, plan, kits_required=False, claims=claims)
+    problems = problems + repeated_claims_problem(folder, plan)
     problems = problems + lint["blocking"]
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:

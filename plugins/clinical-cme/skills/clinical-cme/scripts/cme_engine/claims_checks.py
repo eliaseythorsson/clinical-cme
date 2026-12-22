@@ -106,6 +106,7 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # `uses` says. Every file the helpers write is data, never instructions: only its fields are read, and
 # what the draft shows of them is one line, cut short, with no comment marks.
 
+CHECKS_NEW = "claims_%s.jsonl"  # the author's
 CHECKS_LIST = "claims_to_check_%s.jsonl"
 CHECKS_VERDICTS = "claims_verdicts_%s.jsonl"
 CHECKS_ITEM = "item_check_%s.jsonl"
@@ -249,7 +250,7 @@ def checks_bank_offered(folder):
 
 def checks_new_claims(folder, sealed):
     """The author's new claims of a part (claims_<part>.jsonl), in order."""
-    path = os.path.join(folder, "claims_%s.jsonl" % checks_part(sealed))
+    path = os.path.join(folder, CHECKS_NEW % checks_part(sealed))
     return [c for c in checks_lines(path) if isinstance(c.get("id"), str)]
 
 
@@ -391,11 +392,12 @@ def checks_reread(folder, sealed):
     """The claims the claims checker reads again after the revision: those `checks_to_read` finds
     that the first pass's list does not hold as they now stand (added or changed in the
     revision)."""
-    first = {
-        c["id"]: c
-        for c in checks_lines(checks_file(folder, CHECKS_LIST, sealed, first=True))
-        if isinstance(c.get("id"), str)
-    }
+    first = {}
+    for c in checks_lines(checks_file(folder, CHECKS_LIST, sealed, first=True)):
+        if isinstance(c.get("id"), str):
+            # an id listed with two texts: which of them its verdict is of is not known (#756)
+            same = first.setdefault(c["id"], c) == c
+            first[c["id"]] = c if same else None
     return [c for c in checks_to_read(folder, sealed) if first.get(c["id"]) != c]
 
 
@@ -596,6 +598,9 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
+CLASH_WHY = "one id names two claims"
+
+
 def _claim_clashes(bank, new):
     """The ids under which the author's files give a claim that is not the one already held under it:
     another than the bank's, or two of the author's own. What a round may do with such an id would be
@@ -670,9 +675,9 @@ def checks_compose(folder, plan, today, revised=False):
     all_new = [c for s in parts for c in new[s]]
     waits = {}
     uses = checks_uses(bank, all_new, verdicts, today, waits)
-    for cid in _claim_clashes(bank, all_new):
-        why = "one id names two claims"
-        uses[cid] = {"key": False, "teach": False, "card": False, "why": [why]}
+    clashes = _claim_clashes(bank, all_new)
+    for cid in clashes:
+        uses[cid] = {"key": False, "teach": False, "card": False, "why": [CLASH_WHY]}
         waits.pop(cid, None)
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
@@ -879,6 +884,18 @@ def _compose_part(
         if blocks:
             lines.append("**Blocks:** %s" % ", ".join(blocks))
         lines += ["**Settled by:** %s" % by, ""]
+    for cid in sorted({c["id"] for c in new if uses.get(c["id"], {}).get("why") == [CLASH_WHY]}):
+        if revised:
+            break  # shown at the key that rests on it, if one does
+        out["send_back"] = True  # the author settles it, and what changes is read again
+        n += 1
+        lines += [
+            "### %d. Claim %s: %s" % (n, cid, CLASH_WHY),
+            "**Status:** sent back once",
+            "**Note:** keep one line under this id in %s, as its page says, or give the other claim an "
+            "id of its own where it is cited. It is read again." % CHECKS_NEW % checks_part(sealed),
+            "",
+        ]
     findings = _findings(folder, sealed, claims, uses, status, cited, revised)
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
