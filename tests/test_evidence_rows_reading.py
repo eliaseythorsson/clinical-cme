@@ -508,6 +508,10 @@ def test_signs_that_stand_for_one_thing_are_put_right_in_every_file():
         "give over ¼–1 hour",
         "dose ¼ 250 mg tablet",
         "reduce by ¼ 2 weekly",
+        "reduce to ¼ 5 days before",
+        "infuse over ¼ 2 times",
+        "take ¼ 5 times",
+        "give ¼ 25 mcg",
     ):
         assert er.clean_signs(quarter) == quarter
 
@@ -567,7 +571,7 @@ def test_what_the_fixes_leave_is_counted():
             "EASL PBC 2017",
             "by P450, ALP 640 U/L, GGT 65 U/L [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]",
         ),
-        ("ACG UGIB 2021", "$200 per dose, $20 for each"),
+        ("ACG UGIB 2021", "$200 per dose, $20 for each, $100 to $250 per month"),
         ("AAO-HNS epistaxis 2020", "a .25% solution, .25% nasal spray"),
     ],
 )
@@ -575,7 +579,10 @@ def test_a_files_signs_are_not_read_into_what_is_a_name_a_price_or_a_strength(na
     assert er.clean_signs(text, name + ".pdf") == text
 
 
-@pytest.mark.parametrize("name", ["ATS IDSA CAP 2019", "ATS OHS 2019"])
+@pytest.mark.parametrize(
+    "name",
+    ["ATS IDSA CAP 2019", "ATS OHS 2019", "ATS CAP 2025", "ATS ERS JRS ALAT IPF PPF 2022"],
+)
 def test_a_struck_through_sign_is_at_least_or_at_most_and_the_strict_one_another_glyph(
     tmp_path, name
 ):
@@ -600,6 +607,13 @@ def test_a_struck_through_sign_is_at_least_or_at_most_and_the_strict_one_another
     assert er.pdf_pages(str(other), reading=er.Reading(run))[0].startswith(
         "a rate > 30, a ratio < 2"
     )
+
+
+@pytest.mark.parametrize("name", ["ATS CAP 2025", "ATS ERS JRS ALAT IPF PPF 2022"])
+def test_a_strict_sign_with_a_space_after_it_is_told_from_a_stop_or_a_comma(name):
+    read = "a gear , 50% and . 40 mm, the rod , and the axle . Then , age . 75 yr. See .200 , or"
+    meant = "a gear <50% and >40 mm, the rod , and the axle . Then , age >75 yr. See >200 , or"
+    assert er.clean_signs(read, name + ".pdf") == meant
 
 
 def test_a_sign_a_font_was_read_for_is_not_the_struck_through_one():

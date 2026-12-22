@@ -365,6 +365,11 @@ DOCUMENTS = {
     "ESC NCS 2022*": {"signs": ("comma_dot",)},
     "ESC ERS PH 2022*": {"signs": ("comma_dot",)},
     "ATS OHS 2019*": {"struck_signs": True, "signs": ("comma_dot", "dot_space")},
+    "ATS CAP 2025*": {"struck_signs": True, "signs": ("comma_dot", "dot_space")},
+    "ATS ERS JRS ALAT IPF PPF 2022*": {
+        "struck_signs": True,
+        "signs": ("comma_dot", "dot_space"),
+    },
     "ESMO CIPN 2020[ .]*": {"control": {"\x02": "≥"}},
     "ESMO CUP 2023[ .]*": {"control": {"\x06": "±", "\x15": "≥"}},
     "ESMO MDS 2021[ .]*": {
@@ -708,8 +713,8 @@ SIGNS = (
     # that leads to an amount ("reduce by ¼ 2 weekly") and before a dose (review of 2026-12-22)
     (
         re.compile(
-            r"(?:(?<=[^\W\d_])|(?<=[A-Za-z]\d)|(?<=[)\]%²]))(?<!\bby)(?<!\bover)(?<!\bof)"
-            r"[ ]?¼[ ]?(?=[<>≤≥−]?\s?\.?\d)(?!\s?[\d.,]+\s?(?:mg|g|µg|mL|ml|tablets?)\b)"
+            r"(?:(?<=[^\W\d_])|(?<=[A-Za-z]\d)|(?<=[)\]%²]))(?<!\bby)(?<!\bover)(?<!\bof)(?<!\bto)(?<!\btake)"
+            r"[ ]?¼[ ]?(?=[<>≤≥−]?\s?\.?\d)(?!\s?[\d.,]+\s?(?:mg|g|µg|mcg|mL|ml|tablets?)\b)"
         ),
         " = ",
     ),
@@ -772,7 +777,7 @@ SIGN_GROUPS = {
     "dollar": (
         (
             re.compile(
-                r"(?<![A-Za-z])\$\s?(?!\d+\.00|[\d.]+\s(?:per|for|each|a)\b)(?=\d{1,3}(?:\.\d+)?(?:\)|\s?[a-z%]|\s\(\d))"
+                r"(?<![A-Za-z])\$\s?(?!\d+\.00|[\d.]+\s(?:per|for|each|a|to\s\$\d+\sper)\b)(?=\d{1,3}(?:\.\d+)?(?:\)|\s?[a-z%]|\s\(\d))"
             ),
             "≥",
         ),
