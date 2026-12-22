@@ -5,6 +5,16 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.5.0
+
+- **Delete any card (#758).** Under the answer of every card, in one tap and whatever its reviews,
+  with Undo below the card and Bring back under More > Deleted cards. A deleted card's fact is not
+  made into a card again unless you ask for it in a round.
+- **Delete all the old cards with several blanks at once**, under More: asked twice, a copy (CSV)
+  saved first where the page can save files, and all of them can be brought back. Your one-blank
+  cards and their reviews are untouched.
+- Existing decks pick this up at the next round that sends cards.
+
 ## Page update 5.13.1
 
 - **What Full and Economy say of themselves (#760).** The Settings tab said that Economy checks
