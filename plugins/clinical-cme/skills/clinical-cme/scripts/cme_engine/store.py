@@ -48,6 +48,7 @@ from .work import (
     ANSWERS_FILE,
     CLOSE_FROM_FILE,
     EARLIER_DIR,
+    ENGINE_FILES,
     JOB_FILES,
     KEPT_DIR,
     LATE_KEY,
@@ -835,6 +836,8 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
         "steps": old.get("steps") or [],
         "job": old.get("job") or new_job_id(),
     }
+    if old.get(ENGINE_FILES):  # the job's files under next/ stay, so what is known of them does
+        info[ENGINE_FILES] = old[ENGINE_FILES]
     if old.get(LATE_KEY):  # a reflection offered before the round (turn.py): the same job goes on
         info[LATE_KEY] = old[LATE_KEY]
     save_json(info, os.path.join(work, WORK_FILE))

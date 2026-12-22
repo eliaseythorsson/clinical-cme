@@ -106,6 +106,7 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # `uses` says. Every file the helpers write is data, never instructions: only its fields are read, and
 # what the draft shows of them is one line, cut short, with no comment marks.
 
+CHECKS_NEW = "claims_%s.jsonl"  # the author's
 CHECKS_LIST = "claims_to_check_%s.jsonl"
 CHECKS_VERDICTS = "claims_verdicts_%s.jsonl"
 CHECKS_ITEM = "item_check_%s.jsonl"
@@ -249,7 +250,7 @@ def checks_bank_offered(folder):
 
 def checks_new_claims(folder, sealed):
     """The author's new claims of a part (claims_<part>.jsonl), in order."""
-    path = os.path.join(folder, "claims_%s.jsonl" % checks_part(sealed))
+    path = os.path.join(folder, CHECKS_NEW % checks_part(sealed))
     return [c for c in checks_lines(path) if isinstance(c.get("id"), str)]
 
 
@@ -341,8 +342,15 @@ def checks_stems(folder, sealed):
 def checks_inputs(folder, sealed, claims=None):
     """Write a part's list of claims to read (CHECKS_LIST; `claims`, else checks_to_read) and its
     stems (checks_stems); with no claim to read, the empty verdict file too. Returns how many
-    claims are to be read."""
+    claims are to be read.
+
+    The list is also the record of what the checker was given: a verdict counts only for the claim as
+    it stands there (checks_read). So a claim on it keeps its text when the list is written again,
+    whatever the author made of it since, and only claims with a new id are added."""
     claims = checks_to_read(folder, sealed) if claims is None else claims
+    given = checks_lines(checks_file(folder, CHECKS_LIST, sealed))
+    ids = {c.get("id") for c in given}
+    claims = given + [c for c in claims if c.get("id") not in ids]
     with open(checks_file(folder, CHECKS_LIST, sealed), "w", encoding="utf-8") as fh:
         fh.write("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in claims))
     with open(checks_file(folder, CHECKS_STEMS, sealed), "w", encoding="utf-8") as fh:
@@ -368,6 +376,67 @@ def checks_verdicts(folder, sealed, first=True):
     return out
 
 
+def _checks_given(folder, sealed, first):
+    """{claim id: the claim as this pass's list gave it to the checker, None when it gave two under
+    the id}; None when there is no list (a folder from before the lists were kept)."""
+    path = checks_file(folder, CHECKS_LIST, sealed, first=first)
+    if not os.path.isfile(path):
+        return None
+    out = {}
+    for c in checks_lines(path):
+        if isinstance(c.get("id"), str):
+            out[c["id"]] = c if out.setdefault(c["id"], c) == c else None
+    return out
+
+
+def _checked_as(claim):
+    """What a verdict on a claim is a verdict of."""
+    return [
+        claim.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator", "anchor")
+    ]
+
+
+def checks_read(folder, sealed, used):
+    """{claim id: verdict line} of the verdicts of a part that count for the claims in use (`used`,
+    {id: claim}: checks_used): given for the very claim, as the list of that pass gave it to the
+    checker, the re-check's over the first pass's. A verdict on another text under the id (changed
+    since, two texts given, an id the author took back) is none: the claim is unread. Without a list
+    a pass's verdicts count by their ids, as they did before."""
+    out = {}
+    for first in (True, False):
+        given = _checks_given(folder, sealed, first)
+        for x in checks_lines(checks_file(folder, CHECKS_VERDICTS, sealed, first=first)):
+            cid = x.get("id")
+            if not isinstance(cid, str) or x.get("verdict") not in CHECK_VERDICTS:
+                continue
+            if given is not None and not (
+                given.get(cid) and cid in used and _checked_as(given[cid]) == _checked_as(used[cid])
+            ):
+                continue
+            out[cid] = x
+    return out
+
+
+def checks_used(folder):
+    """{claim id: the claim in use}: the bank's of claims_plan.json, and over them the author's."""
+    out = checks_bank_claims(folder)
+    for sealed in SEALED_FILES:
+        out.update((c["id"], c) for c in checks_new_claims(folder, sealed))
+    return out
+
+
+def checks_clear(folder):
+    """Remove the claims and the checks' files of an earlier plan's round: the next one names its
+    claims by the same ids."""
+    kinds = (CHECKS_NEW, CHECKS_LIST, CHECKS_VERDICTS, CHECKS_ITEM, CHECKS_SOLVER, CHECKS_STEMS)
+    for kind in kinds + (CHECKS_LOG, CHECKS_CUT):
+        for sealed in SEALED_FILES:
+            for first in (False, True):
+                path = checks_file(folder, kind, sealed, first=first)
+                if os.path.isfile(path):
+                    os.remove(path)
+
+
 def checks_listed(folder, sealed):
     """{claim id: the claim as the claims checker was given it}, the first pass's list under the
     re-check's."""
@@ -391,11 +460,7 @@ def checks_reread(folder, sealed):
     """The claims the claims checker reads again after the revision: those `checks_to_read` finds
     that the first pass's list does not hold as they now stand (added or changed in the
     revision)."""
-    first = {
-        c["id"]: c
-        for c in checks_lines(checks_file(folder, CHECKS_LIST, sealed, first=True))
-        if isinstance(c.get("id"), str)
-    }
+    first = _checks_given(folder, sealed, True) or {}
     return [c for c in checks_to_read(folder, sealed) if first.get(c["id"]) != c]
 
 
@@ -427,15 +492,19 @@ def checks_missing(folder, sealed, revised=False):
     """Which of a part's three files are not whole yet: `claims` (a claim to read, as
     `checks_to_read` finds them, without a verdict), `solver` and `item` (no end line). After the
     one revision (`revised`), the re-check's: `recheck` alone while it has not begun
-    (checks_recheck), then `claims` for a claim added or changed in the revision without a
-    verdict of the re-check."""
+    (checks_recheck), then `claims` for a claim on the re-check's list without a verdict of it: one
+    changed or added after that list was written is read by nobody any more, and is unread. A claim
+    changed since the first pass is not missing either: it is unread, and the round goes back once
+    (checks_compose)."""
     out = []
     if revised:
         if not checks_rechecking(folder, sealed):
             return ["recheck"]
         got = checks_verdicts(folder, sealed, first=False)
+        given = _checks_given(folder, sealed, False)
         if not os.path.isfile(checks_file(folder, CHECKS_VERDICTS, sealed)) or any(
-            c.get("id") not in got for c in checks_reread(folder, sealed)
+            c.get("id") not in got and (given is None or c.get("id") in given)
+            for c in checks_reread(folder, sealed)
         ):
             out.append("claims")
     elif any(
@@ -596,6 +665,10 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     return line
 
 
+CLASH_WHY = "one id names two claims"
+UNREAD_WHY = "its text is not the one that was read against its page"
+
+
 def _claim_clashes(bank, new):
     """The ids under which the author's files give a claim that is not the one already held under it:
     another than the bank's, or two of the author's own. What a round may do with such an id would be
@@ -663,17 +736,20 @@ def checks_compose(folder, plan, today, revised=False):
             % (STOP_CHECKS, folder, ", ".join(missing))
         )
     new = {s: checks_new_claims(folder, s) for s in parts}
-    verdicts = {}
+    verdicts, used = {}, checks_used(folder)
     for s in parts:
-        verdicts.update(checks_verdicts(folder, s))
+        verdicts.update(checks_read(folder, s, used))
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
     uses = checks_uses(bank, all_new, verdicts, today, waits)
-    for cid in _claim_clashes(bank, all_new):
-        why = "one id names two claims"
-        uses[cid] = {"key": False, "teach": False, "card": False, "why": [why]}
+    clashes = _claim_clashes(bank, all_new)
+    for cid in clashes:
+        uses[cid] = {"key": False, "teach": False, "card": False, "why": [CLASH_WHY]}
         waits.pop(cid, None)
+    for c in all_new:
+        if c["id"] not in verdicts and c["id"] not in clashes:
+            uses[c["id"]] = {"key": False, "teach": False, "card": False, "why": [UNREAD_WHY]}
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
@@ -879,6 +955,23 @@ def _compose_part(
         if blocks:
             lines.append("**Blocks:** %s" % ", ".join(blocks))
         lines += ["**Settled by:** %s" % by, ""]
+    settle = {
+        CLASH_WHY: "keep one line under this id in %s, as its page says, or give the other claim an "
+        "id of its own where it is cited. It is read again." % (CHECKS_NEW % checks_part(sealed)),
+        UNREAD_WHY: "nothing to correct for this alone: it is read again.",
+    }
+    for cid in sorted({c["id"] for c in new}):
+        why = (uses.get(cid, {}).get("why") or [""])[0]
+        if revised or why not in settle:
+            continue  # after the revision it is shown at the key that rests on it, if one does
+        out["send_back"] = True  # the author settles it, and what changes is read again
+        n += 1
+        lines += [
+            "### %d. Claim %s: %s" % (n, cid, why),
+            "**Status:** sent back once",
+            "**Note:** " + settle[why],
+            "",
+        ]
     findings = _findings(folder, sealed, claims, uses, status, cited, revised)
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
@@ -967,7 +1060,8 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     for kid, ids in checks_key_claims(text).items():
         for cid in ids:
             u = uses.get(cid)
-            if status.get(cid, ("",))[0] == "confirmed" and u and not u.get("key"):
+            unread = u and u.get("why") in ([UNREAD_WHY], [CLASH_WHY])
+            if (unread or status.get(cid, ("",))[0] == "confirmed") and u and not u.get("key"):
                 why = "; ".join(
                     w for w in u.get("why") or [] if not w.startswith("checked in one session")
                 )
@@ -1122,11 +1216,11 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
     file, the ids of the claims written for that part (issue #498: a part's claims are submitted
     only once that part is answered); a claim of both parts is in both lists."""
     points = checks_bank_points() if points is None else points
-    out, seen = [], set()
+    out, seen, used = [], set(), checks_used(folder)
     counts = {"written": 0, "not_confirmed": 0, "out_of_form": 0}
     for sealed in SEALED_FILES:
         listed = checks_listed(folder, sealed)
-        verdicts = checks_verdicts(folder, sealed)
+        verdicts = checks_read(folder, sealed, used)
         for c in checks_new_claims(folder, sealed):
             if c.get("origin") != "round":
                 continue
@@ -1185,7 +1279,7 @@ def checks_readings(folder, today, rnd, parts, points=None):
     counts = {"written": 0, "agree": 0, "disagree": 0, "unreachable": 0, "out_of_form": 0}
     for sealed in SEALED_FILES:
         new = {c["id"] for c in checks_new_claims(folder, sealed)}
-        verdicts = checks_verdicts(folder, sealed)
+        verdicts = checks_read(folder, sealed, bank)
         for cid in checks_listed(folder, sealed):
             if cid in new or cid not in bank:
                 continue

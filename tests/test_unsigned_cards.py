@@ -877,6 +877,25 @@ def test_claims_keeps_the_digests_and_finish_prepare_refuses_a_changed_plan(tmp_
     assert "not as the engine wrote it" in r.stdout + r.stderr
 
 
+def test_a_reread_of_the_store_keeps_what_the_job_knows_of_its_files(tmp_path):
+    """`open --reread` (a publish refused) is the same job, and its files under next/ stay: without
+    their digests a signature or a doubt found would wait for the next preparation."""
+    w = Learner(tmp_path / "w").setup(
+        tmp_path, config=dict({"mcqs": 1, "claims_first": True}, **ON)
+    )
+    seed(w.store("data", "state.json"), [entry("widget/humming/interval")])
+    w.open(today=PLAN_DAY)
+    w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
+    claims(w)
+    claims(w, "--fetched")
+    before = w.read_json("work.json")["engine_files"]
+    job = ("open", "--store", w.store(), "--work", w.path)
+    w.run("--today", PLAN_DAY, *job, "--reread")
+    assert w.read_json("work.json")["engine_files"] == before
+    w.run("--today", PLAN_DAY, *job)  # a new job knows none of them
+    assert "engine_files" not in w.read_json("work.json")
+
+
 def test_a_later_save_of_the_round_keeps_the_card_it_released(tmp_path):
     """The age of the judgement holds back a first release only: the card may be in the deck."""
     rnd = Round(tmp_path).setup(config=ON)

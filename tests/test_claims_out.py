@@ -51,6 +51,9 @@ def given(folder, questions, case):
     write(folder, "claims_questions.jsonl", jsonl(questions))
     write(folder, "claims_case.jsonl", jsonl(case))
     for sealed in cme.SEALED_FILES:
+        old = os.path.join(folder, cme.CHECKS_LIST % cme.checks_part(sealed))
+        if os.path.exists(old):  # the fixture's: a list once given is kept as it was given
+            os.remove(old)
         cme.checks_inputs(folder, sealed)
 
 
