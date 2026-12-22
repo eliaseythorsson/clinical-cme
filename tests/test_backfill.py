@@ -543,5 +543,6 @@ def test_a_feedback_that_opens_with_a_heading_of_its_own_still_counts_as_stored(
     assert cme.stored_key_and_stem(doc, "mcq") and cme.stored_key_and_stem(doc, "case")
     parts = cme.transcript_parts(doc["transcript"])
     assert parts["feedback (as sent)"].endswith("### Case\n\nThe key.") and parts["notes"] == ""
+    assert parts["feedback (as sent)"].startswith("my words")  # a heading met twice: both kept
     doc["transcript"] = doc["transcript"].replace("Q1.", "None.").replace("The key.", "")
     assert not cme.stored_key_and_stem(doc, "mcq")

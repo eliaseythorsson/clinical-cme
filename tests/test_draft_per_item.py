@@ -7,6 +7,8 @@ import json
 import os
 import re
 
+import pytest
+
 from test_forms import answered, fill, form, item
 from test_prepared_feedback import KIT_CASE, draft, kits, marked, read, text_of
 from test_turn import at
@@ -180,7 +182,7 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     q1 = t.turn("--at", at("08:11"))
     assert q1["phase"] == "marking" and q1["next"]["draft"] == t.p("draft_items/Q2.md")
     assert q1["next"]["then"] == "turn --sent --piece" and "present" not in q1["next"]
-    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\nQ2.")
+    piece = t.turn("--sent", "--piece", "--at", at("08:12"), input="Abbreviations: none.\n\n**Q2**")
     assert piece["phase"] == "marking" and piece["next"]["then"] == "turn"
     assert piece["next"]["mark"]["what"].startswith("Q1's marks")
     refused = t.turn("--at", at("08:13"))  # Q1 not marked yet
@@ -190,7 +192,7 @@ def test_turn_drafts_the_first_item_once_it_is_marked_and_the_next_after_its_pie
     assert q2["phase"] == "questions_feedback" and q2["next"]["draft"] == t.p("draft_items/Q1.md")
     case = q2["next"]["present"]
     assert q2["next"]["then"] == "turn --sent" and "The case follows." in q2["next"]["send"]
-    last = t.turn("--sent", "--at", at("08:16"), input="Q1.\n\nThe case follows.\n\n" + case)
+    last = t.turn("--sent", "--at", at("08:16"), input="**Q1**\n\nThe case follows.\n\n" + case)
     assert last["phase"] == "case" and "fix" not in last["next"]
     timing = t.read_json("times.json")["stamps"]
     from examples import cme as cme_engine
@@ -375,3 +377,92 @@ def test_a_stop_once_every_piece_but_the_case_is_out_repeats_no_feedback(tmp_pat
     out = t.turn("--label", "end-round", input="I have to stop here.")
     assert "nothing of it again" in out["next"]["send"]
     assert "set aside unread" in out["next"]["say"][0]["line"]
+
+
+# ---------------------------------------------------------------- a stop between pieces that are not one item each
+
+
+def three_questions(tmp_path):
+    """Two MCQs, a focused question and a case, the answers filed: the feedback's order is Q2, Q3, Q1."""
+    from test_turn_case import learner
+
+    t = learner(tmp_path, "questions_one_step")
+    st = t.read_ledger()
+    st["config"].update(mcqs=2, session_minutes=90)
+    t.write(os.path.join("store", "data", "state.json"), st)
+    to_marking(t)
+    assert [i["type"] for i in t.read_json("round.json")["items"]].count("mcq") == 2
+    return t
+
+
+def stopped(t):
+    t.turn("--label", "end-round", input="I have to stop here.")
+    mark_only(t, "Q1", "Q2", "Q3")
+    send = t.turn()["next"]["send"]
+    return headings(t.p("draft.md")), send
+
+
+def headings(path):
+    with open(path, encoding="utf-8") as fh:
+        return re.findall(r"^\*\*(Q\d)", fh.read(), re.M)
+
+
+def test_a_piece_of_reveals_alone_is_no_items_feedback(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    pieces = ["Q1: one. Q2: two. Q3: three."] + ["**%s** right." % k for k in order[:2]]
+    for piece in pieces:
+        t.turn("--sent", "--piece", input=piece)
+    owed, send = stopped(t)
+    assert owed == order[2:] and "the feedback on %s," % order[2] in send
+
+
+def test_the_item_skipped_is_given_and_the_one_sent_is_not_repeated(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    t.turn("--sent", "--piece", input="**%s** right." % order[1])
+    assert stopped(t)[0] == [order[0], order[2]]
+
+
+def test_two_items_in_one_piece_are_both_out(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q1", "Q2", "Q3")
+    order = headings(t.turn()["next"]["draft"])
+    t.turn("--sent", "--piece", input="**%s** right.\n\n**%s** wrong." % tuple(order[:2]))
+    assert stopped(t)[0] == order[2:]
+
+
+def test_the_items_waiting_are_named_by_what_was_sent_not_by_its_count(tmp_path):
+    t = three_questions(tmp_path)
+    keys = []
+    for _ in range(2):  # two items drafted, one after the other; only the second is sent
+        refused = next(f for f in t.turn()["next"]["fix"] if "marks before text" in f)
+        keys.append(re.search(r"Q\d", refused).group())
+        mark_only(t, *keys)
+        assert t.turn()["next"]["draft"] == t.p("draft_items/%s.md" % keys[-1])
+    t.turn("--sent", "--piece", input="**%s** right." % keys[1])
+    fix = t.turn()["next"]["fix"][0]
+    assert "not sent yet: %s (" % keys[0] in fix and keys[1] not in fix.split("send it first")[0]
+
+
+# ---------------------------------------------------------------- a case never shown is not in the log
+
+
+@pytest.mark.parametrize("sent", [False, True])
+def test_a_case_the_learner_never_saw_stays_out_of_the_log(tmp_path, sent):
+    """Set aside unread, its stem was in the session document all the same, which the page shows."""
+    from test_turn_case import learner
+    from test_turn_labels import finish
+
+    t = learner(tmp_path, "questions_one_step")
+    to_marking(t)
+    mark_only(t, "Q1", "Q2")
+    nxt = t.turn()["next"]
+    if sent:
+        t.turn("--sent", input="**Q2** right.\n\n**Q1** right.\n\nThe case follows.")
+    finish(t, t.turn("--label", "end-round", input="I have to stop here."))
+    log = json.dumps(t.read_json("publish", "data", "sessions", "S0001.json"))
+    assert (nxt["present"] in log) is sent
+    assert (json.dumps("### Case \u2014 as presented")[1:-1] in log) is sent

@@ -17,7 +17,16 @@ import pytest
 
 from test_forms import fill
 from test_keys import Q_KEYS
-from test_turn import DAY, REFLECTION, Turns, at, fill_reflection, load_turn, prepared_store
+from test_turn import (
+    DAY,
+    PRINTED,
+    REFLECTION,
+    Turns,
+    at,
+    fill_reflection,
+    load_turn,
+    prepared_store,
+)
 from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1
 from test_turn_case import prepared as prepared_case
 
@@ -431,10 +440,18 @@ def test_marking_carried_on_says_again_what_to_open_and_read(tmp_path):
     assert all(r["why"].startswith("unless this conversation") for r in again["next"]["read"])
     assert "sealed_case.md" not in json.dumps(again)  # the case is still sealed
     assert coding_why(again) == coding_why(first)
-    form = t.read_json("round.json")  # one mark in: the turn is this conversation's own
-    next(it for it in form["items"] if it["type"] == "mcq")["correct"] = False
-    t.write("round.json", form)
-    assert "open" not in t.turn()["next"]
+    form = t.read_json("round.json")  # some marks in: the key and `verify` still, not the briefs
+    for it in form["items"]:
+        if it["type"] == "mcq":
+            it["correct"] = False
+            t.write("round.json", form)
+        else:
+            it["rubric"][0]["mark"] = "hit"
+            t.write("round.json", dict(form, items=[dict(i, correct=None) for i in form["items"]]))
+        nxt = t.turn()["next"]
+        assert nxt["open"] == first["next"]["open"] and nxt["verify"] == first["next"]["verify"]
+        assert "read" not in nxt and nxt["mark"] and nxt["fix"]
+        t.write("round.json", form)
 
 
 def test_marking_the_case_carried_on_opens_it_whatever_the_questions_marks(tmp_path):
@@ -466,6 +483,11 @@ def test_a_reflection_form_left_blank_is_not_closed_on(tmp_path):
     assert again["phase"] == "closing" and "is not filled in" in again["next"]["fix"][0]
     assert again["next"]["write"] == out["next"]["write"]
     assert named(again["next"], "read") == named(out["next"], "read")
+    assert "`solid` or `gaps`" in again["next"]["fix"][0]
+    t.write(
+        "B.md", "### Discussion (verbatim)\n\nNone.\n"
+    )  # part B written: only the form is asked
+    assert set(t.turn()["next"]) == {"mark", "fix", "then"}
     form = t.read_json("reflection.json")
     form["skipped"] = True
     t.write("reflection.json", form)
@@ -492,3 +514,25 @@ def test_a_part_never_written_is_asked_for_when_it_is_to_go_out(tmp_path):
     os.rename(t.p("sealed_questions.md"), t.p("kept.md"))
     nxt = t.turn()["next"]
     assert "the short questions are not written yet" in nxt["fix"][0] and nxt["then"] == "turn"
+
+
+def test_a_form_that_is_no_json_is_said_and_the_turn_goes_on(tmp_path):
+    t = Turns(tmp_path).setup()
+    from test_turn_labels import reach
+
+    reach(t, "marking")
+    t.write("round.json", "{not json")
+    nxt = t.turn()["next"]
+    assert "invalid JSON" in nxt["fix"][0] and nxt["mark"]["form"] == t.p("round.json")
+
+
+def test_the_file_that_goes_with_the_first_message_is_named_each_time_it_is_printed(tmp_path):
+    t = Turns(tmp_path).setup()
+    t.begin()
+    t.write("sealed_questions.md", Q_KEYS)
+    assert "attach" not in t.turn()["next"]
+    info = t.read_json("work.json")
+    info["first_message"]["attach"] = ["/w/cards.txt"]
+    t.write("work.json", info)
+    nxt = t.turn()["next"]
+    assert nxt["attach"] == ["/w/cards.txt"] and "attached to the message" in nxt["send"]

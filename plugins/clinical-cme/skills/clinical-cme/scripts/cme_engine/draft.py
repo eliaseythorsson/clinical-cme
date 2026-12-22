@@ -1023,7 +1023,7 @@ def round_ended(work):
 
 
 def pieces_sent(times):
-    """How many pieces of the questions' feedback have gone out while the piece that holds the case
+    """How many pieces of the questions' feedback have gone out while the one that holds the case
     has not (`turn --sent --piece`: the stamp is `open`); None when it did not go out in pieces, or
     is complete."""
     return next(
@@ -1036,13 +1036,26 @@ def pieces_sent(times):
     )
 
 
+def feedback_unsent(work, keys):
+    """The short questions of `keys` whose feedback is not in what was sent, by the heading its draft
+    opens with (`**Q2`, at the start of a line of feedback_questions.md): never by the count of
+    pieces, which need not hold one item each. The first piece's reveals name every item, so a
+    bare id says nothing."""
+    path = in_work(work, FEEDBACK_QUESTIONS_FILE)
+    text = read_text(path) if path else ""
+    return [k for k in keys if not re.search(r"^[ \t>#*_-]*\*\*%s\b" % re.escape(k), text, re.M)]
+
+
 def items_unsent(work, order):
-    """The short questions of `order` (the feedback's order) whose feedback has not gone out: all
-    before any went out, none once it is complete, and those past the pieces sent in between."""
+    """The items of `order` (the feedback's order) whose feedback the final draft of an ended round
+    still owes: all before any went out, none once it is complete, and in between those whose
+    piece has not gone out."""
     if not in_work(work, FEEDBACK_QUESTIONS_FILE):
         return order
-    pieces = pieces_sent(read_times(work))
-    return [] if pieces is None else order[pieces:]
+    if pieces_sent(read_times(work)) is None:
+        return []
+    owed = feedback_unsent(work, [it["key"] for it in order])
+    return [it for it in order if it["key"] in owed]
 
 
 def case_seen(work):

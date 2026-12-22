@@ -422,3 +422,13 @@ def test_a_message_given_twice_is_told_it_is_filed_and_what_comes_next(t):
     assert "stays filed" in r.stdout and "turn --label" in r.stdout
     r = (t.turn("--label", "answer", input="Q1 B"), t.turn("--sent", input="x", ok=False))[1]
     assert "`turn`, with nothing given" in r.stdout
+
+
+def test_the_last_piece_cut_short_before_its_stamp_is_logged_once(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    last = "**Q1** right.\n\nThe case follows."
+    cut_short(t, "times.json", "--sent", text=last)
+    assert t.turn("--sent", input=last)["phase"] == "case"
+    assert feedback_log(t) == "**Q2** right.\n\n%s\n" % last

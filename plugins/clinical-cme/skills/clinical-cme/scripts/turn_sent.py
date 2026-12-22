@@ -212,7 +212,7 @@ def questions_feedback_sent(E, work, args, message):
     else:
         write(E, work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
         T.step(E, ["sent", "--work", work, "--part", "questions_feedback"], at=args.at)
-    lost = lost_items(E, work, (pieces or {}).get("pieces", 0) + 1)
+    lost = lost_items(E, work)
     if lost:
         nxt.setdefault("fix", []).append(
             "the feedback on %s was drafted (%s) but is not in what was sent: send it now, in a "
@@ -232,17 +232,11 @@ def questions_feedback_sent(E, work, args, message):
     return nxt
 
 
-def lost_items(E, work, pieces):
-    """Items drafted alone (#717) whose feedback is not in what was sent: fewer pieces went out than
-    items were drafted, and the item's heading (`**Q2`, as its draft writes it) is not in
-    feedback_questions.md: the first piece's reveals name every item, so the bare id says nothing."""
+def lost_items(E, work):
+    """Items drafted alone (#717) whose feedback is not in what was sent (feedback_unsent)."""
     if not os.path.isdir(os.path.join(work, E.DRAFT_ITEMS_DIR)):
         return []
-    drafted = [k for k in E.question_order(work) if os.path.isfile(T.item_path(E, work, k))]
-    if pieces >= len(drafted):
-        return []
-    text = E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE))
-    return [k for k in drafted if not re.search(r"\*\*%s\b" % re.escape(k), text)]
+    return T.unsent_items(E, work)
 
 
 def pieces_open(E, work, doc=None):

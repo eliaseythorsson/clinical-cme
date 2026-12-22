@@ -1279,13 +1279,14 @@ def drafted(E, work, part="questions", at=None):
 
 
 def to_mark(E, work, ph, nxt):
-    """`nxt`, a draft refused for the marks, with what the answers' turn gave to mark by (the files to
-    open, the briefs, `verify`) while not one mark of the part is in: that turn may have been another
-    conversation's (store.md §6), which would otherwise mark without having opened the key."""
-    if any_mark(E, work, ph["part"]):
-        return nxt
+    """`nxt`, a draft refused for the marks, with what the answers' turn gave to mark by: that turn
+    may have been another conversation's (store.md §6), which would otherwise mark without having
+    opened the key. The files to open and `verify` every time (a part marked item by item has marks
+    in, whoever goes on with it), the briefs while not one mark of the part is in."""
     shape = dict(ph["shape"], case=False) if ph.get("ended") else ph["shape"]
     out = answered(E, work, {}, ph["part"], shape, from_form=True)
+    if any_mark(E, work, ph["part"]):
+        return dict(nxt, open=out["open"], verify=out["verify"])
     out.pop("result")
     out["mark"], out["fix"] = nxt["mark"], nxt["fix"] + (out.get("fix") or [])
     briefs = SENT.first_reads(E, work, ledger_flags(E, work), now=True) + (out.get("read") or [])
@@ -1297,7 +1298,10 @@ def to_mark(E, work, ph, nxt):
 
 def any_mark(E, work, part):
     """Is any item of `part` (`questions`, `case` or `all`) marked in the grading form, in part or whole?"""
-    form = E.load_json(os.path.join(work, E.ROUND_FILE)) if E.in_work(work, E.ROUND_FILE) else {}
+    try:
+        form = E.load_json(os.path.join(work, E.ROUND_FILE))
+    except E.CmeError:  # not valid JSON: the draft's own error says so
+        form = {}
     items = form.get("items") if isinstance(form, dict) else None
     for it in items if isinstance(items, list) else []:
         if not isinstance(it, dict) or part not in ("all", part_of(it)):
@@ -1337,10 +1341,9 @@ def next_item(E, work):
 
 
 def unsent_items(E, work):
-    """The items drafted alone whose piece has not gone out (#717): drafts and pieces both follow
-    the feedback's order, so those past the count of pieces on the open questions' feedback stamp."""
+    """The items drafted alone whose piece has not gone out (#717), in the feedback's order."""
     drafted = [k for k in E.question_order(work) if os.path.isfile(item_path(E, work, k))]
-    return drafted[E.pieces_sent(E.read_times(work)) or 0 :]
+    return E.feedback_unsent(work, drafted)
 
 
 def unsent_line(E, work, keys):

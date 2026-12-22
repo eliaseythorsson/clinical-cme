@@ -1524,12 +1524,14 @@ def report(out, size, result):
     return dict({"ok": True, "out": out, "bytes": size}, **result)
 
 
-def reflect_round(st, refl, today, session=None, measured=None, base=None):
+def reflect_round(st, refl, today, session=None, measured=None, base=None, keys=()):
     """Apply the reflection `refl` to the unreflected session of ledger `st` (or to `session`):
     the round is undone and applied again with the reflection (apply_round_again), changing `st`
     in place. `base`: the round as it stood before its reflection (round_from_entry), when `close`
     runs again on a round it closed. Returns what reflect and close report about it. `measured`:
-    the round's time now that the reflection has arrived (round_timing), replacing what `save` had."""
+    the round's time now that the reflection has arrived (round_timing), replacing what `save` had.
+    `keys`: the key ids of the round's items in the order recorded, where the job knows them, so
+    that two items of one type on one topic are told apart by `item`."""
     sid = session or st.get("unreflected")
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
     if not sess or (base is None and sid != st.get("unreflected")):
@@ -1544,10 +1546,39 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     for k in ("grade_changes", "errata", "key_learning", "resolved"):
         if refl.get(k):
             rnd[k] = list(rnd.get(k) or []) + list(refl[k])
+    ambiguous = []
     if refl.get("items"):  # grade changes expressed as new item scores
-        by = {(i.get("type"), i.get("topic")): i for i in rnd["items"]}
+        if not isinstance(refl["items"], list) or not all(
+            isinstance(ch, dict) for ch in refl["items"]
+        ):
+            die("the reflection's `items` must be a list of objects. Nothing was recorded")
         for ch in refl["items"]:
-            it = by.get((ch.get("type"), ch.get("topic")))
+            hits = [
+                i
+                for i in rnd["items"]
+                if (i.get("type"), i.get("topic")) == (ch.get("type"), ch.get("topic"))
+            ]
+            it = item_named(rnd["items"], keys, ch) if len(hits) > 1 else (hits or [None])[0]
+            if len(hits) > 1 and not it:
+                if keys:  # the wrong one would be given the score
+                    die(
+                        "the reflection's `items` names %s %s, and round %s has %d such items: give "
+                        "its `item` (%s). Nothing was recorded"
+                        % (
+                            ch.get("type"),
+                            ch.get("topic"),
+                            sid,
+                            len(hits),
+                            ", ".join(
+                                k for k, i in zip(keys, rnd["items"]) if any(i is h for h in hits)
+                            ),
+                        )
+                    )
+                it = hits[-1]
+                ambiguous.append(
+                    "round %s has %d items %s %s and this job cannot tell them apart: the new score "
+                    "went to the last of them" % (sid, len(hits), ch.get("type"), ch.get("topic"))
+                )
             if not it:  # never dropped: it may be the score a dispute the learner won gave
                 die(
                     "the reflection's `items` names %s %s, which round %s does not hold (items: "
@@ -1559,18 +1590,18 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
                         ", ".join("%s %s" % (i.get("type"), i.get("topic")) for i in rnd["items"]),
                     )
                 )
-            it.update({k: v for k, v in ch.items() if k not in ("type", "topic")})
-    unscored = unscored_changes(rnd["items"], refl.get("grade_changes"))
+            it.update({k: v for k, v in ch.items() if k not in ("type", "topic", "item", "key")})
+    unscored = ambiguous + unscored_changes(rnd["items"], refl.get("grade_changes"), keys)
     # what the learner set themselves: after any dispute, so `graded` is the examiner's last word
     rdate = iso(parse_date(rnd.get("date")) or today)
     changes = []
     for req in refl.get("learner_scores") or []:
-        ch = learner_score(find_item(rnd["items"], req, sid), req, rdate)
+        ch = learner_score(find_item(rnd["items"], req, sid, keys), req, rdate)
         rnd["grade_changes"] = list(rnd.get("grade_changes") or []) + [ch.pop("grade_change")]
         changes.append(ch)
     said = []
     for req in refl.get("learner_stops") or []:
-        stop, gc, ch = learner_stop(rnd["items"], req, sid, rdate)
+        stop, gc, ch = learner_stop(rnd["items"], req, sid, rdate, keys)
         rnd["grade_changes"] = list(rnd.get("grade_changes") or []) + [gc]
         rnd["stops"] = list(rnd.get("stops") or []) + [stop]
         said.append((req, ch))
@@ -1607,21 +1638,35 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     return out
 
 
-def unscored_changes(items, changes):
+def unscored_changes(items, changes, keys=()):
     """A warning for each dispute settled with a new score (`grade_changes`, the last one on its
-    topic) that no item on that topic holds: the outcome would stand in the log and the old score
-    in the schedule. `items` as amended by the disputes, before any score the learner sets."""
-    last = {g.get("topic"): g for g in changes or [] if isinstance(g, dict) and g.get("topic")}
+    item) that the round does not hold: on no item of its topic, or on a topic the round has no
+    item on. The outcome would stand in the log and the old score in the schedule. `items` as
+    amended by the disputes, before any score the learner sets; `keys` as in reflect_round."""
+    last = {}
+    for g in changes or []:
+        if isinstance(g, dict):
+            one = item_named(items, keys, g)
+            last[(g.get("topic"), id(one) if one else None)] = (g, one)
     out = []
-    for tid, g in last.items():
-        held = [i.get("mastery") for i in items if i.get("topic") == tid]
+    for (tid, _), (g, one) in last.items():
+        held = [i.get("mastery") for i in ([one] if one else items) if i.get("topic") == tid]
         to = g.get("to")
-        if held and isinstance(to, (int, float)) and to != g.get("from") and to not in held:
+        if not isinstance(to, (int, float)) or to == g.get("from") or to in held:
+            continue
+        name = g.get("item") or tid
+        if not held:
             out.append(
-                "the dispute on %s was settled at %s, but the round still scores it %s: give the "
-                "new score in the reflection's `items` and close again (disputes.md)"
-                % (g.get("item") or tid, to, ", ".join(str(m) for m in held))
+                "the dispute on %s was settled at %s on topic %s, which no item of the round is on: "
+                "correct its topic, give the new score in the reflection's `items` and close again "
+                "(disputes.md)" % (name, to, tid)
             )
+            continue
+        out.append(
+            "the dispute on %s was settled at %s, but the round still scores it %s: give the "
+            "new score in the reflection's `items` and close again (disputes.md)"
+            % (name, to, ", ".join(str(m) for m in held))
+        )
     return out
 
 
@@ -1705,9 +1750,19 @@ def position_for_round(p):
 # ---------------------------------------------------------------- what the learner sets themselves
 
 
-def find_item(items, req, sid):
-    """The item of a round a learner-set score names: by topic, and by type where the round has
-    more than one item on that topic."""
+def item_named(items, keys, req):
+    """The item of a round `req` names by its key id (`item`: "Q2"), given the items' `keys` in
+    order; None when it names none, or one on another topic."""
+    want = str((req or {}).get("item") or "").strip().lower()
+    for k, it in zip(keys, items):
+        if want and str(k).lower() == want and it.get("topic") == req.get("topic"):
+            return it
+    return None
+
+
+def find_item(items, req, sid, keys=()):
+    """The item of a round a learner-set score names: by topic, and where the round has more than
+    one item on that topic by its key id (item_named) or by type."""
     if not isinstance(req, dict) or not req.get("topic"):
         die(
             "a learner-set score needs 'topic' (and 'type' when the round has two items on it) and 'score'"
@@ -1719,6 +1774,8 @@ def find_item(items, req, sid):
         if i.get("topic") == req["topic"]
         and (not typ or ("case" if is_case(i) else i.get("type")) == typ)
     ]
+    if len(hits) > 1 and item_named(items, keys, req):
+        return item_named(items, keys, req)
     if len(hits) != 1:
         die(
             "learner-set score: %s in round %s (items: %s)"
@@ -1776,7 +1833,7 @@ def learner_score(it, req, date):
     }
 
 
-def learner_stop(items, req, sid, date):
+def learner_stop(items, req, sid, date, keys=()):
     """ "I know this, stop bringing it back", said of one item of round `sid` (issue #75): the
     learner's score on it (STOP_SCORE when they name none), a learner-set score marked `stop`.
     Returns (stop, grade_change, change): the stop for the round's input (`stops`: apply_round
@@ -1789,7 +1846,7 @@ def learner_stop(items, req, sid, date):
         )
     req = dict(req, score=STOP_SCORE if req.get("score") is None else req["score"])
     position_input(req)  # a malformed note stops here, before anything is applied
-    ch = learner_score(find_item(items, req, sid), req, date)
+    ch = learner_score(find_item(items, req, sid, keys), req, date)
     gc = dict(ch.pop("grade_change"), stop=True)
     ch["kind"] = "stop"
     return {"topic": req["topic"], "date": date, "item": ch["item"]}, gc, ch
