@@ -80,7 +80,8 @@ def test_no_file_is_held_for_review_and_every_script_names_its_licence():
 def test_the_page_loads_its_own_files_only_and_each_is_there():
     html = folio.text("index.html")
     asked = re.findall(r'<(?:script|link|img)[^>]*\b(?:src|href)="([^"]+)"', html)
-    asked += re.findall(r"url\(([^)]+)\)", folio.text("folio.css"))
+    # (a small drawing written into the styles is asked of nobody)
+    asked += re.findall(r'url\((?!"data:image/svg)([^)]+)\)', folio.text("folio.css"))
     assert len(asked) > 20
     for rel in asked:
         assert not re.match(r"[a-z]+:|//", rel), rel
