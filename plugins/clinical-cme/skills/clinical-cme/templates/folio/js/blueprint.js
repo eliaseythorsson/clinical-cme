@@ -78,7 +78,9 @@
         const after = marks.find(m => m.at > run[run.length - 1].at), blocks = run.map((m, i) => ({n: m.n, from: m.at, to: i + 1 < run.length ? run[i + 1].at : endOf(lines, m, after ? after.at : sec.to, run, ends)}));
         // headings that only lead over to the next item are not of this one
         blocks.forEach(b => { while (b.to > b.from + 1 && (!lines[b.to - 1].trim() || isHead(lines[b.to - 1]) || isRule(lines[b.to - 1]))) b.to--; });
-        const size = blocks.reduce((n, b) => n + textOf(lines, b.from, b.to).length, 0);
+        const sizes = blocks.map(b => textOf(lines, b.from, b.to).length), size = sizes.reduce((x, y) => x + y, 0), others = sizes.slice(0, -1);
+        // a list of what each question was, with everything after it caught in its last line, is no feedback
+        if (others.length && sizes[others.length] > 4 * Math.max(...others) && blocks.slice(0, -1).every(b => !/\n\s*\n/.test(textOf(lines, b.from, b.to)))) continue;
         if (!best || size > best.size) best = {blocks, size, marks: run};
       }
       if (best) return best;
@@ -109,7 +111,7 @@
     const plain = COUNTED.map(rx => marks(rx, m => +m[1]).filter(m => !both.some(x => x.at === m.at)));
     // Named answers may hold numbered lists of their own. Only where the first line names question 1 can a bare 2 below
     // be the next answer: a list would begin at 1.
-    const mixed = both.length && both[0].n === 1 && !textOf(lines, sec.from, both[0].at) ? plain.map(l => both.concat(l).sort((x, y) => x.at - y.at)) : [];
+    const mixed = both.length ? plain.map(l => both.concat(l).sort((x, y) => x.at - y.at)) : [];
     for (const all of both.length ? [named, both, ...mixed] : plain) {
       const set = all.map(m => m.n), before = all.length ? textOf(lines, sec.from, all[0].at) : "";
       if (!set.length || new Set(set).size !== set.length || (all !== named && !isUp(set))) continue;
@@ -172,11 +174,12 @@
     const own = !!get("fb_questions") || !get("questions"), asks = own ? null : itemsIn(lines, fb, null, isCase);
     const starts = [], after = asks ? asks.marks[asks.marks.length - 1].at : fb.from - 1, oneOnly = (x, y) => !/\n\s*\n/.test(textOf(lines, x, y));
     for (let i = after + 1; i < fb.to; i++) { if (isTail(lines[i])) break; if (isCase(lines[i])) starts.push(i); }
+    const lead = starts.length ? textOf(lines, fb.from, starts[0]).length : 0;
     if (starts.length > 1 && !isHead(lines[starts[0]]) && oneOnly(starts[0], starts[1])) starts.shift();
     let from = starts.length ? starts[0] : null;
     const tailAfter = (at) => { for (let i = at + 1; i < fb.to; i++) if (isTail(lines[i])) return i; return fb.to; };
     // where the whole message is the case's, more than a short lead before that line is feedback too, and stays
-    if (own) { if (from === null || textOf(lines, fb.from, from).length > textOf(lines, fb.from, tailAfter(fb.from - 1)).length / 4) from = fb.from; }
+    if (own) { if (from === null || lead > textOf(lines, fb.from, tailAfter(fb.from - 1)).length / 4) from = fb.from; }
     else if (from === null) return whole("the feedback on the case has no heading");
     const says = textOf(lines, from, tailAfter(from));
     if (!told(says)) return whole("a part is empty");

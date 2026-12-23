@@ -458,7 +458,10 @@ def test_the_case_with_all_its_stages(tmp_path):
     ]
     assert [seen.index(p) for p in parts] == sorted(seen.index(p) for p in parts)
     assert (
-        "All of it" not in seen and "A book" not in seen and "a line of the assistant" not in seen
+        "Came back" not in seen
+        and "All of it" not in seen
+        and "A book" not in seen
+        and "a line of the assistant" not in seen
     )
 
 
@@ -540,9 +543,9 @@ def test_a_doubtful_answer_is_never_cut(answers):
 
 
 MARKS = {
-    "headings": "- **Q1 — WID-01.** new\n- **Q2 — RENAL-02.** back\n- **Q3 — WID-02.** new\n\n### B. Q1 — MCQ\n\nOne long enough to be the feedback.\n\n### B2. Focused questions\n\n#### Q2 — a widget · **2/5**\n\nTwo long enough to be the feedback.\n\n#### Its numbers\n\nTwo more.\n\n#### Q3 — a widget · **4/5**\n\nThree long enough.\n\n### So far\n\nend",
+    "headings": "- **Q1 — WID-01.** new\n- **Q2 — RENAL-02.** back\n- **Q3 — WID-02.** new\n\n### B. Q1 — MCQ\n\nOne long enough to be the feedback.\n\n### B2. Focused questions\n\n#### Q2 — a widget · **2/5**\n\nTwo long enough to be the feedback.\n\n#### Its numbers\n\nTwo more.\n\n#### Q3 — a widget · **4/5**\n\nThree long enough.\n\n### B3. Overall\n\nend",
     "a table first": "| Q1 | new |\n| Q2 | back |\n| Q3 | new |\n\n**Q1: B, you chose B.**\n\nOne long enough to be the feedback.\n\n**Q2: stop.**\n\nTwo long enough to be the feedback.\n\nTwo more.\n\n**Q3: the quiet one.**\n\nThree long enough.\n\n**Score so far:** end",
-    "talk of other questions": "**Q1**\n\nOne long enough to be the feedback.\n\n**Q2**\n\nTwo long enough to be the feedback.\n\nQ1 and Q3: the same rule.\n\nTwo more.\n\n**Q3**\n\nThree long enough.",
+    "talk of other questions": "**Q1**\n\nOne long enough to be the feedback.\n\n**Q2**\n\nTwo long enough to be the feedback.\n\n**Q1 and Q3:** the same rule.\n\nTwo more.\n\n**Q3**\n\nThree long enough.",
 }
 
 
@@ -707,3 +710,106 @@ def test_an_open_and_a_closed_gap_look_the_same(tmp_path):
         for x in ({}, {"status": "open"}, {"resolved": "2026-12-21"})
     }
     assert len(seen) == 1
+
+
+def test_a_list_of_what_the_questions_were_is_not_taken_for_their_feedback():
+    lines = "**Q1: hum.** new\n**Q2: sodium.** back\n**Q3: silence.** new\n\n"
+    rest = "Waiting was right, and the rise is past the limit. " * 6
+    for text in (lines + rest, lines + "**Score so far:** 10\n\n" + rest):
+        for item in ("Q2", "Q3"):
+            assert cut(transcript(feedback=text), item)["cut"] is False
+
+
+def test_feedback_that_names_too_few_questions_is_not_cut():
+    text = MARKS["talk of other questions"].replace("**Q3**\n\n", "")
+    assert cut(transcript(feedback=text), "Q1")["cut"] is False
+    assert (
+        cut(transcript(feedback=text.replace("**Q2**", "**Q2**\n\n**Q3**")), "Q2")["cut"] is False
+    )
+
+
+def test_a_section_that_is_there_twice_is_not_cut():
+    text = transcript()
+    assert cut(text + "\n### Feedback — questions (as sent)\n\nmore\n", "Q2")["cut"] is False
+    assert cut(text + "\n### Case — as presented\n\nanother\n", "case")["cut"] is False
+
+
+@pytest.mark.parametrize(
+    "end", ["---\n\nThat was all three.", "**Further reading**\n\nThat was all three."]
+)
+def test_the_last_question_ends_where_the_round_begins(end):
+    ruled = FOUR["feedback"].split("---\n\n**Score")[0]
+    if not end.startswith("---"):
+        ruled = ruled.replace("\n\n---\n\n**Q3", "\n\n**Q3")
+    assert "all three" not in cut(transcript(feedback=ruled + end), "Q3")["text"][-1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Calcium first was right, and it was quick. It protects the heart for a while.\n\n**Case**\n\n3/5.",
+        "## Case\nCalcium first was right.\n\n### Case summary\n\nIt protects the heart.",
+    ],
+)
+def test_nothing_of_the_feedback_on_the_case_is_lost(text):
+    assert cut(transcript(fb_case=text), "case")["text"][-1] == text
+
+
+def test_the_dot_stands_at_the_point_not_where_it_is_named(tmp_path):
+    named = FOUR["feedback"].replace("The step: stop. → ②", "The step: stop, as ② says.")
+    joined = FOUR["feedback"].replace("limit.\n\n② You", "limit. ② You")
+    for text, begins in ((named, "② You judged"), (joined, "① The rise")):
+        out = go(tmp_path, hash="#origin-M-G0002", text=transcript(feedback=text))
+        assert re.search(
+            r'<p class="dotted"><span class="dot".*?</span></span>' + begins, out.html("bp-origin")
+        )
+
+
+def test_the_search_leaves_out_what_only_lies_under_a_hit(tmp_path):
+    out = go(tmp_path, type_("potass"))
+    assert "find-RENAL-03a" not in out["ids"] and not out.shown("bp-filters")
+
+
+def test_the_way_back_is_the_last_place_not_an_old_search(tmp_path):
+    see = {"press": "See it in Nephrology and electrolytes"}
+    out = go(
+        tmp_path,
+        type_("ceiling"),
+        "#find-RENAL-02b",
+        see,
+        SUB + "-M-G0002",
+        {"press": "Back to the blueprint"},
+    )
+    assert out["hash"] == "#area-RENAL" and out.shown(SUB[1:] + "-in")
+    # the row is brought into view once
+    out = go(
+        tmp_path,
+        type_("ceiling"),
+        "#find-RENAL-02b",
+        see,
+        {"press": "All areas"},
+        "#bp-clear",
+        "#bp-area-RENAL",
+    )
+    assert out["hash"] == "#area-RENAL"
+    assert out["focus"] != SUB[1:]
+
+
+def test_the_whole_round_is_brought_to_the_item_in_a_browser(monkeypatch):
+    """The scroll itself, which only a browser has. Skipped without Playwright and Chrome."""
+    pytest.importorskip("playwright.sync_api")
+    monkeypatch.syspath_prepend(
+        folio.os.path.join(folio.os.path.dirname(folio.HARNESS), "folio_browser")
+    )
+    import shots
+
+    if not shots.chrome():
+        pytest.skip("no Chrome here")
+    spoil = "eval:(()=>{const d=__files.docs['data/sessions/S0043.json'];d.transcript=d.transcript.replace('**Q1 — 2.5 of 5**','');location.hash='origin-M-G0002'})()"
+    top = []
+    with shots.browser() as shoot:
+        wrong = shoot(
+            "blueprint", 390, do=[spoil], wait=300,
+            then=lambda p: top.append(p.evaluate("document.getElementById('bp-here').getBoundingClientRect().top")),
+        )  # fmt: skip
+    assert not wrong and 0 <= top[0] < 60

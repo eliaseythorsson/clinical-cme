@@ -318,7 +318,7 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 .bp-notes{display:flex;flex-direction:column;gap:14px;padding:4px 0 16px}
 .bp .note>.link{min-height:44px;margin:-8px 0}
 @media (hover:hover){.note:hover{color:inherit}.note:hover .link{color:var(--acc)}}
-.bp-here{margin:36px 0;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);color:var(--mut)}
+.bp-here{scroll-margin-top:16px;margin:36px 0;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);color:var(--mut)}
 .bp-foot{display:flex;flex-direction:column}
 .read .dot{font-size:1em}
 .read :is(ul,ol)>.dotted>.dot{left:calc(-26px - 1.3em)}
