@@ -31,6 +31,6 @@ to be brought in before the next pass. Add a row when a pass finds something new
 ## Measured
 
 - Faults at the first review: about 3% of claims.
-- Independent audits of finished claims (100 each from four batches): 380 right, 18 incomplete, 2
+- Independent audits of finished claims (100 each from five batches): 476 right, 22 incomplete, 2
   wrong, both by omission; no wrong figure, unit or sign.
 - Reviewers given 34 planted errors found 33.
