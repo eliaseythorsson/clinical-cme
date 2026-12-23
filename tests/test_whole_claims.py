@@ -84,8 +84,18 @@ def batch(tmp_path):
             assert self.run("dedupe", "--bank", bank) == 0
             assert self.run("sheets", "--round", 1) == 0
 
-        def votes(self, n, which, *lines):
-            self.write("rev/%s.%d.%s.jsonl" % (self.unit, n, which), lines)
+        def votes(self, n, which, *lines, sheet=True):
+            code = [{"sheet": wc.digest(self.rows("r%d/%s.jsonl" % (n, self.unit)))}]
+            name = "rev/%s.%d.%s.jsonl" % (self.unit, n, which)
+            self.write(name, (code if sheet else []) + list(lines))
+
+        def finals(self):
+            return wc.finals(str(b), self.unit)
+
+        def problems(self, n, capsys):
+            capsys.readouterr()
+            assert self.settle(n) == 1
+            return " | ".join(json.loads(capsys.readouterr().out)["problems"][self.unit])
 
         def settle(self, n):
             return self.run("settle", "--round", n, bp=True, index=True)
@@ -123,6 +133,7 @@ def test_a_replaced_chapter_is_not_read(batch, tmp_path):
     batch.units("--skip", skip)
     text = (batch.folder / "in" / "D000-01.txt").read_text(encoding="utf-8")
     assert "---- PDF p. 3" in text and "---- PDF p. 2" not in text
+    assert batch.read(DOSE) == 1  # page 2 cannot be cited
 
 
 def test_a_document_without_an_https_address_is_named_and_not_read(batch, tmp_path, capsys):
@@ -157,11 +168,30 @@ def test_a_checked_line_becomes_a_full_claim(batch):
     assert first["locator"] == "p. 2" and first["tier"] == 1 and first["standing"] == "checked"
 
 
-def test_a_fact_said_twice_stays_once_but_another_figure_or_a_negation_is_another_fact():
+def test_a_fact_said_twice_stays_once():
     a = "In adults short of widgets, sprocketol is started at 5 mg once daily."
-    assert wc.same_fact(a, "Sprocketol is started at 5 mg once daily in adults short of widgets.")
-    assert not wc.same_fact(a, a.replace("5 mg", "10 mg"))
-    assert not wc.same_fact(a, a.replace("is started", "is not started"))
+    assert wc.same_fact(a, "Sprocketol is started at 5mg once daily in adults short of widgets.")
+    assert wc.same_fact(a, a.replace("daily", "daily with breakfast"))
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        ("Give it at a widget count ≥30.", "Give it at a widget count <30."),
+        ("Stop sprocketol before surgery.", "Stop sprocketol after surgery."),
+        ("Sprocketol should be given.", "Sprocketol may be given."),
+        ("Use 5 mg if mild and 10 mg if severe.", "Use 10 mg if mild and 5 mg if severe."),
+        ("Start sprocketol at 5 mg.", "Start sprocketol at 5 µg."),
+        ("Start sprocketol at 5 mg.", "Start cogamide at 5 mg."),
+        ("Rust raises the widget count.", "Rust lowers the widget count."),
+        ("Sprocketol is safe in men.", "Sprocketol is safe in women."),
+        ("Stop sprocketol above 5.5.", "Stop sprocketol below 5.5."),
+        ("Sprocketol is started.", "Sprocketol is not started."),
+        ("Offer it to adults.", "Offer it to adults only if rust is seen."),
+    ],
+)
+def test_facts_that_differ_in_one_word_that_matters_both_stay(a, b):
+    assert not wc.same_fact(a, b) and not wc.same_fact(b, a)
 
 
 def test_a_dose_needs_both_reviewers_and_a_plain_fact_one(batch, capsys):
@@ -193,21 +223,21 @@ def test_one_reviewers_fault_sends_the_claim_to_new_reviewers_as_rewritten(batch
     batch.votes(1, "A", {"n": 1, "v": "ok"})
     batch.votes(1, "B", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": fixed}})
     assert batch.settle(1) == 0
-    assert not batch.rows("final/D000-01.jsonl")
+    assert not batch.finals()
     assert [c["statement"] for c in batch.rows("r2/D000-01.jsonl")] == [fixed]
     assert batch.file() == 1  # round 2 is open
     batch.run("sheets", "--round", 2)
     batch.votes(2, "A", {"n": 1, "v": "ok"})
     batch.votes(2, "B", {"n": 1, "v": "ok"})
     assert batch.settle(2) == 0 and batch.file() == 0
-    assert [c["statement"] for c in batch.rows("final/D000-01.jsonl")] == [fixed]
+    assert [c["statement"] for c in batch.finals()] == [fixed]
 
 
 def test_a_missing_fact_is_read_by_another_before_it_counts(batch):
     batch.to_review(PLAIN)
     batch.votes(1, "A", {"n": 1, "v": "ok"}, {"new": DOSE})
     assert batch.settle(1) == 0
-    assert len(batch.rows("final/D000-01.jsonl")) == 1
+    assert len(batch.finals()) == 1
     assert batch.rows("r2/D000-01.jsonl")[0]["kind"] == "dose"
 
 
@@ -217,14 +247,90 @@ def test_what_is_dropped_or_never_settled_is_listed_not_filed(batch):
     batch.votes(1, "B", {"n": 1, "v": "ok"})
     assert batch.settle(1) == 0 and batch.file() == 0
     assert [x["why"] for x in batch.rows("left/D000-01.1.jsonl")] == ["unreadable"]
-    assert [c["kind"] for c in batch.rows("final/D000-01.jsonl")] == ["epidemiology"]
+    assert [c["kind"] for c in batch.finals()] == ["epidemiology"]
 
 
-def test_verdicts_made_for_another_version_of_the_sheet_are_refused(batch, capsys):
+@pytest.mark.parametrize("first", [[], [{"sheet": "0123456789ab"}]])
+def test_verdicts_without_this_sheets_code_are_refused(batch, capsys, first):
     batch.to_review(PLAIN)
-    batch.votes(1, "A", {"sheet": "0123456789ab"}, {"n": 1, "v": "ok"})
-    assert batch.settle(1) == 1
-    assert "another version" in capsys.readouterr().out
+    batch.votes(1, "A", *first, {"n": 1, "v": "ok"}, sheet=False)
+    assert "sheet" in batch.problems(1, capsys)
+
+
+@pytest.mark.parametrize(
+    "lines, why",
+    [
+        ([{"n": 1, "v": "drop", "why": "duplicate"}, {"n": 1, "v": "ok"}], "two verdicts"),
+        ([{"n": 1, "v": "fix", "why": "figure", "to": {"statment": "x"}}], "and no other"),
+        ([{"n": 1, "v": "fix", "why": "figure", "to": {}}], "and no other"),
+        ([{"n": 1, "v": "fix", "why": "page", "to": {"page": 3}}], "changes nothing"),
+        ([{"n": 1, "v": "ok"}, {"new": "text"}], "each an object"),
+        ([["ok"]], "not a verdict"),
+        ([{"n": 1, "v": "ok"}, {"new": dict(DOSE, page=9)}], "added fact 1"),
+    ],
+)
+def test_a_verdict_file_with_a_fault_settles_nothing(batch, capsys, lines, why):
+    batch.to_review(PLAIN)
+    batch.votes(1, "A", *lines)
+    assert why in batch.problems(1, capsys)
+    assert not (batch.folder / "log" / "D000-01.1.jsonl").exists()
+
+
+def test_both_reviewers_faults_count_and_a_relabelled_dose_keeps_two_readers(batch):
+    # A calls the kind wrong, B the figure: both changes are made, both are logged, and the
+    # claim still needs B although its new kind is one that signing does not gate
+    batch.to_review(DOSE)
+    right = "In adults short of widgets, start sprocketol with 50 mg once daily."
+    batch.votes(1, "A", {"n": 1, "v": "fix", "why": "kind", "to": {"kind": "trial_result"}})
+    batch.votes(1, "B", {"n": 1, "v": "fix", "why": "figure", "to": {"statement": right}})
+    assert batch.settle(1) == 0
+    (c,) = batch.rows("r2/D000-01.jsonl")
+    assert (c["statement"], c["kind"], c["gate"]) == (right, "trial_result", True)
+    assert batch.rows("log/D000-01.1.jsonl")[1]["why"] == ["figure", "kind"]
+    batch.votes(2, "A", {"n": 1, "v": "ok"})
+    assert batch.settle(2) == 1  # B has not read it
+
+
+def test_an_amount_under_an_ungated_kind_is_read_twice():
+    st = "Sprocketol was started at 5 mg once daily."
+    assert wc.gated({"statement": st, "kind": "trial_result", "tier": 1, "source": {}})
+
+
+def test_a_unit_with_nothing_written_is_still_read_by_reviewer_a(batch, capsys):
+    batch.to_review()
+    assert "no verdicts of reviewer A" in batch.problems(1, capsys)
+    batch.votes(1, "A", {"new": PLAIN})
+    assert batch.settle(1) == 0
+    assert len(batch.rows("r2/D000-01.jsonl")) == 1
+
+
+def test_a_round_cut_short_before_its_log_is_settled_again(batch):
+    batch.to_review(DOSE, PLAIN)
+    fix = {"statement": DOSE["statement"].replace("5 mg", "6 mg")}
+    batch.votes(1, "A", {"n": 1, "v": "ok"}, {"n": 2, "v": "ok"})
+    batch.votes(1, "B", {"n": 1, "v": "fix", "why": "figure", "to": fix})
+    assert batch.settle(1) == 0
+    (batch.folder / "log" / "D000-01.1.jsonl").unlink()
+    assert batch.file() == 1 and not batch.finals()
+    assert batch.settle(1) == 0
+    (batch.folder / "r2" / "D000-01.jsonl").unlink()
+    assert batch.file() == 1  # the rewritten claim is not lost without a word
+
+
+def test_a_unit_already_reviewed_is_neither_read_again_nor_cut_again(batch):
+    batch.to_review(PLAIN)
+    batch.votes(1, "A", {"n": 1, "v": "ok"})
+    batch.settle(1)
+    assert batch.read(PLAIN, DOSE) == 2
+    with pytest.raises(SystemExit):
+        batch.units("--words", 65)
+
+
+def test_a_recommendation_row_is_no_ones_own_words(batch, monkeypatch):
+    row = "Offer sprocket therapy twice a week to every adult short of widgets this winter."
+    monkeypatch.setattr(wc, "doc_rows", lambda *a, **k: {2: [row]})
+    batch.units()
+    assert batch.read(dict(DOSE, statement=row)) == 1
 
 
 def test_filing_twice_adds_nothing_and_a_fact_the_bank_holds_is_not_written(batch):

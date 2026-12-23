@@ -29,13 +29,18 @@ holds ids, pages and counts, never a guideline's wording.
 
     python3 whole_claims.py dedupe FOLDER --bank BANK [--docs ...]
         A guideline says a thing in its summary, its table and its text. Of claims of one
-        document that say the same (same figures, same negations, nearly the same words) the
-        fullest stays; the rest, and those the bank holds already, are set aside in
-        `dups/<doc>.jsonl`. The document's units must all have been read.
+        document that surely say the same (same figures, signs and units, same words that turn a
+        fact, no word of the shorter that the longer lacks) the fullest stays; the rest, and
+        those the bank holds already, are set aside in `dups/<doc>.jsonl`. The document's units
+        must all have been read.
 
     python3 whole_claims.py sheets FOLDER --round N [--docs ...]
         What the reviewers of round N read beside `in/<unit>.txt`: `sheets/<unit>.N.A.txt`, all
         claims to be judged; `sheets/<unit>.N.B.txt`, only those that wait for a signature.
+
+    python3 whole_claims.py verdicts FOLDER --from-index DIR --round N --reviewer A|B UNIT ...
+        A reviewer's check of its own files `rev/<unit>.N.<A or B>.jsonl`: a verdict on every
+        claim it was given, and its rewritten and added claims by the reader's rules.
 
     python3 whole_claims.py settle FOLDER --from-index DIR --round N [--docs ...]
         Reads the verdicts `rev/<unit>.N.A.jsonl` and `.B.jsonl`. A claim every reviewer it
@@ -47,7 +52,10 @@ holds ids, pages and counts, never a guideline's wording.
     python3 whole_claims.py report FOLDER
         Counts by document: units, read, written, faults by kind of fault, final, left out.
 
-    python3 whole_claims.py file FOLDER --bank CLONE --date YYYY-MM-DD [--subjects FILE] [--docs ...]
+    python3 whole_claims.py unread FOLDER --from-index DIR --bank BANK [--sources sources.json]
+        The library's documents that no live claim of the bank comes from (FOLDER is not read).
+
+    python3 whole_claims.py file FOLDER --bank CLONE --date YYYY-MM-DD [--docs ...]
         Writes the final claims of finished documents (every unit settled) into a clone of the
         bank, each in its sub-topic's file. A document with a unit unsettled is refused.
 """
@@ -80,15 +88,28 @@ BEFORE = 250  # words of the page before a unit, given for context
 ROUNDS = 3
 LINE_FIELDS = {"point", "statement", "kind", "page"}
 LINE_OPTIONAL = {"about"}
-SAME, CLOSE = 0.88, 0.72
 # what a reviewer may call a fault; `kind`, `point` and `page` are labels, counted apart
 FAULTS = ("figure", "sign", "strength", "population", "condition", "not_in_source", "unclear")
 LABELS = ("kind", "point", "page")
 DROPS = ("not_clinical", "duplicate", "not_in_source", "unreadable")
-NEGATION = frozenset(
-    ["not", "no", "never", "without", "avoid", "against", "neither", "nor", "cannot"]
-    + ["contraindicated", "insufficient"]
+# words a repeated fact may add or lack; every other word must match (`same_fact`)
+FILLER = frozenset(["a", "an", "the", "of", "in", "is", "are", "be", "been", "to", "for", "and"])
+FILLER |= {"that", "this", "it", "its", "by", "as", "on"}
+# words that turn a fact: strength, direction, condition, negation, time, who. Of two statements
+# that say the same, both hold the same ones
+TURNS = frozenset(
+    re.findall(
+        r"\w+",
+        """not no never without avoid against neither nor cannot unless except only if when while
+        until before after during within above below over under more less higher lower greater
+        fewer least most up down increase decrease increased decreased raise lower raises lowers
+        reduce reduces should may might can could must recommended suggested considered offer
+        offered advised contraindicated insufficient first second men women pregnant children
+        older younger""",
+    )
 )
+UNITS = r"(?:mg|µg|mcg|micrograms?|ng|g|kg|units?|iu|miu|meq|mmol|µmol|mosm|ml|l|kcal|mmhg)"
+AMOUNT = re.compile(r"\d\s?" + UNITS + r"\b", re.I)
 
 
 def load(path):
@@ -110,9 +131,23 @@ def claim_id(point, statement):
     return WHOLE + hashlib.sha256(("%s|%s" % (point, statement)).encode("utf-8")).hexdigest()[:16]
 
 
+def needs_two(claim):
+    """Whether a claim is read by two reviewers: it waits for a signature, or it holds an amount
+    or a compared figure under a kind that signing does not gate (a mislabel must not decide how
+    often a figure is read)."""
+    st = claim["statement"].replace("μ", "µ")
+    return bool(
+        cf().claim_needs_signature(claim) or AMOUNT.search(st) or cf().CLAIM_COMPARED.search(st)
+    )
+
+
 def gated(claim):
-    """Whether a claim is read by two reviewers: it waits for a signature."""
-    return bool(cf().claim_needs_signature(claim))
+    """`gate` stays with a claim through its rounds, whatever a reviewer relabels it to."""
+    return bool(claim.get("gate")) or needs_two(claim)
+
+
+def path_of(folder, what, unit, n):
+    return os.path.join(folder, what, "%s.%d.jsonl" % (unit, n))
 
 
 # ---------------------------------------------------------------- units
@@ -140,8 +175,9 @@ def cut(pages, words=WORDS):
     return out
 
 
-def doc_rows(db_path, doc):
-    """{page: ["number | strength | level | the recommendation"]} of a document."""
+def doc_rows(db_path, doc, every=False):
+    """{page: ["number | strength | level | the recommendation"]} of a document; with `every`,
+    each wording of a row on a line of its own (for the copy test)."""
     import sqlite3
 
     out = collections.defaultdict(list)
@@ -152,6 +188,9 @@ def doc_rows(db_path, doc):
             " order by page, rowid",
             (doc,),
         ):
+            if every:
+                out[page] += [x for x in (text, full, context) if x]
+                continue
             bits = [number, strength, level and "level " + level, context]
             head = " | ".join(str(b) for b in bits if b)
             out[page].append(("[%s] " % head if head else "") + (full or text or ""))
@@ -211,7 +250,7 @@ def make_units(lib, folder, bank, sources, skip=(), tags=(), words=WORDS, bluepr
             held[ei().tag_key((c.get("source") or {}).get("title"))].append(c)
     meta = read_json(os.path.join(folder, "meta.json"), {"docs": {}, "units": {}})
     wanted = {ei().tag_key(t) for t in tags}
-    refused = []
+    refused, changed = [], []
     for doc, d in sorted(lib.docs.items()):
         tag = d["tag"]
         key = ei().tag_key(tag)
@@ -271,14 +310,25 @@ def make_units(lib, folder, bank, sources, skip=(), tags=(), words=WORDS, bluepr
                         "-- recommendations of p. %d as read by the index (the page decides)" % p
                     )
                     text += ["* " + r for r in rows[p]]
+            body = "\n".join(text) + "\n"
+            code = hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+            was = (meta["units"].get(unit) or {}).get("code")
+            if was and was != code and os.path.isfile(rpath(folder, 1, unit)):
+                changed.append(unit)
+                continue
             with open(os.path.join(folder, "in", unit + ".txt"), "w", encoding="utf-8") as fh:
-                fh.write("\n".join(text) + "\n")
+                fh.write(body)
             meta["units"][unit] = {
+                "code": code,
                 "doc": name,
                 "pages": nums,
                 "words": sum(pc.n_words(pages[p - 1]) for p in nums),
                 "rows": sum(len(rows.get(p, ())) for p in nums),
             }
+    if changed:
+        raise SystemExit(
+            "already read, and its text is now another: %s. Use a new folder." % ", ".join(changed)
+        )
     write_json(os.path.join(folder, "meta.json"), meta)
     return meta, refused
 
@@ -300,7 +350,10 @@ class Checker:
 
     def grams(self, name):
         if name not in self._grams:
-            text = "\n".join(self.lib.pages(int(name[1:])))
+            doc = int(name[1:])
+            text = "\n".join(self.lib.pages(doc))
+            for lines in doc_rows(self.lib.db_path, doc, every=True).values():
+                text += "\n" + "\n".join(lines)
             self._grams = {name: grams(eight_words(text))}  # one document at a time in memory
         return self._grams[name]
 
@@ -318,13 +371,9 @@ class Checker:
         page = line["page"]
         if line["point"] not in self.points:
             bad.append("no such sub-topic or point: %s" % line["point"])
-        if not isinstance(page, int) or not 1 <= page <= doc["pages"]:
+        if type(page) is not int or not 1 <= page <= doc["pages"]:
             bad.append("page must be a page number of the document")
-        elif (
-            not self.meta["units"][unit]["pages"][0]
-            <= page
-            <= self.meta["units"][unit]["pages"][-1]
-        ):
+        elif page not in self.meta["units"][unit]["pages"]:
             bad.append("page %d is not in this unit" % page)
         if "\ufffd" in st:
             bad.append("holds the mark of an unreadable character")
@@ -339,7 +388,7 @@ class Checker:
             "kind": line["kind"],
             "tier": 1,
             "source": doc["source"],
-            "url": page_url(doc, page if isinstance(page, int) else 1),
+            "url": page_url(doc, page if type(page) is int else 1),
             "locator": "p. %s" % page,
             "standing": "checked",
             "origin": "library",
@@ -351,6 +400,8 @@ class Checker:
         at = [i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in own]
         if at:
             bad.append("eight words in a row from the guideline, from word %s: rephrase" % at)
+        if needs_two(claim):
+            claim["gate"] = True
         if about:
             claim["about"] = [" ".join(a.split()) for a in about][:6]
         return claim, bad
@@ -378,7 +429,9 @@ def check_unit(checker, folder, unit):
                 bad.append((n, problems))
                 continue
             seen.add(claim["id"])
-            if pc.kind_flag(claim):
+            if pc.kind_flag(claim) or (
+                claim["kind"] != "dose" and AMOUNT.search(claim["statement"])
+            ):
                 notes.append((n, "a figure under `%s`: dose or threshold?" % claim["kind"]))
             good.append(claim)
     return good, bad, notes
@@ -387,20 +440,30 @@ def check_unit(checker, folder, unit):
 # ---------------------------------------------------------------- the same thing said twice
 
 
-def figures(text):
-    return collections.Counter(re.findall(r"\d+(?:[.,]\d+)?", text or ""))
-
-
-def negations(text):
-    return {w for w in re.findall(r"[a-z]+", (text or "").lower()) if w in NEGATION}
+def words_of(text):
+    """The words of a statement as `same_fact` compares them: a figure and its unit are one word,
+    a sign is a word, a plural is its singular."""
+    t = (text or "").lower().replace("μ", "µ")
+    t = re.sub(r"(\d)\s?(" + UNITS + r")\b", r"\1\2", t)
+    out = re.findall(r">=|<=|[≥≤<>±=~×/%]|[^\W_]+(?:[.,]\d+[^\W\d_]*)*", t)
+    return [w[:-1] if len(w) > 4 and re.search(r"[^su\d]s$", w) else w for w in out]
 
 
 def same_fact(a, b):
-    """Whether two statements of one document say the same: the same figures, the same
-    negations, and nearly the same words. A figure or a negation more or less is another fact."""
-    if set(figures(a)) != set(figures(b)) or negations(a) != negations(b):
+    """Whether two statements of one document so surely say the same that one may go: the same
+    figures, signs and units in the same order, the same words that turn a fact, and every other
+    word of the shorter in the longer. Where in doubt they are two facts."""
+    wa, wb = words_of(a), words_of(b)
+
+    def exact(words):
+        return [w for w in words if re.search(r"[\d≥≤<>±=~×/%]", w)]
+
+    if exact(wa) != exact(wb):
         return False
-    return pc.dup_score(a, b) >= SAME
+    if TURNS & set(wa) != TURNS & set(wb):
+        return False
+    sa, sb = set(wa) - FILLER, set(wb) - FILLER
+    return bool(sa and sb) and (sa <= sb or sb <= sa)
 
 
 def dedupe(claims, bank):
@@ -445,50 +508,68 @@ def sheet(claims, which, unit, n, also=()):
 
 
 def judge(claims, votes_a, votes_b):
-    """What becomes of each claim: [(claim, "ok"|"fix"|"drop"|"wait", vote)]."""
+    """What becomes of each claim: [(claim, "ok"|"fix"|"drop"|"wait", the votes against)]."""
     out = []
     for i, c in enumerate(claims, 1):
         votes = [votes_a.get(i)] + ([votes_b.get(i)] if gated(c) else [])
         if any(v is None for v in votes):
-            out.append((c, "wait", None))
-            continue
-        drop = next((v for v in votes if v["v"] == "drop"), None)
-        fix = next((v for v in votes if v["v"] == "fix"), None)
-        if drop:
-            out.append((c, "drop", drop))
-        elif fix:
-            out.append((c, "fix", fix))
+            out.append((c, "wait", []))
+        elif any(v["v"] == "drop" for v in votes):
+            out.append((c, "drop", [v for v in votes if v["v"] == "drop"]))
+        elif any(v["v"] == "fix" for v in votes):
+            order = FAULTS + LABELS
+            found = [v for v in votes if v["v"] == "fix"]
+            out.append((c, "fix", sorted(found, key=lambda v: order.index(v["why"]))))
         else:
-            out.append((c, "ok", None))
+            out.append((c, "ok", []))
     return out
+
+
+def merged(votes):
+    """The changed fields of one or two fixes: where both change a field, the graver fault's
+    holds (`votes` come gravest first). The next round's reviewers judge the result."""
+    to = {}
+    for v in reversed(votes):
+        to.update(v["to"])
+    return to
 
 
 def read_votes(path, claims, which):
     """({n: vote}, [missing facts], [problems]) of a reviewer's file."""
     votes, new, bad = {}, [], []
-    rows = []
     try:
         rows = load(path)
     except ValueError as e:
-        bad.append("not JSON lines: %s" % e)
-    if rows and rows[0].get("sheet") not in (None, digest(claims)):
-        bad.append("made for another version of the sheet")
-        return {}, [], bad
-    for r in rows:
-        if "sheet" in r:
+        return {}, [], ["not JSON lines: %s" % e]
+    if not rows or not isinstance(rows[0], dict) or set(rows[0]) != {"sheet"}:
+        return {}, [], ['the first line must be {"sheet": "<the code of the sheet>"}']
+    if rows[0]["sheet"] != digest(claims):
+        return {}, [], ["made for another version of the sheet"]
+    for at, r in enumerate(rows[1:], 2):
+        if not isinstance(r, dict) or "sheet" in r:
+            bad.append("line %d: not a verdict" % at)
             continue
         if "new" in r:
-            new.append(r["new"])
+            if which == "A" and isinstance(r["new"], dict):
+                new.append(r["new"])
+            else:
+                bad.append("line %d: only reviewer A adds facts, each an object" % at)
             continue
-        n, v = r.get("n"), r.get("v")
-        if not isinstance(n, int) or not 1 <= n <= len(claims):
-            bad.append("no claim %r" % n)
+        n, v, to = r.get("n"), r.get("v"), r.get("to")
+        if type(n) is not int or not 1 <= n <= len(claims):
+            bad.append("line %d: no such claim" % at)
+        elif n in votes:
+            bad.append("%d: two verdicts" % n)
         elif v not in ("ok", "fix", "drop"):
             bad.append("%d: v must be ok, fix or drop" % n)
         elif v == "fix" and r.get("why") not in FAULTS + LABELS:
             bad.append("%d: why must be one of %s" % (n, ", ".join(FAULTS + LABELS)))
-        elif v == "fix" and not isinstance(r.get("to"), dict):
-            bad.append('%d: a fix gives the changed fields in "to"' % n)
+        elif v == "fix" and (
+            not isinstance(to, dict) or not to or set(to) - LINE_FIELDS - LINE_OPTIONAL
+        ):
+            bad.append('%d: a fix gives the changed fields in "to", and no other' % n)
+        elif v == "fix" and all(as_line(claims[n - 1]).get(k) == x for k, x in to.items()):
+            bad.append("%d: the fix changes nothing" % n)
         elif v == "drop" and r.get("why") not in DROPS:
             bad.append("%d: why must be one of %s" % (n, ", ".join(DROPS)))
         else:
@@ -512,87 +593,112 @@ def as_line(claim):
     return line
 
 
+def verdicts(checker, folder, unit, n, which, claims):
+    """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims."""
+    path = os.path.join(folder, "rev", "%s.%d.%s.jsonl" % (unit, n, which))
+    if not os.path.isfile(path):
+        return {}, [], ["no verdicts of reviewer %s" % which]
+    votes, new, bad = read_votes(path, claims, which)
+    if bad:
+        return votes, new, bad
+    for i, v in votes.items():
+        if v["v"] == "fix":
+            why = checker.claim(unit, dict(as_line(claims[i - 1]), **v["to"]))[1]
+            bad += ["%d: %s" % (i, "; ".join(why))] if why else []
+    for k, line in enumerate(new, 1):
+        why = checker.claim(unit, line)[1]
+        bad += ["added fact %d: %s" % (k, "; ".join(why))] if why else []
+    return votes, new, bad
+
+
 def settle_unit(checker, folder, unit, n):
     """Settles round n of a unit. Returns its counts, or {"problems": [...]}: nothing is then
-    written, and the reviewer is asked again."""
+    written, and the reviewer is asked again. The log is written last: a round without its log
+    is not settled, and is settled again from the same verdicts."""
     path = rpath(folder, n, unit)
     if not os.path.isfile(path):
-        return {"problems": ["not checked yet (no %s)" % path]}
+        return {"problems": ["not checked yet"]}
+    if n > 1 and not load(path_of(folder, "log", unit, n - 1)):
+        return {"problems": ["round %d is not settled" % (n - 1)]}
     claims = load(path)
-    needs_b = any(gated(c) for c in claims)
     problems, votes, new = [], {}, []
-    for which in ("A", "B") if needs_b else ("A",):
-        p = os.path.join(folder, "rev", "%s.%d.%s.jsonl" % (unit, n, which))
-        if claims and not os.path.isfile(p):
-            problems.append("no verdicts of reviewer %s" % which)
-            continue
-        votes[which], more, bad = read_votes(p, claims, which)
+    # reviewer A reads every unit in round 1, also one in which nothing was written
+    for which in ("A", "B") if any(gated(c) for c in claims) else ("A",):
+        votes[which], more, bad = verdicts(checker, folder, unit, n, which, claims)
         problems += ["%s: %s" % (which, b) for b in bad]
         new += more
-    again, final, left, log = [], [], [], []
-    for c, what, vote in judge(claims, votes.get("A", {}), votes.get("B", {})):
-        if what == "wait":
-            continue
+    if problems:
+        return {"problems": problems}
+    again, final, left = [], [], []
+    log = [{"unit": checker.meta["units"][unit].get("code"), "sheet": digest(claims)}]
+    for c, what, against in judge(claims, votes["A"], votes.get("B", {})):
         entry = {"id": c["id"], "kind": c["kind"], "what": what, "gated": gated(c)}
-        if vote:
-            entry["why"] = vote["why"]
+        if against:
+            entry["why"] = [v["why"] for v in against]
         log.append(entry)
         if what == "ok":
             final.append(c)
         elif what == "drop":
-            left.append(dict(as_line(c), why=vote["why"], round=n))
+            left.append(dict(as_line(c), why=against[0]["why"], round=n))
+        elif n >= ROUNDS:
+            left.append(dict(as_line(c), why="not settled: " + against[0]["why"], round=n))
         else:
-            line = as_line(c)
-            line.update({k: v for k, v in vote["to"].items() if k in LINE_FIELDS | LINE_OPTIONAL})
-            if n >= ROUNDS:
-                left.append(dict(as_line(c), why="not settled: " + vote["why"], round=n))
-                continue
-            fixed, bad = checker.claim(unit, line)
-            if bad:
-                problems.append("the fix of %s: %s" % (c["id"], "; ".join(bad)))
-            else:
-                again.append(fixed)
+            fixed, bad = checker.claim(unit, dict(as_line(c), **merged(against)))
+            if bad:  # each fix passes alone, not together: the graver one
+                fixed, _ = checker.claim(unit, dict(as_line(c), **against[0]["to"]))
+            if gated(c):
+                fixed["gate"] = True
+            again.append(fixed)
     for line in new:
         if n >= ROUNDS:
             left.append(dict(line, why="found missing in the last round", round=n))
             continue
-        claim, bad = checker.claim(unit, line)
-        if bad:
-            problems.append("a missing fact (p. %s): %s" % (line.get("page"), "; ".join(bad)))
-        else:
-            log.append({"id": claim["id"], "kind": claim["kind"], "what": "new"})
-            again.append(claim)
-    if problems:
-        return {"problems": problems}
-    if n > 1:
-        final = load(os.path.join(folder, "final", unit + ".jsonl")) + final
-    ids, unique = set(), []
-    for c in final:
-        if c["id"] not in ids:
-            ids.add(c["id"])
-            unique.append(c)
+        claim, _ = checker.claim(unit, line)
+        log.append({"id": claim["id"], "kind": claim["kind"], "what": "new"})
+        again.append(claim)
+    if n == 1:  # claims put back by hand, to be judged in round 2
+        again += load(os.path.join(folder, "extra", unit + ".jsonl"))
+    ids = {c["id"] for c in final}
+    for k in range(1, n):
+        ids |= {c["id"] for c in load(path_of(folder, "final", unit, k))}
     fresh = []
     for c in again:
-        if c["id"] not in ids and not any(
-            same_fact(c["statement"], k["statement"]) for k in unique
-        ):
+        if c["id"] in ids:
+            log.append({"id": c["id"], "kind": c["kind"], "what": "already there"})
+        else:
             ids.add(c["id"])
             fresh.append(c)
-    save(os.path.join(folder, "final", unit + ".jsonl"), unique)
-    save(os.path.join(folder, "left", "%s.%d.jsonl" % (unit, n)), left)
-    save(os.path.join(folder, "log", "%s.%d.jsonl" % (unit, n)), log)
+    save(path_of(folder, "final", unit, n), final)
+    save(path_of(folder, "left", unit, n), left)
     save(rpath(folder, n + 1, unit), fresh)
+    save(path_of(folder, "log", unit, n), log)
     return {"final": len(final), "again": len(fresh), "left": len(left)}
 
 
-def settled(folder, unit):
-    """Whether nothing of a unit is still to be judged."""
+def settled(folder, unit, code):
+    """Whether nothing of a unit is still to be judged. `code`: the unit's text as `meta.json`
+    has it; a round settled on another text does not count."""
     for n in range(1, ROUNDS + 1):
-        if not os.path.isfile(os.path.join(folder, "log", "%s.%d.jsonl" % (unit, n))):
+        log = load(path_of(folder, "log", unit, n))
+        if not log or log[0].get("unit") != code:
+            return False
+        if not os.path.isfile(rpath(folder, n + 1, unit)):
             return False
         if not load(rpath(folder, n + 1, unit)):
             return True
     return True
+
+
+def finals(folder, unit):
+    """The claims that the logs of a unit's settled rounds call right."""
+    out = {}
+    for n in range(1, ROUNDS + 1):
+        log = load(path_of(folder, "log", unit, n))
+        right = {e.get("id") for e in log if e.get("what") == "ok"}
+        for c in load(path_of(folder, "final", unit, n)):
+            if c["id"] in right:
+                out[c["id"]] = c
+    return list(out.values())
 
 
 # ---------------------------------------------------------------- report and filing
@@ -602,25 +708,26 @@ def report(folder):
     meta = read_json(os.path.join(folder, "meta.json"), {})
     docs, total = {}, collections.Counter()
     why, kinds, first = collections.Counter(), collections.Counter(), collections.Counter()
-    for name, d in sorted(meta["docs"].items()):
+    soft = set(LABELS + ("duplicate", "not_clinical"))
+    for doc, d in sorted(meta["docs"].items()):
         n = collections.Counter(units=len(d["units"]))
         for unit in d["units"]:
             n["read"] += os.path.isfile(rpath(folder, 1, unit))
             n["written"] += len(load(rpath(folder, 1, unit)))
-            n["settled"] += settled(folder, unit)
-            n["final"] += len(load(os.path.join(folder, "final", unit + ".jsonl")))
+            n["settled"] += settled(folder, unit, meta["units"][unit]["code"])
+            n["final"] += len(finals(folder, unit))
             for r in range(1, ROUNDS + 1):
-                n["left"] += len(load(os.path.join(folder, "left", "%s.%d.jsonl" % (unit, r))))
-                for e in load(os.path.join(folder, "log", "%s.%d.jsonl" % (unit, r))):
-                    if r == 1 and e["what"] != "new":
-                        first["judged"] += 1
-                        kinds[e["kind"]] += 1
-                        if e["what"] != "ok":
-                            label = e.get("why") in LABELS + ("duplicate", "not_clinical")
-                            first["labels" if label else "faults"] += 1
-                            why["%s: %s" % (e["kind"], e["why"])] += 1
+                n["left"] += len(load(path_of(folder, "left", unit, r)))
+                for e in load(path_of(folder, "log", unit, r))[1:]:
                     first["found missing"] += e["what"] == "new"
-        n["dups"] = len(load(os.path.join(folder, "dups", name + ".jsonl")))
+                    if r > 1 or e["what"] not in ("ok", "fix", "drop"):
+                        continue
+                    first["judged"] += 1
+                    kinds[e["kind"]] += 1
+                    if e["what"] != "ok":
+                        first["labels" if set(e["why"]) <= soft else "faults"] += 1
+                        why.update("%s: %s" % (e["kind"], x) for x in e["why"])
+        n["dups"] = len(load(os.path.join(folder, "dups", doc + ".jsonl")))
         docs[d["tag"]] = dict(n)
         total.update(n)
     rate = round(100.0 * first["faults"] / first["judged"], 2) if first["judged"] else None
@@ -633,19 +740,36 @@ def report(folder):
     }
 
 
-def file_claims(folder, bank, names, date, labels=None):
-    """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused)."""
+def unread(lib, bank, sources):
+    """The library's documents that no live claim of the bank comes from."""
+    held = {
+        ei().tag_key((c.get("source") or {}).get("title"))
+        for c in bank
+        if c.get("standing") not in ("withdrawn", "lapsed")
+    }
+    out = []
+    for d in lib.docs.values():
+        names = {d["tag"], (sources.get(d["tag"]) or {}).get("title") or d["tag"]}
+        if not held & {ei().tag_key(t) for t in names}:
+            out.append(d["tag"])
+    return sorted(out)
+
+
+def file_claims(folder, bank, names, date):
+    """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused).
+    `filed/<doc>.jsonl` lists the claims not written because the bank or the batch says the
+    same."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     held = pc.bank_claims(bank)
     ids = {c["id"] for c in held}
     by_sub, refused, n = collections.defaultdict(list), {}, collections.Counter()
-    for name in names:
-        d = meta["docs"][name]
-        open_units = [u for u in d["units"] if not settled(folder, u)]
+    for doc in names:
+        d = meta["docs"][doc]
+        open_units = [u for u in d["units"] if not settled(folder, u, meta["units"][u]["code"])]
         if open_units:
             refused[d["tag"]] = open_units
             continue
-        claims = [c for u in d["units"] for c in load(os.path.join(folder, "final", u + ".jsonl"))]
+        claims = [c for u in d["units"] for c in finals(folder, u)]
         key = ei().tag_key(d["source"]["title"])
         old = [
             c
@@ -655,17 +779,16 @@ def file_claims(folder, bank, names, date, labels=None):
         ]
         kept, twice = dedupe(claims, old)
         n["twice"] += len(twice)
+        said = [{"id": c["id"], "twin": k["id"]} for c, k in twice]
+        save(os.path.join(folder, "filed", doc + ".jsonl"), said)
         for c in kept:
             if c["id"] in ids:
                 n["held"] += 1
                 continue
             ids.add(c["id"])
             c = dict(c, checked=date)
-            about = c.pop("about", None)
-            if labels:
-                found = labels(c["statement"], about or [])
-                if found:
-                    c["subjects"] = found
+            c.pop("gate", None)
+            c.pop("about", None)
             by_sub[c["point"].split("#")[0]].append(c)
             n["claims"] += 1
         n["documents"] += 1
@@ -701,29 +824,41 @@ def names_of(folder, tags):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("units", "check", "dedupe", "sheets", "settle", "report", "file"):
+    for name in (
+        "units",
+        "check",
+        "dedupe",
+        "sheets",
+        "verdicts",
+        "settle",
+        "report",
+        "unread",
+        "file",
+    ):
         p = sub.add_parser(name)
         p.add_argument("folder")
-        if name in ("units", "check", "settle"):
+        if name in ("units", "check", "verdicts", "settle", "unread"):
             p.add_argument("--from-index", required=True)
             p.add_argument("--blueprint")
-        if name in ("units", "dedupe", "file"):
+        if name in ("units", "dedupe", "unread", "file"):
             p.add_argument("--bank", required=True)
-        if name == "check":
+        if name in ("check", "verdicts"):
             p.add_argument("units", nargs="+")
-        elif name != "report":
+        elif name not in ("report", "unread"):
             p.add_argument("--docs", nargs="*", default=[])
-        if name in ("sheets", "settle"):
+        if name in ("sheets", "settle", "verdicts"):
             p.add_argument("--round", type=int, required=True)
+        if name == "verdicts":
+            p.add_argument("--reviewer", choices=["A", "B"], required=True)
+        if name in ("sheets", "settle"):
             p.add_argument("--units", nargs="*", default=[])
-        if name in ("check", "settle", "file"):
+        if name in ("check", "verdicts", "settle", "file"):
             p.add_argument("--date", type=pc.day_arg, default=pc.today())
         if name == "units":
-            p.add_argument("--sources", required=True)
             p.add_argument("--skip")
             p.add_argument("--words", type=int, default=WORDS)
-        if name == "file":
-            p.add_argument("--subjects")
+        if name in ("units", "unread"):
+            p.add_argument("--sources", required=name == "units")
     a = ap.parse_args(argv)
     folder = a.folder
 
@@ -759,6 +894,9 @@ def main(argv=None):
             if unit not in checker.meta.get("units", {}):
                 print("%s: not a unit of this folder" % unit)
                 return 2
+            if load(path_of(folder, "log", unit, 1)):
+                print("%s: already reviewed, so not read again" % unit)
+                return 2
             good, bad, notes = check_unit(checker, folder, unit)
             for n, problems in bad:
                 print("%s line %d FAIL: %s" % (unit, n, "; ".join(problems)))
@@ -769,6 +907,23 @@ def main(argv=None):
             if not bad:
                 save(rpath(folder, 1, unit), good)
         return 1 if failing else 0
+    if a.cmd == "verdicts":
+        lib = pc.Library(a.from_index, from_index=True)
+        checker = Checker(lib, folder, a.date, a.blueprint)
+        failing = 0
+        for unit in a.units:
+            claims = load(rpath(folder, a.round, unit))
+            votes, new, bad = verdicts(checker, folder, unit, a.round, a.reviewer, claims)
+            print("%s: %d verdicts, %d added, %d failing" % (unit, len(votes), len(new), len(bad)))
+            for b in bad:
+                print("  FAIL " + b)
+            failing += len(bad)
+        return 1 if failing else 0
+    if a.cmd == "unread":
+        lib = pc.Library(a.from_index, from_index=True)
+        found = unread(lib, pc.bank_claims(a.bank), read_json(a.sources, {}) if a.sources else {})
+        print(json.dumps({"count": len(found), "documents": found}, ensure_ascii=False, indent=1))
+        return 0
     if a.cmd == "report":
         print(json.dumps(report(folder), indent=1, ensure_ascii=False))
         return 0
@@ -859,7 +1014,7 @@ def main(argv=None):
             for unit in meta["docs"][name]["units"]:
                 if a.units and unit not in a.units:
                     continue
-                if os.path.isfile(os.path.join(folder, "log", "%s.%d.jsonl" % (unit, a.round))):
+                if load(path_of(folder, "log", unit, a.round)):
                     continue
                 if a.round > 1 and not load(rpath(folder, a.round, unit)):
                     continue
@@ -871,12 +1026,7 @@ def main(argv=None):
                     n["units"] += 1
         print(json.dumps({"settled": dict(n), "problems": bad}, indent=1, ensure_ascii=False))
         return 1 if bad else 0
-    labels = None
-    if a.subjects:
-        import whole_subjects
-
-        labels = whole_subjects.Labels(read_json(a.subjects, {})).of
-    done, refused = file_claims(folder, a.bank, names, a.date, labels)
+    done, refused = file_claims(folder, a.bank, names, a.date)
     print(json.dumps({"filed": done, "refused": refused}, indent=1, ensure_ascii=False))
     return 1 if refused else 0
 

@@ -28,6 +28,7 @@ and PR bodies carry ids, tags, page numbers and counts only.
 4. `whole_claims.py dedupe`, for documents whose units are all read, then `sheets --round 1`.
 5. **Reviewers** (the reviewer brief): A for every unit, B for the units that have a `.B.txt`
    sheet. Never the unit's reader, never the same agent for A and B of a unit.
+   Each reviewer runs `whole_claims.py verdicts` on its own files before it hands back.
 6. `whole_claims.py settle --round 1`. A verdict file with a fault in it is named under
    `problems`; its reviewer mends it. Then `sheets --round 2` and new reviewers for what was
    rewritten or found missing; `settle --round 2`; the same for round 3. What is still not
@@ -133,14 +134,14 @@ which arm or row a figure belongs to in a flattened table. Then: does it stand a
 right by the reader brief's tests? Is the point right (`$B/ref/points.txt`, `$B/ref/outline.txt`)?
 
 Write `$B/rev/<UNIT>.<ROUND>.<LETTER>.jsonl`. First line `{"sheet": "<the code on the sheet's
-first line>"}`, then **one line for every numbered claim on your sheet**:
+first line>"}` (always; without it the file is refused), then **one line for every numbered claim on your sheet**:
 
     {"n": 1, "v": "ok"}
     {"n": 2, "v": "fix", "why": "condition", "to": {"statement": "..."}}
     {"n": 3, "v": "drop", "why": "not_in_source"}
 
 - `ok`: every element is on the page as claimed. Another wording you would prefer is no fault.
-- `fix`: mendable. `to` holds only the fields that change (`statement`, `kind`, `point`, `page`).
+- `fix`: mendable, and it changes something. `to` holds only the fields that change (`statement`, `kind`, `point`, `page`).
   A new statement keeps every rule of the reader brief (own words, never eight in a row from the
   page, under 500 characters, stands alone). `why`, the gravest that applies: `figure`, `sign`,
   `strength`, `population`, `condition` (a condition missing or wrong), `not_in_source` (a part of
