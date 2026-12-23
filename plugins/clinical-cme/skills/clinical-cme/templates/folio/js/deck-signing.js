@@ -271,7 +271,7 @@ var DeckSigning = (function(){
     if (at === "read") return `${by}. It has been read, so it cannot be undone; a new entry replaces it.`;
     return `${by}. It goes to the claims bank at the next weekly merge.`;
   }
-  const link = (u, name) => /^https:\/\/[^\s<>"]+$/i.test(String(u || "")) ? `<a href="${DeckCore.esc(u)}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
+  const link = (u, name) => /^https:\/\/[^\s<>"]+$/i.test(String(u || "")) && DeckCore.honest(String(u)) ? `<a href="${DeckCore.esc(u)}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   function claimsHTML(card, sigs, state){
     const esc = DeckCore.esc, list = (card && card.rests_on) || [];
     return list.map((c, i) => {

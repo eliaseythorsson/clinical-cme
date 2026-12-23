@@ -322,9 +322,21 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 .bp-here{scroll-margin-top:16px;margin:36px 0;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);color:var(--mut)}
 .bp-foot{display:flex;flex-direction:column}
 .read .dot{font-size:1em}
+.circled{font-size:.85em}
+.bp .area-row{flex-wrap:wrap}
+.bp .area-row>:first-child{flex:1 1 0;min-width:min(9em, 100%)}
+/* hidden for good and not only from sight: with large text a hidden tip would widen the page */
+.bp .tip{display:none;visibility:visible;width:max-content;max-width:min(15rem, calc(100vw - 48px));white-space:normal}
+@media (hover:hover){.bp .dot:hover .tip{display:block}}
+:is(button,a):focus-visible .dot .tip{display:block}
+@media (max-width:640px){
+  .bp-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  /* the score is the column that matters: a table of the feedback fits the phone */
+  .bp .scroll :is(th,td){min-width:0;padding-right:9px;font-size:.875rem}
+}
 .read :is(ul,ol)>.dotted>.dot{left:calc(-26px - 1.3em)}
 @media (hover:hover) and (min-width:640.02px){.bp-key{display:none}}
-@media (max-width:640px){.bp .filters{gap:0 18px}}
+@media (max-width:640px){.bp .filters{gap:0 14px}}
 @media (min-width:640.02px){
   /* the note stands in the margin, beside the sub-topic it belongs to */
   .subs:has(.noted,.bp-of-topic){padding-right:284px}

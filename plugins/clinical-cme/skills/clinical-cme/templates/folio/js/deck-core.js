@@ -239,11 +239,13 @@ var DeckCore = (function(){
     }
     return out;
   }
+  // an address with a user name or a backslash before its path can look like another place: "" then, and it stays text
+  const honest = (url) => /^https?:[\/\\]*[^\/?#]*[@\\]/i.test(url) ? "" : url;
   // the notice of an UNSIGNED card, shown above its text on both sides, with the source's address
   // (never the source's own words, which could give the answer away before it is shown)
   function unsignedHTML(c){
     if (!isUnsigned(c)) return "";
-    const link = trimLink((String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0]);
+    const link = honest(trimLink((String(c.source || "").match(/https:\/\/[^\s<>"']+/i) || [""])[0]));
     return `<b>UNSIGNED</b><span>No physician has signed the dose or threshold on this card. It was checked against its source only: read the source before you rely on it.</span>`
       + (link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the source</a>` : "");
   }
@@ -331,7 +333,7 @@ var DeckCore = (function(){
                            .map(c => Object.assign(keep(c), {text: String(c.suggestion.text).slice(0, SUGGEST_MAX),
                                                              on: c.suggestion.on || null,
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
-    const from = FSRS.addDays(today, -RECALL_DAYS), recall = {};
+    const from = FSRS.addDays(today, -RECALL_DAYS), recall = Object.create(null);      // a topic may have any name
     for (const c of cards) {
       if (!c || !c.topic || !Array.isArray(c.log)) continue;
       for (const r of c.log) {
@@ -394,7 +396,7 @@ var DeckCore = (function(){
     const fig = figureOf(f);
     if (!fig) return "";
     const name = esc(fig.source);
-    const link = /^https:\/\//i.test(fig.link)
+    const link = /^https:\/\//i.test(fig.link) && honest(fig.link)
       ? `<a href="${esc(fig.link)}" target="_blank" rel="noopener noreferrer">${name}</a>`
       : `${name} (${esc(fig.link)})`;
     return `Figure: ${link}. Look at ${esc(fig.look)}`;
@@ -405,6 +407,7 @@ var DeckCore = (function(){
     return String(text || "").split(/(https:\/\/[^\s<>"']+)/i).map((part, i) => {
       if (i % 2 === 0) return esc(part);
       const url = trimLink(part);
+      if (!honest(url)) return esc(part);
       return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(part.slice(url.length))}`;
     }).join("");
   }
@@ -419,5 +422,5 @@ var DeckCore = (function(){
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
   return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, groupOf, blankNumbers, flag, flagAll, isStatement, remove, restore, oldCards, removeOld, restoreOld, perCard, deletions, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-          UNSIGNED_MARK, isUnsigned, applySigned, unsignedHTML, esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
+          UNSIGNED_MARK, isUnsigned, applySigned, unsignedHTML, esc, honest, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();

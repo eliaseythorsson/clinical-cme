@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# ruff: noqa: E501  (lines of the scripts, as they stand)
 """Folio's shell (issue #791): the page's files and what they may ask for, addresses and the way back, the
 home view in every state, a failure told as a failure, the CME day, the runtime's limits, and the notice
 line. Every test uses the page as the learner does (tests/folio.py)."""
@@ -110,12 +111,30 @@ def test_the_fonts_come_with_their_licences():
 @pytest.mark.skipif(
     not os.path.exists(os.path.join(SKILL, "templates", "deck.html")), reason="the old deck is gone"
 )
-def test_the_decks_scripts_were_moved_unchanged():
+def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
+    """The security review's two findings (a topic of any name, an address that looks like another place)
+    are fixed in Folio alone. Taken back, line by line, the scripts are the old deck's."""
+    named = {
+        "deck-core": [
+            ("  // an address with a user name or a backslash before its path can look like another place: \"\" then, and it stays text\n", ""),
+            ("  const honest = (url) => /^https?:[\\/\\\\]*[^\\/?#]*[@\\\\]/i.test(url) ? \"\" : url;\n", ""),
+            ("const link = honest(trimLink((String(c.source || \"\").match(/https:\\/\\/[^\\s<>\"']+/i) || [\"\"])[0]));", "const link = trimLink((String(c.source || \"\").match(/https:\\/\\/[^\\s<>\"']+/i) || [\"\"])[0]);"),
+            ("recall = Object.create(null);      // a topic may have any name", "recall = {};"),
+            (".test(fig.link) && honest(fig.link)", ".test(fig.link)"),
+            ("      if (!honest(url)) return esc(part);\n", ""),
+            ("esc, honest, clozeHTML", "esc, clozeHTML"),
+        ],
+        "deck-signing": [(" && DeckCore.honest(String(u)) ?", " ?")],
+    }  # fmt: skip
     with open(os.path.join(SKILL, "templates", "deck.html"), encoding="utf-8") as fh:
         deck = fh.read()
     for name in ("fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing"):
         body = re.search(r'<script id="%s">\n(.*?)</script>' % name, deck, flags=re.S).group(1)
-        assert folio.text("js", name + ".js").endswith(body), name
+        now = folio.text("js", name + ".js")
+        for new, old in named.get(name, []):
+            assert now.count(new) == 1, new
+            now = now.replace(new, old)
+        assert now.endswith(body), name
 
 
 def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
