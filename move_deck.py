@@ -15,7 +15,7 @@ card's text.
                                               [--previous PLAN [--keep-new]] [--today YYYY-MM-DD]
     python3 maintain.py move-deck files       --old DIR --old-files DIR --listing FILE
                                               --target-listing FILE --slug SLUG --base-version V --out DIR
-    python3 maintain.py move-deck compare     --plan DIR --target DIR [--save FILE] [--today YYYY-MM-DD]
+    python3 maintain.py move-deck compare     --plan DIR --target DIR [--after-switch] [--save FILE]
     python3 maintain.py move-deck changed     --old DIR --again DIR
     python3 maintain.py move-deck closed-page --url URL --out FILE | --restore
     python3 maintain.py move-deck report      --plan DIR [--compared FILE] --out FILE
@@ -838,59 +838,153 @@ def load_plan(folder):
     return m
 
 
-def merge_targets(want, target, previous, keep_new):
+# ---- what is whose -----------------------------------------------------------------------------------
+#
+# From the switch on both decks can be written: the old one by a page left open somewhere, the new one by
+# the learner. `history` in the manifest keeps, for each document and through any number of plans,
+#   old      the digest of what the old deck held when it was last read (null: nothing)
+#   ours     every digest this tool ever planned for it: only a document that still holds one of these
+#            may be written over or deleted. Anything else in the target is the learner's
+#   settled  the digest of the old deck's version known to have arrived, or to have been left behind
+#            on --keep-new; one planned and not yet compared is not settled
+#   reviews  how many reviews that settled version held
+#   theirs   the target held a version of the learner's own when the plan was made
+# `compare` writes what it saw arrive beside the plan (ARRIVED), and the next plan reads it there.
+
+ARRIVED = "arrived.json"
+
+
+def history_of(plan, folder):
+    """The history the plan in `folder` passes on; a plan from before there was one, only while it
+    left nothing of the learner's in the target."""
+    known = plan.get("history")
+    if known is None:
+        if plan.get("kept_in_target"):
+            raise Refused(
+                "--previous is an older version's plan and does not say which documents are the learner's: "
+                "give the first plan"
+            )
+        known = {
+            p: {"old": d["sha256"], "ours": [d["sha256"]], "settled": None, "reviews": 0}
+            for p, d in plan["documents"].items()
+        }
+    path = os.path.join(folder, ARRIVED)
+    for p, n in (read_json(path) if os.path.isfile(path) else {}).items():
+        known[p].update(settled=known[p]["old"], reviews=n)
+    return known
+
+
+def log_of(data):
+    return data["log"] if isinstance(data.get("log"), list) else []
+
+
+def builds_on(before, now):
+    """Whether card `now` is `before` with the learner's own work on it: every review of `before` is still
+    there. A later round's rewrite starts a card's reviews again, and so does an edit signed on the
+    card, which keeps them in `signs`."""
+
+    def holds(log):
+        mine = _plain(log_of(before))
+        return isinstance(log, list) and _plain(log)[: len(mine)] == mine
+
+    if holds(log_of(now)):
+        return True
+    when = [(str(c.get("released") or ""), str(c.get("session") or "")) for c in (now, before)]
+    if now.get("update") is True and when[0] > when[1]:
+        return True
+    signs = now.get("signs") if isinstance(now.get("signs"), list) else []
+    return any(holds((x.get("was") or {}).get("log")) for x in signs if isinstance(x, dict))
+
+
+def arrived(path, known, want, now):
+    """Whether the learner's version `now` can only stand on the old deck's `want`, planned and not yet
+    seen in the target: nothing had arrived before it, or `now` holds the reviews that `want` added."""
+    if path.startswith("cards/") and not builds_on(want, now):
+        return False
+    if known["settled"] is None or known["settled"] == known["old"]:
+        return True
+    return path.startswith("cards/") and len(log_of(want)) > known["reviews"]
+
+
+def picture_removed(path, target):
+    """The learner took the picture away on the new page: its mark there says that there is none."""
+    mark = data_of(target, "figure-marks/" + path[8:]) if path.startswith("figures/") else None
+    return bool(mark) and mark.get("image") is not True
+
+
+def merge_targets(want, target, history, keep_new):
     """What the target is to hold, against what it holds: (todo {path: ("set" | "delete", ifVersion |
-    None)}, expected {path: data}, kept, how many are there already). Without `previous` anything there
-    already must be identical; with it (a second reading of the old deck) what changed in the old deck
-    alone is carried over, and what changed in the new one alone stands."""
-    before = {p: d["sha256"] for p, d in previous["documents"].items()} if previous else {}
-    todo, expect, clash, extra, kept, same = {}, {}, [], [], [], 0
-    for p in sorted(set(want) | {p for p in target if moving(p)}):
+    None)}, expected {path: data}, kept, how many are there already, the history). `history` None: the
+    first copy, and anything there already must be identical."""
+    first, history = history is None, history or {}
+    todo, expect, kept, same, new = {}, {}, [], 0, {}
+    clash, extra, unproved, gone = [], [], [], []
+    for p in sorted(set(want) | {p for p in target if moving(p)} | set(history)):
         w = digest(want[p]) if p in want else None
         t = digest(target[p]["data"]) if p in target else None
-        old = before.get(p)
-        stands = previous is not None and (
-            w == old  # nothing new in the old deck
-            or t != old
-            and (p == SUMMARY or keep_new)  # the page works its summary out again by itself
-        )
+        h = history.get(p) or {"old": None, "ours": [], "settled": None, "reviews": 0}
+        k = new[p] = dict(h, old=w, ours=list(h["ours"]), theirs=False)
+        if w and w not in k["ours"]:
+            k["ours"].append(w)
+
+        def settle(p=p, w=w, k=k):
+            k.update(settled=w, reviews=len(log_of(want[p])) if w else 0)
+
         if w == t:
-            same += 1
-            expect[p] = want[p]
-        elif stands:
-            kept.append(p)
-            if t is not None:
-                expect[p] = target[p]["data"]
-        elif t is None and old is None:
-            todo[p], expect[p] = ("set", None), want[p]
-        elif previous is not None and t == old:  # changed in the old deck alone
+            settle()
+            if w:
+                same += 1
+                expect[p] = want[p]
+        elif t is None:
+            if picture_removed(p, target):
+                settle()
+                kept.append(p)
+            elif h.get("theirs"):
+                gone.append(p)
+            else:
+                todo[p], expect[p] = ("set", None), want[p]
+        elif t in h["ours"]:  # as this tool wrote it: nothing of the learner's is in it
             version = target[p].get("version")
             if not isinstance(version, int):
                 raise Refused("%s in the target has no version: list it again" % p)
             todo[p] = ("set" if w else "delete", version)
             if w:
                 expect[p] = want[p]
-        else:
-            (extra if w is None and previous is None else clash).append(p)
-    said = []
-    if clash:
-        said.append(
-            "%s: %d: %s"
-            % (
-                "changed in both decks since the copy (--keep-new keeps the new page's)"
-                if previous
-                else "already in the target, and different",
-                len(clash),
-                ", ".join(clash[:SHOWN]),
-            )
+        elif first:
+            (clash if w else extra).append(p)
+        else:  # the learner's, and it stands; the only question is what it would leave behind
+            k["theirs"] = True
+            kept.append(p)
+            expect[p] = target[p]["data"]
+            pending = w == h["old"] and w != h["settled"]
+            if p == SUMMARY or keep_new or w == h["settled"]:  # the page makes its summary itself
+                settle()
+            elif pending and arrived(p, h, want[p], target[p]["data"]):
+                settle()
+            else:
+                (unproved if pending else clash).append(p)
+    said = [
+        "%s: %d: %s" % (what, len(ids), ", ".join(ids[:SHOWN]))
+        for what, ids in (
+            (
+                "already in the target, and different"
+                if first
+                else "changed in both decks since the copy (--keep-new keeps the new page's)",
+                clash,
+            ),
+            ("in the target and not in the old deck", extra),
+            (
+                "carried over by the last plan, never seen to arrive, and changed on the new page since "
+                "(--keep-new keeps the new page's)",
+                unproved,
+            ),
+            ("changed by the learner on the new page before, and gone from it now", gone),
         )
-    if extra:
-        said.append(
-            "in the target and not in the old deck: %d: %s" % (len(extra), ", ".join(extra[:SHOWN]))
-        )
+        if ids
+    ]
     if said:
         raise Refused("; ".join(said))
-    return todo, expect, kept, same
+    return todo, expect, kept, same, new
 
 
 def make_calls(todo, expect, out, slug, attempt):
@@ -947,6 +1041,7 @@ def cmd_plan(args):
     out = new_folder(args.out)
     old, target = read_lists(args.old), read_lists(args.target)
     previous = load_plan(args.previous) if args.previous else None
+    history = history_of(previous, args.previous) if previous else None
     if previous and previous["target"] != args.slug:
         raise Refused("--previous is the plan of another target")
     # settled on the day of the first plan, so that a second reading differs only where the deck does
@@ -995,7 +1090,7 @@ def cmd_plan(args):
             % (len(ids), len(days), ", ".join(ids[:SHOWN]))
         )
 
-    todo, expect, kept, same = merge_targets(want, target, previous, args.keep_new)
+    todo, expect, kept, same, history = merge_targets(want, target, history, args.keep_new)
     os.makedirs(os.path.join(out, "docs"), mode=0o700, exist_ok=True)
     os.makedirs(os.path.join(out, "calls"), mode=0o700)
     calls = make_calls(todo, expect, out, args.slug, args.attempt)
@@ -1028,6 +1123,7 @@ def cmd_plan(args):
         "notes": notes,
         "problems": bad,
         "kept_in_target": kept,
+        "history": history,
         "signing_in_use": bool(signing_there),
         "rounds_waiting": sorted(files["files"]["rounds"]),
     }
@@ -1146,48 +1242,92 @@ def ids_of(lists):
     return {k: {"n": len(v), "ids": v[:SHOWN]} for k, v in lists.items() if v}
 
 
+def judge(expect, held, history, switched):
+    """({what: [paths]} that is not as it should be, the learner's own changes, what is now seen to have
+    arrived {path: reviews}). Before the switch (`switched` false) nobody works on the new page, so every
+    difference counts. After it a difference is the learner's own only when it takes nothing away."""
+    diff = {
+        k: [] for k in ("missing", "extra", "different", "old_version_again", "not_seen_to_arrive")
+    }
+    own, seen = [], {}
+    for p in sorted(set(expect) | set(held)):
+        h = history.get(p) or {"old": None, "ours": [], "settled": None, "reviews": 0}
+        e = digest(expect[p]) if p in expect else None
+        t = digest(held[p]["data"]) if p in held else None
+        card = p.startswith("cards/")
+        if t == e:
+            if t == h["old"]:
+                seen[p] = len(log_of(expect[p]))
+        elif t is None:
+            if switched and picture_removed(p, held):
+                own.append(p)
+            else:
+                diff["missing"].append(p)
+        elif t in h["ours"]:  # a write not made, or an old version over the learner's
+            what = "old_version_again" if h.get("theirs") else "different" if e else "extra"
+            diff[what].append(p)
+        elif not switched:
+            diff["different" if e else "extra"].append(p)
+        elif e is None:
+            own.append(p)
+        elif card and not builds_on(expect[p], held[p]["data"]):
+            diff["different"].append(p)
+        elif e == h["old"] and not arrived(p, h, expect[p], held[p]["data"]):
+            diff["not_seen_to_arrive"].append(p)
+        else:
+            own.append(p)
+            if e == h["old"]:
+                seen[p] = len(log_of(expect[p]))
+    return diff, own, seen
+
+
 def cmd_compare(args):
     m = load_plan(args.plan)
     expect = read_json(os.path.join(args.plan, "expected.json"))
-    hashes = {p: d["sha256"] for p, d in m["documents"].items()}
-    if {p: digest(d) for p, d in expect.items()} != hashes:
+    if {p: digest(d) for p, d in expect.items()} != {
+        p: d["sha256"] for p, d in m["documents"].items()
+    }:
         raise Refused("the plan was changed after it was made: make it again")
     target = read_lists(args.target)
     held = {p: d for p, d in target.items() if moving(p)}
+    diff, own, seen = judge(expect, held, history_of(m, args.plan), args.after_switch)
+    if not (args.after_switch or m["signing_in_use"]):
+        diff["signing"] = sorted(p for p in target if not moving(p))
+    mine = {p[6:] for p in own if p.startswith("cards/")}
     was, now = m["cards"], due_table(held)
-    diff = {
-        "missing": sorted(set(expect) - set(held)),
-        "extra": sorted(set(held) - set(expect)),
-        "different": sorted(
-            p for p in expect if p in held and digest(held[p]["data"]) != hashes[p]
-        ),
-        "signing": [] if m["signing_in_use"] else sorted(p for p in target if not moving(p)),
-        "due": sorted(i for i in was if i in now and was[i][1] != now[i][1]),
-        "reviews": sorted(i for i in was if i in now and was[i][2] != now[i][2]),
-    }
-    # the queues, by the deck's own scripts: the old page's on the plan, the new page's on the target
+    both = sorted(i for i in was if i in now and i not in mine)
+    diff["due"] = [i for i in both if was[i][1] != now[i][1]]
+    diff["reviews"] = [i for i in both if was[i][2] != now[i][2]]
+    # the queues, by the deck's own scripts: the old page's on the plan, with the learner's own changes on
+    # it, the new page's on the target
+    wanted = {p: {"data": d} for p, d in expect.items() if p not in own}
+    wanted.update({p: held[p] for p in own if p in held})
     queue = None
     try:
-        one = open_deck({p: {"data": d} for p, d in expect.items()}, None, args.today)
+        one = open_deck(wanted, None, args.today)
         two = open_deck(held, None, args.today, new=True)
         diff["queue_days"] = differ(one, two)[1]
         queue = [len(one["queue"][args.today]), len(two["queue"][args.today])]
     except Refused as e:
         diff["queue_days"] = [str(e)]
-    same = not any(diff.values())
+    ok = not any(diff.values())
+    path = os.path.join(args.plan, ARRIVED)
+    write_json(path, dict(read_json(path) if os.path.isfile(path) else {}, **seen))
     out = {
-        "ok": same,
-        "same": same,
+        "ok": ok,
+        "same": ok and not own,
+        "after_the_switch": args.after_switch,
         "day": args.today,
         "documents": [len(expect), len(held)],
         "cards": [len(was), len(now)],
         "reviews": [sum(c[2] for c in was.values()), sum(c[2] for c in now.values())],
         "queue": queue,
         "differences": ids_of(diff),
+        "learners_own": {"n": len(own), "ids": own[:SHOWN]},
     }
     if args.save:
         write_json(args.save, out)
-    return 0 if same else 1, out
+    return 0 if ok else 1, out
 
 
 def cmd_changed(args):
@@ -1348,6 +1488,16 @@ def report_text(m, compared):
             "  On %s the same %s, in the same order. So on each of the %d days from then."
             % (compared["day"], many(compared["queue"][0], "card waits", "cards wait"), DAYS),
         ]
+    elif compared.get("ok") is True:
+        lines += [
+            "  Read back from the new page after you began to use it: nothing is missing.",
+            "  %s there are your own work since. Reviews then %d, now %d."
+            % (
+                many(compared["learners_own"]["n"], "difference", "differences"),
+                compared["reviews"][0],
+                compared["reviews"][1],
+            ),
+        ]
     else:
         lines.append(
             "  NOT the same: the move is not finished. The old deck still holds everything."
@@ -1398,6 +1548,7 @@ def parser(today):
     step("files", cmd_files, *named, "--out")
     s = step("compare", cmd_compare, "--plan", "--target")
     s.add_argument("--save")
+    s.add_argument("--after-switch", action="store_true")
     step("changed", cmd_changed, "--old", "--again")
     s = step("closed-page", cmd_closed_page)
     s.add_argument("--url")
