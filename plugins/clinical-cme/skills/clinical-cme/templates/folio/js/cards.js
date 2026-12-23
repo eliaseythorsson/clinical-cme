@@ -247,12 +247,13 @@
   // database has it: tried at once, then after 5, 15 and 45 seconds and every minute, when the connection or
   // the learner is back, and on "Try now". This browser's storage has a second copy, for a page closed
   // meanwhile. An entry:
-  //   {k, op: "rate", id, g, day, keep, base, face, at, tried}
+  //   {k, op: "rate", id, g, day, keep, base, face, at, tried, own}
   //     k     its mark, unlike any other. It is the fifth part of the review in the card's log, so that a
   //           rating is known again however often it is tried and whether or not an answer came
-  //     base  the text and schedule it was given on, as a number. The stored card must still have them:
-  //           otherwise somebody else reviewed or rewrote it, and the rating is not used, and says so.
-  //           What else changed (a suggestion, a signature) is kept, and the rating goes on top
+  //     own   the card as it was here, when it had a change that the database does not have yet
+  //     base  the card it was given on, as a number. The stored card must still be that: otherwise somebody
+  //           else reviewed, rewrote or set it aside, and the rating is not used, and says so. Only a
+  //           suggestion, its answer or a signature may have come since: that is kept, with the rating on top
   //   {k, op: "undo", of, id, before, after}   takes the rating `of` back: the document from before, if the card
   //           is still as the rating left it
   //   {op: "mend", id, doc}   a write given up on has landed over a newer one (in memory only)
@@ -264,12 +265,12 @@
   const hash = (t) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
     a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
   const faceOf = (c) => hash(text([c.cloze, c.blank]));
-  const baseOf = (c) => hash(text([c.cloze, c.blank, c.state, c.s, c.d, c.last, c.due, c.reps, c.lapses, c.log]));
+  const baseOf = (c) => hash(text(Object.assign({}, c, {suggestion: null, reply: null, signed: null})));
   const has = (c, k) => !!c && Array.isArray(c.log) && c.log.some(r => Array.isArray(r) && r[4] === k);
   const newMark = () => { const r = new Uint32Array(2); try { crypto.getRandomValues(r); } catch (e) { r[0] = Math.random() * 2 ** 32; r[1] = Math.random() * 2 ** 32; } return Date.now().toString(36) + "-" + r[0].toString(36) + r[1].toString(36); };
   const stamp = () => (lastAt = Math.max(lastAt + 1, Date.now()));
   function rated(card, e){
-    const next = DeckCore.review(card, e.g, e.day, {retention: e.keep});
+    const next = DeckCore.review(e.own || card, e.g, e.day, {retention: e.keep});
     next.log[next.log.length - 1].push(e.k);
     return next;
   }
@@ -303,15 +304,16 @@
   }
   // The card in memory: as the database has it, with what still waits for it on top. The object stays the
   // same when nothing changed: `outOfDate` goes by that.
-  function rebuild(id){
+  function rebuild(id){ const c = expected(id); if (c && !same(cards.find(x => x.id === id), c)) take(c); }
+  function expected(id){
     let c = read.get(id);
-    if (!c) return;
+    if (!c) return null;
     for (const e of ratings) {
       if (e.id !== id) continue;
       if (e.op === "undo") { if (has(c, e.of)) c = e.before; }
       else if (e.op === "rate" && !has(c, e.k) && baseOf(c) === e.base) c = rated(c, e);
     }
-    if (!same(cards.find(x => x.id === id), c)) take(c);
+    return c;
   }
   const drop = (e) => { const i = ratings.indexOf(e); if (i >= 0) ratings.splice(i, 1); return i >= 0; };
   function landed(e, card){
@@ -437,6 +439,9 @@
     // dated tomorrow: this one is dated the same, so that a card's log never goes back in time.
     const day = cur.last && daysBetween(today, cur.last) === 1 ? cur.last : today;
     const e = {k: newMark(), op: "rate", id: cur.id, g, day, keep: set.retention, base: baseOf(cur), face: faceOf(cur), at: stamp(), tried: false};
+    // changed here, but that was not saved (an edit made while signing): it is saved with the rating
+    const known = expected(cur.id);
+    if (known && !same(known, cur)) Object.assign(e, {own: cur, base: baseOf(known)});
     const card = cur, next = rated(card, e);
     ratings.push(e); keepCopy(e);
     take(next);
@@ -1138,11 +1143,12 @@
   }
   function paintPace(){ $("set-new").value = String(set.new_per_day); $("set-retention").value = String(Math.round(set.retention * 100)); }
   // The first opening, for whichever of the two views asks; `anew`: again from the start.
-  function open(root, o){
-    return F.ui.load(root, Object.assign({say: "Opening your cards", h: true, run: (anew) => {
+  function open(root){
+    const o = {};
+    return F.ui.load(root, Object.assign(o, {say: "Opening your cards", h: true, run: (anew) => {
       if (anew || !loading) { const p = loading = load(o).finally(() => { if (loading === p) loading = null; }); }
       return loading;
-    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); } }}, o));
+    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); } }}));
   }
   let drawn = false;
   // Back after a while: the cards are read again, since a review made meanwhile on another device would be
@@ -1549,7 +1555,7 @@
       root.innerHTML = `<div class="top"><h1 class="h1">Your cards are on your older deck page.</h1><p class="lead">They stay there, with every review, until they are moved here. Review them there in the meantime.</p>${url ? `<div class="actions"><a class="go" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the deck</a></div>` : ""}</div>`;
       return;
     }
-    if (!ready || !built || !drawn) return open(root, {});
+    if (!ready || !built || !drawn) return open(root);
     if (at() === "cards" && today !== F.today()) newDay();
     paintUnsaved();
     if (pageNewer || Date.now() - openedAt > AWAY_MS && Date.now() - usedAt > AWAY_MS) return comeBack();
