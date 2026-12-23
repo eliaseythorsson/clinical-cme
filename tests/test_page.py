@@ -6,6 +6,7 @@ away is tested in tests/test_page_file.py."""
 import copy
 import json
 import os
+import shutil
 
 import pytest
 
