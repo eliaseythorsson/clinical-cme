@@ -1372,9 +1372,10 @@ def test_without_node_the_move_stops(tmp_path, run, monkeypatch):
 
 def test_the_new_page_is_judged_by_its_own_scripts_once_they_are_there(tmp_path, monkeypatch):
     # today both are there: the old page's stand in deck.html, the new page's in its own files, the
-    # same code under a licence line and a comment
+    # same code but for the lines that test_folio_shell.py names
     old, new = move.deck_scripts(), move.deck_scripts(new=True)
-    assert len(old) == len(new) == 5 and all(n.endswith(o) for o, n in zip(old, new))
+    assert len(old) == len(new) == 5 and old != new
+    assert all(n.split("\n")[-2:] == o.split("\n")[-2:] for o, n in zip(old, new))
     assert all(n.startswith("// SPDX-License-Identifier") for n in new)
     monkeypatch.setattr(move, "TEMPLATES", str(tmp_path))
     with pytest.raises(move.Refused):

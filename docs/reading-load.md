@@ -52,7 +52,6 @@ role is cut. After changing a reference, paste the command's output here.
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,382 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 36,885 | 37,000 |
 <!-- /reading-load-table -->
-<!-- /reading-load-table -->
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
 1) and `disputes.md` (a dispute, a learner-set score, a stop); its `publishing_stores.md` (the

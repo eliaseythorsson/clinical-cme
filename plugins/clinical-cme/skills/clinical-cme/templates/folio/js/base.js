@@ -40,7 +40,7 @@ window.Folio = (function(){
       r.html = (h) => esc(h);
       r.link = (href, title, text) => { const u = safeHref(href); return u ? `<a href="${esc(u)}"${title ? ` title="${esc(title)}"` : ""} target="_blank" rel="noopener noreferrer">${text}</a>` : text; };
       // a view has its one h1: a text's headings start a level lower and look as they did
-      r.heading = (text, level) => { const n = Math.min(6, (ranks && ranks[level]) || level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
+      r.heading = (text, level) => { const n = Math.min(6, ranks ? ranks.of(level) : level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
       r.image = (href, title, text) => esc(text || "");
       // a wide table scrolls inside itself, also by keyboard
       r.table = (head, body) => {
@@ -60,8 +60,8 @@ window.Folio = (function(){
     const raw = '<pre class="raw">' + esc(s) + "</pre>";
     if (!mdOpts) return raw;
     try {
-      const levels = under ? [...new Set((String(s || "").match(/^ {0,3}#{1,6}(?=\s)/gm) || []).map(h => h.trim().length))].sort() : [];
-      ranks = under ? Object.fromEntries(levels.map((l, i) => [l, under + 1 + i])) : null;
+      const open = [];
+      ranks = under ? {of: (l) => { while (open.length && open[open.length - 1] >= l) open.pop(); return under + open.push(l); }} : null;
       return window.marked.parse(String(s || ""), mdOpts).replace(/(<[^>]*>)|[\u2460-\u2473]/g, (m, tag) => tag || `<span class="circled">${m}</span>`);
     } catch (e) { return raw; } finally { ranks = null; }
   };
