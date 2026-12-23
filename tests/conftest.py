@@ -24,6 +24,7 @@ import sys
 import traceback
 import types
 import warnings
+import zlib
 
 import pytest
 
@@ -42,6 +43,36 @@ BLUEPRINT = os.path.join(ROOT, "tests", "fixtures", "one_level", "blueprint.json
 DEFAULT_BLUEPRINT = os.path.join(SKILL, "templates", "blueprint.json")
 
 SUBPROCESS = os.environ.get("CME_TEST_SUBPROCESS") == "1"
+
+
+# ---- a part of the suite, for CI's machines
+
+
+def _shard(text):
+    """`--shard 2/3` as (2, 3)."""
+    k, _, n = text.partition("/")
+    if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+        raise pytest.UsageError("--shard takes K/N with K from 1 to N, not %r" % text)
+    return int(k), int(n)
+
+
+def in_shard(nodeid, k, n):
+    """A test's part is read off its id alone, so whatever else is collected, and in whatever
+    order, the N parts together hold every test once."""
+    return zlib.crc32(nodeid.encode("utf-8")) % n == k - 1
+
+
+def pytest_addoption(parser):
+    parser.addoption("--shard", metavar="K/N", help="run only part K of the suite cut in N")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--shard") is None:
+        return
+    k, n = _shard(config.getoption("--shard"))
+    out = [item for item in items if not in_shard(item.nodeid, k, n)]
+    items[:] = [item for item in items if in_shard(item.nodeid, k, n)]
+    config.hook.pytest_deselected(items=out)
 
 
 def load_script(name, path=None):
