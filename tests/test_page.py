@@ -158,7 +158,7 @@ def test_older_page_is_upgraded_once(tmp_path, old):
     # the upgraded page is in the publish set and current, so the next save leaves it alone
     assert cme.page_upgrade(str(work), info, warnings) is None
     # and so does a later job, once it is in the store
-    (store / "index.html").write_text(new, encoding="utf-8")
+    shutil.copytree(work / "publish", store, dirs_exist_ok=True)
     later = tmp_path / "later"
     later.mkdir()
     assert cme.page_upgrade(str(later), info, warnings) is None
