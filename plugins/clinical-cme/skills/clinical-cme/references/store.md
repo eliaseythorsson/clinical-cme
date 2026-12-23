@@ -126,8 +126,10 @@ the rules for every store, updating the page): `publishing.md`.
 
 **An artifact titled Clinical CME already exists**: never create a second one. With
 `data/state.json`, read its store and continue, or start a fresh ledger in it only if the learner
-asks to start over (`open` on its store, then `init --work <work> … --start-over`). Without it, a
-setup stopped half-way: take the questions up again (ask what they have answered already in this
+asks to start over (`open` on its store, then `init --work <work> … --start-over`). **List its
+files before you take it for a setup that stopped**: only when neither `data/state.json` nor
+`data/page.json` is there. When one is and the read did not bring it, read it again, then §6; never `init`
+over it. Neither there: take the questions up again (ask what they have answered already in this
 conversation only), run steps 1 and 2 in a new work folder and publish to that artifact.
 
 ## 6. Recovery
@@ -199,6 +201,9 @@ conversation only), run steps 1 and 2 in a new work folder and publish to that a
   file with the index's entries in it and the new page with it. Until then the new page lists
   the sessions of the old index and says the rest comes with the next round. `data/index.json`
   is not written any more; it can stay in the store or be deleted.
+- **The page lacks a part or does not open** (a publish that carried only some of its files), or a
+  save warned that `index.html` was not read: `settings --work <work> --republish-page`, and publish
+  every file it prints in one call.
 - **The ledger is damaged** (a command reports invalid JSON): ask whether they have a recent
   `state.json` from a failed save, or an export from the page's Export button (`python3 cme.py
   import <export> --out-dir <work>/restore` turns it back into the files); otherwise rebuild from the session files (they

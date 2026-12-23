@@ -518,13 +518,15 @@ def cmd_settings(args):
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
+    if args.republish_page:  # read by the publish step (round_text.page_upgrade)
+        info["republish_page"] = True
     if args.link:
         set_page_link(st, args.link)
     if args.deck_url and not args.deck_home:
         die("--deck-url goes with --deck-home own")
     deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
     if deck and deck["home"] == "page" and deck["was"] == "own":
-        deck["cards_to_sign"] = seed_cards_to_sign(st, _session_documents(info))
+        deck["cards_to_sign"] = seed_cards_to_sign(st, _session_documents(info), today)
     # what changed decides whether the round prepared ahead still stands: the values, not the
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on

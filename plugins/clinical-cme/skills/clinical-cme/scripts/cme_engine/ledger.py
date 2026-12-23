@@ -285,8 +285,9 @@ LEDGER_OPTIONAL = {
 # gaps it closes or writes again itself: those entries are then not shown.
 # `blueprint_file`: the digest of the data/blueprint.json last written; an older engine that changes
 # the blueprint leaves it, and the next write of a newer one sees that it no longer fits.
-# `cards_on_page` (layout.deck_home): {on, url, signing}: since when the cards live in the main page,
-# and the deck page they were moved from. An older engine drops `deck.home` and carries this.
+# `cards_on_page` (layout.deck_home): {on, url, signing, sent, page_signing, lost}: since when the cards
+# live in the main page, the deck page they were moved from, and what the main page was sent. An older
+# engine drops `deck.home` and carries this; reclaim_cards puts right what it sent elsewhere.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
@@ -460,8 +461,82 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
+        reclaim_cards(st)
         stamp_ledger(st)
     return st
+
+
+# ---------------------------------------------------------------- cards an older engine sent elsewhere (ADR 0042)
+#
+# An engine that knows no `deck.home` sends a round's cards to the deck page they were moved from (or
+# makes one), notes the round as sent and drops `home`. `cards_on_page` keeps what this engine knows
+# of the main page: `sent`, the round files it holds, and `signing`'s counterpart `page_signing`. A
+# round file in `deck.sessions` that is not in `sent` never reached the page: it is owed again from its
+# session document (the page adds each card once). What no document holds is made again: a rewrite sent
+# on its own (`-rw`, an overnight preparation) is asked for again, its card set aside until then
+# (`lost`), and the cards from past rounds may be made once more.
+
+BACKFILL_ROUNDS = {"backfill": "card_backfill", "backfill-gaps": "fact_gap_pass"}
+
+
+def reclaim_cards(st):
+    """Owe again the cards an older engine sent to another page than the main one (the comment
+    above). Changes `st` in place; nothing on a ledger this engine wrote last."""
+    kept, led = st.get(CARDS_ON_PAGE), st.get("deck")
+    if not isinstance(kept, dict) or not isinstance(led, dict):
+        return
+    if led.get("home") == "page" and not led.get("url"):
+        return
+    led.update(home="page", url=None)
+    # the lists went elsewhere as well: owed again; the page's own signing stands
+    for k in ("suspended", "signed_sent", "replies_sent", "signing", "signing_was"):
+        led.pop(k, None)
+    if kept.get("page_signing"):
+        led["signing"] = kept["page_signing"]
+    if not isinstance(kept.get("sent"), list):
+        return
+    away = [x for x in led.get("sessions") or [] if isinstance(x, str) and x not in kept["sent"]]
+    led["sessions"] = [x for x in led.get("sessions") or [] if x not in away]
+    for x in away:
+        if re.match(r"S\d+(-rq\d*)?\Z", x):
+            if x not in (led.setdefault("owed", []) or []):
+                led["owed"].append(x)
+        elif x in BACKFILL_ROUNDS:
+            _forget_backfill(st, x)
+        else:
+            kept["lost"] = [y for y in kept.get("lost") or [] if y != x] + [x]
+    # one asked for before its rewrite was sent stays asked for, its card aside
+    sent = led.get("rewrite_sent") if isinstance(led.get("rewrite_sent"), dict) else {}
+    asked = {e.get("fact") for e in led.get("rewrite") or [] if isinstance(e, dict)}
+    for fact, rid in sorted(sent.items()):
+        if rid in (kept.get("lost") or []):
+            if isinstance(led.get("suggest_done"), dict):
+                led["suggest_done"].pop(fact, None)
+            if fact not in asked:
+                led["rewrite"] = list(led.get("rewrite") or []) + [
+                    {"fact": fact, "reason": "flagged", "tags": [], "lost": rid}
+                ]
+
+
+def _forget_backfill(st, rid):
+    """Cards from past rounds that went to another page: as if they had not been made yet."""
+    made = st.pop(BACKFILL_ROUNDS[rid], None)
+    facts = st.get("card_facts") if isinstance(st.get("card_facts"), dict) else {}
+    for fact in list(facts):
+        if rid in facts[fact]:
+            facts[fact] = [r for r in facts[fact] if r != rid]
+            if not facts[fact]:
+                del facts[fact]
+    back = {g.get("id"): g for g in (made or {}).get("closed") or [] if isinstance(g, dict)}
+    st["resolved"] = [
+        r for r in st["resolved"] if not (r.get("closed_by") == "cards" and r.get("id") in back)
+    ]
+    open_now = {g.get("topic") for g in st["gaps"]}
+    st["gaps"] += [
+        {k: v for k, v in g.items() if k != "label"}
+        for g in back.values()
+        if g.get("topic") not in open_now
+    ]
 
 
 def upgrades_needed(st):

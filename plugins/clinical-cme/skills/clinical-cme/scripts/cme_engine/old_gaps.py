@@ -8,12 +8,13 @@ import os
 import re
 
 from .blueprint import bp_topics
-from .layout import session_path
+from .layout import PAGE_PATH, session_path
 from .misconceptions import (
     GAP_NOTE_MAX,
     ITEM_RE,
     ORIGIN,
     OVERRULED,
+    PAST_NOTES,
     POINT_RE,
     gap_note,
     item_key,
@@ -21,6 +22,7 @@ from .misconceptions import (
     one_line,
     overruled,
 )
+from .page import page_lists
 from .scheduling import adjusted_item_mastery, number_gaps
 from .store import NEUTRAL, commit
 from .utilities import die, is_case, load_json, save_json, today_from
@@ -92,7 +94,11 @@ def _rounds(work, info, st):
     well, hidden)], "doc": the document's path or None}: the ledger's, and older ones whose
     document is in the store copy."""
     out = {}
+    listed = page_lists(store_file(work, info, PAGE_PATH))["sessions"]
+    elsewhere = {e["id"] for e in listed if e.get("url")}  # no document for the page to open
     for s in st["previous"] + st["sessions"]:
+        if s.get("id") in elsewhere:
+            continue
         items = s.get("items") or []
         out[s["id"]] = {
             "date": s.get("date"),
@@ -112,7 +118,7 @@ def _rounds(work, info, st):
         store or "", "data", "sessions"
     )
     for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if n.endswith(".json") and n[:-5] not in out:
+        if n.endswith(".json") and n[:-5] not in out and n[:-5] not in elsewhere:
             doc = load_json(os.path.join(folder, n))
             if not isinstance(doc, dict) or doc.get("id") != n[:-5]:
                 continue
@@ -228,6 +234,12 @@ def cmd_misconceptions(args):
     if not isinstance(rows, list):
         die("--notes: not a file that `misconceptions --list` wrote")
     stored, blank, refused = 0, 0, {}
+    taken = {
+        (e.get("topic"), o["session"], o.get("item"), o.get("subtopic") or e.get("subtopic"))
+        for e, o in [(g, g.get(ORIGIN)) for g in st["gaps"] + st["resolved"]]
+        + [(n, n) for n in st.get(PAST_NOTES) or []]
+        if noted(o)
+    }
     for n, r in enumerate(rows, 1):
         r = r if isinstance(r, dict) else {}
         if not one_line(r.get("had")) and not one_line(r.get("right")):
@@ -251,6 +263,8 @@ def cmd_misconceptions(args):
             if max(len(one_line(r["had"])), len(one_line(r["right"]))) > GAP_NOTE_MAX
             else "point is not a number such as ①"
             if point is not None and not POINT_RE.match(str(point))
+            else "another gap has a note from that item already"
+            if (g.get("topic"), r["session"], r["item"], g.get("subtopic")) in taken
             else None
         )
         if why:
@@ -261,6 +275,7 @@ def cmd_misconceptions(args):
             **({"subtopic": g["subtopic"]} if g.get("subtopic") else {}),
             **gap_note(r),
         )
+        taken.add((g.get("topic"), r["session"], r["item"], g.get("subtopic")))
         stored += 1
     out = {"ok": not refused, "stored": stored, "left_blank": blank}
     if refused:  # by its place in the file: nothing of the gap

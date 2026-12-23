@@ -95,7 +95,7 @@ from .lint import (
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
-from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
+from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
     apply_extras_pref,
@@ -139,6 +139,7 @@ from .work import (
     publish_text,
     refuse_newer,
     store_file,
+    store_kind,
 )
 
 # ---------------------------------------------------------------- prepared round (drafted ahead)

@@ -5,8 +5,10 @@
 - **New learner**: no store found (`store.md` §3) and the learner confirms they have not
   used the skill before. Run the setup (about five minutes): welcome (§1) → the page (`store.md`
   §5 step 1) → settings (§2) → the ledger (§3) → reminders and first round (§4).
-- **Setup stopped half-way**: a page **Clinical CME** without `data/state.json` (its button says "Set
-  up"): say so in one line and go on from the questions, into that same page.
+- **Setup stopped half-way**: a page **Clinical CME** whose file list shows neither
+  `data/state.json` nor `data/page.json` (its button says "Set up"): say so in one line and go on
+  from the questions, into that same page. With either of them the learner is set up: never run the
+  setup; read again (`store.md` §6).
 - **On request**: "set up", "how does this work", "FAQ", "change my settings".
 - **A tool missing** (code execution, Python, artifact tools, web search): `missing_tools.md`.
 

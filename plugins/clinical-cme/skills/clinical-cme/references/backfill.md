@@ -40,7 +40,8 @@ in `<work>/backfill/`, and you say nothing of which topics the cards are on.
 
    Without helpers, check each card yourself (`evidence_check.md` §8).
 5. **Release**: `python3 cme.py finish-backfill --work <work>`, on a page store with `--deck`
-   as at the close (`deck.md` §2, step 1).
+   as at the close (`deck.md` §2 step 1; `deck_own.md` §2 steps 1–2 when `open` printed `deck_home`
+   `own`).
    `recheck` → start the checker once more with the same prompt, wait, and run the command
    again with `--revised` (one pass only).
 6. **Publish** the `files` (`publishing.md`). With `deck.files` (a deck page of its own), those first

@@ -70,7 +70,7 @@ from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
-from .layout import DECK_HOMES, STATE_PATH
+from .layout import DECK_HOMES, STATE_PATH, deck_home
 from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
@@ -89,7 +89,6 @@ from .store import (
     open_work,
     rebase_line,
     renumber_round,
-    store_kind,
     write_folder,
 )
 from .testing import cmd_testing_note, cmd_verify
@@ -115,6 +114,8 @@ from .work import (
     current_ledger,
     job,
     publish_set,
+    store_kind,
+    store_signs,
     work_info,
 )
 
@@ -147,6 +148,8 @@ def cmd_open(args):
     signing = claims_signing_status(st)
     if signing:  # the owner's signing page: "process my comments" (issue #436)
         status["claims_signing"] = signing
+    if store_kind(info) == "page":  # which file holds the steps for the cards: deck.md, deck_own.md
+        status["deck_home"] = deck_home(st)
     if args.reread:
         status["files"] = publish_set(args.work, info)
         status["publish"] = os.path.abspath(os.path.join(args.work, PUBLISH_FILE))
@@ -356,6 +359,15 @@ def publish_job(work, info, folder=None):
         die(
             "publish: this job has no store folder (a new learner: `publish --work %s --to <folder>`)"
             % work
+        )
+    ledger = os.path.isfile(os.path.join(folder, *STATE_PATH.split("/")))
+    if not (ledger or info.get("read") or info.get("wrote") or info.get("start_over")) and (
+        signs := store_signs(folder)
+    ):
+        die(
+            "the folder %s was set up before (it holds %s) and this job did not read it: open the job on it "
+            "(`open --work %s --store %s`), or set up elsewhere. Nothing was written"
+            % (folder, ", ".join(sorted(signs)[:3]), work, folder)
         )
     out = {"ok": True, "store": "folder", "folder": folder}
     written = write_folder(work, info, folder)
@@ -681,6 +693,7 @@ def build_parser():
     s = command("settings", cmd_settings)
     s.add_argument("--deck-home", choices=DECK_HOMES)
     s.add_argument("--deck-url")
+    s.add_argument("--republish-page", action="store_true")
     s.add_argument("--link")
     s.add_argument("--config")
     s.add_argument("--profile")

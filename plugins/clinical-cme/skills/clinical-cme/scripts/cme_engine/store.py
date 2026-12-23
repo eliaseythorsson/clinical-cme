@@ -112,7 +112,7 @@ def publish_ledger(
     if empty_prepared:
         publish_json(work, PREPARED_PATH, emptied_prepared(work, info))
     warnings = []
-    up = page_upgrade(work, info, warnings)
+    up = page_upgrade(work, info, warnings, again=info.pop("republish_page", False))
     if up:
         out["page_upgraded"] = up
     if warnings:
@@ -743,12 +743,6 @@ def write_folder(work, info, folder):
         info["wrote"] = file_sha(ledger)
     save_json(info, os.path.join(work, WORK_FILE))
     return [f["as"] for f in files]
-
-
-def store_kind(info):
-    """The job's store: "page" (read with a version: the assistant carries the publish set) or
-    "folder" (the engine writes it)."""
-    return info.get("kind") or ("page" if info.get("version") else "folder")
 
 
 def open_work(work, store, version, prefs, today=None, reread=False, at=None, offset=None):

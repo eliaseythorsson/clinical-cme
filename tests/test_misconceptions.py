@@ -6,6 +6,7 @@ hidden retest, or of what the learner overruled; notes for the gaps from before.
 
 import copy
 import json
+import os
 import random
 import re
 
@@ -265,6 +266,92 @@ def test_a_score_the_learner_sets_takes_the_note_off_the_page_with_that_write(wo
     assert g["origin"]["overruled"] is True and "had" not in g["origin"]
 
 
+def test_of_two_notes_on_one_item_the_same_is_shown_whichever_gap_is_open():
+    st = ledger()
+    play(st, D1, [item(subtopic="RENAL-02a")], [gap()])
+    one = st["gaps"][0]
+    play(st, D2, [item(mastery=5, subtopic="RENAL-02a", retests=one["id"])])
+    two = dict(copy.deepcopy(one), id="G0002", date=cme.iso(D2), opened=cme.iso(D2))
+    two["origin"] = dict(one["origin"], had="SECOND")
+    st["gaps"].append(two)
+    before = shown(st)
+    play(st, D3, [item(mastery=5, subtopic="RENAL-02a", retests="G0002")])
+    assert not st["gaps"] and shown(st) == before and len(before) == 1
+
+
+def test_a_stopped_topic_shows_none_of_its_notes_open_or_closed():
+    st = ledger()
+    play(st, D1, [item(subtopic="RENAL-02a")], [gap()])
+    play(st, D2, [item(mastery=5, subtopic="RENAL-02a", retests=st["gaps"][0]["id"])])
+    b = play(st, D3, [item(subtopic="RENAL-02b")], [gap(note={"had": "h", "right": "r"})])
+    assert len(shown(st)) == 2
+    stop = {"item": "Q1", "type": "focused", "topic": TOPIC}
+    cme.amend_round(st, b, [], [], "2026-11-27", D3, [stop])
+    cme.drop_overruled(st)
+    assert shown(st) == []
+    st["topics"][TOPIC].pop("stopped")  # tested again later: they stay away
+    assert shown(st) == []
+
+
+def test_a_gap_the_learner_closed_takes_its_earlier_sub_topics_note_along():
+    st = ledger()
+    play(st, D1, [item(subtopic="RENAL-02a")], [gap()])
+    b = play(st, D2, [item(subtopic="RENAL-02b")], [gap(note={"had": "h", "right": "r"})])
+    assert len(shown(st)) == 2
+    cme.amend_round(st, b, [], [st["gaps"][0]["id"]], "2026-10-30", D2)
+    cme.drop_overruled(st)
+    assert shown(st) == [] and st["past_notes"] == []
+
+
+def test_a_gap_the_learner_only_reported_has_no_origin_and_keeps_an_older_one():
+    mine = [dict(gap(), source="self")]
+    assert cme.new_origin(TOPIC, mine, [item()], "S0001", None) is None
+    assert cme.new_origin(TOPIC, mine + [gap()], [item()], "S0001", None)["had"] == NOTE["had"]
+    was = dict(NOTE, session="S0001", item="Q1")
+    entry = {"topic": TOPIC}
+    cme.carry_origin(ledger(), entry, {"origin": was}, mine, [item()], "S0002")
+    assert entry["origin"] == was
+
+
+def test_without_a_new_note_a_miss_on_another_sub_topic_keeps_the_old_note():
+    st = ledger()
+    play(st, D1, [item(subtopic="RENAL-02a")], [gap()])
+    was = shown(st)
+    play(st, D2, [item(subtopic="RENAL-02b")], [gap(note=None)])
+    assert [e["had"] for e in shown(st)] == [was[0]["had"]] and shown(st)[0]["subtopic"] == (
+        "RENAL-02a"
+    )
+    assert st["gaps"][0]["origin"]["subtopic"] == "RENAL-02b"  # the new miss, still to be noted
+
+
+def test_of_several_gaps_on_a_topic_the_noted_one_gives_the_origin():
+    st = ledger()
+    play(st, D1, [item("Q1"), item("case")], [gap(note=None), gap(item="case")])
+    assert st["gaps"][0]["origin"]["item"] == "case" and shown(st)
+
+
+def test_the_kept_notes_are_bounded_and_the_latest_stay(monkeypatch):
+    monkeypatch.setattr(cme, "PAST_NOTES_MAX", 3)
+    st = ledger()
+    for n in range(5):
+        cme.keep_past(
+            st, {"id": "G%d" % n, "topic": TOPIC, "origin": dict(NOTE, session=str(n))}, n
+        )
+    assert [e["session"] for e in st["past_notes"]] == ["2", "3", "4"]
+
+
+def test_a_dispute_won_without_naming_the_item_takes_the_kept_notes_of_that_round_too():
+    st = ledger()
+    a = play(st, D1, [item(subtopic="RENAL-02a")], [gap()])
+    play(st, D2, [item(subtopic="RENAL-02b")], [gap(note={"had": "h", "right": "r"})])
+    assert [e["session"] for e in st["past_notes"]] == [a]
+    st["sessions"][0]["grade_changes"] = [
+        {"topic": TOPIC, "from": 2, "to": 4, "outcome": "learner_right"}
+    ]
+    cme.drop_overruled(st)
+    assert st["past_notes"] == [] and [e["had"] for e in shown(st)] == ["h"]
+
+
 # ---- blinding, over the example ledgers and random histories
 
 
@@ -334,6 +421,15 @@ def test_the_blueprint_file_leaves_out_what_is_retired_and_keeps_the_guideline_t
     sub = next(s for a in doc["areas"] for t in a["topics"] for s in t["subtopics"] if s["points"])
     assert sub["points"][0].endswith("[ESC ACS 2023]")
     assert set(sub) == {"id", "label", "points"} and all(p == p.strip() for p in sub["points"])
+
+
+def test_the_blueprint_file_leaves_out_a_retired_sub_topic():
+    st = ledger()
+    subs = next(v["subtopics"][TOPIC] for v in st["blueprint"].values() if TOPIC in v["topics"])
+    subs["RENAL-02a"]["label"] += " (retired)"
+    ids = [x["id"] for a in cme.page_blueprint(st)["areas"] for t in a["topics"]
+           if t["id"] == TOPIC for x in t["subtopics"]]  # fmt: skip
+    assert "RENAL-02a" not in ids and "RENAL-02b" in ids
 
 
 # ---- notes for the gaps from before
@@ -439,3 +535,70 @@ def test_a_hidden_retest_is_no_candidate_and_nothing_says_so(old):
     }
     said = [doc["how"]] + [{k: v for k, v in g.items() if k != "candidates"} for g in doc["gaps"]]
     assert not re.search("hidden|pair", json.dumps(said))
+
+
+def odd(old, **changes):
+    """The first old gap of the store with `changes`, and what the list then says of it."""
+    st = old.read_ledger()
+    g = next(x for x in st["gaps"] if x["topic"] == OTHER)
+    g.update(changes)
+    old.write_ledger(st)
+    old.open(today="2026-12-01")
+    out, doc = listed(old)
+    return [x["topic"] for x in doc["gaps"]], out
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"source": ["self"]},
+        {"source": ["graded"], "gap": "A flashcard on this topic failed 5 times in review"},
+        {"origin": {"session": "S0001", "item": "Q2", "overruled": True}},
+    ],
+)
+def test_a_gap_that_may_have_no_note_is_not_listed_and_not_counted(old, changes):
+    topics, out = odd(old, **changes)
+    assert OTHER not in topics and out["without_a_match"] == 0 and out["to_note"] == 1
+
+
+def test_a_gap_the_learner_closed_or_an_item_they_won_is_not_listed(old):
+    st = old.read_ledger()
+    st["resolved"][0]["closed_by"] = "learner"
+    st["sessions"][0]["grade_changes"] = [
+        {"item": "Q2", "topic": OTHER, "from": 2, "to": 4, "outcome": "learner_right"}
+    ]
+    old.write_ledger(st)
+    old.open(today="2026-12-01")
+    out, doc = listed(old)
+    assert doc["gaps"] == [] and out["without_a_match"] == 1
+
+
+def test_a_round_whose_document_lives_elsewhere_is_no_candidate(old):
+    page = old.read_json("store", "data", "page.json")
+    page["sessions"] = [{"id": old.a, "date": cme.iso(D1), "url": "https://example.org/x"}]
+    old.write("store/data/page.json", page)
+    out, doc = listed(old)
+    assert doc["gaps"] == [] and out["without_a_match"] == 2
+
+
+def test_a_note_from_a_round_that_was_not_read_or_an_item_already_used_is_refused(old):
+    _, doc = listed(old)
+    for g in doc["gaps"]:
+        g.update(NOTE)
+    st = old.read_ledger()
+    twin = dict(next(g for g in st["gaps"] if g["topic"] == OTHER), id="G0091")
+    st["resolved"].append(dict(twin, resolved=twin["date"]))
+    old.write_ledger(st)
+    old.open(today="2026-12-01")
+    first = next(g for g in doc["gaps"] if g["topic"] == OTHER)
+    old.write("old.json", dict(doc, gaps=[first, dict(first, gap="G0091")]))
+    r = old.run("misconceptions", "--work", old.path, "--notes", old.p("old.json"))
+    assert json.loads(r.stdout)["refused"] == [
+        {"why": "another gap has a note from that item already", "entries": [2]}
+    ]
+    old.forget_job()
+    os.remove(old.store("data", "sessions", "%s.json" % old.a))
+    old.open(today="2026-12-01")
+    old.write("old.json", dict(doc, gaps=[first]))
+    r = old.run("misconceptions", "--work", old.path, "--notes", old.p("old.json"), ok=False)
+    assert "was not read" in r.stdout and json.loads(r.stdout)["stored"] == 0

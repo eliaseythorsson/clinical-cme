@@ -74,6 +74,7 @@ from .work import (
     publish_set,
     refuse_newer,
     store_file,
+    store_signs,
     work_info,
 )
 
@@ -99,6 +100,8 @@ def cmd_init(args):
     )
     os.makedirs(work, exist_ok=True)
     info, old = work_info(work), {}
+    if not args.start_over:
+        refuse_unread_store(work, info)
     if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
         die(
             "the store read into this work folder already holds a ledger: change it with `settings`, "
@@ -160,7 +163,7 @@ def cmd_init(args):
     if (
         args.start_over
     ):  # nothing of the old ledger is carried on: not its page file, not this job's files
-        info["state"] = None
+        info["state"], info["start_over"] = None, True
         for rel in (STATE_PATH, PAGE_PATH):
             if in_work(work, os.path.join(PUBLISH_DIR, rel)):
                 os.remove(os.path.join(work, PUBLISH_DIR, rel))
@@ -186,10 +189,38 @@ def cmd_init(args):
             publish_page_files(work)
         out = written(out, path)
         out["work"] = os.path.abspath(work)
+        if not args.start_over:
+            out["before_publish"] = BEFORE_PUBLISH
         return out
 
     # the first write of the ledger: generation 1, no prepared round
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
+
+
+def refuse_unread_store(work, info):
+    """Setup never lays a fresh ledger over a learner's own: when the store copy (the job's, or
+    `<work>/store`) holds anything a round or a finished setup left, but no job read a ledger there, the
+    ledger was not read, or not found. A page made before the questions has none of it."""
+    if info.get("state") and os.path.isfile(info["state"]):
+        return
+    signs = [
+        s
+        for folder in dict.fromkeys([info.get("store"), os.path.join(work, "store")])
+        for s in store_signs(folder)
+    ]
+    if signs:
+        die(
+            "this store was set up before: its copy holds %s, but no ledger was opened. Nothing was "
+            "written. Read data/state.json again and run `open`; if it cannot be read, store.md "
+            "section 6. Only when the learner asks to start again from nothing: --start-over"
+            % ", ".join(sorted(signs)[:3])
+        )
+
+
+BEFORE_PUBLISH = (
+    "into an artifact that exists already: only when its file list shows neither data/state.json nor "
+    "data/page.json; else the learner is set up, and the ledger must be read (store.md section 6)"
+)
 
 
 def _page_first(args):
@@ -203,6 +234,7 @@ def _page_first(args):
         die(
             "the store read into this work folder already holds a ledger: there is nothing to set up"
         )
+    refuse_unread_store(work, info)
     os.makedirs(work, exist_ok=True)
     info = dict(info or {"store": None, "state": None, "version": None, "prefs": None}, kind="page")
     save_json(info, os.path.join(work, WORK_FILE))
@@ -215,6 +247,7 @@ def _page_first(args):
             {
                 "ok": True,
                 "page_first": True,
+                "before_publish": BEFORE_PUBLISH,
                 "work": os.path.abspath(work),
                 "files": publish_set(work, info),
                 "publish": os.path.abspath(os.path.join(work, PUBLISH_FILE)),

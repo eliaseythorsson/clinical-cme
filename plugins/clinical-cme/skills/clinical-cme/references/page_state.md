@@ -60,7 +60,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
   files); a store from before 5.1 has `data/index.json`, whose lists are taken over once.
 - `topics`: only topics already tested, most recently tested first, with the result, the
   date of the last test and how many rounds tested it (`times`, null when not known; also per
-  sub-topic, over the rounds the ledger still holds). A topic that has a gap but was never tested is not listed. With a
+  sub-topic, over the rounds the ledger still holds, so it can fall). A topic that has a gap but was never tested is not listed. With a
   two-level blueprint a topic carries `subtopics`: those already tested, in blueprint order,
   each with `id`, `label`, `mastery` (its last round) and `last`; the page shows them under
   their disease. A sub-topic not yet tested is never named.

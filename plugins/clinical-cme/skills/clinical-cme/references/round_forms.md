@@ -70,7 +70,8 @@ What `save` fills in, and from where:
   before stays due).
 - A field the examiner does write wins over the header and is listed under `keys.overridden`
   ("Q2.aspect"). Use it only to correct the author: for example `"retests": null` on an item
-  that, as written, did not ask about the gap's decision point. - **Missing or malformed headers.** If an item names a key that has no header, or its header
+  that, as written, did not ask about the gap's decision point.
+- **Missing or malformed headers.** If an item names a key that has no header, or its header
   lacks a field, has a misspelt one, a line that is not `field: value`, an unknown `type` or
   `aspect`, or an id used twice, `save` stops with `"ok": false` and one `error` that lists
   every problem by file, key and field ("sealed_questions.md, key Q2: 'aspect' is missing").

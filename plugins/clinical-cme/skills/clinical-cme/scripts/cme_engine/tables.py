@@ -42,6 +42,7 @@ COMMANDS = (
         "With the setting `claims_signing` (the owner's signing page, issue #427) also "
         "`claims_signing`: `page` (its slug) and `comment_review` (where the procedure that turns "
         "his private comments on the page into suggested edits is, issue #436; `requests.md` §1). "
+        "`deck_home` (a page store): `page`, or `own` for cards on a deck page of their own (`deck_own.md`). "
         "`websites` (issue #597, `state_settings.md` §1.1), only when there is something to do "
         "about the websites the shell reads: `state` `setup` (never checked, or a site missing "
         "at the last check: `missing`) or `changed` (the plugin's list has entries `added` since "
@@ -1293,7 +1294,7 @@ COMMANDS = (
     ),
     (
         "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
-        "[--deck-url URL]] [--link URL]`",
+        "[--deck-url URL]] [--link URL] [--republish-page]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
@@ -1317,7 +1318,8 @@ COMMANDS = (
         "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
         "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
         "from the session documents in the store copy). `--link`: the page's own address, shown on the "
-        "page.",
+        "page. `--republish-page`: every file of the page into the publish set, also when "
+        "its version is current (`store.md` §6).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",

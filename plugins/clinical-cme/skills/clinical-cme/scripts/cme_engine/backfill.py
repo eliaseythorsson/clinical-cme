@@ -31,7 +31,7 @@ from .network import take_network
 from .round_text import TRANSCRIPT_HEADINGS, heading_name
 from .scheduling import fact_miss_kind, number_gaps
 from .spacing import spacing_policy
-from .store import NEUTRAL, commit, store_kind
+from .store import NEUTRAL, commit
 from .usage import backfill_card_caps, caps_off, guideline_context, usage_mode
 from .utilities import die, is_case, iso, load_json, read_text, save_json, today_from
 from .work import (
@@ -47,6 +47,7 @@ from .work import (
     job,
     refuse_newer,
     store_file,
+    store_kind,
 )
 
 # ---------------------------------------------------------------- cards from past rounds (#110)

@@ -65,3 +65,15 @@ def test_the_page_says_how_many_rounds_tested_a_topic_and_a_sub_topic():
     assert [(s["id"], s["times"]) for s in t["subtopics"]] == [("RENAL-02a", 1), ("RENAL-02b", 1)]
     st["topics"][TOPIC].pop("attempts")
     assert cme.page_doc(st)["topics"][0]["times"] is None
+
+
+def test_a_sub_topic_of_a_retired_topic_is_refused_and_the_reason_tells_tested_from_new():
+    st = ledger()
+    assert plan(st, topic=TOPIC)["items"][0]["reason_code"] == "new"
+    play(st, D1, [item()])
+    assert plan(st, topic=TOPIC)["items"][0]["reason_code"] == "repeat"
+    area = next(v for v in st["blueprint"].values() if TOPIC in v["topics"])
+    area["topics"][TOPIC] += " (retired)"
+    for given in (TOPIC, "RENAL-02b"):
+        with pytest.raises(cme.CmeError):
+            plan(st, topic=given)

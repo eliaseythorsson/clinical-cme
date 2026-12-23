@@ -28,7 +28,10 @@ the main page's present address. Rounds stay in the chat.
   of its own made before. A ledger that names none is `own` when it knows a deck's link and `page`
   otherwise. `own` behaves exactly as before, `templates/deck.html` included, until the cards have been moved
   and `settings --deck-home page` says so. The ledger format does not change: an older engine drops
-  `deck.home` but carries the top-level `cards_on_page`, which says the same.
+  `deck.home` but carries the top-level `cards_on_page`, which says the same and lists what the page was
+  sent. A round such an engine saves goes to the old deck, or to one it makes; the next engine that
+  knows the home sees a round the page was never sent and owes its cards again from the session
+  document, and asks again for a rewrite that went the same way.
 - **Several files.** A plugin file over 256 KiB is held for review, and one page with everything in it
   would pass that. The page is `templates/folio/`, served at the same relative paths; `index.html`
   carries the version. Home is drawn by the first four scripts and asks for its file before they have
@@ -76,7 +79,7 @@ something wrong, and to open the case it came from. The new rule is **never that
 - **One bundled file**: over the review limit, and a change to one view would be read as a change to
   all.
 - **Raising the ledger format** for `deck.home`: every device on an older plugin would stop saving
-  rounds, for a field the carried one already protects.
+  rounds, for a home and a list of rounds that a carried record already keeps.
 - **Showing a closed gap's note only**: an entry that appears when its gap closes says of every other
   miss that it is still open.
 
@@ -88,3 +91,5 @@ something wrong, and to open the case it came from. The new rule is **never that
 - Gaps from before this have no origin. `misconceptions` lists them with the rounds they may have come
   from, for notes written once and read by the owner before they are stored; one without a match
   shows nothing.
+- An older engine writes a page file without past misconceptions until a newer one writes the next, and
+  drops the origin of a gap that it closes or writes again: those entries are gone.

@@ -45,7 +45,7 @@ from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
 from .spacing import spacing_policy
-from .store import NEUTRAL, commit, store_kind
+from .store import NEUTRAL, commit
 from .usage import caps_off, card_caps, card_figure_room, cards_per_round, flashcards_on
 from .utilities import (
     CmeError,
@@ -74,6 +74,7 @@ from .work import (
     publish_text,
     refuse_newer,
     store_file,
+    store_kind,
     work_info,
 )
 
@@ -1113,16 +1114,16 @@ def note_cards_to_sign(st, sid, released, plan, today):
         st[CARDS_TO_SIGN_KEY] = (keep + new)[-CARDS_TO_SIGN_MAX:]
 
 
-def seed_cards_to_sign(st, docs):
+def seed_cards_to_sign(st, docs, today):
     """`settings --deck-home page`: the cards of earlier rounds that name the claims they rest on
-    (`rests_on`, #757; released before cards said `signed`), from the session documents `docs`, so that
+    (`rests_on`, #757), from the session documents `docs`, so that
     their signatures, those made on the old deck's cards too, reach the page once the bank has them.
     Returns how many were added."""
     held = {e["fact"] for e in cards_to_sign(st) + cards_unsigned(st)}
     new = {}
     for doc in sorted(docs, key=lambda d: id_num(d.get("id"))):
         for c in doc.get("cards") or []:
-            if not isinstance(c, dict) or CARD_SIGNED in c or c.get("fact") in held:
+            if not isinstance(c, dict) or c.get("fact") in held:
                 continue
             new.pop(c.get("fact"), None)  # a later card on the fact takes its place
             on = c.get(CARD_CLAIMS) if isinstance(c.get(CARD_CLAIMS), list) else []
@@ -1134,6 +1135,9 @@ def seed_cards_to_sign(st, docs):
                     "round": c.get("session") or doc.get("id"),
                     "made": c.get("released") or doc.get("date") or "",
                 }
+                said = c.get(CARD_SIGNED)  # a deck page of its own did not keep this field
+                if isinstance(said, dict) and parse_date(said.get("on")):
+                    new[c["fact"]].update(signed=said["on"], found=iso(today))
     if new:
         st[CARDS_TO_SIGN_KEY] = (list(new.values()) + cards_to_sign(st))[-CARDS_TO_SIGN_MAX:]
     return len(new)
@@ -2402,7 +2406,12 @@ def set_deck_home(st, home, url, today):
         if url:
             die("--deck-url goes with --deck-home own")
         if led["url"] or not kept:
-            kept = {"on": iso(today), "url": led["url"], "signing": led.get("signing")}
+            kept = {
+                "on": iso(today),
+                "url": led["url"],
+                "signing": led.get("signing"),
+                "sent": list(led["sessions"]),
+            }
         st[CARDS_ON_PAGE] = kept
         led["url"] = None
     else:
@@ -2551,6 +2560,8 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     if deck is not None and (own or deck.get("summary") or not led["as_of"]):
         led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
         led["as_of"] = iso(today)
+    if not own and isinstance(st.get(CARDS_ON_PAGE), dict):  # ledger.reclaim_cards goes by it
+        st[CARDS_ON_PAGE].update(sent=list(led["sessions"]), page_signing=led.get("signing"))
     st["deck"] = led
     files = []
     if rounds or moved or unmarked or replied:
@@ -2993,7 +3004,8 @@ def deck_feedback(st, summary, today, sid=None):
     suspended = deck_fact_list(summary.get("suspended"))
     # a round's cards the deck never got are owed again, once, those asked for since its own file
     # went (`-rq`) too; a rewrite sent on its own (no session document holds it) is asked for again
-    lost = deck_lost(led, merged)
+    on_page = st[CARDS_ON_PAGE] if isinstance(st.get(CARDS_ON_PAGE), dict) else {}
+    lost = deck_lost(led, merged) | set(on_page.get("lost") or [])
     again = [x for x in sorted(lost) if round_of_file(x) and x not in (led.get("resent") or [])]
     if again:
         led["owed"] = list(dict.fromkeys(list(led.get("owed") or []) + again))
@@ -3008,6 +3020,8 @@ def deck_feedback(st, summary, today, sid=None):
     note_deck_deleted(st, summary)
     note_deck_signed(st, summary)
     led["rewrite_sent"] = rewritten
+    if on_page.get("lost"):  # a rewrite written again, or dropped, leaves the list
+        on_page["lost"] = [x for x in on_page["lost"] if x in rewritten.values()]
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
     changed = [

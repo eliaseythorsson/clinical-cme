@@ -161,7 +161,7 @@ request → `requests.md`.
    artifacts to find **Clinical CME**, unless a link or folder was given): `data/state.json`,
    `data/page.json`, `data/prepared.json` and `index.html` as saved local files, never into
    the conversation, noting the version read; and the page's settings document `cme/prefs`.
-   A page without the ledger: setup stopped (`onboarding.md`). No store → `store.md` §3.
+   No ledger came: list the page's files; `store.md` §5 says what it means. No store → its §3.
 2. **One shell call**, right after step 1: a read from an earlier message or before a pause is
    read again (`next.store_age` says when the copy looks old: then read again before the first
    message if another chat may have saved). Copy the saved files once, as

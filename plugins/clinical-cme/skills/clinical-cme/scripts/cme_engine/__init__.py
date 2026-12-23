@@ -85,6 +85,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)
+#     cards an older engine sent elsewhere (ADR 0042)
 #   themed_blocks.py
 #     themed blocks (ADR 0003)
 #   page.py

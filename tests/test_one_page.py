@@ -519,3 +519,189 @@ def test_a_session_says_what_the_round_was_made_of(tmp_path):
     lists = {"sessions": [{"id": "S0000", "date": "2026-01-01"}], "reviews": [], "library": []}
     assert cme.page_doc(st, lists)["sessions"][1].get("mix") is None
     assert cme.page_session(doc)["mix"] == want
+
+
+# ---- a store that was set up is never set up again; a page that is not whole
+
+
+INIT = ("init", "--blueprint", BLUEPRINT, "--work")
+
+
+@pytest.mark.parametrize("kept", ["data/page.json", "data/state.json", "data/sessions/S0001.json"])
+@pytest.mark.parametrize("first", [(), ("--page-first",)])
+def test_setup_refuses_a_store_copy_with_any_sign_of_a_learner(work, kept, first):
+    work.init()
+    shutil.rmtree(work.store("data"))
+    work.write("store/" + kept, {"id": "S0001"})  # what one failed read left of the store
+    work.forget_job()
+    r = work.run(*INIT, work.path, *first, ok=False)
+    assert r.returncode and "was set up before" in r.stdout
+    assert not os.path.exists(work.pub())
+    if not first:  # only when the learner asked for it
+        work.run_json(*INIT, work.path, "--start-over")
+
+
+def test_a_page_whose_setup_stopped_takes_the_ledger_and_the_step_says_what_to_check(work):
+    out = work.run_json(*INIT, work.path, "--page-first")
+    assert "data/state.json" in out["before_publish"] and "data/page.json" in out["before_publish"]
+    for f in out["files"]:
+        dst = work.store(*f["as"].split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy(f["path"], dst)
+    work.forget_job()  # another day, the page read into the store copy
+    assert "before_publish" in work.run_json("--today", DAY, *INIT, work.path)
+
+
+def test_a_folder_that_lost_its_ledger_is_not_written_over(work):
+    work.init()
+    os.remove(work.ledger)
+    work.forget_job()
+    other = os.path.join(work.path, "new")
+    work.run_json("--today", DAY, *INIT, other)
+    r = work.run("publish", "--work", other, "--to", work.store(), ok=False)
+    assert r.returncode and "was set up before" in r.stdout and not os.path.exists(work.ledger)
+
+
+@pytest.mark.parametrize("fault", ["missing", "older"])
+def test_a_folders_page_that_is_not_whole_is_published_again_and_said(work, fault):
+    work.init()
+    part = work.store("js", "cards.js")
+    os.remove(part) if fault == "missing" else Path(part).write_text("// 5.x", encoding="utf-8")
+    work.forget_job()
+    work.open(today=DAY)
+    out = settings(work, "--config", '{"testing": true}')
+    assert set(FILES) <= set(served(out)) and out["page_upgraded"]["to"] == cme.PAGE_VERSION
+    assert any("1 file(s) of the page" in w for w in out["warnings"])
+    out = settings(work, "--config", '{"testing": false}')
+    assert "warnings" not in out  # in the publish set now
+
+
+def test_a_page_store_is_repaired_on_request_and_warns_when_the_page_was_not_read(work):
+    work.init()
+    work.forget_job()
+    work.open("--version", "3", today=DAY)
+    assert not set(FILES) & set(served(settings(work, "--config", '{"testing": true}')))
+    assert set(FILES) <= set(served(settings(work, "--republish-page")))
+    os.remove(work.store("index.html"))
+    work.forget_job()
+    work.open("--version", "3", today=DAY)
+    out = settings(work, "--config", '{"testing": true}')
+    assert any("index.html was not in the store copy" in w for w in out["warnings"])
+    assert set(FILES) <= set(served(settings(work, "--republish-page")))
+    newer = '<meta name="cme-page-version" content="99.0.0">'
+    work.write("store/index.html", newer)
+    work.forget_job()
+    work.open("--version", "3", today=DAY)
+    assert work.run("settings", "--work", work.path, "--republish-page", ok=False).returncode
+
+
+def test_starting_over_keeps_the_link_and_sends_no_page_that_is_there(work):
+    work.init()
+    work.forget_job()
+    work.open("--version", "3", today=DAY)
+    settings(work, "--link", LINK)
+    out = work.run_json("--today", DAY, *INIT, work.path, "--start-over")
+    assert ledger(work)["page_link"] == LINK and not set(FILES) & set(served(out))
+
+
+def test_open_says_where_the_cards_live(work):
+    work.init()
+    work.forget_job()
+    assert work.open("--version", "3", today=DAY)["deck_home"] == "page"
+    st = work.read_ledger()
+    work.write_ledger(dict(st, deck={"url": URL}))
+    work.forget_job()
+    assert work.open("--version", "3", today=DAY)["deck_home"] == "own"
+
+
+# ---- conditions of the cards and of what a physician signed
+
+
+def test_a_figure_only_an_unsigned_claim_states_is_not_signed(tmp_path):
+    """Both ways to say "signed" wrongly: a signed claim that states no figure beside a card that
+    does, and what an author wrote into the plan."""
+    blank = "Give widgetol {{c1::40 mg}} once daily."
+    word = held_by_bank("b1", "signed", "Widgets hum.", kind="mechanism", signed="2026-12-01")
+    recorded(tmp_path / "x", [word], blank)
+    (kit,) = (tmp_path / "x").rglob("kit_questions.md")
+    plan = {}
+    cme.checks_compose(str(kit.parent), plan, "2026-12-13")
+    (card, *_) = cme.parse_cards(kit.read_text(encoding="utf-8"))[0]
+    assert plan[cme.CARDS_SIGNATURES_KEY][cme.card_digest(card)]["on"] is None
+
+
+def test_claims_the_bank_does_not_all_hold_are_not_followed(tmp_path):
+    held = held_by_bank("b1", "corroborated", "Widgets hum.", kind="mechanism")
+    own = dict(new_claim("lib9", kind="mechanism", statement="Widgets whirr."), origin="library")
+    recorded(tmp_path / "x", [held, own], "Widgets {{c1::hum}}.")
+    (kit,) = (tmp_path / "x").rglob("kit_questions.md")
+    plan = {}
+    cme.checks_compose(str(kit.parent), plan, "2026-12-13")
+    for noted in plan[cme.CARDS_SIGNATURES_KEY].values():
+        assert None not in noted["claims"]
+
+
+def test_a_signature_an_author_wrote_into_the_plan_is_taken_out(tmp_path):
+    from test_finish_prepare import Next
+
+    nxt = Next(tmp_path).setup()
+    nxt.check()
+    plan = nxt.read_json("next", "plan.json")
+    plan[cme.CARDS_SIGNATURES_KEY] = {"f" * 16: {"on": "2020-01-01", "claims": []}}
+    nxt.write("next/plan.json", plan)
+    nxt.finish()
+    kept = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["plan"]
+    assert "f" * 16 not in kept.get(cme.CARDS_SIGNATURES_KEY, {})
+
+
+def test_the_cards_followed_for_a_signature(monkeypatch):
+    st, day = cme.new_state(cme.parse_date(DAY)), cme.parse_date(DAY)
+    card = dict(CARD, signed=False)
+    cme.note_cards_to_sign(st, "S0001", [dict(card, unsigned=True)], planned(), day)
+    assert cme.cards_to_sign(st) == []  # it has its own list
+    cme.note_cards_to_sign(st, "S0001", [card], planned(), day)
+    cme.note_cards_to_sign(st, "S0001", [], planned(), day)  # the round saved again without it
+    assert cme.cards_to_sign(st) == []
+    refs = ["rnd-0123456789abcdef@CARD-%02da#1" % n for n in range(1, 11)]
+    st["cards_to_sign"] = [
+        {"fact": "a/b/c%d" % n, "claims": [r], "round": "S0000"} for n, r in enumerate(refs)
+    ]
+    seen = set()
+    for n in range(1, 6):  # a few a preparation, in turn, so that none is left out
+        st["next_id"] = "S%04d" % n
+        got = cme.waiting_subtopics(st)
+        assert len(got) == cme.TO_SIGN_READ
+        seen |= set(got)
+    assert len(seen) == 10
+    monkeypatch.setattr(cme, "CARDS_TO_SIGN_MAX", 3)
+    cme.note_cards_to_sign(st, "S0009", [card], planned(), day)
+    kept = [e["fact"] for e in st["cards_to_sign"]]
+    assert len(kept) == 3 and kept[-1] == "a/b/c"
+
+
+def test_at_the_move_the_day_a_card_already_carried_goes_to_the_page():
+    st = cme.new_state(cme.parse_date(DAY))
+    ref = {"id": REF.split("@")[0], "point": REF.split("@")[1]}
+    cards = [
+        dict(CARD, rests_on=[ref], signed={"on": "2026-10-30"}, released=DAY),
+        dict(CARD, fact="a/b/d", rests_on=[ref], signed=False, released=DAY),
+    ]
+    assert cme.seed_cards_to_sign(st, [{"id": "S0001", "cards": cards}], cme.parse_date(DAY)) == 2
+    assert cme.deck_signed(st) == [
+        {"id": cme.deck_card_id("a/b/c"), "session": "S0001", "signed": "2026-10-30"}
+    ]
+
+
+def test_a_step_with_nothing_to_send_names_the_home():
+    assert cme.deck_nothing_sent({}) == {"home": "page", "files": []}
+    assert cme.deck_nothing_sent({"deck": {"url": URL}})["url"] == URL
+
+
+def test_the_page_file_of_a_moved_deck_and_of_an_older_rounds_mix():
+    st = cme.new_state(cme.parse_date(DAY))
+    st["cards_on_page"] = {"on": DAY, "url": None}
+    assert cme.page_doc(st)["deck"]["home"] == "page"
+    mix = {"mcqs": 1, "focused": 2, "case": True}
+    lists = {"sessions": [{"id": "S0001", "date": DAY, "mix": mix}], "reviews": [], "library": []}
+    st["previous"] = [{"id": "S0001", "date": DAY}]  # an old entry that does not say
+    assert cme.page_doc(st, lists)["sessions"][0]["mix"] == mix

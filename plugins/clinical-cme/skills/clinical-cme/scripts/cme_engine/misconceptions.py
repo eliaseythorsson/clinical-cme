@@ -8,7 +8,7 @@ import re
 from .blueprint import bp_subtopics, is_retired
 from .constants import DISPUTE_OUTCOMES, LEARNER_SET
 from .scheduling import adjusted_item_mastery
-from .utilities import clip, is_case
+from .utilities import clip, id_num, is_case
 
 # ---------------------------------------------------------------- past misconceptions (ADR 0042)
 #
@@ -177,14 +177,18 @@ def overruled(state):
 
 
 def drop_overruled(state):
-    """Take the note off every origin whose item the learner's version stands on: for good, since
-    the round that says so leaves the ledger in time."""
+    """Take the note off every origin whose item the learner's version stands on, and off every one of
+    a topic they stopped or a gap they closed: for good, since the round that says so leaves the
+    ledger in time."""
     won = overruled(state)
-    if not won:
+    stopped = {tid for tid, t in state["topics"].items() if t.get("stopped")}
+    # a gap the learner closed: also what it was about before, on another sub-topic
+    closed = {g.get("id") for g in state["resolved"] if g.get("closed_by") == "learner"} - {None}
+    if not (won or stopped or closed):
         return
 
     def beaten(topic, o):
-        return bool(
+        return topic in stopped or bool(
             {(o.get("session"), o.get("item"), topic), (o.get("session"), None, topic)} & won
         )
 
@@ -195,7 +199,12 @@ def drop_overruled(state):
                 {k: o[k] for k in ("session", "item", "subtopic") if o.get(k)}, **{OVERRULED: True}
             )
     if state.get(PAST_NOTES):
-        state[PAST_NOTES] = [e for e in state[PAST_NOTES] if not beaten(e.get("topic"), e)]
+        state[PAST_NOTES] = [
+            e
+            for e in state[PAST_NOTES]
+            if not beaten(e.get("topic"), e)
+            and not {str(e.get("id")), str(e.get("id")).rpartition("-")[0]} & closed
+        ]
 
 
 def page_misconceptions(state, sessions):
@@ -213,6 +222,9 @@ def page_misconceptions(state, sessions):
         for e in state.get(PAST_NOTES) or []
         if isinstance(e, dict)
     ]
+    # of two notes on one item the older gap's is shown, whichever of them is open: an entry that
+    # changed when a gap closed would say so
+    rows.sort(key=lambda r: (id_num(r[0]), str(r[0])))
     for gid, tid, sub, o in rows:
         t = state["topics"].get(tid) or {}
         if not gid or not noted(o) or not (t.get("last") or t.get("mastery") is not None):

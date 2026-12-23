@@ -197,6 +197,31 @@ def in_work(work, name):
     return path if path and os.path.isfile(path) else None
 
 
+def store_kind(info):
+    """The job's store: "page" (read with a version: the assistant carries the publish set) or
+    "folder" (the engine writes it)."""
+    return info.get("kind") or ("page" if info.get("version") else "folder")
+
+
+def store_signs(store):
+    """The paths in the folder `store` that only a learner who is set up has: the ledger, the page
+    file, a prepared round, check records, or a session, review or card file."""
+    if not store or not os.path.isdir(store):
+        return []
+    found = [
+        rel
+        for rel in (STATE_PATH, PAGE_PATH, OLD_INDEX_PATH, PREPARED_PATH, GUIDELINES_PATH)
+        if any(
+            os.path.isfile(os.path.join(store, *p.split("/"))) for p in (rel, os.path.basename(rel))
+        )
+    ]
+    for d in ("data/sessions", "data/reviews", "sessions", "reviews", "cards"):
+        folder = os.path.join(store, *d.split("/"))
+        if os.path.isdir(folder) and any(n.endswith(".json") for n in os.listdir(folder)):
+            found.append(d)
+    return found
+
+
 def store_copy_file(store, rel):
     """A store file in a local copy of the store: at its store path, or flat (the data/ folder
     left out, or the bare file name), as a read tool may have saved it."""
@@ -266,10 +291,11 @@ def publish_text(work, rel, text):
     return path
 
 
-def publish_copy(work, rel, src):
-    """Put a file into the publish set as it is, byte for byte (a font or a picture too)."""
+def publish_bytes(work, rel, data):
+    """Put a file into the publish set byte for byte (a font or a picture too)."""
     path = publish_path(work, rel)
-    shutil.copyfile(src, path)
+    with open(path, "wb") as fh:
+        fh.write(data)
     return path
 
 

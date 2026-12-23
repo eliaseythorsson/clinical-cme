@@ -105,7 +105,7 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .store import ROUND, commit, store_kind
+from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
 from .usage import apply_prefs, figures_status, listening_status, podcast_sources
@@ -149,6 +149,7 @@ from .work import (
     job,
     refuse_newer,
     store_file,
+    store_kind,
     work_info,
 )
 

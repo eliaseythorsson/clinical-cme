@@ -1,7 +1,7 @@
 # Commands
 
 Every `scripts/cme.py` command with its options (generated). What one command reads, writes
-and prints is its own file, `commands/<command>.md`: read that one; this only for options.
+and prints is its own file, `commands/<command>.md`: read that one.
 The work folder's files are in `work_folder.md`, the round's clock in `round_clock.md`.
 Section numbers are the old `state_schema.md`'s; a bare § is this file's.
 
@@ -51,7 +51,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
 | `misconceptions --work W --list FILE \| --notes FILE` |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--link URL]` |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--link URL] [--republish-page]` |
 | `theme --work W [--set DOMAIN \| --another]` |
 | `blueprint-export --work W --out DIR` |
 | `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] [--link URL]` |
