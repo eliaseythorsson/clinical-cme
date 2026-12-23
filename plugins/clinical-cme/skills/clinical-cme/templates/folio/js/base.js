@@ -102,9 +102,10 @@ window.Folio = (function(){
   // ---- time ----------------------------------------------------------------------------------------------
   const wait = (ms) => new Promise(res => setTimeout(res, ms));
   const LIMIT = 10000;                       // no call is waited for longer: one never answered would hold the page
+  // The error says so (`late`) and holds the call itself (`call`): what was given up may still arrive.
   async function inTime(call, ms){
     let timer;
-    const late = new Promise((res, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("no answer"), {late: true})), ms || LIMIT); });
+    const late = new Promise((res, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("no answer"), {late: true, call: () => call})), ms || LIMIT); });
     try { return await Promise.race([call, late]); } finally { clearTimeout(timer); }
   }
 
