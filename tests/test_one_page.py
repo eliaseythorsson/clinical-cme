@@ -480,3 +480,42 @@ def test_a_claim_signed_later_reaches_the_card_with_its_day(tmp_path):
     assert cme.claims_cards_signed({"claims": [edit]}, st, path, fixed)["signed_later"] == 1
     disputed = dict(bank["claims"][0], dispute={"at": "2026-12-15"})
     assert cme.claims_cards_signed({"claims": [disputed]}, st, path) is None
+
+
+# ---- the page's own address, and what a round was made of
+
+
+LINK = "https://claude.ai/artifact/" + SLUG
+
+
+def test_the_page_knows_its_own_address_once_it_is_given(work):
+    out = ("init", "--work", work.path, "--blueprint", BLUEPRINT)
+    assert work.run(*out, "--page-link", "http://x", ok=False).returncode
+    work.run_json("--today", DAY, *out, "--page-link", SLUG)
+    assert page_file(work)["link"] == LINK and not cme.shape_problems(ledger(work))
+    other = LINK.replace("0123abcd", "4567abcd")
+    settings(work, "--page-link", other, "--config", json.dumps({"claims_first": True}))
+    page = page_file(work)
+    assert page["link"] == other and page["tools"]["pages"][0]["link"] == other
+    assert work.run("settings", "--work", work.path, "--page-link", "x y", ok=False).returncode
+
+
+def test_a_session_says_what_the_round_was_made_of(tmp_path):
+    rnd = page_round(tmp_path, home=None)
+    rnd.save()
+    (e,) = page_file(rnd)["sessions"]
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    items = ledger(rnd)["sessions"][0]["items"]
+    kinds = [i["type"] for i in items]
+    want = {
+        "mcqs": kinds.count("mcq"),
+        "focused": kinds.count("focused"),
+        "case": "case" in kinds,
+    }
+    assert e["mix"] == doc["mix"] == want
+    # an old round: from the ledger when it holds it, else what its document says, else nothing
+    st = ledger(rnd)
+    assert cme.page_doc(st)["sessions"][0]["mix"] == want
+    lists = {"sessions": [{"id": "S0000", "date": "2026-01-01"}], "reviews": [], "library": []}
+    assert cme.page_doc(st, lists)["sessions"][1].get("mix") is None
+    assert cme.page_session(doc)["mix"] == want

@@ -201,7 +201,9 @@ def test_page_file_has_the_documented_shape_and_empty_slots_for_what_is_to_come(
         "websites",
         "misconceptions",
         "maintainer",
+        "link",
     ]
+    assert page["link"] is None
     assert page["misconceptions"] == [] and page["maintainer"] is None
     assert page["websites"] == []  # no site to add yet (#733)
     assert page["tools"] is None  # nothing set up beyond rounds: no Your tools tab (#439)

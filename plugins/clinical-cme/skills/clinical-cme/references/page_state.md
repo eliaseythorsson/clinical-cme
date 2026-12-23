@@ -21,7 +21,8 @@ the card files (`deck.md`), and the ledger when the learner exports.
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
-               "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true}],
+               "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true,
+               "mix": {"mcqs": 0, "focused": 1, "case": true}}],
  "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned", "times": 2}],
  "round": {"mix": {"mcqs": 0, "focused": 1, "case": true}, "set_at": "2026-10-08T09:12:00Z", "minutes": 35,
            "minutes_per": {"mcq": 5, "focused": 10, "case": 25}, "limits": {"mcqs": [0, 10], "focused": [0, 6]},
@@ -48,7 +49,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
  "tools": null, "websites": ["www.example-society.org"],
  "misconceptions": [{"id": "M-G0007", "topic": "RENAL-02", "subtopic": "RENAL-02b", "had": "You took …", "right": "It is …",
                      "session": "S0002", "item": "Q2", "point": "②"}],
- "maintainer": null}
+ "maintainer": null, "link": "https://claude.ai/artifact/…"}
 ```
 
 - `sessions` (newest first) and `reviews` list the past; a session's `url` is there when its
@@ -120,6 +121,8 @@ the card files (`deck.md`), and the ledger when the learner exports.
   neither, nor a date; by topic. Left out: a gap from the deck or a hidden retest, a topic not tested
   yet, one without its document, and one where the learner's version stands (`disputes.md`: a gap they
   closed, a topic stopped, a higher score of theirs, a dispute won).
+- `link`: this page's own address (`settings --page-link`), null until it was given; `mix` of a
+  session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else.
 - `tools` (issue #439): what the page's **Your tools** tab shows, null for a learner with none of

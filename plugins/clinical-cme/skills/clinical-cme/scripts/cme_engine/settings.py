@@ -20,7 +20,7 @@ from .constants import (
 )
 from .ledger import fill_defaults, to_previous
 from .network import suggest_network, take_network
-from .page import position_lapses
+from .page import position_lapses, set_page_link
 from .record import lapse_positions, position_for_round, standing_positions
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
@@ -518,6 +518,8 @@ def cmd_settings(args):
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
+    if args.page_link:
+        set_page_link(st, args.page_link)
     if args.deck_url and not args.deck_home:
         die("--deck-url goes with --deck-home own")
     deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None

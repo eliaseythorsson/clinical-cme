@@ -1293,7 +1293,7 @@ COMMANDS = (
     ),
     (
         "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
-        "[--deck-url URL]]`",
+        "[--deck-url URL]] [--page-link URL]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
@@ -1316,7 +1316,8 @@ COMMANDS = (
         "`deck.home`; the old link is kept in `cards_on_page`); `--deck-home own`: back to that page, or "
         "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
         "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
-        "from the session documents in the store copy).",
+        "from the session documents in the store copy). `--page-link`: the page's own address, shown on the "
+        "page.",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",
@@ -1337,7 +1338,8 @@ COMMANDS = (
         "`files` and `send_to`.",
     ),
     (
-        "`init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first]`",
+        "`init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] "
+        "[--page-link URL]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and "
         "`labels_needed`"

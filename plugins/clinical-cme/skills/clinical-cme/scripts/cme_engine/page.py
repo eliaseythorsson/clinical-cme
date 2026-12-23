@@ -19,7 +19,7 @@ from .constants import (
     ROUND_LIMITS,
     SKILL_REPO,
 )
-from .layout import CARDS_ON_PAGE, PAGE_SCHEMA, deck_home
+from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
 from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
 from .spacing import spacing_policy, spacing_preset
@@ -41,7 +41,7 @@ from .usage import (
     round_mixes,
     usage_mode,
 )
-from .utilities import LIBRARY_REPO_RE, id_num, parse_date
+from .utilities import LIBRARY_REPO_RE, die, id_num, is_case, parse_date
 
 # ---------------------------------------------------------------- the page file
 #
@@ -73,7 +73,18 @@ PAGE_SESSION_KEYS = (
     "format",
     "drill",
     "reflected",
-)  # `minutes`: the active time of the round (idle time cut)
+    "mix",
+)  # `minutes`: the active time of the round (idle time cut); `mix`: round_mix_played
+
+
+def round_mix_played(s):
+    """{"mcqs", "focused", "case"} of a round of the ledger as it was played, or None when its entry
+    does not say."""
+    counts = [s.get(k) for k in ("mcqs", "focused")]
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in counts):
+        return None
+    case = any(is_case(it) for it in s.get("items") or [])
+    return {"mcqs": counts[0], "focused": counts[1], "case": case}
 
 
 def page_session(doc):
@@ -310,6 +321,7 @@ def page_doc(st, lists=None):
             st, {e["id"] for e in sessions if e.get("id") and not e.get("url")}
         ),
         "maintainer": page_maintainer(st),
+        "link": _artifact_link(st.get(PAGE_LINK)),  # this page's own address, when it was given
     }
 
 
@@ -340,6 +352,7 @@ def _page_sessions(st, carried):
         if isinstance(s.get("score"), (int, float)):
             e["score"] = s["score"]
         e["reflected"] = s["id"] != st.get("unreflected")
+        e["mix"] = round_mix_played(s) or e.get("mix")
     return sorted(
         sessions.values(), key=lambda x: (x.get("date") or "", id_num(x.get("id"))), reverse=True
     )
@@ -551,6 +564,14 @@ def _page_tasks(prof):
     return out
 
 
+def set_page_link(st, link):
+    """`init` and `settings --page-link`: the address of the learner's page, kept in the ledger."""
+    known = _artifact_link(link)
+    if not known:
+        die("--page-link must be the Clinical CME page's claude.ai link or its slug")
+    st[PAGE_LINK] = known
+
+
 def page_maintainer(st):
     """The links to the owner's signing page and inbox, or None for every other learner: one with
     an inbox alone was invited to send claims and is not the owner."""
@@ -576,7 +597,7 @@ def page_tools(st):
             "name": "This page",
             "what": "Your store: the ledger, every session and review, and this page. Rounds read "
             "and save it; Export gives a full backup.",
-            "link": None,
+            "link": _artifact_link(st.get(PAGE_LINK)),
         }
     ]
     if signing:

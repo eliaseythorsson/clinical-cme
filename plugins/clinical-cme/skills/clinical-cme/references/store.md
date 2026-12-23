@@ -113,7 +113,8 @@ the rules for every store, updating the page): `publishing.md`.
    Cards), `downloads` (Export): `{"db": {}, "user": {}, "downloads": {}}`. Pin the page if the app
    can. (A folder or carried files: skip this step.)
 2. After the questions (`onboarding.md` §2): `python3 cme.py --today <date> init --work <work>
-   --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json` (or a
+   --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json --page-link
+   <the page's link, when there is one>` (or a
    blueprint drafted for the learner's specialty in the same JSON shape, or as Markdown like
    `templates/blueprint.md`). It adds the first ledger and the page file to `files`.
    **The page**: publish them to that same artifact, keeping its other files, pinned to its

@@ -7,8 +7,7 @@ Section numbers are the old `state_schema.md`'s; a bare § is this file's.
 
 ## 6. Commands
 
-Every command the protocol uses takes the work folder, `--work W`, and no other path of the
-store: `open` (or `start --store`) notes where the store copy is, and the rest is found by
+Every command takes the work folder, `--work W`, and no other path of the store: `open` (or `start --store`) notes where the store copy is, and the rest is found by
 fixed names (`work_folder.md` §6.1). A command that writes puts its files into the publish set (`W/publish/`)
 and prints the whole set as `files` (`as`: the store path, `path`: the local file, in write
 order with the ledger last) and `publish`, the path of the manifest `W/publish.json`.
@@ -52,10 +51,10 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
 | `misconceptions --work W --list FILE \| --notes FILE` |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]]` |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--page-link URL]` |
 | `theme --work W [--set DOMAIN \| --another]` |
 | `blueprint-export --work W --out DIR` |
-| `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first]` |
+| `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] [--page-link URL]` |
 
 Maintenance tools, outside the protocol; they take their own files and folders:
 

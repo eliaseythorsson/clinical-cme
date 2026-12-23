@@ -14,6 +14,7 @@ PREPARED_PATH = (
     "data/prepared.json"  # the next round's short questions, drafted ahead (see cmd_prepare)
 )
 PAGE_SCHEMA = 1
+PAGE_LINK = "page_link"  # in the ledger: the page's own https address, once it was given
 
 
 def session_path(sid):

@@ -160,6 +160,12 @@ def session_doc_a(rnd, sid, md, today):
         "reflected": False,
     }
     if rnd.get("items"):
+        kinds = [it.get("type") for it in rnd["items"]]
+        doc["mix"] = {
+            "mcqs": kinds.count("mcq"),
+            "focused": kinds.count("focused"),
+            "case": any(is_case(it) for it in rnd["items"]),
+        }
         ms = [adjusted_item_mastery(it)[0] for it in rnd["items"]]
         doc["score"] = round(sum(ms) / len(ms), 2)
     return doc

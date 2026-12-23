@@ -19,7 +19,7 @@ from .constants import (
     SKILL_REPO,
     SKILL_VERSION,
 )
-from .layout import BLUEPRINT_PATH, PAGE_PATH, STATE_PATH
+from .layout import BLUEPRINT_PATH, PAGE_LINK, PAGE_PATH, STATE_PATH
 from .ledger import (
     blank,
     check_schema,
@@ -31,6 +31,7 @@ from .ledger import (
     upgrades_needed,
 )
 from .misconceptions import page_blueprint
+from .page import set_page_link
 from .round_text import publish_page_files
 from .settings import check_setting_changes, round_estimate
 from .spacing import spacing_status
@@ -97,15 +98,18 @@ def cmd_init(args):
         or dt.date.today()
     )
     os.makedirs(work, exist_ok=True)
-    info = work_info(work)
+    info, old = work_info(work), {}
     if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
         die(
             "the store read into this work folder already holds a ledger: change it with `settings`, "
             "or pass --start-over if the learner asked to start again from nothing"
         )
     if info.get("state") and os.path.isfile(info["state"]):
-        refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
+        old = current_ledger(work, info)[0]
+        refuse_newer(old)  # never a way around the refusal
     st = new_state(today)
+    if args.page_link or old.get(PAGE_LINK):  # started over in the same page
+        set_page_link(st, args.page_link or old[PAGE_LINK])
     deep_merge(st["profile"], profile)
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}

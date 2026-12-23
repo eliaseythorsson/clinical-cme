@@ -19,7 +19,7 @@ from .constants import (
     SCHEMA,
     SKILL_VERSION,
 )
-from .layout import CARDS_ON_PAGE
+from .layout import CARDS_ON_PAGE, PAGE_LINK
 from .misconceptions import BLUEPRINT_FILE, PAST_NOTES, cut_resolved
 from .scheduling import ensure_topic
 from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
@@ -276,6 +276,7 @@ LEDGER_OPTIONAL = {
 # the mark stays on the card.
 # `cards_to_sign`: the cards released on claims no physician had signed (cards.py), each {fact, claims,
 # round, made, signed, found}: a newer engine tells the page when one is signed; an older one does not.
+# `page_link`: the learner's page's own address, for the page file; an older engine carries it.
 # `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
 # it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
 # `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
@@ -297,6 +298,7 @@ LEDGER_CARRIED = {
     BLUEPRINT_FILE: str,
     CARDS_ON_PAGE: dict,
     "cards_to_sign": list,
+    PAGE_LINK: str,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
