@@ -239,6 +239,10 @@ def test_full_round_needs_only_the_work_folder_the_dates_and_the_reflection(rnd)
     started = rnd.start()
     assert started["work"] == rnd.path and os.path.isfile(rnd.p("plan.json"))
     rnd.play_to_feedback()
+    # what the examiner's form asks beside each gap: what the learner believed (ADR 0042)
+    form = rnd.read_json("round.json")
+    form["gaps"] = [dict(g, note={"had": "h", "right": "r"}) for g in form["gaps"]]
+    rnd.write("round.json", form)
     saved = rnd.save()
     assert saved["warnings"] == []
     assert names(saved) == [SESSION, PAGE_FILE, PREPARED, STATE]
@@ -361,7 +365,6 @@ def test_publish_set_carries_the_store_version_and_the_page_before_the_ledger(tm
     assert saved["page_upgraded"]["from"] == "1.0.0"
     assert names(saved) == [
         SESSION,
-        BLUEPRINT_FILE,
         *page_names()[:-1],
         PAGE_FILE,
         "index.html",

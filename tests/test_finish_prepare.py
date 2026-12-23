@@ -697,7 +697,6 @@ def test_settings_upgrades_an_old_page_read_with_the_ledger(store):
     out = settings(store, "--config", '{"testing": true}')
     assert out["page_upgraded"] == {"from": "1.0.0", "to": cme.PAGE_VERSION}
     assert [f["as"] for f in out["files"]] == [
-        "data/blueprint.json",
         *page_names()[:-1],
         "data/page.json",
         "index.html",

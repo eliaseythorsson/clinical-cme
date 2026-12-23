@@ -90,7 +90,7 @@ def turn_sent(E, args, ph, message):
         T.step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
         nxt = {"mark": T.completing(work), "then": "turn"}
         if T.deck_at_save(E, work):  # the save sends the cards to the deck (deck.md §2)
-            nxt.update(T.deck_step(), mark=T.completing(work))
+            nxt.update(T.deck_step(E, work), mark=T.completing(work))
         return "sent:feedback", nxt
     if p == T.CLOSED and not any(
         e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]

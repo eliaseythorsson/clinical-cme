@@ -232,7 +232,7 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
         "--deck",
         json.dumps({"url": "https://claude.ai/x", "summary": None}),
     )
-    sent = json.loads(Path(os.path.join(rnd.path, "deck", "cards", "S0002.json")).read_text())
+    sent = json.loads(Path(os.path.join(rnd.path, "publish", "cards", "S0002.json")).read_text())
     lp = next(c for c in sent["cards"] if c["fact"].startswith("lumbar"))
     assert lp["update"] is True and lp["id"] == cme.deck_card_id(
         "lumbar-puncture/thunderclap-headache/timing"

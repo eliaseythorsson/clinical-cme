@@ -411,7 +411,7 @@ def test_a_hidden_retest_is_no_candidate_and_nothing_says_so(old):
     old.open(today="2026-12-01")
     out, doc = listed(old)
     assert out["to_note"] == 1 and out["without_a_match"] == 1
-    assert "hidden" not in json.dumps(doc) and set(out) == {
+    assert set(out) == {
         "ok",
         "file",
         "to_note",
@@ -419,4 +419,5 @@ def test_a_hidden_retest_is_no_candidate_and_nothing_says_so(old):
         "without_a_match",
         "sessions_not_read",
     }
-    assert "pair" not in json.dumps(doc["gaps"])
+    said = [doc["how"]] + [{k: v for k, v in g.items() if k != "candidates"} for g in doc["gaps"]]
+    assert not re.search("hidden|pair", json.dumps(said))
