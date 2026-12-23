@@ -150,7 +150,7 @@ def grading_guide(listening, figures=False):
     }
     if listening:
         shapes["listening"] = {
-            "key": "<the pick's focus, as listen-match printed it: Q2.1, case.2>",
+            "key": "<the pick's focus, as listen-match printed it: Q2.1, Q2.1b, case.2>",
             "why": "one line",
         }
     if figures:

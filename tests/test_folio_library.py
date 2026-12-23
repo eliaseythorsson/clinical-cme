@@ -3,6 +3,7 @@
 same on every device, never lost without a connection. What the engine puts there: test_library.py,
 test_figures.py and test_under_the_hood.py."""
 
+import datetime as dt
 import json
 
 import pytest
@@ -12,6 +13,7 @@ from test_figures import FIGURES
 from test_library import APPLE, KEY, LIBRARY, LINK, LISTEN_KEY
 
 DONE = "cme/library-done"
+RECENT = "cme/library-recent"  # the marks of the last six weeks, dated (issue #815)
 SYNCED = {"cme-library-done-synced": "1"}
 DO, UNDO = "Mark as done", "Done, undo"
 SESSIONS = [
@@ -189,7 +191,7 @@ def test_a_browser_that_refuses_or_holds_damage_still_shows_the_list(tmp_path, s
 
 def test_a_mark_made_on_one_device_shows_on_another(tmp_path):
     phone = lib(tmp_path, ["lib-done-1"], db={}, storage=False)
-    assert phone["writes"] == [DONE] and phone["db"][DONE]["done"] == [LISTEN_KEY]
+    assert phone["writes"] == [DONE, RECENT] and phone["db"][DONE]["done"] == [LISTEN_KEY]
     computer = lib(tmp_path, db=phone["db"])
     assert marks(computer) == [DO, UNDO, DO] and computer["writes"] == []
     assert kept(computer) == {LISTEN_KEY: 1}  # a copy for use offline
@@ -211,10 +213,11 @@ def test_marks_a_browser_kept_before_5_8_1_are_added_to_the_database_once(tmp_pa
     old = {"cme-library-done": json.dumps({KEY: 1})}
     out = lib(tmp_path, done=[LISTEN_KEY], storage=old)
     assert sorted(out["db"][DONE]["done"]) == sorted([LISTEN_KEY, KEY])
-    assert out["writes"] == [DONE] and out["storage"]["cme-library-done-synced"] == "1"
+    assert out["writes"] == [DONE, RECENT] and out["storage"]["cme-library-done-synced"] == "1"
     # once synced, a mark this browser still holds is not pushed back after another device undid it
     mine = dict(SYNCED, **{"cme-library-done": json.dumps({KEY: 1, LISTEN_KEY: 1})})
-    again = lib(tmp_path, done=[LISTEN_KEY], storage=mine)
+    db = {DONE: {"done": [LISTEN_KEY]}, RECENT: {"done": {}}}
+    again = lib(tmp_path, db=db, storage=mine)
     assert again["writes"] == [] and marks(again)[0] == DO
 
 
@@ -269,3 +272,43 @@ def test_a_kept_copy_of_the_marks_is_no_reading(tmp_path):
     assert keys_done(lib(tmp_path, steps, library(), done=zero)) == ["0"]
     steps += [{"cached": None}, {"online": True}, "lib-done-2"]
     assert keys_done(lib(tmp_path, steps, library(), done=zero)) == ["0", "1", "2"]
+
+
+# ---- the dated marks a round reads (issue #815)
+
+
+def recent(out):
+    return out["db"].get(RECENT, {}).get("done")
+
+
+def test_a_mark_is_dated_under_the_code_the_engine_reads(tmp_path):
+    out = lib(tmp_path, ["lib-done-1"], library(), done=[])
+    ((day, codes),) = recent(out).items()
+    assert codes == "4a789926"  # test_listen_match.py: mark_code gives the same
+    odd = [dict(library(1)[0], kind="listening", link="https://example.org/\u00e9\U0001f600")]
+    assert list(recent(lib(tmp_path, ["lib-done-0"], odd, done=[])).values()) == ["56196b6e"]
+    # taken back: gone; marked again: there
+    assert recent(lib(tmp_path, ["lib-done-1", "lib-done-1"], library(), done=[])) == {}
+    again = lib(tmp_path, ["lib-done-1"] * 3, library(), done=[])
+    assert recent(again) == {day: "4a789926"}
+
+
+def test_marks_from_before_count_from_the_first_day_and_older_ones_leave(tmp_path):
+    old = ["S0001|reading|https://example.org/1"]
+    out = lib(tmp_path, [], library(), done=old)
+    ((day, codes),) = recent(out).items()
+    assert codes == "4a789926" and out["writes"] == [RECENT]
+    # the next visit writes nothing
+    assert lib(tmp_path, [], library(), db=out["db"])["writes"] == []
+    today = dt.date.fromisoformat(day)
+    kept, gone = (str(today - dt.timedelta(days=n)) for n in (42, 43))
+    db = dict(out["db"], **{RECENT: {"done": {kept: "4a789926", gone: "0badc0de"}}})
+    out = lib(tmp_path, ["lib-done-0"], library(), db=db)
+    assert set(recent(out)) == {kept, day} and recent(out)[kept] == "4a789926"
+
+
+def test_a_mark_made_offline_is_dated_when_it_is_sent(tmp_path):
+    steps = [{"db": "down"}, "lib-done-1", {"db": "up"}, "lib-done-0"]
+    out = lib(tmp_path, steps, library(), done=[])
+    (codes,) = recent(out).values()
+    assert len(codes.split()) == 2 and "4a789926" in codes

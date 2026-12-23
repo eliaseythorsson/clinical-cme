@@ -88,7 +88,7 @@
   const CARDS = "cards_per_round", CARDS_MIN = 1, CARDS_MAX = 100;
   const EXTRAS = [
     ["flashcards", "sw-ex-flashcards", "Flashcards", "Cards for the facts each question touched. A few minutes more preparation, and about 10 to 15 minutes of review a day. Turned off, your cards and their reviews stay as they are.", "10 to 15 minutes of review a day"],
-    ["listening", "sw-ex-listening", "Podcast picks", "At the end of a round, one or more episodes for each point you missed, with links that open Apple Podcasts or another podcast app.", "Episodes for what you missed"],
+    ["listening", "sw-ex-listening", "Podcast picks", "At the end of a round, up to three episodes for each point you missed, with links that open Apple Podcasts or another podcast app.", "Episodes for what you missed"],
     ["under_the_hood", "sw-ex-hood", "Under the hood", "A short note at the end of the feedback on how something behind a decision works, and what it changes. About a minute to read.", "How something works, in a minute"],
     ["basis_questions", "sw-ex-basis", "Basis questions", "About one round in five, a question asks what a decision rests on. It takes the place of a question, so a round is no longer.", "In about one round in five"]];
   const NAMES = EXTRAS.map(([k]) => k).concat(CARDS);

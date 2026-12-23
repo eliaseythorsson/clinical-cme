@@ -3,11 +3,14 @@
 //
 // Whether an entry is done is kept in the page's own database, in one document of its own (cme/library-done:
 // {done: ["<session>|<kind>|<link>", …], updated}), so every device sees the same marks; never in the store.
+// The marks of the last six weeks stand with their day in a second, small document (cme/library-recent), which a
+// round reads: what is marked as done is not suggested again until they have passed (#815).
 // This browser keeps a copy, shown at once and used when the database cannot be reached, and the marks it
 // has not taken yet: they go with the next sync. Marks a browser kept before page 5.8.1 are added once.
 (function(){
   "use strict";
   const F = window.Folio, {esc} = F;
+  const RECENT = "cme/library-recent", REST_DAYS = 42;                   // listen.py: mark_code, DONE_REST_DAYS
   const DOC = "cme/library-done", DONE = "cme-library-done", SYNCED = "cme-library-done-synced", WAITS = "cme-library-done-waits";
   const object = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
   let done = object(F.local.get(DONE)), synced = F.local.get(SYNCED) === 1, waits = object(F.local.get(WAITS)), told = "";
@@ -15,6 +18,18 @@
   const withMarks = (list, marks) => list.filter(k => !(k in marks)).concat(Object.keys(marks).filter(k => marks[k]));
   const keep = () => { F.local.set(DONE, done); F.local.set(WAITS, waits); };
   const listOf = (d) => d && Array.isArray(d.done) ? d.done.filter(k => typeof k === "string") : [];
+
+  const code = (k) => { let h = 0x811c9dc5; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
+  // `sent`: the marks just made (true) or taken back. The first time, every mark there is counts from today.
+  const recent = (list, sent) => F.db.change(RECENT, (d) => {
+    const day = F.today(), at = {}, was = d ? object(d.done) : {}, out = {};
+    for (const on of Object.keys(was).sort()) if (F.daysBetween(on, day) <= REST_DAYS) for (const c of String(was[on]).split(/\s+/).filter(Boolean)) at[c] = on;
+    if (!d) for (const k of list) at[code(k)] = day;
+    for (const k of Object.keys(sent)) { const c = code(k); if (!sent[k]) delete at[c]; else if (!at[c]) at[c] = day; }
+    for (const c of Object.keys(at).sort()) out[at[c]] = out[at[c]] ? out[at[c]] + " " + c : c;
+    if (d ? !Object.keys(sent).length : !list.length) return undefined;
+    return {done: out, updated: new Date().toISOString()};
+  });
 
   // The database's marks become the page's, with those waiting here made on its latest list: a mark made
   // meanwhile on another device stays. One at a time: of two taps in a row each starts from what the other wrote.
@@ -31,6 +46,7 @@
           if (!extra.length && !Object.keys(sent).length) return undefined;
           return {done: withMarks(list.concat(extra), sent), updated: new Date().toISOString()};
         });
+        await recent(listOf(now), sent);                                  // before the marks stop waiting: a failure sends both again
         for (const k of Object.keys(sent)) if (waits[k] === sent[k]) delete waits[k];
         if (!synced) { synced = true; F.local.set(SYNCED, 1); }
         done = Object.fromEntries(withMarks(listOf(now), waits).map(k => [k, 1]));

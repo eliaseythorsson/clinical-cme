@@ -14,9 +14,11 @@ import re
 import zlib
 
 from .constants import (
+    DONE_REST_DAYS,
     LISTEN_ABOUT,
     LISTEN_BAR_MIN,
     LISTEN_CASES_MAX,
+    LISTEN_EACH,
     LISTEN_FOCI,
     LISTEN_INDEX_FILE,
     LISTEN_LEAD,
@@ -29,13 +31,25 @@ from .constants import (
     LISTEN_VERDICTS,
     LISTEN_WIDE,
 )
+from .layout import PAGE_PATH
 from .lint import listening_topics
+from .page import page_lists
 from .podcasts import show_key
 from .round_text import focus_id, key_id
 from .scheduling import adjusted_item_mastery
 from .usage import listening_status
-from .utilities import CmeError, die, iso, load_json, read_text, save_json
-from .work import KIT_FOR, ROUND_FILE, current_ledger, in_work, work_info
+from .utilities import (
+    CmeError,
+    die,
+    iso,
+    load_json,
+    load_json_arg,
+    parse_date,
+    read_text,
+    save_json,
+    today_from,
+)
+from .work import KIT_FOR, ROUND_FILE, current_ledger, in_work, store_file, work_info
 
 # ---------------------------------------------------------------- the listening picks (issues #238, #751)
 #
@@ -51,8 +65,8 @@ from .work import KIT_FOR, ROUND_FILE, current_ledger, in_work, work_info
 # its `core` (the one entity an episode has to be about: a disease, a drug, a trial; with its
 # other names), its `points` (what the episode should cover: the decision the item turns on, what
 # the learner missed) and its `broad` field (for when no episode is on the entity). The engine
-# lists the best few episodes (shortlist) and the examiner, who knows the item, chooses one or
-# none: the same index and the same keywords give the same list, and no link is typed.
+# lists the best few episodes (shortlist) and the examiner, who knows the item, chooses up to three
+# or none (issue #815): the same index and the same keywords give the same list, and no link is typed.
 #
 # How well an episode fits (0 to 1): where its text holds the entity (the title, the opening
 # lines, the notes), times how many of the points it covers, a rarer keyword counting for more.
@@ -506,9 +520,9 @@ def shortlist(
     that is no digest, then the fit (see the section's head) times the show's standing with the
     learner (`standing`: {show: factor}, from their verdicts), a little for a newer episode and
     a little for a title that is mostly the entity (the episode on it, not one that brings it
-    into another subject); then a show the learner trusts, then the newest. Never an episode of an avoided show, one in
-    `taken` ((show, title) pairs: given before), one without a link, or the same episode twice
-    (a repeat is the episode)."""
+    into another subject); then a show the learner trusts, then the newest. Never an episode of an
+    avoided show, one in `taken` ((show, title) pairs: marked as done lately, or judged weak or
+    wrong), one without a link, or the same episode twice (a repeat is the episode)."""
     names, rows = episodes.names, episodes.rows
     trusted_at = {i for i, n in enumerate(names) if _listed(n, trusted)}
     avoid_at = {i for i, n in enumerate(names) if _listed(n, avoid)}
@@ -619,6 +633,54 @@ def _episode(show, row):
         "apple": apple,
         "link": link,
     }
+
+
+# ---- what the learner marked as done lately (issue #815)
+
+
+def mark_code(entry):
+    """The short name of a library entry's done mark, as the page writes it (library.js `code`):
+    32-bit FNV-1a over the UTF-16 units of `<session>|<kind>|<link>`, in hex."""
+    text = "|".join(str(entry.get(k)) for k in ("session", "kind", "link"))
+    units, h = text.encode("utf-16-le", "surrogatepass"), 0x811C9DC5
+    for i in range(0, len(units), 2):
+        h = ((h ^ (units[i] | units[i + 1] << 8)) * 0x01000193) & 0xFFFFFFFF
+    return "%08x" % h
+
+
+def done_lately(marks, library, today):
+    """The entries of the page's library that the learner marked as done at most DONE_REST_DAYS
+    ago, each with `done` (the day): they are not given again yet. `marks`: the page's document
+    cme/library-recent, {"done": {"<date>": "<mark_code> <mark_code> …"}}; what is not of that
+    shape counts as no mark. A day ahead of `today` (a device's clock) is as today."""
+    days = marks.get("done") if isinstance(marks, dict) else None
+    when = {}
+    for day, codes in (days if isinstance(days, dict) else {}).items():
+        try:
+            date = parse_date(day)
+        except (CmeError, TypeError, ValueError):
+            continue
+        if date and isinstance(codes, str) and (today - date).days <= DONE_REST_DAYS:
+            for code in codes.split():
+                when[code] = max(when.get(code, ""), iso(date))
+    return [dict(e, done=when[mark_code(e)]) for e in library if mark_code(e) in when]
+
+
+def round_done(work, value, today):
+    """done_lately for a round: `--done` as given, on the page file of the store copy it reads."""
+    if value is None:
+        return []
+    library = page_lists(store_file(work, work_info(work), PAGE_PATH))["library"]
+    return done_lately(load_json_arg(value), library, today)
+
+
+def read_lately(done):
+    """The reading among them, as the examiner is shown it: these are not pointed to again."""
+    return [
+        {k: e.get(k) for k in ("title", "section", "link", "done")}
+        for e in done
+        if e["kind"] == "reading"
+    ]
 
 
 # ---- which items get episodes
@@ -743,6 +805,7 @@ def cmd_listen_match(args):
         )
     if args.pick or args.doubt:
         return _choose(work, args)
+    done = round_done(work, args.done, today_from(args))
     kit = kit_words(work)
     if not args.focus:
         items = [
@@ -756,11 +819,10 @@ def cmd_listen_match(args):
             "listen-match --work %s --focus 'KEY: core words | point words' for each point "
             "of an item that mattered (the kit's words where a field is left empty)" % work
         )
-        print(
-            json.dumps(
-                {"ok": True, "items": items, "index": LISTEN_URL, "then": then}, ensure_ascii=False
-            )
-        )
+        out = {"ok": True, "items": items, "index": LISTEN_URL, "then": then}
+        if args.done is not None:
+            out["read_lately"] = read_lately(done)
+        print(json.dumps(out, ensure_ascii=False))
         return
     by_key = dict(problems)
     foci, per_item = [], {}
@@ -796,8 +858,7 @@ def cmd_listen_match(args):
     st = round_ledger(work)
     sources = listening_status(st) if st else {"trusted": [], "avoid": []}
     cases = listening_cases(st)
-    saved = (work_info(work).get("saved") or {}).get("session")
-    taken = given_before(cases, but=saved)
+    taken = judged_poor(cases) | {(e["show"], e["title"]) for e in done if e.get("show")}
     bar, stand = fit_bar(cases), show_standing(cases)
     kept, shown = [], []
     for focus in foci:
@@ -822,9 +883,12 @@ def cmd_listen_match(args):
         "index": episodes.info(),
         "bar": bar,
         "then": "listen-match --work %s --pick FOCUS=N for each focus that gets an episode "
-        "(the N of its shortlist; a focus left out gets none), --doubt FOCUS for a choice "
-        "you are not sure fits" % work,
+        "(the N of its shortlist, best first, up to %d as 1+3+4; a focus left out gets none), "
+        "--doubt FOCUS=N for a choice "
+        "you are not sure fits" % (work, LISTEN_EACH),
     }
+    if args.done is not None:
+        out["read_lately"] = read_lately(done)
     if source == "snapshot":
         out["note"] = (
             "the full index was not in the work folder: these come from the list shipped with "
@@ -848,8 +912,10 @@ def _keyed(values, flag):
 
 
 def _choose(work, args):
-    """`--pick FOCUS=N` (and `--doubt FOCUS`): the examiner's choice from each shortlist, kept
-    with the shortlists for `save`. A focus not picked for gets no episode. A choice the
+    """`--pick FOCUS=N` (`FOCUS=N+N+N`: up to LISTEN_EACH, issue #815; and `--doubt FOCUS`, all of
+    them, or `FOCUS=N`): the examiner's choice from each shortlist, kept with the shortlists for
+    `save`. The first is named as its focus (`case.1`), the next `case.1b` and `case.1c`. A focus
+    not picked for gets no episode. A choice the
     examiner doubts, or one whose fit is under the learner's bar, is given only in testing mode,
     where the learner says of each episode whether it was worth giving (issue #751)."""
     path = in_work(work, LISTEN_PICKS_FILE)
@@ -868,36 +934,54 @@ def _choose(work, args):
             die("no shortlist for %s: the foci are %s" % (text, ", ".join(by_focus)))
         return own[0]
 
-    doubted = {focus_of(k) for k, _ in _keyed(args.doubt, "--doubt")}
+    def numbers(fid, value):
+        size, out = len(by_focus[fid]["episodes"]), []
+        for n in value.split("+"):
+            n = n.strip()
+            if not n.isdigit() or not 1 <= int(n) <= size:
+                die("%s: its shortlist has the episodes 1 to %d" % (fid, size))
+            out.append(int(n))
+        return out
+
+    doubted = set()  # (focus, number), or (focus, None): every choice of the focus
+    for text, value in _keyed(args.doubt, "--doubt"):
+        fid = focus_of(text)
+        doubted |= {(fid, n) for n in (numbers(fid, value) if value else [None])}
     st = round_ledger(work)
     testing = bool(st and st["config"].get("testing"))
-    picks, withheld, links = [], [], {}
+    picks, withheld, links, chosen = [], [], {}, set()
     for text, value in _keyed(args.pick, "--pick"):
         fid = focus_of(text)
         s = by_focus[fid]
         if value.lower() in ("", "0", "none"):
             continue
-        if not value.isdigit() or not 1 <= int(value) <= len(s["episodes"]):
-            die("%s: its shortlist has the episodes 1 to %d" % (fid, len(s["episodes"])))
-        if any(p["focus"] == fid for p in picks):
-            die("%s: one episode a focus" % fid)
-        e = s["episodes"][int(value) - 1]
-        if e["link"] in links:
-            die(
-                "%s and %s: the same episode twice; give it once, for the point it fits best"
-                % (links[e["link"]], fid)
-            )
-        links[e["link"]] = fid
-        pick = dict({k: s.get(k) for k in ("focus", "key", "topic", "label") + FOCUS_PARTS}, **e)
-        pick.pop("about", None)
-        if fid in doubted or e.get("below_bar"):
-            pick["doubt"] = True
-            if not testing:
+        if fid in chosen:
+            die("%s: named twice; give its episodes together, as %s=1+3" % (fid, fid))
+        chosen.add(fid)
+        wanted, given = numbers(fid, value), 0
+        if len(wanted) > LISTEN_EACH:
+            die("%s: at most %d episodes a focus" % (fid, LISTEN_EACH))
+        for n in wanted:
+            e = s["episodes"][n - 1]
+            if e["link"] in links:
+                die(
+                    "%s and %s: the same episode twice; give it once, for the point it fits best"
+                    % (links[e["link"]], fid)
+                )
+            links[e["link"]] = fid
+            doubt = bool({(fid, n), (fid, None)} & doubted or e.get("below_bar"))
+            if doubt and not testing:
                 withheld.append({"focus": fid, "show": e["show"], "title": e["title"]})
                 continue
-        picks.append(pick)
+            pick = {k: s.get(k) for k in ("focus", "key", "topic", "label") + FOCUS_PARTS}
+            pick.update(e, focus=fid + ("", "b", "c")[given])
+            pick.pop("about", None)
+            if doubt:
+                pick["doubt"] = True
+            given += 1
+            picks.append(pick)
     save_json(dict(kept, picks=picks), os.path.join(work, LISTEN_PICKS_FILE))
-    given = {p["focus"] for p in picks}
+    given = {p["focus"].rstrip("bc") for p in picks}
     out = {
         "ok": True,
         "picks": [_given(p) for p in picks],
@@ -915,7 +999,8 @@ def _choose(work, args):
 # was chosen for (its keywords), the episode, how well it fitted and whether the examiner doubted
 # it; and, once the learner has said so, their verdict (good, weak, wrong) and a better episode
 # they know of. The cases are what the matching learns from, in four ways:
-# - an episode given once is not listed again (given_before);
+# - an episode they found weak or wrong is not listed again (judged_poor); any other may come
+#   again (issue #815), one marked as done on the page after six weeks (done_lately);
 # - a show whose episodes the learner found good is ranked up, one they found weak or wrong
 #   down (show_standing);
 # - once there are enough verdicts, the fit below which the episodes were not worth giving is
@@ -984,6 +1069,10 @@ def note_cases(st, sid, given, picks):
         cases.append(case)
         count += 1
     if count or old:
+        # over the limit the oldest go, those without a verdict first: nothing is learnt from them
+        over = max(0, len(cases) - LISTEN_CASES_MAX)
+        unsaid = [n for n, c in enumerate(cases) if not c.get("verdict")][:over]
+        cases = [c for n, c in enumerate(cases) if n not in set(unsaid)]
         st["listening"] = dict(rec, cases=cases[-LISTEN_CASES_MAX:])
     return count
 
@@ -1039,10 +1128,11 @@ def set_verdicts(st, sid, verdicts, today):
     return changed, unknown
 
 
-def given_before(cases, but=None):
-    """The (show, title) pairs of the episodes earlier rounds gave (not those of `but`, the
-    round being matched when it was saved before)."""
-    return {(c["show"], c["title"]) for c in cases if c.get("session") != but}
+def judged_poor(cases):
+    """The (show, title) pairs of the episodes whose latest verdict is weak or wrong: they do not
+    come back (issue #815)."""
+    said = {(c["show"], c["title"]): c["verdict"] for c in cases if c.get("verdict")}
+    return {episode for episode, verdict in said.items() if verdict != "good"}
 
 
 def show_standing(cases):
@@ -1101,7 +1191,7 @@ def _names(better, entry):
 
 def replay(episodes, cases, avoid=()):
     """The newest judged cases matched again against an index as the matching now stands (the
-    shows' standing included, the episodes given before not left out): how many of the episodes
+    shows' standing included, the episodes that do not come back not left out): how many of the episodes
     the learner found good are first in their shortlist, or in it at all; how many of those
     found weak or wrong are still first; and how many of the better episodes they named are
     listed. Counts only."""

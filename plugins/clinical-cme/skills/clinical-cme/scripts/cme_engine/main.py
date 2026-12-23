@@ -654,6 +654,7 @@ def build_parser():
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")
     s.add_argument("--doubt", action="append")
+    s.add_argument("--done")  # the page's cme/library-recent (#815)
     s = command("keys", cmd_keys, work=False)
     s.add_argument("paths", nargs="+")
     s.add_argument("--plan")

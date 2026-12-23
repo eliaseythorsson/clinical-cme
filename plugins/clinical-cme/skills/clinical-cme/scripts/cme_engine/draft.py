@@ -978,7 +978,7 @@ def _draft_closing(
                 lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
         lines.append(
             live(
-                "Listening: an episode for each point that mattered, from listen-match (listening.md)"
+                "Listening: up to three episodes for each point that mattered, from listen-match (listening.md)"
             )
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)

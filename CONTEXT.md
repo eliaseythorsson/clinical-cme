@@ -259,7 +259,7 @@ The prepared block (`deeper`) holding the checked studies for an item planned be
 _Avoid_: Deeper notes
 
 **Listening pick**:
-The podcast episode the examiner chose for one **focus**, given in the final feedback with a one-line reason.
+A podcast episode the examiner chose for one **focus** (up to three each, #815), given in the final feedback with a one-line reason.
 _Avoid_: recommendation, podcast link
 
 **Focus**:
@@ -267,7 +267,7 @@ One point of an item that mattered, for which an episode is looked for: its **co
 _Avoid_: gap keywords, ladder
 
 **Shortlist**:
-The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses one or none.
+The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses up to three, or none.
 
 **Verdict**:
 What the learner said of an episode they were given: good, weak or wrong, and a better one if they know it. Kept with the pick as a **case** in the ledger; the ranking learns from it.

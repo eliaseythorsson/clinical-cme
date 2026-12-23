@@ -12,6 +12,7 @@ from .constants import (
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
+    LISTEN_EACH,
     LISTEN_FOCI,
     LISTEN_LINK_RE,
     LISTEN_ON,
@@ -173,9 +174,10 @@ def session_doc_a(rnd, sid, md, today):
 
 def listening_picks(rnd, warnings, matched=None):
     """Take the examiner's `listening` list out of the round (it belongs to the session document,
-    not to the ledger) and return it as the document keeps it: an episode for each focus (a
-    point of an item that mattered; at most LISTEN_FOCI an item), each {topic, link, show,
-    title, minutes, why} and, when it has them, `focus` (the focus it was chosen for: `case.1`),
+    not to the ledger) and return it as the document keeps it: up to LISTEN_EACH episodes for each
+    focus (a point of an item that mattered; at most LISTEN_FOCI an item), each {topic, link, show,
+    title, minutes, why} and, when it has them, `focus` (the focus it was chosen for: `case.1`; its
+    second and third episode `case.1b`, `case.1c`),
     `apple` (the episode's Apple Podcasts page), `fit` and `on` (how well it fitted and where
     the focus's entity was found: the title, the lead, the notes, or only the broad field),
     `segment` (true: the focus is one part of the episode), `doubt` (true: the examiner was not
@@ -217,8 +219,8 @@ def listening_picks(rnd, warnings, matched=None):
         ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        if per_item.get(topic, 0) >= LISTEN_FOCI:
-            wrong.append("the list (at most %d episodes an item)" % LISTEN_FOCI)
+        if per_item.get(topic, 0) >= LISTEN_FOCI * LISTEN_EACH:
+            wrong.append("the list (at most %d episodes an item)" % (LISTEN_FOCI * LISTEN_EACH))
         elif link in seen:
             wrong.append("link (the same episode twice)")
         if not LISTEN_LINK_RE.match(link):
@@ -571,6 +573,6 @@ def key_id(text):
 
 def focus_id(text):
     """A listening focus as written, in its one spelling: the item's key and the focus's number
-    in it (`Q2.1`, `case.2`); an item's key alone stays the key."""
+    in it (`Q2.1`, `case.2`; `case.2b`: its second episode); an item's key alone stays the key."""
     key, dot, n = str(text or "").strip().partition(".")
-    return key_id(key) + (dot + n.strip() if dot else "")
+    return key_id(key) + (dot + n.strip().lower() if dot else "")
