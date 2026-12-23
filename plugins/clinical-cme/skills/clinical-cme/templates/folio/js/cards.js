@@ -300,7 +300,7 @@
       if (!e.landed) continue;
       const c = read.get(e.id), undo = e.op === "undo";
       if (Date.now() - e.at > RECEIPT || !c || !undo && e.face !== faceOf(c)) dropCopy(e);        // old, or the card was rewritten since
-      else if (undo ? has(c, e.of) : !has(c, e.k)) { delete e.landed; e.again = true; adopt([e]); }
+      else if (undo ? has(c, e.of) : !has(c, e.k)) { delete e.landed; adopt([e]); }
     }
   }
   // The card in memory: as the database has it, with what still waits for it on top. The object stays the
@@ -327,7 +327,6 @@
     drop(e); dropCopy(e);
     if (now) read.set(e.id, now);
     if (ready) rebuild(e.id);
-    if (e.again && (!now || e.face !== faceOf(now))) return;      // a receipt of a card rewritten since
     const live = last && last.e === e;
     if (live) offerRateUndo(null);
     if (live && ready && at() === "cards") {
@@ -663,7 +662,8 @@
     $("suggest-text").value = cur.suggestion ? cur.suggestion.text : "";
     $("suggest-clear").hidden = !cur.suggestion;
     $("suggest-box").hidden = false;
-    $("suggest-text").focus();
+    $("suggest-text").focus({preventScroll: true});
+    $("suggest-box").scrollIntoView({block: "nearest"});
   }
   async function saveSuggestion(words){
     if (!cur || busy) return;

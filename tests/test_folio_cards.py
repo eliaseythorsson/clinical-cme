@@ -57,7 +57,7 @@ def kept(out):
     return [e for e in all_ if not e.get("landed")]
 
 
-# ---- undo ------------------------------------------------------------------------------------------------
+# ---- undo ----------------------------------------------------------------------------------------
 
 
 def test_a_rating_says_when_the_card_is_back_and_can_be_taken_back(tmp_path):
@@ -154,6 +154,12 @@ def test_undo_of_a_rating_still_waiting_writes_nothing(tmp_path):
     assert not [w for w in out["writes"] if w.startswith("cards/")] and not out.shown("c-unsaved")
 
 
+def test_undo_before_the_rating_has_left_writes_nothing(tmp_path):
+    acts = [*RATE, "c-rate-undo", {"wait": 3000}]
+    out = opened(tmp_path, db_of(due(1), due(2)), acts, latency=100)
+    assert not [w for w in out["writes"] if w.startswith("cards/")]
+
+
 def test_an_undo_that_is_not_saved_waits_and_says_so(tmp_path):
     acts = [*RATE, {"db": "down"}, "c-rate-undo", {"stop": True}]
     out = opened(tmp_path, db_of(due(1), due(2)), acts)
@@ -167,7 +173,7 @@ def test_an_undo_that_is_not_saved_waits_and_says_so(tmp_path):
     assert end(out, due(1)) == due(1)
 
 
-# ---- ratings that are not saved ------------------------------------------------------------------------------
+# ---- ratings that are not saved ------------------------------------------------------------------
 
 
 def test_a_rating_that_is_not_saved_waits_and_the_next_card_comes(tmp_path):
@@ -194,7 +200,7 @@ def test_it_is_tried_after_5_15_45_and_every_60_seconds(tmp_path):
                     "js/cards.js": [
                         [
                             "async function settle(e){",
-                            "async function settle(e){ window._n = (window._n || 0) + 1; document.title = 'n' + window._n;",
+                            "async function settle(e){ document.title = 'n' + (window._n = (window._n || 0) + 1);",
                         ]
                     ]
                 },
@@ -278,9 +284,11 @@ def test_practising_and_one_topic_go_on_in_a_new_version(tmp_path):
 
 
 def test_a_rating_that_landed_without_an_answer_is_there_once(tmp_path):
-    acts = [{"hang": "answer"}, *RATE, {"hang": None}, {"reload": True}]
-    out = opened(tmp_path, db_of(due(1), due(2)), acts)
-    assert len(end(out, due(1))["log"]) == 2 and out["writes"].count(key(due(1))) == 1
+    lost = [{"hang": "answer"}, *RATE, {"hang": None}]
+    for then in ([{"reload": True}], [{"late": True}, {"wait": 6000}]):
+        out = opened(tmp_path, db_of(due(1), due(2)), lost + then)
+        assert len(end(out, due(1))["log"]) == 2 and out["writes"].count(key(due(1))) == 1
+        assert out.seen("notice") == out.seen("c-status") == ""  # and nothing is said to be wrong
 
 
 def test_one_that_waits_is_not_used_on_a_card_that_moved_on_and_says_so(tmp_path):
@@ -327,6 +335,10 @@ def test_a_rating_and_what_follows_on_the_same_card(tmp_path):
     assert len(kept(out)) == 2
     out = opened(tmp_path, db_of(due(1)), [*acts[:-1], {"db": "up"}, "c-unsaved-try"])
     assert [r[1] for r in end(out, due(1))["log"][1:]] == [1, 3]
+    # the first of them fails once more: the second waits for it
+    more = [{"fail": {key(due(1)): 1}}, {"db": "up"}, "c-unsaved-try", {"wait": 60000}]
+    out = opened(tmp_path, db_of(due(1)), [*acts[:-1], *more])
+    assert [r[1] for r in end(out, due(1))["log"][1:]] == [1, 3] and out.seen("notice") == ""
     acts = ["c-show-answer", "c-rate-1", "c-show-answer", "c-delete", {"wait": 6000}]
     out = opened(tmp_path, db_of(due(1)), acts, fail={"cards/*": 1})
     now = end(out, due(1))
@@ -448,7 +460,7 @@ def test_the_keys_of_a_whole_session(tmp_path):
     assert end(out, due(1)) == due(1)
 
 
-# ---- the text of a card --------------------------------------------------------------------------------------------
+# ---- the text of a card --------------------------------------------------------------------------
 
 
 def test_the_blank_is_a_line_that_is_read_as_blank(tmp_path):
@@ -507,9 +519,10 @@ def test_an_unsigned_card_is_never_said_to_be_signed(tmp_path):
     out = opened(
         tmp_path, db_of(due(1, signed={"on": TODAY}, unsigned=True, cloze=mark)), ["c-show-answer"]
     )
-    assert "No physician has signed this fact." in out.seen("c-source") and "UNSIGNED" in out.seen(
-        "c-unsigned"
-    )
+    assert "No physician has signed this fact." in out.seen("c-source")
+    assert "UNSIGNED" in out.seen("c-unsigned")
+    out = owner(tmp_path, due(1, unsigned=True, cloze=mark), SIGN[:1])
+    assert "You have signed" not in out.seen("c-unsigned")  # he has signed nothing on it
 
 
 def owner(tmp_path, card, actions, **more):
@@ -556,7 +569,7 @@ def test_the_signed_field_of_a_round_reaches_the_card(tmp_path):
     assert list(got.values()) == [{"on": "2026-12-01"}, False, "absent"]
 
 
-# ---- the move from the old deck ----------------------------------------------------------------------------------------
+# ---- the move from the old deck ------------------------------------------------------------------
 
 
 MOVED = [{"id": "k9", "at": "2026-12-01T08:00:00Z"}]
@@ -575,6 +588,14 @@ def test_what_the_summary_says_of_rejected_claims_is_never_dropped(tmp_path, sig
         out = owner(tmp_path, due(1), acts, docs=docs)
     sm = out["db"]["deck/summary"]
     assert sm["claims_moved"] == MOVED and sm["total"] == 2 and sm["merged"] == ["S0007"]
+
+
+def test_a_round_another_device_added_stays_in_the_summary(tmp_path):
+    theirs = {"format": 1, "merged": ["S0008", "S0009"]}
+    docs = {"deck/summary": {"format": 1, "merged": ["S0008"]}}
+    acts = [{"wait": 5000}, {"put": "deck/summary", "data": theirs}, *RATE, {"wait": 3000}]
+    out = opened(tmp_path, dict(db_of(due(1), due(2)), **docs), acts)
+    assert sorted(out["db"]["deck/summary"]["merged"]) == ["S0008", "S0009"]
 
 
 def test_an_entry_made_here_is_added_and_one_undone_here_goes(tmp_path):
@@ -631,7 +652,7 @@ def test_without_an_index_nothing_is_added_and_nothing_goes(tmp_path):
         assert out["db"]["deck/summary"]["merged"] == ["S0001"]
 
 
-# ---- days -------------------------------------------------------------------------------------------------------------------
+# ---- days ----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -695,9 +716,24 @@ def test_the_summary_carries_the_days_own_number_for_home(tmp_path):
         page=dict(PAGE, sessions=[{"id": "S0001", "date": TODAY, "title": "T"}]),
     )
     assert "Two cards are due today." in out.seen("home-line")
+    # it is there as soon as the cards are left, not a moment later
+    out = opened(tmp_path, db, [*RATE, {"go": "#"}, {"stop": True}])
+    assert out["db"]["deck/summary"]["queue"]["n"] == 2
 
 
-# ---- before there are cards --------------------------------------------------------------------------------------------------
+def test_the_cards_read_again_while_a_rating_waits(tmp_path):
+    """A list read before the rating landed must not bring the card back for a second one."""
+    away = [{"visibility": "hidden"}, {"wait": 6 * 60000}, {"db": "up"}, {"visibility": "visible"}]
+    acts = [{"db": "down"}, *RATE, *away, {"wait": 5000}]
+    out = opened(tmp_path, db_of(due(1), due(2)), acts, latency=150)
+    assert len(end(out, due(1))["log"]) == 2 and out.seen("c-left") == "1 left"
+    # nor one that is still being saved when the page comes back
+    acts = [{"visibility": "hidden"}, {"clock": 6 * 60000}, *RATE, {"visibility": "visible"}]
+    out = opened(tmp_path, db_of(due(1), due(2)), [*acts, {"wait": 5000}], latency=150)
+    assert len(end(out, due(1))["log"]) == 2 and out.seen("c-left") == "1 left"
+
+
+# ---- before there are cards ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("deck", [None, "no page"])
@@ -752,7 +788,7 @@ def test_a_slow_opening_can_be_tried_again(tmp_path):
     assert len(end(out, due(1))["log"]) == 2
 
 
-# ---- deck options ------------------------------------------------------------------------------------------------------------------
+# ---- deck options --------------------------------------------------------------------------------
 
 
 def test_one_topic_alone_or_practised(tmp_path):

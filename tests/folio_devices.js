@@ -8,7 +8,8 @@
 //   script: [step, …]}. Without `script`, `steps` random ones are drawn from `seed`. A step is [device, verb,
 //   argument]: rate g | undo | wait ms | offline | online | close (and open again) | faults: what the next
 //   calls do ("fail", "lost": it lands and says that it failed, "hang", "late:<ms>": it lands then, unanswered).
-// At the end the faults stop, what is under way lands, both pages come to rest and are opened once more.
+// At the end the faults stop, what is under way lands, both pages come to rest and are opened once more
+// (reopen: false: they are not).
 // Prints {db, given: [{k, id, g, day, device, undone, lost, stands}], errors, notes}.
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const [folder, arg] = process.argv.slice(2);
@@ -48,7 +49,7 @@ const no = () => Object.assign(new Error("unavailable"), {code: "unavailable"});
 // what becomes of a call: {before: ms, does: "ok" | "fail" | "lost" | "hang" | "late", after: ms}
 function fate(device, write) {
   if (device.offline) return {before: 5, does: "fail"};
-  if (write && script.length) { const [does, ms] = script.shift().split(":"); return {before: 5, does, after: +ms || 0}; }
+  if (write && script.length) { const [does, ms] = script.shift().split(":"); return {before: 5, does, after: +ms || 0, told: true}; }
   if (rnd() >= faults * (write ? 1 : 0.4)) return {before: Math.floor(rnd() * 400), does: "ok"};
   return {before: Math.floor(rnd() * 3000), does: pick(write ? ["fail", "lost", "hang", "late", "late"] : ["fail", "hang"]), after: 11000 + Math.floor(rnd() * 90000)};
 }
@@ -61,7 +62,7 @@ async function call(device, write, run) {
   if (f.does === "hang") return never();
   if (f.does === "lost") { await later(f.before, run); throw no(); }
   // it lands whatever became of the page; whether the page then hears of it, too, is a matter of luck
-  return new Promise((res, rej) => add(() => run().then(rnd() < 0.7 ? res : () => {}, rej), f.after));
+  return new Promise((res, rej) => add(() => run().then(f.told || rnd() < 0.7 ? res : () => {}, rej), f.after));
 }
 function database(device) {
   const real = mock.claude.use("db");
@@ -143,7 +144,7 @@ async function act(d, verb, x) {
   faults = 0; script = [];
   for (const d of devices) await act(d, "online");
   await pass(200000);                                  // what is under way lands, what waits is tried again
-  for (let i = 0; i < 2; i++) for (const d of devices) { await open(d); await pass(20000); }
+  if (spec.reopen !== false) for (let i = 0; i < 2; i++) for (const d of devices) { await open(d); await pass(20000); }
   const left = devices.flatMap((d) => waits(d).map((k) => JSON.parse(d.storage[k])).filter((e) => !e.landed).map((e) => e.k));
   process.stdout.write(JSON.stringify({db: mock.docs, given, errors, notes, left, seen: devices.map((d) => d.win._dom.seenText(d.doc.body))}), () => process.exit(0));
 })().catch((e) => { console.error((e && e.stack) || e); process.exit(1); });

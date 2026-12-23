@@ -107,3 +107,25 @@ def test_every_rating_is_kept_once_whatever_the_connection_does(tmp_path, seed):
     before, out = play(tmp_path, seed=seed, steps=90, faults=0.35)
     assert len(out["given"]) >= 5
     assert wrong(tmp_path, before, out) == []
+
+
+def test_a_write_that_lands_long_after_it_was_given_up_is_put_right_at_once(tmp_path):
+    """Again is given up after ten seconds and tried anew; the card comes back and is rated Good; only
+    then does the first write land, with a card that knows nothing of Good."""
+    late = [["A", "faults", ["late:40000"]], ["A", "rate", 1], ["A", "wait", 20000]]
+    db = dict(list(deck(1).items()))
+    before, out = play(tmp_path, db, script=[*late, ["A", "rate", 3]], reopen=False)
+    (now,) = [v for k, v in out["db"].items() if k.startswith("cards/")]
+    assert [r[1] for r in now["log"]] == [1, 3] and wrong(tmp_path, before, out) == []
+
+
+def test_two_ratings_of_one_card_on_two_devices(tmp_path):
+    """The later one is not used, and is told; the page says so."""
+    db = deck(1)
+    acts = [["B", "offline", None], ["B", "rate", 4], ["A", "rate", 3]]
+    acts += [["A", "wait", 2000], ["B", "online", None]]
+    before, out = play(tmp_path, db, script=acts, reopen=False)
+    assert [e.get("lost", False) for e in out["given"]] == [True, False]
+    (now,) = [v for k, v in out["db"].items() if k.startswith("cards/")]
+    assert [r[1] for r in now["log"]] == [3] and wrong(tmp_path, before, out) == []
+    assert "could not be used" in out["seen"][1] or "changed meanwhile" in out["seen"][1]

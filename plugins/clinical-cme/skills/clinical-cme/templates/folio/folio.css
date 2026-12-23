@@ -321,10 +321,11 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 .finished{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:44px;padding:24px 0}
 .finished-say{display:flex;flex-direction:column;gap:14px}
 .chain-box{display:flex;flex-direction:column;gap:10px}
-.fall{pointer-events:none}
+.shot{align-self:flex-start}
+#c-suggest-box{scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
 .claims,.sign-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
 .claims{border-top:1px solid var(--line);padding-top:18px}
-.sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:120px}
+.sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
 .sign-panel .actions{gap:4px 28px}
 .claim{display:flex;flex-direction:column;gap:6px;padding:0 0 14px}
 .claim .said{font-family:var(--serif);font-size:1.1875rem;line-height:1.4}
