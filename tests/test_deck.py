@@ -873,6 +873,23 @@ def test_the_due_snapshot(summary, today, sid, added, due):
     assert cme.deck_due(summary, cme.parse_date(today), sid, added) == due
 
 
+@pytest.mark.parametrize(
+    "ahead, today, added, due",
+    [
+        ([5, 6, 8], DAY, 0, 5),  # what the page will show, not the 7 + 4 that are due
+        ([5, 6, 8], "2026-11-02", 0, 6),  # the next day
+        ([5, 6, 8], DAY, 3, 5 + 3),  # and the round's cards, which it does not count yet
+        ([5, 6, 8], DAY, 30, 5 + 11),  # up to the day's allowance: 4 of the 15 are counted
+        ([5, 6, 8], "2026-11-04", 0, 12 + 4),  # past its days: as before
+        ("x", DAY, 0, 7 + 4),
+        ([-1], DAY, 0, 7 + 4),
+    ],
+)
+def test_the_due_snapshot_goes_by_what_the_page_will_show(ahead, today, added, due):
+    summary = dict(SUMMARY, queue_ahead={"from": DAY, "n": ahead})
+    assert cme.deck_due(summary, cme.parse_date(today), "S0001", added) == due
+
+
 # ---- start never reads the deck -------------------------------------------------------------------
 
 

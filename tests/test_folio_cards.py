@@ -304,7 +304,7 @@ def test_with_a_storage_the_new_version_saves_it_once(tmp_path):
 def test_practising_and_one_topic_go_on_in_a_new_version(tmp_path):
     acts = [{"go": "#deck"}, "c-cram", *RATE, {"hot": True}]
     out = opened(tmp_path, db_of(due(1), due(2), due(3)), acts, hot=True)
-    assert out.shown("c-cram-bar") and "2 left" in out.seen("c-cram-bar")
+    assert out.shown("c-cram-bar") and out.seen("c-left") == "2 left"
     out = opened(tmp_path, db_of(due(1)), [{"go": "#deck"}, "c-filter", {"hot": True}], hot=True)
     assert out.shown("c-only")
 
@@ -1243,3 +1243,100 @@ def test_a_signature_undone_does_not_come_back(tmp_path):
     docs = {"signatures/" + back["id"]: back}
     out = owner(tmp_path, card, docs=docs, storage=probe["storage"])
     assert signatures(out) == []
+
+
+# ---- the look of a card, and the numbers (the last round of 2026-12-23) ----------------------------------
+
+
+def test_the_number_is_the_same_on_home_and_in_the_deck(tmp_path):
+    """A group shows one card a day (#664): on home, too, and on the mornings to come."""
+    group = [due(n, fact="widget/oil/dose-%d" % n) for n in range(1, 5)]
+    later = [new(5), due(6, due="2026-12-24"), due(7, due="2026-12-24", fact="widget/oil/dose-7")]
+    page = dict(PAGE, sessions=[{"id": "S0001", "date": TODAY, "title": "T"}])
+    out = opened(tmp_path, db_of(*group, *later), [{"wait": 3000}])
+    sm = out["db"]["deck/summary"]
+    assert out.seen("c-left") == "2 left" and sm["due_cum"][0] == 4
+    assert sm["queue_ahead"]["from"] == TODAY and sm["queue_ahead"]["n"][:3] == [2, 2, 3]
+    assert len(sm["queue_ahead"]["n"]) == 14 and sm["queue"] == {"day": TODAY, "n": 2}
+    for day, said in (
+        (TODAY, "Two cards"),
+        ("2026-12-23", "Two cards"),
+        ("2026-12-24", "Three cards"),
+    ):
+        home = opened(tmp_path, out["db"], hash="", today=day, page=page)
+        assert home.seen("home-line").startswith(said + " are due today.")
+        left = opened(tmp_path, out["db"], today=day).seen("c-left")
+        assert left == {"Two cards": "2 left", "Three cards": "3 left"}[said]
+    # what the end of the day says of tomorrow is what home says then
+    done = opened(tmp_path, out["db"], [*RATE, *RATE, {"wait": 3000}])
+    n = done["db"]["deck/summary"]["queue_ahead"]["n"][1]
+    assert n == 1 and "One card is due tomorrow." in done.seen("c-empty-p")
+
+
+def test_a_signature_from_the_file_reaches_a_card_that_never_carried_the_mark(tmp_path):
+    mark = "[UNSIGNED: no physician has signed this figure] Give {{c1::3 mg}}."
+    cards = [
+        due(1, signed=False),
+        due(2),
+        due(3, unsigned=True, cloze=mark),
+        due(4),
+        due(5, signed={"on": "2026-12-20"}),
+    ]
+    listed = [{"id": c["id"], "session": "S0001", "signed": "2026-12-18"} for c in cards]
+    listed[3]["session"] = "S0002"  # of another round
+    listed.append({"id": "cme-none", "session": "S0001", "signed": "2026-12-18"})
+    extra = {"cards/signed.json": {"schema": 1, "cards": listed}}
+    out = opened(tmp_path, db_of(*cards), ["c-show-answer"], extra=extra)
+    got = [end(out, c).get("signed") for c in cards]
+    assert got == [
+        {"on": "2026-12-18"},
+        {"on": "2026-12-18"},
+        {"on": "2026-12-18"},
+        None,
+        {"on": "2026-12-20"},
+    ]
+    assert (
+        end(out, cards[2])["cloze"] == "Give {{c1::3 mg}}."
+        and end(out, cards[0])["log"] == cards[0]["log"]
+    )
+    assert out.seen("c-source").endswith("Signed by a physician, 18 December 2026.")
+    said = out.seen("c-status")
+    assert (
+        "2 cards now have a physician’s signature." in said
+        and "1 card is no longer marked unsigned" in said
+    )
+    again = opened(tmp_path, out["db"], extra=extra)
+    assert (
+        not [w for w in again["writes"] if w.startswith("cards/")] and again.seen("c-status") == ""
+    )
+    listed[0]["signed"] = "soon"
+    out = opened(tmp_path, db_of(cards[0]), extra=extra)
+    assert end(out, cards[0])["signed"] is False
+
+
+def test_a_topic_without_a_result_has_its_name_from_the_blueprint(tmp_path):
+    card = due(1, tags=["GI-01", "sepsis"])
+    names = {"areas": [{"id": "GI", "topics": [{"id": "GI-01", "label": "Bleeding"}]}]}
+    out = opened(tmp_path, db_of(card), ["c-show-answer"], blueprint=names)
+    assert out.seen("c-tags") == "Topic: Bleeding and sepsis." and "Bleeding (1)" in out.html(
+        "c-tag-filter"
+    )
+    out = opened(tmp_path, db_of(card), ["c-show-answer"])
+    assert out.seen("c-tags") == "Topic: sepsis."
+    out = opened(tmp_path, db_of(due(1, tags=["GI-01"])), ["c-show-answer"])
+    assert not out.shown("c-tags")
+
+
+def test_a_database_that_never_answers_is_not_told_as_the_wrong_place(tmp_path):
+    out = opened(tmp_path, {}, [{"wait": 11000}, {"stop": True}], dbLate="never")
+    assert out["h1"] == ["Your cards are taking a long time."] and "Try again" in out["seen"]
+    out = opened(tmp_path, None)
+    assert (
+        out["h1"] == ["Your cards could not be reached."] and "Claude app, signed in" in out["seen"]
+    )
+
+
+def test_with_flashcards_off_the_cards_say_so(tmp_path):
+    page = {"sessions": [], "deck": None, "settings": {"extras": {"flashcards": False}}}
+    out = opened(tmp_path, {}, page=page)
+    assert out["h1"] == ["Flashcards are off."] and 'href="#preferences"' in out.html("cards-root")

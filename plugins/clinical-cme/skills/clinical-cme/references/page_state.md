@@ -112,7 +112,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
   about how many were due (`cards_due`, null when the summary was not read) as of the last save or
   close that read it (`as_of`). Cards are released facts: the count names no coming topic. At home
   `page` the count shown is the deck's own, from its summary in the page's database (`deck.md` §5; its
-  `queue` is the exact number for the day it names), and this one stands in when that cannot be read. With #106: `struggling` (how many cards are struggling, null before a close read
+  `queue_ahead` has the number for each of the coming two weeks), and this one stands in when that cannot be read. With #106: `struggling` (how many cards are struggling, null before a close read
   the summary), `recall` (`[{topic, label, reviews, recalled}]`: the share of scheduled reviews
   remembered, in percent, over the last `recall_days` days, only for topics already tested, in
   the order of their ids) shown under Progress as **Flashcards**; nothing marks the topic a

@@ -127,12 +127,12 @@ def drawn(out):
 
 
 SAYS = {
-    "rrrrrm": ("Six days", "6 days"),
-    "rrrmrrm": ("Six days, one missed day some time ago", "6 days"),
-    "rrrrrmm": ("Six days, yesterday missed", "6 days"),
-    "rrrrrmmm": ("Six days, two days missed in a row", "6 days"),
+    "rrrrrm": ("The last six days, none missed", "6 days"),
+    "rrrmrrm": ("The last seven days, one missed", "6 days"),
+    "rrrrrmm": ("The last seven days, yesterday missed", "6 days"),
+    "rrrrrmmm": ("The last eight days, the two days before today missed", "6 days"),
     "rrrrrmmmm": (
-        "The chain broke after three or more missed days. A new one begins: one day",
+        "The chain broke after three or more missed days. A new one begins",
         "1 day",
     ),
 }
