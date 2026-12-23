@@ -57,6 +57,7 @@ MODULES = [
     test_requested_cards,
     test_two_devices,
 ]
+OWN = re.compile(r"deck/days$|deck-ids\b")  # what the old page did not have
 NAMES = [m.__name__ for m in MODULES]
 # test → why Folio answers differently, and the test of its answer
 CHANGED = {
@@ -68,8 +69,13 @@ CHANGED = {
     "test_a_copy_kept_on_the_device_is_no_reading": "a rating that is not saved waits, and the next card"
     " comes (test_a_copy_kept_on_the_device_is_no_reading)",
     "test_a_call_never_answered_is_given_up": "the same (test_a_call_never_answered_is_tried_again)",
-    "test_a_view_that_answers_from_its_copy_alone_still_saves": "its last lines: the same"
-    " (test_a_view_that_answers_from_its_copy_alone_still_saves)",
+    "test_a_view_that_answers_from_its_copy_alone_still_saves": "a copy may be older than another device's"
+    " review: ratings wait (test_a_view_that_answers_from_its_copy_alone_saves_nothing_and_says_so)",
+    "test_an_old_copy_never_replaces_what_the_page_read_itself": "the same",
+    "test_a_new_card_is_not_read_before_it_is_added": "it is: another device may have added it a moment"
+    " before (test_a_card_another_device_adds_at_the_same_time_keeps_its_review)",
+    "test_a_card_asked_for_after_the_save_sent_the_cards_goes_to_the_deck_at_the_close": "it leaves the"
+    " cards out of the database, which is no deck to add to (test_a_later_file_of_a_round_is_added)",
 }
 # what Folio says in other words: (element, Folio's, the old page's)
 WORDS = [
@@ -105,6 +111,10 @@ def translated(action, more):
     for k in ("set", "type", "tick", "click", "file"):
         if isinstance(out.get(k), str):
             out[k] = "c-" + out[k]
+    if out.get("put") == "deck/signing" and "setting_up" not in out["data"]:
+        out["data"] = dict(
+            {"since": test_deck_signing.SINCE}, **out["data"]
+        )  # as every writer leaves it
     if out.get("key"):  # a key reaches the cards only where they are shown
         return [{"go": "#cards"}, out]
     return [out]
@@ -160,14 +170,14 @@ def folio_page(tmp_path, db, files=None, today="2026-11-28", actions=(), deck=No
     docs = {
         k: unmarked(v) if k.startswith("cards/") else v
         for k, v in (out["db"] or {}).items()
-        if k != "deck/days"
+        if not OWN.match(k)
     }
     return dict(
         out,
         ids=ids,
         db=docs if out["db"] is not None else None,
-        writes=[w for w in out["writes"] if w != "deck/days"],
-        reads=[r for r in out["reads"] if r != "deck/days"],
+        writes=[w for w in out["writes"] if not OWN.match(w)],
+        reads=[r for r in out["reads"] if not OWN.match(r)],
         fetched=[f for f in out["fetched"] if not f.startswith("data/")],
         focus=out["focus"][2:] if out["focus"].startswith("c-") else out["focus"],
     )

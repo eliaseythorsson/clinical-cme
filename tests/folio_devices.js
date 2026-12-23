@@ -5,7 +5,7 @@
 //   node folio_devices.js <templates/folio> <spec.json>
 //
 // spec: {db, page, today: "YYYY-MM-DD", seed, steps, faults: 0–1, replace: {<file>: [[text, text], …]},
-//   script: [step, …]}. Without `script`, `steps` random ones are drawn from `seed`. A step is [device, verb,
+//   tabs: true (A and B are two windows of one browser), script: [step, …]}. Without `script`, `steps` random ones are drawn from `seed`. A step is [device, verb,
 //   argument]: rate g | undo | wait ms | offline | online | close (and open again) | faults: what the next
 //   calls do ("fail", "lost": it lands and says that it failed, "hang", "late:<ms>": it lands then, unanswered).
 // At the end the faults stop, what is under way lands, both pages come to rest and are opened once more
@@ -101,7 +101,7 @@ async function open(device) {
 function mark(k, what) { const e = given.find((x) => x.k === k); if (e) e[what] = true; else notes.push([k, what]); }
 const el = (d, id) => d.doc.getElementById(id);
 const can = (d, id) => { const e = el(d, id); return !!e && d.win._dom.visible(e) && !e.disabled; };
-const devices = ["A", "B"].map((name) => ({name, storage: {}, offline: false}));
+const shared = {}, devices = ["A", "B"].map((name) => ({name, storage: spec.tabs ? shared : {}, offline: false}));
 const waits = (d) => Object.keys(d.storage).filter((k) => k.startsWith("cme-rating-") && !k.startsWith("cme-rating-u-"));
 
 async function act(d, verb, x) {
@@ -146,5 +146,5 @@ async function act(d, verb, x) {
   await pass(200000);                                  // what is under way lands, what waits is tried again
   if (spec.reopen !== false) for (let i = 0; i < 2; i++) for (const d of devices) { await open(d); await pass(20000); }
   const left = devices.flatMap((d) => waits(d).map((k) => JSON.parse(d.storage[k])).filter((e) => !e.landed).map((e) => e.k));
-  process.stdout.write(JSON.stringify({db: mock.docs, given, errors, notes, left, seen: devices.map((d) => d.win._dom.seenText(d.doc.body))}), () => process.exit(0));
+  process.stdout.write(JSON.stringify({db: mock.docs, given, errors, notes, left, st: Object.fromEntries(devices.flatMap((d) => Object.entries(d.storage).map(([k, v]) => [d.name + k, JSON.parse(v)]))), seen: devices.map((d) => d.win._dom.seenText(d.doc.body))}), () => process.exit(0));
 })().catch((e) => { console.error((e && e.stack) || e); process.exit(1); });

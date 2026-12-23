@@ -6,6 +6,7 @@
 //   Folio.fmtScore .words .count .list                       numbers and lists in words
 //   Folio.inTime .wait                                       time limits
 //   Folio.files.json(path)                                   the page's own files
+//   Folio.textOf .same                                     documents compared
 //   Folio.db .capability .owner .downloads                   the runtime behind claude.use
 //   Folio.local .theme .hot                                  this browser, the look, a new version of the page
 //   Folio.on .emit                                           events: page, route, online, offline, day, visible, hidden,
@@ -165,6 +166,39 @@ window.Folio = (function(){
   // answered from the copy again: then this view answers so, and refusing would keep every change from
   // being saved (`copyOnly`, until a read is answered by the database).
   const isCopy = (snap) => !!(snap && snap.metadata && snap.metadata.fromCache);
+  // confirmed by the database: no copy of this device, and no write of this page's own still on its way
+  const isSure = (snap) => !isCopy(snap) && !(snap && snap.metadata && snap.metadata.hasPendingWrites);
+  // the same document? The order of its fields and empty ones do not count
+  const textOf = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).filter(n => x[n] !== null && x[n] !== undefined).sort().map(n => [n, x[n]])) : x);
+  const same = (a, b) => !!a && !!b && textOf(a) === textOf(b);
+  // One write, data null: the document goes. One that nobody answered in time may still land, over what was
+  // saved after it: when it does, the newest is written again. {own: true}: whoever writes sees to that.
+  const newest = {};
+  let writes = 0;
+  async function write(path, data, o){
+    const n = ++writes, ref = (await db.open()).doc(path);
+    try {
+      await inTime(data === null ? ref.delete() : ref.set(data));
+      if (!newest[path] || newest[path].n < n) newest[path] = {n, data};
+    } catch (e) {
+      if (e && e.late && !(o && o.own)) e.call().then(() => again(path, n, data), () => {});
+      throw e;
+    }
+  }
+  async function again(path, n, stray){
+    for (let i = 0; i < 5; i++) {
+      const mine = newest[path];
+      if (!mine || mine.n < n) return;
+      try {
+        await inTurn(path, async () => {
+          const now = await db.sure(path);
+          if (newest[path] === mine && (stray === null ? now === null && mine.data !== null : same(now, stray) && !same(mine.data, stray))) await write(path, mine.data);
+        });
+        return;
+      } catch (e) { await wait(15000); }
+    }
+  }
   const db = {
     copyOnly: false,
     ready: (ms) => capability("db", ms),
@@ -176,6 +210,14 @@ window.Folio = (function(){
       if (isCopy(snap) && !db.copyOnly) { await wait(1500); snap = await inTime(ask(), ms); }
       db.copyOnly = isCopy(snap);
       return snap;
+    },
+    // the document as the database itself has it, or an error (`unconfirmed`) while that is not known
+    async sure(path){
+      const d = await db.open(), ask = () => inTime(d.doc(path).get());
+      let s = await ask();
+      if (!isSure(s) && navigator.onLine !== false) { await wait(1500); s = await ask(); }
+      if (!isSure(s)) throw Object.assign(new Error("not confirmed"), {unconfirmed: true});
+      return s && s.exists ? s.data() : null;
     },
     async get(path){ const d = await db.open(), s = await db.fresh(() => d.doc(path).get()); return s && s.exists ? s.data() : null; },
     // for showing only, never for writing from: {data, copy}
@@ -191,7 +233,7 @@ window.Folio = (function(){
         if (after !== null) q = q.where("id", ">", after);
         const ask = () => q.limit(PAGE).get();
         const snap = o.fresh ? await db.fresh(ask, o.ms) : await inTime(ask(), o.ms);
-        if (isCopy(snap)) out.copy = true;
+        if (!isSure(snap)) out.copy = true;
         const docs = snap && snap.docs ? snap.docs : [];
         for (const x of docs) { const v = x.data(); if (v && typeof v === "object") out.push(v); }
         if (docs.length < PAGE) return out;
@@ -200,15 +242,16 @@ window.Folio = (function(){
         after = last.id;
       }
     },
-    set: (path, data) => inTurn(path, async () => { const d = await db.open(); await inTime(d.doc(path).set(data)); }),
-    del: (path) => inTurn(path, async () => { const d = await db.open(); await inTime(d.doc(path).delete()); }),
+    set: (path, data, o) => inTurn(path, () => write(path, data, o)),
+    del: (path) => inTurn(path, () => write(path, null)),
     // Read, change, write, in one turn: `make(now)` gets the document as the database has it (null: none)
     // and gives the whole new one; undefined writes nothing. Resolves to what is stored then.
-    change: (path, make) => inTurn(path, async () => {
-      const d = await db.open(), s = await db.fresh(() => d.doc(path).get()), now = s && s.exists ? s.data() : null;
+    // {sure: true}: only from a confirmed reading.
+    change: (path, make, o) => inTurn(path, async () => {
+      const now = o && o.sure ? await db.sure(path) : await db.get(path);
       const next = await make(now);
       if (next === undefined) return now;
-      await inTime(d.doc(path).set(next));
+      await write(path, next);
       return next;
     }),
   };
@@ -544,6 +587,6 @@ window.Folio = (function(){
   const pageFrom = (fn) => { reader = fn; };
 
   return {$, esc, safeHref, webLink, httpsLink, md, today, dayLeft, addDays, daysBetween, fmtDate, shortDate, longDate, fmtScore, words, count, capital, list,
-    wait, inTime, on, emit, state, files, capability, downloads, owner, db, local, theme, hot, say, notice, chat, copyText, ui, view, router,
+    wait, inTime, textOf, same, on, emit, state, files, capability, downloads, owner, db, local, theme, hot, say, notice, chat, copyText, ui, view, router,
     loadPage: pageOnce, pageFrom, get pageRead(){ return pageRead; }};
 })();

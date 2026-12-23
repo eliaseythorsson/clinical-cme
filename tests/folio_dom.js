@@ -413,7 +413,7 @@ function installDom(window, html, hooks) {
     if (FIELD.has(e.localName) && e.disabled) return;
     const box = e.localName === "input" && CLICKED.has(e.type) ? e : null, was = box && e.checked, others = box && e.type === "radio" && e.name ? group(e).filter((x) => x.checked) : [];
     if (box) e.checked = e.type === "radio" ? true : !was;                      // before the listeners, as browsers do
-    const ev = new MouseEvent("click", Object.assign({bubbles: true, cancelable: true, detail: 1}, o));
+    const ev = new MouseEvent("click", Object.assign({bubbles: true, cancelable: true, detail: 0}, o));
     ev.isTrusted = !!(o && o.trusted);
     if (!e.dispatchEvent(ev)) { if (box) { e.checked = was; for (const x of others) x.checked = true; } return; }
     if (box) { if (e.checked !== was && e.isConnected) { e.dispatchEvent(new Event("input", {bubbles: true})); e.dispatchEvent(new Event("change", {bubbles: true})); } return; }
