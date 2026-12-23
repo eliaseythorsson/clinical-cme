@@ -248,6 +248,23 @@ def test_a_round_applied_again_gives_the_same_origins():
     assert shown(st) == before
 
 
+def test_a_score_the_learner_sets_takes_the_note_off_the_page_with_that_write(work):
+    work.init()
+    st = ledger()
+    sid = play(st, D1, [item()], [gap()])
+    work.write_ledger(st)
+    work.write("store/data/sessions/%s.json" % sid, {"id": sid, "date": cme.iso(D1)})
+    work.forget_job()
+    work.open(today="2026-10-02")
+    out = work.run_json("settings", "--work", work.path, "--config", '{"testing": true}')
+    assert out["ok"] and work.read_json("publish", "data", "page.json")["misconceptions"]
+    one = {"item": "Q1", "type": "focused", "topic": TOPIC, "score": 4}
+    work.run_json("override", "--work", work.path, "--scores", json.dumps([one]))
+    assert work.read_json("publish", "data", "page.json")["misconceptions"] == []
+    (g,) = work.read_json("publish", "data", "state.json")["gaps"]
+    assert g["origin"]["overruled"] is True and "had" not in g["origin"]
+
+
 # ---- blinding, over the example ledgers and random histories
 
 

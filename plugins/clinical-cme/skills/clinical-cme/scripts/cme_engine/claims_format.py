@@ -529,9 +529,14 @@ def _claim_string(value):
 
 def claims_signed_on(claims):
     """The day a physician had signed what a card on the bank's `claims` states, or None: every
-    claim that needs a signature is signed or, when none needs one, every claim. The latest of
-    their days."""
-    need = [c for c in claims if claim_needs_signature(c)] or list(claims)
+    claim that needs a signature or states a figure is signed or, when none does, every claim. The
+    latest of their days."""
+
+    def figure(c):
+        src = c.get("source") if isinstance(c.get("source"), dict) else {}
+        return claim_figures(c.get("statement"), src.get("year"))
+
+    need = [c for c in claims if claim_needs_signature(c) or figure(c)] or list(claims)
     if not need or any(
         c.get("standing") != "signed" or not claim_date_ok(c.get("signed")) for c in need
     ):

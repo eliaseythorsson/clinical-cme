@@ -14,6 +14,7 @@ import pytest
 from conftest import BLUEPRINT, page_names
 from examples import cme
 from test_deck import DAY, SUMMARY, URL, close, page_round
+from test_unsigned_cards import held_by_bank, new_claim, recorded
 
 FILES = page_names()
 OLD_PAGE = '<meta name="cme-page-version" content="5.15.0">'
@@ -46,6 +47,7 @@ def test_setup_publishes_every_file_of_the_page_byte_for_byte_and_index_last_of_
     out = work.run_json("--today", DAY, "init", "--work", work.path, "--blueprint", BLUEPRINT)
     names = served(out)
     assert set(FILES) < set(names) and len(FILES) > 3
+    assert FILES[-1] == "index.html"  # copied last: a copy that stopped leaves no new version
     assert (
         max(names.index(f) for f in FILES)
         == names.index("index.html")
@@ -204,6 +206,22 @@ def test_a_save_without_the_summary_sends_the_cards_and_keeps_the_count_read_las
     assert (led["due"], led["as_of"]) == (9, "2026-10-30")
 
 
+def test_a_save_applied_again_after_another_device_saved_first_sends_the_cards_again(tmp_path):
+    rnd = page_round(tmp_path, home=None)
+    save(rnd, {"summary": None})
+    fresh = tmp_path / "fresh"
+    shutil.copytree(rnd.store(), fresh)
+    st = json.loads((fresh / "data" / "state.json").read_text(encoding="utf-8"))
+    st.update(gen=st["gen"] + 1, deck={"home": "page", "sessions": ["S0000"]})
+    (fresh / "data" / "state.json").write_text(json.dumps(st), encoding="utf-8")
+    out = rnd.run_json(
+        "open", "--work", rnd.path, "--store", str(fresh), "--version", "6", "--reread"
+    )
+    assert {"cards/index.json", "cards/S0001.json"} <= set(served(out))
+    assert rnd.read_json("publish", "cards", "index.json")["sessions"] == ["S0000", "S0001"]
+    assert not set(FILES) & set(served(out))  # the fresh page is current
+
+
 def test_a_folder_store_still_has_no_deck(tmp_path):
     rnd = page_round(tmp_path, home=None)
     info = rnd.read_json("work.json")
@@ -337,6 +355,8 @@ def test_a_card_is_signed_when_every_claim_that_needs_it_is():
     plain = claim("lib-1", kind="recommendation")
     assert on([dose, plain]) == "2026-12-14"  # the dose is what needs a signature
     assert on([plain]) is None
+    trial = dict(claim("x", "corroborated", kind="trial_result"), statement="It cut deaths by 12%.")
+    assert on([dose, trial]) is None  # it states a figure of its own
     assert on([dose, claim("x", "signed", "2026-12-20")]) == "2026-12-20"
     assert on([dose, claim("x", "contested", "2026-12-01")]) is None
     assert on([claim(standing="signed", signed="2026-99-99")]) is None
@@ -351,6 +371,29 @@ def planned(on=None, claims=(REF,), prepared=True):
     return dict(
         {cme.CARDS_SIGNATURES_KEY: note}, **({"prepared": {"made": DAY}} if prepared else {})
     )
+
+
+def test_the_claims_check_notes_whether_a_card_is_signed_for_every_learner(tmp_path):
+    amount = "Give widgetol 40 mg once daily."
+    blank = "Give widgetol {{c1::40 mg}} once daily."
+
+    def noted(name, *claims_):
+        folder = tmp_path / name
+        recorded(folder, list(claims_), blank)  # no signing page: `signing` is false
+        (kit,) = folder.rglob("kit_questions.md")
+        plan = {cme.CARDS_SIGNATURES_KEY: {"f" * 16: {"on": "2020-01-01"}}}
+        cme.checks_compose(str(kit.parent), plan, "2026-12-13")
+        assert "f" * 16 not in plan[cme.CARDS_SIGNATURES_KEY]  # nothing handed in is trusted
+        (card, *_) = cme.parse_cards(kit.read_text(encoding="utf-8"))[0]
+        return plan[cme.CARDS_SIGNATURES_KEY].get(cme.card_digest(card))
+
+    dose = held_by_bank("b1", "signed", kind="dose", signed="2026-12-01")
+    assert noted("signed", dose)["on"] == "2026-12-01"
+    trial = held_by_bank("b2", "corroborated", kind="trial_result")
+    assert noted("both", dose, trial)["on"] is None  # it states the figure too, unsigned
+    typed = new_claim("qc1", kind="dose", statement=amount, standing="signed", signed="2026-12-01")
+    got = noted("typed", typed)  # the author's word is no signature
+    assert got is None or got["on"] is None
 
 
 def test_a_released_card_says_whether_a_physician_signed_it_or_nothing():

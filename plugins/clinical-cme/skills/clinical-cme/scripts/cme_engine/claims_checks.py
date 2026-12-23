@@ -1076,8 +1076,11 @@ def _compose_part(
                     bank.get(cid) or dict(claims.get(cid) or {}, standing="checked") for cid in ids
                 ]
                 refs = [(waits or {}).get(cid, (None,))[0] for cid in ids]
+                day = claims_signed_on(held)
+                if not _card_replaces_mark(card, ids, claims, signed_ids):
+                    day = None  # a figure of the card's that no signed claim states
                 plan[CARDS_SIGNATURES_KEY][card_digest(card)] = {
-                    "on": claims_signed_on(held),
+                    "on": day,
                     "claims": refs if all(refs) else [],  # none: the bank does not hold them all
                 }
             if signing and card.get("fact") and verdict != "dropped":
