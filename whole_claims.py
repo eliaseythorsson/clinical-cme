@@ -74,6 +74,7 @@ holds ids, pages and counts, never a guideline's wording.
 
 import argparse
 import collections
+import functools
 import hashlib
 import json
 import os
@@ -469,21 +470,20 @@ def words_of(text):
     return [w[:-1] if len(w) > 4 and re.search(r"[^su\d]s$", w) else w for w in out]
 
 
+@functools.lru_cache(maxsize=20000)
+def compared(statement):
+    """(figures, signs and units in order; the words that turn a fact; every other word)."""
+    words = words_of(statement)
+    exact = tuple(w for w in words if re.search(r"[\d≥≤<>±=~×/%]", w))
+    return exact, frozenset(TURNS & set(words)), frozenset(words) - FILLER
+
+
 def same_fact(a, b):
     """Whether two statements of one document so surely say the same that one may go: the same
     figures, signs and units in the same order, the same words that turn a fact, and every other
     word of the shorter in the longer. Where in doubt they are two facts."""
-    wa, wb = words_of(a), words_of(b)
-
-    def exact(words):
-        return [w for w in words if re.search(r"[\d≥≤<>±=~×/%]", w)]
-
-    if exact(wa) != exact(wb):
-        return False
-    if TURNS & set(wa) != TURNS & set(wb):
-        return False
-    sa, sb = set(wa) - FILLER, set(wb) - FILLER
-    return bool(sa and sb) and (sa <= sb or sb <= sa)
+    a, b = compared(a), compared(b)
+    return a[:2] == b[:2] and bool(a[2] and b[2]) and (a[2] <= b[2] or b[2] <= a[2])
 
 
 def dedupe(claims, bank):
