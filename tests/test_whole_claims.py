@@ -413,3 +413,19 @@ def test_every_claim_of_another_kind_needs_an_answer():
     assert [c["id"] for c in wc.to_sort(rows)] == ["x1"]
     assert wc.sorted_out("/nowhere", rows)[1] == ["not sorted"]
     assert wc.sorted_out("/nowhere", rows[1:]) == (set(), [])
+
+
+def test_an_audits_correction_is_applied_as_the_claim_is_written(batch):
+    batch.to_review(DOSE, PLAIN)
+    batch.votes(1, "A", {"n": 1, "v": "ok"}, {"n": 2, "v": "ok"})
+    batch.votes(1, "B", {"n": 1, "v": "ok"})
+    assert batch.settle(1) == 0
+    dose, plain = batch.finals()
+    better = "In adults short of widgets, start sprocketol with 5 mg once daily, taken with food."
+    batch.write(
+        "amend.jsonl",
+        [{"id": dose["id"], "to": {"statement": better}}, {"id": plain["id"], "drop": True}],
+    )
+    assert batch.file() == 0
+    bank = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    assert [c["statement"] for c in bank] == [better]

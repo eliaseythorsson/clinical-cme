@@ -196,7 +196,9 @@ claim `b` (or `bank`, a claim the bank holds already). Write `$B/rev/<DOC>.T.jso
     {"p": 2, "v": "two"}
 
 - `same`: a physician who knows one learns nothing from the other. Keep the one that says more: the
-  condition, the group, the figure, the class. Of a pair with `bank`, `keep` is `bank` unless the
+  condition, the group, the figure. **The one that stays must name its patients and carry the
+  class or strength by itself**; if only the other has it, keep the other, and if each has something
+  the other lacks, the answer is `two`. Of a pair with `bank`, `keep` is `bank` unless the
   new claim says more that matters; then the answer is `two`.
 - `two`: another figure, group, condition, time, strength, direction or drug, however alike the
   words; or each says something the other lacks. When in doubt, `two`.

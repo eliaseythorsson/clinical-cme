@@ -65,7 +65,8 @@ holds ids, pages and counts, never a guideline's wording.
         bank, each in its sub-topic's file. A document with a unit unsettled is refused.
         With --useful-first, only the claims a physician acts on: every recommendation, dose,
         threshold and test accuracy, and of the rest those an agent sorted as "bank"; the others
-        go to `filed/<doc>.held.jsonl`, checked and ready.
+        go to `filed/<doc>.held.jsonl`, checked and ready. FOLDER/amend.jsonl, if there, holds
+        an audit's corrections: {"id": "...", "to": {...}} or {"id": "...", "drop": true}.
 
     python3 whole_claims.py sort FOLDER [--docs ...]
         For each finished document, `sorting/<doc>.txt`: the claims of the other kinds. The
@@ -839,6 +840,9 @@ def file_claims(folder, bank, names, date, useful_first=False):
     held = pc.bank_claims(bank)
     ids = {c["id"] for c in held}
     by_sub, refused, n = collections.defaultdict(list), {}, collections.Counter()
+    # an audit's corrections, read by a second reader: applied as the claims are written, since
+    # the judged pairs answer to the statements as they were
+    amend = {r["id"]: r for r in load(os.path.join(folder, "amend.jsonl"))}
     for doc in names:
         d = meta["docs"][doc]
         open_units = [u for u in d["units"] if not settled(folder, u, meta["units"][u]["code"])]
@@ -859,6 +863,8 @@ def file_claims(folder, bank, names, date, useful_first=False):
                 continue
         n["twins"] += len(out)
         kept, twice = dedupe([c for c in claims if c["id"] not in out], of_document(held, d))
+        kept = [c for c in kept if not amend.get(c["id"], {}).get("drop")]
+        kept = [dict(c, **amend.get(c["id"], {}).get("to", {})) for c in kept]
         n["twice"] += len(twice)
         # a claim that stands in for one a physician acts on is not held back
         stands = [(c, o) if o["id"] in out else (o, c) for c, o, _ in pairs]
