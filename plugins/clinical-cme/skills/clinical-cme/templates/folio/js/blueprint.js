@@ -192,7 +192,7 @@
   const list = (x) => Array.isArray(x) ? x.filter(e => e && typeof e === "object") : [], str = (x) => typeof x === "string" ? x : x === null || x === undefined ? "" : String(x);
   const tag = (id) => str(id).replace(/[^A-Za-z0-9-]/g, "_");
   // "Haematology & Oncology" → "Haematology and oncology"; ICU and ENT stay
-  const sentence = (name) => str(name).replace(/\s*&\s*/g, " and ").replace(/(\s)([A-Z])(?=[a-z’']+(?:[\s,]|$))/g, (m, s, c) => s + c.toLowerCase());
+  const sentence = (name) => str(name).replace(/\s*&\s*/g, " and ").replace(/(\p{L})'(?=\p{L})/gu, "$1’").replace(/(\s)([A-Z])(?=[a-z’']+(?:[\s,]|$))/g, (m, s, c) => s + c.toLowerCase());
   // for a search: no accents, one spelling for British and American ("haem", "hem")
   const fold = (s) => str(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/æ|œ|ae|oe/g, "e").replace(/[’']/g, "'");
 
@@ -244,6 +244,8 @@
     topic: (t) => `Quiz me: a CME round on one topic that I name, ${t.name} (${t.id}, in ${t.area.full}).`,
     sub: (s) => `Quiz me: a CME round on one sub-topic that I name, ${s.name} (${s.id}, under ${s.topic.name}).`,
   };
+  // a decision; the guideline it is checked against, where the file names it at the end in brackets, on a line of its own
+  const pointHTML = (p) => { const m = /^(.*\S)\s*\[([^\[\]]+)\]\s*$/s.exec(p); return m ? `${esc(m[1])}<small>${esc(m[2])}</small>` : esc(p); };
   const quiz = (request, label) => F.ui.chat(request, {label});
   const noteHTML = (m, scope) => `<a class="note" id="${scope}-${tag(m.id)}" href="${esc(F.router.href("origin", m.id))}"><span><span class="note-was">${esc(m.had)}</span> ${esc(m.right)}</span><span class="link">Read the ${m.item === "case" ? "case" : "question"} and feedback</span></a>`;
   const notesHTML = (notes, scope) => notes.length ? `<div class="bp-notes">${notes.map(m => noteHTML(m, scope)).join("")}</div>` : "";
@@ -256,7 +258,7 @@
   function subHTML(s, scope, o){
     const id = scope + "-" + tag(s.id), x = o || {}, t = s.topic, score = s.was && typeof s.was.mastery === "number" ? F.fmtScore(s.was.mastery) + "\u00a0of\u00a05" : s.was ? "Tested" : "";
     const right = score || (t.was && list(t.was.subtopics).length ? "Not yet tested" : many(s.points.length, "decision"));
-    const inside = () => notesHTML(s.notes, id) + `<div class="bp-body">` + (s.points.length ? `<ul class="points">${s.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="soft small">No decisions are listed here yet.</p>`)
+    const inside = () => notesHTML(s.notes, id) + `<div class="bp-body">` + (s.points.length ? `<ul class="points">${s.points.map(p => `<li>${pointHTML(p)}</li>`).join("")}</ul>` : `<p class="soft small">No decisions are listed here yet.</p>`)
       + quiz(ask.sub(s), "Quiz me on this sub-topic") + (x.go || "") + "</div>";
     return `<li class="bp-sub${s.notes.length ? " noted" : ""}"><button class="area-row sub-row" ${rowAttrs(id)}><span class="bp-name"><span class="title">${dot(s.notes.length)}${esc(s.name)}</span>${x.sub ? ` <span class="sub">${x.sub}</span>` : ""}</span> <span class="right">${esc(right)}</span></button>${panel(id, inside)}</li>`;
   }
@@ -284,7 +286,7 @@
       box.hidden = !on;
     });
   }
-  const FILTERS = [["all", "All"], ["tested", "Tested"], ["fresh", "Not yet tested"], ["past", "Past misconceptions"]];
+  const FILTERS = [["all", "All"], ["tested", "Tested"], ["fresh", "Not tested"], ["past", "Past misconceptions"]];
   const passes = (t) => filter === "all" || (filter === "tested" ? !!t.was : filter === "fresh" ? !t.was : t.any);
   const NONE = {tested: "Nothing here has been tested yet.", fresh: "Every topic here has been tested.", past: "Nothing here is marked."};
   function filters(bp){
@@ -357,7 +359,7 @@
     out.innerHTML = `<div class="line"><span id="bp-found">${n ? F.capital(F.count(n, "result")) : "Nothing"} for “${esc(q)}”.</span><button class="link" type="button" id="bp-clear">Show all areas</button></div>`
       + part("Areas", h.areas, x => areaRow(x.a, fresh))
       + part("Topics", h.topics, x => topicHTML(x.t, "find", {sub: x.t.area.name, go: go(x.t)}))
-      + part("Sub-topics and decisions", h.subs, x => subHTML(x.s, "find", {sub: esc(x.s.topic.name) + x.points.slice(0, 3).map(p => `<span class="bp-hit">${esc(p)}</span>`).join(""), go: go(x.s.topic, x.s)}), "list bp-list");
+      + part("Sub-topics and decisions", h.subs, x => subHTML(x.s, "find", {sub: esc(x.s.topic.name) + x.points.slice(0, 3).map(p => `<span class="bp-hit">${esc(p.replace(/\s*\[[^\[\]]+\]\s*$/, ""))}</span>`).join(""), go: go(x.s.topic, x.s)}), "list bp-list");
     // the area opens with this row open and in view
     out.querySelectorAll("[data-land]").forEach(a => a.addEventListener("click", () => { land = a.getAttribute("data-land"); open.add(land); open.add(a.getAttribute("data-topic")); filter = "all"; }));
   }
