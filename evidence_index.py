@@ -41,8 +41,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `rows_settled` counts what the answers did, and which were stale.
         The build screens what it read (issues #684 to #686, `screen_passages`): a control
         character (what a PDF font without a mapping leaves where a sign stood) becomes the
-        mark `LOST`, never a guess at the sign; a passage that is mostly such text is left
-        out; so is a passage that repeats another of its document. The summary counts them
+        mark `LOST`, never a guess at the sign; of a passage with much such text what is
+        readable is kept (`readable_part`), and one that is mostly such text is left out; so is a passage that repeats another of its document. The summary counts them
         (`screen`) and lists under `check` the documents with lost characters before a
         number, the documents with a tag and no year, and two documents that share a large
         part of their long passages (`shared_passages`). The summary names its files without
@@ -187,6 +187,29 @@ def is_heading(line, numbered_only=False):
     return bool(HEADING_RE.match(line)) and len(line.split()) <= 14
 
 
+# How a sentence opens and what only a sentence has: a numbered recommendation whose first line
+# is short ("3. In workshops with a stalled widget" / "ABC cogs are oiled"), not a heading
+OPENS_RE = re.compile(
+    r"^[\w.]+\s+(?:In|For|If|When|Among|We|During|After|Before|With|Patients|People|Persons|"
+    r"Individuals|Adults|Children|Women|Men|All)\s(?:\S+\s+){4}"
+)
+VERB_RE = re.compile(
+    r"\b(?:is|are|was|were|be|has|have|should|may|can|must|recommend(?:s|ed)?|suggest(?:s|ed)?)\b"
+)
+
+
+SECTION_RE = re.compile(r"^\d+\.\d")
+TITLE_WORDS = 4  # a numbered line of at most so many words (its number one) is a title alone
+
+
+def opens_sentence(line):
+    """Whether a numbered line that another follows is a sentence's first line, not a heading: one
+    of a numbered list ("3."), as a section's number ("4.2") or a table's stands before a title."""
+    if LABEL_RE.match(line) or SECTION_RE.match(line):
+        return False
+    return bool(OPENS_RE.match(line + " ") or VERB_RE.search(line))
+
+
 HYPHEN_RE = re.compile(r"(?<=(\w))- (?!(?:and|or|to)\b)(?=(\w))")
 
 
@@ -202,11 +225,16 @@ def paragraphs(text, numbered_only=False):
     word hyphenated across a line end is joined (`join_hyphens`), and a heading line stands for
     what follows."""
     out, heading, lines = [], None, []
+    # the headings since the last paragraph; whether a line stood right under the last of them
+    waiting, runs_on = [], False
 
     def close():
         if lines:
+            # a heading with nothing under it, and a longer one whose text goes on in the next
+            # line, may be no heading: they stand in the text too
+            lines[:0] = waiting if runs_on else waiting[:-1]
             out.append((heading, " ".join(join_hyphens(" ".join(lines)).split())))
-            del lines[:]
+            del lines[:], waiting[:]
 
     raws = text.splitlines()
     for at, raw in enumerate(raws):
@@ -214,13 +242,24 @@ def paragraphs(text, numbered_only=False):
         after = raws[at + 1].strip() if at + 1 < len(raws) else ""
         if not line:
             close()
-        elif not lines and is_heading(line, numbered_only) and not after[:1].islower():
+        elif (
+            not lines
+            and is_heading(line, numbered_only)
             # a numbered line that runs on in lower case is a sentence ("17. For adults with
             # sepsis" / "we recommend …"), not a heading
+            and not after[:1].islower()
+            and not (numbered_only and after and opens_sentence(line))
+        ):
             heading = " ".join(line.split())
+            if numbered_only:
+                waiting.append(heading)
+                runs_on = bool(after) and len(heading.split()) > TITLE_WORDS
         else:
             lines.append(line)
     close()
+    if waiting and not opens_sentence(waiting[-1]):
+        waiting.pop()  # the heading of what the next page opens with
+    out.extend((h, h) for h in waiting)
     return out
 
 
@@ -321,7 +360,7 @@ def _pieces(para, size):
 
 # ---------------------------------------------------------------- screening what was read
 
-SCREEN_VERSION = 2  # in the folder's fingerprint: a changed screen rebuilds
+SCREEN_VERSION = 3  # in the folder's fingerprint: a changed screen rebuilds
 # What a PDF font without a mapping to Unicode leaves in the text: C0 and C1 control characters
 # and DEL; U+0009 to U+000D (tab, line feed, vertical tab, form feed, carriage return) are
 # white space and page breaks, not these (issue #684).
@@ -349,6 +388,13 @@ BIG_DB = 45 * 1024 * 1024  # bytes: `verify` notes a packed database over this (
 REFUSED_DB = 100 * 1024 * 1024  # bytes: GitHub refuses a file of this size
 
 
+LOST_RUN_RE = re.compile("%s(?:[^\\w%s]*%s)+" % (LOST, LOST, LOST))
+LOST_LETTER_RE = re.compile(LOST + r"(?!\d)")
+UNREADABLE_WORD = 0.2  # of a word's characters: over this, lost, the word is unmapped text
+READ_WORD_RE = re.compile(r"[^\W\d_]{3,}")
+READ_WORDS = 8  # an unreadable passage with fewer whole words beside its unmapped text is left out
+
+
 def mark_lost(text):
     """`text` with each control character as LOST. Done to a page before its lines are read:
     several control characters count as white space or a line end there (U+001C to U+001F,
@@ -367,21 +413,39 @@ def is_unreadable(text):
     return n >= UNREADABLE_COUNT and n > UNREADABLE_SHARE * len(text)
 
 
+def readable_part(text):
+    """What stands beside the unmapped text of an unreadable passage (`is_unreadable`), each
+    stretch of it as one LOST, or "" where that is next to nothing. Unmapped text is lost characters
+    side by side, or a word with several among its letters; one alone, or before a figure, is a
+    lost sign or bullet, and stays."""
+    text = LOST_RUN_RE.sub(LOST, mark_lost(text))
+    words = [
+        LOST if len(LOST_LETTER_RE.findall(w)) > max(1, UNREADABLE_WORD * len(w)) else w
+        for w in text.split(" ")
+    ]
+    text = LOST_RUN_RE.sub(LOST, " ".join(words)).strip()
+    said = len(READ_WORD_RE.findall(text))
+    return text if said >= max(READ_WORDS, lost_count(text)) else ""
+
+
 def screen_passages(found):
     """(kept, counts) of a document's passages [(locator, text)] (issues #684, #686). A passage
-    that is unreadable (`is_unreadable`) is left out. In any other, each control character
+    that is unreadable (`is_unreadable`) keeps what is readable of it (`readable_part`), and is
+    left out where that is next to nothing. In any other, each control character
     becomes LOST (`mark_lost`): which sign it stood for is never guessed. A passage that then
     repeats, word for word, one already kept of this document is left out. `counts` holds only
     what is not zero: `lost` (`characters`, the `passages` that hold them and how many stand
-    directly `before_number`), `unreadable_dropped`, `repeats_dropped`, `short` (kept passages
+    directly `before_number`), `unreadable_dropped`, `unreadable_cut` (kept in part), `repeats_dropped`, `short` (kept passages
     under SHORT_PASSAGE characters). Counts only, never wording."""
     kept, seen = [], set()
     lost = {"characters": 0, "passages": 0, "before_number": 0}
-    counts = {"unreadable_dropped": 0, "repeats_dropped": 0, "short": 0}
+    counts = {"unreadable_dropped": 0, "unreadable_cut": 0, "repeats_dropped": 0, "short": 0}
     for locator, text in found:
         if is_unreadable(text):
-            counts["unreadable_dropped"] += 1
-            continue
+            text = readable_part(text)
+            counts["unreadable_cut" if text else "unreadable_dropped"] += 1
+            if not text:
+                continue
         locator, text = mark_lost(locator), mark_lost(text)
         if text in seen:
             counts["repeats_dropped"] += 1
@@ -2612,8 +2676,8 @@ def screen_summary(docs, shared):
     (`screen`, the entries it adds to `check`, how many it found before the cut to CHECK_LISTED
     of a kind). `screen`: the characters lost at extraction
     (`lost`: documents, passages, characters, how many directly before a number, and the rows
-    that hold one), the unreadable passages left out per document, the repeats left out, the
-    figures that read as another (`garbled`), the short passages kept. `check` gets a document
+    that hold one), the unreadable passages left out per document, those kept without their
+    unreadable part (`unreadable_cut`, where there are any), the repeats left out, the figures that read as another (`garbled`), the short passages kept. `check` gets a document
     with CHECK_LOST or more lost characters before a number, unreadable passages, a power of ten
     read flat, CHECK_SIGNS odd signs or a row with any of these; a document with a guideline tag and no
     year; and each pair of `shared` (`shared_passages`). Counts and file names, never wording."""
@@ -2646,6 +2710,9 @@ def screen_summary(docs, shared):
         },
         "short": sum(s.get("short", 0) for _, s in told),
     }
+    cut = sum(s.get("unreadable_cut", 0) for _, s in told)
+    if cut:
+        screen["unreadable_cut"] = cut
     listed = []
     for d, s in told:
         c = s.get("lost") or {}
@@ -2658,6 +2725,8 @@ def screen_summary(docs, shared):
             )
         if s.get("unreadable_dropped"):
             why.append("%d unreadable passages left out" % s["unreadable_dropped"])
+        if s.get("unreadable_cut"):
+            why.append("%d passages kept without their unreadable part" % s["unreadable_cut"])
         if s.get("flat_powers"):
             why.append(
                 "%d powers of ten read without their exponent raised (10 and a small 9 as 109)"
