@@ -32,6 +32,8 @@
   --serif:Newsreader, Georgia, "Times New Roman", serif;
   --sans:"Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme:light;
+  /* a page that takes an older one's place may be put inside a base style of the host's, which sets these too */
+  padding:0; box-sizing:content-box; scroll-padding-top:0;
 }
 /* Night: as the learner chose (data-look), else as the host says (data-theme), else as the device. */
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-look=day]){
