@@ -289,11 +289,10 @@
       const listed = F.state.sessions.find(x => cleanId(x.id) === id), s = listed || {id};
       root.innerHTML = `<div class="col"><div class="top"><a class="link quiet" id="back" href="#" data-back>All sessions</a><h1 class="h1">${esc(s.title || "Session " + s.id)}</h1>${s.date ? `<p class="meta" id="s-meta">${esc(meta(s))}</p>` : ""}</div>
         <div class="col" id="s-detail"></div></div>`;
-      return F.ui.load(root.querySelector("#s-detail"), {say: "Opening the session", title: "This session could not be read.", text: "Check the connection and try again.",
+      const box = root.querySelector("#s-detail");                          // this opening's own: a slower one before it draws into its own
+      return F.ui.load(box, {say: "Opening the session", title: "This session could not be read.", text: "Check the connection and try again.",
         run: async (anew) => { const r = await load(s.id, anew); if (r.failed) throw new Error("not read"); return r; },
         draw: (r) => {
-          const box = root.querySelector("#s-detail");
-          if (!box) return;                                                  // the learner has moved on
           if (!listed && r.missing) { box.innerHTML = `<p class="lead">There is no session with this number on your page.</p>`; return; }
           draw(box, id, s, r);
         }});
