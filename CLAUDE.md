@@ -67,8 +67,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
     `state_schema.md` is only an index of the ledger and command files;
     `references/commands/` holds one generated file per command (ADR 0036)
-  - `templates/` — `folio/`, the learner's page as several files published at the same paths (ADR
-    0042), `deck.html` (ADR 0018; only for cards not moved to the page yet), default blueprint, resource library,
+  - `templates/` — `folio/`, the learner's page (Folio) as several files published at the same paths
+    (ADR 0042; what each `js/` file holds is at its top, `js/base.js` the ground they share), `deck.html` (ADR 0018; only for cards not moved to the page yet), default blueprint, resource library,
     `podcast_shows.json`, `episode_snapshot.jsonl` (ADR 0027; cut with `maintain.py
     episode-snapshot` at a release), `guideline_checks.json` (kept current by `maintain.py
     central-checks`, `docs/maintaining-guidelines.md`)
@@ -106,7 +106,12 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     into the main page's, on saved lists only, proved with the deck's own scripts in node; it
     prints counts and ids, never a card's text (`docs/moving-the-deck.md`)
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
-  synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change)
+  synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change).
+  Folio: `test_folio_*.py` open it in node through `folio.py` (`folio_harness.js`, whose top lists
+  every switch and action), `test_folio_end_to_end.py` on what the engine published;
+  `folio_browser/` is for looking: `serve.py` (a made-up learner in a browser) and `shots.py`
+  (pictures at three widths, day and night, with a list of what is wrong in them). The older deck
+  page keeps `deck_harness.js`; its tests also run on Folio (`test_folio_cards_ported.py`)
 - `sim/` — simulation harness, run with `/simulate` (`sim/README.md`)
 - `docs/` — `tasks/` (the scheduled tasks: one table plus one file per task), `adr/`, `agents/`,
   method and measurements; `docs/README.md` lists them. Superseded plans are not kept: git
@@ -126,6 +131,8 @@ is a new plugin version — do not add one.
   file, and `CITATION.cff` (`tests/test_version.py` checks), with a "What is new in version" entry
   at the top of `CHANGELOG.md`. A page change bumps `PAGE_VERSION` (its `<meta>` in
   `folio/index.html` and a "Page update" entry): without it no learner gets the changed files.
+- A change to what Folio shows: look at it with `shots.py` before the pull request. Home needs only
+  the first four scripts of `index.html`; nothing home draws may depend on a later one.
 - Licences: content CC BY-NC 4.0; code MIT, each file with an `SPDX-License-Identifier` line.
   `LICENSE.md` at the root, in the plugin and in the skill folder (last two identical; a test
   checks).

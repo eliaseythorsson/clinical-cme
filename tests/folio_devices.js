@@ -94,7 +94,7 @@ async function open(device) {
   win.claude = {use: async (name) => name === "db" ? db : null};
   doc._ready = "loading";
   for (const s of doc.querySelectorAll("script")) { const src = s.getAttribute("src"); vm.runInContext(src ? source(src) : s.textContent, win, {filename: src || "inline"}); }
-  doc._ready = "complete";
+  doc._ready = "interactive"; doc.dispatchEvent(new win.Event("DOMContentLoaded", {bubbles: true})); doc._ready = "complete";
   Object.assign(device, {win, doc});
   await breathe();
 }

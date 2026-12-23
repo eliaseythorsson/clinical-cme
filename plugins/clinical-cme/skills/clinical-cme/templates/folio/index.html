@@ -25,6 +25,8 @@
 <script>
 // the look chosen in Settings, before anything is painted (js/base.js, Folio.theme, writes it)
 try { var look = JSON.parse(localStorage.getItem("cme-look")); if (look === "day" || look === "night") document.documentElement.setAttribute("data-look", look); } catch (e) {}
+// what home shows is asked for at once, not after the scripts have come (js/base.js, Folio.files, takes it)
+try { window.folioPage = fetch("data/page.json", {cache: "no-store"}); window.folioPage.catch(() => {}); } catch (e) {}
 </script>
 </head>
 <body>
@@ -96,22 +98,24 @@ try { var look = JSON.parse(localStorage.getItem("cme-look")); if (look === "day
   <div class="actions" id="dialog-actions"></div>
 </dialog>
 
-<script src="js/marked.js"></script>
-<script src="js/base.js"></script>
-<script src="js/fsrs.js"></script>
-<script src="js/deck-core.js"></script>
-<script src="js/deck-comforts.js"></script>
-<script src="js/deck-figures.js"></script>
-<script src="js/deck-signing.js"></script>
-<script src="js/chain.js"></script>
-<script src="js/home.js"></script>
-<script src="js/sessions.js"></script>
-<script src="js/progress.js"></script>
-<script src="js/library.js"></script>
-<script src="js/reviews.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/blueprint.js"></script>
-<script src="js/cards.js"></script>
-<script src="js/boot.js"></script>
+<!-- In this order. The first four draw home as soon as they are there; the other views wait for the rest
+     (js/base.js, `allHere`), which may come last over a slow connection. -->
+<script defer src="js/base.js"></script>
+<script defer src="js/home.js"></script>
+<script defer src="js/sessions.js"></script>
+<script defer src="js/boot.js"></script>
+<script defer fetchpriority="low" src="js/marked.js"></script>
+<script defer fetchpriority="low" src="js/fsrs.js"></script>
+<script defer fetchpriority="low" src="js/deck-core.js"></script>
+<script defer fetchpriority="low" src="js/deck-comforts.js"></script>
+<script defer fetchpriority="low" src="js/deck-figures.js"></script>
+<script defer fetchpriority="low" src="js/deck-signing.js"></script>
+<script defer fetchpriority="low" src="js/chain.js"></script>
+<script defer fetchpriority="low" src="js/progress.js"></script>
+<script defer fetchpriority="low" src="js/library.js"></script>
+<script defer fetchpriority="low" src="js/reviews.js"></script>
+<script defer fetchpriority="low" src="js/settings.js"></script>
+<script defer fetchpriority="low" src="js/blueprint.js"></script>
+<script defer fetchpriority="low" src="js/cards.js"></script>
 </body>
 </html>

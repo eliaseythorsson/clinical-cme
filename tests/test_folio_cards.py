@@ -888,6 +888,14 @@ def test_deck_options_can_be_opened_first(tmp_path):
     assert len(end(out, due(1))["log"]) == 2
 
 
+def test_a_rating_left_behind_is_saved_also_when_the_cards_script_comes_late(tmp_path):
+    """js/cards.js comes after home is drawn: it hears then that the page's file has been read."""
+    left = opened(tmp_path, db_of(due(1)), [{"db": "down"}, *RATE, {"stop": True}])
+    assert len(kept(left)) == 1
+    out = opened(tmp_path, left["db"], hash="", rest=3000, storage=left["storage"])
+    assert len(end(out, due(1))["log"]) == 2 and not kept(out)
+
+
 # ---- what is not confirmed proves nothing (the review of 2026-12-23) ---------------------------------
 
 
