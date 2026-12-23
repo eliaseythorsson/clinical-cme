@@ -629,7 +629,7 @@
   // A second tap at the same place, in the moment after the face has changed, was meant for what was there
   // before: it does not press the button that took its place. A finger that has moved on to another button,
   // however quickly, means it; so does a key.
-  const JUST = 400, NEAR = 40, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  const JUST = 400, NEAR = 28, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
   let turnedAt = -JUST, tapped = null;
   function tooSoon(e){
     if (!e || !e.detail) { tapped = null; return false; }
