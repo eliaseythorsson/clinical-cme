@@ -12,8 +12,8 @@ it to Photos or Files.
 2. The shortcut's options → Details → Add to Home Screen.
 3. Tap the icon there → Choose Photo or Choose File → the picture. Add.
 
-The Claude app claims links to artifacts, so it should open there; without the app, in the
-browser. Not yet tried on a phone: ask the learner to tap it once and say what happened.
+The icon opens the page in the Claude app (tried on an iPhone, 2026-12-23); without the app, in
+the browser.
 
 **iPhone, without Shortcuts.** Open `LINK` in Safari → Share → Add to Home Screen → Add. The site
 chooses the picture, and Safari needs its own sign-in to Claude.

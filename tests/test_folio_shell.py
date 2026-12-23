@@ -147,11 +147,35 @@ def test_a_base_style_put_round_the_page_moves_nothing():
     )
 
 
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+
+
+@pytest.mark.parametrize(
+    "device, copies",
+    [
+        ({"userAgent": IPHONE}, True),
+        ({"userAgent": MAC, "touch": 5}, True),
+        ({"userAgent": MAC}, False),
+        ({}, False),
+    ],
+)
+def test_on_an_iphone_the_request_is_copied_for_a_new_chat(tmp_path, device, copies):
+    """The Claude app there opens a chat's link in Safari: the button copies, the link stays beside it."""
+    first = {"press": "Start in a chat"} if copies else {"press": "Copy the request"}
+    out = folio.run(tmp_path, actions=[first, {"wait": 2100}, {"stop": True}], **device)
+    text = out.seen("home-root")
+    assert ("Open in the browser" in text) == copies == ("Copy the request" not in text)
+    assert "https://claude.ai/new?q=" in out.html("home-root")
+    assert ("Copied. Paste it into a new chat." in text) == copies  # still there after two seconds
+    assert out["copied"]
+
+
 def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.0.0">' in html
+    assert '<meta name="cme-page-version" content="6.0.1">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 
