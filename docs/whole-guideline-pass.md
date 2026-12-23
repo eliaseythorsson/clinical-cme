@@ -158,6 +158,8 @@ Recommendations, doses, thresholds and contraindications first. Add each as
 
 They are read by another reviewer next. Do not add what is already said in other words.
 
+**Then run the check your brief names** (it reads only your own file) and mend every FAIL.
+
 **Rounds 2 and 3** hold only claims a reviewer rewrote or added. Judge them just as strictly; add
 nothing new.
 
