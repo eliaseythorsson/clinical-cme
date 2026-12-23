@@ -125,6 +125,9 @@ A dose or cut-off under another kind escapes the physician's signature, so when 
 alone (`CARD-01c`) where a physician would look for it. Not the guideline's own subject by habit:
 potassium in a heart-failure guideline belongs under potassium. The sub-topics that name the
 guideline are at the top of the unit; the outline has all the others.
+Read the point's own question before you use its number: a claim on the same drug or disease that
+does not help to answer it belongs to the sub-topic alone, without `#`. The audits found one claim
+in twelve under a point that does not ask it.
 
 `page`: the number in the `---- PDF p. N` line the fact stands under. `about`: one to four plain
 terms for what the claim is about (disease, drug, test, organism, situation), also those the
