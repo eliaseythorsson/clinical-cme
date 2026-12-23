@@ -31,9 +31,11 @@ the main page's present address. Rounds stay in the chat.
   `deck.home` but carries the top-level `cards_on_page`, which says the same.
 - **Several files.** A plugin file over 256 KiB is held for review, and one page with everything in it
   would pass that. The page is `templates/folio/`, served at the same relative paths; `index.html`
-  carries the version. Every file of a version is published in the same call or none is, the store's
-  `index.html` alone decides whether the page is out of date, and a file that a new version no longer
-  has may stay behind: nothing loads it.
+  carries the version. Home is drawn by the first four scripts and asks for its file before they have
+  come; the rest follow at low priority, so that home is no slower than the one-file page was. Every
+  file of a version is published in the same call or none is, the store's `index.html` alone decides
+  whether the page is out of date, and a file that a new version no longer has may stay behind:
+  nothing loads it.
 - **The page comes first at setup**, before the questions, so that a setup stopped half-way leaves a
   page that says how to go on, and the next one goes on into that page.
 
