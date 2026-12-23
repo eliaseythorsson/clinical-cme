@@ -15,9 +15,10 @@ holds ids, pages and counts, never a guideline's wording.
     python3 whole_claims.py units FOLDER --from-index DIR --bank BANK --sources sources.json
                             [--skip skip.json] [--docs TAG ...] [--words 6000]
         `skip.json` holds {tag: {"why"}} for a document left out and {tag: {"why", "pages":
-        [[first, last]]}} for chapters left out. Cuts each document into units of whole pages and writes `in/<unit>.txt` (the source, the
-        sub-topics whose decision points name it, the bank's claims of it, the end of the page
-        before, the pages, the recommendation rows read from them), `ref/outline.txt` (every
+        [[first, last]]}} for chapters left out. Cuts each document into units of whole pages
+        and writes `in/<unit>.txt` (the source, the sub-topics whose decision points name it,
+        the bank's claims of it, the end of the page before, the pages, the recommendation rows
+        read from them), `ref/outline.txt` (every
         sub-topic), `ref/points.txt` (every decision point) and `meta.json`.
 
     python3 whole_claims.py check FOLDER --from-index DIR UNIT ...
