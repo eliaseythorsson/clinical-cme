@@ -38,3 +38,46 @@ def read(page):
 )
 def test_a_hyphen_beside_a_figure_stays_and_a_broken_word_is_joined(lines, whole):
     assert ei.paragraphs(lines) == [(None, whole)]
+
+
+# ---------------------------------------------------------------- running text that cites (reference lists)
+
+CITING = (
+    "Widgets that stall are oiled first (Cogman et al., 2019; Sprocket et al., 2021). In a count "
+    "of gears, oiling was better than waiting (Ratchet et al., 2014), and two reviews found the "
+    "same in small workshops (Pinion et al., 2010; Lever and Spring, 2016). Cogman et al. (2019) "
+    "advise against a hammer when the axle is warm."
+)
+ENTRIES = (
+    "%d. Cogman A, Sprocket BC, et al. Oiling of the stalled widget: a count. J Widgets "
+    "2019;%d:383-392. ",
+    "Ratchet, C.D., et al. Gears and hammers in small workshops. Widget Rev, 20%d. %d: 443. "
+    "https://widgets.example/%d ",
+    "E. F. Pinion, G. Lever, et al., \u201cWarm axles,\u201d Annals of Gears 20%d, no. %d (2016): 12\u201319. ",
+)
+
+
+def test_running_text_that_cites_author_and_year_is_kept():
+    assert len(ei.REFERENCE_RE.findall(CITING)) >= 4  # as dense as a list by the count alone
+    assert ei.passages([(3, "2 Oiling", CITING)]) == [("p. 3 · 2 Oiling", CITING)]
+
+
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_a_reference_list_is_left_out_in_each_style(entry):
+    n = entry.count("%d")
+    text = "".join(entry % tuple(range(10 + k, 10 + k + n)) for k in range(6)).strip()
+    assert ei.passages([(9, None, text)]) == []
+
+
+def test_a_column_of_study_names_is_left_out():
+    names = "Cogman et al. (2019),12 Sprocket et al. (2021),13 van Gear et al. (2014),15 Pinion et al.16"
+    assert ei.passages([(9, None, names)]) == []
+
+
+def test_the_text_a_reference_list_runs_on_from_is_kept():
+    entries = "".join(ENTRIES[0] % (k, 40 + k) for k in range(1, 7))
+    text = "The axle is oiled again after a week. References " + entries
+    assert ei.passages([(9, "4 Axles", text)]) == [
+        ("p. 9 · 4 Axles", "The axle is oiled again after a week.")
+    ]
+    assert ei.passages([(9, "8. References", text)]) == []

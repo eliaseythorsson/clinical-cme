@@ -230,12 +230,49 @@ REFERENCES_HEAD_RE = re.compile(
 )
 
 
+# What an entry of a reference list has and a citation in running text ("Cogman et al., 2019")
+# has not: a year with its volume ("2014;370:", "2019. 38:", "2018. 403(5):"), an identifier or
+# address, an author by surname and initials in either order, or a range of pages
+ENTRY_RE = re.compile(
+    r"\b(?:19|20)\d{2}[a-z]?[.;,]?\s?(?:[A-Z][a-z]{2}[\s;]*)?\d{1,4}\s?(?:\([^()]{1,12}\))?\s?:"
+    r"|\bdoi\b|\bPMID\b|https?://|pubmed/"
+    r"|\b[A-Z][\w\u2019'-]+,?\s(?:[A-Z]\.?\s?-?){1,3}(?=[,;.]|\set\sal|\sand\b)"
+    r"|\b(?:[A-Z]\.[\s-]?){1,3}[A-Z][\w\u2019'-]+,"
+    r"|:\s?[A-Z]?\d+\s?[-\u2013\u2014]+\s?\d+"
+)
+ENTRY_SHARE = 0.03  # of a paragraph's words: a list has 0.05 or more, running text next to none
+# The words of a sentence, which a table's column of study names has not ("Cogman et al. (2019)")
+SAID_RE = re.compile(r"(?<![\w.-])(?!(?:et|al|and|van|von|de|der)\b)[a-z]{2,}")
+SAID_SHARE = 0.35
+LIST_STARTS_RE = re.compile(
+    r"\b(?:References?|REFERENCES?|Bibliography):?\s+[\[(]?1[\])]?\.?\s+(?=[A-Z])"
+)
+
+
 def is_references(heading, text):
     """Whether a paragraph belongs to a reference list (under such a heading, or dense with
-    citations): it names trials and drugs without saying anything of them, and is not indexed."""
+    citations and not running text that cites author and year): it names trials and drugs
+    without saying anything of them, and is not indexed."""
     if heading and REFERENCES_HEAD_RE.match(heading.strip()):
         return True
-    return len(REFERENCE_RE.findall(text)) >= max(4, len(text) // 250)
+    if len(REFERENCE_RE.findall(text)) < max(4, len(text) // 250):
+        return False
+    words = len(text.split())
+    return (
+        len(ENTRY_RE.findall(text)) >= ENTRY_SHARE * words
+        or len(SAID_RE.findall(text)) < SAID_SHARE * words
+    )
+
+
+def before_references(heading, text):
+    """The part of a paragraph that is indexed: all of it, nothing of a reference list
+    (`is_references`), and of a paragraph a list runs on from ("... References 1. Cogman A"),
+    what stands before the list."""
+    if not is_references(heading, text):
+        return text
+    m = LIST_STARTS_RE.search(text)
+    head = text[: m.start()].strip() if m else ""
+    return "" if not head or is_references(heading, head) else head
 
 
 def passages(blocks, size=PASSAGE):
@@ -252,8 +289,7 @@ def passages(blocks, size=PASSAGE):
             del parts[:]
 
     for page, heading, para in blocks:
-        if is_references(heading, para):
-            continue
+        para = before_references(heading, para)
         for piece in _pieces(para, size):
             if parts and ((page, heading) != where or length + len(piece) > size):
                 close()
