@@ -327,7 +327,7 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 @media (min-width:640.02px){
   /* the note stands in the margin, beside the sub-topic it belongs to */
   .subs:has(.noted,.bp-of-topic){padding-right:284px}
-  .bp-of-topic{width:236px;float:right;margin:4px -284px 0 0}
+  .subs:not(:has(.noted)) .bp-of-topic{width:236px;float:right;margin:4px -284px 0 0}
   .subs .noted{border-top:0}
   .subs .noted>.sub-row{border-top:1px solid var(--line)}
   .subs .noted:has(>.bp-in:not([hidden])){display:grid;grid-template-columns:minmax(0, 1fr) 236px;grid-template-rows:auto 1fr;column-gap:48px;margin-right:-284px}

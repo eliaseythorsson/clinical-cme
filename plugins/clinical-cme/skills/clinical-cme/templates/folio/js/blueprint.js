@@ -167,16 +167,17 @@
     if (!c || !fb) return whole("a section is missing");
     const stem = textOf(lines, c.from, c.to);
     if (!told(stem)) return whole("a part is empty");
-    // its feedback ends where what is said of the whole round begins, and begins at "Case" where it has such a line
-    const starts = [];
-    for (let i = fb.from; i < fb.to; i++) if (isCase(lines[i])) starts.push(i);
+    // Its feedback begins at "Case", where it has such a line, and ends where what is said of the whole round begins. A
+    // first such line with one paragraph only says what the case was.
+    const own = !!get("fb_questions") || !get("questions"), asks = own ? null : itemsIn(lines, fb, null, isCase);
+    const starts = [], after = asks ? asks.marks[asks.marks.length - 1].at : fb.from - 1, oneOnly = (x, y) => !/\n\s*\n/.test(textOf(lines, x, y));
+    for (let i = after + 1; i < fb.to; i++) { if (isTail(lines[i])) break; if (isCase(lines[i])) starts.push(i); }
+    if (starts.length > 1 && !isHead(lines[starts[0]]) && oneOnly(starts[0], starts[1])) starts.shift();
+    let from = starts.length ? starts[0] : null;
     const tailAfter = (at) => { for (let i = at + 1; i < fb.to; i++) if (isTail(lines[i])) return i; return fb.to; };
-    let from = null, size = 0;
-    for (const at of starts) { const end = Math.min(tailAfter(at), ...starts.filter(x => x > at)), len = textOf(lines, at, end).length; if (len > size) { size = len; from = at; } }
-    if (get("fb_questions") || !get("questions")) {      // the whole message is the case's: nothing of it may be lost at its start
-      const end = tailAfter(fb.from - 1), all = textOf(lines, fb.from, end).length;
-      if (from === null || size < all / 2) from = fb.from;
-    } else if (from === null) return whole("the feedback on the case has no heading");
+    // where the whole message is the case's, more than a short lead before that line is feedback too, and stays
+    if (own) { if (from === null || textOf(lines, fb.from, from).length > textOf(lines, fb.from, tailAfter(fb.from - 1)).length / 4) from = fb.from; }
+    else if (from === null) return whole("the feedback on the case has no heading");
     const says = textOf(lines, from, tailAfter(from));
     if (!told(says)) return whole("a part is empty");
     const parts = [{is: "case", text: stem}];
@@ -330,7 +331,12 @@
       if (query.trim().length > 1) speak = setTimeout(() => { const p = F.$("bp-found"); if (p) F.say(p.textContent); }, 700);
     });
     box.addEventListener("keydown", (e) => { if (e.key === "Enter") box.blur(); });      // the phone's keyboard makes room
-    out.onclick = (e) => { if (e.target.closest && e.target.closest("#bp-clear")) { query = box.value = ""; draw(); box.focus(); } };
+    out.onclick = (e) => {
+      const at = e.target.closest ? e.target.closest("#bp-clear,[data-land]") : null;
+      if (!at) return;
+      if (at.id === "bp-clear") { query = box.value = ""; draw(); box.focus(); return; }
+      land = at.getAttribute("data-land"); open.add(land); open.add(at.getAttribute("data-topic")); filter = "all";      // the area opens with this row open and in view
+    };
     wire(root, draw);
     draw();
   }
@@ -360,8 +366,6 @@
       + part("Areas", h.areas, x => areaRow(x.a, fresh))
       + part("Topics", h.topics, x => topicHTML(x.t, "find", {sub: x.t.area.name, go: go(x.t)}))
       + part("Sub-topics and decisions", h.subs, x => subHTML(x.s, "find", {sub: esc(x.s.topic.name) + x.points.slice(0, 3).map(p => `<span class="bp-hit">${esc(p.replace(/\s*\[[^\[\]]+\]\s*$/, ""))}</span>`).join(""), go: go(x.s.topic, x.s)}), "list bp-list");
-    // the area opens with this row open and in view
-    out.querySelectorAll("[data-land]").forEach(a => a.addEventListener("click", () => { land = a.getAttribute("data-land"); open.add(land); open.add(a.getAttribute("data-topic")); filter = "all"; }));
   }
   F.view("blueprint", {title: "Blueprint", show: (arg, root) => F.ui.load(root, Object.assign({run: absent, draw: (bp) => drawIndex(root, bp)}, FAIL))});
 
