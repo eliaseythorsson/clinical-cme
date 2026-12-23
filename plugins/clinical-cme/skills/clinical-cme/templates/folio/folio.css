@@ -14,6 +14,7 @@
    10 End of the day     .done .chain (.draw .late .fall) .days
    11 Blueprint          .dot .tip .dotted, .area-row, .topic .subs .sub .points, .with-note .side, .note .note-was
    12 Motion, contrast, print
+   13 The blueprint's views   .bp-*
    Sizes are in rem, so the learner's own text size counts. Colours only by the tokens. */
 
 /* 1 ---- Tokens and base ------------------------------------------------------------------- */
@@ -297,3 +298,36 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 }
 @media (forced-colors:active){.sw,.rd{appearance:auto;-webkit-appearance:auto}.dot::before{background:CanvasText}.go{border:1px solid ButtonText}}
 @media print{.head nav,.menu-button,.notices,.actions{display:none !important}.page{max-width:none}}
+
+/* 13 --- The blueprint's views (js/blueprint.js) ------------------------------------------------------------------ */
+.bp .top>*{min-width:0}
+.bp-tools{display:flex;flex-direction:column;align-items:flex-start}
+.bp-name{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.bp .area-row .title{overflow-wrap:anywhere;hyphens:manual}
+.bp .area-row .right{max-width:45%;text-align:right}
+.bp .sub-row{align-items:baseline}
+.bp-hit,.bp .area-row .sub{color:var(--mut);font-size:.9375rem;line-height:1.45}
+.bp-hit{display:block}
+.bp .two>.list:last-child>li:last-child{border-bottom:0}
+.bp-list>li{border-top:1px solid var(--line)}
+.bp-list>.bp-sub:has(>.bp-in:not([hidden])){padding-bottom:16px}
+.bp-body{display:flex;flex-direction:column;gap:14px;padding:4px 0 6px}
+.subs>.small{padding:4px 0 8px}
+.bp-notes{display:flex;flex-direction:column;gap:14px;padding:4px 0 16px}
+.bp .note>.link{min-height:44px;margin:-8px 0}
+@media (hover:hover){.note:hover{color:inherit}.note:hover .link{color:var(--acc)}}
+.bp-here{margin:36px 0;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);color:var(--mut)}
+.bp-foot{display:flex;flex-direction:column}
+.read .dot{font-size:1em}
+.read :is(ul,ol)>.dotted>.dot{left:calc(-26px - 1.3em)}
+@media (hover:hover) and (min-width:640.02px){.bp-key{display:none}}
+@media (max-width:640px){.bp .two>.list+.list{border-top:0}}
+@media (min-width:640.02px){
+  /* the note stands in the margin, beside the sub-topic it belongs to */
+  .subs:has(.noted,.bp-of-topic){padding-right:284px}
+  .bp-sub{position:relative}
+  .noted .bp-notes,.bp-of-topic{position:relative}
+  .noted>.bp-in:not([hidden]){display:grid;grid-template-columns:minmax(0, 1fr) 236px;column-gap:48px;margin-right:-284px}
+  .noted>.bp-in>.bp-notes{grid-column:2;grid-row:1;margin-top:-34px;padding:0}
+  .noted>.bp-in>.bp-body{grid-column:1;grid-row:1}
+}
