@@ -82,6 +82,9 @@ the edition for their specialty.
 3. Drugs carry their international non-proprietary name; the regional name is added where it
    differs and the learner's region uses it.
 4. D-dimer in FEU, never DDU; no key turns on converting assay units (a lab's convention).
+5. **Four or more blood results** in a present or bank block: a table, `| Test | Result |
+   Reference |` (or `Before`), a row a test, in panel order, never by relevance. Nothing marks a
+   result as abnormal.
 
 ## Rule 4. Pitch
 
