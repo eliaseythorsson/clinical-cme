@@ -552,9 +552,9 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     later = {}
     for e in cards_to_sign(st):
         ids = claims_of(e)[1]
-        if not e.get("signed") and all(cid in have for cid in ids) and not edited(e, ids):
-            if signed_on(ids):
-                later[e["fact"]] = signed_on(ids)
+        known = not e.get("signed") and all(cid in have for cid in ids) and not edited(e, ids)
+        if known and signed_on(ids):
+            later[e["fact"]] = signed_on(ids)
     if not pending and not released and not later:
         return None
 
