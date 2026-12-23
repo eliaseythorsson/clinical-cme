@@ -237,7 +237,7 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
     assert lp["update"] is True and lp["id"] == cme.deck_card_id(
         "lumbar-puncture/thunderclap-headache/timing"
     )
-    assert closed["deck"]["cards"] >= 2
+    assert out["deck"]["cards"] >= 2 and "deck" not in closed["cards"]  # sent at the save
 
 
 def test_start_never_reads_the_deck_for_the_index(tmp_path):
