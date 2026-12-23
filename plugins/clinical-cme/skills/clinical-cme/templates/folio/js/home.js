@@ -42,11 +42,14 @@
   // a day within the coming ten months needs no year
   const soon = (d, day) => F.daysBetween(day, d) < 300 ? F.longDate(d).replace(/ \d{4}$/, "") : F.longDate(d);
   function metaText(page, day){
-    const t = page.totals || {}, b = page.block, out = [];
+    const t = page.totals || {}, out = [];
     if (typeof t.mean_score === "number") out.push(`Mean score ${F.fmtScore(t.mean_score)} of\u00a05.`);
     if (page.next_review) out.push(page.next_review <= day ? "Your progress review can be done now." : `Next progress review ${soon(page.next_review, day).replace(/ /g, "\u00a0")}.`);
-    if (b && b.name && num(b.length)) out.push(`${b.name}: ${num(b.done) || 0} of ${num(b.length)} rounds in this block.`);
     return out.join(" ");
+  }
+  function blockText(page){
+    const b = page.block;
+    return b && b.name && num(b.length) ? `${b.name}: ${num(b.done) || 0} of ${num(b.length)} rounds in this block.` : "";
   }
   // "Three focused questions and a case, about 55 minutes."
   function firstRound(page){
@@ -74,7 +77,7 @@
       return;
     }
     root.innerHTML = `<div class="col"><div class="top"><h1 class="h1" id="home-line"></h1>
-      <div class="actions" id="home-actions"></div><div id="home-review"></div></div>
+      <div class="actions" id="home-actions"></div>${blockText(page) ? `<p class="meta" id="home-block">${esc(blockText(page))}</p>` : ""}<div id="home-review"></div></div>
       <section class="sec" id="home-sessions"><h2 class="h2">Sessions</h2><div id="sessions-list"></div></section></div>`;
     paintTop();
     const list = F.sessions && F.sessions.renderList;
@@ -107,5 +110,5 @@
   F.view("home", {title: "", show(arg, root){ render(root); askSummary(); }, refresh(arg, root){ render(root); askSummary(); }});
   F.on("visible", () => { if (onHome()) askSummary(); });
   F.on("day", () => { if (onHome()) paintTop(); });
-  F.home = {waiting, cards, cardsText, roundsText, metaText, firstRound};
+  F.home = {waiting, cards, cardsText, roundsText, metaText, blockText, firstRound};
 })();

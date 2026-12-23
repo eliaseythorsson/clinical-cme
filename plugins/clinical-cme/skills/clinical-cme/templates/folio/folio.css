@@ -110,6 +110,7 @@ main{flex:1 1 auto;display:flex;flex-direction:column;padding-top:clamp(26px, 5v
 .search+.list>li:first-child{border-top:0}
 .row{width:100%;min-height:56px;display:grid;grid-template-columns:minmax(0, 1fr) auto;gap:2px 24px;padding:19px 0;text-align:left}
 .row.dated{grid-template-columns:56px minmax(0, 1fr) auto}
+.row.dated{align-items:baseline}
 .row .date{color:var(--mut);font-size:.9375rem;line-height:1.8}
 .row .body{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
 .row .title{position:relative;font-family:var(--serif);font-size:1.3125rem;line-height:1.3}
