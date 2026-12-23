@@ -105,7 +105,7 @@ def rich():
     for key in (cid(13), root):
         db["figures/" + key], db["figure-marks/" + key] = picture(key, 230000), mark(key)
     db["figure-marks/" + cid(15)] = mark(cid(15), False, TODAY)
-    db["deck/later"] = {"a_document": "not known to this tool"}
+    db["deck/unknown"] = {"a_document": "not known to this tool"}
     return db  # fmt: skip
 
 
@@ -322,7 +322,7 @@ def test_a_deck_of_1500_cards_with_pictures(tmp_path, run):
     lists = m.listed(m.source)
     assert os.path.isfile(os.path.join(lists, "cards.2.jsonl"))
     said = m.plan(old=lists)
-    assert said["to_store"] == 1520 and said["calls"] >= 33
+    assert said["to_store"] == 1520 and said["calls"] == 33
     m.copy()
     assert m.compare()["cards"] == [1500, 1500]
 
@@ -386,7 +386,7 @@ def test_a_list_that_may_not_be_whole_is_refused(tmp_path, run):
 
     def slashed(d):
         f = d / "deck.1.jsonl"
-        f.write_text(f.read_text().replace('"id": "later"', '"id": "a/b"'))
+        f.write_text(f.read_text().replace('"id": "unknown"', '"id": "a/b"'))
 
     assert "not whole JSON" in case("a", cut)
     assert "21 documents were told and 20" in case("b", drop)
@@ -419,7 +419,7 @@ def test_listed_asks_for_all_that_the_tools_answer_said(tmp_path, run):
         "figure-marks=0",
     ]
     base = ["listed", "--lists", d]
-    assert "signatures" in run(*base, *counts, "--ended", code=2)["error"]
+    assert "is needed for signatures" in run(*base, *counts, "--ended", code=2)["error"]
     counts += ["--count", "signatures=0"]
     assert "--ended" in run(*base, *counts, code=2)["error"]
     assert not os.path.exists(os.path.join(d, "counts.json"))
@@ -565,6 +565,10 @@ def test_a_document_read_alone_must_be_the_one_listed(tmp_path, run):
     assert "in parts" in said({"exists": True, "version": 4, "nextCursor": "p2"}, picture("x"))
     assert "missing" in said({"exists": False}, picture("x"))
     assert "another document" in said({"exists": True, "version": 4}, picture("y"))
+    (d / "figures.1.jsonl").write_text(
+        json.dumps({"id": "x", "tooLarge": True, "version": 4, "updatedAt": "2026-11-21"})
+    )
+    assert "changed between" in said({"exists": True, "updatedAt": "2026-11-22"}, picture("x"))
     got.write_text(json.dumps({"exists": True, "version": 4}) + "\n" + json.dumps(picture("x")))
     run("inventory", "--old", d)
     assert "in no list" in said({"exists": True}, picture("z"), d / "figures.get.z.jsonl")
@@ -761,6 +765,8 @@ def opened(tmp_path, db, files, **more):
 @pytest.mark.parametrize(
     "kind",
     [
+        "refused, brought back",
+        "refused for another reason",
         "settled",
         "edit owed",
         "dispute owed",
@@ -795,6 +801,12 @@ def test_without_the_entries_the_real_page_shows_the_same_deck(tmp_path, run, ki
         sigs = [entry(1, "sign")]
         state = dict(STATE, refused={"sg-1": {"why": "changed", "reason": "It changed."}})
         changed = {cid(1): "refused", cid(2): "refused"}
+    elif kind == "refused, brought back":  # set aside once already, and found right by him since
+        sigs = [entry(1, "sign", aside=True)]
+        state = dict(STATE, refused={"sg-1": {"why": "changed", "reason": "It changed."}})
+    elif kind == "refused for another reason":
+        sigs = [entry(1, "sign")]
+        state = dict(STATE, refused={"sg-1": {"why": "unknown", "reason": "No such claim."}})
     elif kind == "rejected late":  # brought by a round after his Wrong, never opened since
         sigs = [entry(1, "dispute", note="Wrong.")]
         cards[0].update(suspended="flagged", flag={"on": TODAY})
@@ -925,6 +937,37 @@ def test_the_files_go_whole_and_no_round_is_read_twice_or_missed(tmp_path, run):
     )
 
 
+def test_files_that_need_two_calls_or_a_list_of_something_else_are_refused(tmp_path, run):
+    files = deck_folder(tmp_path, {"S%04d" % n: [] for n in range(260)})
+    m = Move(tmp_path, run, deck_docs([seen(1)]), files)
+    assert "more than one publish_files" in run("files", *files_args(m), code=2)["error"]
+    other = tmp_path / "other.txt"
+    other.write_text('{"count": 0, "nextCursor": ""}')
+    assert "no index.html" in run("files", *files_args(m, str(other)), code=2)["error"]
+    assert not (tmp_path / "files").exists()
+
+
+def test_a_second_reading_is_settled_on_the_day_of_the_first(tmp_path, run):
+    sigs = [entry(1, "dispute", note="W.", done=False)]
+    m = signed_deck(tmp_path, run, [on(1), seen(3)], sigs)
+    m.plan()
+    m.copy()
+    one, other = m.out, "99999999" + SLUG[8:]
+    said = m.plan("--previous", one, today="2026-12-09")
+    assert said["to_store"] == 0 and said["already_there"] == 4
+    args = [
+        "plan",
+        "--old",
+        m.listed(m.source),
+        "--old-files",
+        m.files,
+        "--target",
+        m.listed(m.target),
+    ]
+    args += ["--slug", other, "--previous", one, "--out", tmp_path / "o"]
+    assert "another target" in run(*args, code=2)["error"]
+
+
 def test_a_file_missing_changed_or_not_listed_is_refused(tmp_path, run):
     files = deck_folder(tmp_path, {"S0001": [], "S0002": []})
     m = Move(tmp_path, run, deck_docs([seen(1)]), files)
@@ -971,13 +1014,13 @@ def test_a_review_made_after_the_reading_is_found_and_carried_over(tmp_path, run
     assert out["same"] and out["written_again_unchanged"] == 1
     review(m.source, 1)
     m.source.docs["cards/" + cid(9)] = {"data": new(9), "version": 1}
-    m.source.docs["deck/summary"]["data"].update(total=3)
+    m.source.docs["deck/summary"]["data"].update(total=3, new=1)
     del m.source.docs["cards/" + cid(3)]
     again = m.listed(m.source)
     out = run("changed", "--old", first, "--again", again, code=1)["differences"]
-    assert {k: v["n"] for k, v in out.items()} == {"added": 1, "removed": 1, "changed": 2 - 1}
+    assert {k: v["n"] for k, v in out.items()} == {"added": 1, "removed": 1, "changed": 2}
     said = m.plan("--previous", one, old=again)
-    assert (said["to_store"], said["to_delete"], said["already_there"]) == (2, 1, 3)
+    assert (said["to_store"], said["to_delete"], said["already_there"]) == (3, 1, 2)
     m.copy()
     assert m.compare()["same"] and m.compare(code=1, plan=one)["differences"]["reviews"]
     assert len(m.target.docs["cards/" + cid(1)]["data"]["log"]) == 2
@@ -1092,3 +1135,19 @@ def test_without_node_the_move_stops(tmp_path, run, monkeypatch):
     monkeypatch.setattr(move.shutil, "which", lambda name: None)
     monkeypatch.setattr(maintain, "move_deck_module", lambda: move)
     assert "node is needed" in run("inventory", "--old", old, code=2)["error"]
+
+
+def test_the_new_page_is_judged_by_its_own_scripts_once_they_are_there(tmp_path, monkeypatch):
+    old = move.deck_scripts()
+    assert move.deck_scripts(new=True) == old and len(old) == 5
+    monkeypatch.setattr(move, "TEMPLATES", str(tmp_path))
+    with pytest.raises(move.Refused):
+        move.deck_scripts()
+    js = tmp_path / "folio" / "js"
+    js.mkdir(parents=True)
+    for name in move.SCRIPTS:
+        (js / (name + ".js")).write_text("// " + name)
+    assert move.deck_scripts() == move.deck_scripts(new=True) == ["// " + n for n in move.SCRIPTS]
+    blocks = ['<script id="%s">old</script>' % n for n in move.SCRIPTS]
+    (tmp_path / "deck.html").write_text("".join(blocks))
+    assert move.deck_scripts() == ["old"] * 5 and move.deck_scripts(new=True)[0] == "// fsrs"
