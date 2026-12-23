@@ -15,6 +15,7 @@ Everything is chosen in the address, before the #:
   copy=1                      every read is answered from the copy the device kept
   fail=cards/*:2,deck/summary:1   the first writes of these fail
   keep=1                      the database outlives a reload (sessionStorage), as the real one does
+/parts.html shows every part of folio.css with the markup it expects.
 In the console: __mock.sw.down = true (the database is gone), __mock.docs, __files.down = "down", __mock.saved.
 The page gets the content security policy of the host, so what is refused there is refused here."""
 
@@ -91,6 +92,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     script(url.query).encode("utf-8"), "text/javascript; charset=utf-8"
                 )
             path = os.path.realpath(os.path.join(FOLDER, rel))
+            if rel == "parts.html":  # every part of folio.css, with its markup
+                with open(os.path.join(HERE, rel), "rb") as fh:
+                    return self.send(fh.read(), "text/html; charset=utf-8")
             if not path.startswith(os.path.realpath(FOLDER) + os.sep) or not os.path.isfile(path):
                 return self.send(b"", "text/plain", 404)
             with open(path, "rb") as fh:

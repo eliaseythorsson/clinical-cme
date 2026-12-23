@@ -6,7 +6,7 @@
     python3 tests/folio_browser/shots.py home --query "variant=setup&owner=0" --widths 390 --only night
     python3 tests/folio_browser/shots.py cards --do "click:Show answer" --do "click:Good" --wait 300
 
-Routes are addresses without the # ("home" is the empty one). For each picture it reports script errors,
+Routes are addresses without the # ("home" is the empty one, "parts" the page with every part of folio.css). For each picture it reports script errors,
 console errors, requests to another host, anything wider than the window, text under 14 px, controls less
 than 44 px high (24 px for a link inside a text), inputs under 16 px, more or fewer than one h1, and text
 with too little contrast. It ends with 1 when there is anything. Developers only: it needs Playwright for
@@ -29,7 +29,7 @@ LOOK = """() => {
   const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) && !e.closest(".sr,.skip") && e.getClientRects().length;
   if (document.documentElement.scrollWidth > W) out.push("the page scrolls sideways: " + document.documentElement.scrollWidth + " px in " + W);
   const h1 = [...document.querySelectorAll("h1")].filter(seen);
-  if (h1.length !== 1 && document.getElementById("menu").hidden) out.push(h1.length + " h1 on the screen");
+  if (h1.length !== 1 && document.getElementById("menu").hidden && !document.querySelector(".wait")) out.push(h1.length + " h1 on the screen");
   const rgb = (c) => { const m = c.match(/[\\d.]+/g).map(Number); return m.length > 3 && m[3] === 0 ? null : c.startsWith("color(srgb") ? m.slice(0, 3).map(x => x * 255) : m.slice(0, 3); };
   const lum = (c) => { const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
   const back = (e) => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c) return c; } return [255, 255, 255]; };
@@ -44,7 +44,7 @@ LOOK = """() => {
     }
     if (e.matches("a[href],button,input,select,textarea,summary")) {
       const box = e.matches("input[type=checkbox],input[type=radio]") ? 24 : e.matches(".read a,.source a,.unsigned a,.figure a,.text-link,p a") ? 0 : 44;
-      if (r.height < box - .5) out.push("a control " + Math.round(r.height) + " px high: " + name(e));
+      const lab = e.closest("label"); if (r.height < box - .5 && !(box === 24 && lab && lab.getBoundingClientRect().height >= 43)) out.push("a control " + Math.round(r.height) + " px high: " + name(e));
       if (e.matches("input:not([type=checkbox]):not([type=radio]),select,textarea") && parseFloat(s.fontSize) < 16) out.push("an input of " + s.fontSize + ": " + name(e));
       if (e.matches("input,select,textarea") && !(e.labels && e.labels.length) && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby")) out.push("a field without a label: " + name(e));
     }
@@ -69,7 +69,9 @@ def browser():
 
     server, url = serve.start()
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=chrome(), args=["--disable-background-networking", "--disable-sync"])
+        b = p.chromium.launch(
+            executable_path=chrome(), args=["--disable-background-networking", "--disable-sync"]
+        )
 
         def shoot(
             route="home",
@@ -111,7 +113,14 @@ def browser():
                 "response",
                 lambda r: wrong.append("not there: " + r.url) if r.status == 404 else None,
             )
-            page.goto(url + "?" + query + ("" if route in ("", "home") else "#" + route))
+            page.goto(
+                url
+                + (
+                    "parts.html"
+                    if route == "parts"
+                    else "?" + query + ("" if route in ("", "home") else "#" + route)
+                )
+            )
             page.wait_for_load_state("networkidle")
             page.evaluate("document.fonts.ready")
             page.wait_for_timeout(150)

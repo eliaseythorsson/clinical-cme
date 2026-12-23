@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Every part of folio.css with the markup it expects, to copy from. Served as /parts.html by serve.py. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Folio's parts</title>
+<link rel="stylesheet" href="folio.css">
+</head>
+<body>
+<div class="page" id="page"><nav id="menu" hidden></nav><main><div class="col">
+
+<div class="top"><a class="link quiet" href="#">All areas</a>
+  <h1 class="h1">Nephrology and electrolytes</h1>
+  <p class="lead">Eight of nine topics tested, 3.5 of 5 on average.</p>
+  <div class="actions"><a class="go" href="#">Review cards</a><a class="link" href="#">Copy the request</a><span class="meta">Mean score 3.5 of 5.</span></div>
+  <input class="search" type="search" aria-label="Search areas" placeholder="Search areas, topics and decisions">
+  <div class="filters" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Not yet tested</button><button aria-pressed="false">Past misconceptions</button></div>
+</div>
+
+<section class="sec"><div class="sec-head"><h2 class="h2">Lists</h2><span class="aside">Most recent first</span></div>
+  <ul class="list">
+    <li><a class="row dated" href="#"><span class="date">21 Dec</span> <span class="body"><span class="title">A dated row, with a title long enough to wrap on a phone</span> <span class="sub">Three focused questions and a case</span></span> <span class="num">3.1</span></a></li>
+    <li><button class="row" type="button"><span class="body"><span class="title"><span class="dot" role="img" aria-label="Something here you once had wrong"><span class="tip" aria-hidden="true">Something here you once had wrong</span></span>A row with a dot</span> <span class="sub">148 reviews</span></span> <span class="right">19 Dec</span></button></li>
+    <li><div class="row stack"><span class="body"><span class="title">A row whose action goes under it on a phone</span> <span class="sub">Listen. Sample show</span></span> <span class="right"><button class="link quiet" type="button">Mark as done</button></span></div></li>
+    <li><a class="row slim" href="#"><span class="body"><span class="title">A slim row</span></span> <span class="right">8 of 9</span></a></li>
+  </ul>
+  <p class="empty">Nothing here yet.</p></section>
+
+<section class="sec"><h2 class="h2">Two columns, area rows</h2><div class="two">
+  <ul class="list"><li><a class="area-row" href="#"><span class="title"><span class="dot" role="img" aria-label="x"></span>Cardiology</span><span class="right">11 of 15</span></a></li><li><a class="area-row" href="#"><span class="title">Rheumatology, allergy, immunology</span><span class="right">5 of 9</span></a></li></ul>
+  <ul class="list"><li><a class="area-row" href="#"><span class="title">Neurology</span><span class="right">5 of 7</span></a></li></ul></div></section>
+
+<section class="sec"><h2 class="h2">A topic, open</h2><ul class="list"><li>
+  <button class="row topic" type="button" aria-expanded="true"><span class="body"><span class="title"><span class="dot" role="img" aria-label="x"></span>Sodium</span> <span class="sub">Tested 5 times</span></span> <span class="num">2.9</span></button>
+  <div class="subs"><ul>
+    <li class="with-note"><div class="main"><button class="area-row sub-row" type="button" aria-expanded="true"><span class="title"><span class="dot" role="img" aria-label="x"></span>Hyponatraemia: treatment and overcorrection</span><span class="right">3 points</span></button>
+      <div class="sub-open"><ul class="points"><li>Hypertonic saline in severe symptoms<small>Sample guideline 2014</small></li><li>The correction ceiling<small>Sample guideline 2014</small></li></ul><div class="actions"><a class="link quiet small" href="#">Quiz me on this sub-topic</a></div></div></div>
+      <aside class="side"><a class="note" href="#"><span><span class="note-was">You corrected towards a target sodium.</span> The limit is on the rise in 24 hours, not on the level you reach.</span><span class="link">Read the case and feedback</span></a></aside></li>
+    <li class="with-note"><div class="main"><button class="area-row sub-row" type="button" aria-expanded="false"><span class="title">Hypernatraemia</span><span class="right">2 points</span></button></div><span class="side wide"></span></li>
+  </ul></div></li></ul></section>
+
+<section class="sec"><h2 class="h2">Forms</h2><div>
+  <div class="field"><label class="label" for="f1">Focused questions<span class="hint">A short case with one decision to write</span></label><input class="number" id="f1" type="number" inputmode="numeric" value="3"></div>
+  <div class="field"><label class="label" for="f2">Full case</label><input class="sw" id="f2" type="checkbox" role="switch" checked></div>
+  <div class="field"><label class="label" for="f3">Basis questions</label><input class="sw" id="f3" type="checkbox" role="switch"></div>
+  <label class="radio"><input class="rd" type="radio" name="r" checked><span class="label">Balanced<span class="hint">Two weeks to a year</span></span></label>
+  <label class="radio"><input class="rd" type="radio" name="r"><span class="label">Focused<span class="hint">A week to six months</span></span></label></div>
+  <select class="select" aria-label="Topic"><option>Potassium</option><option>Sodium</option></select>
+  <div class="stack-form"><label>The claim<textarea class="area">A widget takes 5 mg daily.</textarea></label><label>Year<input class="input" type="text" value="2024"></label><label class="tick"><input type="checkbox">The card is right as it is</label></div>
+  <div class="form-foot"><button class="go" type="button">Save changes</button><button class="go" type="button" disabled>Save</button><span class="status" role="status">Not saved yet</span><span class="status err">Could not save. Try again.</span></div></section>
+
+<section class="sec"><h2 class="h2">Messages</h2>
+  <p class="line" role="status"><span>Rated Easy. Back in 31 days.</span><button class="link" type="button">Undo</button></p>
+  <p class="line err"><span>One rating is not saved yet. Keep the page open and it tries again by itself.</span><button class="link" type="button">Try now</button></p>
+  <p class="request">Quiz me on sodium</p></section>
+
+<section class="sec"><h2 class="h2">A card</h2><div class="card">
+  <div class="card-top"><span>24 left</span><a class="link" href="#">Deck options</a></div>
+  <div class="face"><div class="unsigned"><b>UNSIGNED</b><span>No physician has signed the figure on this card.</span><a href="#">Open the source</a></div>
+    <p class="cloze">In hyperkalaemia with ECG changes, intravenous <span class="answer">calcium</span> protects the heart. It does not lower the <span class="blank">[…]</span>.</p>
+    <div class="back"><p>Give it first when the ECG has changed.</p><p class="figure">Figure: <a href="#">Sample atlas</a>. Look at the lower left.</p><p class="source">Sample guideline, 2023. Signed by a physician, 14 December 2026.</p><div class="actions small"><button class="link quiet" type="button">Suggest a change</button><button class="link quiet" type="button">Report as wrong</button></div></div></div>
+  <div class="rates"><button class="rate" type="button">Again<small>10 min</small></button><button class="rate" type="button">Hard<small>6 days</small></button><button class="rate" type="button">Good<small>14 days</small></button><button class="rate" type="button">Easy<small>31 days</small></button></div>
+  <button class="go" type="button">Show answer</button></div></section>
+
+<section class="sec"><h2 class="h2">The chain</h2><div class="done"><svg class="chain" role="img" aria-label="Two days" viewBox="0 0 342 48"><path pathLength="1" d="M2 12L9 12" stroke="var(--mut)" stroke-width="2"/><path class="draw" pathLength="1" d="M13 12L20 12" stroke="var(--acc)" stroke-width="2.4"/></svg><p class="days">2 days</p></div></section>
+
+<section class="sec"><h2 class="h2">Reading</h2><div class="read"><p>The sodium has risen by 11 mmol/L in 20 hours. <a href="#">Sample guideline</a>.</p><h3 class="h2">Heading of level two</h3><p>Some <strong>strong</strong> text and <code>code</code>.</p><h4 class="h3">Heading of level three</h4><ul><li>One</li><li>Two</li></ul><blockquote>A quotation.</blockquote>
+  <div class="scroll" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Element</th><th>Your answer</th><th>What was looked for</th><th>Weight</th><th>Score</th></tr></thead><tbody><tr><td>Recognises the rise</td><td>Not mentioned</td><td>11 mmol/L in 20 hours is past the limit</td><td>2</td><td>0</td></tr></tbody></table></div></div>
+  <dl class="kv"><div><dt>Specialty</dt><dd>Internal medicine</dd></div><div><dt>Units</dt><dd>SI, gases in kPa</dd></div></dl>
+  <details class="more" open><summary>Read the note</summary><p>A spring stores what the hand gave it.</p></details></section>
+
+</div></main></div>
+</body>
+</html>
