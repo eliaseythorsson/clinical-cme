@@ -2284,7 +2284,10 @@ def deck_due(summary, today, sid=None, added=0):
     due by then from the deck page's summary (`due_from`, `due_cum`: cumulative counts per day),
     plus new cards up to the day's allowance, with this round's `added` cards while the summary
     does not count them yet (`merged` lacks `sid`); `sid` may instead be {round: cards added} for
-    several rounds sent at once. No summary (a deck just made): the new cards alone."""
+    several rounds sent at once. No summary (a deck just made): the new cards alone. A page that
+    says what waits on each coming day (`queue_ahead`: {from, n: [that day, the next, …]}, one card
+    of a group a day, #664) is taken at its word for the days it names; only the cards it does not
+    count yet are added."""
     if not isinstance(summary, dict):
         return min(
             sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0),
@@ -2314,6 +2317,12 @@ def deck_due(summary, today, sid=None, added=0):
         if not start or today > start
         else min(per_day, num(summary.get("new_left"), per_day))
     )
+    ahead = summary.get("queue_ahead") if isinstance(summary.get("queue_ahead"), dict) else {}
+    first, days = parse_date(ahead.get("from") or ""), ahead.get("n")
+    at = (today - first).days if first else -1
+    if isinstance(days, list) and 0 <= at < len(days) and num(days[at], -1) >= 0:
+        counted = min(num(summary.get("new")), allowance)
+        return num(days[at]) + min(fresh, allowance) - counted
     return reviews + min(fresh, allowance)
 
 

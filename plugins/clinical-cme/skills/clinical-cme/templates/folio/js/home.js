@@ -8,27 +8,28 @@
   const KEPT = "Your rounds will be kept here, each with your answers and the feedback word for word.";
   const num = (v) => typeof v === "number" && isFinite(v) && v >= 0 ? Math.floor(v) : null;
 
-  // How many cards wait on `day`, by the deck's summary: the reviews due by then (`due_cum`, counted from
-  // `due_from`) and the new cards up to the day's allowance. Null when the summary does not say. A summary
-  // that carries the day's own queue ({queue: {day, n}}, js/cards.js) gives the exact number for that day.
+  // How many cards wait on `day`, as the cards view will count them: the deck's summary says it for the day it
+  // was written (`queue`) and the two weeks from then (`queue_ahead`: {from, n: [that day, the next, …]}). Null
+  // when it does not. `due_cum` is no substitute: it counts cards of one group that come on different days;
+  // only a nought of it is right.
   function waiting(sum, day){
     if (!sum || typeof sum !== "object") return null;
     if (sum.queue && sum.queue.day === day && num(sum.queue.n) !== null) return num(sum.queue.n);
-    const from = String(sum.due_from || sum.updated || ""), cum = Array.isArray(sum.due_cum) ? sum.due_cum.map(v => num(v) || 0) : null;
-    if (!cum || !cum.length || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
-    const k = F.daysBetween(from, day), due = cum[Math.min(Math.max(k, 0), cum.length - 1)];
-    const allowed = k > 0 ? num(sum.new_per_day) : num(sum.new_left);
-    return due + Math.min(num(sum.new) || 0, allowed === null ? 0 : allowed);
+    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)), a = sum.queue_ahead;
+    if (a && isDay(a.from) && Array.isArray(a.n) && num(a.n[F.daysBetween(a.from, day)]) !== null) return num(a.n[F.daysBetween(a.from, day)]);
+    const from = sum.due_from || sum.updated, k = isDay(from) ? F.daysBetween(from, day) : -1;
+    return k >= 0 && Array.isArray(sum.due_cum) && k < sum.due_cum.length && num(sum.due_cum[k]) === 0 && num(sum.new) === 0 ? 0 : null;
   }
   // {n, about} for the cards sentence, or null when nothing is known of a deck; n null: a deck, count unknown
+  // (`some`: its summary was read, and gives no number for the day)
   function cards(page, sum, day){
     const d = page && page.deck;
     if (!d) return null;
-    const now = d.home === "page" ? waiting(sum, day) : null;
-    if (now !== null) return {n: now, about: false};
+    if (d.home === "page" && sum) { const n = waiting(sum, day); return {n, about: false, some: n === null}; }
     return {n: num(d.cards_due), about: d.as_of !== day};               // as the last save counted them
   }
   function cardsText(c){
+    if (c && c.some) return "You have cards to review.";
     if (!c || c.n === null) return "";
     if (c.n === 0) return c.about ? "" : "No cards are due today.";     // none then says nothing of today
     return capital((c.about ? "about " : "") + count(c.n, "card")) + (c.n === 1 ? " is" : " are") + " due today.";

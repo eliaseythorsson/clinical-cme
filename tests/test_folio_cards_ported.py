@@ -125,6 +125,8 @@ def unmarked(card):
     log = card.get("log") or []
     marks = [r[4] for r in log if len(r) > 4]
     assert len(set(marks)) == len(marks) and all(isinstance(m, str) and m for m in marks)
+    if set(card.get("signed") or {}) == {"on"}:  # the day alone, before the field had a shape
+        card = dict(card, signed=card["signed"]["on"])
     return dict(card, log=[r[:4] for r in log]) if marks else card
 
 

@@ -25,7 +25,7 @@
     <div class="card" id="c-card">
       <div class="card-top" id="c-top"><h1 class="card-left"><span class="sr">Cards: </span><span id="c-left"></span></h1><a class="link" href="#deck">Deck options</a></div>
       <p class="line" id="c-only" hidden><span id="c-only-say"></span><button class="link" id="c-only-all" type="button">Show all cards</button></p>
-      <p class="line" id="c-cram-bar" hidden><span>Practising <span id="c-cram-tag"></span>, <span id="c-cram-left"></span> left. Your schedule does not change.</span><button class="link" id="c-cram-stop" type="button">Stop</button></p>
+      <p class="line" id="c-cram-bar" hidden><span>Practising <span id="c-cram-tag"></span><span id="c-cram-left" hidden></span>. Your schedule does not change.</span><button class="link" id="c-cram-stop" type="button">Stop</button></p>
       <div class="face" id="c-face" aria-live="polite" hidden>
         <div class="unsigned" id="c-unsigned" role="note" hidden></div>
         <p class="cloze" id="c-cloze"></p>
@@ -120,7 +120,7 @@
         <li id="c-deleted-box" hidden>${opens("deleted", "Deleted cards", "Out of your deck, and can be brought back", "deleted")}
           <div class="panel" id="c-deleted" hidden><div id="c-old-restore-row" hidden><button class="link" id="c-old-restore" type="button">Bring back all the old cards</button></div><ul class="list" id="c-deleted-list"></ul></div></li>
       </ul></section>
-      <section class="sec"><h2 class="h2">Pace</h2><div>
+      <section class="sec" id="c-deck-pace"><h2 class="h2">Pace</h2><div>
         <div class="field"><label class="label" for="c-set-new">New cards a day</label><input class="number" id="c-set-new" type="number" min="0" max="200" step="1" inputmode="numeric"></div>
         <div class="field"><label class="label" for="c-set-retention">Target recall, %<span class="hint">Higher brings cards back sooner</span></label><input class="number" id="c-set-retention" type="number" min="70" max="99" step="1" inputmode="numeric"></div></div>
         <div><button class="link" id="c-settings-save" type="button">Save the pace</button></div></section>
@@ -147,7 +147,23 @@
   }
   const holds = (id) => $(id).contains(document.activeElement);
   // topics by name: a card carries the id
-  const label = (tag) => { const t = ((S.page && S.page.topics) || []).find(x => x && x.id === tag); return (t && t.label) || String(tag); };
+  // from the page's file, and for one with no result yet from the blueprint, which is read when it is needed
+  const known = new Map();
+  let namesAsked = false;
+  function name(tag){
+    const t = ((S.page && S.page.topics) || []).find(x => x && x.id === tag);
+    return (t && t.label) || known.get(String(tag)) || (/^[A-Z][A-Z0-9]*-\d+[a-z]?$/.test(tag) ? "" : String(tag));
+  }
+  const label = (tag) => name(tag) || String(tag);
+  async function learnNames(){
+    if (namesAsked || !cards.some(c => (c.tags || []).some(t => !name(t)))) return;
+    namesAsked = true;
+    try {
+      const doc = S.blueprint || await F.files.json("data/blueprint.json");
+      for (const a of doc.areas) for (const t of a.topics || []) for (const x of [t].concat(t.subtopics || [])) if (x && x.id && x.label) known.set(String(x.id), String(x.label));
+    } catch (e) { return; }                                         // the list goes by the ids, the card names none
+    renderComforts(); topicLine(); inWords();
+  }
   // The text with its blank as a line, which a screen reader calls "blank" (deck-core.js writes […], or a hint)
   const clozeHTML = (text, shown, blank) => DeckCore.clozeHTML(text, shown, blank).replace(/<span class="blank">\[([\s\S]*?)\]<\/span>/g, (all, hint) =>
     hint === "…" ? `<span class="blank" role="img" aria-label="blank">\u00a0</span>` : `<span class="blank"><span class="sr">blank: </span>${hint}</span>`);
@@ -569,13 +585,14 @@
     if ($("empty-go")._html !== go) $("empty-go").innerHTML = $("empty-go")._html = go || "";
   }
   const GO = `<a class="link" href="#">Back to sessions</a><a class="link" href="#deck">Practise one topic</a>`;
+  function inWords(){ $("only-say").textContent = filterTag ? `Only ${label(filterTag)}.` : ""; $("cram-tag").textContent = cramList ? label(cramTag) : ""; }
   // The next card of the day, or `card`; none left: the end of the day.
   function showCard(card){
     q = DeckCore.queue(cards, today, set, {tag: filterTag});
     renderComforts();
     $("cram-bar").hidden = !cramList; $("only").hidden = !!cramList || !filterTag;
-    $("only-say").textContent = filterTag ? `Only ${label(filterTag)}.` : "";
-    if (cramList) { $("cram-tag").textContent = label(cramTag); $("cram-left").textContent = String(cramList.length); }
+    inWords();
+    if (cramList) $("cram-left").textContent = String(cramList.length);
     cur = card || (cramList || q)[0] || null;
     counts();
     if (cramList && !cur) return empty(`You have been through every card on ${label(cramTag)}.`, "Your schedule is as it was: due cards come at their time.", `<button class="link" type="button" data-stop>Back to your cards</button>`);
@@ -612,7 +629,7 @@
   // A second tap at the same place, in the moment after the face has changed, was meant for what was there
   // before: it does not press the button that took its place. A finger that has moved on to another button,
   // however quickly, means it; so does a key.
-  const JUST = 350, NEAR = 40, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  const JUST = 400, NEAR = 28, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
   let turnedAt = -JUST, tapped = null;
   function tooSoon(e){
     if (!e || !e.detail) { tapped = null; return false; }
@@ -620,6 +637,10 @@
     if (near && tick() - turnedAt < JUST) return true;
     tapped = {x: e.clientX, y: e.clientY};
     return false;
+  }
+  function topicLine(){
+    const names = cur ? (cur.tags || []).map(name).filter(Boolean) : [];
+    $("tags").textContent = names.length ? "Topic: " + F.list(names) + "." : ""; $("tags").hidden = !names.length;
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -629,7 +650,7 @@
     $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
     $("figure").hidden = !$("figure").innerHTML;
     $("source").innerHTML = sourceHTML(cur);
-    $("tags").textContent = (cur.tags || []).length ? "Topic: " + F.list(cur.tags.map(label)) + "." : ""; $("tags").hidden = !$("tags").textContent;
+    topicLine();
     $("back").hidden = false;
     showShot(cur);              // #207: the learner's screenshot, back only; after the back is open (#192)
     const pv = FSRS.preview(cur, today, set.retention);
@@ -839,12 +860,11 @@
     list.forEach((s, i) => { out += i === n - 1 && s.kind !== "m" ? lineOf(i, y, anew ? "draw" + (v.fallen.length ? " late" : "") : "", "acc", 2.4) : line(s, i, y); });
     return `<svg class="chain" role="img" aria-label="${esc(chainSay(v))}" viewBox="0 0 342 48">${out}</svg>`;
   }
+  // what the picture shows and the words under it do not say
   function chainSay(v){
-    const n = capital(count(v.count, "day"));
-    if (v.missedBefore >= 3) return `The chain broke after three or more missed days. A new one begins: ${count(v.count, "day")}`;
-    if (v.missedBefore) return n + (v.missedBefore === 1 ? ", yesterday missed" : ", two days missed in a row");
-    const missed = v.segments.filter(s => s.kind === "m").length;
-    return n + (missed ? `, ${count(missed, "missed day")} some time ago` : "");
+    if (v.missedBefore >= 3) return "The chain broke after three or more missed days. A new one begins";
+    const n = v.segments.length, missed = v.segments.filter(s => s.kind === "m").length;
+    return (n === 1 ? "The first day" : `The last ${count(n, "day")}`) + (v.missedBefore === 1 && missed === 1 ? ", yesterday missed" : v.missedBefore === 2 && missed === 2 ? ", the two days before today missed" : missed ? `, ${F.words(missed)} missed` : n === 1 ? "" : ", none missed");
   }
   function paintChain(anew){
     const v = days ? Chain.view(days, F.today()) : null, box = $("chain");
@@ -870,6 +890,7 @@
 
   // The summary for the close and for home: written when it changed, a moment after the last review, and
   // when the page is left; one write at a time.
+  const AHEAD = 14;
   async function writeSummary(){
     clearTimeout(summaryTimer); summaryTimer = null;
     if (partial || !cards.length && had()) return;                // what is counted from half a deck is worse than the last count
@@ -877,7 +898,11 @@
     // a page as it lies in the skill (no Anki header filled in) is not the save's page: it reports no
     // version, so the next save replaces it even if its own publish failed (#137)
     if (!DeckComforts.ankiReady) sm.version = null;
-    sm.queue = {day: now, n: DeckCore.queue(cards, now, set).length};
+    // What waits on each of the coming days as the cards are now, for home, which must say the same number as
+    // this view does: due_cum counts every card, and a day shows one of a group (#664).
+    const ahead = Array.from({length: AHEAD}, (_, k) => DeckCore.queue(cards, addDays(now, k), set).length);
+    sm.queue = {day: now, n: ahead[0]};
+    sm.queue_ahead = {from: now, n: ahead};
     S.deckSummary = sm;
     // What the summary says of claims the owner marked wrong or edited keeps a card on them from being released:
     // it is added to and never dropped, but for an entry he has undone here. An entry that cannot be read here
@@ -1225,11 +1250,21 @@
   // far fewer cards than the deck is known to have had, is no deck to work from.
   const memory = () => { const m = F.local.get("cme-deck"); return m && typeof m === "object" && ours(m) ? m : {}; };
   const had = () => Math.max(+(lastSummary || {}).total || 0, +memory().n || 0);
+  function nowSigned(list, but){
+    const by = new Map((Array.isArray(list) ? list : []).filter(x => x && x.id && x.session && isDay(x.signed)).map(x => [String(x.id), x]));
+    return cards.map(c => {
+      const x = by.get(c.id) || (c.statement ? by.get(c.statement) : undefined);
+      if (!x || x.session !== c.session || but.has(c.id) || DeckCore.isUnsigned(c) || c.gone && !c.deleted || c.signed && c.signed.on >= x.signed) return null;
+      return Object.assign({}, c, {signed: {on: x.signed}});
+    }).filter(Boolean);
+  }
   let loads = 0, listing = 0, loading = null, openedAt = 0, pageNewer = false;
   // The deck as the database has it, then what the files add. `fresh`: again on a page that has it already.
   async function load(o){
     const mine = ++loads, still = () => { if (mine !== loads) throw new Error("asked again"); };
-    if (!await F.db.ready()) { if (o) Object.assign(o, {title: "Your cards could not be reached.", text: "Open this page in the Claude app, signed in, to review your cards. Your reviews are kept with the page."}); throw new Error("no database"); }
+    const asked = tick();
+    if (!await F.db.ready()) { if (o && tick() - asked > 5000) Object.assign(o, {title: "Your cards are taking a long time.", text: "Check the connection and try again. If you opened this page outside the Claude app, open it there."});
+      else if (o) Object.assign(o, {title: "Your cards could not be reached.", text: "Open this page in the Claude app, signed in, to review your cards. Your reviews are kept with the page."}); throw new Error("no database"); }
     if (o) Object.assign(o, {title: "Your cards could not be loaded.", text: "Check the connection and try again. Nothing you have saved is lost."});
     const files = {index: file("cards/index.json"), suspended: file("cards/suspended.json"), signed: file("cards/signed.json"), replies: file("cards/suggestions.json")};
     // nothing is written while the deck is read: a list from before a review would bring the card back
@@ -1278,7 +1313,15 @@
     } catch (e) { /* applied on the next visit */ }
     still();
     try {
-      const n = (await applyFile(files.signed, (d) => DeckCore.applySigned(cards, d.cards))).length;
+      // {id, session, signed: day}: the mark goes from a card that carried it, and any card of that round says so
+      let had = 0;
+      const changed = await applyFile(files.signed, (d) => {
+        const off = DeckCore.applySigned(cards, d.cards), done = new Set(off.map(c => c.id));
+        had = Math.max(had, off.length);
+        return off.map(c => Object.assign({}, c, {signed: isDay(c.signed) ? {on: c.signed} : null})).concat(nowSigned(d.cards, done));
+      });
+      const n = Math.min(had, changed.length);
+      tell(changed.length - n, "card now has a physician’s signature.", "cards now have a physician’s signature.");
       tell(n, "card is no longer marked unsigned: a physician has signed its dose or threshold.", "cards are no longer marked unsigned: a physician has signed their dose or threshold.");
     } catch (e) { /* applied on the next visit; the mark stays until then */ }
     still();
@@ -1299,7 +1342,7 @@
     return F.ui.load(root, Object.assign(o, {say: "Opening your cards", h: true, run: (anew) => {
       if (anew || !loading) { const p = loading = load(o).finally(() => { if (loading === p) loading = null; }); }
       return loading;
-    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); lookAgain(); } }}));
+    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); lookAgain(); learnNames(); } }}));
   }
   let drawn = false;
   // Back after a while: the cards are read again, since a review made meanwhile on another device would be
@@ -1704,7 +1747,11 @@
 
   const home = () => (S.page && S.page.deck) ? S.page.deck.home === "page" ? "page" : "own" : null;
   function show(arg, root){
-    if (home() === null) { root.innerHTML = INTRO; return; }
+    if (home() === null) {
+      const x = ((S.page || {}).settings || {}).extras;
+      root.innerHTML = x && x.flashcards === false ? `<div class="top"><h1 class="h1">Flashcards are off.</h1><p class="lead">Turn them on in Settings, and the facts worth knowing by heart arrive here after each round.</p><a class="link" href="#preferences">Settings</a></div>` : INTRO;
+      return;
+    }
     if (home() === "own") {
       const url = F.httpsLink(S.page.deck.url);
       root.innerHTML = `<div class="top"><h1 class="h1">Your cards are on your older deck page.</h1><p class="lead">They stay there, with every review, until they are moved here. Review them there in the meantime.</p>${url ? `<div class="actions"><a class="go" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the deck</a></div>` : ""}</div>`;

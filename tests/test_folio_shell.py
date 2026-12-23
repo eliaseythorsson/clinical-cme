@@ -48,7 +48,7 @@ def page(**more):
 def summary(**more):
     return dict(
         {"due_from": DAY, "due_cum": [24, 30, 41], "new": 9, "new_left": 0, "new_per_day": 5},
-        **more,
+        **dict({"queue_ahead": {"from": DAY, "n": [24, 35, 46]}}, **more),
     )
 
 
@@ -238,21 +238,34 @@ def test_home_says_how_many_cards_wait_by_the_decks_own_count(tmp_path):
 @pytest.mark.parametrize(
     "cards, said",
     [
-        ({"new_left": 4}, "Twenty-eight cards are"),  # new ones up to the day's allowance
-        ({"new_left": 40}, "Thirty-three cards are"),  # and no more than there are
-        ({"due_cum": [1], "new": 0}, "One card is"),
-        ({"due_cum": [0], "new": 0}, "No cards are"),
-        ({"due_cum": [140]}, "140 cards are"),
-        ({"due_from": "2026-12-21"}, "Thirty-five cards are"),  # a day old: today's figure
-        ({"due_from": "2026-11-01"}, "Forty-six cards are"),  # past its last day: that one
         ({"queue": {"day": DAY, "n": 19}}, "Nineteen cards are"),
-        ({"queue": {"day": "2026-12-21", "n": 19}}, "Twenty-four cards are"),
+        ({"queue": {"day": "2026-12-21", "n": 19}}, "Twenty-four cards are"),  # yesterday's: not it
+        ({"queue_ahead": {"from": "2026-12-21", "n": [30, 73, 80]}}, "Seventy-three cards are"),
+        ({"queue_ahead": {"from": DAY, "n": [1]}}, "One card is"),
+        ({"queue_ahead": {"from": DAY, "n": [0, 4]}}, "No cards are"),
+        ({"queue_ahead": {"from": DAY, "n": [140]}}, "140 cards are"),
+        ({"queue_ahead": None, "due_cum": [0], "new": 0}, "No cards are"),
     ],
 )
 def test_the_count_is_that_of_today(tmp_path, cards, said):
     out = home(tmp_path, summary(**cards))
     assert h1(out).startswith(said + " due today.")
     assert ("Review cards" in out.seen("home-actions")) == (not said.startswith("No"))
+
+
+@pytest.mark.parametrize(
+    "cards",
+    [
+        {"queue_ahead": None},  # an older summary: what it counts is too much
+        {"queue_ahead": {"from": "2026-12-01", "n": [3] * 14}},  # past its last day
+        {"queue_ahead": {"from": "2026-12-23", "n": [3]}},
+        {"queue_ahead": {"from": "x", "n": "y"}},
+    ],
+)
+def test_without_a_sure_number_none_is_said(tmp_path, cards):
+    out = home(tmp_path, summary(**cards))
+    assert h1(out).startswith("You have cards to review. Four rounds")
+    assert "Review cards" in out.seen("home-actions")
 
 
 @pytest.mark.parametrize(

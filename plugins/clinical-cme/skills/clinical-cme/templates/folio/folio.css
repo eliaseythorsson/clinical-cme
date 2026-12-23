@@ -421,8 +421,13 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .card{gap:20px;min-height:0}
 .card-left{font:inherit;font-size:.9375rem}
 .card-top .link{color:var(--mut)}
-.face{padding:8px 0}
-.face .cloze{min-width:0}
+/* the question stands at the same height before and after the answer: the eye need not find the blank again */
+.face{justify-content:flex-start;padding:clamp(12px, 11vh, 110px) 0 8px}
+@media (max-height:700px){.face{padding-top:max(8px, 4vh)}}
+.face .cloze{min-width:0;font-size:min(clamp(1.75rem, 4.4vw, 2.25rem), 13.4vw)}      /* very large text: a long word still fits a line */
+/* what has the focus is never under the row that stays at the bottom */
+html:has(#v-cards:not([hidden]) .card-foot){scroll-padding-bottom:170px}
+html:has(#v-deck:not([hidden]) .deck-status:not(:empty)){scroll-padding-bottom:90px}
 .cloze .blank{min-width:4em;vertical-align:baseline}
 .cloze .answer,.cloze .blank{-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .unsigned span{color:var(--mut)}
@@ -433,7 +438,9 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .card-foot .go{width:100%;min-height:52px}
 .card-foot>*{margin-bottom:0}
 .card-foot .status:not(:empty){padding:9px 0}
-.card-foot>div:last-child,#c-bar-show{margin-top:8px}
+.card-foot>div:last-child,#c-bar-show{margin-top:16px}
+.rates{grid-template-columns:repeat(auto-fit, minmax(3.5rem, 1fr));gap:0 12px}
+@media (max-height:480px){.rate{min-height:48px;padding:6px 0}.card{gap:8px}}
 .rate{min-width:0}
 .card-foot button{touch-action:manipulation}
 .rates:focus{outline:none}
@@ -441,10 +448,10 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .finished-say{display:flex;flex-direction:column;gap:14px}
 .chain-box{display:flex;flex-direction:column;gap:10px}
 .shot{align-self:flex-start}
-#c-suggest-box{scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
+#c-suggest-box{scroll-margin-bottom:12px}
 .claims,.sign-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
 .claims{border-top:1px solid var(--line);padding-top:18px}
-.sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
+.sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:12px}
 .sign-panel .actions{gap:4px 28px}
 .claim{display:flex;flex-direction:column;gap:6px;padding:0 0 14px}
 .claim .said{font-family:var(--serif);font-size:1.1875rem;line-height:1.4}
@@ -454,7 +461,10 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .change{display:flex;flex-direction:column;gap:12px}
 .change s{color:var(--mut)}
 .practise{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}
-.practise .select{flex:1 1 240px}
+.practise .select{flex:1 1 240px;appearance:none;-webkit-appearance:none;color:var(--ink);padding-right:24px;background:no-repeat right 6px center/12px 8px var(--bg);
+  background-image:linear-gradient(45deg, transparent 50%, var(--mut) 50%), linear-gradient(-45deg, transparent 50%, var(--mut) 50%);background-size:6px 6px, 6px 6px;background-position:right 8px center, right 2px center}
+#c-deck-pace .number{appearance:textfield;-moz-appearance:textfield}
+#c-deck-pace .number::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .panel{display:flex;flex-direction:column;gap:18px;padding:4px 0 24px}
 .kept{display:flex;flex-direction:column;gap:4px;padding:16px 0 8px}
 .panel .list>li:first-child{border-top:1px solid var(--line)}
