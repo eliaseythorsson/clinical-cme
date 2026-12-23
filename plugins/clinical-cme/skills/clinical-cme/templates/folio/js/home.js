@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+// Home: what is waiting today, in one sentence, and the sessions below it (js/sessions.js draws the
+// list). Before setup, and before the first round, it says how to go on.
+(function(){
+  "use strict";
+  const F = window.Folio, {esc, capital, count} = F;
+  const SETUP = "Set up clinical CME", FIRST = "Start my first clinical CME round", REVIEW = "Do my progress review";
+  const KEPT = "Your rounds will be kept here, each with your answers and the feedback word for word.";
+  const num = (v) => typeof v === "number" && isFinite(v) && v >= 0 ? Math.floor(v) : null;
+
+  // How many cards wait on `day`, by the deck's summary: the reviews due by then (`due_cum`, counted from
+  // `due_from`) and the new cards up to the day's allowance. Null when the summary does not say. A summary
+  // that carries the day's own queue ({queue: {day, n}}, js/cards.js) gives the exact number for that day.
+  function waiting(sum, day){
+    if (!sum || typeof sum !== "object") return null;
+    if (sum.queue && sum.queue.day === day && num(sum.queue.n) !== null) return num(sum.queue.n);
+    const from = String(sum.due_from || sum.updated || ""), cum = Array.isArray(sum.due_cum) ? sum.due_cum.map(v => num(v) || 0) : null;
+    if (!cum || !cum.length || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
+    const k = F.daysBetween(from, day), due = cum[Math.min(Math.max(k, 0), cum.length - 1)];
+    const allowed = k > 0 ? num(sum.new_per_day) : num(sum.new_left);
+    return due + Math.min(num(sum.new) || 0, allowed === null ? 0 : allowed);
+  }
+  // {n, about} for the cards sentence, or null when nothing is known of a deck; n null: a deck, count unknown
+  function cards(page, sum, day){
+    const d = page && page.deck;
+    if (!d) return null;
+    const now = d.home === "page" ? waiting(sum, day) : null;
+    if (now !== null) return {n: now, about: false};
+    return {n: num(d.cards_due), about: d.as_of !== day};               // as the last save counted them
+  }
+  function cardsText(c){
+    if (!c || c.n === null) return "";
+    if (c.n === 0) return c.about ? "" : "No cards are due today.";     // none then says nothing of today
+    return capital((c.about ? "about " : "") + count(c.n, "card")) + (c.n === 1 ? " is" : " are") + " due today.";
+  }
+  function roundsText(page){
+    const n = num((page.totals || {}).sessions), had = (page.reviews || []).length > 0;
+    if (n === null) return "";
+    if (had) return capital(count(n, "round")) + " since your last review.";
+    return n ? capital(count(n, "round")) + " so far." : "";
+  }
+  // a day within the coming ten months needs no year
+  const soon = (d, day) => F.daysBetween(day, d) < 300 ? F.longDate(d).replace(/ \d{4}$/, "") : F.longDate(d);
+  function metaText(page, day){
+    const t = page.totals || {}, out = [];
+    if (typeof t.mean_score === "number") out.push(`Mean score ${F.fmtScore(t.mean_score)} of\u00a05.`);
+    if (page.next_review) out.push(page.next_review <= day ? "Your progress review can be done now." : `Next progress review ${soon(page.next_review, day).replace(/ /g, "\u00a0")}.`);
+    return out.join(" ");
+  }
+  function blockText(page){
+    const b = page.block;
+    return b && b.name && num(b.length) ? `${b.name}: ${num(b.done) || 0} of ${num(b.length)} rounds in this block.` : "";
+  }
+  // "Three focused questions and a case, about 55 minutes."
+  function firstRound(page){
+    const r = page.round || {}, m = (r.next === "other" && r.other) || r.mix;
+    if (!m) return "";
+    const kinds = [m.mcqs ? count(+m.mcqs, "multiple-choice question") : "", m.focused ? count(+m.focused, "focused question") : "", m.case ? "a case" : ""].filter(Boolean);
+    return kinds.length ? capital(F.list(kinds)) + (num(r.minutes) ? `, about ${num(r.minutes)} minutes` : "") + "." : "";
+  }
+
+  function render(root){
+    const page = F.state.page, day = F.today();
+    if (!page) {
+      root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Welcome. It starts with a short talk in Claude.</h1>
+        <p class="lead">A few questions about your work and what you want to be better at. Then your first round: real cases, answered in your own words, with feedback written to you.</p>
+        ${F.ui.chat(SETUP, {label: "Start in a chat", primary: true})}</div>
+        <section class="sec"><h2 class="h2">Sessions</h2><p class="lead">${KEPT}</p></section></div>`;
+      return;
+    }
+    if (!F.state.sessions.length) {
+      const what = firstRound(page);
+      root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">You are set up. Your first round is waiting.</h1>
+        <p class="lead">${esc(what)} You can stop between the questions.</p>
+        ${F.ui.chat(FIRST, {label: "Play it in a chat", primary: true, also: `<a class="link" href="#blueprint">Look at what it covers</a>`})}</div>
+        <section class="sec"><h2 class="h2">Sessions</h2><p class="lead">${KEPT}</p></section></div>`;
+      return;
+    }
+    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1" id="home-line"></h1>
+      <div class="actions" id="home-actions"></div>${blockText(page) ? `<p class="meta" id="home-block">${esc(blockText(page))}</p>` : ""}<div id="home-review"></div></div>
+      <section class="sec" id="home-sessions"><h2 class="h2">Sessions</h2><div id="sessions-list"></div></section></div>`;
+    paintTop();
+    const list = F.sessions && F.sessions.renderList;
+    if (list) list(F.$("sessions-list"));
+    if (page.next_review && page.next_review <= day) F.$("home-review").innerHTML = F.ui.chat(REVIEW, {label: "Do the review in a chat"});
+  }
+  // The sentence and the button; only what changed is written again, since the count may come a moment later.
+  function paintTop(){
+    const h = F.$("home-line"), page = F.state.page;
+    if (!h || !page) return;
+    const day = F.today(), c = cards(page, F.state.deckSummary, day);
+    const line = [cardsText(c), roundsText(page)].filter(Boolean).join(" ") || "Your sessions.";
+    if (h.textContent !== line) h.textContent = line;
+    const button = !c ? "" : c.n === 0 && !c.about ? `<a class="link" href="#cards">Open your cards</a>` : `<a class="go" href="#cards">Review cards</a>`;
+    const html = button + (metaText(page, day) ? ` <span class="meta">${esc(metaText(page, day))}</span>` : "");
+    const box = F.$("home-actions");
+    if (box._html !== html) { box._html = html; box.innerHTML = html; }
+  }
+  // the deck's own count, once the database answers; without it the last save's count stands
+  let asked = 0;
+  async function askSummary(){
+    const d = F.state.page && F.state.page.deck;
+    if (!d || d.home !== "page") return;
+    const mine = ++asked;
+    try { const s = await F.db.get("deck/summary"); if (s) F.state.deckSummary = s; } catch (e) { return; }
+    if (mine === asked) paintTop();
+  }
+  const onHome = () => F.router.current && F.router.current.name === "home";
+
+  F.view("home", {title: "", show(arg, root){ render(root); askSummary(); }, refresh(arg, root){ render(root); askSummary(); }});
+  F.on("visible", () => { if (onHome()) askSummary(); });
+  F.on("day", () => { if (onHome()) paintTop(); });
+  F.home = {waiting, cards, cardsText, roundsText, metaText, blockText, firstRound};
+})();
