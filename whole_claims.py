@@ -49,6 +49,11 @@ holds ids, pages and counts, never a guideline's wording.
         a reviewer found missing enters round N+1 as a claim. After round 3 what is not settled
         is left out and listed.
 
+    python3 whole_claims.py twins FOLDER --bank BANK [--docs ...]
+        For each settled document `sheets/<doc>.T.txt`, the pairs of claims close in words but
+        not surely one, for an agent to judge (`rev/<doc>.T.jsonl`); names the faults of the
+        verdicts there are. `file` refuses a document whose pairs are not judged.
+
     python3 whole_claims.py report FOLDER
         Counts by document: units, read, written, faults by kind of fault, final, left out.
 
@@ -72,6 +77,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.append(HERE)
 import passage_claims as pc  # noqa: E402
+import whole_twins as wt  # noqa: E402
 from passage_common import (  # noqa: E402
     cf,
     ei,
@@ -701,6 +707,29 @@ def finals(folder, unit):
     return list(out.values())
 
 
+def of_document(claims, d):
+    """The live claims of the bank that come from a document."""
+    key = ei().tag_key(d["source"]["title"])
+    return [
+        c
+        for c in claims
+        if ei().tag_key((c.get("source") or {}).get("title")) == key
+        and c.get("standing") not in ("withdrawn", "lapsed")
+    ]
+
+
+def twins(folder, doc, meta, bank):
+    """The close pairs of a settled document (`whole_twins.py`); none with a claim of its own
+    that the bank holds already, so that filing twice asks nothing new."""
+    d = meta["docs"][doc]
+    claims = [c for u in d["units"] for c in finals(folder, u)]
+    ids = {c["id"] for c in claims}
+    filed = {c["id"] for c in bank} & ids
+    old = [c for c in of_document(bank, d) if c["id"] not in ids]
+    new = [] if filed else claims
+    return wt.pairs_of(new, old, lambda st: set(words_of(st)) - FILLER)
+
+
 # ---------------------------------------------------------------- report and filing
 
 
@@ -770,14 +799,14 @@ def file_claims(folder, bank, names, date):
             refused[d["tag"]] = open_units
             continue
         claims = [c for u in d["units"] for c in finals(folder, u)]
-        key = ei().tag_key(d["source"]["title"])
-        old = [
-            c
-            for c in held
-            if ei().tag_key((c.get("source") or {}).get("title")) == key
-            and c.get("standing") not in ("withdrawn", "lapsed")
-        ]
-        kept, twice = dedupe(claims, old)
+        out, bad = wt.votes(
+            os.path.join(folder, "rev", doc + ".T.jsonl"), twins(folder, doc, meta, held)
+        )
+        if bad:
+            refused[d["tag"]] = ["pairs: " + b for b in bad]
+            continue
+        n["twins"] += len(out)
+        kept, twice = dedupe([c for c in claims if c["id"] not in out], of_document(held, d))
         n["twice"] += len(twice)
         said = [{"id": c["id"], "twin": k["id"]} for c, k in twice]
         save(os.path.join(folder, "filed", doc + ".jsonl"), said)
@@ -833,6 +862,7 @@ def main(argv=None):
         "settle",
         "report",
         "unread",
+        "twins",
         "file",
     ):
         p = sub.add_parser(name)
@@ -840,7 +870,7 @@ def main(argv=None):
         if name in ("units", "check", "verdicts", "settle", "unread"):
             p.add_argument("--from-index", required=True)
             p.add_argument("--blueprint")
-        if name in ("units", "dedupe", "unread", "file"):
+        if name in ("units", "dedupe", "unread", "twins", "file"):
             p.add_argument("--bank", required=True)
         if name in ("check", "verdicts"):
             p.add_argument("units", nargs="+")
@@ -970,6 +1000,25 @@ def main(argv=None):
             n["kept"] += len(kept)
         print(json.dumps(dict(n)))
         return 0
+    if a.cmd == "twins":
+        os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
+        bank, n, bad = pc.bank_claims(a.bank), collections.Counter(), {}
+        for doc in names:
+            units = meta["docs"][doc]["units"]
+            if not all(settled(folder, u, meta["units"][u]["code"]) for u in units):
+                continue
+            pairs = twins(folder, doc, meta, bank)
+            with open(os.path.join(folder, "sheets", doc + ".T.txt"), "w", encoding="utf-8") as fh:
+                fh.write(wt.sheet(doc, pairs))
+            n["documents"] += 1
+            n["pairs"] += len(pairs)
+            path = os.path.join(folder, "rev", doc + ".T.jsonl")
+            if os.path.isfile(path):
+                problems = wt.votes(path, pairs)[1]
+                if problems:
+                    bad[doc] = problems
+        print(json.dumps(dict(n, problems=bad)))
+        return 1 if bad else 0
     if a.cmd == "sheets":
         os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
         os.makedirs(os.path.join(folder, "rev"), exist_ok=True)

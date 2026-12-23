@@ -33,10 +33,13 @@ and PR bodies carry ids, tags, page numbers and counts only.
    `problems`; its reviewer mends it. Then `sheets --round 2` and new reviewers for what was
    rewritten or found missing; `settle --round 2`; the same for round 3. What is still not
    settled is left out and listed.
-7. **Audit**: an agent that took no part reads a random sample of final claims (at least 70 over
+7. **Twins** (the twin brief): when a document is settled, `whole_claims.py twins` lists the pairs
+   of its claims, and of its claims and the bank's, that are close in words but not surely the
+   same. An agent says of each pair whether they are one fact; `file` then leaves one out.
+8. **Audit**: an agent that took no part reads a random sample of final claims (at least 70 over
    the batch, half of them gated) against the pages. It measures what got through. Over 2%: find
    the cause before anything is filed.
-8. `whole_claims.py file` into a clone of the bank, `check.py` and the bank's tests, one pull
+9. `whole_claims.py file` into a clone of the bank, `check.py` and the bank's tests, one pull
    request a batch with counts only, auto-merge on.
 
 A document is filed only when every unit is settled.
@@ -81,6 +84,10 @@ claim for a short set that only makes sense together.
   condition, the population, the drug or test, and every condition the page attaches ("if eGFR is
   above 30", "after 12 weeks", "only when X has failed"). No "this drug", "these patients",
   "as above";
+- carries what is said beside it. Before you write a fact, read the next sentence and the other
+  half of its item: an exception, a second group it also holds for, the start of a time window,
+  the second half of a goal, "only after specialist advice", a later result that contradicts an
+  early one. Leaving it out is the commonest fault of this pass;
 - keeps figures, units, comparison signs and the strength of the wording exactly: `is
   recommended`, `should be considered`, `may be considered`, `is not recommended` are four
   different things. Give the class or grade only when it helps, as a short bracket at the end;
@@ -93,7 +100,10 @@ claim for a short set that only makes sense together.
 
 The text was extracted by machine. Tables are flattened: assign a figure to a drug or group only
 when the order makes it certain; else leave it out. `\ufffd` marks a sign that was lost: never
-guess it, and write no figure that depends on it. `109` may be 10 to the ninth. The lines headed
+guess it, and write no figure that depends on it. `109` may be 10 to the ninth. A raised decimal
+point (`6·5`) is written `6.5`; a minus between two figures (`2−12 weeks`) is a range: `2 to 12`.
+Where a flowchart or figure is scrambled and its branches cannot be followed with certainty, write
+nothing from it. The lines headed
 "recommendations ... as read by the index" are a machine's reading of the same page and help with
 tables; where they differ, the page decides.
 
@@ -130,7 +140,10 @@ copy guideline text into your reply.
 Take each numbered claim, find its place on its page, and compare word for word what matters:
 figures, units, signs (`≥` or `>`; `≤` or `<`), drug and route, frequency, duration, who it holds
 for, every condition attached, direction (for or against, more or less), strength of the wording,
-which arm or row a figure belongs to in a flattened table. Then: does it stand alone? Is the kind
+which arm or row a figure belongs to in a flattened table. **Then read the sentences before and
+after it and the other half of its item: does anything there change how the claim is used (an
+exception, another group, a later result, the start of the clock) that the claim leaves out?**
+That is a fault (`condition` or `population`), and the one most often missed. Then: does it stand alone? Is the kind
 right by the reader brief's tests? Is the point right (`$B/ref/points.txt`, `$B/ref/outline.txt`)?
 
 Write `$B/rev/<UNIT>.<ROUND>.<LETTER>.jsonl`. First line `{"sheet": "<the code on the sheet's
@@ -165,3 +178,21 @@ They are read by another reviewer next. Do not add what is already said in other
 nothing new.
 
 **Reply** only `done`, or `failed: <reason without clinical content>`.
+
+## The twin brief
+
+A guideline says a thing in its summary, in a table and in the text, so close pairs of claims
+arise. You get document ids. Read `$B/sheets/<DOC>.T.txt`: numbered pairs, each a claim `a` and a
+claim `b` (or `bank`, a claim the bank holds already). Write `$B/rev/<DOC>.T.jsonl`, first line
+`{"sheet": "<the code on the first line>"}`, then a line for every pair:
+
+    {"p": 1, "v": "same", "keep": "a"}
+    {"p": 2, "v": "two"}
+
+- `same`: a physician who knows one learns nothing from the other. Keep the one that says more: the
+  condition, the group, the figure, the class. Of a pair with `bank`, `keep` is `bank` unless the
+  new claim says more that matters; then the answer is `two`.
+- `two`: another figure, group, condition, time, strength, direction or drug, however alike the
+  words; or each says something the other lacks. When in doubt, `two`.
+
+Reply only `done`.

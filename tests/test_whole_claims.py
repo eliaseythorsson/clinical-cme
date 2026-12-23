@@ -360,3 +360,21 @@ def test_the_report_tells_faults_from_labels(batch, capsys):
     got = json.loads(capsys.readouterr().out)["round_1"]
     assert (got["judged"], got["faults"], got["labels"]) == (2, 1, 1)
     assert got["fault_rate_percent"] == 50.0
+
+
+def test_a_close_pair_is_judged_before_the_document_is_filed(batch):
+    near = dict(DOSE, statement="In adults short of widgets, start sprocketol at 5 mg once daily.")
+    batch.to_review(DOSE, near)
+    for which in "AB":
+        batch.votes(1, which, {"n": 1, "v": "ok"}, {"n": 2, "v": "ok"})
+    assert batch.settle(1) == 0
+    assert batch.file() == 1  # the pair is not judged
+    assert batch.run("twins", "--bank", batch.bank_dir) == 0
+    text = (batch.folder / "sheets" / "D000.T.txt").read_text(encoding="utf-8")
+    code = text.split("sheet ")[1].split()[0]
+    batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "c"}])
+    assert batch.run("twins", "--bank", batch.bank_dir) == 1 and batch.file() == 1
+    batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "b"}])
+    assert batch.file() == 0
+    (kept,) = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    assert kept["statement"] == batch.finals()[1]["statement"]
