@@ -149,6 +149,9 @@ for, every condition attached, direction (for or against, more or less), strengt
 which arm or row a figure belongs to in a flattened table. **Then read the sentences before and
 after it and the other half of its item: does anything there change how the claim is used (an
 exception, another group, a later result, the start of the clock) that the claim leaves out?**
+Two omissions that audits still found: a trial's result given without the larger or later trial on
+the same page that found the opposite (the reader is taught the wrong thing), and an instruction
+without the limit below or above which the guideline advises against it. Both are `fix`.
 That is a fault (`condition` or `population`), and the one most often missed. Then: does it stand alone? Is the kind
 right by the reader brief's tests? Is the point right (`$B/ref/points.txt`, `$B/ref/outline.txt`)?
 
