@@ -414,9 +414,9 @@ def search_pool(bank, rows, aside=()):
 # was found is kept beside the plan in CLAIMS_FOUND_FILE, sealed with the round as the plan's
 # claims are. A claim the plan set aside is never found. Each search judges anew every claim the
 # file holds, since the bank may have been fetched again: one no longer in use leaves it, and the
-# author is told (`no_longer`). The checks (claims_checks.py) take a claim from there once the round cites it: read
-# again when drawn, its reading submitted, its record in the evidence file. One found and not
-# cited goes nowhere. The file carries a seal (an HMAC under the learner's claims secret), so that
+# author is told (`no_longer`). The checks (claims_checks.py) take a claim from there once the
+# round cites it: read again when drawn, its reading submitted, its record in the evidence file.
+# One found and not cited goes nowhere. The file carries a seal (an HMAC under the learner's claims secret), so that
 # what it says of a standing or a signature is the engine's (`claims_found_ok`, `finish-prepare`).
 #
 # Without `--item` (the examiner, while grading) nothing is drawn: a claim may do what the bank
