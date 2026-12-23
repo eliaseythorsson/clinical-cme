@@ -288,6 +288,19 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
     assert "evidence_depth.md" not in named  # every item at depth 1 on a fresh ledger
 
 
+def test_the_episodes_go_to_spotify_only_where_the_learner_asked(tmp_path):
+    # issue #817: off unless turned on, and nothing without listening
+    for n, (config, named) in enumerate(
+        (({}, False), ({"spotify": True}, True), ({"spotify": True, "listening": False}, False))
+    ):
+        (tmp_path / str(n)).mkdir()
+        t = Turns(tmp_path / str(n)).setup(config=config)
+        play(t, until="asked")
+        o = t.turn("--label", "answer", input=ANSWERS)["next"]
+        assert ("spotify.md" in files(o)) is named, config
+        assert ("listening.md" in files(o)) is (config.get("listening") is not False)
+
+
 def test_listening_off_drops_its_reference(tmp_path):
     t = Turns(tmp_path).setup(config={"listening": False})
     play(t, until="asked")

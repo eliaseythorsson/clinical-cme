@@ -334,6 +334,11 @@ READING_LOAD = (
     # -2,000 (#716): the cause rules went to turn 1
     # +750 (#815): up to three episodes a point, and what the learner marked as done lately
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13750),
+    (
+        "Examiner, turn 2, the episodes to Spotify too",
+        ("coding.md", "listening.md", "spotify.md"),
+        15750,
+    ),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",

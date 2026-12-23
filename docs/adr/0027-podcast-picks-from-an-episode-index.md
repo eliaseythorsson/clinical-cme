@@ -140,3 +140,12 @@ episode given once was gone for good, listened to or not.
   library, which turns a code back into its entry, now holds 400 entries, more than six weeks of rounds.
 - Past 200 cases the ledger drops those without a verdict first: three times the episodes would
   otherwise push the verdicts out.
+
+## Amended 2026-12-23: a round's episodes in the learner's Spotify (#817)
+
+The learner wanted one tap that plays a round's episodes in a row. The page cannot (it may play no audio
+from another site), a podcast feed of one's own needs a public address, and the Spotify connector refuses a
+podcast playlist; but it saves single episodes, and Spotify plays that list on. So, with `config.spotify`
+on, the examiner saves the picks there after the round's save, the first pick last. Off by default: it
+writes into an account of the learner's. Played episodes are left to Spotify's own setting. The links
+in the feedback stay: they work without an account.

@@ -339,6 +339,7 @@ CONFIG_NULL = {
     "prepare_ahead": False,
     "prepare_task": False,
     "testing": False,
+    "spotify": False,
     "show_coding": False,
     "reminders": False,
     "round_set_at": None,
