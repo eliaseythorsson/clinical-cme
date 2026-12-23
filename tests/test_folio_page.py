@@ -140,7 +140,9 @@ def test_no_view_names_a_gap_or_a_due_date(tmp_path, view):
 
 def test_a_view_reads_the_page_file_alone(tmp_path):
     for view in ("", "progress", "library", "reviews", "preferences"):
-        assert opened(tmp_path, view)["fetched"] == ["data/page.json"], view
+        assert opened(tmp_path, view, state=dict(STATE, profile={}))["fetched"] == [
+            "data/page.json"
+        ], view
 
 
 # ---- progress
@@ -598,6 +600,120 @@ def test_a_long_part_has_its_places_and_a_search_is_marked_in_it(tmp_path):
     assert "Has the words you searched for" not in out.html("part-0")
 
 
+def test_a_session_found_by_a_search_opens_at_the_word(tmp_path):
+    find = ["back", {"type": "q", "value": "stage feedback-c", "wait": 50}, "s-row-S0001"]
+    out = one(tmp_path, find, transcript=LOG)
+    assert "FEEDBACK-C" in out["seen"] or "STAGE" in out["seen"]
+    assert re.search(r'<p tabindex="-1"><mark>', out.html("s-detail")) and out["focus_text"]
+    assert out.seen("s-found") == "Go to “stage feedback-c” in this session"
+    # opened otherwise, or on the way back, it stands as it was
+    away = one(tmp_path, find[:2] + [{"go": "#reviews"}, {"go": "#session-S0001"}], transcript=LOG)
+    assert "FEEDBACK-C" not in away["seen"] and away.shown("s-found")
+    # found by its title alone: from the top, and nothing to go to
+    title = one(
+        tmp_path,
+        ["back", {"type": "q", "value": "one", "wait": 50}, "s-row-S0001"],
+        transcript="Free text",
+    )
+    assert "s-found" not in title["ids"] and title["focus_text"] == "One"
+
+
+CUT = "recurrent fever, diarrhoea and right lower abdominal pain on day 13 of treatment for a wi…"
+
+
+def test_a_title_starts_with_a_capital_and_ends_at_a_whole_word(tmp_path):
+    assert len(CUT) == 90
+    page = {
+        "sessions": [
+            {"id": "S0001", "date": "2026-12-20", "title": CUT},
+            {"id": "S0002", "date": "2026-12-19", "title": "pH 7.1 and drowsy"},
+        ],
+        "library": [{"session": "S0001", "date": "2026-12-20", "kind": "reading", "title": "x"}],
+    }
+    shown = (
+        "Recurrent fever, diarrhoea and right lower abdominal pain on day 13 of treatment for a…"
+    )
+    seen = folio.run(tmp_path, page=page).seen("s-list")
+    assert shown in seen and "pH 7.1 and drowsy" in seen
+    assert shown in folio.run(tmp_path, page=page, hash="library")["seen"]
+    out = one(tmp_path, page=page, title=CUT, transcript="t")
+    assert out["h1"] == [shown] and out["title"] == shown + " | Clinical CME"
+    full = CUT[:-1] + "dget, and more"
+    for doc in ({"title": full}, {"title": CUT, "summary": full + ". And then."}):
+        out = one(tmp_path, page=page, transcript="t", **doc)
+        want = "R" + full[1:] + ("." if "summary" in doc else "")
+        assert (
+            out["h1"] == [want]
+            and out["title"].startswith("Recurrent")
+            and "and more" in out["title"]
+        )
+
+
+def test_a_title_the_engine_cut_at_a_whole_word_loses_no_more(tmp_path):
+    title = "Recurrent fever " + "and one more word " * 6 + "here…"
+    page = {"sessions": [{"id": "S0001", "date": "2026-12-20", "title": title}]}
+    assert title in folio.run(tmp_path, page=page).seen("s-list")
+
+
+def test_only_a_session_opened_from_the_search_jumps(tmp_path):
+    find = {"type": "q", "value": "feedback-c", "wait": 50}
+    sessions = {"S0001": dict(SESSIONS["S0001"], transcript=LOG)}
+    out = listed(tmp_path, [find, "s-row-S0001"], sessions=sessions)
+    assert "FEEDBACK-C" in out["seen"]
+    # from another view, with the search still written on home
+    out = listed(tmp_path, [find, {"go": "#reviews"}, {"go": "#session-S0001"}], sessions=sessions)
+    assert "FEEDBACK-C" not in out["seen"] and out.shown("s-found")
+    # the way back finds it as it was left: that part closed
+    shut = {"click": "#part-7 > summary"}
+    out = listed(tmp_path, [find, "s-row-S0001", shut, "back", {"back": True}], sessions=sessions)
+    assert "FEEDBACK-C" not in out["seen"]
+
+
+def test_topics_are_named_and_never_coded(tmp_path):
+    page = {
+        "sessions": [
+            {
+                "id": "S0001",
+                "date": "2026-12-20",
+                "title": "One",
+                "topics": ["RENAL-02", "OLD-01"],
+                "tags": ["RENAL-02", "RENAL-02b", "slip"],
+            }
+        ],
+        "topics": [{"id": "OLD-01", "mastery": 3}, {"id": "RENAL-02", "mastery": 3}],
+    }
+    names_ = {
+        "areas": [{"id": "RENAL", "name": "N", "topics": [{"id": "RENAL-02", "label": "Sodium"}]}]
+    }
+    for view, known in (
+        ("session-S0001", True),
+        ("session-S0001", False),
+        ("progress", True),
+        ("progress", False),
+    ):
+        more = {"blueprint": names_} if known else {}
+        seen = folio.run(
+            tmp_path, page=page, hash=view, sessions={"S0001": {"id": "S0001"}}, **more
+        )["seen"]
+        assert "RENAL" not in seen and "OLD-01" not in seen, (view, known)
+        assert ("Sodium" in seen) == known, (view, known)
+
+
+def test_a_column_of_numbers_stands_to_the_right_and_a_wide_table_may_scroll(tmp_path):
+    six = "| a | b | c | d | e | f |\n|" + "---|" * 6 + "\n| 1 | x | 2 | 3 | 4 | 5 |"
+    out = one(
+        tmp_path,
+        transcript="| Element | Score |\n|---|---|\n| Rise ① | 0.5 |\n| Plan | – |\n\n" + six,
+    )
+    html = out.html("s-detail")
+    assert (
+        '<th class="num">Score</th>' in html
+        and '<td class="num">0.5</td>' in html
+        and "<th>Element</th>" in html
+    )
+    assert html.count('class="few"') == 1 and '<span class="ring">①</span>' in html
+
+
 def test_a_record_without_the_logs_headings_is_shown_whole(tmp_path):
     out = one(tmp_path, transcript="## Free\n\nOLD-TEXT")
     assert "OLD-TEXT" in out["seen"] and names(out) == []
@@ -621,9 +737,15 @@ def test_session_text_is_shown_as_markdown_never_as_live_html(tmp_path):
 def test_a_wide_table_scrolls_in_itself_and_no_text_brings_a_second_first_heading(tmp_path):
     out = one(tmp_path, transcript="# Round\n\n###### Deep\n\n| a | b |\n|---|---|\n| 1 | 2 |")
     html = out.html("s-detail")
-    assert '<h2 class="h1">Round</h2>' in html and "<h1" not in html and out["h1"] == ["One"]
+    assert (
+        '<h3 class="h1">Round</h3>' in html
+        and '<h4 class="h6">Deep</h4>' in html
+        and "<h1" not in html
+        and out["h1"] == ["One"]
+    )
     assert re.search(
-        r'<div class="scroll" role="region" aria-label="Table" tabindex="0"><table>', html
+        r'<div class="scroll" role="region" aria-label="Table" tabindex="0"><table class="few">',
+        html,
     )
 
 
@@ -766,20 +888,22 @@ EXPORT_FILES = {
 YES = {"click": "dialog-yes", "wait": 2000}
 
 
-def test_the_export_warns_about_open_gaps_before_anything_is_read(tmp_path):
+def test_the_export_warns_of_what_it_gives_away_before_anything_is_read(tmp_path):
     kw = dict(extra=EXPORT_FILES, downloads=True)
     assert "export" in opened(tmp_path, "preferences", **kw)["seen"].lower()
     out = opened(tmp_path, "preferences", ["export"], **kw)
-    assert "lists your open gaps" in out.seen("dialog") and "stay blind" in out.seen("dialog")
-    assert out["saved"] == [] and out["fetched"] == ["data/page.json"]
+    assert "what your rounds will test again and when" in out.seen(
+        "dialog"
+    ) and "stay blind" in out.seen("dialog")
+    assert out["saved"] == [] and "data/state.json" not in out["fetched"]
     out = opened(tmp_path, "preferences", ["export", "dialog-no"], **kw)
-    assert out["saved"] == [] and out["fetched"] == ["data/page.json"]
+    assert out["saved"] == [] and "data/state.json" not in out["fetched"]
     assert not opened(tmp_path, "preferences").shown("export")  # a view that cannot save files
 
 
 def test_the_export_is_a_full_backup_that_can_be_imported_again(tmp_path):
     out = opened(tmp_path, "preferences", ["export", YES], extra=EXPORT_FILES, downloads=True)
-    assert out["fetched_on_load"] == ["data/page.json"] and len(out["saved"]) == 1
+    assert "data/state.json" not in out["fetched_on_load"] and len(out["saved"]) == 1
     assert out["saved"][0]["filename"] == "clinical-cme-export-2026-12-22.json"
     backup = json.loads(out["saved"][0]["data"])
     assert backup["state"] == STATE and backup["reviews"] == []

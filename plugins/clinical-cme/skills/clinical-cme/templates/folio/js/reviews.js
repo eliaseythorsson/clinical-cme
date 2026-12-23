@@ -39,7 +39,7 @@
       return F.ui.load(box, {say: "Opening the review", title: "This review could not be read.", run: () => load(date), draw: (got) => {
         const text = (got.doc && got.doc.report) || "", head = (r && r.headline) || (got.doc && got.doc.headline) || "";
         const why = got.broken ? "This review's file is damaged and cannot be shown. Tell your assistant: it may be put back from a backup." : !r && got.missing ? "There is no review of this date on your page." : !text ? "Only the summary of this review is stored." : "";
-        box.innerHTML = (head ? `<p class="lead">${esc(head)}</p>` : "") + (why ? `<p class="lead"${got.broken ? ' role="alert"' : ""}>${why}</p>` : "") + (text ? `<div class="read">${F.md(text)}</div>` : "");
+        box.innerHTML = (head ? `<p class="lead">${esc(head)}</p>` : "") + (why ? `<p class="lead"${got.broken ? ' role="alert"' : ""}>${why}</p>` : "") + (text ? `<div class="read">${F.md(text, 1)}</div>` : "");
       }});
     },
   });

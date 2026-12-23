@@ -72,12 +72,12 @@
   // Each goes by the time it was set: a choice made later in a chat wins over an older one made here.
   const CHOICES = {
     usage: {title: "Claude usage", first: "full", options: [
-      ["full", "us-full", "Full", "Every claim the feedback rests on is checked, and the feedback goes deeper into the evidence. Best run in a conversation on Claude Opus 5.5 or above."],
-      ["economy", "us-economy", "Economy", "Noticeably lower usage: only the claims the answers turn on are checked; smaller rounds (2 MCQs and a focused question, the case every other round). The same models as Full: best run in a conversation on Claude Opus 5.5 or above."]]},
+      ["full", "us-full", "Full", "Every claim the feedback rests on is checked, and the feedback goes deeper into the evidence. Best run in a conversation on Claude Opus 5.5 or above.", "Every claim checked, deeper feedback"],
+      ["economy", "us-economy", "Economy", "Noticeably lower usage: only the claims the answers turn on are checked; smaller rounds (2 MCQs and a focused question, the case every other round). The same models as Full: best run in a conversation on Claude Opus 5.5 or above.", "Key claims checked, smaller rounds"]]},
     spacing: {title: "How soon topics come back", first: "wide", note: "Dates already set stay as they are.", options: [
-      ["wide", "sp-wide", "Wide", "Topics come back in three weeks to a year and a half, and about half of each round covers new ground: the most of your field in the time you have."],
-      ["balanced", "sp-balanced", "Balanced", "Topics come back in two weeks to a year, with about 40% of each round on new ground."],
-      ["focused", "sp-focused", "Focused", "Topics come back sooner (from a week to six months), for a few areas you want to hold tightly."]]},
+      ["wide", "sp-wide", "Wide", "Topics come back in three weeks to a year and a half, and about half of each round covers new ground: the most of your field in the time you have.", "Three weeks to a year and a half"],
+      ["balanced", "sp-balanced", "Balanced", "Topics come back in two weeks to a year, with about 40% of each round on new ground.", "Two weeks to a year"],
+      ["focused", "sp-focused", "Focused", "Topics come back sooner (from a week to six months), for a few areas you want to hold tightly.", "A week to six months, for a few areas"]]},
   };
   const inFile = (k) => (S()[k] || {}).value || CHOICES[k].first;
   const choicePending = (k) => { const p = prefs && prefs[k]; return !!(p && p.value && p.value !== inFile(k) && later(p.updated, (S()[k] || {}).set_at)); };
@@ -87,10 +87,10 @@
   // The document holds only what the learner changed.
   const CARDS = "cards_per_round", CARDS_MIN = 1, CARDS_MAX = 100;
   const EXTRAS = [
-    ["flashcards", "sw-ex-flashcards", "Flashcards", "Cards for the facts each question touched. A few minutes more preparation, and about 10 to 15 minutes of review a day. Turned off, your cards and their reviews stay as they are."],
-    ["listening", "sw-ex-listening", "Podcast picks", "At the end of a round, one or more episodes for each point you missed, with links that open Apple Podcasts or another podcast app."],
-    ["under_the_hood", "sw-ex-hood", "Under the hood", "A short note at the end of the feedback on how something behind a decision works, and what it changes. About a minute to read."],
-    ["basis_questions", "sw-ex-basis", "Basis questions", "About one round in five, a question asks what a decision rests on. It takes the place of a question, so a round is no longer."]];
+    ["flashcards", "sw-ex-flashcards", "Flashcards", "Cards for the facts each question touched. A few minutes more preparation, and about 10 to 15 minutes of review a day. Turned off, your cards and their reviews stay as they are.", "10 to 15 minutes of review a day"],
+    ["listening", "sw-ex-listening", "Podcast picks", "At the end of a round, one or more episodes for each point you missed, with links that open Apple Podcasts or another podcast app.", "Episodes for what you missed"],
+    ["under_the_hood", "sw-ex-hood", "Under the hood", "A short note at the end of the feedback on how something behind a decision works, and what it changes. About a minute to read.", "How something works, in a minute"],
+    ["basis_questions", "sw-ex-basis", "Basis questions", "About one round in five, a question asks what a decision rests on. It takes the place of a question, so a round is no longer.", "In about one round in five"]];
   const NAMES = EXTRAS.map(([k]) => k).concat(CARDS);
   const okCards = (v) => Number.isInteger(v) && v >= CARDS_MIN && v <= CARDS_MAX;
   const fileExtras = () => { const x = S().extras || {}; return Object.assign(Object.fromEntries(EXTRAS.map(([k]) => [k, x[k] !== false])), {[CARDS]: okCards(x[CARDS]) ? x[CARDS] : 16}); };
@@ -159,6 +159,7 @@
 
   async function save(){
     if (saving || !can) return;
+    const held = $("save-bar").contains(document.activeElement);
     const todo = changed();
     if (!todo.length || todo.some(k => THINGS[k].wrong())) return paint();
     saving = true; trouble = said = ""; paint();
@@ -175,7 +176,10 @@
     } catch (e) {
       trouble = "Could not save. What you changed is still here: try again, or ask your assistant to change it.";
     } finally { saving = false; paint(); }
+    // the button has gone: the focus goes to the heading of what was changed last, without a jump
+    if (held && !changed().length && here()) toPlace(last || "mix", false);
   }
+  let last = "";                                    // the part changed last
 
   // ---- drawing -----------------------------------------------------------------------------------------------------------
   // The markup is made once a visit; paint() puts the values in, so what is being typed is never replaced.
@@ -185,24 +189,28 @@
   const radio = (group, value, id, label, hint) => `<label class="radio" for="${id}"><input class="rd" type="radio" name="${group}" id="${id}" value="${value}"><span class="label">${esc(label)}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</span></label>`;
   const sec = (id, title, inner, lead) => `<section class="sec" id="${id}" aria-labelledby="${id}-h"><h2 class="h2" id="${id}-h">${esc(title)}</h2>${lead ? `<p class="lead" id="${id}-lead">${lead}</p>` : ""}${inner}</section>`;
   const state = (id) => `<p class="status" id="${id}-status"></p>`;
+  // what a setting does, in full, behind one line
+  const tells = (id, title, rows) => `<details class="more" id="${id}"><summary>${esc(title)}</summary><dl class="tells">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl></details>`;
   const link = (href, text) => `<a class="text-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 
   function mixHTML(){
-    const nums = (x) => { const [lo, hi] = limits("mcqs"), [l2, h2] = limits("focused"); return field("n-mcq" + x, KINDS[0][2], x ? "" : "Four or five options, answered first", number("n-mcq" + x, lo, hi))
-      + field("n-foc" + x, KINDS[1][2], x ? "" : "A short case with one decision to write", number("n-foc" + x, l2, h2)) + field("sw-case" + x, "Full case", x ? "" : "History and work-up, then the differential, the tests and the treatment in your own words", sw("sw-case" + x)); };
+    const nums = (x) => { const [lo, hi] = limits("mcqs"), [l2, h2] = limits("focused"); return field("n-mcq" + x, KINDS[0][2], x ? "" : "Four or five options each", number("n-mcq" + x, lo, hi))
+      + field("n-foc" + x, KINDS[1][2], x ? "" : "A short case, one decision", number("n-foc" + x, l2, h2)) + field("sw-case" + x, "Full case", x ? "" : "Work-up, tests and treatment", sw("sw-case" + x)); };
     return sec("mix", "Each round", `<div id="mix-a" role="group" aria-label="Each round">${nums("")}</div>
-      <div>${field("sw-two", "Two kinds of round that take turns", "For example two focused questions in one round and the full case in the next", sw("sw-two"))}</div>
+      <div>${field("sw-two", "Two kinds, taking turns", "For example questions, then a case", sw("sw-two"))}</div>
       <div id="mix-b" role="group" aria-labelledby="mix-b-h" hidden><h3 class="h3" id="mix-b-h">The other round</h3>${nums("-b")}</div>
-      <p class="status" id="mix-est"></p>${state("mix")}`);
+      <p class="status" id="mix-est"></p>${state("mix")}
+      ${tells("mix-more", "What each kind is", [["Multiple-choice questions", "A short stem and four or five options, answered first."], ["Focused questions", "A short case that ends in one question on a single decision, answered in your own words and graded on your reasoning."], ["Full case", "History and work-up, then the differential, the tests and the treatment in your own words."], ["Two kinds, taking turns", "For example two focused questions in one round and the full case in the next."]])}`);
   }
-  const choiceHTML = (k) => sec(k, CHOICES[k].title, `<div role="radiogroup" aria-labelledby="${k}-h">${CHOICES[k].options.map(([v, id, name, hint]) => radio(k, v, id, name, hint)).join("")}</div>${state(k)}`, CHOICES[k].note && esc(CHOICES[k].note));
+  const choiceHTML = (k) => sec(k, CHOICES[k].title, `<div role="radiogroup" aria-labelledby="${k}-h">${CHOICES[k].options.map(([v, id, name, , hint]) => radio(k, v, id, name, hint)).join("")}</div>${state(k)}${tells(k + "-more", "What each choice does", CHOICES[k].options.map(([, , name, all]) => [name, esc(all)]).concat(CHOICES[k].note ? [["Dates", CHOICES[k].note]] : []))}`);
   function extrasHTML(){
     if (!S().extras) return "";
     const deck = page().deck && page().deck.home === "page" ? `in the <a class="text-link" href="#deck">deck options</a>` : "on your deck";
-    const rows = EXTRAS.map(([k, id, name, hint]) => field(id, name, esc(hint), sw(id)) + (k === "flashcards" ? field("extras-input", "Cards per round", `At most, from ${CARDS_MIN} to ${CARDS_MAX}, spread over the questions. How many new cards reach you each day is set ${deck}.`, number("extras-input", CARDS_MIN, CARDS_MAX)) : ""));
-    return sec("extras", "Extras", `<div>${rows.join("")}</div>${state("extras")}`);
+    const rows = EXTRAS.map(([k, id, name, , hint]) => field(id, name, esc(hint), sw(id)) + (k === "flashcards" ? field("extras-input", "Cards per round", `At most, from ${CARDS_MIN} to ${CARDS_MAX}`, number("extras-input", CARDS_MIN, CARDS_MAX)) : ""));
+    return sec("extras", "Extras", `<div>${rows.join("")}</div>${state("extras")}
+      ${tells("extras-more", "What each extra does", EXTRAS.map(([, , name, all]) => [name, esc(all)]).concat([["Cards per round", `Spread over the questions, what you missed first. How many new cards reach you each day is set ${deck}.`]]))}`);
   }
-  const aboutHTML = () => sec("about", "Where you are and where you’re aiming", PARAS.map(([k, id, , title, question]) => `<div class="para" id="${id}"><h3 class="h3">${title}</h3><p class="own" id="${id}-text"></p><p class="status" id="${id}-label"></p>
+  const aboutHTML = () => sec("about", "About you", PARAS.map(([k, id, , title, question]) => `<div class="para" id="${id}"><h3 class="h3">${title}</h3><p class="own" id="${id}-text"></p><p class="status" id="${id}-label"></p>
       <div class="stack-form" id="${id}-box" hidden><label for="${id}-input"><span class="soft" id="${id}-q">${esc(question)}</span><textarea class="area" id="${id}-input" rows="6" maxlength="4000" aria-describedby="save-status"></textarea></label></div>
       <button class="link" type="button" id="${id}-edit" aria-controls="${id}-box" aria-expanded="false">Update</button></div>`).join(""),
     "Your rounds are written for what you say here, in your own words.");
@@ -213,7 +221,7 @@
   function sitesHTML(){
     const list = (Array.isArray(page().websites) ? page().websites : []).map(siteName).filter(Boolean);
     return list.length ? sec("sites", "Websites to add", `<ul class="list">${list.map((x, i) => F.ui.row({cls: "site", titleHTML: `<code id="site-${i}">${esc(x)}</code>`, rightHTML: `<button class="link" type="button" id="site-copy-${i}" data-copy="${esc(x)}" aria-label="Copy ${esc(x)}">Copy</button>`})).join("")}</ul>`,
-      "Your account’s settings refused these sites more than once in your recent rounds. Add each under Settings, Capabilities, Allowed websites in the Claude app, one at a time, so rounds can read them. A site leaves this list once it is read, or once you tell your assistant you will not add it.") : "";
+      "Your rounds could not read these. Add each in the Claude app under Settings, Capabilities, Allowed websites. One leaves this list once it is read, or once you tell your assistant you will not add it.") : "";
   }
 
   // The learner's pages, repositories, tasks and phrases (page file `tools`); null for one who has none of them.
@@ -233,12 +241,12 @@
 
   // everything that is changed in a chat
   function chatHTML(){
-    const c = S(), w = page().who || {}, u = c.units || {}, w_ = (v) => String(v || "").replace(/_/g, " "), pairs = (o, f) => Object.entries(o || {}).map(f).join(", ");
+    const c = S(), w = page().who || {}, u = c.units || {}, w_ = (v) => String(v || "").replace(/_/g, " "), pairs = (o, by) => Object.entries(o || {}).filter(([k]) => F.nameOf(k)).map(([k, v]) => F.nameOf(k) + by + v).join(", ");
     if (!page().settings) return "";
     const rows = [["Name", w.name], ["Specialty", [w.specialty, w.subspecialty].filter(Boolean).join(", ")], ["Setting", [].concat(w.practice || []).join(", ")],
       ["Session length", c.session_length ? c.session_length + " minutes" : ""], ["Target", c.per_week ? c.per_week + (+c.per_week === 1 ? " session a week" : " sessions a week") : ""], ["Order of a round", capital(w_(c.order).replace(/\bmcqs\b/gi, "questions"))], ["Case format", capital(w_(c.case_style))],
       ["Feedback", capital(w_(c.feedback)) + (c.coding_line ? ", with a coding line" : "")], ["Progress review", c.review_every_days ? "Every " + c.review_every_days + " days" : ""], ["Units", (u.labs || "") + (u.gases ? ", gases in " + u.gases : "")], ["Guidelines", c.region],
-      ["Reminders", c.reminders ? "On" : "Off"], ["More weight on", pairs(c.emphasis, ([k, v]) => k + " ×" + v) || "None"], ["Your own ratings", pairs(c.self_ratings, ([k, v]) => k + " " + v)], ["Last saved", page().updated ? F.longDate(page().updated) : ""]].filter(([k, v]) => v || k !== "Name");
+      ["Reminders", c.reminders ? "On" : "Off"], ["More weight on", pairs(c.emphasis, " ×") || (Object.keys(c.emphasis || {}).length ? "Some areas" : "None")], ["Your own ratings", pairs(c.self_ratings, " ")], ["Last saved", page().updated ? F.longDate(page().updated) : ""]].filter(([k, v]) => v || k !== "Name");
     return sec("chat", "Set in a chat", kv("settings", rows), "Change these in a chat with your assistant, for example “make sessions 30 minutes” or “more perioperative medicine”.");
   }
 
@@ -246,7 +254,7 @@
   const ownLink = () => (F.httpsLink(page().link) || F.httpsLink((listOf((page().tools || {}).pages).find(x => x.name === "This page") || {}).link)).replace(/#.*$/, "");
   function phoneHTML(){
     const to = ownLink(), it = to ? "the page's link" : "this page's link";
-    return sec("phone", "Clinical CME on your phone", `
+    return sec("phone", "An icon on your phone", `
       ${to ? `<div class="actions"><button class="link" type="button" data-copy="${esc(to)}">Copy the page's link</button><button class="link quiet" type="button" data-copy="${esc(to)}#cards">Copy the link to your cards</button></div>` : ""}
       <div class="folds"><details class="more" id="phone-ios"><summary>iPhone or iPad</summary><div class="steps"><ol><li>Get the picture for the icon from your assistant, with the request below, and save it to Photos.</li><li>In the Shortcuts app, make a new shortcut with the action “Open URLs” and paste ${it}. Name it Clinical CME.</li><li>In the shortcut's options choose Details, then Add to Home Screen.</li><li>Tap the icon there, choose the picture, and tap Add.</li></ol>
       <p class="soft">Without Shortcuts: open the link in Safari, tap Share, then Add to Home Screen. Safari chooses the picture and asks you to sign in to Claude.</p></div></details>
@@ -255,12 +263,12 @@
       ${F.ui.chat("Put Clinical CME on my phone's home screen", {label: "Ask for the picture and the link"})}
       <div id="desktop" hidden></div>`, "An icon on the home screen opens the page at once, at your sessions or at your cards.");
   }
-  const dataHTML = () => `<section class="sec" id="data" aria-labelledby="data-h" hidden><h2 class="h2" id="data-h">Your data</h2><div><button class="link" type="button" id="export">Export all data</button></div><p class="status" id="export-note" role="status"></p></section>`;
+  const dataHTML = () => `<section class="sec" id="data" aria-labelledby="data-h" hidden><h2 class="h2" id="data-h">Backup</h2><p class="lead">Your sessions, your reviews and your record, in one file.</p><div><button class="link" type="button" id="export">Export all data</button></div><p class="status" id="export-note" role="status"></p></section>`;
 
   function render(root){
     const has = !!page().settings;
-    root.innerHTML = `<div class="col settings"><div class="top"><h1 class="h1">Settings</h1><p class="lead" id="set-lead"></p></div>
-      ${page().round ? mixHTML() : ""}${has ? choiceHTML("spacing") + choiceHTML("usage") + extrasHTML() + aboutHTML() : ""}${lookHTML()}${sitesHTML()}${phoneHTML()}${toolsHTML()}${chatHTML()}${dataHTML()}
+    root.innerHTML = `<div class="col settings"><div class="top"><h1 class="h1">Settings</h1><p class="lead" id="set-lead"></p><nav class="places" id="places" aria-label="In Settings"></nav></div>
+      ${page().round ? mixHTML() : ""}${has ? extrasHTML() + choiceHTML("spacing") + choiceHTML("usage") + aboutHTML() : ""}${lookHTML()}${phoneHTML()}${dataHTML()}${sitesHTML()}${toolsHTML()}${chatHTML()}
       <div class="save-bar" id="save-bar" hidden><p class="status" id="save-status" role="status"></p><div class="save-acts" id="save-acts"><button class="go" type="button" id="save">Save changes</button><button class="link quiet" type="button" id="save-undo">Undo</button></div></div></div>`;
     $("save").addEventListener("click", save);
     $("save-undo").addEventListener("click", async () => {
@@ -268,8 +276,22 @@
       draft = {}; for (const k of Object.keys(boxes)) boxes[k] = false;
       touch(); const h = root.querySelector("h1"); h.setAttribute("tabindex", "-1"); h.focus({preventScroll: true}); F.say("Nothing was changed.");
     });
-    paint();
+    places(); paint();
     offers();
+    const c = S();
+    F.names(Object.keys(c.emphasis || {}).concat(Object.keys(c.self_ratings || {}))).then(came => { const at = $("chat"); if (came && at) at.outerHTML = chatHTML(); });
+  }
+  // the way from the top to what stands further down, for those parts that are there
+  const PLACES = [["extras", "Extras"], ["spacing", "Spacing"], ["about", "About you"], ["look", "Day and night"], ["phone", "Phone icon"], ["data", "Backup"], ["sites", "Websites to add"], ["tools", "Tools"]];
+  function places(){
+    const at = $("places");
+    if (at) at.innerHTML = PLACES.filter(([id]) => $(id) && !$(id).hidden).map(([id, name]) => `<button class="link quiet" type="button" data-place="${id}">${name}</button>`).join("");
+  }
+  function toPlace(id, look){
+    const h = $(id + "-h");
+    if (!h) return;
+    h.setAttribute("tabindex", "-1"); h.focus({preventScroll: true});
+    if (look) $(id).scrollIntoView({block: "start"});
   }
   const put = (id, v) => { const e = $(id); if (e && String(e.value) !== String(v)) e.value = v; };
   const tick = (id, v) => { const e = $(id); if (e) e.checked = !!v; };
@@ -280,7 +302,7 @@
     root.classList.toggle("asking", can === null);
     text("set-lead", can === false ? "This view of the page cannot save settings. To change one, ask your assistant, for example “use less of my usage” or “add a focused question to my rounds”." : "Changes apply from your next round.");
     root.querySelectorAll("#mix input,#usage input,#spacing input,#extras input").forEach(e => { e.disabled = !can; });
-    const f = mixFields(), list = changed(), wrong = list.map(k => THINGS[k].wrong()).find(Boolean) || null, waits = "Saved. Applies from your next round.";
+    const f = mixFields(), list = changed(), wrong = list.map(k => THINGS[k].wrong()).find(Boolean) || null, waits = "From your next round";
     const pend = (id, k, on) => text(id + "-status", can && on && !list.includes(k) ? waits : "");
     if ($("mix")) {
       [["", f], ["-b", f.b]].forEach(([x, o]) => { KINDS.forEach(([k, id]) => put("n-" + id + x, o[k])); tick("sw-case" + x, o.case); });
@@ -329,13 +351,17 @@
     else if (id === "extras-input") draft.extras = Object.assign({}, draft.extras, {[CARDS]: t.value});
     else if (p) draft[p[0]] = t.value;
     else return;
+    const at = t.closest("section");
+    if (at) last = at.id;
     touch();
   }
   box.addEventListener("input", edited);
   box.addEventListener("change", (e) => { if (e.target.type === "checkbox" || e.target.type === "radio") edited(e); });
   box.addEventListener("focusin", (e) => { if (e.target.type === "number") try { e.target.select(); } catch (x) { /* typed over by hand */ } });
   box.addEventListener("click", async (e) => {
-    const b = e.target.closest ? e.target.closest("button") : null, p = b && PARAS.find(y => y[1] + "-edit" === b.id);
+    const b = e.target.closest ? e.target.closest("button") : null;
+    if (b && b.hasAttribute("data-place")) return toPlace(b.getAttribute("data-place"), true);
+    const p = b && PARAS.find(y => y[1] + "-edit" === b.id);
     if (!p || !can) return;
     const [k, id] = p;
     if (boxes[k] && THINGS[k].changed() && !await F.ui.confirm({title: "Leave it as it was?", text: "What you wrote here is not saved.", yes: "Leave it as it was", no: "Go on writing"})) return;
@@ -346,7 +372,7 @@
   // ---- what only some views can do: a backup, an app on this computer -------------------------------------------------------
   async function offers(){
     const page_ = F.state.page;
-    F.downloads().then(d => { const s = $("data"); if (d && page_ && s) { s.hidden = false; $("export").onclick = () => backup(d); } });
+    F.downloads().then(d => { const s = $("data"); if (d && page_ && s) { s.hidden = false; places(); $("export").onclick = () => backup(d); } });
     try {
       const d = await F.capability("desktop"), at = $("desktop");
       if (!d || !d.install || !at) return;
@@ -367,7 +393,7 @@
   async function backup(downloads){
     if (busy) return;
     const note = (t, err) => { const n = $("export-note"); if (n) { n.textContent = t; n.classList.toggle("err", !!err); } };
-    if (!await F.ui.confirm({title: "Export all data?", text: "The export is a full backup. It includes your ledger, which lists your open gaps and when each topic comes back: leave the file unopened if you want your rounds to stay blind.", yes: "Download the backup", no: "Cancel"})) return;
+    if (!await F.ui.confirm({title: "Export all data?", text: "The file is a full backup. It also lists what your rounds will test again and when: leave it unopened if you want them to stay blind.", yes: "Download the backup", no: "Cancel"})) return;
     busy = true; note("Reading your sessions and reviews…");
     try {
       const ledger = await F.files.json("data/state.json");

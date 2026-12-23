@@ -17,7 +17,7 @@ from test_page import STATE, store_with
 
 cme = load_engine()
 PREFS = "cme/prefs"
-WAITS = "Saved. Applies from your next round."
+WAITS = "From your next round"
 MIX = {
     "round": {"mcqs": 2, "focused": 1, "case": True},
     "base": "2020-01-01T10:00:00Z",
@@ -210,8 +210,9 @@ def test_only_the_extras_changed_are_saved(tmp_path):
     )
     assert shown["ids"]["extras-input"]["value"] == "20"
     seen = shown.seen("extras")
-    assert "about 10 to 15 minutes of review a day" in seen  # each with its cost
-    assert "one or more episodes for each point you missed" in seen and "three episodes" not in seen
+    assert "10 to 15 minutes of review a day" in seen  # each with its cost
+    more = shown.html("extras-more")
+    assert "one or more episodes for each point you missed" in more and "three episodes" not in more
     out = settings(tmp_path, ["sw-ex-flashcards", SAVE], state=st)
     extras = saved(out)["extras"]
     assert set(extras) == {"flashcards", "updated"} and extras["flashcards"] is False
@@ -477,7 +478,6 @@ def test_what_is_changed_in_a_chat_is_listed(tmp_path):
         "UK",
         "SI, gases in kPa",
         "Geriatrics",
-        "AAA 2",
         "Dr Example",
     ):
         assert shown in seen, shown
@@ -571,3 +571,51 @@ def test_a_store_from_before_the_page_file_has_the_settings_it_can(tmp_path):
         tmp_path, extra={"data/index.json": {"sessions": []}}, hash="preferences", db={}
     )
     assert out["h1"] == ["Settings"] and out.shown("look") and "mix" not in out["ids"]
+
+
+# ---- finding one's way, and names
+
+
+def test_the_top_leads_to_every_part_that_is_there(tmp_path):
+    out = settings(tmp_path, downloads=True)
+    links = re.findall(r'data-place="(\w+)">([^<]+)<', out.html("places"))
+    assert ("data", "Backup") in links and ("phone", "Phone icon") in links
+    assert not {"sites", "tools"} & {k for k, _ in links}  # not for this learner
+    for part, name in links:
+        got = settings(tmp_path, [{"press": name, "in": "places"}], downloads=True)
+        assert got["focus"] == part + "-h", part
+    assert '"data"' not in settings(tmp_path).html("places")  # this view cannot save files
+
+
+def test_a_hint_is_one_line_and_the_rest_is_there_when_asked_for(tmp_path):
+    out = settings(tmp_path)
+    hints = re.findall(r'<span class="hint">(.*?)</span>', out.html("preferences-root"))
+    assert len(hints) >= 12 and all(len(h) < 42 for h in hints), [h for h in hints if len(h) > 41]
+    assert "Claude Opus 5.5" not in out["seen"]
+    out = settings(tmp_path, [{"click": "#usage-more summary"}])
+    assert "Claude Opus 5.5 or above" in out.seen("usage-more")
+
+
+def test_after_a_save_the_focus_stays_with_what_was_changed(tmp_path):
+    out = settings(tmp_path, ["us-economy", SAVE])
+    assert out["focus"] == "usage-h"
+    out = settings(tmp_path, ["us-economy", "sw-ex-hood", {"db": "down"}, SAVE])
+    assert out["focus"] == "save"  # nothing was saved: the button is still there
+
+
+def test_areas_are_named_and_never_coded(tmp_path):
+    page = cme.page_doc(cme.make_current(copy.deepcopy(STATE)))
+    page["settings"].update(emphasis={"RENAL": 1.5, "ZZZ": 2}, self_ratings={"CARD": 3})
+    names = {
+        "areas": [
+            {"id": "RENAL", "name": "Nephrology & Electrolytes", "topics": []},
+            {"id": "CARD", "name": "Cardiology"},
+        ]
+    }
+    out = folio.run(tmp_path, page=page, blueprint=names, hash="preferences")
+    seen = out.seen("settings")
+    assert "Nephrology and electrolytes ×1.5" in seen and "Cardiology 3" in seen
+    for code in ("RENAL", "ZZZ", "CARD"):
+        assert code not in seen
+    seen = folio.run(tmp_path, page=page, hash="preferences").seen("settings")
+    assert "Some areas" in seen and "RENAL" not in seen
