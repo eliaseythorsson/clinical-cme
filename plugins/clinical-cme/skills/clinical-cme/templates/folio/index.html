@@ -27,6 +27,12 @@
 try { var look = JSON.parse(localStorage.getItem("cme-look")); if (look === "day" || look === "night") document.documentElement.setAttribute("data-look", look); } catch (e) {}
 // what home shows is asked for at once, not after the scripts have come (js/base.js, Folio.files, takes it)
 try { window.folioPage = fetch("data/page.json", {cache: "no-store"}); window.folioPage.catch(() => {}); } catch (e) {}
+// one of the scripts that draw home did not come: say so, not an empty page
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.Folio && window.Folio.router.current) return;
+  document.getElementById("home-root").innerHTML = '<div class="fail" role="alert"><h1 class="h1">The page did not load.</h1><p class="lead">Check the connection and try again. Nothing you have saved is lost.</p><button class="link" type="button" id="load-again">Try again</button></div>';
+  document.getElementById("load-again").addEventListener("click", () => location.reload());
+});
 </script>
 </head>
 <body>

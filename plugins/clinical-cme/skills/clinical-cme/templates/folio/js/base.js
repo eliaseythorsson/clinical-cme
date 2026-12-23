@@ -24,10 +24,13 @@ window.Folio = (function(){
   // Session text is written from answers and web sources: it is shown as Markdown, never as live
   // HTML. Raw HTML is shown as text, links go only to http(s) or mailto, and images show their
   // alt text (no picture is fetched from elsewhere).
-  const safeHref = (u) => { const t = String(u || "").trim(); return /^(https?:|mailto:)/i.test(t) ? t : ""; };
-  const webLink = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
-  const httpsLink = (u) => /^https:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "";
-  let mdOpts = null;
+  // "https://www.known.org@elsewhere.example": what stands before the @ is a user name and not the place, and a
+  // backslash is read differently by different programs. Such an address is no link.
+  const honest = (t) => /^https?:[\/\\]*[^\/?#]*[@\\]/i.test(t) ? "" : t;
+  const safeHref = (u) => { const t = String(u || "").trim(); return /^(https?:|mailto:)/i.test(t) ? honest(t) : ""; };
+  const webLink = (u) => /^https?:\/\//i.test(String(u || "")) ? honest(String(u)) : "";
+  const httpsLink = (u) => /^https:\/\//i.test(String(u || "").trim()) ? honest(String(u).trim()) : "";
+  let mdOpts = null, ranks = null;
   function mdReady(){                    // js/marked.js comes after this file
     if (mdOpts || !window.marked) return;
     try {
@@ -35,17 +38,24 @@ window.Folio = (function(){
       r.html = (h) => esc(h);
       r.link = (href, title, text) => { const u = safeHref(href); return u ? `<a href="${esc(u)}"${title ? ` title="${esc(title)}"` : ""} target="_blank" rel="noopener noreferrer">${text}</a>` : text; };
       // a view has its one h1: a text's headings start a level lower and look as they did
-      r.heading = (text, level) => { const n = Math.min(6, level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
+      r.heading = (text, level) => { const n = Math.min(6, (ranks && ranks[level]) || level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
       r.image = (href, title, text) => esc(text || "");
       // a wide table scrolls inside itself, also by keyboard
       r.table = (head, body) => `<div class="scroll" role="region" aria-label="Table" tabindex="0"><table>\n<thead>\n${head}</thead>\n${body ? `<tbody>${body}</tbody>` : ""}</table></div>\n`;
       mdOpts = {mangle: false, headerIds: false, renderer: r};
     } catch (e) { mdOpts = null; }
   }
-  const md = (s) => {
+  // `under`: the level of the heading this text stands under. Its own headings then follow it with no level left out.
+  // A circled number comes from another font, which draws it too large: folio.css, .circled.
+  const md = (s, under) => {
     mdReady();
     const raw = '<pre class="raw">' + esc(s) + "</pre>";
-    try { return mdOpts ? window.marked.parse(String(s || ""), mdOpts) : raw; } catch (e) { return raw; }
+    if (!mdOpts) return raw;
+    try {
+      const levels = under ? [...new Set((String(s || "").match(/^ {0,3}#{1,6}(?=\s)/gm) || []).map(h => h.trim().length))].sort() : [];
+      ranks = under ? Object.fromEntries(levels.map((l, i) => [l, under + 1 + i])) : null;
+      return window.marked.parse(String(s || ""), mdOpts).replace(/(<[^>]*>)|[\u2460-\u2473]/g, (m, tag) => tag || `<span class="circled">${m}</span>`);
+    } catch (e) { return raw; } finally { ranks = null; }
   };
 
   // ---- days ---------------------------------------------------------------------------------------
@@ -114,13 +124,14 @@ window.Folio = (function(){
   }
 
   // ---- events ---------------------------------------------------------------------------------------------
-  const heard = {};
+  const heard = Object.create(null);
   // a script that comes after the page's file has been read, or after the first view was opened, hears of it
   // all the same
   function on(name, fn){
     (heard[name] = heard[name] || []).push(fn);
-    if (name === "page" && pageRead) setTimeout(() => fn(state.page), 0);
-    if (name === "route" && router.current) setTimeout(() => fn(router.current), 0);
+    const later = (what) => setTimeout(() => { if (!heard[name].includes(fn)) return; try { fn(what()); } catch (e) { console.error(e); } }, 0);
+    if (name === "page" && pageRead) later(() => state.page);
+    if (name === "route" && router.current) later(() => router.current);
     return () => { heard[name] = heard[name].filter(f => f !== fn); };
   }
   function emit(name, data){ for (const fn of (heard[name] || []).slice()) { try { fn(data); } catch (e) { console.error(e); } } }
@@ -146,7 +157,7 @@ window.Folio = (function(){
   // ---- the runtime (claude.use) ---------------------------------------------------------------------------
   // null when this view has none, or when nobody answers within the limit; one that answers later is
   // there at the next asking.
-  const asked = {};
+  const asked = Object.create(null);
   function capability(name, ms){
     if (!asked[name]) {
       asked[name] = Promise.resolve().then(() => window.claude && window.claude.use ? window.claude.use(name) : null)
@@ -174,7 +185,7 @@ window.Folio = (function(){
   const same = (a, b) => !!a && !!b && textOf(a) === textOf(b);
   // One write, data null: the document goes. One that nobody answered in time may still land, over what was
   // saved after it: when it does, the newest is written again. {own: true}: whoever writes sees to that.
-  const newest = {};
+  const newest = Object.create(null);
   let writes = 0;
   async function write(path, data, o){
     const n = ++writes, ref = (await db.open()).doc(path);
@@ -256,7 +267,7 @@ window.Folio = (function(){
     }),
   };
   // one write at a time per document, in the order asked
-  const turns = {};
+  const turns = Object.create(null);
   function inTurn(path, run){
     const mine = (turns[path] || Promise.resolve()).then(run), quiet = mine.catch(() => {});
     turns[path] = quiet;
@@ -296,7 +307,7 @@ window.Folio = (function(){
 
   // What is typed or waiting lives on when a new version of the page replaces this one: a view gives a
   // name, how to take its state (plain JSON; undefined: nothing) and how to put it back.
-  const kept = {};
+  const kept = Object.create(null);
   let carried = {};
   const hot = {
     keep(key, get, put){
@@ -304,7 +315,7 @@ window.Folio = (function(){
       if (key in carried) { const v = carried[key]; delete carried[key]; giveBack(key, v); }
     },
     snapshot(){
-      const out = {};
+      const out = Object.assign({}, carried);           // what no view has asked for yet goes on to the next version
       for (const k of Object.keys(kept)) { try { const v = kept[k].get(); if (v !== undefined) out[k] = v; } catch (e) { console.error(e); } }
       return out;
     },
@@ -380,7 +391,7 @@ window.Folio = (function(){
       const more = Object.assign({id: o.id, href: o.href, type: o.button && !o.href ? "button" : null}, o.attrs);
       const sub = o.subHTML || (o.sub ? esc(o.sub) : ""), right = o.rightHTML || (o.right !== undefined && o.right !== null ? esc(o.right) : "");
       return `<li><${tag} class="${cls}"${attrs(more)}>` + (o.date !== undefined ? `<span class="date">${esc(o.date)}</span> ` : "")
-        + `<span class="body"><span class="title">${o.dot ? ui.dot(o.dot) : ""}${o.titleHTML || esc(o.title)}</span>${sub ? ` <span class="sub">${sub}</span>` : ""}</span>`
+        + `<span class="body"><span class="title">${o.titleHTML || esc(o.title)}${o.dot ? " " + ui.dot(o.dot) : ""}</span>${sub ? ` <span class="sub">${sub}</span>` : ""}</span>`
         + (o.num !== undefined && o.num !== null ? ` <span class="num">${esc(o.num)}</span>` : right ? ` <span class="right">${right}</span>` : "") + `</${tag}></li>`;
     },
     dot: (text) => `<span class="dot" role="img" aria-label="${esc(text)}"><span class="tip" aria-hidden="true">${esc(text)}</span></span>`,
@@ -455,8 +466,8 @@ window.Folio = (function(){
   const HOME = "home", PARENT = {deck: "cards", session: HOME, review: "reviews", area: "blueprint", origin: "blueprint"};
   const ONE = ["session", "review", "area", "origin"];
   const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "preferences"].concat(ONE);
-  const allHere = new Promise(res => document.addEventListener("DOMContentLoaded", res, {once: true}));      // every script has run, or could not be had
-  const views = {};
+  const allHere = new Promise(res => document.readyState === "complete" ? res() : document.addEventListener("DOMContentLoaded", res, {once: true}));      // every script has run, or could not be had
+  const views = Object.create(null);
   function view(name, def){ views[name] = def; }
   function parse(hash){
     const h = String(hash || "").replace(/^#/, "");
@@ -465,7 +476,7 @@ window.Folio = (function(){
     if (/^[a-z]+$/.test(h) && !ONE.includes(h) && h !== HOME && NAMES.includes(h)) return {name: h, arg: null, hash: h};
     return {name: HOME, arg: null, hash: ""};
   }
-  const places = {};                    // hash → where it stood when it was left: {y, id of the element in use}
+  const places = Object.create(null);                    // hash → where it stood when it was left: {y, id of the element in use}
   let now = null, coming = null, seq = 0, loaded = false;
   const menuOpen = () => !$("menu").hidden;
   function menu(open, focus){
@@ -506,7 +517,8 @@ window.Folio = (function(){
     try {
       if (next.name !== HOME && !loaded) {
         const soon = setTimeout(() => { if (mine === seq) root.innerHTML = ui.waiting("Opening your page"); }, 400);
-        try { await allHere; loaded = true; } finally { clearTimeout(soon); }
+        const long = setTimeout(() => { if (mine === seq) ui.fail(root, {title: "This is taking longer than it should.", text: "It goes on trying. Check the connection if nothing happens.", h: true, retry: () => location.reload()}); }, LIMIT);
+        try { await allHere; loaded = true; } finally { clearTimeout(soon); clearTimeout(long); }
         if (mine !== seq) return;
       }
       if (!views[next.name]) throw new Error("js/ of the view " + next.name + " is not there");

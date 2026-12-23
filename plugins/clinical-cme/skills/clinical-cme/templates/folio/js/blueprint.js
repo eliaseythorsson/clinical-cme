@@ -214,7 +214,7 @@
   function check(doc){ if (!doc || !Array.isArray(doc.areas)) throw Object.assign(new Error("data/blueprint.json holds no areas"), {damaged: true}); return doc; }
   // The blueprint with the learner's results and notes put to it
   function joined(doc){
-    const page = S.page || {}, tested = {}, subTested = {}, notes = {};
+    const page = S.page || {}, tested = Object.create(null), subTested = Object.create(null), notes = Object.create(null);
     list(page.topics).forEach(t => { tested[t.id] = t; list(t.subtopics).forEach(s => { subTested[s.id] = s; }); });
     list(page.misconceptions).filter(m => m.id && m.topic && m.had && m.right && F.router.href("origin", m.id)).forEach(m => { (notes[m.topic] = notes[m.topic] || []).push(m); });
     const bp = {areas: [], topics: 0, subs: 0, points: 0, tested: 0, dots: 0};
@@ -240,23 +240,29 @@
   const FAIL = {say: "Opening the blueprint", h: true, title: "The blueprint could not be read."};
 
   // ---- 3 parts ------------------------------------------------------------------------------------------------------
-  const dot = (yes) => yes ? F.ui.dot(WRONG) : "";
+  const dot = (yes) => yes ? " " + F.ui.dot(WRONG) : "";
   const many = (n, one, more) => n.toLocaleString("en-GB") + " " + (n === 1 ? one : more || one + "s");
   // What the skill takes as a round asked for by name, for this one time (references/requests.md §3)
+  // A blueprint may be somebody else's, and the request is sent as the learner's own words: it holds nothing but the id
+  // and the name, the name as one short line without marks that could end it or hide something in it.
+  const NAME_MAX = 120;
+  const plainName = (name) => [...str(name).replace(/[\p{C}\p{Z}\s]+/gu, " ").replace(/(\p{L})['’](?=\p{L})/gu, "$1\u0000").replace(/["'`´«»‹›\u2018-\u201f\u2032-\u2037\u275b-\u2760\u300c-\u300f\u301d-\u301f\uff02\uff07\uff40]/g, "")
+    .replace(/\u0000/g, "’").replace(/ {2,}/g, " ").trim()].slice(0, NAME_MAX).join("").trim();
+  const request = (what, id, name) => /^[A-Za-z0-9_-]{1,40}$/.test(id) ? `Quiz me: a CME round ${what}: ${id}${plainName(name) ? ` “${plainName(name)}”` : ""}.` : "";
   const ask = {
-    area: (a) => `Quiz me: a CME round in one area for this round only, ${a.full} (${a.id}).`,
-    topic: (t) => `Quiz me: a CME round on one topic that I name, ${t.name} (${t.id}, in ${t.area.full}).`,
-    sub: (s) => `Quiz me: a CME round on one sub-topic that I name, ${s.name} (${s.id}, under ${s.topic.name}).`,
+    area: (a) => request("in one area, for this round only", a.id, a.full),
+    topic: (t) => request("on one topic that I name", t.id, t.name),
+    sub: (s) => request("on one sub-topic that I name", s.id, s.name),
   };
   // a decision; the guideline it is checked against, where the file names it at the end in brackets, on a line of its own
   const pointHTML = (p) => { const m = /^(.*\S)\s*\[([^\[\]]+)\]\s*$/s.exec(p); return m ? `${esc(m[1])}<small>${esc(m[2])}</small>` : esc(p); };
-  const quiz = (request, label) => F.ui.chat(request, {label});
+  const quiz = (text, label) => text ? F.ui.chat(text, {label}) : "";
   const noteHTML = (m, scope) => `<a class="note" id="${scope}-${tag(m.id)}" href="${esc(F.router.href("origin", m.id))}"><span><span class="note-was">${esc(m.had)}</span> ${esc(m.right)}</span><span class="link">Read the ${m.item === "case" ? "case" : "question"} and feedback</span></a>`;
   const notesHTML = (notes, scope) => notes.length ? `<div class="bp-notes">${notes.map(m => noteHTML(m, scope)).join("")}</div>` : "";
   const rowOf = (t, s) => "bp-" + tag(t.id) + (s ? "-" + tag(s.id) : "");      // a topic's or a sub-topic's row in its area
   // a row that opens what lies under it; the panel is filled when it is opened first
   const rowAttrs = (id) => `type="button" id="${id}" data-bp="${id}" aria-expanded="${open.has(id)}" aria-controls="${id}-in"`;
-  const panels = {};
+  const panels = Object.create(null);
   function panel(id, make){ panels[id] = make; return `<div class="bp-in" id="${id}-in"${open.has(id) ? "" : " hidden"}>${open.has(id) ? make() : ""}</div>`; }
 
   function subHTML(s, scope, o){
@@ -264,14 +270,14 @@
     const right = score || (t.was && list(t.was.subtopics).length ? "Not yet tested" : many(s.points.length, "decision"));
     const inside = () => notesHTML(s.notes, id) + `<div class="bp-body">` + (s.points.length ? `<ul class="points">${s.points.map(p => `<li>${pointHTML(p)}</li>`).join("")}</ul>` : `<p class="soft small">No decisions are listed here yet.</p>`)
       + quiz(ask.sub(s), "Quiz me on this sub-topic") + (x.go || "") + "</div>";
-    return `<li class="bp-sub${s.notes.length ? " noted" : ""}"><button class="area-row sub-row" ${rowAttrs(id)}><span class="bp-name"><span class="title">${dot(s.notes.length)}${esc(s.name)}</span>${x.sub ? ` <span class="sub">${x.sub}</span>` : ""}</span> <span class="right">${esc(right)}</span></button>${panel(id, inside)}</li>`;
+    return `<li class="bp-sub${s.notes.length ? " noted" : ""}"><button class="area-row sub-row" ${rowAttrs(id)}><span class="bp-name"><span class="title">${esc(s.name)}${dot(s.notes.length)}</span>${x.sub ? ` <span class="sub">${x.sub}</span>` : ""}</span> <span class="right">${esc(right)}</span></button>${panel(id, inside)}</li>`;
   }
   function topicHTML(t, scope, o){
     const id = scope + "-" + tag(t.id), x = o || {}, done = t.was ? list(t.was.subtopics).filter(s => t.subs.some(k => k.id === s.id)).length : 0;
-    const sub = x.sub || (t.was ? done ? `${done} of ${many(t.subs.length, "sub-topic")} tested` : "Tested" : x.fresh ? many(t.subs.length, "sub-topic") : "Not yet tested");
+    const sub = x.sub || (t.was ? t.was.times > 0 ? "Tested " + (t.was.times === 1 ? "once" : many(+t.was.times, "time")) : done ? `${done} of ${many(t.subs.length, "sub-topic")} tested` : "Tested" : x.fresh ? many(t.subs.length, "sub-topic") : "Not yet tested");
     const inside = () => `<div class="subs">${t.notes.length ? `<div class="bp-of-topic">${notesHTML(t.notes, id)}</div>` : ""}`
       + (t.subs.length ? `<ul class="bp-list">${t.subs.map(s => subHTML(s, id)).join("")}</ul>` : `<p class="soft small">No sub-topics are listed here yet.</p>`) + quiz(ask.topic(t), "Quiz me on this topic") + (x.go || "") + "</div>";
-    return `<li><button class="row topic" ${rowAttrs(id)}><span class="body"><span class="title">${dot(t.any)}${esc(t.name)}</span> <span class="sub">${esc(sub)}</span></span>`
+    return `<li><button class="row topic" ${rowAttrs(id)}><span class="body"><span class="title">${esc(t.name)}${dot(t.any)}</span> <span class="sub">${esc(sub)}</span></span>`
       + (t.score === null ? "" : ` <span class="num">${esc(F.fmtScore(t.score))}<span class="sr"> of 5</span></span>`) + `</button>${panel(id, inside)}</li>`;
   }
   // one listener for each root: a row opens and closes, a filter is chosen
@@ -306,7 +312,7 @@
   }
   const areaRow = (a, fresh) => {
     const n = a.topics.length, done = a.topics.filter(t => t.was).length, href = F.router.href("area", a.id);
-    return `<li><${href ? "a" : "div"} class="area-row" id="bp-area-${tag(a.id)}"${href ? ` href="${href}"` : ""}><span class="title">${dot(a.topics.some(t => t.any))}${esc(a.name)}</span> <span class="right">${!n ? "No topics yet" : fresh ? many(n, "topic") : `${done} of ${n} tested`}</span></${href ? "a" : "div"}></li>`;
+    return `<li><${href ? "a" : "div"} class="area-row" id="bp-area-${tag(a.id)}"${href ? ` href="${href}"` : ""}><span class="title">${esc(a.name)}${dot(a.topics.some(t => t.any))}</span> <span class="right">${!n ? "No topics yet" : fresh ? many(n, "topic") : `${done} of ${n}<span class="bp-word"> tested</span>`}</span></${href ? "a" : "div"}></li>`;
   };
   function drawIndex(root, bp){
     if (!bp) { root.innerHTML = nothing(); return; }
@@ -429,7 +435,7 @@
     const got = cutItem(doc.transcript, m.item), what = m.item === "case" ? "the case" : "question " + str(m.item).slice(1);
     if (got.cut) {
       F.$("bp-what").textContent = (m.item === "case" ? "The case" : `${KINDS[got.kind]} ${str(m.item).slice(1)}`) + (doc.title ? ` of the round “${str(doc.title)}”.` : " of the round.");
-      box.innerHTML = got.parts.map(p => `<section class="sec" data-is="${p.is}"><h2 class="h2">${HEADS[p.is]}</h2>${p.together ? `<p class="soft small">Your answers to all the questions, as you wrote them.</p>` : ""}<div class="read">${F.md(p.text)}</div></section>`).join("")
+      box.innerHTML = got.parts.map(p => `<section class="sec" data-is="${p.is}"><h2 class="h2">${HEADS[p.is]}</h2>${p.together ? `<p class="soft small">Your answers to all the questions, as you wrote them.</p>` : ""}<div class="read">${F.md(p.text, 2)}</div></section>`).join("")
         + `<div class="bp-foot">${whole ? `<div class="actions">${whole}</div>` : ""}${foot}</div>`;
       mark(box.querySelector('[data-is="feedback"]'), m.point);
       return;
