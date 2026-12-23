@@ -424,8 +424,13 @@ def test_an_audits_correction_is_applied_as_the_claim_is_written(batch):
     better = "In adults short of widgets, start sprocketol with 5 mg once daily, taken with food."
     batch.write(
         "amend.jsonl",
-        [{"id": dose["id"], "to": {"statement": better}}, {"id": plain["id"], "drop": True}],
+        [
+            {"id": dose["id"], "to": {"statement": better}},
+            {"id": plain["id"], "drop": True},
+            {"doc": "D000", "new": dict(plain, id="whl-0123456789abcdef")},
+        ],
     )
     assert batch.file() == 0
     bank = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
-    assert [c["statement"] for c in bank] == [better]
+    assert sorted(c["statement"] for c in bank) == sorted([better, plain["statement"]])
+    assert plain["id"] not in [c["id"] for c in bank]
