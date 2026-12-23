@@ -49,7 +49,10 @@
   }
   function blockText(page){
     const b = page.block;
-    return b && b.name && num(b.length) ? `${b.name}: ${num(b.done) || 0} of ${num(b.length)} rounds in this block.` : "";
+    if (!b || !b.name || !num(b.length)) return "";
+    const done = num(b.done) || 0, all = num(b.length);
+    return b.name + ": " + (done >= all ? `this block of ${all} rounds is finished. The next one starts with your next round.`
+      : done ? `${done} of ${all} rounds in this block.` : `a block of ${all} rounds, which starts with your next round.`);
   }
   // "Three focused questions and a case, about 55 minutes."
   function firstRound(page){

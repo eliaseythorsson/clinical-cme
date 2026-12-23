@@ -9,6 +9,7 @@
 //   dbLate: ms | "never"                claude.use("db") itself answers late, or never
 //   owner: true | false                 user.isOwner(); left out: no such capability. ownerLate: true waits for lists("answer")
 //   downloads: true | "waits" | <code>  saves are taken; wait for answer(true | false); are refused with this code
+//   desktop: "available" | "installed" the desktop app's install.state(); a request makes it "installed"
 //   hot: {data} | true                  a runtime that hands the page's state over to its next version
 //   fail: {<path>: n, "cards/*": n, "delete cards": n}   the first n writes (deletes) of these fail
 //   hangs: [<path>]                     writes of these are never answered
@@ -115,6 +116,7 @@ function folioMock(o) {
     if (name === "db" && db) { if (o.dbLate === "never") return never(); await later(o.dbLate || 0); return db; }
     if (name === "user" && o.owner !== undefined && o.owner !== null) return user;
     if (name === "downloads" && o.downloads) return downloads;
+    if (name === "desktop" && o.desktop) return Object.freeze({install: Object.freeze({state: async () => o.desktop, request: async () => { o.desktop = "installed"; }})});
     return null;
   }};
   if (o.hot) {

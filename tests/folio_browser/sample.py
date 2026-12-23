@@ -145,6 +145,16 @@ Calcium first was right. It protects the heart and leaves the potassium where it
 #### Read more
 
 [Sample guideline, hyperkalaemia](https://example.org/k), section 9. [Not a link](javascript:alert(1))
+
+## Round summary
+
+**Remember**
+
+- Limit the rise in sodium, not the level you reach.
+- Calcium protects the heart and leaves the potassium where it is.
+- A widget without tension cannot turn.
+
+**Scores:** sodium 2.5 · widgets 4.0 · hyperkalaemia (case) 3.5. Round 3.3.
 """,
         closing="""### Reflection (verbatim)
 
