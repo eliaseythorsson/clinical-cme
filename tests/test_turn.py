@@ -537,9 +537,9 @@ def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store
         t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}
     )
     saved = o["save"]["next"]
-    assert saved["publish"]["deck"] and any(
-        "deck" in s["line"] for s in saved["say"]
-    )  # sent at the save
+    assert "deck" not in saved["publish"]  # with the store's files, not in a publish of their own
+    assert "cards/S0001.json" in [f["as"] for f in saved["publish"]["files"]]
+    assert any("deck" in s["line"] for s in saved["say"])  # sent at the save
     assert "deck" not in o["close"]["next"]["publish"]  # nothing left for the close to send
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
@@ -603,13 +603,12 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
         "--at",
         at("08:15"),
         "--deck",
-        json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}),
+        json.dumps({"summary": None}),
     )
     assert out["phase"] == "reflection"
     sent = out["next"]["result"]["deck"]
-    assert sent["cards"] == len(Q_CARDS) and any(
-        f["as"] == "cards/S0001.json" for f in sent["files"]
-    )
+    assert sent["cards"] == len(Q_CARDS) and sent["home"] == "page" and sent["files"] == []
+    assert "cards/S0001.json" in [f["as"] for f in out["next"]["publish"]["files"]]
     led = json.loads(Path(t.pub("data", "state.json")).read_text())["deck"]
     assert (
         led["owed"] == [] and "S0001" in led["sessions"]

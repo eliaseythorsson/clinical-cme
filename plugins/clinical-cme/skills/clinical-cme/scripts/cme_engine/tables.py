@@ -42,6 +42,7 @@ COMMANDS = (
         "With the setting `claims_signing` (the owner's signing page, issue #427) also "
         "`claims_signing`: `page` (its slug) and `comment_review` (where the procedure that turns "
         "his private comments on the page into suggested edits is, issue #436; `requests.md` §1). "
+        "`deck_home` (a page store): `page`, or `own` for cards on a deck page of their own (`deck_own.md`). "
         "`websites` (issue #597, `state_settings.md` §1.1), only when there is something to do "
         "about the websites the shell reads: `state` `setup` (never checked, or a site missing "
         "at the last check: `missing`) or `changed` (the plugin's list has entries `added` since "
@@ -114,7 +115,8 @@ COMMANDS = (
         "the "
         "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
         "`--no-case`, `--case` (the case also on a round without it, such as Economy's every other "
-        "round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`.",
+        "round), `--domain CODE`, `--topic ID` "
+        "(a topic or sub-topic the learner named: one item on it), `--no-new`, `--allow-repeat`, `--no-drill`.",
     ),
     (
         "`present --work W --block questions\\|case\\|bank`",
@@ -451,11 +453,9 @@ COMMANDS = (
         "learner's card "
         "suggestions, the deck has not been sent yet; the close then has a deck step even without "
         "cards. "
-        "With `--deck J` (as for `close`; a page store) `save` sends them itself: it writes the "
-        "deck's files "
-        "and reads its summary back as the close does, and prints `deck` (`files` to publish, "
-        "`cards`, `due`, "
-        "`as_of`, the feedback counts); the round is then not owed, so its cards reach the deck "
+        "With `--deck J` (as for `close`; a page store) `save` sends them itself, and without it too "
+        "when they live on the page: it writes the deck's files and reads its summary back as the "
+        "close does, and prints `deck` (as `close`); the round is then not owed, so its cards reach the deck "
         "even if the "
         "reflection never comes. With `claims_first` on, `claims_inbox` set and a prepared round that "
         "carried claims or readings of its own (`W/round_claims.json`, which `start` wrote with "
@@ -512,14 +512,14 @@ COMMANDS = (
         "folder is "
         "not the learner's, so the file reaches them only attached). A page store also sends them "
         "to the "
-        'flashcard deck (`deck.md`): `--deck J` is `{"url": <the deck\'s link>, "summary": <its '
-        "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
-        "unless the summary's `version` is DECK_VERSION or newer, "
-        "`cards/index.json`, `cards/<id>.json`), keeps the link, the rounds sent and the due "
-        "snapshot "
+        'flashcard deck (`deck.md`): `--deck J` is `{"summary": <the page\'s `deck/summary` '
+        "document as read, or null>}`; the files (`cards/index.json`, `cards/<id>.json`) go into the "
+        "publish set. With the cards on a deck page of its own (`deck.home` `own`, `deck_own.md`) `J` "
+        "also has its `url`, and the files go to `W/deck/` with that page (unless the summary's "
+        "`version` is DECK_VERSION or newer). It keeps the rounds sent and the due snapshot "
         "in the ledger (`deck`, `state_layout.md` §1) for the page file (`page_state.md` §7), and "
-        "prints `deck` (`title`, `url`, `create`: "
-        "no deck known yet, `cards`, `due`, `as_of`, `files`: to publish to the deck). Run again, "
+        "prints `deck` (`home`, `cards`, `due`, `as_of`; `own`: `title`, `url`, and `files` to "
+        "publish to that page). Run again, "
         "it "
         "lists the round once and writes the same files. It also sends the cards of earlier rounds "
         "still "
@@ -548,7 +548,7 @@ COMMANDS = (
         "`source_changed`, issue #108) differ from "
         "the list last sent (`deck.suspended`), or whenever it writes files and some are "
         "suspended, it writes "
-        "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which "
+        "`cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which "
         "the deck "
         "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on "
         "it prints "
@@ -1102,7 +1102,8 @@ COMMANDS = (
         "under `edited` and dropped, never released with the old text. With `unsigned_cards` on "
         "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
         "`settled` says of each card released marked UNSIGNED whether its claims are now "
-        "`signed`, in `doubt` or `open`, on or off. Writes nothing to the publish set.",
+        "`signed`, in `doubt` or `open`, on or off. `signed_later`: how many cards released on "
+        "claims nobody had signed are signed now. Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--focus F]… \\| [--pick FOCUS=N]… [--doubt FOCUS]…`",
@@ -1278,7 +1279,22 @@ COMMANDS = (
     ),
     ("`snooze --work W [--days 7]`", "Postpone a due review. Keeps the prepared round."),
     (
-        "`settings --work W [--config J] [--profile J] [--blueprint FILE]`",
+        "`misconceptions --work W --list FILE \\| --notes FILE`",
+        "Notes for the gaps from before each kept its round and what the learner believed (ADR "
+        "0042), so that the page can show them as past misconceptions. `--list FILE`: each open and "
+        "closed gap without a note, with the rounds and items it may have come from (matched by "
+        "topic, sub-topic and date; the session documents read from the store copy: read them "
+        "all first), written to `FILE` for the assistant to fill in as its `how` says; writes nothing "
+        "else. Prints `to_note`, `sure` (one candidate), `without_a_match` (not in the file) and "
+        "`sessions_not_read` (which: in the file). `--notes FILE`: the filled file, once the owner has "
+        "read it: stores each entry with `had` and `right` whose `session` and `item` are among its "
+        "candidates; prints `stored`, `left_blank` and `refused` (`why`, the `entries`' places in the "
+        "file), and the files to publish. Prints counts only: never show the file in a "
+        "conversation before a round, since it holds the open gaps.",
+    ),
+    (
+        "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
+        "[--deck-url URL]] [--link URL] [--republish-page]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
@@ -1296,7 +1312,14 @@ COMMANDS = (
         " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a "
         "label "
         "is still to derive. Prints `spacing` (the preset in force and the learner's own spacing "
-        "settings, `spacing_policy.md` §4.3).",
+        "settings, `spacing_policy.md` §4.3). `--deck-home page`: the learner's cards have been moved "
+        "from their own deck page to the main page, so every later card goes there (the ledger's "
+        "`deck.home`; the old link is kept in `cards_on_page`); `--deck-home own`: back to that page, or "
+        "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
+        "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
+        "from the session documents in the store copy). `--link`: the page's own address, shown on the "
+        "page. `--republish-page`: every file of the page into the publish set, also when "
+        "its version is current (`store.md` §6).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",
@@ -1317,7 +1340,8 @@ COMMANDS = (
         "`files` and `send_to`.",
     ),
     (
-        "`init --work W --profile J --config J --blueprint FILE [--start-over]`",
+        "`init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] "
+        "[--link URL]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and "
         "`labels_needed`"
@@ -1326,7 +1350,9 @@ COMMANDS = (
         "`goals`, `notes`) is folded into the paragraphs (`state_settings.md` §1.1). `W` needs no "
         "store yet. In a work "
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
-        "given.",
+        "given. `--page-first`, before the setup questions (`store.md` §5): the page's files and "
+        "`data/blueprint.json` alone, no ledger; the `init` after the questions, in the same work "
+        "folder, adds the rest.",
     ),
 )
 MAINTENANCE_COMMANDS = (
@@ -1585,12 +1611,12 @@ WORK_FILES = (
     ),
     (
         "`deck/`",
-        "`save --deck`, `close`, `finish-prepare --deck` and `finish-backfill`, page store: the "
-        "deck artifact's files, `index.html` (only when the deck's is older or not known), "
+        "`save --deck`, `close`, `finish-prepare --deck`, `finish-backfill`, with a deck page of its "
+        "own (else `publish/cards/`): `index.html` (only when that page is older or not known), "
         "`cards/index.json` (the rounds sent), `cards/<id>.json` (a round's cards); if "
         "any, `cards/suspended.json` (set aside for a changed source, #108), "
         "`cards/suggestions.json`, `cards/signed.json`",
-        "the assistant, published to the deck (`deck.md`)",
+        "the assistant, published to the deck (`deck_own.md`)",
     ),
     (
         "`backfill/`",

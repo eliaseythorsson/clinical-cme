@@ -219,7 +219,7 @@ def test_save_writes_the_picks_into_the_session_document_and_not_into_the_ledger
     saved = rnd.save()
     assert saved["listening"] == 2
     # the example feedback holds no link: `save` says so for each link of each pick
-    assert saved["warnings"] == [
+    assert [w for w in saved["warnings"] if "without a `note`" not in w] == [
         "listening: the link of the pick for GEN-11 is not in the feedback as sent; give the "
         "learner the link as listen-match printed it",
         "listening: the apple of the pick for GEN-11 is not in the feedback as sent; give the "

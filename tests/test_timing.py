@@ -13,7 +13,6 @@ import pytest
 
 from conftest import REFLECTION, ROUND, SEALED_CASE, SEALED_QUESTIONS, SKILL, Work
 from examples import cme
-from test_page import render, store_with
 
 DAY = "2026-11-26"
 
@@ -711,36 +710,6 @@ def test_close_prints_the_hint_and_the_page_file_carries_it(timed):
 
 
 # ---- the page -----------------------------------------------------------------------------------
-
-
-def page_state(sessions):
-    st = ledger(sessions)
-    st["profile"]["onboarded_at"] = "2026-10-01"
-    return st
-
-
-def test_the_page_shows_the_hint_and_what_the_estimate_is_based_on(tmp_path):
-    st = page_state([session(i + 1, 56) for i in range(6)])
-    doc = cme.page_doc(st)
-    shown = render(store_with(tmp_path / "timed", st, page=doc))["ids"]["mix-est"]
-    assert shown == (
-        "About 50 minutes with feedback, based on your last 6 rounds · your session length is 30 min. "
-        "Your rounds take a median of 56 min against your budget of 30; dropping 3 MCQs would save about 21 min."
-    )
-    # before any round is timed: the defaults, no basis, no hint
-    plain = render(
-        store_with(
-            tmp_path / "plain", page_state([session(i + 1, 180, timing=False) for i in range(6)])
-        )
-    )
-    assert (
-        plain["ids"]["mix-est"] == "About 40 minutes with feedback · your session length is 30 min."
-    )
-    one = cme.page_doc(page_state([session(1, 56)]))
-    assert (
-        "based on your last round ·"
-        in render(store_with(tmp_path / "one", st, page=one))["ids"]["mix-est"]
-    )
 
 
 def test_the_protocol_has_no_step_for_typing_a_time():

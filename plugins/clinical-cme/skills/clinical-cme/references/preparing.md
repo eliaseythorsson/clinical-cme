@@ -94,8 +94,8 @@ is `done`:
 - **`read`**, **`fix`**: as in a round. A `fix` after a send-back is one pass only, never a
   second retry; never open `<work>/next/lint.md`: it names content. Never pass `--no-evidence`
   to get past an evidence file `fix` names.
-- **`publish`**: every file, as in a round (`deck` to the deck, `deck.md` §2 step 4). When
-  `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 steps 1–2;
+- **`publish`**: every file, as in a round (`deck` as `deck_own.md` §2 step 4). When
+  `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 step 1;
   the summary read at this round's save or close will do).
 - **`then`**: `turn --prepare` again once what `next` asked is done; `done` ends it.
 

@@ -68,7 +68,9 @@ def write_store(root, st, docs):
     for doc in docs.values():
         cme.page_put_session(lists, doc)
     cme.save_json(cme.page_doc(st, lists), os.path.join(store, "data", "page.json"))
-    shutil.copy(os.path.join(SKILL, "templates", "page.html"), os.path.join(store, "index.html"))
+    for rel, path in cme.page_files():
+        os.makedirs(os.path.dirname(os.path.join(store, rel)), exist_ok=True)
+        shutil.copy(path, os.path.join(store, rel))
     for sid, doc in docs.items():
         cme.save_json(doc, os.path.join(store, "data", "sessions", sid + ".json"))
     return store

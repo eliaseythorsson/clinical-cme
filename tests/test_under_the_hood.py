@@ -13,7 +13,7 @@ import examples
 from examples import cme
 from test_forms import answered, fill, form
 from test_keys import CASE_KEY, Q_KEYS
-from test_page import STATE, render, store_with
+from test_page import STATE
 from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
@@ -367,26 +367,3 @@ def test_the_page_file_entry_and_the_library_carry_the_note():
         cme.page_library_entry({"session": "S1", "kind": "under_the_hood", "title": "T"}) is None
     )  # no text
     assert cme.page_library_of({"id": "S1", "under_the_hood": None}) == []
-
-
-def test_the_page_shows_the_note_as_safe_text_with_a_done_mark(tmp_path):
-    page = cme.page_doc(cme.make_current(copy.deepcopy(STATE)))
-    page["library"] = [
-        {
-            "session": "S0002",
-            "date": "2020-03-05",
-            "kind": "under_the_hood",
-            "topic": "BBB-02",
-            "label": "Beta topic",
-            "title": "HOOD-NOTE-TITLE <b>",
-            "text": "**HOOD-BOLD** <img src=x onerror=alert(1)> [x](javascript:alert(1))",
-        }
-    ]
-    out = render(store_with(tmp_path / "store", page=page))
-    view = out["text"]
-    assert "Under the hood" in view and "HOOD-NOTE-TITLE &lt;b&gt;" in view
-    assert "<strong>HOOD-BOLD</strong>" in view and "<img" not in view and "javascript:" not in view
-    assert out["ids"]["lib-done-0"] == "Mark done" and out["ids"]["lib-count"] == "1 of 1 to do"
-    done = render(store_with(tmp_path / "store2", page=page), "--click", "lib-done-0")
-    assert done["ids"]["lib-done-0"] == "✓ Done"
-    assert json.loads(done["storage"]["cme-library-done"]) == {"S0002|under_the_hood|": 1}

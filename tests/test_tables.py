@@ -159,6 +159,7 @@ NEVER_IN_ENGINE = (
     "fetch-survey",  # issue #593
     "listen-eval",  # issue #751
     "monthly-papers",  # issue #278
+    "move-deck",  # issue #791
     "reading-load",  # docs/reading-load.md
 )  # the maintainer's from the start (issue #238)
 

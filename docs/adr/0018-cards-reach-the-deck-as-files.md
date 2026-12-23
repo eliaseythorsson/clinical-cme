@@ -1,7 +1,9 @@
 # Cards reach the deck as files the deck page adds; Claude reads only its summary
 
 _Amended by ADR 0022: a page store's save sends the round's cards and reads the summary; the close
-sends only what is left. Where this record says "at the close", read "at the save"._
+sends only what is left. Where this record says "at the close", read "at the save". Amended by ADR 0042:
+the files go into the main page's own artifact, in the store's publish; a separate deck only until it
+is moved._
 
 ADR 0017 put the learner's cards and reviews in a standalone deck artifact (**CME Flashcards**)
 with its own page `db`, read by Claude only at close/save. Building it (issue #104) needed two

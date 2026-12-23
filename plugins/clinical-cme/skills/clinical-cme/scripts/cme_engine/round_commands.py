@@ -13,13 +13,13 @@ import sys
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics, topic_domain
 from .cards import (
-    DECK_TITLE,
     anki_text,
     card_files,
     deck_feedback,
     deck_hold_pulls,
     deck_input,
     deck_ledger,
+    deck_nothing_sent,
     deck_owe,
     deck_owed,
     deck_parts,
@@ -28,6 +28,7 @@ from .cards import (
     deck_suspend_owed,
     note_card_facts,
     note_card_sources,
+    note_cards_to_sign,
     note_deck_deleted,
     release_cards,
     requested_at_close,
@@ -80,7 +81,7 @@ from .feedback_text import (
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .hidden_retests import brought_back, put_away
 from .keys import fill_round_from_keys, key_headers
-from .layout import session_path
+from .layout import deck_home, session_path
 from .lint import (
     KIT_HOOD,
     VERIFY_MARK_RE,
@@ -104,7 +105,7 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .store import ROUND, commit, store_kind
+from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
 from .usage import apply_prefs, figures_status, listening_status, podcast_sources
@@ -148,6 +149,7 @@ from .work import (
     job,
     refuse_newer,
     store_file,
+    store_kind,
     work_info,
 )
 
@@ -576,6 +578,8 @@ def cmd_save(args):
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
     waiting = []  # the cards that wait for a signature (#711)
     deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    if deck is None and store_kind(info) == "page" and deck_home(st) == "page":
+        deck = deck_input("{}")  # the cards go with this publish, whether or not a summary was read
     note_deck_deleted(st, (deck or {}).get("summary"))  # #758: before any card is released
     cards = release_cards(
         work,
@@ -828,6 +832,8 @@ def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
     """What the ledger keeps of the round's released cards: their fact keys, the deck's debts and
     rewrites (a page store), and what each card cites."""
     note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
+    plan = load_json(plan_path) if plan_path else None
+    note_cards_to_sign(st, sid, cards[0] if cards else [], plan, today)  # signed later (ADR 0042)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
     if (
@@ -855,9 +861,7 @@ def _save_deck(deck, work, info, st, sid, cards, today):
         sent_deck = write_deck(work, info, st, sid, mine, deck, today, late)
         fed = deck_feedback(st, deck.get("summary"), today, sid)
         if fed is not None:
-            sent_deck = dict(
-                sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
-            )
+            sent_deck = dict(sent_deck or deck_nothing_sent(st), **fed)
     return sent_deck, fed
 
 
@@ -1296,7 +1300,5 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     if fed is None:  # no summary read: a card's pull holds all the same over the reflection (#197)
         deck_hold_pulls(st)
     if fed is not None:
-        res.setdefault(
-            "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
-        ).update(fed)
+        res.setdefault("deck", deck_nothing_sent(st)).update(fed)
     return fed

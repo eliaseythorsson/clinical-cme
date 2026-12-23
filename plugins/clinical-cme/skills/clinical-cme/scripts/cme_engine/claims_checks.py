@@ -14,6 +14,7 @@ from .cards import (
     CARD_RE,
     CARDS_CLAIMS_KEY,
     CARDS_GATED_KEY,
+    CARDS_SIGNATURES_KEY,
     CLOZE_RE,
     UNSIGNED_OK,
     card_digest,
@@ -38,6 +39,7 @@ from .claims_format import (
     claim_record,
     claim_uses,
     claim_why_waits,
+    claims_signed_on,
     new_bank,
 )
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
@@ -782,6 +784,7 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
     for s in parts:
         verdicts.update(checks_read(folder, s, used))
     plan.pop(CARDS_CLAIMS_KEY, None)
+    plan[CARDS_SIGNATURES_KEY] = {}
     if signing:
         plan[CARDS_CLAIMS_KEY] = {}
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
@@ -1068,6 +1071,18 @@ def _compose_part(
             verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
             if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
+            if card.get("fact") and verdict != "dropped":  # ADR 0042: whether it is signed
+                held = [
+                    bank.get(cid) or dict(claims.get(cid) or {}, standing="checked") for cid in ids
+                ]
+                refs = [(waits or {}).get(cid, (None,))[0] for cid in ids]
+                day = claims_signed_on(held)
+                if not _card_replaces_mark(card, ids, claims, signed_ids):
+                    day = None  # a figure of the card's that no signed claim states
+                plan[CARDS_SIGNATURES_KEY][card_digest(card)] = {
+                    "on": day,
+                    "claims": refs if all(refs) else [],  # none: the bank does not hold them all
+                }
             if signing and card.get("fact") and verdict != "dropped":
                 when = checks_read_times(folder)
                 line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, when)

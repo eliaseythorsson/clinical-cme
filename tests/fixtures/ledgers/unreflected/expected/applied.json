@@ -159,6 +159,9 @@
     "gap": "Confident but incorrect answer on 2026-10-19; re-test the same decision point.",
     "id": "G0002",
     "opened": "2026-10-19",
+    "origin": {
+     "session": "S0007"
+    },
     "self": null,
     "source": [
      "misconception"
@@ -508,6 +511,9 @@
     "gap": "Confident but incorrect answer on 2026-10-19; re-test the same decision point.",
     "id": "G0002",
     "opened": "2026-10-19",
+    "origin": {
+     "session": "S0007"
+    },
     "self": null,
     "source": [
      "misconception"
@@ -1063,6 +1069,10 @@
      "gap": "Confident but incorrect answer on 2026-10-16; re-test the same decision point.",
      "id": "G0002",
      "opened": "2026-10-16",
+     "origin": {
+      "item": "case",
+      "session": "S0006"
+     },
      "self": "Example self-reported gap 6",
      "source": [
       "misconception",

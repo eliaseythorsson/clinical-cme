@@ -5,6 +5,27 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.0.0
+
+- **One page, Folio**: your sessions, cards, progress, blueprint, library, reviews and settings in
+  one place, in one design, by day and by night. It takes the place of the page you have, at the
+  same address.
+- **Your cards are on the page.** A new learner's always were; if you have a CME Flashcards page, your
+  cards stay there until they are moved.
+- **Take back a rating.** After a rating the page says when the card comes back, with Undo until you
+  rate the next one.
+- **A rating without a connection is kept.** The next card comes, the page says that one is not saved
+  yet, and tries again by itself. It counts once, however often it is tried.
+- **The end of the day.** When today's cards are done the page says so, with what comes tomorrow and a
+  line for each day you have reviewed. A missed day is a dip, not a break; after three a new line
+  begins. A day ends at 04:00, so a review after midnight belongs to the evening before.
+- **Signed or not.** Under a card's answer, the source line says whether a physician has signed the
+  fact, and when.
+- **An icon on your phone**: ask Claude how, or look in Settings.
+- **What you once held wrong is kept with its case.** The blueprint can show, beside a topic, what you
+  believed and what is right, and opens the question it came from. It never says whether the point
+  will come back.
+
 ## Page update 5.15.0
 
 - **A setting saved here never undoes another.** Each save changes its own part of the settings as

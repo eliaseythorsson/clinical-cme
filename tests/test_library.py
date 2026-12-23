@@ -11,12 +11,10 @@ import copy
 import json
 import os
 
-import pytest
-
-from conftest import ROUND
+from conftest import ROUND, page_names
 from examples import cme
 from test_listening import APPLE, LINK, PICKS
-from test_page import PAGE, SECRETS, STATE, page_text, render, store_with
+from test_page import STATE
 from test_page_file import assert_blind
 
 READING = [
@@ -378,117 +376,6 @@ LIBRARY = [
 KEY = "S0002|reading|https://example.org/read?a=1&b=2"
 
 
-def page_store(tmp_path, lib=LIBRARY):
-    page = cme.page_doc(cme.make_current(copy.deepcopy(STATE)))
-    if lib is None:
-        del page["library"]
-    else:
-        page["library"] = lib
-    return store_with(tmp_path / "store", page=page)
-
-
-def test_template_has_the_view_and_keeps_done_marks_in_the_page_database():
-    html = page_text()
-    assert (
-        'id="tab-library"' in html
-        and 'id="v-library"' in html
-        and "Reading, listening &amp; figures" in html
-    )
-    assert 'target="_blank" rel="noopener noreferrer"' in html
-    # browser storage is used for the done marks only (a copy, whether it has reached the database,
-    # and the marks still waiting to), and every use is guarded
-    uses = [line for line in html.splitlines() if "localStorage" in line]
-    assert len(uses) == 6 and all("try {" in line and "catch (e)" in line for line in uses)
-    assert '"cme/library-done"' in html and "remembered in this browser only" not in html
-    assert "sessionStorage" not in html
-
-
-def test_the_page_lists_reading_and_listening_by_session_and_topic(tmp_path):
-    out = render(page_store(tmp_path))
-    view = out["ids"]["lib-list"] + out["text"]
-    assert out["fetched"] == ["data/page.json"]
-    for shown in (
-        "READ-TITLE &lt;b&gt;",
-        "LISTEN-TITLE",
-        "OLDER-TITLE",
-        "SECTION-NINE",
-        "SHOW-NAME",
-        "Beta topic",
-        "Alpha topic",
-        "about 8 min",
-        "about 42 min",
-        "OTHER-PAST-SESSION",
-        "PAST-SESSION-TITLE",
-    ):
-        assert shown in view, shown
-    assert (
-        '<a href="https://example.org/read?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">'
-        in view
-    )
-    assert '<a href="%s" target="_blank" rel="noopener noreferrer">' % LINK in view
-    # a podcast pick has its two links (issue #238): Apple Podcasts and any other app
-    assert (
-        '<a href="%s" target="_blank" rel="noopener noreferrer">Apple Podcasts</a> · '
-        '<a href="%s" target="_blank" rel="noopener noreferrer">Other apps</a>'
-        % (APPLE, LINK)
-        in view
-    )
-    assert "javascript:" not in view  # only web links become links
-    assert view.index("OTHER-PAST-SESSION") < view.index("PAST-SESSION-TITLE")  # S0002 before S0001
-    assert out["ids"]["c-library"] == "3" and out["ids"]["lib-count"] == "3 of 3 to do"
-    assert [out["ids"]["lib-done-%d" % n] for n in range(3)] == ["Mark done"] * 3
-    for secret in SECRETS:
-        assert secret not in out["text"]
-
-
-def test_without_a_database_done_is_toggled_and_kept_in_the_browser(tmp_path):
-    store = page_store(tmp_path)
-    out = render(store, "--click", "lib-done-0")
-    assert out["ids"]["lib-done-0"] == "✓ Done" and out["ids"]["lib-done-1"] == "Mark done"
-    assert out["ids"]["c-library"] == "2" and out["ids"]["lib-count"] == "2 of 3 to do"
-    assert json.loads(out["storage"]["cme-library-done"]) == {KEY: 1}
-    assert out["db"] == [] and out["fetched"] == ["data/page.json"]  # nothing written to the store
-    # the next visit finds it done; a second click takes the mark away again
-    kept = tmp_path / "storage.json"
-    kept.write_text(json.dumps(out["storage"]), encoding="utf-8")
-    again = render(store, "--storage", str(kept))
-    assert again["ids"]["lib-done-0"] == "✓ Done" and again["ids"]["lib-count"] == "2 of 3 to do"
-    undone = render(store, "--storage", str(kept), "--click", "lib-done-0,lib-done-1,lib-done-2")
-    assert [undone["ids"]["lib-done-%d" % n] for n in range(3)] == ["Mark done", "✓ Done", "✓ Done"]
-    assert set(json.loads(undone["storage"]["cme-library-done"])) == {
-        "S0002|listening|" + LINK,
-        "S0001|reading|javascript:alert(1)",
-    }
-    alldone = render(store, "--click", "lib-done-0,lib-done-1,lib-done-2")
-    assert alldone["ids"]["lib-count"] == "All 3 done" and alldone["ids"]["c-library"] == ""
-
-
-@pytest.mark.parametrize("option", ["--no-storage", "--storage"])
-def test_a_browser_without_storage_or_with_a_damaged_mark_still_shows_the_list(tmp_path, option):
-    store = page_store(tmp_path)
-    options = [option]
-    if option == "--storage":
-        bad = tmp_path / "storage.json"
-        bad.write_text(json.dumps({"cme-library-done": "{not json"}), encoding="utf-8")
-        options.append(str(bad))
-    out = render(store, *options, "--click", "lib-done-1")
-    assert "LISTEN-TITLE" in out["text"]
-    assert (
-        out["ids"]["lib-done-1"] == "✓ Done" and out["ids"]["lib-count"] == "2 of 3 to do"
-    )  # for this visit
-
-
-def test_a_store_without_the_field_shows_an_empty_view_with_one_line(tmp_path):
-    out = render(page_store(tmp_path, lib=None))
-    assert (
-        "reading, listening and figures from your rounds appear here after your next round"
-        in out["ids"]["lib-list"]
-    )
-    assert out["ids"]["c-library"] == "" and "PAST-SESSION-TITLE" in out["text"]
-    empty = render(page_store(tmp_path / "empty", lib=[]))
-    assert "No reading, listening or figures yet." in empty["ids"]["lib-list"]
-
-
 def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):
     """The update path: a store whose page is 5.3.0 gets the new page in the same publish set as
     the page file that carries the library."""
@@ -503,8 +390,7 @@ def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):
     assert (
         names.index("data/page.json") < names.index("index.html") < names.index("data/state.json")
     )
-    with open(work.pub("index.html"), encoding="utf-8") as fh:
-        assert fh.read() == page_text() and PAGE.endswith("page.html")
+    assert set(page_names()) <= set(names)
     assert len(library(work)) == 2
     # once published, the next job leaves the page alone
     work.close_round("2026-11-03")
@@ -520,96 +406,4 @@ def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):
 # ---------------------------------------------------------------- done marks shared across devices (page 5.8.1)
 
 
-def done_doc(tmp_path, keys, name="done.json"):
-    f = tmp_path / name
-    f.write_text(
-        json.dumps({"done": keys, "updated": "2026-11-30T10:00:00.000Z"}), encoding="utf-8"
-    )
-    return str(f)
-
-
-def storage(tmp_path, marks, synced=False, name="storage.json"):
-    f = tmp_path / name
-    data = {"cme-library-done": json.dumps(marks)}
-    if synced:
-        data["cme-library-done-synced"] = "1"
-    f.write_text(json.dumps(data), encoding="utf-8")
-    return str(f)
-
-
 LISTEN_KEY = "S0002|listening|" + LINK
-
-
-def test_a_mark_made_on_one_device_shows_on_another(tmp_path):
-    store = page_store(tmp_path)
-    phone = render(store, "--db", "--no-storage", "--click", "lib-done-1")
-    assert phone["ids"]["lib-done-1"] == "✓ Done"
-    assert [w["path"] for w in phone["db"]] == ["cme/library-done"]
-    assert phone["db_docs"]["cme/library-done"]["done"] == [LISTEN_KEY]
-    assert phone["fetched"] == ["data/page.json"]  # nothing written to the store
-    # the computer: a fresh browser with nothing of its own finds the phone's mark
-    shared = tmp_path / "shared.json"
-    shared.write_text(json.dumps(phone["db_docs"]["cme/library-done"]), encoding="utf-8")
-    computer = render(store, "--db", "--db-done", str(shared))
-    assert (
-        computer["ids"]["lib-done-1"] == "✓ Done" and computer["ids"]["lib-done-0"] == "Mark done"
-    )
-    assert computer["ids"]["lib-count"] == "2 of 3 to do"
-    assert computer["db"] == []  # reading writes nothing
-    assert json.loads(computer["storage"]["cme-library-done"]) == {
-        LISTEN_KEY: 1
-    }  # copy for offline use
-
-
-def test_undoing_on_one_device_undoes_everywhere_and_keeps_other_marks(tmp_path):
-    store = page_store(tmp_path)
-    remote = done_doc(tmp_path, [KEY, LISTEN_KEY])
-    # this browser's copy is stale (only KEY) but already synced: the database wins
-    out = render(
-        store,
-        "--db",
-        "--db-done",
-        remote,
-        "--storage",
-        storage(tmp_path, {KEY: 1}, synced=True),
-        "--click",
-        "lib-done-0",
-    )
-    assert out["ids"]["lib-done-0"] == "Mark done" and out["ids"]["lib-done-1"] == "✓ Done"
-    assert out["db_docs"]["cme/library-done"]["done"] == [LISTEN_KEY]
-    assert json.loads(out["storage"]["cme-library-done"]) == {LISTEN_KEY: 1}
-
-
-def test_marks_a_browser_kept_before_5_8_1_are_added_to_the_database_once(tmp_path):
-    store = page_store(tmp_path)
-    remote = done_doc(tmp_path, [LISTEN_KEY])
-    old = storage(tmp_path, {KEY: 1})  # no synced flag: from before 5.8.1
-    out = render(store, "--db", "--db-done", remote, "--storage", old)
-    assert sorted(out["db_docs"]["cme/library-done"]["done"]) == sorted([LISTEN_KEY, KEY])
-    assert len(out["db"]) == 1 and out["storage"]["cme-library-done-synced"] == "1"
-    assert out["ids"]["lib-count"] == "1 of 3 to do"
-    # once synced, a mark this browser still holds is not pushed back after another device undid it
-    again = render(
-        store,
-        "--db",
-        "--db-done",
-        done_doc(tmp_path, [LISTEN_KEY], "later.json"),
-        "--storage",
-        storage(tmp_path, {KEY: 1, LISTEN_KEY: 1}, synced=True, name="s2.json"),
-    )
-    assert again["db"] == [] and again["ids"]["lib-done-0"] == "Mark done"
-
-
-def test_nothing_is_written_when_there_are_no_marks(tmp_path):
-    out = render(page_store(tmp_path), "--db")
-    assert out["db"] == [] and "cme/library-done" not in out["db_docs"]
-    assert out["storage"].get("cme-library-done-synced") == "1"
-
-
-def test_a_damaged_done_document_reads_as_empty(tmp_path):
-    store = page_store(tmp_path)
-    bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps({"done": "not a list"}), encoding="utf-8")
-    out = render(store, "--db", "--db-done", str(bad), "--click", "lib-done-0")
-    assert out["ids"]["lib-done-0"] == "✓ Done"  # a damaged document reads as empty
-    assert out["db_docs"]["cme/library-done"]["done"] == [KEY]
