@@ -354,9 +354,10 @@ def test_a_session_being_read_is_not_asked_for_twice(tmp_path):
 
 
 def test_a_letter_alone_is_not_marked(tmp_path):
-    steps = [{"type": "q", "value": "t text", "wait": 50}, "s-row-S0001"]
-    out = listed(tmp_path, steps)
-    assert "<mark>TEXT</mark>-S0001" in out.html("s-detail") and "<mark>t</mark>" not in out["text"]
+    sessions = {"S0001": dict(SESSIONS["S0001"], transcript="better later")}
+    steps = [{"type": "q", "value": "t later", "wait": 50}, "s-row-S0001"]
+    html = listed(tmp_path, steps, sessions=sessions).html("s-detail")
+    assert "better <mark>later</mark>" in html
 
 
 def test_a_search_goes_on_past_a_damaged_and_a_missing_session(tmp_path):

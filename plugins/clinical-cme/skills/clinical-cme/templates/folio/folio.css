@@ -331,7 +331,7 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 @media (max-width:640px){.within{padding-left:16px}}
 .trend{display:block;width:100%;max-width:342px;height:auto;overflow:visible;fill:none;stroke-linejoin:round;stroke-linecap:round}
 /* library: what is done steps back */
-.entry .title a{display:inline-flex;min-height:44px;align-items:center;margin:-8px 0;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule);text-decoration-thickness:1px;overflow-wrap:anywhere}
+.entry .title a{display:inline-block;padding:9px 0;margin:-9px 0;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule);text-decoration-thickness:1px;overflow-wrap:anywhere}
 .entry .lib-links{display:flex;flex-wrap:wrap;gap:0 22px}
 .entry .lib-links a{min-height:44px;display:inline-flex;align-items:center}
 .entry .more{max-width:42rem}
