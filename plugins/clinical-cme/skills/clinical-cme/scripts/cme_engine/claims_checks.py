@@ -220,16 +220,21 @@ def checks_text(value):
 
 def checks_found_claims(folder):
     """The entries of claims_found.json, what searches of the whole bank found for the plan's
-    items (issue #801), each once."""
-    path = os.path.join(folder, CLAIMS_FOUND_FILE)
-    try:
-        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
-    except ValueError:
-        doc = {}
+    items (issue #801), each once; not one that claims_plan.json, which may have been written
+    since, set aside."""
+    items = {}
+    for name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
+        path = os.path.join(folder, name)
+        try:
+            doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+        except ValueError:
+            doc = {}
+        items[name] = (doc.get("items") if isinstance(doc, dict) else None) or []
+    aside = {c.get("id") for i in items[CLAIMS_PLAN_FILE] for c in (i or {}).get("set_aside") or []}
     out = {}
-    for item in (doc.get("items") if isinstance(doc, dict) else None) or []:
+    for item in items[CLAIMS_FOUND_FILE]:
         for c in (item or {}).get("claims") or []:
-            if isinstance(c, dict) and isinstance(c.get("id"), str):
+            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"] not in aside:
                 out.setdefault(c["id"], c)
     return list(out.values())
 

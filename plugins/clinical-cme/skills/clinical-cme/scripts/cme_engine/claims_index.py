@@ -8,9 +8,10 @@ import json
 import os
 import sqlite3
 import sys
+import time
 
-from .claims_bundle import bundle_header, bundle_lines
-from .claims_format import claim_subtopic
+from .claims_bundle import bundle_header, bundle_lines, bundle_row
+from .claims_format import claim_known, claim_reading_known, claim_subtopic
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .library_format import FOLD_VERSION, FTS_TOKENIZE, fold_text
 from .work import file_digest
@@ -26,25 +27,29 @@ from .work import file_digest
 # source and id, so that a tie between two claims is settled by their numbers.
 #
 # Whole or not there: it is written beside its place and moved there once the bundle's hash holds.
-# Built anew when the bundle, the blueprint or this module's version is another. A Python whose
-# SQLite has no FTS5 cannot build it: ValueError, and the round goes on without the search.
+# Built anew when the bundle, the blueprint or this module's version is another. A damaged one is
+# sqlite3.Error, in whatever call meets the damage: the search then removes it (drop_claims_index)
+# and builds it once more. A Python whose SQLite has no FTS5 cannot build it: NoSearch, and the
+# round goes on without the search.
 
 CLAIMS_INDEX_FILE = "bundle.db"
-CLAIMS_INDEX_VERSION = 1
+CLAIMS_INDEX_VERSION = 2
+CLAIMS_INDEX_DEAD = 3600  # seconds: an unfinished build older than this has died
 CLAIMS_INDEX_BATCH = 5000
 SEARCH_STANDINGS = {"signed": 0, "corroborated": 1, "checked": 2, "contested": 3}
 _ENTRY = "\ue000"  # parts one text from the next while a batch is folded; no text keeps one
 _INDEX_TABLES = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value);
 CREATE TABLE claim (n INTEGER PRIMARY KEY, id TEXT, doc TEXT);
+CREATE INDEX claim_id ON claim (id);
 CREATE TABLE tag (label TEXT, n INTEGER, PRIMARY KEY (label, n)) WITHOUT ROWID;
 CREATE TABLE fact (key TEXT, n INTEGER, PRIMARY KEY (key, n)) WITHOUT ROWID;
 CREATE TABLE reading (claim TEXT, doc TEXT);
 """
 
 
-class NoFullText(ValueError):
-    """This Python's SQLite cannot build a full-text index: fetching the bank again is no help."""
+class NoSearch(ValueError):
+    """The bank cannot be searched on this computer: fetching it again is no help."""
 
 
 def _point_words(blueprint):
@@ -108,17 +113,42 @@ def _index_key(header):
     )
 
 
+def drop_claims_index(bundle):
+    """Remove the index beside a bundle, so that the next BankIndex builds it."""
+    path = claims_index_path(bundle)
+    if os.path.isfile(path):
+        os.remove(path)
+
+
+def claims_index_path(bundle):
+    return os.path.join(os.path.dirname(os.path.abspath(bundle)), CLAIMS_INDEX_FILE)
+
+
+def _clear_dead_builds(path):
+    """Remove what builds of the index at `path` that were killed have left beside it."""
+    folder, name = os.path.split(os.path.abspath(path))
+    for other in os.listdir(folder):
+        left = os.path.join(folder, other)
+        if other.startswith(name + ".") and other.endswith(".part"):
+            try:
+                if time.time() - os.path.getmtime(left) > CLAIMS_INDEX_DEAD:
+                    os.remove(left)
+            except OSError:  # another build has just removed it
+                pass
+
+
 def build_claims_index(bundle, path):
     """Build the index of the bundle at `bundle` into `path`; ValueError, with the reason, when the
     bundle is not whole or this Python cannot build one."""
     header, claims, readings = bundle_lines(bundle)
     ranked = []
     for i, line in enumerate(claims):
-        c = json.loads(line)
+        c = bundle_row(line)
         if _usable(c):
             ranked.append((_rank(c), i))
     ranked.sort()
     points = _point_words(cached_json(DEFAULT_BLUEPRINT_PATH))
+    _clear_dead_builds(path)
     part = "%s.%d.part" % (path, os.getpid())
     if os.path.exists(part):
         os.remove(part)
@@ -131,7 +161,7 @@ def build_claims_index(bundle, path):
                 % FTS_TOKENIZE
             )
         except sqlite3.OperationalError as e:
-            raise NoFullText("this Python's SQLite has no full-text search (%s)" % e) from None
+            raise NoSearch("this Python's SQLite has no full-text search (%s)" % e) from None
         sources, subs = {}, {}
         source_of, sub_of = array.array("i"), array.array("i")
         for at in range(0, len(ranked), CLAIMS_INDEX_BATCH):
@@ -160,7 +190,7 @@ def build_claims_index(bundle, path):
                 ((at + k, folded[2 * k], folded[2 * k + 1]) for k in range(len(batch))),
             )
         for line in readings:
-            r = json.loads(line)
+            r = bundle_row(line)
             if isinstance(r, dict) and isinstance(r.get("claim"), str):
                 db.execute(
                     "INSERT INTO reading VALUES (?, ?)", (r["claim"], json.dumps(r, sort_keys=True))
@@ -190,7 +220,7 @@ class BankIndex:
     """The index of a bundle, opened; built first when it is not there or is another's."""
 
     def __init__(self, bundle, path=None):
-        path = path or os.path.join(os.path.dirname(os.path.abspath(bundle)), CLAIMS_INDEX_FILE)
+        path = path or claims_index_path(bundle)
         self.header = bundle_header(bundle)
         self.db, meta = self._open(path)
         if meta.get("key") != _index_key(self.header) or meta.get("order") != sys.byteorder:
@@ -202,8 +232,9 @@ class BankIndex:
             self.source_of.frombytes(meta["sources"])
             self.sub_of.frombytes(meta["subs"])
             self.sub_names = json.loads(meta["sub_names"])
-        except (KeyError, ValueError) as e:
-            raise ValueError("its index cannot be read (%s)" % e) from None
+        except (KeyError, TypeError, ValueError) as e:
+            self.close()
+            raise sqlite3.DatabaseError("not as it was built: %s" % e) from None
         self.total = len(self.source_of)
 
     @staticmethod
@@ -238,13 +269,29 @@ class BankIndex:
             out.update(n for (n,) in self.db.execute("SELECT n FROM tag WHERE label = ?", (label,)))
         return out
 
+    @staticmethod
+    def _row(text):
+        try:
+            return json.loads(text)
+        except (TypeError, ValueError) as e:
+            raise sqlite3.DatabaseError("not as it was built: %s" % e) from None
+
     def claim(self, n):
-        (text,) = self.db.execute("SELECT doc FROM claim WHERE n = ?", (n,)).fetchone()
-        return json.loads(text)
+        """Claim number `n`, with the fields this engine knows."""
+        found = self.db.execute("SELECT doc FROM claim WHERE n = ?", (n,)).fetchone()
+        return claim_known(self._row(found and found[0]))
 
     def claims(self):
         """Every claim of the index, by its number."""
-        return (json.loads(t) for (t,) in self.db.execute("SELECT doc FROM claim ORDER BY n"))
+        found = self.db.execute("SELECT doc FROM claim ORDER BY n")
+        return (claim_known(self._row(t)) for (t,) in found)
+
+    def claims_by_id(self, ids):
+        """The claims of `ids` that the index holds, in that order."""
+        sql, out = "SELECT n FROM claim WHERE id = ? ORDER BY n LIMIT 1", []
+        for cid in ids:
+            out += [self.claim(n) for (n,) in self.db.execute(sql, (cid,))]
+        return out
 
     def same_fact(self, claim):
         """The other claims that state the claim's fact in its sub-topic."""
@@ -255,4 +302,5 @@ class BankIndex:
 
     def readings(self, cid):
         sql = "SELECT doc FROM reading WHERE claim = ? ORDER BY rowid"
-        return [json.loads(t) for (t,) in self.db.execute(sql, (cid,))]
+        found = self.db.execute(sql, (cid,))
+        return [claim_reading_known(self._row(t)) for (t,) in found]

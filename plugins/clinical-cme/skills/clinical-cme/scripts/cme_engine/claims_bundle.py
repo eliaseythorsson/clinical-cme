@@ -28,7 +28,12 @@ from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE, CLAIMS_BUNDLE_URL
 
 CLAIMS_BUNDLE_VERSION = 1
 CME_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cme.py")
-CLAIMS_BUNDLE_MAX = 1024 * 1024 * 1024  # bytes unpacked: a file that unpacks to more is not ours
+# What a file may unpack to, so that one which is not ours cannot fill the memory. A bank of 150,000
+# claims and their readings is about 85 MB (some 550 bytes a claim, 2026-12-23): three times that.
+# A line is one claim, whose longest texts are bounded by the format; the longest is 0.9 KB.
+CLAIMS_BUNDLE_MAX = 256 * 1024 * 1024
+CLAIMS_BUNDLE_LINE_MAX = 64 * 1024
+CLAIMS_BUNDLE_FETCH_MAX = 120  # seconds: 17 MB, the largest foreseen, at 150 KB a second
 
 
 def claims_bundle_path(work):
@@ -43,24 +48,37 @@ def claims_bundle_line(work):
     save = claims_bundle_path(work)
     part = save + ".part"
     return (
-        "{ curl -fsSL --max-time 300 --create-dirs -o %s %s && mv %s %s "
+        "{ curl -fsSL --max-time %d --create-dirs -o %s %s && mv %s %s "
         "&& python3 %s claims-search --work %s --index > /dev/null; } || rm -f %s"
-        % tuple(
-            shlex.quote(x)
-            for x in (part, CLAIMS_BUNDLE_URL, part, save, CME_PATH, os.path.abspath(work), part)
+        % (
+            (CLAIMS_BUNDLE_FETCH_MAX,)
+            + tuple(
+                shlex.quote(x)
+                for x in (part, CLAIMS_BUNDLE_URL, part, save, CME_PATH)
+                + (os.path.abspath(work), part)
+            )
         )
     )
+
+
+def bundle_row(line):
+    """The object of one line of a bundle; ValueError when it is not JSON, or is nested deeper
+    than this Python reads."""
+    try:
+        return json.loads(line)
+    except (ValueError, RecursionError):
+        raise ValueError("a line of it cannot be read") from None
 
 
 def bundle_header(path):
     """The header of a bundle; ValueError, with the reason, for a file that is not one."""
     try:
         with gzip.open(path, "rb") as fh:
-            first = fh.readline(10000)
+            first = fh.readline(CLAIMS_BUNDLE_LINE_MAX)
     except (OSError, EOFError, zlib.error) as e:
         raise ValueError("it cannot be unpacked (%s)" % e) from None
     try:
-        header = json.loads(first.decode("utf-8"))
+        header = bundle_row(first)
     except ValueError:
         header = None
     if not isinstance(header, dict) or header.get("kind") != "claims_bundle":
@@ -76,12 +94,17 @@ def bundle_lines(path):
     header, digest, lines, size = bundle_header(path), hashlib.sha256(), [], 0
     try:
         with gzip.open(path, "rb") as fh:
-            fh.readline()
-            for line in fh:
-                digest.update(line)
+            fh.readline(CLAIMS_BUNDLE_LINE_MAX)
+            while True:
+                line = fh.readline(CLAIMS_BUNDLE_LINE_MAX + 1)
+                if not line:
+                    break
                 size += len(line)
+                if len(line) > CLAIMS_BUNDLE_LINE_MAX:
+                    raise ValueError("a line of it is over %d bytes" % CLAIMS_BUNDLE_LINE_MAX)
                 if size > CLAIMS_BUNDLE_MAX:
                     raise ValueError("it unpacks to more than %d bytes" % CLAIMS_BUNDLE_MAX)
+                digest.update(line)
                 lines.append(line)
     except (OSError, EOFError, zlib.error) as e:
         raise ValueError("it cannot be unpacked (%s)" % e) from None
@@ -96,4 +119,4 @@ def bundle_lines(path):
 def read_claims_bundle(path):
     """(header, claims, readings) of a bundle, all of them read; ValueError as `bundle_lines`."""
     header, claims, readings = bundle_lines(path)
-    return header, [json.loads(x) for x in claims], [json.loads(x) for x in readings]
+    return header, [bundle_row(x) for x in claims], [bundle_row(x) for x in readings]

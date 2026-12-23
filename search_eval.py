@@ -59,7 +59,8 @@ def evaluate(cme, bank, cases, subjects):
             out["none_held"].append(case["id"])
             continue
         _, rows = cme.search_claims(bank, cme.search_parts(case["find"], index))
-        good = [worth_finding(case, bank.claim(n)) for n, _ in rows[: cme.SEARCH_TOP]]
+        pool, _, _ = cme.search_pool(bank, rows)
+        good = [worth_finding(case, claim) for claim, _ in pool[: cme.SEARCH_TOP]]
         out["good"] += sum(good)
         out["first"] += good[:1] == [True]
         out["listed"] += any(good)

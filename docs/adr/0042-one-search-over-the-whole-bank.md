@@ -28,12 +28,14 @@ for both words it found ten claims. The words are the problem, not the index.
   count 4, its statement 3, being filed under the subject (its source's title, its point's words)
   1 more; a subject named by two others ("potassium replacement") is also found where they stand
   apart ("supplement the potassium"); each part of a search is weighed by its rarity in the bank.
-  A Python whose SQLite has no full-text search says so, and the round goes on without.
+  A Python whose SQLite has no full-text search says so, and the round goes on without; so does one
+  whose index is damaged, after building it once more.
 - **When hundreds of claims say as much**: a claim labelled with the subject comes before one that
   mentions it, then what stands near what, then the sub-topic asked for, then the standing, the
   tier, the newer source and the id. A document's second claim counts for three quarters of its
   first's worth, the third for three fifths, so each document that says as much gets a claim
-  before any gets two, while the one guideline on a subject may still give several.
+  before any gets two, while the one guideline on a subject may still give several. Of claims whose
+  statements are the same word for word, an answer gives two and counts the rest.
 - **The bank publishes one bundle**, all claims and readings in one compressed file with a hash of
   its content, on a branch of its own, each time its `main` changes, as the episode index is
   (ADR 0027). The engine prints the line that fetches it and never goes to the network. A bundle
@@ -43,17 +45,39 @@ for both words it found ten claims. The words are the problem, not the index.
   plan's item (`--item`), and what is found is kept beside the plan (`claims_found.json`), sealed
   with the round. Once cited, a claim gets the same draw for reading again, the same checks, the
   same place in the evidence file and its reading goes to the bank. One that is found and not
-  cited goes nowhere. The file carries a seal under the learner's own secret, since the author
-  writes in the same folder and a claim's standing must be the engine's word.
+  cited goes nowhere. A claim the plan set aside is never found, and each search judges anew all
+  that the file holds: one the bank has since withdrawn leaves it, and the author is told. The
+  file carries a seal under the learner's own secret, since the author writes in the same folder
+  and a claim's standing must be the engine's word.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
+
+## The order in which it goes live
+
+Until this version an engine refused a whole bank file when one line held a field it did not know.
+A plugin installed before it would so lose every claim of a sub-topic at the first claim there with
+`subjects`. Therefore, in this order:
+
+1. this engine is merged, and
+2. the installs are updated (a plugin updates when its user updates it: ask each tester, and look
+   at the `engine` their submissions name), and only then
+3. `subjects` appears on a claim in the bank's `main`, whoever puts it there: a labelling pull
+   request, or an author's brief that asks for labels. No brief asks for them yet; that waits too.
+
+The bank's own part (`subjects.txt`, its check, the bundle) puts the field on no claim and may be
+merged once the engine is.
+
+From this version on, what is read from the bank is cut to the fields the engine knows, so the next
+new field needs no such order. A field that restricts what a claim may do still does: an older
+engine does not see it, so the claim's standing must say it too. A new value of a known field (a
+new kind) is a fault of its line as before, and refuses the file.
 
 ## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
 
 | | the public bank, 4,063 claims | made up to 150,000 claims |
 |---|---|---|
 | the bundle | 0.4 MB | 10 to 17 MB |
-| building it (the bank's workflow) | 1 s | 31 s, 0.9 GB of memory |
+| building it (the bank's workflow) | 0.8 s | 31 s, 0.9 GB of memory |
 | its index, once a round | 0.3 s | 11 to 14 s, 0.23 GB; 121 MB on disk |
 | one search | 0.03 s | 0.05 to 0.9 s, under 0.1 GB |
 
@@ -84,6 +108,9 @@ newest claims are published all the same.
 
 - The plan's own claims still come a file a sub-topic (`claims`); the bundle is one more line of
   the same script. Whether it should replace them is open.
+- To watch as the bank grows: only statements alike word for word count as copies. One
+  recommendation put in slightly other words by six guidelines can still fill an answer. To take
+  them for one by likeness would also hide a claim that differs in a drug, a dose or a "not".
 - A synonym that two subjects share (an abbreviation with two meanings) finds both. An
   abbreviation that is an everyday word counts only when typed in capitals.
 - The bank holds a copy of the labels alone (`subjects.txt`), held equal to the list by its parity

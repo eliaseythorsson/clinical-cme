@@ -9,6 +9,7 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 import time
 
 from .claims import (
@@ -29,7 +30,13 @@ from .claims_format import (
     claim_reread,
     claim_uses,
 )
-from .claims_index import SEARCH_STANDINGS, BankIndex, NoFullText, claim_text
+from .claims_index import (
+    SEARCH_STANDINGS,
+    BankIndex,
+    NoSearch,
+    claim_text,
+    drop_claims_index,
+)
 from .claims_signing import claims_signed_read
 from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE
@@ -66,12 +73,15 @@ from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
 # sub-topic asked for (`--subtopic`, or the item's own), then the standing, the tier, the newer
 # source and the id. Whole numbers only: the database says which claims hold a phrase and never
 # ranks them, so the same bank and words give the same claims in the same order on every Python.
-# At most SEARCH_TOP are given. Withdrawn and lapsed claims are never given; a contested one says
-# that it is to be read again.
+# At most SEARCH_TOP are given, and of claims whose statements are word for word the same (guidelines
+# that copy each other; case, spelling and a, an, the aside) SEARCH_SAME: the rest are a count, and
+# their places go to what says something else (search_pool). Withdrawn and lapsed claims are never
+# given; a contested one says that it is to be read again.
 
 SEARCH_TOP = 8
 SEARCH_POOL = 24  # looked at closely (format, signatures, uses), the best first
-SEARCH_LOOK = 3000  # claims whose words are read for what stands near what
+SEARCH_LOOK = 3000  # claims whose words are read for what stands near what, or for the pool
+SEARCH_SAME = 2  # claims of one answer that say the same in the same words
 SEARCH_SHARE = 60  # what a document's further claim is worth, in whole numbers of this
 SEARCHES_MAX = 12  # in one call
 SEARCH_WORDS_MAX = 200  # characters of one search
@@ -287,7 +297,7 @@ def _near(parts, claims, bank):
 
 
 def _picked(scores, bank, prefer):
-    """Up to SEARCH_POOL claims, the best first: by score, a further claim of a document counting
+    """Up to SEARCH_LOOK claims, the best first: by score, a further claim of a document counting
     for less each time (3/4, 3/5, 1/2 …), so that one document does not fill the list where
     another says as much; at a tie those of the sub-topic `prefer`, then by number."""
     by_source = {}
@@ -301,7 +311,7 @@ def _picked(scores, bank, prefer):
 
     heap, out = [entry(source, 0) for source in by_source], []
     heapq.heapify(heap)
-    while heap and len(out) < SEARCH_POOL:
+    while heap and len(out) < SEARCH_LOOK:
         _, _, _, n, source, taken = heapq.heappop(heap)
         out.append(n)
         if taken + 1 < len(by_source[source]):
@@ -362,17 +372,49 @@ def search_claims(bank, parts, prefer=None):
     ]
 
 
+def _same_words(statement):
+    """A statement's words in order, for comparing it with another."""
+    return tuple(w for w in fts_words(fold_text(statement)) if w not in ("a", "an", "the"))
+
+
+def search_pool(bank, rows, aside=()):
+    """(the best SEARCH_POOL claims of `rows` (search_claims) that may be looked at closely:
+    [(claim, the parts it lacks)], how many before them do not pass the format, how many say the
+    same as SEARCH_SAME better ones). `aside`: ids passed over without a word."""
+    pool, seen, said, unread, same = [], set(aside), {}, 0, 0
+    for n, lacks in rows:
+        if len(pool) == SEARCH_POOL:
+            break
+        c = bank.claim(n)
+        if c["id"] in seen:
+            continue
+        seen.add(c["id"])
+        if claim_problems(c):
+            unread += 1
+            continue
+        words = _same_words(c["statement"])
+        said[words] = said.get(words, 0) + 1
+        if said[words] > SEARCH_SAME:
+            same += 1
+        else:
+            pool.append((c, lacks))
+    return pool, unread, same
+
+
 # ---------------------------------------------------------------- what a round gets
 #
 # The claims a search gives are judged for this round as the plan's are (claims.py): the readings
-# counted, the owner's own signatures not yet merged applied, `uses` by claim_uses. A claim whose
-# fields fail the format is passed over.
+# counted, the owner's own signatures not yet merged applied, `uses` by claim_uses. A field this
+# engine does not know is not read (claim_known); a claim that still fails the format is passed
+# over, counted, and the next one taken in its place.
 #
 # With `--item N` the author of a round prepared ahead searches for item N of the plan: each claim
 # also says whether this round reads it again (`reread`, by the same draw as a claim of the item's
 # own sub-topic; contested always) and what it may do once confirmed (`if_confirmed`), and what
 # was found is kept beside the plan in CLAIMS_FOUND_FILE, sealed with the round as the plan's
-# claims are. The checks (claims_checks.py) take a claim from there once the round cites it: read
+# claims are. A claim the plan set aside is never found. Each search judges anew every claim the
+# file holds, since the bank may have been fetched again: one no longer in use leaves it, and the
+# author is told (`no_longer`). The checks (claims_checks.py) take a claim from there once the round cites it: read
 # again when drawn, its reading submitted, its record in the evidence file. One found and not
 # cited goes nowhere. The file carries a seal (an HMAC under the learner's claims secret), so that
 # what it says of a standing or a signature is the engine's (`claims_found_ok`, `finish-prepare`).
@@ -397,6 +439,12 @@ CLAIMS_SEARCH_NO_BANK = (
     "this again; if it does not come, go on without: the item's own claims, then the web"
 )
 CLAIMS_SEARCH_ELSE = "the item's own claims, then the web"
+CLAIMS_SEARCH_GONE = (
+    "found by an earlier search and no longer in use: take each out of what you have written, and "
+    "write nothing on it"
+)
+CLAIMS_SEARCH_NOTHING = "the bank holds nothing in use on this: go on to the web"
+CLAIMS_SEARCH_UNREAD = "the bank holds %d on this in a form this plugin does not read (an update may): go on to the web"
 
 
 def _judge(index, pool, work, st, rnd, today):
@@ -486,42 +534,73 @@ def claims_found_ok(st, info, folder):
     return _read_found(folder, _own_secret(st, info)) is not None
 
 
-def _keep_found(folder, secret, header, number, slot, results):
-    """Add what the searches of item `number` found to the found file, sealed anew."""
+def _keep_found(folder, secret, header, number, slot, results, fresh):
+    """Add what the searches of item `number` found to the found file, sealed anew. `fresh`:
+    {id: entry} of every claim the file is to hold, as the bank stands now, which replaces what an
+    earlier search wrote of it. Returns the ids it held that are no longer in use."""
     doc = _read_found(folder, secret) or {"kind": "claims_found", "items": [], "searches": []}
     doc["bank"] = header
     item = next((i for i in doc["items"] if i["item"] == number), None)
     if item is None:
         item = {"item": number, "slot": slot, "claims": []}
         doc["items"].append(item)
-    have = {c["id"] for c in item["claims"]}
-    for text, total, entries in results:
-        doc["searches"].append(
-            {"item": number, "find": text, "found": total, "ids": [e["id"] for e in entries]}
-        )
-        for e in entries:
-            if e["id"] not in have:
-                have.add(e["id"])
-                item["claims"].append(e)
+    gone = []
+    for i in doc["items"]:
+        ids = [c["id"] for c in i["claims"]]
+        if i is item:
+            ids += [cid for _, _, found in results for cid in found]
+        gone += [cid for cid in ids if cid not in fresh]
+        i["claims"] = [fresh[cid] for cid in dict.fromkeys(ids) if cid in fresh]
+    for text, total, found in results:
+        doc["searches"].append({"item": number, "find": text, "found": total, "ids": found})
     doc["seal"] = _seal(secret, doc)
     save_json(doc, os.path.join(folder, CLAIMS_FOUND_FILE))
+    return list(dict.fromkeys(gone))
+
+
+def _found_entry(record, uses, why, confirmed):
+    """A claim as the found file keeps it: as the plan keeps its own."""
+    entry = claims_entry(record, "found by a search", uses)
+    entry["reread"] = bool(why)
+    if why:
+        entry.update(reread_why=why, if_confirmed=confirmed)
+    return entry
 
 
 def _plan_item(work, plan_path, number):
     """(the plan's folder, the slot of item `number`, {id: entry} of the plan's own claims, the
-    item's sub-topic)."""
+    ids the plan set aside, the item's sub-topic)."""
     path = plan_path or os.path.join(work, NEXT_DIR, PLAN_FILE)
     if not os.path.isfile(path):
         die("--item is an item of a plan prepared ahead, and there is none: %s" % path)
     items = (load_json(path) or {}).get("items") or []
     if not 1 <= number <= len(items):
         die("--item: the plan has items 1 to %d" % len(items))
-    folder, own = os.path.dirname(os.path.abspath(path)), {}
+    folder, own, aside = os.path.dirname(os.path.abspath(path)), {}, set()
     plan = os.path.join(folder, CLAIMS_PLAN_FILE)
     for item in ((load_json(plan) or {}).get("items") if os.path.isfile(plan) else None) or []:
         for c in item.get("claims") or []:
             own.setdefault(c.get("id"), c)
-    return folder, items[number - 1].get("slot"), own, claims_item_subtopic(items[number - 1])
+        aside.update(c.get("id") for c in item.get("set_aside") or [])
+    slot, subtopic = items[number - 1].get("slot"), claims_item_subtopic(items[number - 1])
+    return folder, slot, own, aside, subtopic
+
+
+def _with_bank(path, ask):
+    """`ask(bank)` over the bundle's index. A damaged index is removed and built once more; then
+    NoSearch. ValueError when the bundle itself cannot be read."""
+    for last in (False, True):
+        bank = None
+        try:
+            bank = BankIndex(path)
+            return ask(bank)
+        except sqlite3.Error as e:
+            if last:
+                raise NoSearch("its index cannot be read (%s)" % e) from None
+        finally:
+            if bank is not None:
+                bank.close()
+        drop_claims_index(path)
 
 
 def cmd_claims_search(args):
@@ -539,19 +618,48 @@ def cmd_claims_search(args):
             "claims-search: at most %d searches in a call, each at most %d characters"
             % (SEARCHES_MAX, SEARCH_WORDS_MAX)
         )
-    folder, slot, own, rnd, secret, subtopic = None, None, {}, None, None, None
+    folder, slot, own, aside, subtopic, rnd, secret = None, None, {}, (), None, None, None
     if args.item is not None:
-        folder, slot, own, subtopic = _plan_item(work, args.plan, args.item)
+        folder, slot, own, aside, subtopic = _plan_item(work, args.plan, args.item)
         secret = _own_secret(st, info)
         if not secret:
             die("run `claims --work %s` and `claims --fetched` for the plan first" % work)
         rnd = claims_round(secret, st.get("next_id"))
-    path, run, bank = claims_bundle_path(work), claims_bundle_line(work), None
+    index = SubjectIndex(subject_list(args.subjects)) if texts else None
+
+    def ask(bank):
+        """(the bank's header, how many claims it holds, [(text, parts, found, what is given of
+        each, claims in a form not read, claims that say the same)], {id: entry} for the found
+        file)."""
+        got, fresh = [], {}
+        for text in texts:
+            parts = search_parts(text, index)
+            total, rows = search_claims(bank, parts, args.subtopic or subtopic)
+            pool, unread, same = search_pool(bank, rows, aside)
+            lacks = {c["id"]: missing for c, missing in pool}
+            best = _judge(bank, [c for c, _ in pool], work, st, rnd, today_from(args))
+            best = best[:SEARCH_TOP]
+            given = [_search_entry(*x, lacks[x[0]["id"]], own.get(x[0]["id"])) for x in best]
+            got.append((text, parts, total, given, unread, same))
+            fresh.update((x[0]["id"], _found_entry(*x)) for x in best)
+        if folder:  # what earlier searches found, as this bank has it
+            held = [
+                c["id"]
+                for i in (_read_found(folder, secret) or {}).get("items") or []
+                for c in i["claims"]
+                if c["id"] not in fresh and c["id"] not in aside
+            ]
+            again = [c for c in bank.claims_by_id(dict.fromkeys(held)) if not claim_problems(c)]
+            for x in _judge(bank, again, work, st, rnd, today_from(args)):
+                fresh[x[0]["id"]] = _found_entry(*x)
+        return bank.header, bank.total, got, fresh
+
+    path, run = claims_bundle_path(work), claims_bundle_line(work)
     why = None if os.path.isfile(path) else "it was not fetched, or did not come"
     if not why:
         try:
-            bank = BankIndex(path)
-        except NoFullText as e:
+            header, indexed, got, fresh = _with_bank(path, ask)
+        except NoSearch as e:
             say = "the bank cannot be searched here: %s; go on without: %s" % (
                 e,
                 CLAIMS_SEARCH_ELSE,
@@ -568,38 +676,18 @@ def cmd_claims_search(args):
             )
         )
         return
-    header = bank.header
     version = {
         "version": "%s-%s" % (str(header.get("commit") or "local")[:12], header["sha256"][:12]),
         "date": header.get("date"),
         "claims": header.get("claims"),
     }
     if args.index:
-        bank.close()
-        print(json.dumps({"ok": True, "bank": version, "indexed": bank.total}))
+        print(json.dumps({"ok": True, "bank": version, "indexed": indexed}))
         return
-    index = SubjectIndex(subject_list(args.subjects))
-    results, out = [], []
-    for text in texts:
-        parts, pool, lacks = search_parts(text, index), [], {}
-        total, rows = search_claims(bank, parts, args.subtopic or subtopic)
-        for n, missing in rows:
-            c = bank.claim(n)
-            if c["id"] not in lacks and not claim_problems(c):
-                pool.append(c)
-                lacks[c["id"]] = missing
-        best = _judge(bank, pool, work, st, rnd, today_from(args))[:SEARCH_TOP]
-        given, entries = [], []
-        for record, uses, reread, confirmed in best:
-            mine = own.get(record["id"])
-            given.append(_search_entry(record, uses, reread, confirmed, lacks[record["id"]], mine))
-            if folder and not mine:  # the plan's own claims stand in its file already
-                entry = claims_entry(record, "found by a search", uses)
-                entry["reread"] = bool(reread)
-                if reread:
-                    entry.update(reread_why=reread, if_confirmed=confirmed)
-                entries.append(entry)
-        results.append((text, total, entries))
+    out = {"ok": True, "bank": version}
+    out["how"] = CLAIMS_SEARCH_HOW_ITEM if folder else CLAIMS_SEARCH_HOW
+    out["searches"] = []
+    for text, parts, total, given, unread, same in got:
         one = {
             "find": text,
             "subjects": [x for p in parts for x in p["labels"]],
@@ -607,21 +695,32 @@ def cmd_claims_search(args):
             "found": total if given else 0,
             "claims": given,
         }
+        if same:
+            one["same_words"] = same
+        if unread:
+            one["passed_over"] = unread
         if not given:
-            one["say"] = "the bank holds nothing in use on this: go on to the web"
-        out.append(one)
-    if folder:
-        _keep_found(folder, secret, version, args.item, slot, results)
+            one["say"] = CLAIMS_SEARCH_UNREAD % unread if unread else CLAIMS_SEARCH_NOTHING
+        out["searches"].append(one)
+    if folder:  # the plan's own claims stand in its file already
+        fresh = {cid: entry for cid, entry in fresh.items() if cid not in own}
+        results = [
+            (text, total, [c["id"] for c in given if c["id"] not in own])
+            for text, _, total, given, _, _ in got
+        ]
+        gone = _keep_found(folder, secret, version, args.item, slot, results, fresh)
+        gone = [cid for cid in gone if cid not in own]
+        if gone:
+            out["no_longer"] = {"ids": gone, "say": CLAIMS_SEARCH_GONE}
     else:
         note = {
             "at": now_ts(),
             "bank": version["version"],
             "ms": int((time.monotonic() - began) * 1000),
-            "searches": [{"find": o["find"], "ids": [c["id"] for c in o["claims"]]} for o in out],
+            "searches": [
+                {"find": o["find"], "ids": [c["id"] for c in o["claims"]]} for o in out["searches"]
+            ],
         }
         with open(os.path.join(work, CLAIMS_SEARCHES_FILE), "a", encoding="utf-8") as fh:
             fh.write(json.dumps(note, ensure_ascii=False) + "\n")
-    how = CLAIMS_SEARCH_HOW_ITEM if folder else CLAIMS_SEARCH_HOW
-    print(
-        json.dumps({"ok": True, "bank": version, "how": how, "searches": out}, ensure_ascii=False)
-    )
+    print(json.dumps(out, ensure_ascii=False))
