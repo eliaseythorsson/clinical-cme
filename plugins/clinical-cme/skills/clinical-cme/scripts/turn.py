@@ -740,7 +740,32 @@ def turn_start(E, args):
         + round_argv(E, args)
     )
     out = step(E, argv, today=args.today, at=args.at)
+    if not out.get("onboarding_needed"):
+        asked = "%sT%s" % (args.today, args.asked) if getattr(args, "asked", None) else None
+        E.note_opening(args.work, asked, E.given_offset(args), out.get("present"))
     return keep_first(E, args, started(E, args, out, resume=getattr(args, "resume", False)))
+
+
+# the heading of the second short question, on a line of its own (rule 1.2's labels)
+SECOND_RE = re.compile(r"^[#*_ ]*Question 2\b.*$", re.M)
+
+
+def in_two(E, nxt):
+    """The first message in two when it holds more than one short question: the first question goes out
+    at once and is read while the rest is typed (a round's four take about 25 seconds to type).
+    `split` is the line the second message opens with; the text filed stays `present`, whole."""
+    text = nxt.get("present") or ""
+    lines = SECOND_RE.findall(text)
+    if len(lines) != 1 or not re.match(r"[#*_ ]*Question 1\b", text):
+        return nxt
+    nxt["split"] = lines[0].strip()
+    nxt["send"] = nxt["send"].replace(
+        "`present` exactly as printed",
+        "`present` exactly as printed, in two messages sent one straight after the other, nothing run "
+        "or said between them: `present` up to the line in `split`, then from that line to its end",
+        1,
+    )
+    return nxt
 
 
 def started(E, args, out, resume=False, late=None):
@@ -806,6 +831,7 @@ def started(E, args, out, resume=False, late=None):
         nxt["present"] = out["present"]
         nxt["send"] = "the lines in `say`, then `present` exactly as printed"
         nxt["then"] = PRINTED
+        in_two(E, nxt)
     else:  # a round written now: the first part before anything is sent (unprepared.md)
         first = E.read_times(args.work).get("first_block") or "questions"
         nxt.update(
@@ -1219,7 +1245,7 @@ def presenting(E, work, text):
     if nxt.get("attach"):
         nxt["send"] += "; with the file in `attach` attached to the message"
     nxt["then"] = PRINTED
-    return nxt
+    return in_two(E, nxt)
 
 
 def drafted(E, work, part="questions", at=None):

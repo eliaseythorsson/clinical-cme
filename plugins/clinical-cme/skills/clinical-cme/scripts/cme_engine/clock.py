@@ -144,6 +144,47 @@ def start_times(work, session, first_block, sent, at=None):
     return when
 
 
+OPENING_MAX = 1800  # seconds: a longer way to the start was a pause, not a wait
+
+
+def note_opening(work, asked, offset, prepared):
+    """A round's start (`turn --store`): `asked`, when the learner's message came (their local time,
+    at `offset` hours from UTC; None without either: not known), and whether the round lay
+    `prepared`, kept beside the stamps for `opening_wait`. Not a stamp of its own: a round's minutes
+    run from `start`, as they always have."""
+    doc, t = read_times(work), parse_stamp(asked) if offset is not None else None
+    when = stamp_time((t - dt.timedelta(hours=offset)).isoformat()) if t else None
+    doc["opening"] = {"asked": when, "prepared": bool(prepared)}
+    save_json(doc, os.path.join(work, TIMES_FILE))
+
+
+def opening_wait(doc):
+    """{"asked_seconds", "typed_seconds"} of the round's opening, each only when known. `asked_seconds`:
+    from the learner's message to `start`; the app gives the minute, so it runs up to 59 s long.
+    `typed_seconds`: from `start` to the first message filed as sent, for a prepared round (one written
+    now has its writing in between). A first message filed late, at its print time, gives none."""
+    op = doc.get("opening")
+    if not isinstance(op, dict):
+        return None
+    first = "sent:%s" % (doc.get("first_block") or "questions")
+    start = next(
+        (parse_stamp(e.get("at")) for e in doc["stamps"] if e.get("what") == "start"), None
+    )
+    sent = next(
+        (parse_stamp(e.get("at")) for e in doc["stamps"] if e.get("what") == first and e.get("by")),
+        None,
+    )
+    out = {}
+    for name, a, b in (
+        ("asked_seconds", parse_stamp(op.get("asked")), start),
+        ("typed_seconds", start if op.get("prepared") else None, sent),
+    ):
+        gap = int((b - a).total_seconds()) if a and b else 0
+        if 0 < gap <= OPENING_MAX:
+            out[name] = gap
+    return out or None
+
+
 def measured_time(doc, sid):
     """The round's measured time (round_timing) from the work folder's stamps `doc`, or None
     when they are not this round's (a reflection given in a later session) or no answer was
@@ -152,7 +193,11 @@ def measured_time(doc, sid):
         return None
     if not any(str(e.get("what")).startswith("answer:") for e in doc["stamps"]):
         return None
-    return round_timing(doc["stamps"])
+    measured = round_timing(doc["stamps"])
+    opening = opening_wait(doc)
+    if measured and opening:
+        measured["timing"]["opening"] = opening
+    return measured
 
 
 def cmd_sent(args):

@@ -37,7 +37,9 @@ engine (`round_clock.md` §6.2): the learner `answering`, `waiting` and `reading
 piece to last), and per feedback message (`questions_feedback`, `feedback`) its wait, in
 minutes from the answers: `complete` (none if pieces never ended), and `first_words` if sent
 in pieces, else `whole`; `words` (not the case); `marking_seconds` (answers→draft; per
-item, the first's), `composing_seconds` (draft→first piece), `writing_seconds` (draft→complete). A
+item, the first's), `composing_seconds` (draft→first piece), `writing_seconds` (draft→complete). `opening`:
+the start in seconds, `asked_seconds` (the learner's message to `start`; up to 59 too long, as
+the app gives the minute) and `typed_seconds` (`start` to the first message filed; prepared rounds only). A
 session without `timing` (older: `minutes` from start to end, capped at 180) counts
 in no median or estimate.
 `reading_minutes`: further reading once reported in the reflection (#710).

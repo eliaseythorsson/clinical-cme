@@ -299,6 +299,10 @@ def timing_stats(st):
             "rounds_complete": len(done),
         }
 
+    def opening(part):
+        got = [(s["timing"].get("opening") or {}).get(part) for s in rounds]
+        return median([float(v) for v in got if v is not None])
+
     return {
         "timed_rounds": len(rounds),
         "session_ids": [s.get("id") for s in rounds],
@@ -310,6 +314,7 @@ def timing_stats(st):
         "median_delivering": median(  # only the rounds sent in pieces
             [float(s["timing"]["delivering"]) for s in rounds if "delivering" in s["timing"]]
         ),
+        "opening": {k: opening(k) for k in ("asked_seconds", "typed_seconds")},
         "questions_feedback": waits("questions_feedback"),
         "feedback": waits("feedback"),
         "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0) for s in rounds), 1),
