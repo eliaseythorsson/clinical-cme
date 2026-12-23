@@ -63,7 +63,7 @@ every call took 22 s and 1.2 GB at 150,000 claims. The larger bank was the publi
 with each statement's words shuffled: right for size and speed, no test of what is found in it.
 
 The benchmark (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`): with the
-shipped list of 2,290 labels, and none on any claim yet, 28 cases have a claim worth finding first
+shipped list of 2,289 labels, and none on any claim yet, 28 cases have a claim worth finding first
 and all 32 one among the eight. The floor is one below each; the bank's `bundle` workflow runs it
 on every build. It judges a claim by what its statement says, not by its id, so that it holds
 while the bank grows. It holds nothing back: a red benchmark is for a person to read, and the
