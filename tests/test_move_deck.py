@@ -1045,7 +1045,7 @@ def test_after_the_switch_only_what_the_old_deck_alone_changed_is_carried_over(t
     held = {p: d["data"] for p, d in m.target.docs.items()}
     assert held["cards/" + cid(1)]["log"][-1][1] == 3 and held["cards/" + cid(2)]["log"][-1][1] == 4
     assert held["deck/summary"]["new"] == 5 and held["deck/days"]["days"] == {TODAY: "r"}
-    assert m.compare()["same"]
+    assert m.compare(0, None, "--after-switch")["same"]
     # the same card reviewed on both: said, and settled by the one who asks
     review(m.source, 3)
     review(m.target, 3, 2)
@@ -1055,6 +1055,232 @@ def test_after_the_switch_only_what_the_old_deck_alone_changed_is_carried_over(t
     m.copy()
     assert m.target.docs["cards/" + cid(3)]["data"]["log"][-1][1] == 2 and m.compare()["same"]
     assert "--previous" in m.plan("--keep-new", code=2)["error"]
+
+
+# Chains of carry-overs (review M1, 2026-12-23): the second one wrote old cards over the new page's.
+
+AFTER = (0, None, "--after-switch")
+
+
+def folio_works(m, *cards, day="2026-11-29"):
+    """What the new page does on a day: reviews with its mark, its summary and the chain of days."""
+    for n in cards:
+        d = m.target.docs["cards/" + cid(n)]
+        d["data"]["log"].append([day, 3, 5, 12, "mark-%s-%d" % (day, n)])
+        d["data"].update(last=day, due="2026-12-11")
+        d["version"] += 1
+    days = m.target.docs.setdefault("deck/days", {"data": {"schema": 1, "days": {}}, "version": 0})
+    days["data"]["days"][day] = "r"
+    days["version"] += 1
+    m.target.docs["deck/summary"]["data"]["updated"] = day
+    m.target.docs["deck/summary"]["version"] += 1
+
+
+def logs(db):
+    return {p: len(d["data"]["log"]) for p, d in db.docs.items() if p.startswith("cards/")}
+
+
+@pytest.mark.parametrize("compared", [True, False])
+def test_three_carry_overs_after_the_switch_never_touch_what_folio_wrote(tmp_path, run, compared):
+    m = Move(tmp_path, run, deck_docs([seen(n) for n in range(1, 9)]))
+    m.plan()
+    m.copy()
+    assert m.compare()["same"]
+    folio_works(m, 1, 2)
+    for turn, late in enumerate((5, 6, 7), 1):
+        review(m.source, late)
+        m.source.docs["deck/summary"]["data"]["new"] = turn
+        before = copy.deepcopy(m.target.docs)
+        said = m.plan("--previous", m.out)
+        assert (said["to_store"], said["to_delete"]) == (1, 0), turn
+        m.copy()
+        changed = {p for p, d in m.target.docs.items() if before.get(p) != d}
+        assert changed == {"cards/" + cid(late)}
+        if compared:
+            out = m.compare(*AFTER)
+            assert out["ok"] and out["same"]
+        folio_works(
+            m, 1, late, day="2026-11-3%d" % (turn - 1) if turn == 1 else "2026-12-0%d" % turn
+        )
+        out = m.compare(*AFTER)  # the learner's own work since, named as such and no loss
+        assert out["ok"] and not out["same"] and out["learners_own"]["n"] == 4
+    want = {cid(1): 5, cid(2): 2, cid(3): 1, cid(4): 1, cid(5): 3, cid(6): 3, cid(7): 3, cid(8): 1}
+    assert logs(m.target) == {"cards/" + i: n for i, n in want.items()}
+    assert len(m.target.docs["deck/days"]["data"]["days"]) == 4
+
+
+def test_a_chain_before_the_switch_goes_on_after_it(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(n) for n in range(1, 6)]))
+    m.plan()
+    m.copy()
+    m.compare()
+    for late in (1, 2):  # both before the switch: the target is still all ours
+        review(m.source, late)
+        m.source.docs["deck/summary"]["data"]["new"] = late
+        assert m.plan("--previous", m.out)["to_store"] == 2  # the card and the summary
+        m.copy()
+        assert m.compare()["same"]
+    folio_works(m, 1, 3)
+    review(m.source, 2, 4)  # again on the card carried over before
+    said = m.plan("--previous", m.out)
+    assert said["to_store"] == 1 and said["kept_in_target"] == 4
+    m.copy()
+    assert m.compare(*AFTER)["same"]
+    assert [logs(m.target)["cards/" + cid(n)] for n in (1, 2, 3, 4)] == [3, 3, 2, 1]
+    # a card reviewed on both sides stops it; what --keep-new left behind is not asked again
+    review(m.source, 1)
+    said = m.plan("--previous", m.out, code=2)["error"]
+    assert "changed in both decks" in said and cid(1) in said
+
+
+def test_what_keep_new_left_behind_stays_settled_through_the_chain(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(n) for n in range(1, 5)]))
+    m.plan()
+    m.copy()
+    m.compare()
+    folio_works(m, 1)
+    review(m.source, 1)
+    m.plan("--previous", m.out, "--keep-new")
+    m.copy()
+    for late in (2, 3):
+        review(m.source, late)
+        assert m.plan("--previous", m.out)["to_store"] == 1
+        m.copy()
+        assert m.compare(*AFTER)["same"]
+    review(m.source, 1)  # a further one is asked about again
+    assert cid(1) in m.plan("--previous", m.out, code=2)["error"]
+    assert logs(m.target)["cards/" + cid(1)] == 2
+
+
+def test_a_carry_over_that_was_never_sent_is_not_forgotten(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(n) for n in range(1, 6)]))
+    m.plan()
+    m.copy()
+    m.compare()
+    folio_works(m, 1)
+    review(m.source, 2)
+    m.source.docs["cards/" + cid(9)] = {"data": new(9), "version": 1}
+    m.source.docs["deck/summary"]["data"]["total"] = 6
+    m.plan("--previous", m.out)  # and its calls are not made
+    out = m.compare(1, None, "--after-switch")
+    assert out["differences"]["different"]["ids"] == ["cards/" + cid(2)]
+    assert out["differences"]["missing"]["ids"] == ["cards/" + cid(9)]
+    unsent = m.out
+    review(m.source, 3)
+    assert m.plan("--previous", unsent)["to_store"] == 3
+    m.copy()
+    assert m.compare(*AFTER)["same"]
+    assert [logs(m.target)["cards/" + cid(n)] for n in (1, 2, 3, 9)] == [2, 2, 2, 0]
+
+
+def test_work_begun_before_any_comparison_still_proves_the_first_copy(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(1), new(2)]))
+    m.plan()
+    m.copy()
+    folio_works(m, 2)
+    m.target.docs["deck/settings"]["data"]["new_per_day"] = 3
+    review(m.source, 1)
+    assert m.compare(*AFTER)["learners_own"]["n"] == 4
+    (m.out / move.ARRIVED).unlink()
+    assert m.plan("--previous", m.out)["to_store"] == 1
+
+
+def test_a_lost_carry_over_on_a_card_reviewed_since_is_said(tmp_path, run):
+    """Never sent, and the learner reviewed the card as it was: neither step may call that done."""
+    m = Move(tmp_path, run, deck_docs([seen(1), seen(2), seen(3)]))
+    m.plan()
+    m.copy()
+    m.compare()
+    review(m.source, 1)
+    m.source.docs["cards/" + cid(2)]["data"]["retired"] = True  # a change without a review
+    m.plan("--previous", m.out)
+    folio_works(m, 1, 2)
+    diff = m.compare(1, None, "--after-switch")["differences"]
+    assert diff["different"]["ids"] == ["cards/" + cid(1)]
+    assert diff["not_seen_to_arrive"]["ids"] == ["cards/" + cid(2)]
+    said = m.plan("--previous", m.out, code=2)["error"]
+    assert "never seen to arrive" in said and cid(1) in said and cid(2) in said
+
+
+def test_an_old_version_over_the_learners_is_a_loss_and_never_the_same(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(1), seen(2), seen(3)]))
+    m.plan()
+    m.copy()
+    m.compare()
+    old = copy.deepcopy(m.target.docs)
+    folio_works(m, 1, 2)
+    review(m.source, 3)
+    m.plan("--previous", m.out)
+    m.copy()
+    good = copy.deepcopy(m.target.docs)
+    assert m.compare(*AFTER)["same"]
+
+    def lost(change):
+        m.target.docs = copy.deepcopy(good)
+        change(m.target.docs)
+        out = m.compare(1, None, "--after-switch")
+        assert not out["ok"] and not out["same"]
+        return {k: v["ids"] for k, v in out["differences"].items()}
+
+    one = "cards/" + cid(1)
+    assert lost(lambda d: d.update({one: old[one]}))["old_version_again"] == [one]
+    assert lost(lambda d: d.pop("deck/days"))["missing"] == ["deck/days"]
+    assert lost(lambda d: d.pop(one))["missing"] == [one]
+    assert lost(lambda d: d[one]["data"]["log"].pop(0))["different"] == [one]
+    gone = copy.deepcopy(good)
+    del gone[one]
+    m.target.docs = gone
+    assert "gone from it now" in m.plan("--previous", m.out, code=2)["error"]
+
+
+def test_what_a_round_a_signature_or_a_removed_picture_did_is_no_loss(tmp_path, run):
+    docs = deck_docs([seen(n) for n in range(1, 5)])
+    docs["figures/" + cid(4)], docs["figure-marks/" + cid(4)] = picture(cid(4)), mark(cid(4))
+    m = Move(tmp_path, run, docs)
+    m.plan()
+    m.copy()
+    m.compare()
+    now = m.target.docs
+    c = now["cards/" + cid(1)]["data"]
+    c.update(update=True, session="S0009", released="2027-01-01", log=[], state="new", s=None)
+    c = now["cards/" + cid(2)]["data"]
+    c.update(signs=[{"sig": "sg-1", "was": {"log": c["log"]}}], log=[], state="new", s=None)
+    now["figure-marks/" + cid(4)]["data"] = mark(cid(4), False)
+    del now["figures/" + cid(4)]
+    out = m.compare(*AFTER)
+    assert out["ok"] and out["learners_own"]["n"] == 4
+    assert "figures/" + cid(4) in m.compare(code=1)["differences"]["missing"]["ids"]
+    # reviews gone without any of these is a loss
+    kept = c.pop("signs")
+    diff = m.compare(1, None, "--after-switch")["differences"]
+    assert diff["different"]["ids"] == ["cards/" + cid(2)]
+    c["signs"] = kept
+    now["cards/" + cid(1)]["data"]["update"] = False
+    diff = m.compare(1, None, "--after-switch")["differences"]
+    assert diff["different"]["ids"] == ["cards/" + cid(1)]
+    now["cards/" + cid(1)]["data"].update(update=True, released="2000-01-01")
+    diff = m.compare(1, None, "--after-switch")["differences"]
+    assert diff["different"]["ids"] == ["cards/" + cid(1)]
+    review(m.source, 3)
+    said = m.plan("--previous", m.out)
+    assert said["to_store"] == 1  # the picture he removed does not come back
+    m.copy()
+    assert m.compare(*AFTER)["same"]
+
+
+def test_a_plan_from_before_the_history_is_followed_only_while_it_is_safe(tmp_path, run):
+    m = Move(tmp_path, run, deck_docs([seen(1), seen(2)]))
+    m.plan()
+    m.copy()
+    f = m.out / "manifest.json"
+    old = json.loads(f.read_text())
+    del old["history"]
+    f.write_text(json.dumps(old))
+    review(m.source, 1)
+    one = m.out
+    assert m.plan("--previous", one)["to_store"] == 1
+    f.write_text(json.dumps(dict(old, kept_in_target=["cards/" + cid(2)])))
+    assert "give the first plan" in m.plan("--previous", one, code=2)["error"]
 
 
 # ---- the closed page and the report ----------------------------------------------------------------

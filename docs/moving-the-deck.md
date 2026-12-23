@@ -75,6 +75,9 @@ exactly as they stand, then wait 2 seconds.
 calls for the rest. Were documents deleted from NEW in between, add `--attempt 2`: an old key would be
 answered without writing.
 
+The arguments are typed by the assistant from the file: a path or a file name can be mistyped, and the tool's
+answer would not show it. Nothing is proved by the calls having gone through; only step 6 proves them.
+
 ## 6. Compare
 
 List NEW into a new folder `W/after` and run
@@ -93,6 +96,11 @@ Exit 0: go on. Exit 1: something was written after the reading (a page still ope
 
 It writes only what changed in the old deck, with the versions the target has. Send its calls
 (step 5), compare against `W/plan2` (step 6), and do step 7 once more, `--old W/again` this time.
+
+**Any number of carry-overs, before or after the switch:** `--previous` is always the **last** plan that was
+made, sent or not. Its manifest passes on which versions this tool wrote, and `compare` notes in the plan's folder what it
+saw arrive; so compare after every copy. The tool writes over a document only while the new page still holds what
+the tool put there: a card reviewed there, `deck/days` and every other document of the page's own are never written.
 
 ## 8. Switch
 
@@ -130,10 +138,17 @@ Then:
 2. Tell the learner that the cards are there and that he can review.
 3. An owner who signs: set signing up afresh on NEW (`references/deck.md` §8), only now.
 4. `M report --plan W/plan --compared W/compared.json --out W/report.txt` (the last plan) and give it to him.
-5. The next day: list OLD again and run `changed` against the last reading. A late review: `plan --previous`
-   as in step 7 with a **fresh** list of NEW. It writes the cards only the old deck changed and leaves alone what
-   the learner has done since. A card reviewed on both stops it: `--keep-new` keeps the new page's version;
-   say so to the learner.
+5. The next day: list OLD again and run `changed` against the last reading. A late review: `plan --previous
+   <the last plan>` as in step 7 with a **fresh** list of NEW, its calls at once, then a new list of NEW and
+
+       M compare --plan <that plan> --target <the new list> --after-switch --save W/compared2.json
+
+   From the switch on `compare` needs `--after-switch`: what the learner has done on the new page is then
+   `learners_own` (`ok` true, `same` false, exit 0), and anything that takes a review or a document away, or
+   that did not arrive, is still a difference and exit 1. A rating undone since the plan was made is named too:
+   ask the learner. A call refused because a version moved: he reviewed meanwhile; list NEW and plan again.
+   A card reviewed on both sides stops the plan: `--keep-new` keeps the new page's version of
+   every such card, and what was left behind is not asked about again; say so to the learner.
 
 ## Going back
 
@@ -167,6 +182,10 @@ ledger. Check there what the tool only assumes:
 - the link on the closed page opens the cards from inside the Claude app;
 - a `publish_files` of `index.html` alone leaves OLD's declaration and database as they were (try it on
   a second throwaway).
+
+**Done once, on 2026-12-23**, on a throwaway artifact with the real data: what is said above of `db_list` and
+`db_write_files` held, and every document came back identical. The deck had no pictures, so `tooLarge` and
+`db_get` are still untried: a deck with pictures is rehearsed again.
 
 Then stop the copy half-way on purpose, go on as in step 5, and change one review by hand to see `compare` find
 it. Delete the throwaway with the owner's word, and `W` once the owner has his report and a backup.
