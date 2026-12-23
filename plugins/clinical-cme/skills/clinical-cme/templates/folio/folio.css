@@ -327,9 +327,11 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 @media (min-width:640.02px){
   /* the note stands in the margin, beside the sub-topic it belongs to */
   .subs:has(.noted,.bp-of-topic){padding-right:284px}
-  .bp-sub{position:relative}
-  .noted .bp-notes,.bp-of-topic{position:relative}
-  .noted>.bp-in:not([hidden]){display:grid;grid-template-columns:minmax(0, 1fr) 236px;column-gap:48px;margin-right:-284px}
-  .noted>.bp-in>.bp-notes{grid-column:2;grid-row:1;margin-top:-34px;padding:0}
-  .noted>.bp-in>.bp-body{grid-column:1;grid-row:1}
+  .bp-of-topic{width:236px;float:right;margin:4px -284px 0 0}
+  .subs .noted{border-top:0}
+  .subs .noted>.sub-row{border-top:1px solid var(--line)}
+  .subs .noted:has(>.bp-in:not([hidden])){display:grid;grid-template-columns:minmax(0, 1fr) 236px;grid-template-rows:auto 1fr;column-gap:48px;margin-right:-284px}
+  .noted>.bp-in:not([hidden]){display:contents}
+  .subs .noted .bp-notes{grid-column:2;grid-row:1 / span 2;padding:12px 0 0}
+  .subs .noted .bp-body{grid-column:1;grid-row:2}
 }
