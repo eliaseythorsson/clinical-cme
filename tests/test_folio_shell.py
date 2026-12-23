@@ -88,7 +88,14 @@ def test_the_page_loads_its_own_files_only_and_each_is_there():
     here = sorted(n for n in os.listdir(os.path.join(folio.FOLDER, "js")))
     assert sorted(x[3:] for x in asked if x.startswith("js/")) == here
     assert asked.index("js/base.js") < asked.index("js/home.js")
-    assert [x for x in asked if x.startswith("js/")][-1] == "js/boot.js"
+    # home needs these alone: they come first, in this order, and the rest makes way for them
+    tags = re.findall(
+        r'<script defer( fetchpriority="low")? src="js/(\w[\w-]*)\.js"></script>', html
+    )
+    assert [n for low, n in tags if not low] == ["base", "home", "sessions", "boot"]
+    assert [n for _, n in tags][:4] == ["base", "home", "sessions", "boot"]
+    assert len(tags) == len(here) == html.count("<script defer") == html.count("<script") - 1
+    assert "font-display:swap" in folio.text("folio.css") and html.count('rel="preload"') == 2
 
 
 def test_the_fonts_come_with_their_licences():
@@ -357,6 +364,42 @@ def test_a_long_wait_is_calm_then_says_so_and_what_comes_late_is_shown(tmp_path)
     assert h1(after(12100)).startswith("Seven cards")
 
 
+def test_home_waits_for_no_other_views_script(tmp_path):
+    out = folio.run(tmp_path, page=page(), rest=5000, during=[{"stop": True}], db={})
+    assert out["errors"] == []
+    # `during` ends what is run at the end, not the scripts: home was there before them
+    seen = folio.run(tmp_path, page=page(), rest=5000, during=["s-row-S0001"], db={})
+    assert seen["hash"] == "#session-S0001" and seen["h1"] == ["Round 1"]
+    assert "Round 1" in out.seen("s-list")
+
+
+def test_another_view_opens_when_its_script_has_come(tmp_path):
+    late = dict(page=page(), rest=5000, during=[{"press": "Progress"}], db={})
+    out = folio.run(tmp_path, **late)
+    assert out["hash"] == "#progress" and out["h1"] == h1_of(tmp_path, "progress")
+    out = folio.run(tmp_path, page=page(), rest=5000, hash="#library", db={})
+    assert out["h1"] == h1_of(tmp_path, "library")
+    gone = dict(late, during=[{"press": "Progress"}, {"press": "Sessions"}])
+    assert h1(folio.run(tmp_path, **gone)).startswith("Seven cards")
+
+
+def h1_of(tmp_path, view):
+    return folio.run(tmp_path, page=page(), hash="#" + view, db={})["h1"]
+
+
+def test_a_view_whose_script_could_not_be_had_says_so_and_a_new_try_reads_it(tmp_path):
+    spec = dict(page=page(), hash="#progress", without="js/progress.js", db={}, errors=True)
+    out = folio.run(tmp_path, **spec)
+    assert h1(out) == "This view did not open." and "Try again" in out.seen()
+    out = folio.run(tmp_path, actions=[{"press": "Try again"}], **spec)
+    assert out["h1"] == h1_of(tmp_path, "progress")
+    assert h1(folio.run(tmp_path, **dict(spec, hash=""))).startswith("Seven cards")
+
+
+def test_the_page_file_is_asked_for_before_the_scripts_and_once(tmp_path):
+    assert folio.run(tmp_path, page=page())["fetched"] == ["data/page.json"]
+
+
 # ---- the CME day
 
 
@@ -426,7 +469,10 @@ def test_markdown_is_never_live_html(tmp_path):
         "# T\\n<img src=x onerror=alert(1)> [a](javascript:alert(1)) [b](https://b.example) "
         "![alt](https://x.example/p.png)\\n\\n|a|b|\\n|-|-|\\n|1|<b>2</b>|"
     )
-    got = ask(tmp_path, 'Folio.md("%s")' % text)
+    here = (
+        'new Promise(r => document.addEventListener("DOMContentLoaded", () => r(Folio.md("%s"))))'
+    )
+    got = ask(tmp_path, here % text)
     assert "<img" not in got and "javascript:" not in got and "<b>" not in got and "alt" in got
     assert '<h2 class="h1">T</h2>' in got
     assert '<a href="https://b.example" target="_blank" rel="noopener noreferrer">b</a>' in got
@@ -506,9 +552,9 @@ def test_the_look_chosen_stays_and_wins_over_the_device(tmp_path):
 
 
 def test_what_is_typed_outlives_a_new_version_of_the_page(tmp_path):
-    keep = """F.view("library", {title: "Library", show(a, r){
+    keep = """document.addEventListener("DOMContentLoaded", () => F.view("library", {title: "Library", show(a, r){
       r.innerHTML = '<h1>Library</h1><input id="box" aria-label="Box">';
-      F.hot.keep("box", () => F.$("box").value, (v) => { F.$("box").value = v; }); }}); F.router.start();"""
+      F.hot.keep("box", () => F.$("box").value, (v) => { F.$("box").value = v; }); }})); F.router.start();"""
     out = folio.run(
         tmp_path,
         page=page(),

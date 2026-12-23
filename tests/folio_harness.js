@@ -26,6 +26,8 @@
 //   damaged: <part of a path>   that file is no JSON from the start; slow: {<part of a path>: ms}: it comes late from the start
 //   load: ms               time that passes once the page has loaded, before the first action (default 0; 200 with latency)
 //   step: ms               time that passes after every action (default 0)
+//   rest: ms               the scripts after js/boot.js come that much later, over a slow connection; during: [actions]
+//                          done in that time, after it; without: "js/cards.js": that file could not be had
 //   early: [actions]       done as soon as the scripts have run, before any answer has come
 //   actions: [actions]     then, one after another; each has settled before the next
 //   replace: {<file>: [[text, text], …]}   put into a script before it runs
@@ -200,8 +202,12 @@ async function open(hash, hot) {
   const clip = spec.clipboard === false ? undefined : {writeText: async (t) => { if (spec.clipboard === "refuse") throw new Error("NotAllowedError"); copied.push(String(t)); }};
   win.navigator = {get onLine() { return kept.online; }, clipboard: clip, userAgent: "folio-harness", language: "en-GB", languages: ["en-GB"], maxTouchPoints: 0};
   doc._ready = "loading";
+  let booted = false;
   for (const s of doc.querySelectorAll("script")) {
     const src = s.getAttribute("src");
+    if (src && src === spec.without && !kept.reloads) continue;
+    if (booted && spec.rest !== undefined) { booted = false; await settle(); await pass(spec.rest); for (const a of spec.during || []) await turn(a); }
+    if (src === "js/boot.js") booted = true;
     if (src && /^([a-z]+:|\/\/)/i.test(src)) throw new Error("the page loads a script from elsewhere: " + src);
     try { vm.runInContext(src ? source(src) : s.textContent, win, {filename: src || "index.html (inline)"}); } catch (e) { told(e); }
   }
@@ -317,7 +323,7 @@ const KNOWS_WAIT = (a) => a && typeof a === "object" && a.wait;
 async function turn(a) {
   await act(a); await settle();
   if (again) {                                              // the page is opened again
-    const how = again; again = null;
+    const how = again; again = null; kept.reloads = true;
     let data = null;
     if (how.hot) data = JSON.parse(JSON.stringify(mock.handOver ? mock.handOver() : {}));
     kept.docs = mock.docs ? JSON.parse(JSON.stringify(mock.docs)) : null;

@@ -27,8 +27,9 @@ window.Folio = (function(){
   const webLink = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
   const httpsLink = (u) => /^https:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "";
   let mdOpts = null;
-  try {
-    if (window.marked) {
+  function mdReady(){                    // js/marked.js comes after this file
+    if (mdOpts || !window.marked) return;
+    try {
       const r = new window.marked.Renderer();
       r.html = (h) => esc(h);
       r.link = (href, title, text) => { const u = safeHref(href); return u ? `<a href="${esc(u)}"${title ? ` title="${esc(title)}"` : ""} target="_blank" rel="noopener noreferrer">${text}</a>` : text; };
@@ -38,9 +39,10 @@ window.Folio = (function(){
       // a wide table scrolls inside itself, also by keyboard
       r.table = (head, body) => `<div class="scroll" role="region" aria-label="Table" tabindex="0"><table>\n<thead>\n${head}</thead>\n${body ? `<tbody>${body}</tbody>` : ""}</table></div>\n`;
       mdOpts = {mangle: false, headerIds: false, renderer: r};
-    }
-  } catch (e) { mdOpts = null; }
+    } catch (e) { mdOpts = null; }
+  }
   const md = (s) => {
+    mdReady();
     const raw = '<pre class="raw">' + esc(s) + "</pre>";
     try { return mdOpts ? window.marked.parse(String(s || ""), mdOpts) : raw; } catch (e) { return raw; }
   };
@@ -112,7 +114,14 @@ window.Folio = (function(){
 
   // ---- events ---------------------------------------------------------------------------------------------
   const heard = {};
-  function on(name, fn){ (heard[name] = heard[name] || []).push(fn); return () => { heard[name] = heard[name].filter(f => f !== fn); }; }
+  // a script that comes after the page's file has been read, or after the first view was opened, hears of it
+  // all the same
+  function on(name, fn){
+    (heard[name] = heard[name] || []).push(fn);
+    if (name === "page" && pageRead) setTimeout(() => fn(state.page), 0);
+    if (name === "route" && router.current) setTimeout(() => fn(router.current), 0);
+    return () => { heard[name] = heard[name].filter(f => f !== fn); };
+  }
   function emit(name, data){ for (const fn of (heard[name] || []).slice()) { try { fn(data); } catch (e) { console.error(e); } } }
 
   const state = {page: null, sessions: [], reviews: [], library: null, prefs: null, deckSummary: null, blueprint: null, owner: false,
@@ -122,8 +131,9 @@ window.Folio = (function(){
   // Throws: `.absent` for a file that is not there, `.damaged` for one that is there and is no JSON.
   const files = {
     async json(path){
-      let r;
-      const ask = () => inTime(fetch(path, {cache: "no-store"}), 30000);
+      let r, begun = path === "data/page.json" ? window.folioPage : null;       // asked for in index.html already
+      if (begun) window.folioPage = null;
+      const ask = () => { const was = begun; begun = null; return inTime(was || fetch(path, {cache: "no-store"}), 30000); };
       try { r = await ask(); }
       catch (e) { await wait(800); r = await ask(); }                       // one more try after a failed connection
       if (!r.ok) throw Object.assign(new Error(path + " " + r.status), {absent: r.status === 404, status: r.status});
@@ -401,17 +411,19 @@ window.Folio = (function(){
   // Addresses: "" (home), a view's name, or <name>-<arg> for the four that show one thing.
   const HOME = "home", PARENT = {deck: "cards", session: HOME, review: "reviews", area: "blueprint", origin: "blueprint"};
   const ONE = ["session", "review", "area", "origin"];
+  const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "preferences"].concat(ONE);
+  const allHere = new Promise(res => document.addEventListener("DOMContentLoaded", res, {once: true}));      // every script has run, or could not be had
   const views = {};
   function view(name, def){ views[name] = def; }
   function parse(hash){
     const h = String(hash || "").replace(/^#/, "");
     const m = /^([a-z]+)-([A-Za-z0-9-]+)$/.exec(h);
-    if (m && ONE.includes(m[1]) && views[m[1]]) return {name: m[1], arg: m[2], hash: h};
-    if (/^[a-z]+$/.test(h) && !ONE.includes(h) && h !== HOME && views[h]) return {name: h, arg: null, hash: h};
+    if (m && ONE.includes(m[1])) return {name: m[1], arg: m[2], hash: h};
+    if (/^[a-z]+$/.test(h) && !ONE.includes(h) && h !== HOME && NAMES.includes(h)) return {name: h, arg: null, hash: h};
     return {name: HOME, arg: null, hash: ""};
   }
   const places = {};                    // hash → where it stood when it was left: {y, id of the element in use}
-  let now = null, coming = null, seq = 0;
+  let now = null, coming = null, seq = 0, loaded = false;
   const menuOpen = () => !$("menu").hidden;
   function menu(open, focus){
     const b = $("menu-button");
@@ -427,9 +439,9 @@ window.Folio = (function(){
     if (now && !how.left) leave();
     const mine = ++seq, was = now, place = !first && how.back ? places[next.hash] : null;
     if (menuOpen()) menu(false);
-    if (was && views[was.name].hide) { try { views[was.name].hide(); } catch (e) { console.error(e); } }
+    if (was && views[was.name] && views[was.name].hide) { try { views[was.name].hide(); } catch (e) { console.error(e); } }
     now = next;
-    const v = views[next.name], root = $(next.name + "-root");
+    const root = $(next.name + "-root");
     document.querySelectorAll("#main > .view").forEach(s => { s.hidden = s.id !== "v-" + next.name; });
     const top = PARENT[next.name] || next.name;
     document.querySelectorAll("[data-nav]").forEach(a => { if (a.getAttribute("data-nav") === top) a.setAttribute("aria-current", top === next.name ? "page" : "true"); else a.removeAttribute("aria-current"); });
@@ -448,10 +460,17 @@ window.Folio = (function(){
     };
     const touched = () => { moved = true; };
     window.addEventListener("wheel", touched, {passive: true, once: true}); window.addEventListener("touchmove", touched, {passive: true, once: true});
-    try { await draw(v, next, root, settle, () => mine === seq); }
-    catch (e) {
+    try {
+      if (next.name !== HOME && !loaded) {
+        const soon = setTimeout(() => { if (mine === seq) root.innerHTML = ui.waiting("Opening your page"); }, 400);
+        try { await allHere; loaded = true; } finally { clearTimeout(soon); }
+        if (mine !== seq) return;
+      }
+      if (!views[next.name]) throw new Error("js/ of the view " + next.name + " is not there");
+      await draw(views[next.name], next, root, settle, () => mine === seq);
+    } catch (e) {
       console.error(e);
-      if (mine === seq) ui.fail(root, {title: "This view did not open.", text: "Nothing you have saved is lost.", h: true, retry: () => reopen()});
+      if (mine === seq) ui.fail(root, {title: "This view did not open.", text: "Nothing you have saved is lost.", h: true, retry: () => views[next.name] ? reopen() : location.reload()});
     }
     settle();
   }
