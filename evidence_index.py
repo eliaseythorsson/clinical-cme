@@ -180,21 +180,32 @@ def is_heading(line, numbered_only=False):
     line = line.strip()
     if not line or len(line) > 90 or line.endswith((",", ";", ":")) and not NUMBERED_RE.match(line):
         return False
+    if line.endswith("-"):  # a word or a range goes on in the next line
+        return False
     if numbered_only and not NUMBERED_RE.match(line):
         return False
     return bool(HEADING_RE.match(line)) and len(line.split()) <= 14
 
 
+HYPHEN_RE = re.compile(r"(?<=(\w))- (?!(?:and|or|to)\b)(?=(\w))")
+
+
+def join_hyphens(text):
+    """`text`, its lines joined by a space, with each word broken across a line end whole. A
+    hyphen beside a figure is printed, not the line's: it stays ("75-", "100" is "75-100", never
+    "75100"), and so does one the next word hangs on to ("pre- and post-", "10- to 20-day")."""
+    return HYPHEN_RE.sub(lambda m: "" if (m[1] + m[2]).isalpha() else "-", text)
+
+
 def paragraphs(text, numbered_only=False):
     """[(heading or None, paragraph)] of plain text: paragraphs are separated by blank lines, a
-    word hyphenated across a line end is joined, and a heading line stands for what follows."""
+    word hyphenated across a line end is joined (`join_hyphens`), and a heading line stands for
+    what follows."""
     out, heading, lines = [], None, []
 
     def close():
         if lines:
-            para = " ".join(lines)
-            para = re.sub(r"(\w)- (\w)", r"\1\2", para) if "- " in para else para
-            out.append((heading, " ".join(para.split())))
+            out.append((heading, " ".join(join_hyphens(" ".join(lines)).split())))
             del lines[:]
 
     raws = text.splitlines()
