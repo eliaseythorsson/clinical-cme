@@ -7,7 +7,7 @@
     python3 tests/folio_browser/shots.py cards --do "click:Show answer" --do "click:Good" --wait 300
 
 Routes are addresses without the # ("home" is the empty one, "parts" the page with every part of folio.css). For each picture it reports script errors,
-console errors, requests to another host, anything wider than the window, text under 14 px, controls less
+console errors, requests to another host, anything wider than the window, text under 14 px, a word broken in two, controls less
 than 44 px high (24 px for a link inside a text), inputs under 16 px, more or fewer than one h1, and text
 with too little contrast. It ends with 1 when there is anything. Developers only: it needs Playwright for
 Python and Chrome (CHROME=<path>, /usr/bin/google-chrome or Playwright's own).
@@ -49,6 +49,17 @@ LOOK = """() => {
       if (e.matches("input,select,textarea") && !(e.labels && e.labels.length) && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby")) out.push("a field without a label: " + name(e));
     }
   }
+  // a word that is broken over two lines though it would fit on one
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n; (n = walk.nextNode());) {
+    const e = n.parentElement;
+    if (!e || !seen(e) || e.closest("svg,script,pre,textarea,select")) continue;
+    for (const m of n.data.matchAll(/[\\p{L}\\p{N}]{2,}/gu)) {
+      range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+      const lines = new Set([...range.getClientRects()].filter(r => r.width > 1).map(r => Math.round(r.top / 4)));
+      if (lines.size > 1 && [...range.getClientRects()].reduce((w, r) => w + r.width, 0) < W - 60) out.push("a broken word: " + m[0] + " in " + name(e));
+    }
+  }
   const ids = [...document.querySelectorAll("[id]")].map(e => e.id), twice = ids.filter((x, i) => ids.indexOf(x) !== i);
   if (twice.length) out.push("ids used twice: " + [...new Set(twice)].join(", "));
   return [...new Set(out)];
@@ -84,6 +95,7 @@ def browser():
             calm=True,
             then=None,
             full=True,
+            text=100,
         ):
             page = b.new_page(
                 viewport={"width": width, "height": 844 if width < 700 else 900},
@@ -122,6 +134,8 @@ def browser():
                 )
             )
             page.wait_for_load_state("networkidle")
+            if text != 100:
+                page.add_style_tag(content="html{font-size:%d%%}" % text)
             page.evaluate("document.fonts.ready")
             page.wait_for_timeout(150)
             for step in do:
@@ -176,6 +190,7 @@ def main():
     )
     a.add_argument("--wait", type=int, default=0, help="ms before the picture")
     a.add_argument("--motion", action="store_true", help="with animations")
+    a.add_argument("--text", type=int, default=100, help="the learner's text size, in percent")
     a.add_argument("--window", action="store_true", help="the window alone, not the full page")
     a.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "folio-shots"))
     a.add_argument("--name", default="", help="put before the file names")
@@ -201,6 +216,7 @@ def main():
                         path,
                         not o.motion,
                         full=not o.window,
+                        text=o.text,
                     )
                     print(path, "" if wrong else "ok")
                     for w in wrong:

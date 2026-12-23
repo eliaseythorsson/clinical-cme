@@ -30,9 +30,9 @@ try { window.folioPage = fetch("data/page.json", {cache: "no-store"}); window.fo
 </script>
 </head>
 <body>
-<a class="skip" id="skip" href="#">Skip to the content</a>
 <div class="page" id="page">
   <header class="head">
+    <a class="skip" id="skip" href="#">Skip to the content</a>
     <div class="head-top">
       <a class="brand" id="brand" href="#">
         <svg class="nib" aria-hidden="true" width="20" height="27" viewBox="14 3 72 96"><clipPath id="nib-front"><rect x="44" y="0" width="12" height="100"/></clipPath><path d="M27 5H73C74 23 84 31 84 47C84 65 62 78 50 97C38 78 16 65 16 47C16 31 26 23 27 5Z" fill="var(--acc)"/><g fill="none" stroke="var(--bg)" stroke-linecap="round"><path d="M68 45C68 55 34 50 34 60" stroke-width="7.5"/><path d="M50 14V88" stroke-width="5.5"/><g clip-path="url(#nib-front)" stroke="var(--acc)" stroke-width="15" stroke-linecap="butt"><path d="M33 31C33 41 68 35 68 46"/></g><path d="M44 22C36 21 33 25 33 31C33 41 68 35 68 46" stroke-width="8"/><path d="M34 59.5C34 67 48 66 62 69" stroke-width="7"/></g></svg>
@@ -60,22 +60,22 @@ try { window.folioPage = fetch("data/page.json", {cache: "no-store"}); window.fo
   </div>
   <p class="sr" id="say" role="status"></p>
 
-  <nav class="menu narrow" id="menu" aria-label="Menu" hidden>
-    <ul>
-      <li><a data-nav="home" href="#">Sessions</a></li>
-      <li><a data-nav="cards" href="#cards">Cards</a></li>
-      <li><a data-nav="progress" href="#progress">Progress</a></li>
-      <li><a data-nav="blueprint" href="#blueprint">Blueprint</a></li>
-      <li><a data-nav="library" href="#library">Library</a></li>
-      <li><a data-nav="reviews" href="#reviews">Reviews</a></li>
-    </ul>
-    <div class="menu-corner" id="menu-corner">
-      <a data-nav="preferences" href="#preferences">Settings</a>
-    </div>
-  </nav>
-
   <!-- One section a view. Each view's script fills its root; nothing else here needs editing. -->
   <main id="main">
+    <nav class="menu narrow" id="menu" aria-label="Menu" hidden>
+      <h1 class="sr" tabindex="-1">Menu</h1>
+      <ul>
+        <li><a data-nav="home" href="#">Sessions</a></li>
+        <li><a data-nav="cards" href="#cards">Cards</a></li>
+        <li><a data-nav="progress" href="#progress">Progress</a></li>
+        <li><a data-nav="blueprint" href="#blueprint">Blueprint</a></li>
+        <li><a data-nav="library" href="#library">Library</a></li>
+        <li><a data-nav="reviews" href="#reviews">Reviews</a></li>
+      </ul>
+      <div class="menu-corner" id="menu-corner">
+        <a data-nav="preferences" href="#preferences">Settings</a>
+      </div>
+    </nav>
     <section class="view" id="v-home"><div class="root" id="home-root"></div></section>
     <section class="view" id="v-session" hidden><div class="root" id="session-root"></div></section>
     <section class="view" id="v-cards" hidden><div class="root" id="cards-root"></div></section>

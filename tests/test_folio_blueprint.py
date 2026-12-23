@@ -168,6 +168,11 @@ WRONG = "Something here you once had wrong"
 # ---- all areas ----
 
 
+def unring(html):
+    """The text without the smaller type of its circled numbers."""
+    return re.sub(r'<span class="ring">(.)</span>', r"\1", html)
+
+
 def test_the_areas_with_what_is_tested_in_each(tmp_path):
     out = go(tmp_path)
     seen = out.seen("blueprint-root")
@@ -194,7 +199,7 @@ def test_a_dot_only_where_something_was_once_wrong(tmp_path):
 
 def test_the_dot_says_what_it_is_to_a_mouse_and_a_keyboard():
     css = folio.text("folio.css")
-    assert ".dot:hover .tip{visibility:visible}" in css
+    assert ".dot:hover .tip{display:block}" in css
     assert "button:focus-visible .dot .tip,a:focus-visible .dot .tip" in css
 
 
@@ -407,7 +412,8 @@ def test_the_original_word_for_word(tmp_path):
         out["ids"]["bp-origin"]["html"].count("Where the note comes from") == 2
     )  # one dot: its name and its tip
     assert re.search(
-        r'<p class="dotted"><span class="dot".*?</span></span>② You judged', out.html("bp-origin")
+        r'<p class="dotted"><span class="dot".*?</span></span>② You judged',
+        unring(out.html("bp-origin")),
     )
     assert "#session-S0043" in out.html("bp-origin")
 
@@ -761,7 +767,8 @@ def test_the_dot_stands_at_the_point_not_where_it_is_named(tmp_path):
     for text, begins in ((named, "② You judged"), (joined, "① The rise")):
         out = go(tmp_path, hash="#origin-M-G0002", text=transcript(feedback=text))
         assert re.search(
-            r'<p class="dotted"><span class="dot".*?</span></span>' + begins, out.html("bp-origin")
+            r'<p class="dotted"><span class="dot".*?</span></span>' + begins,
+            unring(out.html("bp-origin")),
         )
 
 
