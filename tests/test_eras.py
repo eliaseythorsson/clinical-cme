@@ -112,6 +112,7 @@ def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"]["claims_reread"] = True  # bank claims read again (issue #422): on
     old["config"]["claims_signing"] = None  # the owner's signing page (issue #427): none
     old["config"]["unsigned_cards"] = False  # unsigned cards in the deck (issue #756): off
+    old["config"]["spotify"] = False  # episodes saved to Spotify (issue #817): off
     # the websites (issue #597): never checked, and the reminder not declined
     old["config"].update(websites=None, websites_reminder=True)
     assert cme.upgrades_needed(raw("7_0")) == ["set_by_learner"]
@@ -153,6 +154,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     assert st["config"].pop("claims_reread") is True  # filled for reading (issue #422)
     assert st["config"].pop("claims_signing") is None  # filled for reading (issue #427)
     assert st["config"].pop("unsigned_cards") is False  # filled for reading (issue #756)
+    assert st["config"].pop("spotify") is False  # filled for reading (issue #817)
     assert [st["config"].pop(k) for k in ("websites", "websites_reminder")] == [
         None,
         True,

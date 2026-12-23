@@ -1715,6 +1715,7 @@ def ledger_flags(E, work):
             "helpers": False,
             "testing": False,
             "listening": False,
+            "spotify": False,
             "evidence": "full",
             "author": None,
             "checker": None,
@@ -1729,6 +1730,7 @@ def ledger_flags(E, work):
         "helpers": E.speed_settings(st)["helpers"],
         "testing": E.speed_settings(st)["testing"],
         "listening": E.listening_status(st)["on"],
+        "spotify": bool(st["config"]["spotify"]),
         "evidence": E.usage_status(st).get("evidence") or "full",
         "author": E.usage_status(st).get("author"),
         "checker": E.usage_status(st).get("checker"),
@@ -1864,6 +1866,8 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         read.append(ref("coding.md", "coding the items, before the final feedback"))
     if flags["listening"] and read:
         read.append(ref("listening.md", "listening is on: the final feedback's Listening section"))
+        if flags["spotify"]:
+            read.append(ref("spotify.md", "the round's episodes also go to the learner's Spotify"))
     given = out_given(E, work, out, "all" if from_form else part)
     if any((d or {}).get("level", 1) > 1 for d in given["depth"]):
         read.append(ref("evidence_depth.md", "an item has an evidence depth above 1"))

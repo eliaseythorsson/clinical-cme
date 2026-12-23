@@ -63,6 +63,8 @@ DEFAULT_CONFIG = {
     "show_coding": True,
     "reminders": False,
     "listening": True,  # up to two podcast episodes per topic at the end of a round (#50, #209)
+    "spotify": False,  # a round's episodes also go into the learner's Spotify library, through
+    # Claude's Spotify connector (#817, references/spotify.md): only where they asked for it
     "figures": True,  # links to real figures of the visual findings the feedback teaches
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
@@ -161,6 +163,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 CONTENT_NEUTRAL_CONFIG = (
     "claims_reread",
     "testing",
+    "spotify",
     "reminders",
     "prepare_task",
     "prepare_ahead",
