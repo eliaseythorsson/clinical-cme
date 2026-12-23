@@ -450,6 +450,21 @@ def test_a_change_is_made_on_what_the_database_holds_and_never_on_a_copy(tmp_pat
     assert out["writes"] == [] and out["reads"] == ["cme/prefs"]
 
 
+def test_a_copy_is_asked_once_more_and_the_databases_own_answer_wins(tmp_path):
+    add = 'Folio.db.change("cme/prefs", (d) => Object.assign({}, d, {mine: 1}))'
+    acts = [{"wait": 1000}, {"cached": None}, {"wait": 1000}]
+    early = [{"cached": {"cme/prefs": {"old": 1}}}]
+    db = {"cme/prefs": {"theirs": 1}}
+    assert ask(tmp_path, add, db=db, early=early, actions=acts) == {"theirs": 1, "mine": 1}
+
+
+def test_a_runtime_that_first_has_no_database_is_asked_again(tmp_path):
+    use = """(async () => { const real = claude.use; let n = 0;
+      claude.use = (name) => n++ ? real(name) : Promise.resolve(null);
+      return [!!(await Folio.db.ready()), !!(await Folio.db.ready())]; })()"""
+    assert ask(tmp_path, use, page=page(deck=None), db={}) == [False, True]
+
+
 def test_two_changes_at_once_both_stay_and_a_failed_one_holds_up_nothing(tmp_path):
     two = """(async () => { const add = (k) => Folio.db.change("cme/x", (d) => Object.assign({}, d, {[k]: 1}));
       await Promise.allSettled([add("a"), add("b"), add("c")]); return Folio.db.get("cme/x"); })()"""
@@ -537,6 +552,8 @@ def test_a_newer_page_file_is_taken_over_when_the_learner_comes_back(tmp_path):
     # setup done meanwhile: the open view starts again
     out = folio.run(tmp_path, extra={"data/x.json": {}}, actions=away)
     assert "Round 3" in out.seen("home-root")
+    out = folio.run(tmp_path, extra={"data/x.json": {}}, actions=away, hash="#session-S0003")
+    assert h1(out) == "Round 3"
     # a connection lost meanwhile takes nothing away
     out = folio.run(tmp_path, page=page(), actions=[{"files": "down"}, *away[1:]])
     assert "Round 1" in out.seen("home-root")
