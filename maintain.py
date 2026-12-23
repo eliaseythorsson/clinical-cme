@@ -24,6 +24,8 @@ maintainer live here, at the repo root, and import the engine by path:
                   (listen_eval.py, issue #751)
   fetch-survey    which of the fetch gate's hosts answer the shell reader with content, and the
                   list a learner enters (fetch_survey.py, issue #593; docs/fetch-survey.md)
+  move-deck       a learner's flashcards from the old deck's artifact into the main page's, on files
+                  only (move_deck.py, issue #791; docs/moving-the-deck.md)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.
@@ -1454,6 +1456,19 @@ def cmd_fetch_survey(args):
     return fetch_survey_module().cmd_fetch_survey(args, ROOT)
 
 
+def move_deck_module():
+    """move_deck.py, beside this file, loaded by its path (as the episode index is)."""
+    spec = importlib.util.spec_from_file_location("move_deck", os.path.join(ROOT, "move_deck.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cmd_move_deck(args):
+    """The flashcards into the main page's artifact, with nothing lost (issue #791)."""
+    return move_deck_module().cmd_move_deck(args.step, args.today, cme)
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -1531,6 +1546,8 @@ def build_parser():
     s.add_argument("--note")
     s.add_argument("--dois", type=int, default=90)
     s.add_argument("--pause", type=float, default=1.0)
+    s = command("move-deck", cmd_move_deck)
+    s.add_argument("step", nargs=argparse.REMAINDER)
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
     return ap
