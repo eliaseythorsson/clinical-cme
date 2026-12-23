@@ -76,8 +76,9 @@ another file).
 - **A character lost at extraction.** Where a PDF's font has no mapping for a symbol (often a
   comparison sign), the text holds a control character. The build writes each as one visible
   mark, U+FFFD (`�`), and never guesses which sign it was: a threshold beside the mark is read
-  from the page, not from the passage. A passage that is mostly such text (10 or more, and
-  over 3% of it) is left out. A row keeps its wording and is counted. The summary's `screen`
+  from the page, not from the passage. A passage with much such text (10 or more, and
+  over 3% of it: often a figure beside good text) keeps its readable part, the rest one mark
+  (`screen.unreadable_cut`); with next to nothing readable it is left out. A row keeps its wording and is counted. The summary's `screen`
   has the counts; `check` lists a document with 10 or more lost characters directly before a
   number, with unreadable passages left out, or with a row that holds one. Another copy of
   the document (the publisher's HTML) may read whole.
