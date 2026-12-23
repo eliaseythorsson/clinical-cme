@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Folio's settings: what is chosen goes into cme/prefs as the engine takes it (references/page_state.md
-§7.1), one thing at a time, never from a copy or a failed read, and never lost while it waits. The page's
-cases of test_usage.py, test_spacing_presets.py, test_extras.py, test_learner_settings.py,
-test_round_turns.py, test_timing.py, test_page.py, test_page_edges.py and test_two_devices.py, on Folio."""
+§7.1), one thing at a time, never from a copy or a failed read, and never lost while it waits. The engine's
+side is in test_usage.py, test_spacing_presets.py, test_extras.py, test_learner_settings.py,
+test_round_turns.py, test_timing.py, test_page.py and test_two_devices.py, on Folio."""
 
 import copy
 import json
@@ -387,6 +387,11 @@ def test_a_kept_copy_of_the_settings_is_no_reading(tmp_path):
     steps = [{"online": False}, {"cached": {}}, "us-economy", {"click": "save", "wait": 2000}]
     out = settings(tmp_path, steps, MINE)
     assert out["db"][PREFS] == MINE and out.seen("save-status").startswith("Could not save.")
+
+
+def test_where_every_answer_is_a_copy_a_save_still_goes_through(tmp_path):
+    steps = [{"cached": {}}, "us-economy", {"click": "save", "wait": 2000}]
+    assert saved(settings(tmp_path, steps, {}))["usage"]["value"] == "economy"
 
 
 # ---- an edit is never lost

@@ -16,6 +16,7 @@ from .layout import (
     GUIDELINES_KIND,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
+    PAGE_FILE_ENDS,
     PAGE_FOLDERS,
     PAGE_PATH,
     PREPARED_PATH,
@@ -433,7 +434,7 @@ def store_documents(store, by_gen=False):
             and not (here == "." and d in PAGE_FOLDERS)
         )
         for n in sorted(names):
-            if n.startswith(".") or n.endswith(".cme-tmp"):
+            if n.startswith(".") or n.endswith((".cme-tmp",) + PAGE_FILE_ENDS):
                 continue
             path = os.path.join(folder, n)
             rel = os.path.relpath(path, store).replace(os.sep, "/")

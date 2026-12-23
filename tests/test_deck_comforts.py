@@ -341,8 +341,8 @@ def test_a_refused_export_is_handled(tmp_path, code, hidden, said):
 def page_with_downloads(tmp_path, db, actions, downloads=True, deck=None):
     import subprocess
 
+    from folio import node
     from test_deck import HARNESS, published
-    from test_page import node
 
     spec = tmp_path / "spec-downloads.json"
     spec.write_text(

@@ -18,13 +18,12 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from folio import node
 from test_cards import C_CARDS, Q_CARDS, checked, kit_c, kit_q
 from test_keys import CASE_KEY, GRADES, Q_KEYS
-from test_page import node
 from test_work_folder import DAY, Round
 
 DECK = os.path.join(SKILL, "templates", "deck.html")
-PAGE = os.path.join(SKILL, "templates", "page.html")
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deck_harness.js")
 
 
@@ -914,23 +913,3 @@ def test_start_never_reads_the_deck(tmp_path, monkeypatch):
 
 
 # ---- the main page's Review cards button ----------------------------------------------------------
-
-
-def test_the_main_page_links_to_the_deck_with_the_snapshot(tmp_path):
-    from test_page import render, store_with
-
-    store = store_with(tmp_path / "with")
-    pf = os.path.join(store, "data", "page.json")
-    data = json.loads(Path(pf).read_text())
-    data["deck"] = {"url": URL, "cards_due": 14, "as_of": "2026-11-20"}
-    Path(pf).write_text(json.dumps(data))
-    out = render(store)
-    assert (
-        out["ids"]["deck"].startswith("Review cards (~14 due as of ") and not out["hidden"]["deck"]
-    )
-    data["deck"] = {"url": "javascript:alert(1)", "cards_due": 1, "as_of": "2026-11-20"}
-    Path(pf).write_text(json.dumps(data))
-    assert render(store)["hidden"]["deck"]
-    data["deck"] = None
-    Path(pf).write_text(json.dumps(data))
-    assert render(store)["hidden"]["deck"]

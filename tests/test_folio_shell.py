@@ -12,6 +12,7 @@ import pytest
 
 import folio
 from conftest import SKILL
+from test_deck_edges import contrast
 from test_plugin_layout import REVIEW_LIMIT
 
 DAY = "2026-12-22"
@@ -594,3 +595,27 @@ def test_every_script_parses():
         path = os.path.join(folio.FOLDER, "js", name)
         r = subprocess.run([folio.node(), "--check", path], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
+
+
+def tokens(css):
+    """[{name: hex}]: the day's colours, then the night's as the device asks for it and as it is chosen."""
+    return [
+        dict(re.findall(r"--([a-z]+):(#[0-9a-f]{6})", b))
+        for b in re.findall(r"\{\s*(--bg:[^}]*)\}", css)
+    ]
+
+
+def test_every_colour_used_for_text_can_be_read():
+    """WCAG 2.2 AA: 4.5:1 for words, 3:1 for the outline of a control. The browser check
+    (tests/folio_browser/shots.py) measures what is drawn."""
+    day, device, chosen = tokens(folio.text("folio.css"))
+    assert device == chosen and set(day) == set(chosen)
+    for p in (day, chosen):
+        for name, on, least in (
+            ("ink", "bg", 4.5),
+            ("mut", "bg", 4.5),
+            ("acc", "bg", 4.5),
+            ("err", "bg", 4.5),
+            ("on", "acc", 4.5),
+        ):
+            assert contrast(p[name], p[on]) >= least, (name, on)

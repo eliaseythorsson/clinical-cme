@@ -19,11 +19,12 @@ def flat(*parts):
 
 HOW = flat(ROOT, "docs", "how-it-works.md")
 ONBOARDING = flat(SKILL, "references", "onboarding.md")
-PAGE = flat(SKILL, "templates", "page.html")
+SETTINGS = flat(SKILL, "templates", "folio", "js", "settings.js")
 
 
 def hint(option):
-    return re.search(r'id="us-%s">.*?<span class="hint">(.*?)</span>' % option, PAGE).group(1)
+    """What the page's Settings say under one choice of usage."""
+    return re.search(r'"us-%s", "\w+", "([^"]*)"' % option, SETTINGS).group(1)
 
 
 def test_the_block_length_is_the_default_preset_s():

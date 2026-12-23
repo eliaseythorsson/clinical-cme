@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: MIT
 """Folio's reading views show only the page file (issue #54), already blinded by the engine
-(tests/test_page_file.py): no open gap, no coming topic, no due date. The cases of test_page.py and
-test_page_edges.py, on Folio, with what the views say on a first day and how a session is read."""
+(tests/test_page_file.py): no open gap, no coming topic, no due date. With what the views
+say on a first day and how a session is read."""
 
 import json
+import os
 import re
 import shutil
 
 import pytest
 
 import folio
-from conftest import CME, load_engine, run_script
+from conftest import CME, ROOT, load_engine, run_script
 from test_page import HOSTILE, SECRETS, STATE, store_with
 
 cme = load_engine()
@@ -34,6 +35,11 @@ def scripts():
 
 
 # ---- node in CI
+
+
+def test_ci_installs_node_so_the_pages_tests_run():
+    with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as fh:
+        assert "actions/setup-node" in fh.read()
 
 
 def test_a_missing_node_fails_in_ci_and_skips_elsewhere(monkeypatch):

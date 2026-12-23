@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Folio's library: the entries of past feedback, and their done marks in the page's own database, the
-same on every device, never lost without a connection. The page's cases of test_library.py,
-test_figures.py, test_under_the_hood.py, test_page_edges.py and test_two_devices.py, on Folio."""
+same on every device, never lost without a connection. What the engine puts there: test_library.py,
+test_figures.py and test_under_the_hood.py."""
 
 import json
 
@@ -10,7 +10,6 @@ import pytest
 import folio
 from test_figures import FIGURES
 from test_library import APPLE, KEY, LIBRARY, LINK, LISTEN_KEY
-from test_page_edges import library
 
 DONE = "cme/library-done"
 SYNCED = {"cme-library-done-synced": "1"}
@@ -19,6 +18,23 @@ SESSIONS = [
     {"id": "S0002", "date": "2020-03-05", "title": "OTHER-PAST-SESSION"},
     {"id": "S0001", "date": "2020-03-04", "title": "PAST-SESSION-TITLE"},
 ]
+
+
+def library(n=6):
+    return [
+        {
+            "session": "S0001",
+            "date": "2020-01-02",
+            "kind": "reading",
+            "topic": "AAA-01",
+            "label": "Alpha",
+            "title": "Entry %d" % i,
+            "link": "https://example.org/%d" % i,
+            "minutes": 5,
+            "section": "1",
+        }
+        for i in range(n)
+    ]
 
 
 def lib(tmp_path, actions=(), entries=LIBRARY, done=None, **spec):

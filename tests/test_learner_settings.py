@@ -9,14 +9,13 @@ import json
 import os
 import re
 import shutil
-import urllib.parse
 
 import pytest
 
 from conftest import SKILL
 from examples import cme
 from test_finish_prepare import DAY, Next
-from test_page import PAGE, STATE, render, store_with
+from test_page import STATE
 
 NEXT_DAY = "2026-11-03"
 LATER = "2099-01-02T21:40:12.512Z"  # a time on the page later than the setup of these tests (which is dated now)
@@ -439,113 +438,6 @@ def test_page_file_holds_label_and_text_and_nothing_else_new():
 
 
 # ---------------------------------------------------------------- the page (Node harness)
-
-
-def page_store(tmp_path, **profile):
-    return store_with(
-        tmp_path / "store", state=dict(STATE, profile=dict(STATE["profile"], **profile))
-    )
-
-
-def test_page_and_setup_ask_the_same_two_questions():
-    with open(PAGE, encoding="utf-8") as fh:
-        page = fh.read()
-    onboarding = " ".join(ref("onboarding.md").replace(">", " ").split())
-    for q, box in ((cme.JOURNEY_QUESTION, "lvl-q"), (cme.AIM_QUESTION, "aim-q")):
-        assert '<label for="%s-input" id="%s">%s</label>' % (box[:3], box, q) in page
-        assert q in onboarding
-
-
-def test_page_shows_labels_paragraphs_and_the_update_boxes(tmp_path):
-    store = page_store(
-        tmp_path,
-        journey=JOURNEY,
-        journey_label="senior attending",
-        aim=AIM,
-        aim_tags=["keep up to date", "teach"],
-    )
-    out = render(store, "--db")
-    assert out["hidden"]["about"] is False
-    assert out["ids"]["lvl-label"] == '<span class="chip">senior attending</span>'
-    assert out["ids"]["lvl-text"] == JOURNEY and out["ids"]["aim-text"] == AIM
-    assert (
-        out["ids"]["aim-label"]
-        == '<span class="chip">keep up to date</span><span class="chip">teach</span>'
-    )
-    assert out["hidden"]["lvl-edit"] is False and out["hidden"]["aim-edit"] is False
-    assert out["hidden"]["lvl-box"] is True and out["hidden"]["aim-box"] is True
-    assert "Role" not in out["ids"]["settings"]
-    opened = render(store, "--db", "--click", "aim-edit")
-    assert opened["hidden"]["aim-box"] is False and opened["hidden"]["lvl-box"] is True
-    assert opened["db"] == []
-
-
-def test_page_saves_an_updated_paragraph_to_prefs_beside_the_mix(tmp_path):
-    store = page_store(
-        tmp_path, journey=JOURNEY, journey_label="senior attending", aim=AIM, aim_tags=["teach"]
-    )
-    mix = {
-        "round": {"mcqs": 2, "focused": 1, "case": True},
-        "base": "2020-01-01T10:00:00Z",
-        "updated": "2020-03-06T08:00:00.000Z",
-    }
-    had = tmp_path / "prefs.json"
-    had.write_text(json.dumps(mix))
-    out = render(
-        store,
-        "--db",
-        str(had),
-        "--set",
-        "lvl=" + urllib.parse.quote(NEW_JOURNEY, safe=""),
-        "--click",
-        "lvl-edit,lvl-save",
-    )
-    assert len(out["db"]) == 1 and out["db"][0]["path"] == "cme/prefs"
-    doc = out["db"][0]["data"]
-    assert doc["journey"]["text"] == NEW_JOURNEY and cme.parse_stamp(doc["journey"]["updated"])
-    assert {k: doc[k] for k in mix} == mix and "aim" not in doc  # the mix saved earlier is kept
-    # shown as the learner's own words from the next round, without the old label
-    assert out["ids"]["lvl-text"] == NEW_JOURNEY and out["hidden"]["lvl-box"] is True
-    assert (
-        "senior attending" not in out["ids"]["lvl-label"]
-        and "From your next round" in out["ids"]["lvl-label"]
-    )
-    assert out["ids"]["aim-text"] == AIM
-    # and the engine takes that document as it is
-    st = {
-        "config": {"mcqs": 2, "focused": 1, "case": True, "round_set_at": "2020-01-01T10:00:00Z"},
-        "profile": {"journey": JOURNEY, "journey_label": "senior attending"},
-    }
-    assert cme.apply_prefs(st, doc) == {"journey": "updated"}
-    assert st["profile"]["journey"] == NEW_JOURNEY and st["profile"]["journey_label"] is None
-
-
-def test_page_does_not_save_an_empty_paragraph(tmp_path):
-    out = render(
-        page_store(tmp_path, journey=JOURNEY),
-        "--db",
-        "--set",
-        "aim=%20",
-        "--click",
-        "aim-edit,aim-save",
-    )
-    assert out["db"] == [] and "Write a few sentences first." in out["ids"]["aim-status"]
-    assert out["ids"]["aim-text"] == "Not described yet."
-
-
-def test_page_without_its_database_shows_the_paragraphs_and_no_update_button(tmp_path):
-    out = render(page_store(tmp_path, journey=JOURNEY, journey_label="fellow"))
-    assert out["ids"]["lvl-text"] == JOURNEY and "fellow" in out["ids"]["lvl-label"]
-    assert out["hidden"]["lvl-edit"] is True and out["hidden"]["aim-edit"] is True
-    assert "tell your assistant" in out["ids"]["about-lead"]
-
-
-def test_saving_the_mix_on_the_page_keeps_a_paragraph_saved_before(tmp_path):
-    had = tmp_path / "prefs.json"
-    had.write_text(prefs(aim=NEW_AIM, updated="2020-03-06T08:00:00.000Z"))
-    out = render(page_store(tmp_path, aim=AIM), "--db", str(had), "--click", "up-mcq,mix-save")
-    doc = out["db"][0]["data"]
-    assert doc["aim"]["text"] == NEW_AIM and doc["round"]["mcqs"] == 3
 
 
 # ---------------------------------------------------------------- default mix and time table

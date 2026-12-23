@@ -12,7 +12,6 @@ import os
 import pytest
 
 import examples
-from conftest import SKILL
 from examples import cme
 from test_basis_questions import CHANCE_SKIPPED, with_sessions
 from test_basis_questions import DAY as BASIS_DAY
@@ -400,48 +399,6 @@ def test_the_page_file_shows_the_extras_in_effect():
         flashcards=False, cards_per_round=60, set_by_learner=["flashcards", "cards_per_round"]
     )
     assert cme.page_doc(off)["settings"]["extras"]["cards_per_round"] == 60
-
-
-def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path):
-    from test_page import STATE, render, store_with
-
-    st = copy.deepcopy(STATE)
-    st["config"].update(usage="economy", set_by_learner=[])
-    store = store_with(tmp_path / "store", st)
-    shown = render(store, "--db")
-    assert shown["hidden"]["extras"] is False and shown["db"] == []
-    assert (
-        "Flashcards (20 per round), Podcast picks, Under the hood, Basis questions"
-        in shown["ids"]["settings"]
-    )
-    with open(os.path.join(SKILL, "templates", "page.html"), encoding="utf-8") as fh:
-        assert "about 10–15 minutes of review a day" in fh.read()  # each with its cost
-    out = render(store, "--db", "--toggle", "sw-ex-flashcards", "--click", "extras-save")
-    assert len(out["db"]) == 1 and out["db"][0]["path"] == "cme/prefs"
-    doc = out["db"][0]["data"]
-    assert set(doc["extras"]) == {"flashcards", "updated"} and doc["extras"]["flashcards"] is False
-    assert "Under the hood, Basis questions (from your next round)" in out["ids"]["settings"]
-    # the engine takes that document as it is
-    led = cme.make_current(copy.deepcopy(st))
-    assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"flashcards": False}
-    # the cards per round (issue #203): only the number is saved, and the engine takes it
-    out = render(store, "--db", "--set", "extras=60", "--click", "extras-save")
-    doc = out["db"][0]["data"]
-    assert (
-        set(doc["extras"]) == {"cards_per_round", "updated"}
-        and doc["extras"]["cards_per_round"] == 60
-    )
-    assert "Flashcards (60 per round)" in out["ids"]["settings"]
-    led = cme.make_current(copy.deepcopy(st))
-    assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"cards_per_round": 60}
-    for bad in ("0", "101", "2.5"):  # out of range: nothing saved
-        assert render(store, "--db", "--set", "extras=" + bad, "--click", "extras-save")["db"] == []
-    # without its database the page shows the extras and says how to change them
-    plain = render(store)
-    assert (
-        plain["hidden"]["extras-save"] is True
-        and "ask your assistant" in plain["ids"]["extras-lead"]
-    )
 
 
 # ---------------------------------------------------------------- nothing `start` prints names the basis questions

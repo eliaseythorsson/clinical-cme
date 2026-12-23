@@ -45,6 +45,7 @@ STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")
 BLUEPRINT_PATH = "data/blueprint.json"  # the blueprint as the page shows it; no job reads it
 # the page's own folders in a page or folder store: never searched for a store document
 PAGE_FOLDERS = ("cards", "css", "fonts", "js")
+PAGE_FILE_ENDS = (".css", ".js", ".svg", ".png", ".woff2")  # never a store document
 
 
 # ---------------------------------------------------------------- where the cards live (ADR 0042)

@@ -62,7 +62,7 @@ class Result(dict):
         return name in self["ids"] and self["ids"][name]["visible"]
 
     def flat(self):
-        """The shape page_harness.js gave: `ids` as text or HTML, `hidden`, `tab`, `styles`, `db` as
+        """A flatter shape: `ids` as text or HTML, `hidden`, `tab`, `styles`, `db` as
         the list of writes and `db_docs` as the documents."""
         ids = self["ids"]
         return dict(

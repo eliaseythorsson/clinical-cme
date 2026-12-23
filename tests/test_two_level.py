@@ -738,18 +738,3 @@ def test_rounds_the_mapping_changed_are_frozen_scores_refused_stops_outright(tmp
     assert any(
         x.get("outright") for x in next(s for s in st["sessions"] if s["id"] == "S0010")["stops"]
     )
-
-
-def test_the_rendered_page_shows_the_sub_topics_under_their_disease(tmp_path):
-    from test_page import render, store_with
-
-    st = fresh_two_level()
-    record(st, DAY, it("CARD-03", "CARD-03b", mastery=3))
-    table = render(store_with(tmp_path, state=st))["ids"]["topics"]
-    assert (
-        "CARD-03" in table
-        and "CARD-03b" in table
-        and "Rate versus rhythm control and cardioversion" in table
-    )
-    assert table.index("CARD-03b") > table.index("Atrial fibrillation")  # under its disease
-    assert "CARD-03a" not in table  # never one not yet tested

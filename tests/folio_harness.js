@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Runs Folio (templates/folio) under node for the tests, as a learner uses it: the page's own scripts in
 // index.html's order, a small real DOM (folio_dom.js), the artifact runtime in memory (folio_mock.js), a
-// folder as the learner's store, and a clock that only the test moves. It takes the place of
-// page_harness.js and deck_harness.js and has every switch of both. From Python: tests/folio.py.
+// folder as the learner's store, and a clock that only the test moves. It has
+// every switch of deck_harness.js, which runs the older deck page. From Python: tests/folio.py.
 //
 //   node folio_harness.js <templates/folio> core <snippet.js>
 //     The scripts without a page alone (fsrs, deck-core, deck-comforts, deck-figures, deck-signing, chain):
