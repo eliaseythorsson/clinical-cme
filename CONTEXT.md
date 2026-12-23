@@ -582,6 +582,14 @@ _Avoid_: summary card, knowledge card, fact, row
 The public set of claims every learner's rounds read from and add to, one file per sub-topic; claims only (ADR 0032).
 _Avoid_: shared library, knowledge base, central repository (with a learner)
 
+**Subject**:
+What a claim is about, as a label of the one **subject list** the engine ships: with its synonyms, spellings, drug names and broader subjects, by which a search over the whole bank finds it (ADR 0042).
+_Avoid_: tag (a guideline's), keyword, topic (the blueprint's)
+
+**Side problem**:
+A part of a case that belongs to another branch of the blueprint than its item, such as the potassium in a neutropenic enterocolitis; the author searches the whole bank for it before the web (ADR 0042).
+_Avoid_: comorbidity, secondary topic
+
 **Standing** (of a claim):
 How far a claim has been read against its source: **checked**, **corroborated**, **signed** (by a physician; may be **demoted**) or **contested** (ADR 0033).
 _Avoid_: verified (a card verdict), confirmed (a confirmed row), approved

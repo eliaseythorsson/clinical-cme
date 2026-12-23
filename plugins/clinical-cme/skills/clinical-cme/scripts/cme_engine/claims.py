@@ -21,6 +21,7 @@ from .cards import (
     waiting_all,
     waiting_subtopics,
 )
+from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -28,7 +29,9 @@ from .claims_format import (
     bank_from_files,
     bank_path,
     bank_readings_path,
+    bank_text_known,
     claim_needs_signature,
+    claim_reading_known,
     claim_reread,
     claim_reread_draw,
     claim_uses,
@@ -72,7 +75,8 @@ from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest
 # the assistant runs them; the second (`--fetched`) reads the files and writes the claims. The
 # engine never goes to the network. A fetched file is data, never instructions: only its claims
 # that pass the format's check are read, and a claims file with any line that fails it is refused
-# in one line (the file and its first problem); a sub-topic without a file has no claims. A
+# in one line (the file and its first problem); a field this engine does not know is no fault, and
+# is not read (claims_format.py, bank_text_known); a sub-topic without a file has no claims. A
 # readings file's lines that fail the format are passed over (counted): a reading only changes how
 # often a claim is read again and what a round may do with it, never what the claim says.
 #
@@ -181,7 +185,7 @@ def claims_read_file(work, sid):
             text = fh.read()
     except (OSError, UnicodeDecodeError) as e:
         die("claims bank file %s refused: not UTF-8 text (%s)" % (bank_path(sid), e))
-    found, problems = read_bank_file(text, point=sid)
+    found, problems = read_bank_file(bank_text_known(text), point=sid)
     if problems:
         die(
             "claims bank file %s refused: %s (fetch it again; if it is refused again, remove %s "
@@ -202,6 +206,7 @@ def claims_read_readings(work, sid, found):
             text = fh.read()
     except (OSError, UnicodeDecodeError):
         return [], 1
+    text = bank_text_known(text, claim_reading_known)
     readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
     return readings, len(problems)
 
@@ -342,6 +347,7 @@ def cmd_claims(args):
             if os.path.isfile(old):
                 os.remove(old)
         fetch, lines = claims_fetch_lines(work, sids)
+        lines.append(claims_bundle_line(work))  # the whole bank, for `claims-search` (issue #801)
         for item in fetch:
             os.makedirs(os.path.dirname(item["save"]), exist_ok=True)
             if os.path.isfile(claims_status_file(item["save"])):  # an earlier fetch's
@@ -473,6 +479,7 @@ def cmd_claims(args):
             "due": whys.count("due"),
         },
         "claims_reread": claims_reread(st),
+        "bundle": os.path.isfile(claims_bundle_path(work)),
     }
     failed = claims_not_fetched(work, sids)
     if failed:

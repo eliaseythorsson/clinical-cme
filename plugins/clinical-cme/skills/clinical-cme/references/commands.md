@@ -37,6 +37,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…` |
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `claims --work W [--plan PLAN] [--fetched]` |
+| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index` |
 | `listen-match --work W [--focus F]… \| [--pick FOCUS=N]… [--doubt FOCUS]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
@@ -65,11 +66,5 @@ Maintenance tools, outside the protocol; they take their own files and folders:
 | `validate STATE` (or `validate --work W`) |
 <!-- /command-table -->
 
-The maintainer's tools (the tables pasted here and into `standards.md` rule 9, converting a
-Markdown blueprint, the central guideline checks) are not the engine's: they are `maintain.py` at
-the root of the plugin's repo, which does not ship.
-
-Add `--today YYYY-MM-DD` (before the command) to `open`, `start` and `init` to set the job's
-date, the learner's local date (`state_layout.md` §1, the learner's date); later commands of the job read it from
-`work.json` (a `--today` given to one of them still wins). No command writes over a file
-it read: the store copy stays as it was read, so a failed step can be run again.
+The maintainer's tools (these tables, converting a Markdown blueprint, the central guideline
+checks) are `maintain.py` at the root of the plugin's repo, which does not ship.

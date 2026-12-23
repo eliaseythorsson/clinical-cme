@@ -18,8 +18,11 @@ from . import (
     blueprint,
     cards,
     claims,
+    claims_bundle,
     claims_checks,
     claims_format,
+    claims_index,
+    claims_search,
     claims_signing,
     clock,
     constants,
@@ -53,6 +56,7 @@ from . import (
     start,
     stats,
     store,
+    subjects,
     tables,
     testing,
     themed_blocks,
@@ -64,6 +68,7 @@ from . import (
 from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
+from .claims_search import cmd_claims_search
 from .claims_signing import claims_signing_status
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
 from .draft import DRAFT_PARTS, cmd_draft
@@ -431,6 +436,7 @@ MODULES = (
     spacing,
     layout,
     utilities,
+    subjects,
     usage,
     podcasts,
     blueprint,
@@ -456,7 +462,10 @@ MODULES = (
     listen,
     evidence,
     claims_signing,
+    claims_bundle,
     claims,
+    claims_index,
+    claims_search,
     claims_checks,
     clock,
     plan,
@@ -650,6 +659,13 @@ def build_parser():
     s = command("claims", cmd_claims)
     s.add_argument("--plan")
     s.add_argument("--fetched", action="store_true")
+    s = command("claims-search", cmd_claims_search)
+    s.add_argument("--find", action="append")
+    s.add_argument("--item", type=int)
+    s.add_argument("--plan")
+    s.add_argument("--subjects")
+    s.add_argument("--subtopic")
+    s.add_argument("--index", action="store_true")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")

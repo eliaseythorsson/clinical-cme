@@ -46,8 +46,11 @@ from urllib.parse import urlsplit
 # signing page replaced ({at: when it was replaced, and the fields of CLAIM_EDITABLE it had}, oldest
 # first; issue #426, owner's decision of 2026-12-14: an edit keeps the claim's id); `comments` the
 # physicians' notes on it ({at, note}, oldest first), shown on the signing page and never in a
-# round. History and comments are the bank's: never in a submission. No other field is allowed,
-# so nothing about a learner reaches a bank file.
+# round. History and comments are the bank's: never in a submission. `subjects`: what the claim
+# is about, one to CLAIM_SUBJECTS_MAX labels of the subject list (templates/subjects.json, which
+# the bank holds as subjects.txt; issue #802), none twice, by which a search over the whole bank
+# finds it; a claim without it reads as before. No other field is allowed, so nothing about a
+# learner reaches a bank file.
 
 CLAIM_FIELDS = (
     "id",
@@ -63,7 +66,7 @@ CLAIM_FIELDS = (
     "origin",
     "checked",
 )
-CLAIM_OPTIONAL = ("fact", "fulltext_url", "round", "signed", "history", "comments")
+CLAIM_OPTIONAL = ("fact", "fulltext_url", "round", "signed", "history", "comments", "subjects")
 CLAIM_EDITABLE = ("statement", "source", "locator", "url", "fulltext_url")  # a physician may edit
 CLAIM_COMMENT_FIELDS = ("at", "note")
 CLAIM_SOURCE_FIELDS = ("title", "body", "year")  # year: an integer, or null when the page has none
@@ -87,6 +90,8 @@ CLAIM_ORIGINS = ("round", "library")
 CLAIM_STATEMENT_MAX = 500  # characters (the owner raised it from 300 on 2026-12-13)
 CLAIM_ANCHOR_MAX_WORDS = 12
 CLAIM_FACT_MAX = 80  # characters
+CLAIM_SUBJECTS_MAX = 6  # labels a claim
+CLAIM_SUBJECT_MAX = 80  # characters a label
 CLAIM_TEXT_MAX = 300  # characters, for the locator and the source's title and body
 CLAIM_NEEDS_SIGNATURE = ("dose", "threshold")  # facts a physician acts on by number
 CLAIM_SIGNED_STANDINGS = ("signed", "contested")  # may hold `signed`: signed, or demoted
@@ -483,6 +488,8 @@ CLAIM_AT_RE = re.compile(  # a date, or an ISO time (the shape; claim_at_key che
     r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?"
     r"(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?\Z"
 )
+# a subject's label as the list writes it: lower case, words one space apart (claim_subject_ok)
+CLAIM_SUBJECT_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%])*\Z")
 # what no text holds: a line end, another control character, a lone surrogate
 CLAIM_UNWRITABLE = r"\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff"
 CLAIM_URL_RE = re.compile(r"^https://[^\s<>\"" + CLAIM_UNWRITABLE + r"]+\Z")
@@ -650,11 +657,38 @@ def claim_url_problems(name, url):
     return []
 
 
-def claim_problems(claim, points=None, submission=False):
+def claim_subject_ok(label):
+    """Whether `label` is written as a label of the subject list is: text of at most
+    CLAIM_SUBJECT_MAX characters, lower case, letters, digits and a few marks, one space apart."""
+    return (
+        isinstance(label, str)
+        and len(label) <= CLAIM_SUBJECT_MAX
+        and label == label.lower()
+        and bool(CLAIM_SUBJECT_RE.match(label))
+    )
+
+
+def _claim_subjects_problems(labels, subjects):
+    """What is wrong with a claim's `subjects`; `subjects` as in `claim_problems`."""
+    if not isinstance(labels, list) or not 1 <= len(labels) <= CLAIM_SUBJECTS_MAX:
+        return ["subjects: a list of one to %d labels of the subject list" % CLAIM_SUBJECTS_MAX]
+    if not all(claim_subject_ok(x) for x in labels):
+        return ["subjects: each a label of the subject list, in lower case"]
+    out = []
+    if len(set(labels)) != len(labels):
+        out.append("subjects: a label twice")
+    unknown = [x for x in labels if subjects is not None and x not in subjects]
+    if unknown:
+        out.append("subjects not on the subject list: %s" % ", ".join(unknown))
+    return out
+
+
+def claim_problems(claim, points=None, submission=False, subjects=None):
     """What is wrong with one claim, as a list of lines (empty when nothing is). `points`: the
     blueprint's sub-topics, {id: how many numbered decision points it has} (`bank_points`), or
     only their ids (then a point's number is not checked); None skips that check. `submission`:
-    the claim is submitted, so its standing may be checked at most."""
+    the claim is submitted, so its standing may be checked at most. `subjects`: the subject
+    list's labels, which the claim's own must be among; None (no list at hand) skips that."""
     if not isinstance(claim, dict):
         return ["a claim is a JSON object"]
     out = []
@@ -763,6 +797,8 @@ def claim_problems(claim, points=None, submission=False):
             out.append("fact: a short label, at most %d characters" % CLAIM_FACT_MAX)
         else:
             out.extend(_claim_text_problems("fact", fact))
+    if "subjects" in claim:
+        out.extend(_claim_subjects_problems(claim["subjects"], subjects))
 
     if "standing" in claim:
         standing = claim["standing"]
@@ -874,9 +910,9 @@ def claim_line(claim):
     return json.dumps({k: claim[k] for k in keys}, ensure_ascii=False)
 
 
-def read_bank_file(text, points=None, point=None, submission=False):
+def read_bank_file(text, points=None, point=None, submission=False, subjects=None):
     """(claims, problems) of a bank file's or a submission's text. `point`: the file's own
-    sub-topic, which every claim's point must name; `points` and `submission` as in
+    sub-topic, which every claim's point must name; `points`, `submission` and `subjects` as in
     `claim_problems`. Each problem is a line "line N: …"; a claim with any problem is left out."""
     claims, problems, seen = [], [], set()
     for n, line in enumerate(text.splitlines(), 1):
@@ -887,7 +923,7 @@ def read_bank_file(text, points=None, point=None, submission=False):
         except ValueError as e:
             problems.append("line %d: not JSON (%s)" % (n, e))
             continue
-        found = claim_problems(claim, points=points, submission=submission)
+        found = claim_problems(claim, points=points, submission=submission, subjects=subjects)
         if isinstance(claim, dict):
             mine = claim.get("point")
             if point is not None and not (isinstance(mine, str) and claim_subtopic(mine) == point):
@@ -1663,6 +1699,56 @@ def claim_card_waits(bank, cid, round=None):
     signed = dict(c, standing="signed", demoted=False)
     after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
     return claim_uses(after, cid, round)["card"]
+
+
+# ---------------------------------------------------------------- a bank newer than this engine
+#
+# The bank's format may gain a field before a learner's plugin knows it. What is read from the bank
+# (its files, claims.py; its bundle, claims_search.py) is therefore first cut to the fields this
+# engine knows, and then checked as ever: a new field costs nobody the claims of a file. So a
+# field that restricts what a claim may do is never enough by itself: an older plugin does not see
+# it, and the claim's standing must say it too. A submission is not cut: there an unknown field is
+# refused, as it may be about a learner. The bank has no use for this, so it is not in the copy
+# its check.py keeps.
+
+
+def claim_known(claim):
+    """A claim of the bank with the fields this engine knows; anything but an object as it is."""
+    if not isinstance(claim, dict):
+        return claim
+    out = {k: v for k, v in claim.items() if k in CLAIM_FIELDS + CLAIM_OPTIONAL}
+    if isinstance(out.get("source"), dict):
+        out["source"] = {k: v for k, v in out["source"].items() if k in CLAIM_SOURCE_FIELDS}
+    for name, known in (
+        ("history", ("at",) + CLAIM_EDITABLE),
+        ("comments", CLAIM_COMMENT_FIELDS),
+    ):
+        if isinstance(out.get(name), list):
+            out[name] = [
+                {k: v for k, v in x.items() if k in known} if isinstance(x, dict) else x
+                for x in out[name]
+            ]
+    return out
+
+
+def claim_reading_known(reading):
+    """A reading of the bank with the fields this engine knows."""
+    if not isinstance(reading, dict):
+        return reading
+    known = CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL
+    return {k: v for k, v in reading.items() if k in known}
+
+
+def bank_text_known(text, known=claim_known):
+    """The text of a bank file with each line cut to the fields this engine knows (`known`:
+    claim_known, or claim_reading_known for a readings file); a line that is not JSON as it is."""
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.dumps(known(json.loads(line))))
+        except ValueError:
+            out.append(line)
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- reading again
