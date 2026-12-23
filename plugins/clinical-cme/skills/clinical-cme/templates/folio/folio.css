@@ -312,6 +312,7 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 .face .actions{gap:0 24px}
 .armed{color:var(--err)}
 .card-foot{gap:0;padding-top:8px;margin-bottom:calc(-1 * clamp(26px, 5vw, 64px) + 14px)}
+.card:has(.face :is(input,textarea):focus) .card-foot{position:static}          /* a phone's keyboard leaves little room */
 .card-foot .go{width:100%;min-height:52px}
 .card-foot>*{margin-bottom:0}
 .card-foot .status:not(:empty){padding:9px 0}
@@ -329,7 +330,7 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 .sign-panel .actions{gap:4px 28px}
 .claim{display:flex;flex-direction:column;gap:6px;padding:0 0 14px}
 .claim .said{font-family:var(--serif);font-size:1.1875rem;line-height:1.4}
-.claim .note,.claim .source{color:var(--mut);font-size:.9375rem}
+.claim .note,.claim .source{display:block;color:var(--mut);font:400 .9375rem/1.55 var(--sans)}
 .claim .links,.claim .row{display:flex;flex-wrap:wrap;gap:0 24px;min-height:0;padding:0}
 .claim .links a,.mini{min-height:44px;display:inline-flex;align-items:center;font-size:.9375rem;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule);text-decoration-thickness:1px}
 .change{display:flex;flex-direction:column;gap:12px}

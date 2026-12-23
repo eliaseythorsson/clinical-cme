@@ -384,13 +384,12 @@
   // Tries everything that waits, in order; a card's later ratings wait for its earlier ones.
   function work(){
     if (working) { more = true; return working; }
-    if (listing) return Promise.resolve();                         // the cards are being read: again after that
     working = (async () => {
       do {
         more = false;
         const stuck = new Set();
         for (const e of ratings.slice()) {
-          if (listing) return;
+          if (listing) return;                                    // the cards are being read: again after that
           if (stuck.has(e.id) || !ratings.includes(e)) continue;
           try { await inTurn(() => ratings.includes(e) ? settle(e) : null); }
           catch (err) {

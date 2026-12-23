@@ -640,16 +640,12 @@ def test_without_an_index_nothing_is_added_and_nothing_goes(tmp_path):
         aside,
         **{"deck/summary": {"format": 1, "merged": ["S0001"]}},
     )
-    for more in ({}, {"down": "error"}):
-        out = (
-            opened(tmp_path, db, page=PAGE)
-            if not more
-            else opened(tmp_path, db, early=[{"slow": "cards/", "ms": 1}])
-        )
-        assert {k: v for k, v in out["db"].items() if k.startswith("cards/")} == {
-            k: v for k, v in db.items() if k.startswith("cards/")
-        }
-        assert out["db"]["deck/summary"]["merged"] == ["S0001"]
+    cards = {k: v for k, v in db.items() if k.startswith("cards/")}
+    down = {"actions": [{"files": "error"}, {"go": "#cards"}, {"wait": 3000}], "hash": ""}
+    for more in ({}, down):  # not there, or not to be had
+        out = opened(tmp_path, db, **more)
+        assert {k: v for k, v in out["db"].items() if k.startswith("cards/")} == cards
+        assert out["db"]["deck/summary"]["merged"] == ["S0001"] and out.shown("c-show-answer")
 
 
 # ---- days ----------------------------------------------------------------------------------------
@@ -719,6 +715,21 @@ def test_the_summary_carries_the_days_own_number_for_home(tmp_path):
     # it is there as soon as the cards are left, not a moment later
     out = opened(tmp_path, db, [*RATE, {"go": "#"}, {"stop": True}])
     assert out["db"]["deck/summary"]["queue"]["n"] == 2
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_ratings_left_waiting_are_not_saved_under_a_list_being_read(tmp_path, n):
+    """The list is slow and was made before they landed: the cards would be due again. (The receipts,
+    where there is a storage, would put that right too: here they are not looked at.)"""
+    db = db_of(due(1), due(2), due(3))
+    first = opened(tmp_path, db, [{"db": "down"}, *RATE * n, {"stop": True}])
+    acts = [{"wait": 5000}, {"lists": "answer"}, {"wait": 5000}]
+    more = {"storage": first["storage"], "listHangs": True, "latency": 150}
+    blind = [["if (complete) checkReceipts();", ""]]
+    more["replace"] = dict(folio.filled(), **{"js/cards.js": blind})
+    out = opened(tmp_path, first["db"], acts, **more)
+    assert out.seen("c-left") == "%d left" % (3 - n) and not kept(out)
+    assert [len(end(out, due(k))["log"]) for k in (1, 2)] == [2, n]
 
 
 def test_the_cards_read_again_while_a_rating_waits(tmp_path):
