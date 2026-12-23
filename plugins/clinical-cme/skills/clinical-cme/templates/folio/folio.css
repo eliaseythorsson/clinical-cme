@@ -114,7 +114,7 @@ main{flex:1 1 auto;display:flex;flex-direction:column;padding-top:clamp(26px, 5v
 .row.dated{align-items:baseline}
 .row .date{color:var(--mut);font-size:.9375rem;line-height:1.8}
 .row .body{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
-.row .title{position:relative;font-family:var(--serif);font-size:1.3125rem;line-height:1.3}
+.row .title{position:relative;max-width:100%;overflow-wrap:anywhere;font-family:var(--serif);font-size:1.3125rem;line-height:1.3}
 .row .sub{color:var(--mut);font-size:.9375rem}
 .row .num{font-family:var(--serif);font-size:1.5rem;line-height:1.15;font-variant-numeric:lining-nums tabular-nums;text-align:right}
 .row .right{color:var(--mut);font-size:.9375rem;line-height:1.8;font-variant-numeric:tabular-nums;text-align:right}
