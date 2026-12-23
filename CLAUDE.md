@@ -75,7 +75,7 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
     `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
-    `listen-eval` (#751)
+    `listen-eval` (#751), `move-deck` (#791)
     - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
       one load shared with `maintain.py`), then `central_records.py` (the records' problems,
       what is due), `central_seal.py` (`--seal`, the hash checked at `--results`),
@@ -101,6 +101,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `fetch_survey.py` — `maintain.py fetch-survey` (#593): asks every host of
     `hooks/fetch_hosts.txt` through the shell reader and writes `docs/fetch-survey.md` (hosts,
     outcomes and counts only) and, with `--websites`, the list a learner enters
+  - `move_deck.py` — `maintain.py move-deck` (#791): a learner's cards from the old deck's artifact
+    into the main page's, on saved lists only, proved with the deck's own scripts in node; it
+    prints counts and ids, never a card's text (`docs/moving-the-deck.md`)
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
   synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change)
 - `sim/` — simulation harness, run with `/simulate` (`sim/README.md`)
