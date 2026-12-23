@@ -332,7 +332,7 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 @media (max-width:640px){
   .bp-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   /* the score is the column that matters: a table of the feedback fits the phone */
-  .bp .scroll :is(th,td){min-width:0;padding-right:12px}
+  .bp .scroll :is(th,td){min-width:0;padding-right:9px;font-size:.875rem}
 }
 .read :is(ul,ol)>.dotted>.dot{left:calc(-26px - 1.3em)}
 @media (hover:hover) and (min-width:640.02px){.bp-key{display:none}}
