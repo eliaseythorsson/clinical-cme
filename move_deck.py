@@ -1276,8 +1276,6 @@ def judge(expect, held, history, switched):
             diff["not_seen_to_arrive"].append(p)
         else:
             own.append(p)
-            if e == h["old"]:
-                seen[p] = len(log_of(expect[p]))
     return diff, own, seen
 
 
