@@ -1,5 +1,9 @@
 # The passage-claims pass
 
+**No longer run (owner, 2026-12-23).** Claims are written by the whole-guideline pass
+([whole-guideline-pass.md](whole-guideline-pass.md)). `passage_claims.py` stays: that pass uses
+its library, copy test and duplicate score, and the weekly task its `editions`.
+
 Issue #442 (after the pilot #435 and batch 2 #440). The claims bank
 (`eliaseythorsson/clinical-cme-claims`) holds facts in our own words, each with its source and
 page. The passage-claims pass writes such claims from the explanatory text of the owner's
