@@ -423,6 +423,7 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .card-foot .status:not(:empty){padding:9px 0}
 .card-foot>div:last-child,#c-bar-show{margin-top:8px}
 .rate{min-width:0}
+.card-foot button{touch-action:manipulation}
 .rates:focus{outline:none}
 .finished{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:44px;padding:24px 0}
 .finished-say{display:flex;flex-direction:column;gap:14px}

@@ -330,7 +330,9 @@ def test_one_that_waits_is_not_used_on_a_card_that_moved_on_and_says_so(tmp_path
     ]
     out = opened(tmp_path, db_of(due(1), due(2)), acts)
     assert end(out, due(1)) == theirs and kept(out) == []
-    assert "One rating could not be used" in out.seen("notice")
+    assert "One rating was not used: the card had been reviewed on another device" in out.seen(
+        "notice"
+    )
     out = opened(tmp_path, db_of(due(1), due(2)), [*acts, {"press": "Close"}])
     assert out.seen("notice") == ""
 
@@ -416,12 +418,18 @@ def test_a_copy_kept_on_the_device_is_no_reading(tmp_path):
     assert len(end(out, due(1))["log"]) == 2 and not out.shown("c-unsaved")
 
 
-def test_a_view_that_answers_from_its_copy_alone_still_saves(tmp_path):
-    two = [*RATE, {"wait": 1500}, *RATE, {"wait": 100}, {"stop": True}]
-    out = opened(tmp_path, db_of(due(1), due(2)), two, copy=True)
-    assert [len(end(out, due(n))["log"]) for n in (1, 2)] == [2, 2]
-    out = opened(tmp_path, db_of(due(1), due(2)), two, copy=True, online=False)
-    assert [len(end(out, due(n))["log"]) for n in (1, 2)] == [1, 1] and out.shown("c-unsaved")
+def test_a_view_that_answers_from_its_copy_alone_saves_nothing_and_says_so(tmp_path):
+    """A copy may be older than another device's review: the ratings wait for the database itself."""
+    db = db_of(due(1), due(2), **{"deck/summary": {"format": 1, "total": 2}})
+    two = [{"wait": 1500}, *RATE, {"wait": 1500}, *RATE, {"wait": 4000}]
+    for online in (True, False):
+        out = opened(tmp_path, db, [*two, {"stop": True}], copy=True, online=online)
+        assert [w for w in out["writes"] if not w.startswith("deck-ids/")] == [] and len(
+            kept(out)
+        ) == 2
+        assert out.seen("c-unsaved").startswith("Two ratings are not saved yet.")
+    out = opened(tmp_path, db, [*two, {"copy": False}, {"wait": 70000}], copy=True)
+    assert [len(end(out, due(n))["log"]) for n in (1, 2)] == [2, 2] and kept(out) == []
 
 
 @pytest.mark.parametrize("call", ["get", "set"])
@@ -551,7 +559,7 @@ def test_an_unsigned_card_is_never_said_to_be_signed(tmp_path):
     assert "You have signed" not in out.seen("c-unsigned")  # he has signed nothing on it
 
 
-def owner(tmp_path, card, actions, **more):
+def owner(tmp_path, card, actions=(), **more):
     store = more.pop("store", None) or {"schema": 1, "sessions": [], "signing": "since-1"}
     docs = {"deck/signing": {"since": "since-1"}}
     docs.update(more.pop("docs", {}))
@@ -878,3 +886,346 @@ def test_deck_options_can_be_opened_first(tmp_path):
     )
     out = opened(tmp_path, db_of(due(1)), [{"press": "Back to cards"}, *RATE], hash="#deck")
     assert len(end(out, due(1))["log"]) == 2
+
+
+# ---- what is not confirmed proves nothing (the review of 2026-12-23) ---------------------------------
+
+
+NAME = {"deck-ids/one": {"id": "one"}}  # the database has its name
+
+
+def left_waiting(tmp_path, db, n=2):
+    """What the browser holds after ratings given without a connection, the page then closed."""
+    out = opened(tmp_path, db, [{"db": "down"}, *RATE * n, {"stop": True}])
+    assert len(kept(out)) == n
+    return out["storage"]
+
+
+@pytest.mark.parametrize("hash_", ["", "#cards"])
+@pytest.mark.parametrize("copy", ["empty", "old", "pending"])
+def test_waiting_ratings_are_not_judged_by_a_copy(tmp_path, hash_, copy):
+    db = dict(db_of(due(1), due(2), due(3)), **NAME)
+    storage = left_waiting(tmp_path, db)
+    old = {k: dict(v, log=[]) for k, v in db.items() if k.startswith("cards/")}
+    more = (
+        {"pending": True}
+        if copy == "pending"
+        else {"early": [{"cached": {"empty": {}, "old": old}[copy]}]}
+    )
+    wait = [{"wait": 30000}, {"stop": True}]
+    out = opened(tmp_path, db, wait, storage=storage, hash=hash_, **more)
+    assert (
+        len(kept(out)) == 2
+        and "was not used" not in out["seen"]
+        and "were not used" not in out["seen"]
+    )
+    assert not [w for w in out["writes"] if w.startswith("cards/")]
+    if copy != "pending":  # the database answers again
+        then = [{"wait": 9000}, {"cached": None}, {"wait": 130000}]
+        out = opened(
+            tmp_path,
+            db,
+            then,
+            storage=storage,
+            hash=hash_,
+            **more,
+        )
+        assert [len(end(out, due(n))["log"]) for n in (1, 2)] == [2, 2] and kept(out) == []
+
+
+def test_a_card_that_is_not_there_keeps_its_rating_waiting(tmp_path):
+    db = dict(db_of(due(1), due(2), due(3)), **NAME)
+    storage = left_waiting(tmp_path, db, 1)
+    gone = {k: v for k, v in db.items() if k != key(due(1))}
+    out = opened(tmp_path, gone, [{"wait": 9000}, {"stop": True}], storage=storage)
+    assert len(kept(out)) == 1 and out.seen("c-unsaved").startswith(NOT_SAVED)
+
+
+@pytest.mark.parametrize("why", ["copy", "summary", "memory"])
+def test_half_a_deck_is_no_deck_to_work_from(tmp_path, why):
+    """An empty list, or one far too short: nothing is added, written or thrown away, and it can be tried again."""
+    files = str(round_files(tmp_path, {"S0001": [round_card(n) for n in range(1, 7)]}))
+    db = {key(new(n)): dict(due(1), id=new(n)["id"]) for n in range(1, 7)}
+    few = {k: db[k] for k in list(db)[:2]}
+    more = {"files": files, "today": TODAY}
+    if why == "copy":
+        more["early"] = [{"cached": {}}]
+        stored = db
+    elif why == "summary":
+        stored = dict(few, **NAME, **{"deck/summary": {"format": 1, "total": 6, "merged": []}})
+    else:
+        stored = dict(few, **NAME)
+        more["storage"] = {"cme-deck": json.dumps({"n": 6})}
+    out = opened(tmp_path, stored, [{"wait": 5000}, {"stop": True}], **more)
+    assert out["h1"] == ["Your cards could not all be read."] and out["writes"] == []
+    back = [{"put": k, "data": v} for k, v in db.items()] + [
+        {"cached": None},
+        {"press": "Try again", "wait": 5000},
+    ]
+    out = opened(tmp_path, stored, [{"wait": 5000}, *back], **more)
+    assert all(out["db"][k]["log"] == db[k]["log"] for k in db) and out.shown("c-show-answer")
+
+
+def test_from_a_copy_the_cards_are_shown_and_nothing_is_added_until_the_database_answers(tmp_path):
+    files = str(round_files(tmp_path, {"S0002": [round_card(5, session="S0002")]}))
+    db = dict(
+        db_of(due(1), due(2)), **{"deck/summary": {"format": 1, "total": 2, "merged": ["S0001"]}}
+    )
+    out = opened(
+        tmp_path, db, [{"wait": 5000}, {"stop": True}], files=files, early=[{"cached": db}]
+    )
+    assert (
+        out.seen("c-left") == "2 left"
+        and out["writes"] == []
+        and "this device had last" in out.seen("c-status")
+    )
+    out = opened(
+        tmp_path,
+        db,
+        [{"wait": 5000}, {"cached": None}, {"wait": 30000}],
+        files=files,
+        early=[{"cached": db}],
+    )
+    assert key(new(5)) in out["db"] and out["db"]["deck/summary"]["merged"] == ["S0001", "S0002"]
+
+
+def test_a_card_another_device_adds_at_the_same_time_keeps_its_review(tmp_path):
+    files = str(round_files(tmp_path, {"S0001": [round_card(n) for n in range(1, 10)]}))
+    theirs = dict(due(9), log=[[TODAY, 3, 0, 3, "theirs"]])
+    out = opened(tmp_path, {}, files=files, meanwhile={key(new(1)): {key(theirs): theirs}})
+    assert end(out, theirs) == theirs and len([k for k in out["db"] if k.startswith("cards/")]) == 9
+
+
+def test_a_later_file_of_a_round_is_added(tmp_path):
+    files = str(round_files(tmp_path, {"S0001": [round_card(1)], "S0001-rq": [round_card(2)]}))
+    db = dict(db_of(due(1)), **{"deck/summary": {"format": 1, "total": 1, "merged": ["S0001"]}})
+    assert key(new(2)) in opened(tmp_path, db, files=files)["db"]
+
+
+# ---- thrown away on proof alone, and said ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "theirs, said",
+    [
+        (
+            {"log": [["2026-12-10", 3, 0, 6], [TODAY, 1, 12, 0, "x"]]},
+            "the card had been reviewed on another device meanwhile.",
+        ),
+        ({"cloze": "Give {{c1::7 mg}}.", "log": []}, "the card had been rewritten meanwhile."),
+        ({"context": "other"}, None),
+        ({"suspended": "source_changed"}, None),
+        ({"unsigned": False, "signed": TODAY, "cloze": "Give {{c1::1 mg}}."}, None),
+    ],
+)
+def test_a_waiting_rating_goes_only_when_the_card_has_another_review_or_text(
+    tmp_path, theirs, said
+):
+    mark = "[UNSIGNED: no physician has signed this figure] Give {{c1::1 mg}}."
+    mine = due(1, unsigned=True, cloze=mark)
+    db = dict(db_of(mine, due(2), due(3)), **NAME)
+    storage = left_waiting(tmp_path, db, 1)
+    now = dict(mine, **theirs)
+    out = opened(tmp_path, dict(db, **{key(mine): now}), [{"wait": 3000}], storage=storage)
+    if said:
+        assert (
+            out.seen("notice").startswith("One rating was not used: " + said)
+            and end(out, mine) == now
+        )
+    else:
+        assert len(end(out, mine)["log"]) == 2 and {k: end(out, mine)[k] for k in theirs} == theirs
+        assert out.seen("notice") == ""
+
+
+# ---- taken back stays taken back -----------------------------------------------------------------------
+
+
+def test_a_gravestone_keeps_a_rating_away_and_holds_no_text(tmp_path):
+    db = db_of(due(1), due(2))
+    rated = opened(tmp_path, db, RATE)
+    late = {
+        "put": key(due(1)),
+        "data": end(rated, due(1)),
+    }  # the same mark: the clock and the marks are fixed
+    undone = [*RATE, "c-rate-undo", {"wait": 3000}]
+    out = opened(tmp_path, db, [*undone, late, {"reload": True}, {"wait": 3000}])
+    assert end(out, due(1)) == due(1)
+    stone = [v for k, v in out["storage"].items() if k.startswith("cme-rating-u-")]
+    assert len(stone) == 1 and "cloze" not in stone[0] and "mg" not in stone[0]
+    # the right rating goes on the card as it was before, also when the wrong one has landed again
+    out = opened(tmp_path, db, [*undone, late, "c-rate-4"])
+    assert [r[1] for r in end(out, due(1))["log"][1:]] == [4]
+    # and it goes after its time, also when the cards are not opened
+    for days, left in ((29, 1), (31, 0)):
+        out = opened(
+            tmp_path,
+            db,
+            [*undone, {"go": "#"}, {"clock": days * 86400000}, {"reload": True}, {"stop": True}],
+        )
+        assert len([k for k in out["storage"] if k.startswith("cme-rating-u-")]) == left
+
+
+# ---- taps and keys ------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("apart, opens, rates", [(0, False, 1), (200, False, 1), (400, True, 1)])
+def test_a_second_tap_at_the_same_place_is_not_for_what_took_its_place(
+    tmp_path, apart, opens, rates
+):
+    db = db_of(due(1), due(2), due(3))
+    tap = [
+        {"click": "c-rate-3", "finger": True, "wait": apart},
+        {"click": "c-show-answer", "finger": True},
+    ]
+    out = opened(tmp_path, db, ["c-show-answer", {"wait": 1000}, *tap], strict=False)
+    assert out.shown("c-back") == opens and len(end(out, due(1))["log"]) == 1 + rates
+    # nor does the tap that opened the answer rate it
+    tap = [
+        {"click": "c-show-answer", "finger": True, "wait": apart},
+        {"click": "c-rate-3", "finger": True},
+    ]
+    out = opened(tmp_path, db, [{"wait": 1000}, *tap])
+    assert len(end(out, due(1))["log"]) == (2 if apart > 350 else 1)
+
+
+# ---- one browser, two pages ------------------------------------------------------------------------------------
+
+
+def test_what_waits_belongs_to_one_database(tmp_path):
+    db = dict(db_of(due(1), due(2), due(3)), **NAME)
+    for n, storage in enumerate(
+        (left_waiting(tmp_path, db, 1), opened(tmp_path, db, RATE)["storage"])
+    ):
+        assert all(
+            json.loads(v)["deck"] == "one" for k, v in storage.items() if k.startswith("cme-rating")
+        )
+        other = dict(db_of(due(1), due(2), due(3)), **{"deck-ids/two": {"id": "two"}})
+        for db_ in (other, db_of(due(1), due(2), due(3))):  # another name, or none yet
+            out = opened(tmp_path, db_, [{"wait": 9000}], storage=storage)
+            assert end(out, due(1)) == due(1) and len(kept(out)) == 1 - n  # left where it is
+        assert len(end(opened(tmp_path, db, [{"wait": 9000}], storage=storage), due(1))["log"]) == 2
+
+
+def test_two_names_given_at_once_are_both_right(tmp_path):
+    db = dict(db_of(due(1), due(2)), **{"deck-ids/a": {"id": "a"}, "deck-ids/b": {"id": "b"}})
+    storage = left_waiting(tmp_path, db, 1)
+    for name in ("a", "b"):
+        tagged = {
+            k: json.dumps(dict(json.loads(v), deck=name)) if "rating" in k else v
+            for k, v in storage.items()
+        }
+        assert len(end(opened(tmp_path, db, storage=tagged), due(1))["log"]) == 2
+
+
+# ---- what does not pass by itself ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "code, storage, said",
+    [
+        ("quota_exceeded", {}, "The storage of this page is full. Remove some pictures"),
+        (
+            "revoked",
+            {},
+            "no longer connected to your cards. Close it and open it again: it is kept in this browser",
+        ),
+        ("revoked", False, "no longer connected to your cards. Try again before you close it."),
+    ],
+)
+def test_full_or_cut_off_is_said_in_words(tmp_path, code, storage, said):
+    more = {"fail": {"cards/*": 99}, "failCode": code, "storage": storage}
+    out = opened(tmp_path, db_of(due(1), due(2)), [*RATE, {"stop": True}], **more)
+    assert out.seen("c-unsaved").startswith("One rating is not saved yet. ") and said in out.seen(
+        "c-unsaved"
+    )
+    assert "by itself" not in out.seen("c-unsaved")
+
+
+def test_a_pace_given_up_does_not_land_over_the_next(tmp_path):
+    save = lambda n: [{"set": "c-set-new", "value": n}, "c-settings-save"]  # noqa: E731
+    acts = [{"go": "#deck"}, {"hang": "late:30000"}, *save("5"), {"wait": 11000}, {"hang": None}]
+    out = opened(tmp_path, db_of(due(1)), [*acts, *save("20"), {"wait": 40000}])
+    assert out["db"]["deck/settings"]["new_per_day"] == 20
+
+
+# ---- signatures ------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "he did, twice",
+        {"on": "soon"},
+        {"on": 5},
+        "2026-13-40",
+        ["2026-12-01"],
+        True,
+        7,
+        {"on": "2026-12-01 by <b>him</b>"},
+    ],
+)
+def test_a_signature_that_is_no_date_is_none(tmp_path, bad):
+    out = opened(tmp_path, db_of(due(1, signed=bad)), ["c-show-answer"])
+    assert out.seen("c-source") == "Guideline (2024). No signature is recorded for this fact."
+
+
+def signatures(out):
+    return [v for k, v in out["db"].items() if k.startswith("signatures/")]
+
+
+@pytest.mark.parametrize(
+    "state", [{"setting_up": True}, {"since": "another"}, {"since": "since-1", "setting_up": True}]
+)
+def test_signing_taken_back_while_the_page_is_open_signs_nothing(tmp_path, state):
+    card = due(1, rests_on=[CLAIM], signed=False)
+    taken = {"put": "deck/signing", "data": state}
+    out = owner(tmp_path, card, [SIGN[0], SIGN[1], taken, SIGN[2]])
+    assert (
+        signatures(out) == []
+        and "nothing was signed" in out.seen("c-status")
+        and not out.shown("c-claims")
+    )
+    # nor is an earlier one counted, or undone, once it is known
+    away = [{"visibility": "hidden"}, {"clock": 400000}, {"visibility": "visible"}, {"wait": 5000}]
+    out = owner(tmp_path, card, [*SIGN, taken, *away, "c-show-answer"], strict=False)
+    assert "Signed by" not in out.seen("c-source") and not out.shown("c-claims")
+    out = owner(tmp_path, card, [*SIGN, taken, {"press": "Undo", "in": "c-claims"}])
+    assert len(signatures(out)) == 1 and "nothing was changed" in out.seen("c-status")
+
+
+def test_a_signature_said_not_to_be_saved_is_not_carried_out_later(tmp_path):
+    card = due(1, rests_on=[CLAIM], signed=False)
+    lost = [*SIGN[:2], {"hang": "answer"}, SIGN[2], {"late": True}, {"hang": None}]
+    out = owner(tmp_path, card, lost)
+    assert out.seen("c-sign-err").startswith("Not saved.") and len(signatures(out)) == 1
+    out = owner(tmp_path, card, [*lost, {"wait": 700}, "c-sign-go"])  # tapped again: the same entry
+    assert (
+        len(signatures(out)) == 1
+        and signatures(out)[0]["done"]
+        and "Signed." in out.seen("c-status")
+    )
+    out = owner(tmp_path, card, [*lost, {"reload": True}, {"wait": 5000}])
+    assert signatures(out) == []
+    # one that lands after it was given up is taken out while the page is open
+    late = [
+        *SIGN[:2],
+        {"hang": "late:20000"},
+        SIGN[2],
+        {"wait": 11000},
+        {"hang": None},
+        {"wait": 20000},
+    ]
+    assert signatures(owner(tmp_path, card, late)) == []
+
+
+def test_a_signature_undone_does_not_come_back(tmp_path):
+    card = due(1, rests_on=[CLAIM], signed=False)
+    signed = signatures(owner(tmp_path, card, SIGN))[0]
+    undo = [*SIGN, {"press": "Undo", "in": "c-claims"}]
+    probe = owner(tmp_path, card, undo)
+    assert signatures(probe) == []
+    (name,) = [k for k in probe["storage"] if k.startswith("cme-no-signature-")]
+    back = dict(signed, id=name[len("cme-no-signature-") :])
+    docs = {"signatures/" + back["id"]: back}
+    out = owner(tmp_path, card, docs=docs, storage=probe["storage"])
+    assert signatures(out) == []

@@ -16,9 +16,11 @@
 //   listHangs: true                     lists wait for lists("answer")
 //   meanwhile: {<path>: {<path>: <doc>}} another device's documents, there just before the page first writes <path>
 //   copy: true                          every read is answered from the copy this device kept
+//   pending: true                       every read still holds a write of this page's own that nobody has confirmed
+//   failCode: <code>                    what `fail` fails with (default "unavailable"; "quota_exceeded", "revoked")
 // Switches while it runs (`sw`): down (every call fails), hung: "get" | "set" | "answer" (a read or a write is
-// never answered; "answer": the write lands all the same), cached: {<path>: <doc>} | null (documents come
-// from this older copy), unreadable: Set of paths whose reads fail.
+// never answered; "answer": the write lands all the same; "late:<ms>": it lands, and answers, that much later),
+// cached: {<path>: <doc>} | null (documents and lists come from this older copy), unreadable: Set of paths whose reads fail.
 // As in the real one: snapshots and their data are frozen, a query gives at most 1000 documents, a path has
 // the right number of parts, a document is an object of at most 256 KiB, and what is stored is a copy.
 function folioMock(o) {
@@ -32,11 +34,11 @@ function folioMock(o) {
   const docs = o.db ? copyOf(o.db) : null;
   const m = {docs, writes: [], wrote: [], reads: [], saved: [], listeners: [], sw: {down: false, hung: null, cached: null, unreadable: new Set()}};
   const released = [], waiting = [];
-  const snap = (p, data, copy) => { const d = frozen(copyOf(data)); return Object.freeze({id: p.split("/").pop(), exists: d !== undefined && d !== null, data: () => d === null ? undefined : d, metadata: Object.freeze({fromCache: !!copy, hasPendingWrites: false})}); };
+  const snap = (p, data, copy) => { const d = frozen(copyOf(data)); return Object.freeze({id: p.split("/").pop(), exists: d !== undefined && d !== null, data: () => d === null ? undefined : d, metadata: Object.freeze({fromCache: !!copy, hasPendingWrites: !!o.pending})}); };
   const answer = async () => { await later(o.latency || 0); if (m.sw.down) throw no("unavailable", "offline"); };
   const checkPath = (p, even) => { const n = String(p).split("/"); if ((n.length % 2 === 0) !== even || n.some((x) => !/^(?!\.\.?$)[A-Za-z0-9_\-.~:@+]{1,200}$/.test(x))) throw new TypeError("bad " + (even ? "document" : "collection") + " path: " + p); };
   const tell = () => { for (const l of m.listeners.slice()) l(); };
-  const failing = (key) => { if (o.fail && o.fail[key] > 0) { o.fail[key]--; throw no("unavailable", "offline"); } };
+  const failing = (key) => { if (o.fail && o.fail[key] > 0) { o.fail[key]--; throw no(o.failCode || "unavailable", "offline"); } };
 
   function ref(p) {
     checkPath(p, true);
@@ -60,6 +62,7 @@ function folioMock(o) {
         const text = JSON.stringify(data), put = () => { docs[p] = JSON.parse(text); m.writes.push(p); m.wrote.push({path: p, data: JSON.parse(text)}); tell(); };
         if (text.length > 256 * 1024) throw no("invalid_argument", "a document over 256 KiB");
         if (m.sw.hung === "answer") { put(); return never(); }
+        if (/^late:/.test(m.sw.hung)) { await later(+m.sw.hung.slice(5)); return put(); }
         await answer(); failing(at + "/*"); failing(p); put();
       },
       async update(data) { if (!docs[p]) throw no("invalid_argument", "no such document"); return this.set(Object.assign({}, docs[p], data)); },
@@ -73,7 +76,8 @@ function folioMock(o) {
     checkPath(p, false);
     const more = (x) => query(p, Object.assign({}, f, x));
     const match = () => {
-      let list = Object.keys(docs).filter((k) => k.startsWith(p + "/") && k.split("/").length === p.split("/").length + 1).map((k) => ({k, d: docs[k]}));
+      const docs_ = m.sw.cached || docs;
+      let list = Object.keys(docs_).filter((k) => k.startsWith(p + "/") && k.split("/").length === p.split("/").length + 1).map((k) => ({k, d: docs_[k]}));
       for (const [field, op, v] of f.where || []) list = list.filter((x) => OPS[op](x.d[field], v));
       const key = (x) => f.order ? x.d[f.order] : x.k, dir = f.desc ? -1 : 1;
       list.sort((a, b) => key(a) === undefined ? 1 : key(b) === undefined ? -1 : key(a) < key(b) ? -dir : key(a) > key(b) ? dir : 0);
@@ -87,11 +91,11 @@ function folioMock(o) {
       async get() {
         m.reads.push(p);
         if (m.sw.hung === "get") return never();
-        const list = match().map((x) => snap(x.k, x.d, o.copy));
+        const list = match().map((x) => snap(x.k, x.d, o.copy || m.sw.cached));
         if (o.listHangs) await new Promise((r) => { released.push(r); });
         await answer();
         if (m.sw.unreadable.has(p)) throw no("unavailable", "offline");
-        return Object.freeze({docs: list, size: list.length, empty: !list.length, metadata: Object.freeze({fromCache: !!o.copy, hasPendingWrites: false}), docChanges: () => []});
+        return Object.freeze({docs: list, size: list.length, empty: !list.length, metadata: Object.freeze({fromCache: !!(o.copy || m.sw.cached), hasPendingWrites: !!o.pending}), docChanges: () => []});
       },
     });
   }

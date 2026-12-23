@@ -19,12 +19,12 @@ SCHEDULE = ("state", "s", "d", "last", "due", "reps", "lapses", "log")
 TELLS = {
     "js/cards.js": [
         [
-            "    drop(e); dropCopy(e);\n    if (now) read.set(e.id, now);",
-            "    drop(e); dropCopy(e); _lost(e.k);\n    if (now) read.set(e.id, now);",
+            "    drop(e); dropCopy(e);\n    read.set(e.id, now);",
+            "    drop(e); dropCopy(e); _lost(e.k);\n    read.set(e.id, now);",
         ],
         [
-            "          drop(e); dropCopy(e); read.set(now.id, now);",
-            "          drop(e); dropCopy(e); _stands(e.of); read.set(now.id, now);",
+            "          drop(e); dropCopy(e); takenBack.delete(e.of);",
+            "          drop(e); dropCopy(e); _stands(e.of); takenBack.delete(e.of);",
         ],
     ]
 }
@@ -102,10 +102,11 @@ def wrong(tmp_path, before, out):
     return bad
 
 
-@pytest.mark.parametrize("seed", range(1, 25))
-def test_every_rating_is_kept_once_whatever_the_connection_does(tmp_path, seed):
-    before, out = play(tmp_path, seed=seed, steps=90, faults=0.35)
-    assert len(out["given"]) >= 5
+@pytest.mark.parametrize("tabs", [False, True])
+@pytest.mark.parametrize("seed", range(1, 121))
+def test_every_rating_is_kept_once_whatever_the_connection_does(tmp_path, seed, tabs):
+    before, out = play(tmp_path, seed=seed, steps=90, faults=0.35, tabs=tabs)
+    assert len(out["given"]) >= 2
     assert wrong(tmp_path, before, out) == []
 
 
@@ -128,4 +129,33 @@ def test_two_ratings_of_one_card_on_two_devices(tmp_path):
     assert [e.get("lost", False) for e in out["given"]] == [True, False]
     (now,) = [v for k, v in out["db"].items() if k.startswith("cards/")]
     assert [r[1] for r in now["log"]] == [3] and wrong(tmp_path, before, out) == []
-    assert "could not be used" in out["seen"][1] or "changed meanwhile" in out["seen"][1]
+    assert "was not used" in out["seen"][1] or "changed meanwhile" in out["seen"][1]
+
+
+def test_the_right_rating_after_an_undo_whose_first_write_lands_late(tmp_path):
+    acts = [
+        ["A", "faults", ["late:25000"]],
+        ["A", "rate", 1],
+        ["A", "wait", 3000],
+        ["A", "undo", None],
+    ]
+    acts += [["A", "wait", 23000], ["A", "rate", 3]]
+    for more in ({"reopen": False}, {}):
+        before, out = play(tmp_path, deck(1), script=acts, **more)
+        (now,) = [v for k, v in out["db"].items() if k.startswith("cards/")]
+        assert [r[1] for r in now["log"]] == [3] and wrong(tmp_path, before, out) == []
+        assert not any(e.get("lost") for e in out["given"])
+
+
+def test_a_rating_taken_back_in_one_window_is_not_saved_by_another(tmp_path):
+    fails = [
+        ["A", "faults", ["fail"] * 3],
+        ["A", "rate", 4],
+        ["A", "wait", 500],
+        ["B", "close", None],
+    ]
+    acts = [*fails, ["B", "wait", 2000], ["A", "undo", None]]
+    before, out = play(tmp_path, deck(1), script=acts, tabs=True)
+    assert wrong(tmp_path, before, out) == [] and out["given"][0]["undone"]
+    (now,) = [v for k, v in out["db"].items() if k.startswith("cards/")]
+    assert now["log"] == []

@@ -157,39 +157,33 @@
   // Another window or device may have reviewed, rewritten or set aside a card since it was read here, and a
   // write from here would put its old text and schedule back. The database has no transactions, so each card
   // is read again just before it is written, and one write follows another.
+  // "Not there" is believed only when the database itself says so (Folio.db.sure), never on the word of a copy.
   const read = new Map();                          // card id → the card as last read from the database or written there
-  let complete = false;                            // the cards were last listed from the database, not from a kept copy
-  const text = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
-    ? Object.fromEntries(Object.keys(x).filter(n => x[n] !== null && x[n] !== undefined).sort().map(n => [n, x[n]])) : x);
-  const same = (a, b) => !!a && !!b && text(a) === text(b);
+  let partial = false;                             // the cards were listed from a copy: nothing is added or worked out from them
+  const text = F.textOf, same = F.same;
   let turn = Promise.resolve();
   const inTurn = (fn) => { const p = turn.then(fn); turn = p.catch(() => {}); return p; };
 
-  // A write that nobody answered in time was given up, but may still land, and would then put an old card
-  // over a newer one. When it does, and this page has read or written a newer one since, that is written again.
-  const strays = new Map();                        // card id → the documents under way
+  // A write that nobody answered in time was given up, but may still land. When it does and is not what this
+  // page holds by then, the card as last confirmed is written again (what waits for it goes on top).
   async function putDoc(card){
-    try { await F.db.set("cards/" + card.id, card); }
+    try { await F.db.set("cards/" + card.id, card, {own: true}); }
     catch (e) {
-      if (e && e.late && e.call) {
-        const list = strays.get(card.id) || strays.set(card.id, []).get(card.id);
-        const was = text(read.get(card.id) || null);
-        list.push(card);
-        const over = () => { list.splice(list.indexOf(card), 1); if (!list.length) strays.delete(card.id); };
-        e.call().then(() => { over(); const mine = read.get(card.id); if (mine && text(mine) !== was && !same(mine, card)) { ratings.push({op: "mend", id: card.id, doc: card}); work(); } }, over);
-      }
+      if (e && e.late) e.call().then(() => {
+        const id = card.id, k = (card.log || []).map(r => r[4]).pop(), mine = read.get(id);
+        if (same(cards.find(c => c.id === id), card)) read.set(id, card);
+        else if (mine && !same(mine, card) && !ratings.some(x => x.op === "rate" && x.k === k)) { ratings.push({op: "mend", id, doc: card}); work(); }
+      }, () => {});
       throw e;
     }
   }
   async function putCard(card){ await putDoc(card); read.set(card.id, card); }
-  // "write": it is as it was read here. "moved": changed elsewhere, and taken over as it is there; what was to
-  // be written is not. "saved": it is there already (a write whose answer was lost). A card changed here
-  // alone, its write refused, is written as usual: `read` holds it as the database had it.
+  // "write": it is as it was read here, or is confirmed not to be there. "moved": changed elsewhere, and taken
+  // over as it is there; what was to be written is not. "saved": it is there already (a write whose answer was
+  // lost). A card changed here alone, its write refused, is written as usual: `read` holds it as the database had it.
   async function look(next){
-    if (complete && !read.has(next.id)) return "write";            // new: the list just read did not hold it
-    const now = await F.db.get("cards/" + next.id);
-    // a copy kept on the device proves nothing against what this page read itself: it may be older
-    if (!now || F.db.copyOnly && read.has(next.id) || same(now, read.get(next.id))) return "write";
+    const now = cleaned(await F.db.sure("cards/" + next.id));
+    if (!now || same(now, read.get(next.id))) return "write";
     read.set(now.id, now);
     if (same(now, next)) return "saved";
     rebuild(now.id);
@@ -204,7 +198,8 @@
   // Writes the changed cards one by one, each read again first; what was written stays written when one
   // fails. Returns whether any had been changed elsewhere, and was not written; `whole`: then none is (a
   // statement's blanks go together). `each(n)` after each, `wrote` collects them.
-  const putAll = (changed, o) => inTurn(async () => {
+  const putAll = (changed, o) => o && o.open ? writeAll(changed, o) : inTurn(() => writeAll(changed, o));       // `open`: the caller has the turn
+  async function writeAll(changed, o){
     const {whole, each, wrote} = o || {};
     let n = 0, moved = false;
     try {
@@ -223,12 +218,12 @@
       }
     } finally { if (n) scheduleSummary(); }
     return moved;
-  });
+  }
   // The same for changes worked out from the cards (`make`): worked out again on a card changed elsewhere,
   // as it is now. Returns the cards written.
-  async function putFrom(make, each){
+  async function putFrom(make, each, open){
     const wrote = [];
-    for (let k = 0; k < 5; k++) if (!await putAll(make(), {each, wrote})) return wrote;
+    for (let k = 0; k < 5; k++) if (!await putAll(make(), {each, wrote, open})) return wrote;
     throw new Error("changed again and again");
   }
   // Is the card on the screen no longer the one the page holds (another's version was taken over, or a claim
@@ -247,26 +242,32 @@
   // database has it: tried at once, then after 5, 15 and 45 seconds and every minute, when the connection or
   // the learner is back, and on "Try now". This browser's storage has a second copy, for a page closed
   // meanwhile. An entry:
-  //   {k, op: "rate", id, g, day, keep, base, face, at, tried, own}
+  //   {k, op: "rate", deck, id, g, day, keep, base, face, log, at, tried, own}
   //     k     its mark, unlike any other. It is the fifth part of the review in the card's log, so that a
   //           rating is known again however often it is tried and whether or not an answer came
+  //     deck  the database it belongs to (deck-ids/), since a browser may keep one storage for two pages
+  //     base, face, log   the card it was given on, its text and its schedule with the reviews, as numbers
   //     own   the card as it was here, when it had a change that the database does not have yet
-  //     base  the card it was given on, as a number. The stored card must still be that: otherwise somebody
-  //           else reviewed, rewrote or set it aside, and the rating is not used, and says so. Only a
-  //           suggestion, its answer or a signature may have come since: that is kept, with the rating on top
-  //   {k, op: "undo", of, id, before, after}   takes the rating `of` back: the document from before, if the card
-  //           is still as the rating left it
+  //   {k: "u-…", op: "undo", deck, of, id, was, face, log, at}   takes the rating `of` back; `was`: the schedule before it
   //   {op: "mend", id, doc}   a write given up on has landed over a newer one (in memory only)
-  // What is done stays in the storage for three days as a receipt. Should a late write land over it, another
-  // device's or this one's from before it was closed, the next opening finds the rating missing from the card's
-  // log (or one taken back in it again) and puts that right, or says that it cannot.
-  const RATED = ["", "Again", "Hard", "Good", "Easy"], KEY = "cme-rating-", WAITS = [5000, 15000, 45000, 60000], RECEIPT = 3 * 864e5;
+  // A rating just given goes on the very card that was read, as every write does; if that changed, it is
+  // shown anew. One that had to wait is thrown away only on proof: its mark is in the stored log, or the
+  // stored card has another review or another text by now. What else changed there is kept, with the rating on
+  // top. A card that cannot be read, or is said not to be there, is no proof: the rating waits.
+  // What is done stays in the storage: a rating for three days, as a receipt, and one taken back for thirty, as
+  // a gravestone. Should a late write, another device's or another window's, undo either, the next opening
+  // finds it and puts it right, or says that it cannot.
+  const RATED = ["", "Again", "Hard", "Good", "Easy"], KEY = "cme-rating-", WAITS = [5000, 15000, 45000, 60000], KEEP = {rate: 3 * 864e5, undo: 30 * 864e5};
   const ratings = [];
   let lastAt = 0, last = null, working = null, more = false, retry = null, step = 0;
   const hash = (t) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
     a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
-  const faceOf = (c) => hash(text([c.cloze, c.blank]));
-  const baseOf = (c) => hash(text(Object.assign({}, c, {suggestion: null, reply: null, signed: null})));
+  const SCHEDULE = ["state", "s", "d", "last", "due", "reps", "lapses", "reply"];
+  const faceOf = (c) => hash(text([DeckSigning.bare(c), c.blank]));
+  const logOf = (c) => hash(text([c.state, c.s, c.d, c.last, c.due, c.reps, c.lapses, c.log]));
+  // a suggestion, its answer and a physician's signature change nothing of what was rated
+  const baseOf = (c) => hash(text(Object.assign({}, c, {cloze: DeckSigning.bare(c), unsigned: null, suggestion: null, reply: null, signed: null})));
+  const fits = (c, e) => baseOf(c) === e.base || !e.own && faceOf(c) === e.face && logOf(c) === e.log;
   const has = (c, k) => !!c && Array.isArray(c.log) && c.log.some(r => Array.isArray(r) && r[4] === k);
   const newMark = () => { const r = new Uint32Array(2); try { crypto.getRandomValues(r); } catch (e) { r[0] = Math.random() * 2 ** 32; r[1] = Math.random() * 2 ** 32; } return Date.now().toString(36) + "-" + r[0].toString(36) + r[1].toString(36); };
   const stamp = () => (lastAt = Math.max(lastAt + 1, Date.now()));
@@ -275,31 +276,80 @@
     next.log[next.log.length - 1].push(e.k);
     return next;
   }
-  const keepCopy = (e) => { if (e.k) F.local.set(KEY + e.k, Object.assign({}, e, {before: e.op === "undo" ? e.before : undefined})); };
+  const FIELDS_KEPT = ["k", "op", "deck", "id", "g", "day", "keep", "base", "face", "log", "at", "tried", "own", "of", "was", "quiet", "landed"];
+  const plain = (e) => Object.fromEntries(FIELDS_KEPT.filter(f => e[f] !== undefined).map(f => [f, e[f]]));
+  const keepCopy = (e) => { if (e.k) e.unkept = !F.local.set(KEY + e.k, plain(e)); };
   const dropCopy = (e) => { if (e.k) F.local.del(KEY + e.k); };
-  const sound = (e) => !!e && typeof e === "object" && typeof e.k === "string" && typeof e.id === "string" && Number.isFinite(e.at)
-    && (e.op === "rate" ? [1, 2, 3, 4].includes(e.g) && /^\d{4}-\d{2}-\d{2}$/.test(e.day) && e.keep > 0 && typeof e.base === "string" : e.op === "undo" && typeof e.of === "string" && !!e.before && e.before.id === e.id);
-  // The second copies of this browser. Another window's are among them: trying one twice changes nothing.
+  const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) && !isNaN(Date.parse(d)) && new Date(Date.parse(d)).toISOString().slice(0, 10) === d;
+  const isNum = (v) => typeof v === "string" && /^[a-z0-9]{1,14}$/.test(v);
+  const sound = (e) => !!e && typeof e === "object" && typeof e.k === "string" && /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/.test(String(e.id)) && Number.isFinite(e.at) && isNum(e.face) && isNum(e.log)
+    && (e.op === "rate" ? [1, 2, 3, 4].includes(e.g) && isDay(e.day) && e.keep > 0 && e.keep < 1 && isNum(e.base) : e.op === "undo" && typeof e.of === "string" && !!e.was && typeof e.was === "object");
+  // The second copies of this browser that belong to this deck. Another window's are among them: trying one
+  // twice changes nothing. What nobody can read goes.
   function copies(){
-    const out = [];
+    const out = [], junk = [];
     try {
       const s = window.localStorage;
-      for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k && k.startsWith(KEY)) { const e = F.local.get(k); if (sound(e) && KEY + e.k === k) out.push(e); } }
+      for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k && k.startsWith(KEY)) { const e = F.local.get(k); if (sound(e) && KEY + e.k === k) { if (ours(e)) out.push(e); } else junk.push(k); } }
     } catch (e) { /* no storage here */ }
+    junk.forEach(F.local.del);
     return out;
+  }
+  // Receipts and gravestones past their time go, wherever the page is opened.
+  function sweep(){ for (const e of copies()) if (e.landed && Date.now() - e.at > KEEP[e.op]) dropCopy(e); }
+
+  // Which database is this? Its names stand in deck-ids/<name>, random ones: a device that finds none gives it
+  // one. Two devices at once give it two, and both are right, so no name is ever written over.
+  const MADE = "cme-deck-made";
+  let names = null, made = F.local.get(MADE);                     // `made`: given here, and not known to be stored yet
+  const ours = (e) => !e.deck || !names || names.has(e.deck) || e.deck === made;
+  const deckName = () => made || (names ? [...names].sort()[0] : undefined);
+  async function whichDeck(){
+    if (names && !made) return;
+    const all = await F.db.list("deck-ids");
+    if (all.copy) throw new Error("not confirmed");
+    names = new Set(all.map(d => String(d.id)));
+    const stored = () => { names.add(made); made = null; F.local.del(MADE); };
+    if (made && names.has(made)) stored();
+    if (!made && !names.size) { made = F.local.get(MADE) || newMark(); F.local.set(MADE, made); }        // another window may have begun
+    if (made) F.db.set("deck-ids/" + made, {id: made}).then(stored, () => { /* asked again with the next rating */ });
+    for (const e of ratings) if (e.k && !e.deck) { e.deck = deckName(); keepCopy(e); }
+  }
+
+  // What was taken back here: its gravestone, in this page's memory and in the storage.
+  const takenBack = new Map();
+  const grave = (k) => { if (!k) return null; if (takenBack.has(k)) return takenBack.get(k); const u = F.local.get(KEY + "u-" + k); return sound(u) && u.of === k && ours(u) ? u : null; };
+  // The card without its last review, when that is the one `u` takes back; else null.
+  function reversed(c, u){
+    const l = c && Array.isArray(c.log) ? c.log : [];
+    if (!l.length || l[l.length - 1][4] !== u.of) return null;
+    const out = Object.assign({}, c, {log: l.slice(0, -1)});
+    for (const f of SCHEDULE) { delete out[f]; if (f in u.was) out[f] = u.was[f]; }
+    return logOf(out) === u.log ? out : null;
+  }
+  // The card without a rating that was taken back here, should one have come back.
+  function cleaned(c){
+    for (let i = 0; c && i < 5; i++) { const l = c.log || [], u = l.length ? grave(l[l.length - 1][4]) : null, was = u && reversed(c, u); if (!was) break; c = was; }
+    return c;
   }
   // Takes over what an earlier visit, or the version of the page before this one, left waiting.
   function adopt(list){
     const have = new Set(ratings.map(e => e.k));
-    for (const e of list) if (sound(e) && !e.landed && !have.has(e.k)) { have.add(e.k); lastAt = Math.max(lastAt, e.at); ratings.push(e); }
+    for (const e of list) {
+      if (!sound(e) || e.landed || have.has(e.k) || !ours(e)) continue;
+      if (e.op === "rate" && grave(e.k)) { dropCopy(e); continue; }          // taken back in another window
+      have.add(e.k); lastAt = Math.max(lastAt, e.at); ratings.push(e);
+      if (e.op === "undo") takenBack.set(e.of, e);
+    }
     ratings.sort((a, b) => (a.at || 0) - (b.at || 0));
   }
   // The receipts against the cards just listed (never against a copy, which may be older).
   function checkReceipts(){
+    sweep();
     for (const e of copies()) {
-      if (!e.landed) continue;
       const c = read.get(e.id), undo = e.op === "undo";
-      if (Date.now() - e.at > RECEIPT || !c || !undo && e.face !== faceOf(c)) dropCopy(e);        // old, or the card was rewritten since
+      if (!e.landed || !c) continue;
+      if (!undo && (grave(e.k) || e.face !== faceOf(c))) dropCopy(e);        // taken back, or the card was rewritten since
       else if (undo ? has(c, e.of) : !has(c, e.k)) { delete e.landed; adopt([e]); }
     }
   }
@@ -307,41 +357,46 @@
   // same when nothing changed: `outOfDate` goes by that.
   function rebuild(id){ const c = expected(id); if (c && !same(cards.find(x => x.id === id), c)) take(c); }
   function expected(id){
-    let c = read.get(id);
+    let c = cleaned(read.get(id));
     if (!c) return null;
-    for (const e of ratings) {
-      if (e.id !== id) continue;
-      if (e.op === "undo") { if (has(c, e.of)) c = e.before; }
-      else if (e.op === "rate" && !has(c, e.k) && baseOf(c) === e.base) c = rated(c, e);
-    }
+    for (const e of ratings) if (e.id === id && e.op === "rate" && !has(c, e.k) && fits(c, e)) c = rated(c, e);
     return c;
   }
   const drop = (e) => { const i = ratings.indexOf(e); if (i >= 0) ratings.splice(i, 1); return i >= 0; };
   function landed(e, card){
     read.set(e.id, card);
     if (!drop(e)) return;                                         // taken back while it was being saved
-    keepCopy({k: e.k, op: "rate", id: e.id, g: e.g, day: e.day, keep: e.keep, base: e.base, face: e.face, at: e.at, landed: true});
+    const u = grave(e.k);
+    if (u) { dropCopy(e); adopt([Object.assign({}, u, {landed: undefined})]); more = true; }        // in another window
+    else keepCopy({k: e.k, op: "rate", deck: e.deck, id: e.id, g: e.g, day: e.day, keep: e.keep, base: e.base, face: e.face, log: e.log, at: e.at, landed: true});
     if (ready) { rebuild(e.id); scheduleSummary(); keepDays(); }
   }
+  // There is proof that the rating cannot be used: it goes, and the learner is told what happened.
+  const lost = {reviewed: 0, rewritten: 0};
   function refused(e, now){
+    const why = faceOf(now) !== e.face ? "rewritten" : "reviewed", live = last && last.e === e;
     drop(e); dropCopy(e);
-    if (now) read.set(e.id, now);
+    read.set(e.id, now);
     if (ready) rebuild(e.id);
-    const live = last && last.e === e;
     if (live) offerRateUndo(null);
     if (live && ready && at() === "cards") {
       movedOn();
       if ($("back").hidden && !cramList) showCard();
       return;
     }
-    lost++;
-    F.notice(`${capital(count(lost, "rating"))} could not be used: the ${lost === 1 ? "card was" : "cards were"} reviewed or changed on another device meanwhile. ${lost === 1 ? "It is" : "They are"} shown when due.`,
-      {key: "ratings-lost", action: {label: "Close", run: () => { lost = 0; F.notice.clear("ratings-lost"); }}});
+    lost[why]++;
+    const n = lost.reviewed + lost.rewritten, one = n === 1;
+    F.notice(`${capital(count(n, "rating"))} ${one ? "was" : "were"} not used: the ${one ? "card had" : "cards had"} been ${!lost.rewritten ? "reviewed on another device" : !lost.reviewed ? "rewritten" : "reviewed or rewritten"} meanwhile.`,
+      {key: "ratings-lost", action: {label: "Close", run: () => { lost.reviewed = lost.rewritten = 0; F.notice.clear("ratings-lost"); }}});
   }
-  let lost = 0;
-  // One entry, once. Throws when the database could not be asked or did not take it.
+  // One entry, once. Throws when the database could not be asked, did not confirm or did not take it.
   async function settle(e){
-    let now = await F.db.get("cards/" + e.id);
+    if (e.op !== "mend") {
+      await whichDeck();
+      if (!ours(e)) { drop(e); return; }                          // another page's: left where it is
+      if (e.op === "rate" && grave(e.k)) { drop(e); dropCopy(e); if (ready) rebuild(e.id); return; }
+    }
+    let now = await F.db.sure("cards/" + e.id);
     if (!ratings.includes(e)) return;                             // taken back meanwhile
     if (e.op === "mend") {
       const mine = read.get(e.id);
@@ -349,33 +404,34 @@
       drop(e);
       return;
     }
-    const mark = e.op === "undo" ? e.of : e.k;
-    if (F.db.copyOnly && read.has(e.id) && !has(now, mark)) now = read.get(e.id);       // as in look()
     if (e.op === "undo") {
-      if (has(now, mark)) {
-        if (hash(text(now)) !== e.after) {
-          drop(e); dropCopy(e); read.set(now.id, now);
+      if (has(now, e.of)) {
+        const was = reversed(now, e);
+        if (!was) {                                               // reviewed again on top of it
+          drop(e); dropCopy(e); takenBack.delete(e.of); read.set(now.id, now);
           if (ready) { rebuild(e.id); if (cur && cur.id === e.id && outOfDate()) showCard(); }
           return status("This card was changed meanwhile, in another window or on another device, so the rating stands.", true);
         }
-        await putDoc(e.before);
-        now = e.before;
+        await putDoc(was);
+        now = was;
       }
       if (now) read.set(e.id, now);
       drop(e);
-      if (now && !same(now, e.before)) {                          // the rating is not there, nor is the card from before it
-        dropCopy(e);
-        if (ready) { rebuild(e.id); if (cur && cur.id === e.id && outOfDate()) showCard(); movedOn(); }
-        return;
-      }
-      keepCopy(Object.assign({}, e, {landed: true}));
-      if (ready) { rebuild(e.id); scheduleSummary(); keepDays({gone: e.day}); }
+      const was = Object.assign({}, e.was); delete was.reply;     // a gravestone holds no words
+      const stone = Object.assign({}, e, {was, landed: true});
+      takenBack.set(e.of, stone); keepCopy(stone);
+      if (!ready) return;
+      rebuild(e.id);
+      if (now && (faceOf(now) !== e.face || logOf(now) !== e.log)) { if (cur && cur.id === e.id && outOfDate()) showCard(); movedOn(); return; }     // the rating is not there, nor is the card from before it
+      scheduleSummary(); keepDays({gone: e.day});
       return;
     }
     if (has(now, e.k)) return landed(e, now);
-    if (!now || baseOf(now) !== e.base) return refused(e, now);
-    const next = rated(now, e);
-    Object.assign(e, {before: now, after: hash(text(next)), tried: true});
+    if (!now) throw new Error("not there");                       // no proof of anything: it waits
+    const on = cleaned(now), live = last && last.e === e && !e.failed && ready && at() === "cards";
+    if (live || e.own ? baseOf(on) !== e.base : !fits(on, e)) return refused(e, now);
+    const next = rated(on, e);
+    e.tried = true; e.on = on;
     keepCopy(e);
     await putDoc(next);
     landed(e, next);
@@ -393,7 +449,7 @@
           if (stuck.has(e.id) || !ratings.includes(e)) continue;
           try { await inTurn(() => ratings.includes(e) ? settle(e) : null); }
           catch (err) {
-            e.failed = true; stuck.add(e.id); paintUnsaved();
+            e.failed = true; e.code = err && err.code; stuck.add(e.id); paintUnsaved();
             if (err && err.late) {                                // nobody answers: the others are tried first next time
               const mine = ratings.filter(x => x.id === e.id);
               mine.forEach(drop); ratings.push(...mine);
@@ -413,7 +469,12 @@
   function paintUnsaved(){
     const list = waitingOnes(), n = list.filter(e => e.op === "rate").length, u = list.length - n;
     const what = [n ? count(n, "rating") : "", u ? (u === 1 ? "one rating taken back" : count(u, "rating") + " taken back") : ""].filter(Boolean);
-    const say = what.length ? `${capital(F.list(what))} ${list.length === 1 ? "is" : "are"} not saved yet. Keep the page open and it tries again by itself.` : "";
+    const one = list.length === 1, codes = list.map(e => e.code), safe = list.every(e => !e.unkept);
+    // two things that do not pass by themselves (the runtime's own names for them)
+    const then = codes.includes("quota_exceeded") ? "The storage of this page is full. Remove some pictures under Deck options, then try again."
+      : codes.some(c => c === "revoked" || c === "not_granted") ? `This page is no longer connected to your cards. ${safe ? `Close it and open it again: ${one ? "it is" : "they are"} kept in this browser until then.` : "Try again before you close it."}`
+      : "Keep the page open and it tries again by itself.";
+    const say = what.length ? `${capital(F.list(what))} ${one ? "is" : "are"} not saved yet. ${then}` : "";
     const here = built && at() === "cards";
     if (built) { $("unsaved").hidden = !say; if ($("unsaved-say").textContent !== say) $("unsaved-say").textContent = say; }
     if (say && !here) F.notice(say, {key: "ratings", action: {label: "Try now", run: tryNow}}); else F.notice.clear("ratings");
@@ -441,10 +502,10 @@
     // A card reviewed at 01:00 before the day ended at 04:00, or in a time zone further east, has a review
     // dated tomorrow: this one is dated the same, so that a card's log never goes back in time.
     const day = cur.last && daysBetween(today, cur.last) === 1 ? cur.last : today;
-    const e = {k: newMark(), op: "rate", id: cur.id, g, day, keep: set.retention, base: baseOf(cur), face: faceOf(cur), at: stamp(), tried: false};
+    const e = {k: newMark(), op: "rate", deck: deckName(), id: cur.id, g, day, keep: set.retention, base: baseOf(cur), face: faceOf(cur), log: logOf(cur), at: stamp(), tried: false};
     // changed here, but that was not saved (an edit made while signing): it is saved with the rating
     const known = expected(cur.id);
-    if (known && !same(known, cur)) Object.assign(e, {own: cur, base: baseOf(known)});
+    if (known && !same(known, cur)) Object.assign(e, {own: cur, base: baseOf(known), log: logOf(known)});
     const card = cur, next = rated(card, e);
     ratings.push(e); keepCopy(e);
     take(next);
@@ -471,13 +532,15 @@
     if (signOn) return status("Finish or cancel what you began on the claim first.", true);
     if (typing()) return status("Send or cancel the suggestion you are writing first.", true);
     offerRateUndo(null);
-    const e = l.e, u = {k: "u-" + e.k, op: "undo", of: e.k, id: e.id, at: stamp(), day: e.day, before: e.before || l.card, after: e.after || hash(text(l.next)), quiet: ratings.includes(e) && !e.tried};
+    const e = l.e, before = e.on || l.card;
+    const u = {k: "u-" + e.k, op: "undo", deck: e.deck, of: e.k, id: e.id, at: stamp(), day: e.day, was: Object.fromEntries(SCHEDULE.filter(f => f in before).map(f => [f, before[f]])), face: faceOf(before), log: logOf(before), quiet: ratings.includes(e) && !e.tried};
+    takenBack.set(e.k, u);
     keepCopy(u); drop(e); dropCopy(e);
     ratings.push(u);
-    take(u.before);
+    take(before);
     ratedOn[l.on] = Math.max(0, (ratedOn[l.on] || 0) - 1);
     status("");
-    showCard(u.before);
+    showCard(before);
     reveal();
     $("bar-rate").focus({preventScroll: true});
     work();
@@ -531,8 +594,8 @@
   // Who vouches for the fact: the last sentence of the source line. A signature made on the card counts at once.
   function signedLine(c){
     const v = c.signed, on = signedSince(c) ? c.rests_on.map(r => DeckSigning.latest(sigs, r.id).at).sort().pop()
-      : DeckCore.isUnsigned(c) ? null : v && typeof v === "object" ? v.on : typeof v === "string" ? v : null;
-    if (on) return `Signed by a physician, ${F.longDate(on).replace(/^\d+ [A-Z][a-z]+$/, (d) => d + " " + today.slice(0, 4))}.`;
+      : DeckCore.isUnsigned(c) ? null : v && typeof v === "object" ? v.on : v;
+    if (isDay(typeof on === "string" ? on.slice(0, 10) : "") && (on.length === 10 || signedSince(c))) return `Signed by a physician, ${F.longDate(on).replace(/^\d+ [A-Z][a-z]+$/, (d) => d + " " + today.slice(0, 4))}.`;
     return v === false || DeckCore.isUnsigned(c) ? "No physician has signed this fact." : "No signature is recorded for this fact.";
   }
   function sourceHTML(c){
@@ -540,8 +603,14 @@
     const said = src ? DeckCore.sourceHTML(src) + (date && !src.includes(date) ? ` (${esc(date)})` : "") + ". " : "";
     return said + esc(signedLine(c));
   }
+  // A second tap at the same place, in the moment after the face has changed, was meant for what was there
+  // before: it does not press the button that took its place. (A key says what it means.)
+  const JUST = 350, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  let turnedAt = -JUST;
+  const tooSoon = (e) => !!(e && e.detail) && tick() - turnedAt < JUST;
   function reveal(){
     if (!cur || !$("back").hidden) return;
+    turnedAt = tick();
     $("cloze").innerHTML = clozeHTML(cur.cloze, true, cur.blank);
     $("context").textContent = cur.context || ""; $("context").hidden = !cur.context;
     $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
@@ -563,6 +632,7 @@
   // The button pressed is hidden with its row: the focus goes on to what comes next (Show answer), not back
   // to the top of the page. A long card is read from its top.
   function nextCard(){
+    turnedAt = tick();
     const held = holds("bar-rate");
     showCard();
     if (at() === "cards" && window.scrollY > 0) window.scrollTo(0, 0);
@@ -722,10 +792,10 @@
   }
   // Writes deck/days when it says less than is known; what the cards say stands in the meantime.
   function keepDays(o){
-    if (!cards.length) return Promise.resolve();
+    if (!cards.length || partial) return Promise.resolve();
     if (!o && daysSaved && days && days.days[F.today()]) return Promise.resolve();
     daysSaved = false;
-    return F.db.change("deck/days", (now) => { const next = daysFrom(now, o); days = next; return same(now, next) ? undefined : next; })
+    return F.db.change("deck/days", (now) => { const next = daysFrom(now, o); days = next; return same(now, next) ? undefined : next; }, {sure: true})
       .then(() => { daysSaved = true; }, () => { /* at the next review or visit */ }).then(() => { if (built && !$("chain").hidden) paintChain(false); });
   }
   const U = 342 / Chain.SHOWN;
@@ -789,6 +859,7 @@
   // when the page is left; one write at a time.
   async function writeSummary(){
     clearTimeout(summaryTimer); summaryTimer = null;
+    if (partial || !cards.length && had()) return;                // what is counted from half a deck is worse than the last count
     const now = F.today(), sm = DeckCore.summary(cards, now, set, merged);
     // a page as it lies in the skill (no Anki header filled in) is not the save's page: it reports no
     // version, so the next save replaces it even if its own publish failed (#137)
@@ -805,7 +876,7 @@
       return Object.assign({}, sm, {merged: rounds.concat(sm.merged).slice(-60)}, canSign() || was && was.claims_moved ? {claims_moved: mine.concat(told)} : {});
     };
     if (lastSummary && same(lastSummary, over(lastSummary))) return;
-    try { lastSummary = await F.db.change("deck/summary", (was) => { const next = over(was); return same(was, next) ? undefined : next; }); } catch (e) { return; /* next review or visit */ }
+    try { lastSummary = await F.db.change("deck/summary", (was) => { const next = over(was); return same(was, next) ? undefined : next; }, {sure: true}); } catch (e) { return; /* next review or visit */ }
     F.emit("summary", lastSummary);                               // home may have read the number from before
   }
   function scheduleSummary(){ clearTimeout(summaryTimer); summaryTimer = setTimeout(writeSummary, 2500); }
@@ -823,15 +894,31 @@
   const leftBehind = (c) => (c.signs || []).some(x => x && x.was && "suspended" in x.was && !("rests_on" in x.was) && !sigs.some(s => s.id === x.sig));
   const mayReturn = (c) => DeckSigning.mayReturn(c, sigs, signState) && !leftBehind(c);
   const canSign = () => !!signing && owner;
+  const setUp = (state) => !!state && !state.setting_up && state.since === signing;
+  // Signing was taken back while the page is open: nothing here counts any more, and there are no buttons.
+  function noSigning(){
+    signing = ""; sigs = []; signState = null;
+    if (!built) return;
+    if (signOn) closeSign();
+    offerSignUndo(null); renderSigned();
+  }
+  // An entry that was undone here, or was said not to be saved, may land late all the same. This browser
+  // remembers it, and it is taken out again instead of being carried out.
+  const REFUSED = "cme-no-signature-";
+  async function takeOut(id){ await F.db.del("signatures/" + id); F.local.del(REFUSED + id); }
   const dataId = (e) => { const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null; return b ? b.getAttribute("data-id") : null; };
   // Only once the runtime says he owns the deck: until then nothing in `signatures` is read, let
   // alone finished. And only while `deck/signing` says the same `since` as the engine's file: the time
   // from which the database lets nobody but him write there.
   async function loadSigning(){
     try {
-      signState = await F.db.get("deck/signing");
-      if (!signState || signState.setting_up || signState.since !== signing) throw new Error("not set up");
-      sigs = await F.db.list("signatures", {fresh: true, ms: 60000});
+      const state = await F.db.sure("deck/signing");
+      if (!setUp(state)) return noSigning();
+      signState = state;
+      const all = await F.db.list("signatures", {fresh: true, ms: 60000});
+      if (all.copy) throw new Error("not confirmed");
+      sigs = all.filter(s => F.local.get(REFUSED + s.id) !== true);
+      for (const s of all) if (!sigs.includes(s)) await takeOut(s.id);
       // an entry whose cards could not all be changed when it was made (or made on another device)
       for (const s of sigs.slice().sort((a, b) => a.at < b.at ? -1 : 1)) if (!s.done) await applySign(s);
       // one the bank did not take because the claim had changed or was in doubt: its cards wait
@@ -968,9 +1055,24 @@
         busy = false; $("sign-go").disabled = false;
         return refreshCards(was.id, true);
       }
-      signState = await F.db.get("deck/signing");        // read since this page was opened?
-      saved = DeckSigning.entry(cur, claim, act, more, Date.now(), signState, sigs, Math.random().toString(36).slice(2, 10));
-      await putSign(saved);
+      const state = await F.db.sure("deck/signing");        // read since this page was opened? Still set up?
+      if (!setUp(state)) {
+        noSigning(); status("Signing on cards is not set up any more, so nothing was signed.", true);
+        busy = false; $("sign-go").disabled = false;
+        return refreshCards(was.id, true);
+      }
+      signState = state;
+      // tried again: the same entry, so that a first try whose answer was lost does not leave two
+      const what = JSON.stringify([act, claim.id, cur.id, more]);
+      if (!attempt || attempt.what !== what) attempt = {what, entry: DeckSigning.entry(cur, claim, act, more, Date.now(), signState, sigs, Math.random().toString(36).slice(2, 10))};
+      saved = attempt.entry;
+      try { await putSign(saved); }
+      catch (e) {
+        const id = saved.id; F.local.set(REFUSED + id, true);        // it lands after "Not saved": out again, unless a later try was taken
+        if (e && e.late) e.call().then(() => { if (!sigs.some(s => s.id === id)) takeOut(id).catch(() => {}); }, () => {});
+        throw e;
+      }
+      F.local.del(REFUSED + saved.id); attempt = null;
       changed = await applySign(saved);
     } catch (e) {
       if (!saved || !sigs.some(s => s.id === saved.id)) fail("Not saved. Check the connection and try again.");
@@ -987,6 +1089,7 @@
     offerSignUndo(act === "dispute" ? saved.id : null);
     refreshCards(was.id, act !== "dispute");
   }
+  let attempt = null;                              // an entry that was not saved: {what, entry}
   const undone = new Set();                        // claims whose entry was undone on this visit
   function offerSignUndo(id){ undoSig = id; $("sign-undo-bar").hidden = !id; }
   async function undoSign(id){
@@ -996,12 +1099,14 @@
     busy = true;
     let done = false;
     try {
-      signState = await F.db.get("deck/signing");        // read while this page was open?
-      if (DeckSigning.stateOf(s, signState) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
+      const state = await F.db.sure("deck/signing");        // read while this page was open?
+      if (!setUp(state)) { noSigning(); status("Signing on cards is not set up any more, so nothing was changed.", true); }
+      else if (DeckSigning.stateOf(s, signState = state) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
       else {
         // the cards first: a signature left on cards put back is applied again, one gone never is
         await putSign(Object.assign({}, s, {done: false}));
         await putFrom(() => DeckSigning.unapply(cards, id));
+        F.local.set(REFUSED + id, true);
         await F.db.del("signatures/" + id);
         sigs = sigs.filter(x => x.id !== id);
         undone.add(s.claim);
@@ -1019,7 +1124,7 @@
     const card = cards.find(c => c.id === id);
     if (busy || !canSign() || !mayReturn(card)) return;
     busy = true;
-    try { if (await putAll([DeckSigning.brought(card, sigs, signState)], {whole: true})) movedOn(); else status("Back in review, on its schedule."); }
+    try { if (!setUp(await F.db.sure("deck/signing"))) { noSigning(); status("Signing on cards is not set up any more, so nothing was changed.", true); } else if (await putAll([DeckSigning.brought(card, sigs, signState)], {whole: true})) movedOn(); else status("Back in review, on its schedule."); }
     catch (e) { status("Could not bring this card back. Check the connection and try again.", true); }
     finally { busy = false; }
     if (!cramList) showCard(); else renderSigned();
@@ -1072,14 +1177,23 @@
       let doc = null;
       try { doc = await F.files.json("cards/" + encodeURIComponent(sid) + ".json"); } catch (e) { continue; }
       const list = doc && Array.isArray(doc.cards) ? doc.cards : [];
-      for (let n = 0; n < list.length; n++) {
+      const one = async (n) => {
         // a statement comes as one card and is stored as its siblings (#201); an update (#105) keeps its id
         // and is new again; a card another device added or reviewed meanwhile is taken as it is (putFrom)
         const wrote = await putFrom(() => {
           for (const c of cards) if (have.get(c.id) !== c) have.set(c.id, c);
           return DeckCore.mergeAll(have, list[n], today, n).map(c => list[n].signed === undefined || c.gone ? c : Object.assign({}, c, {signed: list[n].signed}));
-        });
+        }, null, true);
         added += wrote.filter(c => !c.gone).length;
+      };
+      // each card is asked for just before it is written as new: another device may have added it a moment ago,
+      // and reviewed it. Six at a time, for the ones that touch no other card.
+      const alone = (c) => c && !c.replaces && !c.update && !c.again && DeckCore.blankNumbers(c.cloze).length < 2;
+      for (let n = 0; n < list.length;) {
+        let end = n + 1;
+        if (alone(list[n])) while (end < list.length && end < n + 6 && alone(list[end])) end++;
+        await Promise.all(Array.from({length: end - n}, (_, i) => one(n + i)));
+        n = end;
       }
       merged.push(sid); done.add(sid);
     }
@@ -1094,6 +1208,10 @@
     return doc ? putFrom(() => make(doc)) : [];
   }
 
+  // What this browser remembers of the deck: how many cards it had, and its pace. An empty answer, or one with
+  // far fewer cards than the deck is known to have had, is no deck to work from.
+  const memory = () => { const m = F.local.get("cme-deck"); return m && typeof m === "object" && ours(m) ? m : {}; };
+  const had = () => Math.max(+(lastSummary || {}).total || 0, +memory().n || 0);
   let loads = 0, listing = 0, loading = null, openedAt = 0, pageNewer = false;
   // The deck as the database has it, then what the files add. `fresh`: again on a page that has it already.
   async function load(o){
@@ -1105,25 +1223,40 @@
     listing = mine;
     try {
       await turn;
-      const [all, {data: settings}, {data: sum}, seen] = await Promise.all([F.db.list("cards", {ms: 60000}), F.db.peek("deck/settings"), F.db.peek("deck/summary"), F.db.list("figure-marks", {ms: 60000})]);
+      const ms = o ? 60000 : 10000;                                // back on a page that has its cards: they are not waited for long
+      const [all, settings, sum, seen] = await Promise.all([F.db.list("cards", {ms}), F.db.peek("deck/settings"), F.db.peek("deck/summary"), F.db.list("figure-marks", {ms}), whichDeck().catch(() => { /* asked again with the first rating */ })]);
       still();
-      complete = !all.copy;
+      const was = Math.max(+(sum.data || {}).total || 0, +memory().n || 0);
+      if (was ? all.length < was / 2 : all.copy && !all.length) {
+        if (o) Object.assign(o, {title: "Your cards could not all be read.", text: "Nothing is lost, and nothing was changed. Check the connection and try again."});
+        throw new Error("half a deck");
+      }
+      partial = all.copy && !(was && !sum.copy && all.length >= was);
+      F.local.set("cme-deck", {deck: deckName(), n: partial ? was : all.length, pace: settings.data || (settings.copy ? memory().pace : undefined)});
       cards = all.slice();
       read.clear(); for (const c of cards) read.set(c.id, c);
-      set = DeckCore.settings(settings); lastSummary = sum;
+      set = DeckCore.settings(settings.data || (settings.copy ? memory().pace : null)); lastSummary = sum.data;
       marks = new Map(seen.filter(m => typeof m.id === "string").map(m => [m.id, m]));
-      merged = sum && Array.isArray(sum.merged) ? sum.merged.map(String) : [];
+      merged = lastSummary && Array.isArray(lastSummary.merged) ? lastSummary.merged.map(String) : [];
       today = F.today(); openedAt = Date.now(); pageNewer = false;
       adopt(copies());
-      if (complete) checkReceipts();
+      if (!partial) checkReceipts();
       for (const id of new Set(ratings.map(e => e.id))) rebuild(id);
     } finally { if (listing === mine) listing = 0; }
     const told = [], tell = (n, one, many) => { if (n) told.push(`${n} ${n === 1 ? one : many}`); };
+    if (partial) {                                                 // what is worked out from a copy may be wrong: nothing is
+      status("These are the cards this device had last. Ratings and new cards are saved once your cards can be reached.");
+      clearTimeout(anew); anew = setTimeout(comeBack, 20000);
+      F.downloads().then(d => { downloads = d; if (built) $("export-box").hidden = !d; });
+      ready = true;
+      return;
+    }
     let answered = [];
     try { answered = await applyFile(files.replies, (d) => DeckCore.applyReplies(cards, d.replies)); } catch (e) { /* applied on the next visit */ }
     still();
     let short = false;
-    try { tell(await mergeRounds(files.index), "new card from your last round.", "new cards from your last rounds."); } catch (e) { short = true; }
+    listing = mine;                                                // no rating is saved between a card's reading and its writing here
+    try { await turn; tell(await mergeRounds(files.index), "new card from your last round.", "new cards from your last rounds."); } catch (e) { short = true; } finally { if (listing === mine) listing = 0; }
     still();
     try {
       const changed = await applyFile(files.suspended, (d) => DeckCore.applySuspensions(cards, d.cards, d.rewritten)), of = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
@@ -1160,16 +1293,17 @@
   // written over by one made here on the card as it was, and a new round's cards may be there. Not while
   // something is being written, typed, signed or practised, nor without a connection.
   const AWAY_MS = 5 * 60000;
+  let anew = null;
   const inUse = () => busy || signOn || cramList || copyWait || !$("suggest-box").hidden || !$("figs").hidden;
   async function comeBack(){
     if (!ready || inUse()) return false;
     busy = true;                                            // no rating on a card about to be read again
     const was = cur, shown = cur && !$("back").hidden;
     try {
-      await F.db.get("deck/summary");
+      await F.db.sure("deck/summary");
       offerUndo(null); offerSignUndo(null); offerRateUndo(null);
       await load();
-    } catch (e) { return false; } finally { busy = false; }
+    } catch (e) { if (partial) { clearTimeout(anew); anew = setTimeout(comeBack, 20000); } return false; } finally { busy = false; }
     const now = was && cards.find(c => c.id === was.id);
     // the card being looked at stays, answer and all, when nobody has touched it
     if (shown && now && same(now, was) && DeckCore.queue(cards, today, set, {tag: filterTag}).some(c => c.id === now.id)) refreshCards(now.id, true); else showCard();
@@ -1520,8 +1654,10 @@
     F.$("cards-root").innerHTML = CARDS; F.$("deck-root").innerHTML = DECK;
     status(said, failed);
     const on = (id, fn, what) => $(id).addEventListener(what || "click", fn);
-    on("show-answer", reveal);
-    for (const g of [1, 2, 3, 4]) on("rate-" + g, () => rate(g));
+    on("show-answer", (e) => { if (!tooSoon(e)) reveal(); });
+    for (const g of [1, 2, 3, 4]) on("rate-" + g, (e) => { if (!tooSoon(e)) rate(g); });
+    // a key held down presses once: neither the next answer nor another rating
+    on("foot", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, "keydown");
     on("rate-undo", undoRate); on("unsaved-try", tryNow);
     on("flag", flagCard); on("retire", retireCurrent);
     on("delete", deleteCard); on("undo-delete", () => restoreCard(undoCard && undoCard.id));      // #758
@@ -1548,7 +1684,7 @@
     if (!ready || at() !== "cards" || e.ctrlKey || e.metaKey || e.altKey || F.$("main").hidden || F.$("dialog").open) return;     // with a modifier the key is the browser's or the app's
     const t = e.target && e.target.closest ? e.target : document.body, enter = e.key === " " || e.key === "Enter";
     if (t.closest("input,textarea,select") || enter && t.closest("button,a,summary")) return;       // on a focused button the key is that button's own
-    if (enter) { if (cur && $("back").hidden) { e.preventDefault(); reveal(); } }
+    if (enter) { if (e.repeat) e.preventDefault(); else if (cur && $("back").hidden) { e.preventDefault(); reveal(); } }
     else if (["1", "2", "3", "4"].includes(e.key) && !e.repeat) rate(+e.key);
   });
 
@@ -1572,14 +1708,14 @@
   F.view("deck", {title: "Deck options", show, hide, refresh});
 
   F.on("route", paintUnsaved);
-  F.on("online", () => { if (ratings.length) work(); });
+  F.on("online", () => { if (ratings.length) work(); if (partial) comeBack(); });
   let hiddenAt = 0;
   F.on("hidden", () => { hiddenAt = Date.now(); if (summaryTimer) writeSummary(); });
   F.on("visible", async () => {
     const away = hiddenAt ? Date.now() - hiddenAt : 0;
     hiddenAt = 0;
     if (ratings.length) work();
-    if (away >= AWAY_MS && await comeBack()) return;
+    if ((partial || away >= AWAY_MS) && await comeBack()) return;
     if (ready && F.today() !== today) newDay();
   });
   // Another day (it begins at 04:00): what is due changes. A card whose answer is open, or on which something
@@ -1595,6 +1731,7 @@
   F.on("page", () => {
     if (home() !== "page") return;
     pageNewer = true;
+    sweep();
     if (!drawn) { adopt(copies()); if (ratings.length) work(); }
   });
   // What waits, and the card on the screen, go over to a new version of the page.
@@ -1612,11 +1749,12 @@
     if (c.open && typeof c.words === "string") { openSuggest(); $("suggest-text").value = c.words; }
     return true;
   }
-  F.hot.keep("cards", () => ready || ratings.length ? {ratings: ratings.filter(e => e.k), tag: filterTag, cram: cramList ? {tag: cramTag, ids: cramList.map(c => c.id)} : null,
+  F.hot.keep("cards", () => ready || ratings.length ? {ratings: ratings.filter(e => e.k).map(plain), back: [...takenBack.values()].map(plain), tag: filterTag, cram: cramList ? {tag: cramTag, ids: cramList.map(c => c.id)} : null,
     id: cur ? cur.id : null, card: cur, open: built && !$("back").hidden, words: built && !$("suggest-box").hidden ? $("suggest-text").value : null} : undefined,
   (c) => {
     if (!c || typeof c !== "object") return;
     carried = c;
+    if (Array.isArray(c.back)) for (const u of c.back) if (sound(u) && ours(u)) takenBack.set(u.of, u);
     if (Array.isArray(c.ratings)) adopt(c.ratings);
     if (drawn) { for (const id of new Set(ratings.map(e => e.id))) rebuild(id); putBack() || showCard(); }
     if (ratings.length && F.pageRead && home() === "page") work();

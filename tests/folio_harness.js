@@ -35,6 +35,8 @@
 //
 // ACTIONS. <el> is an id, or a selector (it holds one of # . [ > : or a space).
 //   "<el>" or {click: "<el>"}         a tap: the focus, then the click with its default action
+//   {click: "<el>", finger: true}     by a finger or a mouse (detail 1), at the very moment of the clock: how a double
+//                                     tap arrives. Without it a tap counts as one on its own
 //   {click: [<el>, …]}                taps at once, none waiting for another
 //   {click: <el>, data_id: v, data_act: w}   on the child of <el> with data-id (and data-act)
 //   {child: [<el>, n]}                on the nth row (0-based) of a list: its link or button
@@ -55,7 +57,7 @@
 //   {visibility: "hidden"|"visible"} {online: bool} {width: n}
 //   {put: path, data: doc} {remove: path}   another device or another writer; {publish: path, data: doc}: a newer file
 //                                     of the store (data null: it is gone)
-//   {db: "down"|"up"} {hang: "get"|"set"|"answer"|null} {cached: docs|null} {unreadable: path} {readable: path}
+//   {db: "down"|"up"} {hang: "get"|"set"|"answer"|"late:<ms>"|null} {cached: docs|null} {unreadable: path} {readable: path}
 //   {fail: {<path>: n}} {hangs: [path]} {lists: "answer"} {answer: bool}
 //   {files: "down"|"error"|"up"} {damage: part of a path} {slow: part of a path, ms: n}
 //   {copy: bool}                      reads come from the copy this device kept
@@ -227,7 +229,7 @@ function tap(e, a) {
   if (!reach(e)) return miss(a);
   let f = e; while (f && f.nodeType === 1 && !win._dom.focusable(f)) f = f.parentNode;
   if (f && f.nodeType === 1) f.focus(); else if (doc.activeElement !== doc.body) doc.activeElement.blur();
-  e.click({trusted: true});
+  e.click({trusted: true, detail: a && a.finger ? 1 : 0});
 }
 const nameOf = (e) => (e.getAttribute("aria-label") || (e.getAttribute("aria-labelledby") || "").split(/\s+/).map((i) => i && doc.getElementById(i)).filter(Boolean).map((x) => x.textContent).join(" ") || win._dom.seenText(e) || (e.localName === "input" ? e.value : "")).replace(/\s+/g, " ").trim();
 function typeIn(a, e, value, left) {
