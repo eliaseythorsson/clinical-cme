@@ -202,7 +202,7 @@ async function open(hash, hot) {
   win._drawn = kept.drawn = win._drawn || kept.drawn;
   delete win._html; delete win._mock; delete win._hooks;
   const clip = spec.clipboard === false ? undefined : {writeText: async (t) => { if (spec.clipboard === "refuse") throw new Error("NotAllowedError"); copied.push(String(t)); }};
-  win.navigator = {get onLine() { return kept.online; }, clipboard: clip, userAgent: "folio-harness", language: "en-GB", languages: ["en-GB"], maxTouchPoints: 0};
+  win.navigator = {get onLine() { return kept.online; }, clipboard: clip, userAgent: spec.userAgent || "folio-harness", language: "en-GB", languages: ["en-GB"], maxTouchPoints: spec.touch || 0};
   doc._ready = "loading";
   let booted = false;
   for (const s of doc.querySelectorAll("script")) {

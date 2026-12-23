@@ -403,14 +403,19 @@ window.Folio = (function(){
   async function copyText(text){
     try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
   }
+  // The Claude app on an iPhone or iPad hands a link to a chat to Safari and does nothing with claude:// (tried
+  // 2026-12-23), so there the request is copied, to be pasted into a new chat in the app.
+  const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const chat = (request) => ({href: "https://claude.ai/new?q=" + encodeURIComponent(request), copy: () => copyText(request)});
-  // Any button with data-copy copies that text and says so on itself for two seconds; where the clipboard
+  // Any button with data-copy copies that text and says so on itself for two seconds (with
+  // data-next: what to do next, for six); where the clipboard
   // refuses, the text is shown under it, selected.
   async function copyButton(b){
     const text = b.getAttribute("data-copy"), label = b._label || (b._label = b.textContent);
     if (await copyText(text)) {
-      b.textContent = "Copied"; say("Copied");
-      clearTimeout(b._back); b._back = setTimeout(() => { b.textContent = label; }, 2000);
+      const next = b.getAttribute("data-next");
+      b.textContent = next || "Copied"; say(b.textContent);
+      clearTimeout(b._back); b._back = setTimeout(() => { b.textContent = label; }, next ? 6000 : 2000);
       return;
     }
     const after = b.closest(".actions") || b, box = after.nextElementSibling && after.nextElementSibling.classList.contains("request")
@@ -436,9 +441,11 @@ window.Folio = (function(){
     },
     dot: (text) => `<span class="dot" role="img" aria-label="${esc(text)}"><span class="tip" aria-hidden="true">${esc(text)}</span></span>`,
     // The link that opens a chat with the request written, and the button that copies it, side by side.
-    // {label, primary: true for the filled button, also: more HTML at the end}
+    // {label, primary: true for the filled button, also: more HTML at the end}. On an iPhone or iPad the first copies.
     chat(request, o){
       const x = o || {};
+      if (apple()) return `<div class="actions"><button class="${x.primary ? "go" : "link"}" type="button" data-copy="${esc(request)}" data-next="Copied. Paste it into a new chat.">${esc(x.label || "Open in a chat")}</button>`
+        + `<a class="link${x.primary ? "" : " quiet"}" href="${esc(chat(request).href)}" target="_blank" rel="noopener noreferrer">Open in the browser</a>${x.also || ""}</div>`;
       return `<div class="actions"><a class="${x.primary ? "go" : "link"}" href="${esc(chat(request).href)}" target="_blank" rel="noopener noreferrer">${esc(x.label || "Open in a chat")}</a>`
         + `<button class="link${x.primary ? "" : " quiet"}" type="button" data-copy="${esc(request)}">Copy the request</button>${x.also || ""}</div>`;
     },

@@ -5,6 +5,11 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.0.1
+
+- **"Quiz me" on an iPhone or iPad** copies the request, to be pasted into a new chat: a link to a chat
+  opens in Safari there, not in the Claude app. The link is still beside it. A computer opens the chat as before.
+
 ## Page update 6.0.0
 
 - **One page, Folio**: your sessions, cards, progress, blueprint, library, reviews and settings in
