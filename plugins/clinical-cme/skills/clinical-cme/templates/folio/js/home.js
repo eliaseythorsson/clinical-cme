@@ -39,10 +39,12 @@
     if (had) return capital(count(n, "round")) + " since your last review.";
     return n ? capital(count(n, "round")) + " so far." : "";
   }
+  // a day within the coming ten months needs no year
+  const soon = (d, day) => F.daysBetween(day, d) < 300 ? F.longDate(d).replace(/ \d{4}$/, "") : F.longDate(d);
   function metaText(page, day){
     const t = page.totals || {}, b = page.block, out = [];
     if (typeof t.mean_score === "number") out.push(`Mean score ${F.fmtScore(t.mean_score)} of\u00a05.`);
-    if (page.next_review) out.push(page.next_review <= day ? "Your progress review can be done now." : `Next progress review ${F.longDate(page.next_review).replace(/ /g, "\u00a0")}.`);
+    if (page.next_review) out.push(page.next_review <= day ? "Your progress review can be done now." : `Next progress review ${soon(page.next_review, day).replace(/ /g, "\u00a0")}.`);
     if (b && b.name && num(b.length)) out.push(`${b.name}: ${num(b.done) || 0} of ${num(b.length)} rounds in this block.`);
     return out.join(" ");
   }

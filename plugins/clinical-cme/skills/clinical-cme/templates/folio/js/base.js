@@ -324,9 +324,9 @@ window.Folio = (function(){
       const cls = "row" + (o.date !== undefined ? " dated" : "") + (o.cls ? " " + o.cls : "");
       const more = Object.assign({id: o.id, href: o.href, type: o.button && !o.href ? "button" : null}, o.attrs);
       const sub = o.subHTML || (o.sub ? esc(o.sub) : ""), right = o.rightHTML || (o.right !== undefined && o.right !== null ? esc(o.right) : "");
-      return `<li><${tag} class="${cls}"${attrs(more)}>` + (o.date !== undefined ? `<span class="date">${esc(o.date)}</span>` : "")
-        + `<span class="body"><span class="title">${o.dot ? ui.dot(o.dot) : ""}${o.titleHTML || esc(o.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span>`
-        + (o.num !== undefined && o.num !== null ? `<span class="num">${esc(o.num)}</span>` : right ? `<span class="right">${right}</span>` : "") + `</${tag}></li>`;
+      return `<li><${tag} class="${cls}"${attrs(more)}>` + (o.date !== undefined ? `<span class="date">${esc(o.date)}</span> ` : "")
+        + `<span class="body"><span class="title">${o.dot ? ui.dot(o.dot) : ""}${o.titleHTML || esc(o.title)}</span>${sub ? ` <span class="sub">${sub}</span>` : ""}</span>`
+        + (o.num !== undefined && o.num !== null ? ` <span class="num">${esc(o.num)}</span>` : right ? ` <span class="right">${right}</span>` : "") + `</${tag}></li>`;
     },
     dot: (text) => `<span class="dot" role="img" aria-label="${esc(text)}"><span class="tip" aria-hidden="true">${esc(text)}</span></span>`,
     // The link that opens a chat with the request written, and the button that copies it, side by side.
