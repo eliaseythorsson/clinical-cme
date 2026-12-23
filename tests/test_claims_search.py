@@ -168,6 +168,7 @@ def test_a_subject_named_by_two_others_is_found_where_they_stand_apart(w):
     out = search(w, "gear renewal")
     assert out["searches"][0]["subjects"] == ["gear renewal"] and ids(out) == ["g3", "g4"]
     assert "lacks" not in out["searches"][0]["claims"][1]
+    assert ids(search(w, "old/gear renewal")) == ["g3", "g4"]  # it starts inside a written word
 
 
 def test_a_subject_inside_a_hyphenated_or_slashed_word_is_read_to_its_end(w):

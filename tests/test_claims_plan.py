@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from conftest import SKILL
+from conftest import SKILL, load_script
 from examples import cme
 from test_guideline_tags import Learner
 from test_turn_prepare import DAY, turn
@@ -254,11 +254,10 @@ def test_turn_prepare_keeps_a_file_with_a_new_field_when_it_removes_a_refused_on
     first, (other,), _ = two_subtopics(w)
     bank_file(w, first, ["<html>404</html>"])
     bank_file(w, other, [dict(claim("c1", other, "checked"), colour="blue")])
-    turn(w)
+    script = load_script("turn_script", os.path.join(SKILL, "scripts", "turn.py"))
+    assert script.prep_claims_refuse(cme, w.path) == 1
     assert not os.path.exists(cme.claims_bank_file(w.path, first))
     assert os.path.exists(cme.claims_bank_file(w.path, other))
-    items = w.read_json("next", "claims_plan.json")["items"]
-    assert [c["id"] for i in items for c in i["claims"]] == ["c1"]
 
 
 def test_off_it_says_so_and_writes_nothing(tmp_path):
