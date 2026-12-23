@@ -352,6 +352,36 @@ def test_a_dispute_won_without_naming_the_item_takes_the_kept_notes_of_that_roun
     assert st["past_notes"] == [] and [e["had"] for e in shown(st)] == ["h"]
 
 
+def test_an_origin_without_a_sub_topic_is_no_other_sub_topic_and_takes_its_gaps():
+    st = ledger()
+    play(st, D1, [item()], [gap()])
+    newer = {"had": "h", "right": "r"}
+    play(st, D2, [item(subtopic="RENAL-02b")], [gap(note=newer)])
+    assert [(e["had"], e["subtopic"]) for e in shown(st)] == [("h", "RENAL-02b")]
+    st["gaps"][0]["origin"].pop("subtopic")
+    assert shown(st)[0]["subtopic"] == "RENAL-02b"
+    cme.keep_past(st, st["gaps"][0], "G0099")
+    assert st["past_notes"][0]["subtopic"] == "RENAL-02b"
+
+
+def test_a_note_the_learner_closed_is_not_kept_when_its_gap_leaves_the_ledger():
+    st = ledger()
+    st["resolved"] = [
+        {"id": "G0001", "topic": TOPIC, "closed_by": "learner", "origin": dict(NOTE, session="S")}
+    ]
+    cme.keep_past(st, st["resolved"][0], "G0001")
+    assert not st.get("past_notes")
+
+
+def test_the_learners_own_score_as_high_as_the_examiners_overrules_nothing():
+    st = ledger()
+    sid = play(st, D1, [item()], [gap()])
+    one = {"item": "Q1", "type": "focused", "topic": TOPIC, "score": 2}
+    cme.amend_round(st, sid, [one], [], "2026-10-02", D1)
+    cme.drop_overruled(st)
+    assert len(shown(st)) == 1
+
+
 # ---- blinding, over the example ledgers and random histories
 
 
