@@ -269,6 +269,18 @@ def test_without_a_sure_number_none_is_said(tmp_path, cards):
     assert "Review cards" in out.seen("home-actions")
 
 
+def test_no_number_is_shown_before_it_is_the_right_one(tmp_path):
+    """What the page's file says of the cards may be yesterday's or another device's: while the database is
+    asked home shows what this browser read last, else no number; then the deck's own."""
+    db = {"deck/summary": summary(queue_ahead={"from": DAY, "n": [73]})}
+    kept = json.dumps({"queue_ahead": {"from": DAY, "n": [71]}})
+    out = folio.run(tmp_path, page=page(), db=db, storage={"cme-count": kept}, dbLate="never")
+    assert h1(out).startswith("Seventy-one cards are")
+    out = folio.run(tmp_path, page=page(), db=db)
+    assert h1(out).startswith("Seventy-three cards are")
+    assert json.loads(out["storage"]["cme-count"])["queue_ahead"]["n"] == [73]
+
+
 @pytest.mark.parametrize(
     "more, said",
     [

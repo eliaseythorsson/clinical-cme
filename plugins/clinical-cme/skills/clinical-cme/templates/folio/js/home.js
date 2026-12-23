@@ -92,7 +92,7 @@
   function paintTop(){
     const h = F.$("home-line"), page = F.state.page;
     if (!h || !page) return;
-    const day = F.today(), c = cards(page, F.state.deckSummary, day);
+    const day = F.today(), c = atFirst(page, cards(page, F.state.deckSummary || F.local.get(KEPT_COUNT), day));
     const line = [cardsText(c), roundsText(page)].filter(Boolean).join(" ") || "Your sessions.";
     if (h.textContent !== line) h.textContent = line;
     const button = !c ? "" : c.n === 0 && !c.about ? `<a class="link" href="#cards">Open your cards</a>` : `<a class="go" href="#cards">Review cards</a>`;
@@ -100,23 +100,32 @@
     const box = F.$("home-actions");
     if (box._html !== html) { box._html = html; box.innerHTML = html; }
   }
-  // the deck's own count, once the database answers; without it the last save's count stands
-  let asked = 0;
+  // The deck's own count, once the database answers; without it the last save's count stands. Until then no
+  // number that may turn out wrong: what this browser read last, else that there are cards.
+  const KEPT_COUNT = "cme-count";
+  let asked = 0, answered = false;
+  const keep = (s) => { F.state.deckSummary = s; F.local.set(KEPT_COUNT, {queue: s.queue, queue_ahead: s.queue_ahead}); };
+  function atFirst(page, c){
+    if (answered || !c || c.n === null || page.deck.home !== "page" || F.state.deckSummary || F.local.get(KEPT_COUNT)) return c;
+    return {n: null, about: false, some: c.n > 0};
+  }
   async function askSummary(){
     const d = F.state.page && F.state.page.deck;
     if (!d || d.home !== "page") return;
     const mine = ++asked;
+    setTimeout(() => { if (!answered) { answered = true; if (onHome()) paintTop(); } }, 4000);   // no answer: the last save's count
     let s;
-    try { s = await F.db.get("deck/summary"); } catch (e) { return; }
+    try { s = await F.db.get("deck/summary"); } catch (e) { if (mine === asked) { answered = true; paintTop(); } return; }
     if (mine !== asked) return;
-    if (s) F.state.deckSummary = s;
+    answered = true;
+    if (s) keep(s);
     paintTop();
   }
   const onHome = () => F.router.current && F.router.current.name === "home";
 
   F.view("home", {title: "", show(arg, root){ render(root); askSummary(); }, refresh(arg, root){ render(root); askSummary(); }});
   // the cards have written a newer one: an answer still on its way is older
-  F.on("summary", (s) => { asked++; if (s) F.state.deckSummary = s; if (onHome()) paintTop(); });
+  F.on("summary", (s) => { asked++; answered = true; if (s) keep(s); if (onHome()) paintTop(); });
   F.on("visible", () => { if (onHome()) askSummary(); });
   F.on("day", () => { if (onHome()) paintTop(); });
   F.home = {waiting, cards, cardsText, roundsText, metaText, blockText, firstRound};
