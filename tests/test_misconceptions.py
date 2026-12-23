@@ -327,11 +327,12 @@ def test_the_blueprint_file_holds_the_blueprint_and_nothing_of_the_learner(name)
     assert "weight" not in json.dumps(doc)
 
 
-def test_the_blueprint_file_leaves_out_what_is_retired_and_the_guideline_tags():
+def test_the_blueprint_file_leaves_out_what_is_retired_and_keeps_the_guideline_tags():
     doc = cme.page_blueprint(ledger())
     text = json.dumps(doc, ensure_ascii=False)
-    assert "retired" not in text and "[ESC" not in text
+    assert "retired" not in text
     sub = next(s for a in doc["areas"] for t in a["topics"] for s in t["subtopics"] if s["points"])
+    assert sub["points"][0].endswith("[ESC ACS 2023]")
     assert set(sub) == {"id", "label", "points"} and all(p == p.strip() for p in sub["points"])
 
 

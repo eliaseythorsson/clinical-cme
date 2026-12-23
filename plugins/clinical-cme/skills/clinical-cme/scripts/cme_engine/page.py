@@ -369,6 +369,7 @@ def _page_topics(st):
             "mastery": t.get("mastery"),
             "last": t.get("last"),
             "calibration": t.get("calibration"),
+            "times": t.get("attempts") or None,  # rounds that tested it
         }
         for tid, t in st["topics"].items()
         if t.get("last") or t.get("mastery") is not None
@@ -384,6 +385,7 @@ def _page_topics(st):
                     "label": (sub_labels.get(sid) or {}).get("label"),
                     "mastery": v["mastery"],
                     "last": v["last"],
+                    "times": v["rounds"],
                 }
                 for sid, v in sorted(
                     subs.items(),

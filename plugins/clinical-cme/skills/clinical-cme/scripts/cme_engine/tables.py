@@ -114,7 +114,8 @@ COMMANDS = (
         "the "
         "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
         "`--no-case`, `--case` (the case also on a round without it, such as Economy's every other "
-        "round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`.",
+        "round), `--domain CODE`, `--topic ID` "
+        "(a topic or sub-topic the learner named: one item on it), `--no-new`, `--allow-repeat`, `--no-drill`.",
     ),
     (
         "`present --work W --block questions\\|case\\|bank`",

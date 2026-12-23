@@ -238,13 +238,12 @@ def page_misconceptions(state, sessions):
 # ---------------------------------------------------------------- the blueprint as the page shows it
 #
 # data/blueprint.json, read by the page alone, when its blueprint view opens: areas, topics,
-# sub-topics and the decisions each one tests, without the retired ones, the weights and the
-# guideline tags. Nothing of the learner is in it. The ledger's `blueprint_file` is the digest of
-# the one last written, so it is written when the blueprint changed or none ever was, and no job
-# has to read it.
+# sub-topics and the decisions each one tests, a decision with the guideline tag it ends with;
+# without the retired ones and the weights. Nothing of the learner is in it. The ledger's
+# `blueprint_file` is the digest of the one last written, so it is written when the blueprint
+# changed or none ever was, and no job has to read it.
 
 BLUEPRINT_FILE = "blueprint_file"
-_TAGS_RE = re.compile(r"\s*\[[^\[\]]*\]\s*$")
 
 
 def page_blueprint(st):
@@ -265,7 +264,7 @@ def page_blueprint(st):
                         {
                             "id": sid,
                             "label": s.get("label"),
-                            "points": [_TAGS_RE.sub("", p) for p in s.get("points") or []],
+                            "points": list(s.get("points") or []),
                         }
                         for sid, s in subs.items()
                         if s.get("topic") == tid and not is_retired(s.get("label"))

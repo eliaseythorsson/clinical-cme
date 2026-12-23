@@ -447,6 +447,7 @@ def test_the_page_lists_tested_sub_topics_under_their_disease_and_nothing_untest
             "label": "Rate versus rhythm control and cardioversion",
             "mastery": 3.0,
             "last": "2026-11-20",
+            "times": 1,
         }
     ]
     assert "subtopics" not in next(t for t in page["topics"] if t["id"] == "ENDO-06")

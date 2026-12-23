@@ -22,7 +22,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
                "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true}],
- "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned"}],
+ "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned", "times": 2}],
  "round": {"mix": {"mcqs": 0, "focused": 1, "case": true}, "set_at": "2026-10-08T09:12:00Z", "minutes": 35,
            "minutes_per": {"mcq": 5, "focused": 10, "case": 25}, "limits": {"mcqs": [0, 10], "focused": [0, 6]},
            "timed_rounds": 0, "time_hint": null},
@@ -57,8 +57,9 @@ the card files (`deck.md`), and the ledger when the learner exports.
   `minutes` and `reflected` for the sessions it still holds. A page file that is missing or
   unreadable is built from the ledger alone (`store.md` §6; `rebuild-page` reads the session
   files); a store from before 5.1 has `data/index.json`, whose lists are taken over once.
-- `topics`: only topics already tested, most recently tested first, with the result and the
-  date of the last test. A topic that has a gap but was never tested is not listed. With a
+- `topics`: only topics already tested, most recently tested first, with the result, the
+  date of the last test and how many rounds tested it (`times`, null when not known; also per
+  sub-topic, over the rounds the ledger still holds). A topic that has a gap but was never tested is not listed. With a
   two-level blueprint a topic carries `subtopics`: those already tested, in blueprint order,
   each with `id`, `label`, `mastery` (its last round) and `last`; the page shows them under
   their disease. A sub-topic not yet tested is never named.
@@ -139,8 +140,8 @@ the card files (`deck.md`), and the ledger when the learner exports.
   round will test; the day a note lapses is not in the file.
 
 **`data/blueprint.json`**: `{"schema": 1, "areas": [{"id", "name", "topics": [{"id", "label",
-"subtopics": [{"id", "label", "points": […]}]}]}]}`: the learner's blueprint without retired topics,
-weights and guideline tags; nothing of the learner. Written at setup and with the ledger when the
+"subtopics": [{"id", "label", "points": […]}]}]}]}`: the learner's blueprint without retired topics and
+weights, each decision with the guideline tag it ends with; nothing of the learner. Written at setup and with the ledger when the
 blueprint changed; no job reads it.
 
 The names in the page file are the page's own, not the ledger's: the page knows no ledger
