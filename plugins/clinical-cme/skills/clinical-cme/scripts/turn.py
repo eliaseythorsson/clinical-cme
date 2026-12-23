@@ -1864,7 +1864,10 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
             )
             read.append(ref("evidence_check.md", "its steps and forms", "§0, §1.1, §3, §4, §8"))
     else:
-        nxt["verify"] = "search only for what the answers raise (grading.md §1)"
+        bank = ": the claims bank first (claims_search.md), then the web"
+        nxt["verify"] = "search only for what the answers raise (grading.md §1)%s" % (
+            bank if flags["claims_first"] else ""
+        )
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = [
             "the key of %s has no rubric block: mark against the key's best answer"
@@ -2740,6 +2743,7 @@ def planning(E, args, flags):
         PREP_LINT,
         PREP_MARK,
         E.CLAIMS_PLAN_FILE,
+        E.CLAIMS_FOUND_FILE,
         E.CLAIMS_FETCH_FILE,
         E.LIBRARY_REACH,
     ):

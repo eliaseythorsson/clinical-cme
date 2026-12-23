@@ -45,6 +45,7 @@ from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .lint import (
     BLOCK_RE,
     CITATION_LIST_MARK_RE,
+    CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     block_id,
     citation_ids,
@@ -56,6 +57,7 @@ from .lint import (
     strip_citations,
 )
 from .round_text import BANK_RE, key_id, present_blocks
+from .subjects import subject_list
 from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 
@@ -216,8 +218,25 @@ def checks_text(value):
 # ---- the claims
 
 
+def checks_found_claims(folder):
+    """The entries of claims_found.json, what searches of the whole bank found for the plan's
+    items (issue #801), each once."""
+    path = os.path.join(folder, CLAIMS_FOUND_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    out = {}
+    for item in (doc.get("items") if isinstance(doc, dict) else None) or []:
+        for c in (item or {}).get("claims") or []:
+            if isinstance(c, dict) and isinstance(c.get("id"), str):
+                out.setdefault(c["id"], c)
+    return list(out.values())
+
+
 def checks_bank_claims(folder):
-    """{id: entry} of claims_plan.json's claims in use (each with its `standing` and `uses`)."""
+    """{id: entry} of the bank's claims in use (each with its `standing` and `uses`):
+    claims_plan.json's, then those a search found (checks_found_claims)."""
     path = os.path.join(folder, CLAIMS_PLAN_FILE)
     try:
         doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
@@ -228,6 +247,8 @@ def checks_bank_claims(folder):
         for c in (item or {}).get("claims") or []:
             if isinstance(c, dict) and isinstance(c.get("id"), str):
                 out.setdefault(c["id"], c)
+    for c in checks_found_claims(folder):
+        out.setdefault(c["id"], c)
     return out
 
 
@@ -304,7 +325,8 @@ def checks_slot_part(slot):
 def checks_rereads(folder, sealed):
     """The bank's claims of claims_plan.json that this round reads again (`reread` true, issue
     #422) and that the part's claims checker reads: each with the part of the first item that
-    holds it (the questions' or the case's, by the item's slot)."""
+    holds it (the questions' or the case's, by the item's slot). A claim a search found
+    (checks_found_claims) is read again only once a part cites it, by the first that does."""
     path = os.path.join(folder, CLAIMS_PLAN_FILE)
     try:
         doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
@@ -318,6 +340,13 @@ def checks_rereads(folder, sealed):
             seen.add(c["id"])
             if c.get("reread") is True and checks_slot_part(item.get("slot")) == sealed:
                 out.append(c)
+    again = [c for c in checks_found_claims(folder) if c.get("reread") is True]
+    again = [c for c in again if c["id"] not in seen]
+    if again:
+        before = SEALED_FILES[: SEALED_FILES.index(sealed)]
+        earlier = {cid for s in before for cid in checks_cited(folder, s)}
+        cited = checks_cited(folder, sealed)
+        out += [c for c in again if c["id"] in cited and c["id"] not in earlier]
     return out
 
 
@@ -450,6 +479,9 @@ def checks_clear(folder):
                 path = checks_file(folder, kind, sealed, first=first)
                 if os.path.isfile(path):
                     os.remove(path)
+    found = os.path.join(folder, CLAIMS_FOUND_FILE)
+    if os.path.isfile(found):
+        os.remove(found)
 
 
 def checks_listed(folder, sealed):
@@ -922,14 +954,17 @@ def checks_bank_counts(folder, parts, bank, verdicts):
     """What the round did with the bank's claims (issue #422), counts only: `cited` (cited by a
     written part), `reread` (on a claims checker's list), of those `confirmed`, `disputed`
     (changed or overstated on the page) and `unreachable`, and `extra` (read again as due, with the
-    setting `claims_reread`), with the claims `offered` and `usable` by use (issue #523)."""
+    setting `claims_reread`), with the claims `offered` and `usable` by use (issue #523), and,
+    when there is any, `elsewhere`: those cited that only a search of the whole bank gave (#801)."""
     cited, listed = set(), {}
     for s in parts:
         cited.update(cid for cid in checks_cited(folder, s) if cid in bank)
         new = {c["id"] for c in checks_new_claims(folder, s)}
         listed.update((c["id"], c) for c in checks_rereads(folder, s) if c["id"] not in new)
     got = [(verdicts.get(cid) or {}).get("verdict") for cid in listed]
+    found = {c["id"] for c in checks_found_claims(folder) if bank.get(c["id"]) == c}
     return {
+        **({"elsewhere": len(cited & found)} if cited & found else {}),
         "cited": len(cited),
         "reread": len(listed),
         "confirmed": got.count("confirmed"),
@@ -1304,6 +1339,11 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
             )
             if rnd:
                 claim["round"] = rnd
+            named = claim.get("subjects")
+            if isinstance(named, list):  # a label the list lacks costs the label, not the claim
+                claim["subjects"] = [x for x in named if isinstance(x, str) and x in subject_list()]
+                if not claim["subjects"]:
+                    del claim["subjects"]
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue

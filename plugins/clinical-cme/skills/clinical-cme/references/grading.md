@@ -39,7 +39,8 @@ its answers are committed, never before: as `grading_verify.md` says, which `nex
 then (`next.verify`).
 
 After a helper's check, search only for what the learner's answers raise that the file
-does not cover (a stated uncertainty, an unexpected but defensible answer). A claim the file
+does not cover (a stated uncertainty, an unexpected but defensible answer); claims first on: the
+claims bank before the web (`claims_search.md`, only then). A claim the file
 marks "not verified" is stated qualitatively or left out; search it yourself only if the
 learner's answer turns on it. If the file says a key is contradicted by current guidance,
 correct the key before grading and grade against the guidance (a **Note** on pure recall,

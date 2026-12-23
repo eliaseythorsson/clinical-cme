@@ -65,6 +65,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     store layout, fast path
 #   utilities.py
 #     utilities
+#   subjects.py
+#     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
 #   podcasts.py
@@ -130,8 +132,14 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     papers worth adding (issue #277)
 #   claims_signing.py
 #     the owner's signatures (issue #427)
+#   claims_bundle.py
+#     the bank's bundle (issue #801)
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_search.py
+#     a search's words
+#     the bank searched
+#     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
 #   clock.py

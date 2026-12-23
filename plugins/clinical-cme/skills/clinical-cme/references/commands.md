@@ -4,7 +4,7 @@ Every command of `scripts/cme.py` with its options; the list is generated from t
 one command reads, writes and prints is its own file, `commands/<command>.md`:
 read that one file, and this one only for a command's options. The work folder's files are in
 `work_folder.md`, the round's clock in `round_clock.md`.
-Section numbers are those of the old single `state_schema.md`, kept for stable pointers; a § without a file name is a section of this file.
+Section numbers are the old `state_schema.md`'s; a bare § is this file's.
 
 ## 6. Commands
 
@@ -39,6 +39,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…` |
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `claims --work W [--plan PLAN] [--fetched]` |
+| `claims-search --work W --find WORDS… [--item N]` |
 | `listen-match --work W [--focus F]… \| [--pick FOCUS=N]… [--doubt FOCUS]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |

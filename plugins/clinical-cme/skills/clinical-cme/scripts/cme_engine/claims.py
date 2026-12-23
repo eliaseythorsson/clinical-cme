@@ -20,6 +20,7 @@ from .cards import (
     waiting_all,
     waiting_subtopics,
 )
+from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -340,6 +341,7 @@ def cmd_claims(args):
             if os.path.isfile(old):
                 os.remove(old)
         fetch, lines = claims_fetch_lines(work, sids)
+        lines.append(claims_bundle_line(work))  # the whole bank, for `claims-search` (issue #801)
         for item in fetch:
             os.makedirs(os.path.dirname(item["save"]), exist_ok=True)
             if os.path.isfile(claims_status_file(item["save"])):  # an earlier fetch's
@@ -471,6 +473,7 @@ def cmd_claims(args):
             "due": whys.count("due"),
         },
         "claims_reread": claims_reread(st),
+        "bundle": os.path.isfile(claims_bundle_path(work)),
     }
     failed = claims_not_fetched(work, sids)
     if failed:

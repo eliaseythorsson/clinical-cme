@@ -709,3 +709,18 @@ def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
     out = t2.begin()
     assert out["next"]["keep"]["library"] == "someone/their-library"
     assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]
+
+
+def test_claims_first_brings_the_whole_bank_while_the_learner_answers(tmp_path):
+    """#801: the line that fetches the claims bank goes with the examiner's reading, so that a
+    search while grading costs no wait; without the setting there is none."""
+    for name in ("on", "off"):
+        (tmp_path / name).mkdir()
+    t = Turns(tmp_path / "on").setup(config={"claims_first": True})
+    nxt = play(t, until="asked")["sent_first"]["next"]
+    assert (
+        "/bundle/claims.jsonl.gz" in nxt["fetch"]["run"] and "go on without" in nxt["fetch"]["why"]
+    )
+    assert nxt["then"] == "wait"
+    t = Turns(tmp_path / "off").setup()
+    assert "fetch" not in play(t, until="asked")["sent_first"]["next"]

@@ -1,0 +1,10 @@
+{"v":1,"subjects":{
+"potassium":{"also":["K","KCl","potassium chloride"],"broader":["electrolytes"]},
+"hypokalaemia":{"also":["hypokalemia","low potassium"],"broader":["potassium"]},
+"hyperkalaemia":{"also":["hyperkalemia","high potassium"],"broader":["potassium"]},
+"electrolytes":{"also":["electrolyte disturbance"]},
+"neutropenia":{"also":["neutropenic","low neutrophil count"]},
+"neutropenic enterocolitis":{"also":["typhlitis"],"broader":["neutropenia"]},
+"g-csf":{"also":["granulocyte colony-stimulating factor","filgrastim","Neupogen"],"broader":["neutropenia"]},
+"paracetamol":{"also":["acetaminophen","Tylenol","Panodil"]}
+}}
