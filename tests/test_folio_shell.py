@@ -138,6 +138,15 @@ def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
         assert now.endswith(body), name
 
 
+def test_a_base_style_put_round_the_page_moves_nothing():
+    """The host puts one round a page that takes an older single-file page's place: its padding for a phone's
+    edges would come twice."""
+    root = re.search(r"^:root\{(.*?)^\}", folio.text("folio.css"), flags=re.S | re.M).group(1)
+    assert (
+        "padding:0;" in root and "scroll-padding-top:0;" in root and "color-scheme:light;" in root
+    )
+
+
 def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)

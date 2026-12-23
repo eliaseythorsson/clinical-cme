@@ -189,5 +189,9 @@ ledger. Check there what the tool only assumes:
 `db_write_files` held, and every document came back identical. The deck had no pictures, so `tooLarge` and
 `db_get` are still untried: a deck with pictures is rehearsed again.
 
+**The first real move, 2026-12-23**, the owner's: 280 documents, 278 cards, 445 reviews, read back the same;
+the old page closed at 18:46 and the new one was there at 18:54. The server put the page inside the base style
+of the old single-file page (`publish_files` answers with a warning): `folio.css` undoes that style.
+
 Then stop the copy half-way on purpose, go on as in step 5, and change one review by hand to see `compare` find
 it. Delete the throwaway with the owner's word, and `W` once the owner has his report and a backup.
