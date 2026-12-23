@@ -324,7 +324,7 @@
       if (found) { drawFound(out, bp, q, fresh); return; }
       const some = bp.areas.filter(a => filter === "all" || a.topics.some(passes)), half = Math.ceil(some.length / 2), col = (l) => l.length ? `<ul class="list">${l.map(a => areaRow(a, fresh)).join("")}</ul>` : "";
       out.innerHTML = (some.length ? `<div class="two">${col(some.slice(0, half))}${col(some.slice(half))}</div>` : `<p class="empty">${bp.areas.length ? NONE[filter] : "No areas are listed yet."}</p>`)
-        + `<p class="soft small">${many(bp.subs, "sub-topic")} and ${many(bp.points, "decision point")} in all.</p>`;
+        + (bp.subs || bp.points ? `<p class="soft small">${many(bp.subs, "sub-topic")} and ${many(bp.points, "decision point")} in all.</p>` : "");
     };
     box.value = query;
     let speak;
