@@ -90,6 +90,10 @@ claim for a short set that only makes sense together.
   condition, the population, the drug or test, and every condition the page attaches ("if eGFR is
   above 30", "after 12 weeks", "only when X has failed"). No "this drug", "these patients",
   "as above";
+- carries the warning that keeps it from harm, also when that stands on another page: who must not
+  have the drug or test (pregnancy, stroke before prasugrel, potassium below 3.5 before insulin,
+  pre-excited AF before amiodarone), the kidney limit, the test needed first. A dose without its
+  gravest contraindication is a fault (`condition`), however true to its page;
 - carries what is said beside it. Before you write a fact, read the next sentence and the other
   half of its item: an exception, a second group it also holds for, the start of a time window,
   the second half of a goal, "only after specialist advice", a later result that contradicts an
