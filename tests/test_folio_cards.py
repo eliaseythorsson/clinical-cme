@@ -89,7 +89,7 @@ def test_every_reader_of_a_log_takes_a_review_with_its_mark(tmp_path):
 def test_a_rating_says_when_the_card_is_back_and_can_be_taken_back(tmp_path):
     a, b = due(1), due(2)
     out = opened(tmp_path, db_of(a, b), RATE)
-    assert out.seen("c-rated").replace("\n", " ") == "Rated Good. Back in 33 days. Undo"
+    assert out.seen("c-rated").replace("\n", " ") == "Last card rated Good. Back in 33 days. Undo"
     log = end(out, a)["log"]
     assert len(log) == 2 and len(log[1]) == 5 and len(log[1][4]) > 10
     out = opened(tmp_path, db_of(a, b), [*RATE, "c-rate-undo"])
@@ -103,9 +103,9 @@ def test_a_rating_says_when_the_card_is_back_and_can_be_taken_back(tmp_path):
 @pytest.mark.parametrize(
     "g, said",
     [
-        (1, "Rated Again. Back later today."),
-        (2, "Rated Hard. Back tomorrow."),
-        (4, "Rated Easy. Back in 16 days."),
+        (1, "Last card rated Again. Back later today."),
+        (2, "Last card rated Hard. Back tomorrow."),
+        (4, "Last card rated Easy. Back in 16 days."),
     ],
 )
 def test_what_a_rating_says(tmp_path, g, said):
