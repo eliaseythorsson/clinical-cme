@@ -88,6 +88,8 @@ something wrong, and to open the case it came from. The new rule is **never that
 - A learner who opens the page just before a round sees what they once missed, some of which will
   come back. It says neither what nor when, and the same feedback has been in the log all along.
 - The page must never be shared (`deck.md` §8): an editor could change its database rules unseen.
+  With signing set up, the whole database is owner-only (a rule on `""`), so a colleague let in by
+  mistake neither reads nor plants a card. The page, the assistant and the weekly merge act as the owner.
 - Gaps from before this have no origin. `misconceptions` lists them with the rounds they may have come
   from, for notes written once and read by the owner before they are stored; one without a match
   shows nothing.

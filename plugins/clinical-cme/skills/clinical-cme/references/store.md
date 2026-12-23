@@ -110,8 +110,10 @@ the rules for every store, updating the page): `publishing.md`.
    <skill>/templates/blueprint.json`. Create a new artifact in one publish with its `files`,
    titled **Clinical CME**, with a generic icon (a stethoscope or similar) and the description
    "Your clinical CME ledger and session log." Then declare what it uses: `db` and `user` (Settings,
-   Cards), `downloads` (Export): `{"db": {}, "user": {}, "downloads": {}}`. Pin the page if the app
-   can. (A folder or carried files: skip this step.)
+   Cards), `downloads` (Export), `ui` (no row of Claude's own above the page), `desktop` (installed as
+   an app on a computer):
+   `{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`.
+   One refused as unavailable: leave that one out and go on. Pin the page if the app can. (A folder or carried files: skip this step.)
 2. After the questions (`onboarding.md` §2): `python3 cme.py --today <date> init --work <work>
    --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json --link
    <the page's link, when there is one>` (or a

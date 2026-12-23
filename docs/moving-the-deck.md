@@ -124,8 +124,10 @@ a new, empty work folder, `cme.py` the engine of the installed skill (`scripts/c
 
    (after step 7 carried something over: `--old W/again`).
 3. One `publish_files` call: `slug` and `base_version` of `W/files/publish.json`, and as `files` its list
-   followed by the `files` that `settings` printed. No path is in both. NEW needs `{"db": {}, "user": {},
-   "downloads": {}}` declared; when something is missing declare it before step 1, since that makes a new version.
+   followed by the `files` that `settings` printed. No path is in both. NEW needs
+   `{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`
+   declared, keeping anything else declared, its rules too; when something is missing declare the full set before
+   step 1, since that makes a new version. One refused as unavailable: leave that one out and go on.
    Refused because the version moved: begin at 1 again with a new `J` and a new `--out`.
 
 Never publish the card files before step 6 has passed: a page opened on them with an empty database would add
@@ -168,8 +170,8 @@ The old deck is deleted by nobody but the owner.
 
 ## Rehearsal, before the real move
 
-The whole of the above on a throwaway artifact, private, with the learner's real data: create it with the new page and `{"db": {},
-"user": {}, "downloads": {}}`, and use its id as NEW. OLD is read and never written: leave out steps 3, 7 and the
+The whole of the above on a throwaway artifact, private, with the learner's real data: create it with the new page and
+`{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`, and use its id as NEW. OLD is read and never written: leave out steps 3, 7 and the
 ledger. Check there what the tool only assumes:
 
 - `db_list` with `as_file` saves one object a line with `id`, `data`, `version` and `updatedAt`, with nothing

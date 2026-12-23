@@ -39,8 +39,8 @@ a card the learner asked for is to be released at the close (`request-card` prin
    <work> --deck '<json>'`). The card files (`cards/…`) are among the `files` to publish: one
    publish carries them with the store (`publishing.md` §1), and nothing else is published. The page
    adds the new cards the next time its cards are opened, each once, keyed on the card's id, so a
-   step run again adds nothing twice. The page declares what it needs at setup (`store.md` §5);
-   with `claims_signing` set, §8's rules too.
+   step run again adds nothing twice. The page declares what it needs at setup (`store.md` §5's
+   full set); with `claims_signing` set, §8's rules too.
 3. **Tell the learner** in one line of the close: how many new cards are in their deck, with the
    Anki file attached (`cards.deliver`). The first time, add that they are under **Cards** on
    their page.
@@ -271,15 +271,18 @@ until it is done; without it the page shows no buttons. By default every member 
 may write its database, so a signature is his only behind rules:
 
 1. `get_artifact`: `read` must be `owner`, else stop. **Already set up?** Only when all of this holds:
-   `db_rules_get` shows both rules of step 3; `db_get` `deck/signing` has a `since` and no
+   `db_rules_get` shows step 3's rules on `signatures` and `deck/signing`; `db_get` `deck/signing` has a `since` and no
    `setting_up`; and that `since` is the one the step's output names as ours, or one you wrote
-   yourself in step 5 of this session. Then pass it as `"signing"` in `--deck` and stop here. A `since`
+   yourself in step 5 of this session. Then pass it as `"signing"` in `--deck` and stop here (the rule on `""` missing on the
+   Clinical CME page: do step 3 first, nothing else). A `since`
    you cannot place that way may have been written by somebody else: do every step below.
 2. `db_write` `deck/signing`: `set` `{"setting_up": true}`, **before any rule is declared**, so that
    whatever stood there is gone. While it says `setting_up`, nothing in the deck counts.
-3. `read_declaration`, then `declare_capabilities` with what is declared, its `db` now `{"rules":
-   [{"path": "signatures", "read": "owner", "write": "owner"}, {"path": "deck/signing", "read":
-   "owner", "write": "owner"}]}` (other rules kept). Check them with `db_rules_get`.
+3. `read_declaration`, then `declare_capabilities` with what is declared (on the Clinical CME page
+   the full set of `store.md` §5; one refused as unavailable: leave it out), its `db` now `{"rules":
+   [{"path": "", "read": "owner", "write": "owner"}, {"path": "signatures", "read": "owner", "write":
+   "owner"}, {"path": "deck/signing", "read": "owner", "write": "owner"}]}`: the whole database is
+   his alone. Other rules are kept, but one that lets anybody else read or write. Check them with `db_rules_get`.
 4. **Then** `db_list` `signatures`, to its end: it must be empty. If it is not, stop and leave
    `setting_up` as it is: never adopt an entry you find there, whoever it says it is from. Tell the
    owner that the deck holds entries nobody can vouch for, and that claims can be signed on cards

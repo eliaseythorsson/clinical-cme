@@ -6,6 +6,7 @@ store's own publish, or to the deck page they still live on, and `settings --dec
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -705,3 +706,49 @@ def test_the_page_file_of_a_moved_deck_and_of_an_older_rounds_mix():
     lists = {"sessions": [{"id": "S0001", "date": DAY, "mix": mix}], "reviews": [], "library": []}
     st["previous"] = [{"id": "S0001", "date": DAY}]  # an old entry that does not say
     assert cme.page_doc(st, lists)["sessions"][0]["mix"] == mix
+
+
+# ---- what the page declares ---------------------------------------------------------------------
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REFS = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme", "references")
+FULL_SET = {"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}
+
+
+def words_of(*path):
+    with open(os.path.join(*path), encoding="utf-8") as f:
+        return " ".join(f.read().split())
+
+
+def declared_in(text):
+    return [json.loads(x) for x in re.findall(r'`(\{"db": .*?\})`', text)]
+
+
+@pytest.mark.parametrize(
+    "path, times",
+    [
+        ((REFS, "store.md"), 1),
+        ((REFS, "publishing_page_update.md"), 1),
+        ((ROOT, "docs", "moving-the-deck.md"), 2),
+    ],
+)
+def test_every_place_declares_the_full_set(path, times):
+    text = words_of(*path)
+    assert declared_in(text) == [FULL_SET] * times
+    assert "refused as unavailable: leave that one out and go on" in text
+    if times == 2 or "page_update" in path[-1]:
+        assert "keeping anything else declared, its rules too" in text
+
+
+def test_a_deck_on_its_own_page_declares_what_it_did():
+    assert declared_in(words_of(REFS, "deck_own.md")) == [{"db": {}, "user": {}, "downloads": {}}]
+
+
+def test_a_signing_owners_database_is_his_alone_and_his_signatures_still_count():
+    text = words_of(REFS, "deck.md")
+    (db,) = [json.loads(x) for x in re.findall(r'`(\{"rules": .*?\})`', text)]
+    assert db["rules"] == [
+        {"path": p, "read": "owner", "write": "owner"} for p in ("", "signatures", "deck/signing")
+    ]
+    assert cme.deck_rules_ok(db["rules"])  # what a round's preparation checks
+    assert not cme.deck_rules_ok(db["rules"][:1])  # the two explicit rules stay needed
