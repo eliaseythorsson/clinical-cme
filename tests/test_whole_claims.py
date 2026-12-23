@@ -384,3 +384,32 @@ def test_a_rewrite_that_landed_on_another_claims_line_is_caught(batch, capsys):
     batch.units()
     assert batch.read(DOSE, dict(DOSE, point="WID-01a", page=3)) == 1
     assert "wrong line" in capsys.readouterr().out
+
+
+def test_with_useful_first_the_rest_waits_until_it_is_sorted(batch, capsys):
+    batch.to_review(DOSE, dict(PLAIN, kind="epidemiology"))
+    batch.votes(1, "A", {"n": 1, "v": "ok"}, {"n": 2, "v": "ok"})
+    batch.votes(1, "B", {"n": 1, "v": "ok"})
+    assert batch.settle(1) == 0 and batch.run("sort") == 0
+    rest = [c["id"] for c in batch.finals() if c["kind"] == "epidemiology"]
+    text = (batch.folder / "sorting" / "D000.txt").read_text(encoding="utf-8")
+    assert rest[0] in text and "5 mg" not in text
+    first = ("file", "--useful-first", "--bank", batch.bank_dir, "--date", "2031-02-01")
+    assert batch.run(*first) == 1 and "not sorted" in capsys.readouterr().out
+    batch.write("rev/D000.S.jsonl", [{"id": rest[0], "v": "perhaps"}])
+    assert batch.run(*first) == 1 and "bank or hold" in capsys.readouterr().out
+    batch.write("rev/D000.S.jsonl", [{"id": rest[0], "v": "hold"}])
+    assert batch.run(*first) == 0
+    bank = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    assert [c["kind"] for c in bank] == ["dose"]
+    assert [c["id"] for c in batch.rows("filed/D000.held.jsonl")] == rest
+    batch.write("rev/D000.S.jsonl", [{"id": rest[0], "v": "bank"}])
+    assert batch.run(*first) == 0
+    assert not batch.rows("filed/D000.held.jsonl")
+
+
+def test_every_claim_of_another_kind_needs_an_answer():
+    rows = [dict(PLAIN, id="x1", kind="mechanism"), dict(DOSE, id="x2")]
+    assert [c["id"] for c in wc.to_sort(rows)] == ["x1"]
+    assert wc.sorted_out("/nowhere", rows)[1] == ["not sorted"]
+    assert wc.sorted_out("/nowhere", rows[1:]) == (set(), [])

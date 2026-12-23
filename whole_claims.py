@@ -63,6 +63,13 @@ holds ids, pages and counts, never a guideline's wording.
     python3 whole_claims.py file FOLDER --bank CLONE --date YYYY-MM-DD [--docs ...]
         Writes the final claims of finished documents (every unit settled) into a clone of the
         bank, each in its sub-topic's file. A document with a unit unsettled is refused.
+        With --useful-first, only the claims a physician acts on: every recommendation, dose,
+        threshold and test accuracy, and of the rest those an agent sorted as "bank"; the others
+        go to `filed/<doc>.held.jsonl`, checked and ready.
+
+    python3 whole_claims.py sort FOLDER [--docs ...]
+        For each finished document, `sorting/<doc>.txt`: the claims of the other kinds. The
+        agent's answers go in `rev/<doc>.S.jsonl`, {"id": "...", "v": "bank" or "hold"}.
 """
 
 import argparse
@@ -791,7 +798,40 @@ def unread(lib, bank, sources):
     return sorted(out)
 
 
-def file_claims(folder, bank, names, date):
+USEFUL_KINDS = ("recommendation", "dose", "threshold", "test_accuracy")
+
+
+def to_sort(claims):
+    return [c for c in claims if c["kind"] not in USEFUL_KINDS]
+
+
+def sorted_out(path, claims):
+    """({ids to hold}, [problems]) of the answers in `path` on the claims that need one."""
+    need = {c["id"] for c in to_sort(claims)}
+    if not need:
+        return set(), []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            rows = [json.loads(x) for x in fh if x.strip()]
+    except OSError:
+        return set(), ["not sorted"]
+    except ValueError as e:
+        return set(), ["not JSON lines: %s" % e]
+    got, bad = {}, []
+    for at, r in enumerate(rows, 1):
+        if not isinstance(r, dict) or r.get("v") not in ("bank", "hold"):
+            bad.append("line %d: v must be bank or hold" % at)
+        elif not isinstance(r.get("id"), str) or r["id"] in got:
+            bad.append("line %d: no id, or a second answer on it" % at)
+        else:
+            got[r["id"]] = r["v"]
+    gone = sorted(need - set(got))
+    if gone and not bad:
+        bad.append("no answer on %s" % ", ".join(gone))
+    return {i for i in need if got.get(i) == "hold"}, bad
+
+
+def file_claims(folder, bank, names, date, useful_first=False):
     """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused).
     `filed/<doc>.jsonl` lists the claims not written because the bank or the batch says the
     same."""
@@ -806,20 +846,37 @@ def file_claims(folder, bank, names, date):
             refused[d["tag"]] = open_units
             continue
         claims = [c for u in d["units"] for c in finals(folder, u)]
-        out, bad = wt.votes(
-            os.path.join(folder, "rev", doc + ".T.jsonl"), twins(folder, doc, meta, held)
-        )
+        pairs = twins(folder, doc, meta, held)
+        out, bad = wt.votes(os.path.join(folder, "rev", doc + ".T.jsonl"), pairs)
         if bad:
             refused[d["tag"]] = ["pairs: " + b for b in bad]
             continue
+        hold = set()
+        if useful_first:
+            hold, bad = sorted_out(os.path.join(folder, "rev", doc + ".S.jsonl"), claims)
+            if bad:
+                refused[d["tag"]] = ["sorting: " + b for b in bad]
+                continue
         n["twins"] += len(out)
         kept, twice = dedupe([c for c in claims if c["id"] not in out], of_document(held, d))
         n["twice"] += len(twice)
+        # a claim that stands in for one a physician acts on is not held back
+        stands = [(c, o) if o["id"] in out else (o, c) for c, o, _ in pairs]
+        stands = [(k["id"], g) for k, g in stands if g["id"] in out]
+        stands += [(k["id"], g) for g, k in twice]
+        hold -= {k for k, g in stands if g["id"] not in hold}
+        save(
+            os.path.join(folder, "filed", doc + ".held.jsonl"),
+            [c for c in kept if c["id"] in hold],
+        )
         said = [{"id": c["id"], "twin": k["id"]} for c, k in twice]
         save(os.path.join(folder, "filed", doc + ".jsonl"), said)
         for c in kept:
             if c["id"] in ids:
                 n["held"] += 1
+                continue
+            if c["id"] in hold:
+                n["for_later"] += 1
                 continue
             ids.add(c["id"])
             c = dict(c, checked=date)
@@ -870,6 +927,7 @@ def main(argv=None):
         "report",
         "unread",
         "twins",
+        "sort",
         "file",
     ):
         p = sub.add_parser(name)
@@ -891,6 +949,8 @@ def main(argv=None):
             p.add_argument("--units", nargs="*", default=[])
         if name in ("check", "verdicts", "settle", "file"):
             p.add_argument("--date", type=pc.day_arg, default=pc.today())
+        if name == "file":
+            p.add_argument("--useful-first", action="store_true")
         if name == "units":
             p.add_argument("--skip")
             p.add_argument("--words", type=int, default=WORDS)
@@ -967,6 +1027,24 @@ def main(argv=None):
 
     names = names_of(folder, a.docs)
     meta = read_json(os.path.join(folder, "meta.json"), {})
+    if a.cmd == "sort":
+        n = collections.Counter()
+        for name in names:
+            d = meta["docs"][name]
+            if not all(settled(folder, u, meta["units"][u]["code"]) for u in d["units"]):
+                n["not ready"] += 1
+                continue
+            rows = to_sort([c for u in d["units"] for c in finals(folder, u)])
+            path = os.path.join(folder, "sorting", name + ".txt")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("DOCUMENT %s | %d claims\n\n" % (d["tag"], len(rows)))
+                for c in rows:
+                    fh.write("%s [%s | %s] %s\n" % (c["id"], c["point"], c["kind"], c["statement"]))
+            n["documents"] += 1
+            n["claims"] += len(rows)
+        print(json.dumps(dict(n)))
+        return 0
     if a.cmd == "dedupe":
         bank = [
             c for c in pc.bank_claims(a.bank) if c.get("standing") not in ("withdrawn", "lapsed")
@@ -1082,7 +1160,7 @@ def main(argv=None):
                     n["units"] += 1
         print(json.dumps({"settled": dict(n), "problems": bad}, indent=1, ensure_ascii=False))
         return 1 if bad else 0
-    done, refused = file_claims(folder, a.bank, names, a.date)
+    done, refused = file_claims(folder, a.bank, names, a.date, a.useful_first)
     print(json.dumps({"filed": done, "refused": refused}, indent=1, ensure_ascii=False))
     return 1 if refused else 0
 

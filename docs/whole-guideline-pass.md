@@ -39,6 +39,12 @@ and PR bodies carry ids, tags, page numbers and counts only.
 8. **Audit**: an agent that took no part reads a random sample of final claims (at least 70 over
    the batch, half of them gated) against the pages. It measures what got through. Over 2%: find
    the cause before anything is filed.
+   **Most useful first** (owner, 2026-12-23): `whole_claims.py sort`, then an agent answers for
+   each claim in `sorting/<doc>.txt`, one line in `rev/<doc>.S.jsonl`: `{"id": "...", "v": "bank"}`
+   when it changes what a physician does or warns of harm (a contraindication, an interaction, a
+   test or device that misleads, a risk that decides treatment), else `"hold"` (a single trial's
+   figures, background epidemiology, mechanism). In doubt, `bank`. `file --useful-first` then
+   keeps the held ones out, checked and ready in `filed/<doc>.held.jsonl`.
 9. `whole_claims.py file` into a clone of the bank, `check.py` and the bank's tests, one pull
    request a batch with counts only, auto-merge on.
 
