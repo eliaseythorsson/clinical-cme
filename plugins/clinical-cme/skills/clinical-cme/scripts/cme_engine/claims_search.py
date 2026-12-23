@@ -3,8 +3,8 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """One search over the whole claims bank, by subject (issue #801, ADR 0042)."""
 
-import bisect
 import hashlib
+import heapq
 import hmac
 import json
 import os
@@ -14,10 +14,11 @@ import time
 from .claims import (
     claims_entry,
     claims_if_confirmed,
+    claims_item_subtopic,
     claims_round,
     claims_secret,
 )
-from .claims_bundle import claims_bundle_line, claims_bundle_path, read_claims_bundle
+from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_TIERS,
@@ -26,11 +27,10 @@ from .claims_format import (
     claim_problems,
     claim_reading_problems,
     claim_reread,
-    claim_subtopic,
     claim_uses,
 )
+from .claims_index import SEARCH_STANDINGS, BankIndex, NoFullText, claim_text
 from .claims_signing import claims_signed_read
-from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE
 from .subjects import subject_list, subject_words
@@ -46,27 +46,33 @@ from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
 # that is also an everyday word (AS, ALL, IT) or a single letter (K) is a subject only when it is
 # written in capitals, and is never looked for in a claim's text, where it would find everything.
 #
-# A claim holds a subject (`_strengths`): 4 by its own `subjects`; 3 by its statement or fact
-# label, in any of the subject's names; for a label under it (hypokalaemia for potassium) 3 and 2;
-# 1 by its source's title or its point's words in the blueprint; and 1, weakly, for a label the
-# subject falls under, which counts only beside another of the search's subjects, held well. A word: 3 in the
-# statement, 1 in the title or the point. A subject written in several words (`transfusion
-# threshold`, a synonym of transfusion) also counts each of them that the statement holds, 1 each.
+# A claim holds a subject (`_held`): 4 by its own `subjects`; 3 by its statement or fact label, in
+# any of the subject's names; for a label under it (hypokalaemia for potassium) 3 and 2; and 1 more
+# when it is filed under it, by its source's title or its point's words in the blueprint, which
+# alone count 1. A label the subject falls under counts 1, and only beside another of the search's
+# subjects, held well. A word: 3 in the statement, 1 in the title or the point. A subject written
+# in several words (`transfusion threshold`, a synonym of transfusion) also counts each of them
+# that the statement holds, 1 each; and a claim that holds every part of such a name apart
+# (`potassium replacement`: "supplement the potassium") holds the subject: 3 when they stand near
+# each other, else 2.
 #
 # What is found: a claim that holds one of the search's subjects, or a plain word that few claims
 # hold (SEARCH_RARE: perhaps a subject the list lacks); with no subject, half its words.
 # In order: the sum of each part's strength times its rarity in the bank (a claim that holds two
 # parts comes before one that holds either), and once more the rarest part's when two of them
 # stand within SEARCH_NEAR words of each other (`replace potassium`, not `renal replacement` and
-# potassium elsewhere); then the standing, the tier, the newer source and the id.
-# Whole numbers only, no index of a database and no floating point, so the same bank and words give
-# the same claims in the same order on every Python. At most SEARCH_TOP are given, no more than
-# SEARCH_A_SOURCE of one source while another has something. Withdrawn and lapsed claims are never
-# given; a contested one says that it is to be read again.
+# potassium elsewhere). A second claim of one document counts for three quarters of that, a third
+# for three fifths (_picked), so hundreds of claims that say as much are given a document each. At a tie: the
+# sub-topic asked for (`--subtopic`, or the item's own), then the standing, the tier, the newer
+# source and the id. Whole numbers only: the database says which claims hold a phrase and never
+# ranks them, so the same bank and words give the same claims in the same order on every Python.
+# At most SEARCH_TOP are given. Withdrawn and lapsed claims are never given; a contested one says
+# that it is to be read again.
 
 SEARCH_TOP = 8
-SEARCH_A_SOURCE = 3
-SEARCH_POOL = 60  # looked at closely (format, signatures, uses), the best first
+SEARCH_POOL = 24  # looked at closely (format, signatures, uses), the best first
+SEARCH_LOOK = 3000  # claims whose words are read for what stands near what
+SEARCH_SHARE = 60  # what a document's further claim is worth, in whole numbers of this
 SEARCHES_MAX = 12  # in one call
 SEARCH_WORDS_MAX = 200  # characters of one search
 SEARCH_PHRASE_MAX = 8  # words of a label or synonym
@@ -90,13 +96,16 @@ SEARCH_ACTIONS = (
     ("monitoring", "monitor", "surveillance", "follow-up"),
     ("contraindication", "contraindicated", "avoid"),
 )
-_ENTRY = "\ue000"  # what parts one claim's text from the next: no text holds it, no word ends at it
-SEARCH_STANDINGS = {"signed": 0, "corroborated": 1, "checked": 2, "contested": 3}
 
 
 def _subject_names(entry_label, subjects):
     entry = subjects.get(entry_label) or {}
     return [entry_label] + list(entry.get("also") or [])
+
+
+def _folded(text):
+    """The words of a text as the index's text is folded, before they are stemmed."""
+    return tuple(fts_split(fold_text(text)))
 
 
 def _sayable(words):
@@ -134,25 +143,27 @@ class SubjectIndex:
         return [p for p in dict.fromkeys(found) if p not in labels]
 
 
-def search_parts(text, index):
+def search_parts(text, index, whole=True):
     """The parts of one search: [{"name", "labels" (a subject's; none for a word), "phrases":
     {words: strength}, "tags": {label: strength}, "weak": {words}, "weak_tags": {label}, "echo":
-    the words a subject was written in, when they are several}]."""
-    words = []  # (stem, whether it was written in capitals, as written)
+    the words a subject was written in, when they are several, "inner": those words read again as
+    parts of their own}]. `whole` false: not all of `text` as one subject."""
+    words = []  # (folded, its stem, whether it was written in capitals, as written)
     for raw in re.split(r"[\s;,]+", text):
-        shout = raw.isupper()
-        words += [(w, shout, raw) for w in subject_words(raw)]
+        words += [(w, fts_words(w)[0], raw.isupper(), raw) for w in _folded(raw)]
     parts, seen, at = [], set(), 0
     plain = False  # the word before was no subject: the K of `vitamin K` is not potassium
     while at < len(words):
         labels, n = [], 0
         for n in range(min(SEARCH_PHRASE_MAX, len(words) - at), 0, -1):
-            run = tuple(w for w, _, _ in words[at : at + n])
+            run = tuple(stem for _, stem, _, _ in words[at : at + n])
             labels = index.named.get(run) or []
-            if labels and (_sayable(run) or (words[at][1] and not plain)):
+            if n == len(words) and not whole:
+                labels = []
+            if labels and (_sayable(run) or (words[at][2] and not plain)):
                 break
             labels = []
-        stem, _, raw = words[at]
+        word, stem, _, raw = words[at]
         plain = not labels
         if labels:
             at += n
@@ -161,20 +172,23 @@ def search_parts(text, index):
             seen.add(tuple(labels))
             parts.append(_subject_part(labels, index))
             if n > 1:
-                parts[-1]["echo"] = {(w,): 1 for w in run if _sayable((w,))}
+                parts[-1]["echo"] = {(w,): 1 for w, _, _, _ in words[at - n : at] if _sayable((w,))}
+                written = " ".join(dict.fromkeys(r for _, _, _, r in words[at - n : at]))
+                inner = search_parts(written, index, whole=False) if " " in written else []
+                parts[-1]["inner"] = inner if len(inner) > 1 else []
             continue
         at += 1
-        if stem in SEARCH_STOP or raw.lower() in SEARCH_STOP or not _sayable((stem,)):
+        if raw.lower() in SEARCH_STOP or not _sayable((word,)):
             continue
         group = next((g for g in SEARCH_ACTIONS if (stem,) in map(subject_words, g)), None)
         name = group[0] if group else raw.strip("()[].:?!'\"").lower()
         if name in seen:
             continue
         seen.add(name)
-        phrases = {subject_words(x): 3 for x in group} if group else {(stem,): 3}
+        phrases = {_folded(x): 3 for x in group} if group else {(word,): 3}
         parts.append({"name": name, "labels": [], "action": bool(group), "phrases": phrases})
     for p in parts:
-        for key in ("tags", "weak", "weak_tags", "echo"):
+        for key in ("tags", "weak", "weak_tags", "echo", "inner"):
             p.setdefault(key, {})
     return parts
 
@@ -185,13 +199,13 @@ def _subject_part(labels, index):
     for some, strength in ((labels, 3), (below, 2)):
         for label in some:
             for name in _subject_names(label, index.subjects):
-                words = subject_words(name)
+                words = _folded(name)
                 if _sayable(words):
                     phrases.setdefault(words, strength)
     tags.update({x: 3 for x in below})
     for label in above:
         for name in _subject_names(label, index.subjects):
-            words = subject_words(name)
+            words = _folded(name)
             if _sayable(words) and words not in phrases:
                 weak[words] = 1
     return {
@@ -205,188 +219,134 @@ def _subject_part(labels, index):
     }
 
 
-# ---------------------------------------------------------------- the bank searched
+# ---------------------------------------------------------------- the claims found
 
 
-def _point_words(blueprint):
-    """{point: its words in the blueprint}: the topic's and the sub-topic's names, and a numbered
-    point's own text."""
-    out = {}
-    for domain in blueprint.values():
-        if not isinstance(domain, dict):
-            continue
-        subtopics = domain.get("subtopics") or {}
-        for topic, title in (domain.get("topics") or {}).items():
-            for sid, sub in (subtopics.get(topic) or {topic: None}).items():
-                sub = sub if isinstance(sub, dict) else {}
-                head = "%s %s" % (title, sub.get("label") or "")
-                out[sid] = head
-                for n, text in enumerate(sub.get("points") or [], 1):
-                    out["%s#%d" % (sid, n)] = "%s %s" % (head, text)
-    return out
-
-
-class BankText:
-    """The words of the bank's claims in use, asked once for every phrase of a call's searches."""
-
-    def __init__(self, claims):
-        self.claims = [
-            c
-            for c in claims
-            if c.get("standing") in SEARCH_STANDINGS
-            and isinstance(c.get("id"), str)
-            and isinstance(c.get("statement"), str)
-            and isinstance(c.get("point"), str)
-        ]
-        points = _point_words(cached_json(DEFAULT_BLUEPRINT_PATH))
-        texts = []  # two a claim: what it says, then where it is from and what it is filed under
-        for c in self.claims:
-            source = c.get("source") if isinstance(c.get("source"), dict) else {}
-            texts.append("%s \n %s" % (c["statement"], c.get("fact") or ""))
-            where = points.get(c["point"]) or points.get(claim_subtopic(c["point"])) or ""
-            texts.append("%s \n %s" % (source.get("title") or "", where))
-        glue = " %s " % _ENTRY
-        self.words = fts_split(fold_text(glue.join(t.replace(_ENTRY, " ") for t in texts)))
-        self.ends = [i for i, w in enumerate(self.words) if w == _ENTRY]
-
-    def find(self, phrases):
-        """{phrase: ({claim whose statement or fact holds it: where}, {claim whose title or
-        point does: where})}, each claim by its place in `self.claims`."""
-        first, out = {}, {p: ({}, {}) for p in phrases}
-        for p in phrases:
-            first.setdefault(p[0], []).append(p)
-        # a stem keeps its word's first two letters, so only words that begin alike are stemmed
-        heads = {stem[:2] for stem in first}
-        wanted = {}
-        for w in set(self.words):
-            if w[:2] in heads:
-                stem = fts_words(w)[0]
-                if stem in first:
-                    wanted[w] = first[stem]
-        for i, w in enumerate(self.words):
-            for p in wanted.get(w, ()):
-                rest = self.words[i + 1 : i + len(p)]
-                if len(p) == 1 or tuple(fts_words(" ".join(rest))) == p[1:]:
-                    n = bisect.bisect_left(self.ends, i)
-                    out[p][n % 2].setdefault(n // 2, []).append(i)
-        return out
-
-
-def _strengths(part, found, tagged):
-    """({claim: strength}, {claims held only by a broader subject}, {claim: where its statement
-    holds it}) of one part of a search."""
-    held, weak, where = {}, set(), {}
+def _held(part, bank):
+    """({claim: strength}, {claims held only by a broader subject}, {claims whose own words hold
+    it}) of one part of a search, over `bank` (BankIndex)."""
+    held, says = {}, set()
 
     def put(claims, strength):
         for n in claims:
             if held.get(n, 0) < strength:
                 held[n] = strength
 
-    for label, strength in part["tags"].items():
-        put(tagged.get(label, ()), strength)
-    for words, strength in part["phrases"].items():
-        put(found[words][0], strength)
-        put(found[words][1], 1)
-        for n, places in found[words][0].items():
-            where.setdefault(n, []).extend(places)
-    for words in part["weak"]:
-        weak |= set(found[words][0])
-    for label in part["weak_tags"]:
-        weak |= tagged.get(label, set())
-    weak -= set(held)
+    for strength in sorted(set(part["tags"].values())):
+        put(bank.tagged(x for x, s in part["tags"].items() if s == strength), strength)
+    for strength in sorted(set(part["phrases"].values())):
+        some = bank.holding("says", [p for p, s in part["phrases"].items() if s == strength])
+        says |= some
+        put(some, strength)
+    inner = [_held(p, bank) for p in part["inner"]]
+    if inner:
+        every = set.intersection(*({n for n, s in got.items() if s > 1} for got, _, _ in inner))
+        todo = sorted(n for n in every if held.get(n, 0) < 3)
+        near = _near(part["inner"], todo[:SEARCH_LOOK], bank)
+        says |= every
+        put(todo, 2)
+        put(near, 3)
+    for n in bank.holding("place", part["phrases"]):  # filed under it, or its document's subject
+        held[n] = held.get(n, 0) + 1
+    weak = bank.holding("says", part["weak"]) | bank.tagged(part["weak_tags"])
+    weak.difference_update(held)
     put(weak, 1)
-    return held, weak, where
+    return held, weak, says
 
 
-def _near(places):
-    """Whether two parts of a search stand near each other in a claim: `places`, each part's."""
-    marks = sorted((at, i) for i, some in enumerate(places) for at in some)
-    return any(b[0] - a[0] <= SEARCH_NEAR for a, b in zip(marks, marks[1:]) if a[1] != b[1])
-
-
-def search_claims(bank, searches):
-    """[(claims found, best first, each with the parts it lacks: [(claim, [names])])] for each of
-    `searches` (a list of search_parts) over `bank` (BankText)."""
-    phrases = {
-        w for parts in searches for p in parts for k in ("phrases", "weak", "echo") for w in p[k]
-    }
-    found, tagged = bank.find(phrases), {}
-    for n, c in enumerate(bank.claims):
-        labels = c.get("subjects")
-        for label in labels if isinstance(labels, list) else []:
-            if isinstance(label, str):
-                tagged.setdefault(label, set()).add(n)
-    total, out = len(bank.claims), []
-    for parts in searches:
-        held = [_strengths(p, found, tagged) for p in parts]
-        subjects = [i for i, p in enumerate(parts) if p["labels"]]
-        if subjects:
-            rare = [
-                {n for n, s in strengths.items() if s > 1}
-                for p, (strengths, _, _) in zip(parts, held)
-                if not p["labels"] and not p["action"]
-            ]
-            hits = {n for some in rare if len(some) * SEARCH_RARE <= total for n in some}
-            hits |= {
-                n
-                for i in subjects
-                for n in held[i][0]
-                if n not in held[i][1] or any(held[j][0].get(n, 0) > 1 for j in subjects)
-            }
-        else:
-            counts = {}
-            for strengths, _, _ in held:
-                for n in strengths:
-                    counts[n] = counts.get(n, 0) + 1
-            hits = {n for n, k in counts.items() if 2 * k >= len(parts)}
-        rarity = [
-            max(1, (total // max(1, sum(1 for s in strengths.values() if s > 1))).bit_length())
-            for strengths, _, _ in held
-        ]
-        if subjects:  # a plain word weighs less than what the search is about
-            most = max(rarity[i] for i in subjects)
-            rarity = [r if p["labels"] else max(1, min(r, most - 1)) for p, r in zip(parts, rarity)]
-        echo = [
-            (found[w][0], min(max(rarity), (total // max(1, len(found[w][0]))).bit_length()))
-            for p in parts
-            for w in p["echo"]
-        ]
-
-        def key(n, held=held, rarity=rarity, echo=echo):
-            c, got = bank.claims[n], [strengths.get(n, 0) for strengths, _, _ in held]
-            source = c.get("source") if isinstance(c.get("source"), dict) else {}
-            year, tier = source.get("year"), c.get("tier")
-            return (
-                -sum(s * r for s, r in zip(got, rarity))
-                - sum(r for some, r in echo if n in some)
-                - (max(rarity) if _near([where.get(n, ()) for _, _, where in held]) else 0),
-                SEARCH_STANDINGS[c["standing"]],
-                tier if isinstance(tier, int) else 9,
-                -(year if isinstance(year, int) else 0),
-                c["id"],
+def _near(parts, claims, bank):
+    """Those of `claims` in whose words two of `parts` stand within SEARCH_NEAR words."""
+    starts = {}
+    for i, part in enumerate(parts):
+        for p in list(part["phrases"]) + [q for x in part["inner"] for q in x["phrases"]]:
+            stems = fts_words(" ".join(p))
+            starts.setdefault(stems[0], set()).add((i, tuple(stems)))
+    out = set()
+    for n in claims:
+        words, marks = fts_words(fold_text(claim_text(bank.claim(n)))), []
+        for at, w in enumerate(words):
+            marks += sorted(
+                (at, i) for i, p in starts.get(w, ()) if tuple(words[at : at + len(p)]) == p
             )
-
-        out.append(
-            [
-                (
-                    bank.claims[n],
-                    [p["name"] for p, (s, weak, _) in zip(parts, held) if n not in s or n in weak],
-                )
-                for n in sorted(hits, key=key)
-            ]
-        )
+        if any(b[0] - a[0] <= SEARCH_NEAR for a, b in zip(marks, marks[1:]) if a[1] != b[1]):
+            out.add(n)
     return out
 
 
-def search_spread(rows, title, top=SEARCH_TOP):
-    """The best `top` of `rows`, no more than SEARCH_A_SOURCE of one source (`title` of a row)
-    while another source has something; then what was held back, in its order."""
-    kept, held, count = [], [], {}
-    for row in rows:
-        name = title(row)
-        count[name] = count.get(name, 0) + 1
-        (kept if count[name] <= SEARCH_A_SOURCE else held).append(row)
-    return (kept + held)[:top]
+def _picked(scores, bank, prefer):
+    """Up to SEARCH_POOL claims, the best first: by score, a further claim of a document counting
+    for less each time (3/4, 3/5, 1/2 …), so that one document does not fill the list where
+    another says as much; at a tie those of the sub-topic `prefer`, then by number."""
+    by_source = {}
+    for n in sorted(scores, key=lambda n: (-scores[n], bank.sub_of[n] != prefer, n)):
+        by_source.setdefault(bank.source_of[n], []).append(n)
+
+    def entry(source, taken):
+        n = by_source[source][taken]
+        worth = scores[n] * SEARCH_SHARE * 3 // (3 + taken)
+        return (-worth, -scores[n], bank.sub_of[n] != prefer, n, source, taken)
+
+    heap, out = [entry(source, 0) for source in by_source], []
+    heapq.heapify(heap)
+    while heap and len(out) < SEARCH_POOL:
+        _, _, _, n, source, taken = heapq.heappop(heap)
+        out.append(n)
+        if taken + 1 < len(by_source[source]):
+            heapq.heappush(heap, entry(source, taken + 1))
+    return out
+
+
+def search_claims(bank, parts, prefer=None):
+    """(how many claims are found, the best of them: [(number, the names of the parts it
+    lacks)]) for one search (search_parts) over `bank` (BankIndex); `prefer`: a sub-topic."""
+    held = [_held(p, bank) for p in parts]
+    subjects = [i for i, p in enumerate(parts) if p["labels"]]
+    firm = [{n for n, s in strengths.items() if s > 1} for strengths, _, _ in held]
+    hits = set()
+    if subjects:
+        for i, p in enumerate(parts):
+            if not p["labels"] and not p["action"] and len(firm[i]) * SEARCH_RARE <= bank.total:
+                hits |= firm[i]
+        beside = set().union(*(firm[i] for i in subjects))
+        for i in subjects:
+            strengths, weak, _ = held[i]
+            hits.update(n for n in strengths if n not in weak or n in beside)
+    else:
+        counts = {}
+        for strengths, _, _ in held:
+            for n in strengths:
+                counts[n] = counts.get(n, 0) + 1
+        hits = {n for n, k in counts.items() if 2 * k >= len(parts)}
+    rarity = [max(1, (bank.total // max(1, len(some))).bit_length()) for some in firm]
+    if subjects:  # a plain word weighs less than what the search is about
+        most = max(rarity[i] for i in subjects)
+        rarity = [r if p["labels"] else max(1, min(r, most - 1)) for p, r in zip(parts, rarity)]
+    scores = dict.fromkeys(hits, 0)
+    for (strengths, _, _), r in zip(held, rarity):
+        for n, s in strengths.items():
+            if n in scores:
+                scores[n] += s * r
+    for phrase in {w for p in parts for w in p["echo"]}:
+        some = bank.holding("says", [phrase])
+        r = min(max(rarity), (bank.total // max(1, len(some))).bit_length())
+        for n in some:
+            if n in scores:
+                scores[n] += r
+    if len(parts) > 1:  # two parts near each other: only for those it could bring into the pool
+        worth = max(rarity)
+        least = (sorted(scores.values(), reverse=True)[SEARCH_POOL - 1 :] or [0])[0] - worth
+        both = [
+            n
+            for n in sorted(scores, key=lambda n: (-scores[n], n))
+            if scores[n] >= least and sum(n in says for _, _, says in held) > 1
+        ]
+        for n in _near(parts, both[:SEARCH_LOOK], bank):
+            scores[n] += worth
+    prefer = bank.sub_names.index(prefer) if prefer in bank.sub_names else None
+    return len(hits), [
+        (n, [p["name"] for p, (s, weak, _) in zip(parts, held) if n not in s or n in weak])
+        for n in _picked(scores, bank, prefer)
+    ]
 
 
 # ---------------------------------------------------------------- what a round gets
@@ -423,27 +383,22 @@ CLAIMS_SEARCH_NO_BANK = (
     "there is no copy of the whole bank in the work folder (%s): run `run` in the shell, then "
     "this again; if it does not come, go on without: the item's own claims, then the web"
 )
+CLAIMS_SEARCH_ELSE = "the item's own claims, then the web"
 
 
-def _judge(bundle_readings, pool, everyone, work, st, info, rnd, today):
+def _judge(index, pool, work, st, rnd, today):
     """[(claim record, uses, reread why, what it may do once confirmed)] for the claims of `pool`
     that are still in use for this round, in its order."""
-    ids = {c["id"] for c in pool}
-
-    def fact(c):
-        text = c.get("fact")
-        return (claim_subtopic(c["point"]), " ".join(str(text).casefold().split())) if text else 0
-
-    facts = {fact(c) for c in pool} - {0}
-    # the claims that may be a second source of one of them (claim_uses): the same fact there
-    twins = [c for c in everyone if c["id"] not in ids and fact(c) in facts]
-    chosen = {c["id"]: c for c in pool + [c for c in twins if not claim_problems(c)]}
+    chosen = {c["id"]: c for c in pool}
+    for c in pool:  # what may be a second source of it (claim_uses): the same fact there
+        for twin in index.same_fact(c):
+            if twin["id"] not in chosen and not claim_problems(twin):
+                chosen[twin["id"]] = twin
     readings = [
         r
-        for r in bundle_readings
-        if isinstance(r.get("claim"), str)
-        and r["claim"] in chosen
-        and not claim_reading_problems(r, claim=chosen[r["claim"]])
+        for cid, c in chosen.items()
+        for r in index.readings(cid)
+        if not claim_reading_problems(r, claim=c)
     ]
     bank = bank_from_files(list(chosen.values()), readings)
     bank, _ = claims_signed_read(work, st, bank)
@@ -540,7 +495,8 @@ def _keep_found(folder, secret, header, number, slot, results):
 
 
 def _plan_item(work, plan_path, number):
-    """(the plan's folder, the slot of item `number`, {id: entry} of the plan's own claims)."""
+    """(the plan's folder, the slot of item `number`, {id: entry} of the plan's own claims, the
+    item's sub-topic)."""
     path = plan_path or os.path.join(work, NEXT_DIR, PLAN_FILE)
     if not os.path.isfile(path):
         die("--item is an item of a plan prepared ahead, and there is none: %s" % path)
@@ -552,7 +508,7 @@ def _plan_item(work, plan_path, number):
     for item in ((load_json(plan) or {}).get("items") if os.path.isfile(plan) else None) or []:
         for c in item.get("claims") or []:
             own.setdefault(c.get("id"), c)
-    return folder, items[number - 1].get("slot"), own
+    return folder, items[number - 1].get("slot"), own, claims_item_subtopic(items[number - 1])
 
 
 def cmd_claims_search(args):
@@ -561,25 +517,34 @@ def cmd_claims_search(args):
     work, info = job(args)
     st, _ = current_ledger(work, info)
     texts = [" ".join(t.split()) for t in args.find or []]
-    if not texts or not all(texts):
+    if args.index and not texts:
+        pass  # only the index: `claims_bundle_line` asks for it once the bundle has come
+    elif not texts or not all(texts):
         die("claims-search takes --find 'a few words', once for each thing looked for")
     if len(texts) > SEARCHES_MAX or any(len(t) > SEARCH_WORDS_MAX for t in texts):
         die(
             "claims-search: at most %d searches in a call, each at most %d characters"
             % (SEARCHES_MAX, SEARCH_WORDS_MAX)
         )
-    folder, slot, own, rnd, secret = None, None, {}, None, None
+    folder, slot, own, rnd, secret, subtopic = None, None, {}, None, None, None
     if args.item is not None:
-        folder, slot, own = _plan_item(work, args.plan, args.item)
+        folder, slot, own, subtopic = _plan_item(work, args.plan, args.item)
         secret = _own_secret(st, info)
         if not secret:
             die("run `claims --work %s` and `claims --fetched` for the plan first" % work)
         rnd = claims_round(secret, st.get("next_id"))
-    path, run = claims_bundle_path(work), claims_bundle_line(work)
+    path, run, bank = claims_bundle_path(work), claims_bundle_line(work), None
     why = None if os.path.isfile(path) else "it was not fetched, or did not come"
     if not why:
         try:
-            header, claims, readings = read_claims_bundle(path)
+            bank = BankIndex(path)
+        except NoFullText as e:
+            say = "the bank cannot be searched here: %s; go on without: %s" % (
+                e,
+                CLAIMS_SEARCH_ELSE,
+            )
+            print(json.dumps({"ok": True, "bank": None, "say": say}))
+            return
         except ValueError as e:
             why = str(e)
     if why:
@@ -590,24 +555,27 @@ def cmd_claims_search(args):
             )
         )
         return
+    header = bank.header
     version = {
         "version": "%s-%s" % (str(header.get("commit") or "local")[:12], header["sha256"][:12]),
         "date": header.get("date"),
         "claims": header.get("claims"),
     }
-    index, bank = SubjectIndex(subject_list(args.subjects)), BankText(claims)
-    asked = [search_parts(t, index) for t in texts]
+    if args.index:
+        bank.close()
+        print(json.dumps({"ok": True, "bank": version, "indexed": bank.total}))
+        return
+    index = SubjectIndex(subject_list(args.subjects))
     results, out = [], []
-    for text, parts, rows in zip(texts, asked, search_claims(bank, asked)):
-        pool, lacks = [], {}
-        for c, missing in rows:
-            if len(pool) == SEARCH_POOL:
-                break
+    for text in texts:
+        parts, pool, lacks = search_parts(text, index), [], {}
+        total, rows = search_claims(bank, parts, args.subtopic or subtopic)
+        for n, missing in rows:
+            c = bank.claim(n)
             if c["id"] not in lacks and not claim_problems(c):
                 pool.append(c)
                 lacks[c["id"]] = missing
-        judged = _judge(readings, pool, bank.claims, work, st, info, rnd, today_from(args))
-        best = search_spread(judged, lambda row: str(row[0]["source"].get("title")).casefold())
+        best = _judge(bank, pool, work, st, rnd, today_from(args))[:SEARCH_TOP]
         given, entries = [], []
         for record, uses, reread, confirmed in best:
             mine = own.get(record["id"])
@@ -618,12 +586,12 @@ def cmd_claims_search(args):
                 if reread:
                     entry.update(reread_why=reread, if_confirmed=confirmed)
                 entries.append(entry)
-        results.append((text, len(rows), entries))
+        results.append((text, total, entries))
         one = {
             "find": text,
             "subjects": [x for p in parts for x in p["labels"]],
             "words": [p["name"] for p in parts if not p["labels"]],
-            "found": len(rows) if given else 0,
+            "found": total if given else 0,
             "claims": given,
         }
         if not given:

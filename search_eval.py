@@ -18,6 +18,8 @@ Python 3.8+, standard library only. It goes to the network for nothing.
 import json
 import os
 import re
+import tempfile
+import time
 
 CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "search_cases.json")
 FIELDS = ("id", "find", "what", "holds")
@@ -43,19 +45,21 @@ def worth_finding(case, claim):
     return all(re.search(x, claim["statement"], re.I) for x in case["holds"])
 
 
-def evaluate(cme, claims, cases, subjects):
-    """Each case searched in `claims` with the engine's own search: the counts, and the ids of
-    the cases that fell short."""
-    bank, index = cme.BankText(claims), cme.SubjectIndex(subjects)
+def evaluate(cme, bank, cases, subjects):
+    """Each case searched in `bank` (the engine's BankIndex) with the engine's own search: the
+    counts, and the ids of the cases that fell short."""
+    index = cme.SubjectIndex(subjects)
     out = {"cases": len(cases), "first": 0, "listed": 0, "good": 0}
     out.update(not_first=[], not_listed=[], none_held=[])
-    searches = [cme.search_parts(c["find"], index) for c in cases]
-    for case, rows in zip(cases, cme.search_claims(bank, searches)):
-        if not any(worth_finding(case, c) for c in bank.claims):
+    held = set()
+    for claim in bank.claims():
+        held.update(c["id"] for c in cases if c["id"] not in held and worth_finding(c, claim))
+    for case in cases:
+        if case["id"] not in held:
             out["none_held"].append(case["id"])
             continue
-        best = cme.search_spread(rows, lambda row: str(row[0]["source"].get("title")).casefold())
-        good = [worth_finding(case, c) for c, _ in best]
+        _, rows = cme.search_claims(bank, cme.search_parts(case["find"], index))
+        good = [worth_finding(case, bank.claim(n)) for n, _ in rows[: cme.SEARCH_TOP]]
         out["good"] += sum(good)
         out["first"] += good[:1] == [True]
         out["listed"] += any(good)
@@ -68,10 +72,16 @@ def evaluate(cme, claims, cases, subjects):
 
 def cmd_search_eval(args, cme):
     """`maintain.py search-eval`: the benchmark against a bundle."""
-    header, claims, _ = cme.read_claims_bundle(args.bundle)
     cases, floor = read_cases(args.cases or CASES)
-    out = {"ok": True, "bank": header.get("commit"), "claims": len(claims), "floor": floor}
-    out.update(evaluate(cme, claims, cases, cme.subject_list(args.subjects)))
+    with tempfile.TemporaryDirectory() as folder:
+        began = time.monotonic()
+        bank = cme.BankIndex(args.bundle, os.path.join(folder, "bundle.db"))
+        out = {"ok": True, "bank": bank.header.get("commit"), "claims": bank.total, "floor": floor}
+        out["index_seconds"] = round(time.monotonic() - began, 1)
+        began = time.monotonic()
+        out.update(evaluate(cme, bank, cases, cme.subject_list(args.subjects)))
+        out["search_seconds"] = round(time.monotonic() - began, 1)
+        bank.close()
     short = ["%s %d < %d" % (k, out[k], floor[k]) for k in ("first", "listed") if out[k] < floor[k]]
     if short:
         out.update(ok=False, short=short)

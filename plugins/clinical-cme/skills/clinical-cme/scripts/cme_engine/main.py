@@ -21,6 +21,7 @@ from . import (
     claims_bundle,
     claims_checks,
     claims_format,
+    claims_index,
     claims_search,
     claims_signing,
     clock,
@@ -446,6 +447,7 @@ MODULES = (
     claims_signing,
     claims_bundle,
     claims,
+    claims_index,
     claims_search,
     claims_checks,
     clock,
@@ -645,6 +647,8 @@ def build_parser():
     s.add_argument("--item", type=int)
     s.add_argument("--plan")
     s.add_argument("--subjects")
+    s.add_argument("--subtopic")
+    s.add_argument("--index", action="store_true")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")

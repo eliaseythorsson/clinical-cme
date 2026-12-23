@@ -160,6 +160,8 @@ NEVER_IN_ENGINE = (
     "listen-eval",  # issue #751
     "monthly-papers",  # issue #278
     "reading-load",  # docs/reading-load.md
+    "search-eval",  # issue #801
+    "subjects-check",  # issue #801
 )  # the maintainer's from the start (issue #238)
 
 

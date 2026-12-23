@@ -1,10 +1,10 @@
 {
  "v": 1,
  "kind": "claims_search_cases",
- "about": "The benchmark of the search over the whole claims bank (issue #801, ADR 0042): thirty-two side problems, each a case's part from another branch than its own, written as an author or an examiner would search for it (`find`). `holds`: regular expressions, read without regard to case; a claim is worth finding when every one matches its statement. They judge what a claim says, not its id, so the benchmark holds as the bank grows. `maintain.py search-eval --bundle FILE` searches each and counts the cases whose first claim is a good one (`first`) and those with a good one among the eight (`listed`), and fails under `floor`, set from the first run; the bank's workflow runs it on each bundle. Add a case when a round searched for a side problem and the bank held it; nothing about a learner goes in.",
+ "about": "The benchmark of the search over the whole claims bank (issue #801, ADR 0042): thirty-two side problems, each a case's part from another branch than its own, written as an author or an examiner would search for it (`find`). `holds`: regular expressions, read without regard to case; a claim is worth finding when every one matches its statement. They judge what a claim says, not its id, so the benchmark holds as the bank grows. `maintain.py search-eval --bundle FILE` searches each and counts the cases whose first claim is a good one (`first`) and those with a good one among the eight (`listed`), and fails under `floor`, one below the first run's counts (28 and 32) on the bank of 2026-12-23, 4,063 claims, none with a label: raise it when labels make the search better; the bank's workflow runs it on each bundle. Add a case when a round searched for a side problem and the bank held it; nothing about a learner goes in.",
  "floor": {
-  "first": 0,
-  "listed": 0
+  "first": 27,
+  "listed": 31
  },
  "cases": [
   {

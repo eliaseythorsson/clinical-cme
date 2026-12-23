@@ -131,20 +131,36 @@ def test_withdrawn_and_lapsed_never_come_and_a_contested_one_only_to_be_read_aga
     assert not any(contested["uses"][k] for k in ("key", "teach", "card"))
 
 
-def test_at_most_eight_and_no_source_crowds_out_the_others(w):
+def test_at_most_eight_and_no_document_crowds_out_the_others(w):
     rows = [say("e%02d" % i, "Widgets hum.") for i in range(20)]
     other = {"title": "Another text", "body": "A society", "year": 1990}
     rows += [say("f%d" % i, "Widgets hum.", source=other) for i in range(2)]
     bundle(w, rows)
     out = search(w, "widget")
     assert len(ids(out)) == 8 and out["searches"][0]["found"] == 22
-    assert ids(out)[3:5] == ["f0", "f1"]
+    assert ids(out)[:4] == ["e00", "f0", "e01", "f1"]  # a document's second claim waits
 
 
 def test_words_near_each_other_come_first(w):
     far = "Renal replacement is dull and long and grey and slow, and nobody has seen a sprocket."
     bundle(w, [say("g1", far), say("g2", "Replacement of a worn sprocket is easy to do.")])
     assert ids(search(w, "sprocket replacement")) == ["g2", "g1"]
+
+
+def test_a_subject_named_by_two_others_is_found_where_they_stand_apart(w):
+    bundle(
+        w,
+        [
+            say("g3", "The gear renewal is done yearly."),
+            say("g4", "Renew a gear that is worn."),
+            say("g5", "A gear is a wheel with teeth."),
+        ],
+    )
+    named = {"gear": {}, "renewal": {"also": ["renew"]}, "gear renewal": {"broader": ["gear"]}}
+    w.write("subjects.json", json.dumps({"v": 1, "subjects": named}))
+    out = search(w, "gear renewal")
+    assert out["searches"][0]["subjects"] == ["gear renewal"] and ids(out) == ["g3", "g4"]
+    assert "lacks" not in out["searches"][0]["claims"][1]
 
 
 def test_an_abbreviation_that_is_a_word_is_a_subject_only_in_capitals(w):
@@ -189,6 +205,37 @@ def test_the_same_bank_and_words_give_the_same_claims_in_the_same_order(w):
     assert ids(search(w, "widget sprocket")) == ids(first)
 
 
+def test_the_sub_topic_asked_for_comes_first_among_equals(w):
+    rows = [say("k%d" % i, "Widgets hum.", point="GI-0%da" % i) for i in range(1, 4)]
+    bundle(w, rows)
+    argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")]
+    argv += ["--find", "widget", "--subtopic", "GI-03a"]
+    assert ids(json.loads(w.run(*argv).stdout))[0] == "k3" and ids(search(w, "widget"))[0] == "k1"
+
+
+def test_the_index_is_built_once_and_anew_for_another_bundle(w):
+    bundle(w, [say("l1", "Widgets hum.")])
+    r = w.run("claims-search", "--work", w.path, "--index")
+    out = json.loads(r.stdout)
+    assert out["indexed"] == 1 and "searches" not in out
+    db = os.path.join(os.path.dirname(cme.claims_bundle_path(w.path)), cme.CLAIMS_INDEX_FILE)
+    built = os.stat(db).st_mtime_ns
+    assert ids(search(w, "widget")) == ["l1"] and os.stat(db).st_mtime_ns == built
+    bundle(w, [say("l2", "Widgets hum.")])
+    assert ids(search(w, "widget")) == ["l2"]
+    with open(db, "wb") as fh:  # damaged: built again
+        fh.write(b"not a database")
+    assert ids(search(w, "widget")) == ["l2"]
+
+
+def test_a_python_without_full_text_search_says_so_and_goes_on(w, monkeypatch):
+    bundle(w, [say("m1", "Widgets hum.")])
+    monkeypatch.setitem(cme.build_claims_index.__globals__, "FTS_TOKENIZE", "none such")
+    with pytest.raises(ValueError, match="no full-text search"):
+        cme.build_claims_index(cme.claims_bundle_path(w.path), w.p("other.db"))
+    assert not [n for n in os.listdir(w.path) if n.startswith("other.db")]
+
+
 # ---------------------------------------------------------------- no bank, or not a whole one
 
 
@@ -196,7 +243,7 @@ def test_with_no_bundle_the_line_that_fetches_it_is_printed_and_nothing_stops(w)
     w.write("subjects.json", json.dumps({"v": 1, "subjects": SUBJECTS}))
     out = search(w, "widget")
     assert out["ok"] is True and out["bank"] is None and "go on without" in out["say"]
-    assert out["run"].startswith("curl ") and cme.CLAIMS_BUNDLE_URL in out["run"]
+    assert "curl " in out["run"] and cme.CLAIMS_BUNDLE_URL in out["run"]
 
 
 @pytest.mark.parametrize("how", ["cut", "changed", "newer", "other", "plain"])

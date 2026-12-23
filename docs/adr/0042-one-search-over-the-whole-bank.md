@@ -3,7 +3,7 @@
 A round read only the claims of its items' own sub-topics (ADR 0032, #401). A case of neutropenic
 enterocolitis in which potassium is replaced found nothing of what the bank holds on potassium,
 and the examiner was not told to look in the bank at all. The bank is also about to grow from
-4,000 claims to perhaps 40,000, many of them filed under a sub-topic with no numbered point:
+4,000 claims to 130,000 or more, many of them filed under a sub-topic with no numbered point:
 nobody reads a list that long, so a claim no search finds is as good as missing (spec #793,
 decisions 6 to 9; #801, #802).
 
@@ -19,16 +19,21 @@ for both words it found ten claims. The words are the problem, not the index.
   words.
 - **One command for every role, `claims-search`.** A few words in; at most eight claims out, from
   any branch, each with its statement, source, kind, standing, point and what it may do in this
-  round, or a plain line that there is none. No more than three come from one source while another
-  has something. Withdrawn and lapsed claims never come; a contested one says it is to be read
+  round, or a plain line that there is none. Withdrawn and lapsed claims never come; a contested one says it is to be read
   again.
-- **Matching is the engine's own, in whole numbers.** Words are compared by stem and in either
-  spelling, as the evidence library's are; a claim's labels, its statement, and its source's title
-  and point's words in the blueprint count 4, 3 and 1; each part of a search is weighed by its
-  rarity in the bank; ties fall to the standing, the tier, the year and the id. SQLite's full-text
-  index was measured and works, but its rank is a floating-point number and it may be missing from
-  a Python: this way the same bank and words give the same claims in the same order everywhere,
-  and there is no second path to keep alike.
+- **The database finds, the engine ranks.** A fetched bundle is indexed once, in the work folder,
+  with SQLite's full-text search over folded text, as the evidence library's is; it says which
+  claims hold a phrase, never in what order. The order is the engine's, in whole numbers, so the
+  same bank and words give the same claims in the same order on every Python. A claim's labels
+  count 4, its statement 3, being filed under the subject (its source's title, its point's words)
+  1 more; a subject named by two others ("potassium replacement") is also found where they stand
+  apart ("supplement the potassium"); each part of a search is weighed by its rarity in the bank.
+  A Python whose SQLite has no full-text search says so, and the round goes on without.
+- **When hundreds of claims say as much**: a claim labelled with the subject comes before one that
+  mentions it, then what stands near what, then the sub-topic asked for, then the standing, the
+  tier, the newer source and the id. A document's second claim counts for three quarters of its
+  first's worth, the third for three fifths, so each document that says as much gets a claim
+  before any gets two, while the one guideline on a subject may still give several.
 - **The bank publishes one bundle**, all claims and readings in one compressed file with a hash of
   its content, on a branch of its own, each time its `main` changes, as the episode index is
   (ADR 0027). The engine prints the line that fetches it and never goes to the network. A bundle
@@ -43,14 +48,26 @@ for both words it found ten claims. The words are the problem, not the index.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
 
-## Measured (2026-12-23, on a shared two-core machine)
+## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
 
-On the public bank (4,063 claims, 0.4 MB compressed) reading and searching takes about 0.3 s; on a
-bank ten times that size (40,630 claims, 4.6 MB) about 2 s, whatever the number of searches in the
-call. The benchmark (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`) and
-its floor are in that file; the bank's `bundle` workflow runs it on every build. It judges a claim
-by what its statement says, not by its id, so that it holds while the bank grows. It holds nothing
-back: a red benchmark is for a person to read, and the newest claims are published all the same.
+| | the public bank, 4,063 claims | made up to 150,000 claims |
+|---|---|---|
+| the bundle | 0.4 MB | 10 to 17 MB |
+| building it (the bank's workflow) | 1 s | 31 s, 0.9 GB of memory |
+| its index, once a round | 0.3 s | 11 to 14 s, 0.23 GB; 121 MB on disk |
+| one search | 0.03 s | 0.05 to 0.9 s, under 0.1 GB |
+
+So the bundle stays one file; the fetch and the index are done behind the scenes, before the
+author starts and while the learner answers. A first form that read the whole bank into memory at
+every call took 22 s and 1.2 GB at 150,000 claims. The larger bank was the public one repeated
+with each statement's words shuffled: right for size and speed, no test of what is found in it.
+
+The benchmark (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`): with the
+shipped list of 2,290 labels, and none on any claim yet, 28 cases have a claim worth finding first
+and all 32 one among the eight. The floor is one below each; the bank's `bundle` workflow runs it
+on every build. It judges a claim by what its statement says, not by its id, so that it holds
+while the bank grows. It holds nothing back: a red benchmark is for a person to read, and the
+newest claims are published all the same.
 
 ## Considered
 
@@ -58,6 +75,9 @@ back: a red benchmark is for a person to read, and the newest claims are publish
 - *A model choosing among the bank's sub-topics*: reads far more than a search, and differs from
   one run to the next.
 - *A label from any writer, tidied later*: five spellings of one subject find a fifth each.
+- *A bundle for each domain, with an index of subjects*: needed only when one file is too large to
+  fetch in a round; at 150,000 claims it is not.
+- *The database's own ranking*: a floating-point number, which need not be the same everywhere.
 - *Embeddings*: a dependency and a model, neither of which the engine may have.
 
 ## Consequences

@@ -82,6 +82,8 @@ def test_the_fetch_is_printed_and_written_never_run(tmp_path):
     assert out["run"] == "sh " + script and "--fetched" in out["then"]
     with open(script, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
+    whole = lines.pop()  # the last brings the whole bank, for `claims-search` (issue #801)
+    assert cme.CLAIMS_BUNDLE_URL in whole and "|| rm -f" in whole
     assert len(lines) == 2 * len(wanted) and all(x.startswith("curl -fsSL") for x in lines)
     assert all("|| rm -f" in x for x in lines)  # a file the bank lacks leaves none
     assert not os.path.exists(w.p("next", "claims_plan.json"))

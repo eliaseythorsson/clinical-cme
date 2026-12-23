@@ -136,9 +136,11 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the bank's bundle (issue #801)
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_index.py
+#     the bank's index (issue #801)
 #   claims_search.py
 #     a search's words
-#     the bank searched
+#     the claims found
 #     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
