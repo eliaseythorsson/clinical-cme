@@ -536,14 +536,14 @@
     status("");
     nextCard();
     const ivl = next.log[next.log.length - 1][3];
-    offerRateUndo(last, `Rated ${RATED[g]}. ${ivl <= 0 ? "Back later today." : ivl === 1 ? "Back tomorrow." : `Back in ${inDays(ivl)}.`}`);
+    offerRateUndo(last, `Last card rated ${RATED[g]}. ${ivl <= 0 ? "Back later today." : ivl === 1 ? "Back tomorrow." : `Back in ${inDays(ivl)}.`}`);
     work();
   }
   const typing = () => !$("suggest-box").hidden && $("suggest-text").value.trim() !== ((cur && cur.suggestion && cur.suggestion.text) || "");
   function offerRateUndo(l, say){
     last = l;
     if (!built) return;
-    $("rated").hidden = !l; $("rated-say").textContent = l ? say || "Rated." : "";
+    $("rated").hidden = !l; $("rated-say").textContent = l ? say || "Last card rated." : "";
   }
   // Undo: the card is as it was, on the screen with its answer. What the database has is put right by the
   // queue, since the rating may be there, be on its way, or never have left.
