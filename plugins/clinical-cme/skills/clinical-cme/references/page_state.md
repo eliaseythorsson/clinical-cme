@@ -121,7 +121,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
   neither, nor a date; by topic. Left out: a gap from the deck or a hidden retest, a topic not tested
   yet, one without its document, and one where the learner's version stands (`disputes.md`: a gap they
   closed, a topic stopped, a higher score of theirs, a dispute won).
-- `link`: this page's own address (`settings --page-link`), null until it was given; `mix` of a
+- `link`: this page's own address (`settings --link`), null until it was given; `mix` of a
   session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else.

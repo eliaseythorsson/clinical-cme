@@ -565,10 +565,10 @@ def _page_tasks(prof):
 
 
 def set_page_link(st, link):
-    """`init` and `settings --page-link`: the address of the learner's page, kept in the ledger."""
+    """`init` and `settings --link`: the address of the learner's page, kept in the ledger."""
     known = _artifact_link(link)
     if not known:
-        die("--page-link must be the Clinical CME page's claude.ai link or its slug")
+        die("--link must be the Clinical CME page's claude.ai link or its slug")
     st[PAGE_LINK] = known
 
 

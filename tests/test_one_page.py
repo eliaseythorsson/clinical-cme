@@ -490,14 +490,14 @@ LINK = "https://claude.ai/artifact/" + SLUG
 
 def test_the_page_knows_its_own_address_once_it_is_given(work):
     out = ("init", "--work", work.path, "--blueprint", BLUEPRINT)
-    assert work.run(*out, "--page-link", "http://x", ok=False).returncode
-    work.run_json("--today", DAY, *out, "--page-link", SLUG)
+    assert work.run(*out, "--link", "http://x", ok=False).returncode
+    work.run_json("--today", DAY, *out, "--link", SLUG)
     assert page_file(work)["link"] == LINK and not cme.shape_problems(ledger(work))
     other = LINK.replace("0123abcd", "4567abcd")
-    settings(work, "--page-link", other, "--config", json.dumps({"claims_first": True}))
+    settings(work, "--link", other, "--config", json.dumps({"claims_first": True}))
     page = page_file(work)
     assert page["link"] == other and page["tools"]["pages"][0]["link"] == other
-    assert work.run("settings", "--work", work.path, "--page-link", "x y", ok=False).returncode
+    assert work.run("settings", "--work", work.path, "--link", "x y", ok=False).returncode
 
 
 def test_a_session_says_what_the_round_was_made_of(tmp_path):

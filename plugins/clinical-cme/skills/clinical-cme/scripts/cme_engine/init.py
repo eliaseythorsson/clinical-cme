@@ -108,8 +108,8 @@ def cmd_init(args):
         old = current_ledger(work, info)[0]
         refuse_newer(old)  # never a way around the refusal
     st = new_state(today)
-    if args.page_link or old.get(PAGE_LINK):  # started over in the same page
-        set_page_link(st, args.page_link or old[PAGE_LINK])
+    if args.link or old.get(PAGE_LINK):  # started over in the same page
+        set_page_link(st, args.link or old[PAGE_LINK])
     deep_merge(st["profile"], profile)
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}

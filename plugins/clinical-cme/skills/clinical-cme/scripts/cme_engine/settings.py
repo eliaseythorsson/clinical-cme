@@ -518,8 +518,8 @@ def cmd_settings(args):
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
-    if args.page_link:
-        set_page_link(st, args.page_link)
+    if args.link:
+        set_page_link(st, args.link)
     if args.deck_url and not args.deck_home:
         die("--deck-url goes with --deck-home own")
     deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
