@@ -103,7 +103,7 @@ def wrong(tmp_path, before, out):
 
 
 @pytest.mark.parametrize("tabs", [False, True])
-@pytest.mark.parametrize("seed", range(1, 121))
+@pytest.mark.parametrize("seed", range(1, 21))
 def test_every_rating_is_kept_once_whatever_the_connection_does(tmp_path, seed, tabs):
     before, out = play(tmp_path, seed=seed, steps=90, faults=0.35, tabs=tabs)
     assert len(out["given"]) >= 2

@@ -353,6 +353,12 @@
       else if (undo ? has(c, e.of) : !has(c, e.k)) { delete e.landed; adopt([e]); }
     }
   }
+  // A page that has only just been replaced may still have a write on its way, of a rating taken back in it:
+  // half a minute later the newest gravestones are looked at once more.
+  function lookAgain(){
+    const young = copies().filter(e => e.op === "undo" && e.landed && Date.now() - e.at < 120000);
+    if (young.length) setTimeout(() => { adopt(young.map(e => Object.assign({}, e, {landed: undefined, quiet: true}))); work(); }, 30000);
+  }
   // The card in memory: as the database has it, with what still waits for it on top. The object stays the
   // same when nothing changed: `outOfDate` goes by that.
   function rebuild(id){ const c = expected(id); if (c && !same(cards.find(x => x.id === id), c)) take(c); }
@@ -604,10 +610,17 @@
     return said + esc(signedLine(c));
   }
   // A second tap at the same place, in the moment after the face has changed, was meant for what was there
-  // before: it does not press the button that took its place. (A key says what it means.)
-  const JUST = 350, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
-  let turnedAt = -JUST;
-  const tooSoon = (e) => !!(e && e.detail) && tick() - turnedAt < JUST;
+  // before: it does not press the button that took its place. A finger that has moved on to another button,
+  // however quickly, means it; so does a key.
+  const JUST = 350, NEAR = 40, tick = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  let turnedAt = -JUST, tapped = null;
+  function tooSoon(e){
+    if (!e || !e.detail) { tapped = null; return false; }
+    const near = tapped && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < NEAR;
+    if (near && tick() - turnedAt < JUST) return true;
+    tapped = {x: e.clientX, y: e.clientY};
+    return false;
+  }
   function reveal(){
     if (!cur || !$("back").hidden) return;
     turnedAt = tick();
@@ -1286,7 +1299,7 @@
     return F.ui.load(root, Object.assign(o, {say: "Opening your cards", h: true, run: (anew) => {
       if (anew || !loading) { const p = loading = load(o).finally(() => { if (loading === p) loading = null; }); }
       return loading;
-    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); } }}));
+    }, draw: () => { build(); if (!drawn) { drawn = true; paintPace(); putBack() || showCard(); work(); keepDays(); writeSummary(); lookAgain(); } }}));
   }
   let drawn = false;
   // Back after a while: the cards are read again, since a review made meanwhile on another device would be
@@ -1684,6 +1697,7 @@
     if (!ready || at() !== "cards" || e.ctrlKey || e.metaKey || e.altKey || F.$("main").hidden || F.$("dialog").open) return;     // with a modifier the key is the browser's or the app's
     const t = e.target && e.target.closest ? e.target : document.body, enter = e.key === " " || e.key === "Enter";
     if (t.closest("input,textarea,select") || enter && t.closest("button,a,summary")) return;       // on a focused button the key is that button's own
+    if (!e.repeat) tapped = null;
     if (enter) { if (e.repeat) e.preventDefault(); else if (cur && $("back").hidden) { e.preventDefault(); reveal(); } }
     else if (["1", "2", "3", "4"].includes(e.key) && !e.repeat) rate(+e.key);
   });

@@ -1052,6 +1052,9 @@ def test_a_gravestone_keeps_a_rating_away_and_holds_no_text(tmp_path):
     assert end(out, due(1)) == due(1)
     stone = [v for k, v in out["storage"].items() if k.startswith("cme-rating-u-")]
     assert len(stone) == 1 and "cloze" not in stone[0] and "mg" not in stone[0]
+    # one that lands just after the page was opened again is found without another opening
+    out = opened(tmp_path, db, [*undone, {"reload": True}, {"wait": 2000}, late, {"wait": 40000}])
+    assert end(out, due(1)) == due(1)
     # the right rating goes on the card as it was before, also when the wrong one has landed again
     out = opened(tmp_path, db, [*undone, late, "c-rate-4"])
     assert [r[1] for r in end(out, due(1))["log"][1:]] == [4]
