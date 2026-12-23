@@ -8,7 +8,8 @@
 //   Folio.files.json(path)                                   the page's own files
 //   Folio.db .capability .owner .downloads                   the runtime behind claude.use
 //   Folio.local .theme .hot                                  this browser, the look, a new version of the page
-//   Folio.on .emit                                           events: page, route, online, offline, day, visible
+//   Folio.on .emit                                           events: page, route, online, offline, day, visible, hidden,
+//                                                          summary (deck/summary was written: its data)
 //   Folio.ui.load .fail .confirm .row .chat                  parts of a view (class names: folio.css)
 //   Folio.notice .say .chat                                  the notice line, a word to a screen reader, a chat link
 //   Folio.view .router                                       views and addresses

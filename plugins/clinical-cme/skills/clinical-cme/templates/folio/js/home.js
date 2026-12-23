@@ -105,12 +105,17 @@
     const d = F.state.page && F.state.page.deck;
     if (!d || d.home !== "page") return;
     const mine = ++asked;
-    try { const s = await F.db.get("deck/summary"); if (s) F.state.deckSummary = s; } catch (e) { return; }
-    if (mine === asked) paintTop();
+    let s;
+    try { s = await F.db.get("deck/summary"); } catch (e) { return; }
+    if (mine !== asked) return;
+    if (s) F.state.deckSummary = s;
+    paintTop();
   }
   const onHome = () => F.router.current && F.router.current.name === "home";
 
   F.view("home", {title: "", show(arg, root){ render(root); askSummary(); }, refresh(arg, root){ render(root); askSummary(); }});
+  // the cards have written a newer one: an answer still on its way is older
+  F.on("summary", (s) => { asked++; if (s) F.state.deckSummary = s; if (onHome()) paintTop(); });
   F.on("visible", () => { if (onHome()) askSummary(); });
   F.on("day", () => { if (onHome()) paintTop(); });
   F.home = {waiting, cards, cardsText, roundsText, metaText, blockText, firstRound};

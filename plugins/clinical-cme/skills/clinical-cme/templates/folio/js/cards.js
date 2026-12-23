@@ -806,10 +806,7 @@
     };
     if (lastSummary && same(lastSummary, over(lastSummary))) return;
     try { lastSummary = await F.db.change("deck/summary", (was) => { const next = over(was); return same(was, next) ? undefined : next; }); } catch (e) { return; /* next review or visit */ }
-    if (at() !== "home") return;                                  // home read the number from before: it is shown anew
-    const id = document.activeElement && document.activeElement.id;
-    F.router.refresh();
-    if (id && F.$(id) && document.activeElement !== F.$(id)) { if (F.$(id).tagName === "H1") F.$(id).setAttribute("tabindex", "-1"); F.$(id).focus({preventScroll: true}); }
+    F.emit("summary", lastSummary);                               // home may have read the number from before
   }
   function scheduleSummary(){ clearTimeout(summaryTimer); summaryTimer = setTimeout(writeSummary, 2500); }
 
