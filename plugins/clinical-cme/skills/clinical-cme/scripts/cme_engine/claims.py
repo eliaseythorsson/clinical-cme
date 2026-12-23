@@ -513,19 +513,6 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     pending = cards_still_waiting(st)
     released = [e for e in cards_unsigned(st) if not e.get("signed")]
     have = {c["id"]: c for c in bank["claims"]}
-    later = {}  # cards released on claims nobody had signed then (ADR 0042)
-    for e in cards_to_sign(st):
-        its = [have.get(signature_claim(x)[0]) for x in e["claims"]]
-        if (
-            not e.get("signed")
-            and all(its)
-            and not any(claim_edited_since(c, str(e.get("made") or "")) for c in its)
-        ):
-            day = claims_signed_on(its)
-            if day:
-                later[e["fact"]] = day
-    if not pending and not released and not later:
-        return None
 
     def carries(cid, waited):
         if cid not in have:
@@ -560,6 +547,16 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
 
     def signed_on(ids):
         return claims_signed_on([have[cid] for cid in ids if cid in have])
+
+    # the cards released on claims nobody had signed then (ADR 0042), those signed on a card included
+    later = {}
+    for e in cards_to_sign(st):
+        ids = claims_of(e)[1]
+        if not e.get("signed") and all(cid in have for cid in ids) and not edited(e, ids):
+            if signed_on(ids):
+                later[e["fact"]] = signed_on(ids)
+    if not pending and not released and not later:
+        return None
 
     facts, stale, unsigned, settled, on = [], [], [], {}, {}
     for e in pending:

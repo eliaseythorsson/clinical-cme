@@ -195,8 +195,9 @@ CARDS_CLAIMS_KEY = "cards_claims"  # the plan's {card_digest: line_digest of its
 CARD_SIGNED = "signed"
 CARDS_SIGNATURES_KEY = "cards_signatures"
 CARDS_TO_SIGN_KEY = "cards_to_sign"
-CARDS_TO_SIGN_MAX = 200  # beyond it the oldest go: their cards go on saying that nobody signed
+CARDS_TO_SIGN_MAX = 300  # beyond it the oldest go: their cards go on saying that nobody signed
 SIGNED_SENT_DAYS = 90
+TO_SIGN_READ = 4  # sub-topics whose bank files one preparation reads for them
 CARD_CLAIMS_HEAD = "## Card claims"
 CARD_CLAIM_FIELDS = (
     "id",
@@ -1112,6 +1113,32 @@ def note_cards_to_sign(st, sid, released, plan, today):
         st[CARDS_TO_SIGN_KEY] = (keep + new)[-CARDS_TO_SIGN_MAX:]
 
 
+def seed_cards_to_sign(st, docs):
+    """`settings --deck-home page`: the cards of earlier rounds that name the claims they rest on
+    (`rests_on`, #757; released before cards said `signed`), from the session documents `docs`, so that
+    their signatures, those made on the old deck's cards too, reach the page once the bank has them.
+    Returns how many were added."""
+    held = {e["fact"] for e in cards_to_sign(st) + cards_unsigned(st)}
+    new = {}
+    for doc in sorted(docs, key=lambda d: id_num(d.get("id"))):
+        for c in doc.get("cards") or []:
+            if not isinstance(c, dict) or CARD_SIGNED in c or c.get("fact") in held:
+                continue
+            new.pop(c.get("fact"), None)  # a later card on the fact takes its place
+            on = c.get(CARD_CLAIMS) if isinstance(c.get(CARD_CLAIMS), list) else []
+            refs = ["%s@%s" % (x.get("id"), x.get("point")) for x in on if isinstance(x, dict)]
+            if refs and all(signature_claim(x) for x in refs):
+                new[c["fact"]] = {
+                    "fact": c["fact"],
+                    "claims": refs,
+                    "round": c.get("session") or doc.get("id"),
+                    "made": c.get("released") or doc.get("date") or "",
+                }
+    if new:
+        st[CARDS_TO_SIGN_KEY] = (list(new.values()) + cards_to_sign(st))[-CARDS_TO_SIGN_MAX:]
+    return len(new)
+
+
 def settle_signed_later(st, doc, today):
     """`finish-prepare`: the days on which the claims of cards already released were signed, as
     `claims --fetched` found them (`later`). Returns how many cards were found signed now."""
@@ -1788,7 +1815,16 @@ def waiting_subtopics(st):
             sid = signature_claim(x)[1].split("#", 1)[0]
             if sid not in out:
                 out.append(sid)
-    return out
+    # and a few of those behind the other cards nobody had signed, in turn from round to round
+    more = [
+        signature_claim(x)[1].split("#", 1)[0]
+        for e in cards_to_sign(st)
+        if not e.get("signed")
+        for x in e["claims"]
+    ]
+    more = [sid for sid in dict.fromkeys(more) if sid not in out]
+    at = id_num(st.get("next_id")) * TO_SIGN_READ % len(more) if more else 0
+    return out + (more[at:] + more[:at])[:TO_SIGN_READ]
 
 
 def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):

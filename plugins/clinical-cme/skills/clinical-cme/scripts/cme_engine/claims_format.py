@@ -538,7 +538,8 @@ def claims_signed_on(claims):
 
     need = [c for c in claims if claim_needs_signature(c) or figure(c)] or list(claims)
     if not need or any(
-        c.get("standing") != "signed" or not claim_date_ok(c.get("signed")) for c in need
+        c.get("standing") != "signed" or c.get("dispute") or not claim_date_ok(c.get("signed"))
+        for c in need
     ):
         return None
     return max(c["signed"] for c in need)

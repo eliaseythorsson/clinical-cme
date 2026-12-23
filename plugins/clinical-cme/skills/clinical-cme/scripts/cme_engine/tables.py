@@ -1314,7 +1314,8 @@ COMMANDS = (
         "from their own deck page to the main page, so every later card goes there (the ledger's "
         "`deck.home`; the old link is kept in `cards_on_page`); `--deck-home own`: back to that page, or "
         "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
-        "`owed`).",
+        "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
+        "from the session documents in the store copy).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",

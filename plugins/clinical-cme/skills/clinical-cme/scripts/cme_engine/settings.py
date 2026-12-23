@@ -6,9 +6,10 @@
 import copy
 import datetime as dt
 import json
+import os
 
 from .blueprint import migrate_domains, read_blueprint
-from .cards import set_deck_home
+from .cards import seed_cards_to_sign, set_deck_home
 from .claims_signing import CLAIMS_SIGNING_RE
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
@@ -63,6 +64,7 @@ from .utilities import (
     iso,
     labels_needed,
     library_place,
+    load_json,
     load_json_arg,
     mix_text,
     now_ts,
@@ -482,6 +484,18 @@ def change_settings(st, cfg_changes, prof_changes):
             )  # a new value: any earlier page setting is now superseded
 
 
+def _session_documents(info):
+    """The session documents in the store copy, as many as were read."""
+    out = []
+    for top in ("data", ""):
+        folder = os.path.join(info.get("store") or "", top, "sessions")
+        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            doc = load_json(os.path.join(folder, n)) if n.endswith(".json") else None
+            if isinstance(doc, dict) and doc.get("id"):
+                out.append(doc)
+    return out
+
+
 def cmd_settings(args):
     """Change settings: the changed ledger goes into the publish set, with the page file and the
     page if it is out of date, so a settings change is one command. A change that can alter
@@ -507,6 +521,8 @@ def cmd_settings(args):
     if args.deck_url and not args.deck_home:
         die("--deck-url goes with --deck-home own")
     deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
+    if deck and deck["home"] == "page" and deck["was"] == "own":
+        deck["cards_to_sign"] = seed_cards_to_sign(st, _session_documents(info))
     # what changed decides whether the round prepared ahead still stands: the values, not the
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on

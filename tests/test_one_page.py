@@ -286,10 +286,22 @@ def test_the_move_is_a_setting_and_so_is_the_way_back(work):
         "as_of": DAY,
     }
     work.write_ledger(st)
+    ref = {"id": REF.split("@")[0], "point": REF.split("@")[1], "standing": "checked"}
+    old = [dict(CARD, rests_on=[ref], released=DAY), dict(CARD, fact="a/b/d"), None]
+    work.write("store/data/sessions/S0001.json", {"id": "S0001", "date": DAY, "cards": old})
     work.forget_job()
     work.open("--version", "3", today=DAY)
     out = settings(work, "--deck-home", "page")
-    assert out["deck"] == {"was": "own", "home": "page", "url": None, "owed": 1}
+    assert out["deck"] == {
+        "was": "own",
+        "home": "page",
+        "url": None,
+        "owed": 1,
+        "cards_to_sign": 1,
+    }
+    (wait,) = ledger(work)["cards_to_sign"]
+    assert wait == {"fact": "a/b/c", "claims": [REF], "round": "S0001", "made": DAY}
+    assert cme.waiting_subtopics(ledger(work)) == ["CARD-03a"]
     assert out["prepared"]["kept"]
     led = ledger(work)
     assert led["deck"]["sessions"] == ["S0001"] and "signing" not in led["deck"]
@@ -304,6 +316,16 @@ def test_the_move_is_a_setting_and_so_is_the_way_back(work):
     out = settings(work, "--deck-home", "own")
     assert out["deck"]["url"] == URL and ledger(work)["deck"]["signing"] == st["deck"]["signing"]
     assert page_file(work)["deck"]["home"] == "own"
+
+
+def test_after_the_move_no_save_writes_the_old_deck_page_whatever_link_it_is_given(tmp_path):
+    rnd = page_round(tmp_path, home=None, deck={"url": URL, "sessions": ["S0000"]})
+    settings(rnd, "--deck-home", "page")
+    for out in (save(rnd, {"url": URL, "summary": SUMMARY}), close(rnd, {"url": URL})):
+        assert out.get("deck", {}).get("files", []) == []
+        assert not os.path.exists(rnd.p("deck")) and "cards/S0001.json" in served(out)
+    led = ledger(rnd)
+    assert led["deck"]["url"] is None and led["cards_on_page"]["url"] == URL
 
 
 @pytest.mark.parametrize(
@@ -449,7 +471,12 @@ def test_a_claim_signed_later_reaches_the_card_with_its_day(tmp_path):
     assert cme.deck_signed(kept) == []
     cme.note_cards_to_sign(st, "S0009", [dict(card, signed={"on": "2026-12-14"})], planned(), later)
     assert cme.cards_to_sign(st) == []
-    # a claim edited since the card was written says something else: the card stays as it is
+    # a claim edited since the card was written says something else: the card stays as it is, but for
+    # the one the owner corrected with its claim (Edit and sign)
     cme.note_cards_to_sign(st, "S0001", [card], planned(), cme.parse_date(DAY))
     edit = dict(bank["claims"][0], history=[{"at": "2026-12-01T00:00:00Z", "statement": "old"}])
     assert cme.claims_cards_signed({"claims": [edit]}, st, path) is None
+    fixed = {("a/b/c", edit["id"]): {"statement": edit["statement"]}}
+    assert cme.claims_cards_signed({"claims": [edit]}, st, path, fixed)["signed_later"] == 1
+    disputed = dict(bank["claims"][0], dispute={"at": "2026-12-15"})
+    assert cme.claims_cards_signed({"claims": [disputed]}, st, path) is None

@@ -4,7 +4,8 @@ For a learner whose cards still live in the standalone artifact **CME Flashcards
 `deck.home` `own`; ADR 0017, 0018), made before page 6.0.0. These steps take the place of
 `deck.md` §2; the rest of `deck.md` holds. A new learner has no such page, and none is made for
 one. Once its cards have been moved to the Clinical CME page: `settings --work <work> --deck-home
-page`, and this file is done with (`--deck-home own` goes back).
+page`, with every `data/sessions/<id>.json` in the store copy (their cards' signatures are followed
+from then on), and this file is done with. `--deck-home own` goes back to the page moved from.
 
 ## 2. At the save or the close
 
