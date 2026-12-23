@@ -297,3 +297,48 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
 }
 @media (forced-colors:active){.sw,.rd{appearance:auto;-webkit-appearance:auto}.dot::before{background:CanvasText}.go{border:1px solid ButtonText}}
 @media print{.head nav,.menu-button,.notices,.actions{display:none !important}.page{max-width:none}}
+
+/* ---- The cards (js/cards.js) --------------------------------------------------------------------------
+   .card holds .card-top, .face or .finished, and .card-foot (what happened, and the buttons, always within
+   reach of a thumb). In Deck options: .practise, .panel under an opened .row, li.kept, .deck-status. */
+.card{gap:20px;min-height:0}
+.card-left{font:inherit;font-size:.9375rem}
+.card-top .link{color:var(--mut)}
+.face{padding:8px 0}
+.face .cloze{min-width:0}
+.cloze .blank{min-width:4em;vertical-align:baseline}
+.cloze .answer,.cloze .blank{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.unsigned span{color:var(--mut)}
+.face .actions{gap:0 24px}
+.armed{color:var(--err)}
+.card-foot{gap:0;padding-top:8px;margin-bottom:calc(-1 * clamp(26px, 5vw, 64px) + 14px)}
+.card-foot .go{width:100%;min-height:52px}
+.card-foot>*{margin-bottom:0}
+.card-foot .status:not(:empty){padding:9px 0}
+.card-foot>div:last-child,#c-bar-show{margin-top:8px}
+.rate{min-width:0}
+.rates:focus{outline:none}
+.finished{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:44px;padding:24px 0}
+.finished-say{display:flex;flex-direction:column;gap:14px}
+.chain-box{display:flex;flex-direction:column;gap:10px}
+.fall{pointer-events:none}
+.claims,.sign-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.claims{border-top:1px solid var(--line);padding-top:18px}
+.sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:120px}
+.sign-panel .actions{gap:4px 28px}
+.claim{display:flex;flex-direction:column;gap:6px;padding:0 0 14px}
+.claim .said{font-family:var(--serif);font-size:1.1875rem;line-height:1.4}
+.claim .note,.claim .source{color:var(--mut);font-size:.9375rem}
+.claim .links,.claim .row{display:flex;flex-wrap:wrap;gap:0 24px;min-height:0;padding:0}
+.claim .links a,.mini{min-height:44px;display:inline-flex;align-items:center;font-size:.9375rem;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule);text-decoration-thickness:1px}
+.change{display:flex;flex-direction:column;gap:12px}
+.change s{color:var(--mut)}
+.practise{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}
+.practise .select{flex:1 1 240px}
+.panel{display:flex;flex-direction:column;gap:18px;padding:4px 0 24px}
+.kept{display:flex;flex-direction:column;gap:4px;padding:16px 0 8px}
+.panel .list>li:first-child{border-top:1px solid var(--line)}
+.kept .figure{margin-top:8px}
+.deck-status{position:sticky;bottom:0;background:var(--bg)}
+.deck-status:not(:empty){padding:14px 0 max(14px, env(safe-area-inset-bottom, 0px));border-top:1px solid var(--line)}
+@media (max-width:640px){.practise .actions{flex:1 1 100%}}
