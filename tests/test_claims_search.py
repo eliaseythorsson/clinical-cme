@@ -163,6 +163,28 @@ def test_a_subject_named_by_two_others_is_found_where_they_stand_apart(w):
     assert "lacks" not in out["searches"][0]["claims"][1]
 
 
+def test_a_subject_inside_a_hyphenated_or_slashed_word_is_read_to_its_end(w):
+    index = cme.SubjectIndex(cme.subject_list())
+    for text, label in (
+        ("hypertension/heart failure", "heart failure"),
+        ("non-ST elevation myocardial infarction", "myocardial infarction"),
+        ("beta-blocker/heart failure", "heart failure"),
+    ):
+        found = [x for p in cme.search_parts(text, index) for x in p["labels"]]
+        assert any(label in x for x in found), (text, found)
+    bundle(w, [say("w1", "A widget jam is common.")])
+    assert ids(search(w, "gadget/widget jam")) == ["w1"]
+
+
+def test_every_name_of_the_shipped_list_can_be_searched():
+    subjects = cme.subject_list()
+    index = cme.SubjectIndex(subjects)
+    for label, entry in subjects.items():
+        for name in [label] + entry.get("also", []):
+            for text in (name, "x/" + name, name + "/x"):  # alone, and inside a longer word
+                cme.search_parts(text, index)
+
+
 def test_an_abbreviation_that_is_a_word_is_a_subject_only_in_capitals(w):
     bundle(w, [say("h1", "Bolts hold as long as they are tight."), say("h2", "A widget hums.")])
     assert ids(search(w, "AS")) == ["h2"]

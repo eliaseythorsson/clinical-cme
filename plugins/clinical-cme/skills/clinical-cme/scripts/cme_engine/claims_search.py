@@ -172,10 +172,9 @@ def search_parts(text, index, whole=True):
             seen.add(tuple(labels))
             parts.append(_subject_part(labels, index))
             if n > 1:
-                parts[-1]["echo"] = {(w,): 1 for w, _, _, _ in words[at - n : at] if _sayable((w,))}
-                written = " ".join(dict.fromkeys(r for _, _, _, r in words[at - n : at]))
-                inner = search_parts(written, index, whole=False) if " " in written else []
-                parts[-1]["inner"] = inner if len(inner) > 1 else []
+                run = tuple(w for w, _, _, _ in words[at - n : at])
+                parts[-1]["echo"] = {(w,): 1 for w in run if _sayable((w,))}
+                parts[-1]["inner"] = _inner(run, [r for _, _, _, r in words[at - n : at]], index)
             continue
         at += 1
         if raw.lower() in SEARCH_STOP or not _sayable((word,)):
@@ -191,6 +190,20 @@ def search_parts(text, index, whole=True):
         for key in ("tags", "weak", "weak_tags", "echo", "inner"):
             p.setdefault(key, {})
     return parts
+
+
+def _inner(run, raws, index):
+    """The words `run` of a subject (folded; `raws`: as written) read again as parts of their own,
+    or [] when they are one word or one part. A subject may start or end inside a written word
+    (`hypertension/heart failure`): its folded words are then read, never a word beyond it, so
+    that each reading is of fewer words than the one before and the reading ends."""
+    written = " ".join(dict.fromkeys(raws))
+    if _folded(written) != run:
+        written = " ".join(run)
+    if " " not in written or _folded(written) != run:
+        return []
+    inner = search_parts(written, index, whole=False)
+    return inner if len(inner) > 1 else []
 
 
 def _subject_part(labels, index):
