@@ -100,6 +100,7 @@ from .utilities import (
     load_json_arg,
     parse_date,
     save_json,
+    split_asked,
 )
 from .websites import cmd_websites
 from .work import (
@@ -720,6 +721,7 @@ def main(argv=None):
     _RUN.update(argv=argv, cmd=args.cmd)
     if getattr(args, "today_sub", None):
         args.today = args.today_sub
+    split_asked(args)
     try:
         return args.fn(args) or 0
     except CmeError as e:

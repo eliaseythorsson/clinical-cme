@@ -419,7 +419,12 @@ def median(values):
 QFEEDBACK_SENT = "sent:questions_feedback"
 QFEEDBACK_COMPLETE = "complete:questions_feedback"  # no stamp: the stamp's `complete_at` (#681)
 TIMING_PARTS = ("answering", "waiting", "reading", "idle_cut")
-TIMING_MORE = ("delivering", "questions_feedback", "feedback")  # only in a round that has them
+TIMING_MORE = (  # only in a round that has them; `opening`: opening_wait (clock.py)
+    "delivering",
+    "questions_feedback",
+    "feedback",
+    "opening",
+)
 
 
 def round_timing(stamps):

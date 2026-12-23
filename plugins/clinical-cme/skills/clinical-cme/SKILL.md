@@ -168,8 +168,8 @@ request → `requests.md`.
    saved, with `cp -p` (their times kept; a `data/` folder stays one; any names), into an empty
    `<work>/store/` (`<work>` a scratch folder, never inside the skill's) and run `python3
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
-   H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
-   never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
+   H` (D: the learner's local date and time from the app's message timestamp, as `2026-12-23T10:37`;
+   H: their UTC offset in hours; never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
    too the one-round options of `requests.md` §3; `--resume` when the learner says a round stopped
    before its end, a usage limit or a closed chat: `store.md` §6). `next.read` naming `onboarding.md` → setup first.
 3. **The model check**, only when your model is below `next.keep.usage.min_model`: a lower tier
@@ -182,12 +182,12 @@ request → `requests.md`.
    when you cannot tell, the model is never mentioned.
 4. **Send the first message**: `next.say`'s lines (the opening word for word; after a long gap at
    most add "Welcome back — N items are waiting; we'll start with the most overdue", without
-   scolding or enlarging the round), then `next.present` exactly as printed. Nothing else about
-   content: not which questions are on the block's theme, not the domain of any other item. A
-   round not prepared has its first part written first (`next.helpers`, `next.fix`); `say` waits for it.
-5. `turn --sent --printed` (nothing typed again; a message changed from `present` goes, as sent,
-   to plain `turn --sent`); then its `next`, behind the scenes: checkers, the examiner's briefs,
-   what the round still lacks.
+   scolding or enlarging the round), then `next.present` exactly as printed; with `next.split`, in
+   two messages, back to back: question 1 is read while you type the rest. Nothing else about
+   content: no question's domain, or whether it is on the theme. A round not prepared has its first
+   part written first (`next.helpers`, `next.fix`); `say` waits for it.
+5. `turn --sent --printed` (once, for both messages; a text changed from `present` goes, as sent,
+   to plain `turn --sent`); then its `next`, behind the scenes (checkers, the examiner's briefs).
 
 ### Every message from the learner: label it, file it first
 
