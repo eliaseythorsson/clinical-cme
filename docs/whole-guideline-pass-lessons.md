@@ -16,6 +16,7 @@ to be brought in before the next pass. Add a row when a pass finds something new
 | Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | `whole-guideline-pass.md`, both briefs |
 | A rewrite saved on another claim's line | Changes go by the old text, not the line number; two lines that say the same fail the check | check built; the mending script run only |
 | A claim that is clear under its chapter heading and misleading without it (a risk score for fasting that did not say Ramadan) | Second reading of what the audits found; the brief's test is a reader who has not seen the page | brief |
+| One claim in eight stood under a decision point it does not help to answer, most from long guidelines on one narrow point | One reading of all claims grouped by point (14,259 read, 1,831 moved); the brief names what does not belong | brief built; the grouping script run only |
 | **Reviewing** | | |
 | A sheet reprinted while it was being read | A verdict file must carry its sheet's code; a stale one goes back to the queue | built |
 | A verdict changed after its round had closed | A script lists the late changes; they are applied at filing | run only |

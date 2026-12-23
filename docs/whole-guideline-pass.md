@@ -126,8 +126,9 @@ alone (`CARD-01c`) where a physician would look for it. Not the guideline's own 
 potassium in a heart-failure guideline belongs under potassium. The sub-topics that name the
 guideline are at the top of the unit; the outline has all the others.
 Read the point's own question before you use its number: a claim on the same drug or disease that
-does not help to answer it belongs to the sub-topic alone, without `#`. The audits found one claim
-in twelve under a point that does not ask it.
+does not help to answer it belongs to the sub-topic alone, without `#`. A later check moved one claim in
+eight for this: under a point that asks *whom* to treat, or *when*, claims on technique, devices,
+drug details, other treatments, epidemiology, diagnosis or organisation go to the sub-topic alone.
 
 `page`: the number in the `---- PDF p. N` line the fact stands under. `about`: one to four plain
 terms for what the claim is about (disease, drug, test, organism, situation), also those the
