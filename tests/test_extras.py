@@ -12,6 +12,7 @@ import os
 import pytest
 
 import examples
+from conftest import SKILL
 from examples import cme
 from test_basis_questions import CHANCE_SKIPPED, with_sessions
 from test_basis_questions import DAY as BASIS_DAY
@@ -413,7 +414,7 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
         "Flashcards (20 per round), Podcast picks, Under the hood, Basis questions"
         in shown["ids"]["settings"]
     )
-    with open(cme.PAGE_TEMPLATE, encoding="utf-8") as fh:
+    with open(os.path.join(SKILL, "templates", "page.html"), encoding="utf-8") as fh:
         assert "about 10–15 minutes of review a day" in fh.read()  # each with its cost
     out = render(store, "--db", "--toggle", "sw-ex-flashcards", "--click", "extras-save")
     assert len(out["db"]) == 1 and out["db"][0]["path"] == "cme/prefs"

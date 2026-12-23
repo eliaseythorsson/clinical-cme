@@ -15,6 +15,7 @@ import shlex
 from .cards import (
     CARDS_SIGNED_FILE,
     cards_still_waiting,
+    cards_to_sign,
     cards_unsigned,
     signature_claim,
     waiting_all,
@@ -32,6 +33,7 @@ from .claims_format import (
     claim_reread_draw,
     claim_uses,
     claims_reduce,
+    claims_signed_on,
     read_bank_file,
     read_readings_file,
 )
@@ -510,8 +512,6 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     Each is written and counted only when there is any."""
     pending = cards_still_waiting(st)
     released = [e for e in cards_unsigned(st) if not e.get("signed")]
-    if not pending and not released:
-        return None
     have = {c["id"]: c for c in bank["claims"]}
 
     def carries(cid, waited):
@@ -545,13 +545,27 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             [signature_claim(x)[0] for x in waiting_all(e)],
         )
 
-    facts, stale, unsigned, settled = [], [], [], {}
+    def signed_on(ids):
+        return claims_signed_on([have[cid] for cid in ids if cid in have])
+
+    # the cards released on claims nobody had signed then (ADR 0042), those signed on a card included
+    later = {}
+    for e in cards_to_sign(st):
+        ids = claims_of(e)[1]
+        known = not e.get("signed") and all(cid in have for cid in ids) and not edited(e, ids)
+        if known and signed_on(ids):
+            later[e["fact"]] = signed_on(ids)
+    if not pending and not released and not later:
+        return None
+
+    facts, stale, unsigned, settled, on = [], [], [], {}, {}
     for e in pending:
         waited, ids = claims_of(e)
         if edited(e, ids):
             stale.append(e["card"]["fact"])
         elif all(carries(cid, cid in waited) for cid in ids):
             facts.append(e["card"]["fact"])
+            on[e["card"]["fact"]] = signed_on(ids)
         elif unsigned_cards(st) and all(
             carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
         ):
@@ -571,12 +585,19 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             settled[e["fact"]] = (
                 "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
             )
+            if settled[e["fact"]] == "signed":
+                on[e["fact"]] = signed_on(ids)
     doc = dict(times or {}, facts=facts)
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)
     if unsigned:
         doc["unsigned"], out["unsigned"] = unsigned, len(unsigned)
+    on = {f: day for f, day in on.items() if day}
+    if on:
+        doc["on"] = on
+    if later:
+        doc["later"], out["signed_later"] = later, len(later)
     if settled:
         doc["settled"] = settled
         for state in ("signed", "doubt"):

@@ -272,7 +272,9 @@ def test_template_keeps_no_limits_and_no_minutes_of_its_own():
 
 def test_template_version_matches_cme():
     cme = load_cme()
-    m = cme.PAGE_VERSION_RE.search(page_text())
+    index = dict(cme.page_files())["index.html"]
+    with open(index, encoding="utf-8") as fh:
+        m = cme.PAGE_VERSION_RE.search(fh.read())
     assert m and m.group(1) == cme.PAGE_VERSION
     assert cme.version_tuple(cme.PAGE_VERSION) > cme.version_tuple(
         "5.0.0"
@@ -296,10 +298,10 @@ def test_older_page_is_upgraded_once(tmp_path, old):
     warnings = []
     assert cme.page_upgrade(str(work), info, warnings) == {"from": old, "to": cme.PAGE_VERSION}
     new = (work / "publish" / "index.html").read_text(encoding="utf-8")
-    assert new == page_text()
-    assert cme.publish_set(str(work), info) == [
-        {"as": "index.html", "path": str(work / "publish" / "index.html")}
-    ]
+    assert 'content="%s"' % cme.PAGE_VERSION in new
+    assert {f["as"] for f in cme.publish_set(str(work), info)} == {
+        rel for rel, _ in cme.page_files()
+    }
     # the upgraded page is in the publish set and current, so the next save leaves it alone
     assert cme.page_upgrade(str(work), info, warnings) is None
     # and so does a later job, once it is in the store
@@ -331,8 +333,7 @@ def test_a_page_that_read_the_ledger_is_replaced_together_with_its_first_page_fi
     )
     assert "data/index.json" not in names
     assert work.read_json("publish", "data", "page.json")["page_version"] == load_cme().PAGE_VERSION
-    with open(work.pub("index.html"), encoding="utf-8") as fh:
-        assert fh.read() == page_text()
+    assert {rel for rel, _ in load_cme().page_files()} <= set(names)
 
 
 # ---- what the page renders --------------------------------------------------------------------

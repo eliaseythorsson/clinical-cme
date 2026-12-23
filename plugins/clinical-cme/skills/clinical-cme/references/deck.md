@@ -1,88 +1,55 @@
-# The flashcard deck (CME Flashcards)
+# The flashcard deck
 
-A page-store learner's cards (`standards_cards.md`, rule 13) go into their **deck**: a
-standalone artifact titled **CME Flashcards**, separate from the Clinical CME page (ADR 0017,
-0018).
-The deck page (`templates/deck.html`) schedules the cards with FSRS (its default parameters,
-90% target retention, 15 new cards a day, cards from a gap first; Again / Hard / Good / Easy)
-and keeps every card and every review in its own page database. It works on a phone and can
-be added to its home screen. The main page links to it: **Review cards (~N due as of <date>)**.
+A page-store learner's cards (`standards_cards.md`, rule 13) live in their **deck**: the Cards
+view of their Clinical CME page (ADR 0042), which schedules them with FSRS (its default
+parameters, 90% target retention, 15 new cards a day, cards from a gap first; Again / Hard / Good
+/ Easy) and keeps every card and review in the page's own database. A deck made before page 6.0.0
+is a page of its own, **CME Flashcards**, until its cards are moved (the ledger's `deck.home`
+`own`): `next.read` then names `deck_own.md`, whose steps take the place of §2's; all else here
+holds for both.
 
 A folder store or carried files have no deck: the learner gets each round's cards as the Anki
-file `close` writes (`cards.anki`), as before. With a deck, the deck comes first and the same
-file goes with the close as well, for those who use Anki. Either way the file is in the work
-folder, which the learner cannot open: it reaches them only attached to the close message, as
-`cards.deliver` says (#132).
+file `close` writes (`cards.anki`). With a deck the same file goes with the close as well, for
+those who use Anki. Either way it is in the work folder, which the learner cannot open: it reaches
+them only attached to the close message, as `cards.deliver` says (#132).
 
 ## 1. When Claude reads the deck
 
 **At the save (and at the close only for what is left), never at `start`** (the start stays
-within its ≤10 s). In a round run with `turn`, a page store whose kits hold cards (or with cards,
-suspensions or answers still owed to the deck) sends them **with the save**: after the final
-feedback `next` names this section and `then` is `turn --deck '<json>'`, so the cards reach the
-deck even when the reflection never comes. The steps are the same as below; `turn --deck` runs
-`save --deck` instead of `close --deck`, its output is `next.result.deck` (files under
-`next.publish.deck`), and `next.say` has the line for the learner, said before asking for the
-reflection. The close then needs a deck step only when `save` still printed `cards.deck`,
-`deck_owed` or `deck_suspend`. Nothing else of the deck is read, not its database, not its files, but
-for the signatures of an owner who signs claims, when a round is prepared (§8).
-The main page's count is a snapshot as of the last save or close that read the deck.
+within its ≤10 s). In a round run with `turn`, a round with cards, suspensions or answers for the
+deck sends them **with the save**: after the final feedback `next` names this file and `then` is
+`turn --deck '<json>'`, so the cards reach the deck even when the reflection never comes.
+`next.result.deck` says what went and `next.say` has the line for the learner. The close has a deck
+step only when `save` still printed `cards.deck`, `deck_owed` or `deck_suspend`. Nothing else of
+the deck is read but its summary, and the signatures of an owner who signs claims (§8).
 
 ## 2. At the save or the close
 
-When `turn` asks for it at the save (§1), or when `save` printed `cards.deck` (a page store, cards released and not yet sent), `deck_owed` or `deck_suspend`, or a
-card the learner asked for is to be released at the close (`request-card` printed `deck`; `requests.md` §4):
+When `turn` asks for it (§1), or when `save` printed `cards.deck`, `deck_owed` or `deck_suspend`, or
+a card the learner asked for is to be released at the close (`request-card` printed `deck`;
+`requests.md` §4):
 
-0. **`deck_owed`** names earlier rounds whose cards never reached the deck (their close never
-   ran: the reflection was skipped). Read each one's session file, `data/sessions/<id>.json`,
-   from the store into the store copy before running `close`; `close` sends their cards with
-   this round's. One not read stays owed (`deck.owed` in the output) for a later close.
-
-1. **Find the deck** in the learner's artifact list (the one read at the start of the round holds it; list
-   again if needed): the title **CME Flashcards**. Never create a second one; two with that title →
-   ask the learner which one is theirs.
-2. **Found**: read its summary, one call: the database document `deck/summary` of the deck
-   artifact (counts only, no card text). `--deck` is
-   `{"url": "<the deck's link>", "summary": <the document's data as read>}`, or `"summary": null`
-   when it does not exist yet (the deck has not been opened).
-   **Not found** (the first round with cards): create it now. Publish
-   `<skill>/templates/deck.html` as `index.html` in a new artifact titled **CME Flashcards**,
-   with a generic icon (`cards`) and the description "Your CME flashcards: the facts from your
-   rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {},
-   "downloads": {}}` (`downloads` for its Export); with `claims_signing` set, §8's rules at once. `--deck`
-   is `{"url": "<its link>", "summary": null}`.
-3. Run `turn --work <work> --deck '<json>'` (in a round, as `next.then` says; outside one `close
-   --work <work> --deck '<json>'`): it runs `save` (at the save) or `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
-   its files also under `next.publish.deck`): `files` to publish to the deck,
-   `cards` (how many), `due` and `as_of` (the snapshot the main page shows); `rounds` when
-   earlier rounds' cards went too, `owed` for rounds still not sent (their session file was not
-   read).
-4. **Publish `deck.files` to the deck** in one call (`as` → served path, `path` → local file),
-   keeping the other files (patch; where the server lists the artifact's files first, do so),
-   pinned to the deck's current version. A deck that declared only `db` and `user` (made
-   before Export) gets the full set declared first, keeping anything else declared; that makes a
-   new version, so pin the publish to it. They are the deck page itself (only when the deck's
-   is older than the skill's, or not known: its summary reports its version; the engine fills
-   in the Anki header, so the page it wrote replaces the template published at creation, which
-   reports no version and is replaced at a later close if this publish fails), the index, the card
-   file of each round sent (cards added after it went: `cards/<round>-rq.json`, `-rq2`, …; what the save sent goes again beside them, in case that publish failed) and, when some cards are set aside for a changed source (§6),
-   `cards/suspended.json`; the deck page adds the new cards to its database the
-   next time it is opened, each once, keyed on the card's id. A close run again writes the same
-   files and adds nothing twice.
-5. **Tell the learner** in one line of the close: how many new cards are in their deck, with the
-   Anki file attached (`cards.deliver`). The
-   first time, add that the deck is theirs and private, opens from **Review cards** on their
-   page, and can sit on a phone's home screen (Share → Add to Home Screen, or the browser
-   menu's Add to Home screen).
+0. **`deck_owed`** names earlier rounds whose cards never reached the deck. Read each one's
+   session file, `data/sessions/<id>.json`, from the store into the store copy before `close`,
+   which sends their cards with this round's; one not read stays owed (`deck.owed`).
+1. **Read the summary**, one call: the database document `deck/summary` of the learner's
+   Clinical CME page (counts only, no card text). `--deck` is `{"summary": <the document's data as
+   read>}`, `null` when it does not exist yet or cannot be read: the cards go all the same.
+2. Run `turn --work <work> --deck '<json>'` as `next.then` says (outside a round `close --work
+   <work> --deck '<json>'`). The card files (`cards/…`) are among the `files` to publish: one
+   publish carries them with the store (`publishing.md` §1), and nothing else is published. The page
+   adds the new cards the next time its cards are opened, each once, keyed on the card's id, so a
+   step run again adds nothing twice. The page declares what it needs at setup (`store.md` §5);
+   with `claims_signing` set, §8's rules too.
+3. **Tell the learner** in one line of the close: how many new cards are in their deck, with the
+   Anki file attached (`cards.deliver`). The first time, add that they are under **Cards** on
+   their page.
 
 **Cards from past rounds** (`backfill.md`) reach the deck the same way, from `finish-backfill`
-(`--deck` as here, steps 1–2; its `deck.files` published as in step 4), as the round file
-`cards/backfill.json`; each is marked `backfill`, and the deck page queues new cards from a gap
-first, then the rounds' new cards, then these.
+(`--deck` as here), as `cards/backfill.json`; each is marked `backfill`, and queues behind the
+rounds' new cards.
 
-A close without cards (`save` printed none of `cards.deck`, `deck_owed` and `deck_suspend`) needs no deck step. With a deck in the
-page file it may still pass `--deck` (url and summary) to refresh the count; that is the only
-reason to read the deck then.
+A close without cards needs no deck step; `--deck` then only refreshes the count.
 
 ## 3. Rules
 
@@ -92,9 +59,7 @@ reason to read the deck then.
 - The summary is the only database document Claude reads (but for §8), and only at the save or the close. It names cards by fact key
   and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
   §4) are never read or written by Claude.
-- A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
-  stay in its session document. A later save or close that finds the deck went past that file prints
-  the round in `deck_owed` once more (step 0). Never report cards as in the deck when the publish failed.
+- A publish that failed is the store's (`publishing.md`): never report cards as in the deck then.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
   deck page: Claude does not change them.
 - **One fact, one card** (#105). A round never sends a second card for a fact the learner has: the
@@ -132,7 +97,7 @@ reason to read the deck then.
   summary's deletions before they release a card (`finish-prepare`: `deck.deleted`, the rewrites
   not sent for that reason).
 
-## 4. What the learner does on the deck page
+## 4. What the learner does in the deck
 
 Said here so Claude can answer a learner's question; none of it involves Claude.
 
@@ -247,8 +212,8 @@ superseded, or changed after the card was checked (a later `current` does not un
 in error is taken back as `guideline_records.md` §10 says), `finish-prepare` (or `tag-checks --results`)
 **suspends** every card citing it (ledger `deck.rewrite`, reason `source_changed`, beside the flags; counts in
 `cards_suspended`). Nothing is written into the deck then: `save` prints `deck_suspend` and the
-next close writes the list as `cards/suspended.json` beside the round files (`deck.suspended`:
-how many), published with them in step 4. The deck page sets those cards aside (they are not
+next save or close writes the list as `cards/suspended.json` beside the round files
+(`deck.suspended`: how many), published with them. The deck page sets those cards aside (they are not
 shown, and the page says so in one line), brings back one no longer listed, and leaves a card
 flagged wrong (§5) alone. One off the list because it was rewritten (`rewritten` in the file) stays
 aside until the deck has read the rewrite. The next plan lists them in `cards_rewrite`, before flagged ones; the
@@ -258,7 +223,12 @@ line on the deck, how many cards were set aside because their guideline changed,
 come back rewritten. A folder store has no deck: the rewritten card reaches Anki in the round's
 file with the same GUID, which updates the note.
 
-## 7. Cards marked UNSIGNED (#756, ADR 0033)
+## 7. Signed or not (ADR 0042), and cards marked UNSIGNED (#756, ADR 0033)
+
+A card from a round prepared claims first carries `signed`: `{"on": "<day>"}` when a physician has
+signed the claims it rests on, else `false`; one whose claims are not known carries nothing, and the
+page says so in the source line. When a later preparation reads those claims signed,
+`cards/signed.json` carries the day to the card, whether or not it is marked as below.
 
 Only in the deck of an owner with a signing page who has turned `unsigned_cards` on
 (`requests.md` §1): a card waiting for nothing but the signature of a dose or threshold is released
@@ -279,7 +249,7 @@ prepared claims first carries the claims it rests on (`rests_on`); its back show
 and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
 by its text.
 
-**Setting the deck up (once, and again for a new deck).** The step's output says `signing: not set up`
+**Setting it up (once, and again when the cards move)**, on the artifact that holds the cards. The step's output says `signing: not set up`
 until it is done; without it the page shows no buttons. By default every member who may open an artifact
 may write its database, so a signature is his only behind rules:
 
@@ -302,7 +272,7 @@ may write its database, so a signature is his only behind rules:
    never a time of your own and with no `setting_up`; pass the same as `"signing"` in `--deck`.
 
 Stopped half-way, begin again at step 1. A step refused: go on without `signing`, and say in one line that claims cannot be signed on cards yet.
-Tell him once not to share the deck: while it is shared nothing on it counts, and an editor could
+Tell him once not to share the page: while it is shared nothing on it counts, and an editor could
 change its rules.
 
 - **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of

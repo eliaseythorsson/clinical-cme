@@ -454,7 +454,6 @@ def test_page_and_setup_ask_the_same_two_questions():
     for q, box in ((cme.JOURNEY_QUESTION, "lvl-q"), (cme.AIM_QUESTION, "aim-q")):
         assert '<label for="%s-input" id="%s">%s</label>' % (box[:3], box, q) in page
         assert q in onboarding
-    assert 'content="%s"' % cme.PAGE_VERSION in page
 
 
 def test_page_shows_labels_paragraphs_and_the_update_boxes(tmp_path):

@@ -30,6 +30,7 @@ from .constants import (
 from .hidden_retests import count_pair, fill_pairs
 from .layout import session_path
 from .ledger import fill_defaults
+from .misconceptions import carry_origin, closed_gap, gap_note
 from .page import position_lapses
 from .scheduling import (
     adjusted_item_mastery,
@@ -156,6 +157,7 @@ def compact_item(it):
         "confidence": it.get("confidence"),
     }
     for k in (
+        "key",  # Q2, case: the item a gap's origin names (misconceptions.py)
         "subtopic",
         "recorded_under",
     ):  # issue #81: the sub-topic it tested; the topic a mapping moved it from
@@ -353,6 +355,8 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             rdate,
             summary,
             warnings,
+            rnd["items"],
+            rnd.get("log_id") or rnd.get("id") or state["next_id"],
         )
     changes, closed = _learner_closures(state, rnd, closures, stops, rdate, summary)
     ratings_before = _rate_domains(state, summary)
@@ -465,8 +469,8 @@ def _gap_inputs(new_gaps_by_topic):
     return {
         tid: [
             {
-                k: (clip(g[k], CLIP_GAP) if k == "gap" else g[k])
-                for k in ("gap", "source", "auto", "domain", "label", "subtopic")
+                k: (clip(g[k], CLIP_GAP) if k == "gap" else gap_note(g[k]) if k == "note" else g[k])
+                for k in ("gap", "source", "auto", "domain", "label", "subtopic", "item", "note")
                 if g.get(k) is not None
             }
             for g in gs
@@ -666,6 +670,8 @@ def _apply_gap(
     rdate,
     summary,
     warnings,
+    items,
+    sid,
 ):
     """The open gap on `tid` after the round: written (or written again) from the round's new
     gaps `new`, closed by a retest answered well, or kept; `notes` (what is now clear) are
@@ -688,7 +694,7 @@ def _apply_gap(
         )
     if new:
         gap_index[tid] = _write_gap(
-            state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate
+            state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate, items, sid
         )
         _partial_notes(state, tid, notes, rdate)
     elif existing and tid in by_topic:
@@ -698,16 +704,7 @@ def _apply_gap(
         if _retest_closes(existing, retests, calibration, rdate):
             state["gaps"].remove(existing)
             del gap_index[tid]
-            state["resolved"].append(
-                {
-                    "id": existing["id"],
-                    "topic": tid,
-                    "note": clip(existing.get("gap"), 200),
-                    "opened": existing.get("opened") or existing.get("date"),
-                    "resolved": iso(rdate),
-                    "partial": False,
-                }
-            )
+            state["resolved"].append(closed_gap(existing, iso(rdate)))
             summary.setdefault(tid, {})["gap_resolved"] = True
         else:
             if retests:
@@ -717,7 +714,7 @@ def _apply_gap(
         _partial_notes(state, tid, notes, rdate)
 
 
-def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate):
+def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate, items, sid):
     """Write the open gap on `tid` from the round's new gaps, in place of `existing` (keeping
     its id and the date it opened), at the end of the ledger's gaps. Returns the gap."""
     graded = [g["gap"] for g in new if g.get("source") != "self"]
@@ -754,6 +751,7 @@ def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids,
         state["gaps"].remove(existing)
     else:
         entry["id"] = gap_id_for(state, tid, gap_ids)
+    carry_origin(state, entry, existing, new, items, sid)
     state["gaps"].append(entry)
     return entry
 
@@ -1886,19 +1884,7 @@ def learner_close_gap(st, req, date, sess=None, sid=None):
     st["gaps"].remove(g)
     note = clip(req.get("note"), 200)
     sid = (sess or {}).get("id") or sid
-    st["resolved"].append(
-        {
-            "id": g.get("id"),
-            "topic": g.get("topic"),
-            "note": clip(g.get("gap"), 200),
-            "opened": g.get("opened") or g.get("date"),
-            "resolved": date,
-            "partial": False,
-            "closed_by": "learner",
-            "learner_note": note,
-            "session": sid,
-        }
-    )
+    st["resolved"].append(closed_gap(g, date, closed_by="learner", learner_note=note, session=sid))
     stop = bool(req.get("stop"))
     if stop:  # closed by the learner's stop on the topic, not by a request of its own
         st["resolved"][-1]["stop"] = True

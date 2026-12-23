@@ -3,10 +3,12 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """Round text: present, part A, extras, page upgrade."""
 
+import json
 import os
 import re
 
 from .constants import (
+    ANKI_HEADER,
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
@@ -19,8 +21,8 @@ from .constants import (
     READING_MAX,
 )
 from .scheduling import adjusted_item_mastery
-from .utilities import is_case, iso, read_text
-from .work import publish_text, store_file
+from .utilities import die, is_case, iso, read_text
+from .work import publish_copy, publish_text, store_file
 
 # ---------------------------------------------------------------- round text: present, part A, extras, page upgrade
 
@@ -158,6 +160,12 @@ def session_doc_a(rnd, sid, md, today):
         "reflected": False,
     }
     if rnd.get("items"):
+        kinds = [it.get("type") for it in rnd["items"]]
+        doc["mix"] = {
+            "mcqs": kinds.count("mcq"),
+            "focused": kinds.count("focused"),
+            "case": any(is_case(it) for it in rnd["items"]),
+        }
         ms = [adjusted_item_mastery(it)[0] for it in rnd["items"]]
         doc["score"] = round(sum(ms) / len(ms), 2)
     return doc
@@ -437,9 +445,13 @@ def round_format(rnd):
     }.get(tuple(kinds))
 
 
-PAGE_TEMPLATE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "page.html"
+# The page is several files (ADR 0042): templates/folio/, published at the same relative paths, all
+# of a version together or none. index.html carries the version and is written after the files it
+# loads. A file of an older version that the new one lacks may stay in the store: nothing loads it.
+PAGE_FOLDER = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "folio"
 )
+ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in a script of the page or the deck page: filled in here
 PAGE_VERSION_RE = re.compile(r'<meta\s+name="cme-page-version"\s+content="([0-9.]+)"')
 
 
@@ -447,9 +459,40 @@ def version_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "0"))
 
 
+def page_files(folder=None):
+    """[(the path a file of the page is served at, the file)], index.html last. Dies when the
+    skill's copy of the page is not whole: no part of it is published."""
+    root = os.path.abspath(folder or PAGE_FOLDER)
+    out = []
+    for here, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for n in sorted(names):
+            if not n.startswith("."):
+                path = os.path.join(here, n)
+                out.append((os.path.relpath(path, root).replace(os.sep, "/"), path))
+    if "index.html" not in [rel for rel, _ in out]:
+        die("the skill's page (templates/folio/index.html) is missing: install the skill again")
+    return sorted(out, key=lambda f: (f[0] == "index.html", f[0]))
+
+
+def publish_page_files(work):
+    """Every file of the page into the publish set, the Anki header filled in where one script holds
+    its place. Dies, with nothing written, unless exactly one place is there. Returns their paths."""
+    files = page_files()
+    scripts = {rel: read_text(src) for rel, src in files if rel.endswith(".js")}
+    if sum(text.count(ANKI_SLOT) for text in scripts.values()) != 1:
+        die("templates/folio: no single %s to fill" % ANKI_SLOT)
+    for rel, src in files:
+        if ANKI_SLOT in scripts.get(rel, ""):
+            publish_text(work, rel, scripts[rel].replace(ANKI_SLOT, json.dumps(ANKI_HEADER)))
+        else:
+            publish_copy(work, rel, src)
+    return [rel for rel, _ in files]
+
+
 def page_upgrade(work, info, warnings):
-    """If the learner's live page (index.html, read with the ledger) is older than this skill's
-    template, put the template into the publish set so it is published with the ledger.
+    """If the learner's live page (index.html, read with the ledger) is older than this skill's,
+    put every file of the skill's page into the publish set, to be published with the ledger.
     Returns {"from", "to"} when it did."""
     live_page = store_file(work, info, "index.html")
     if not live_page:
@@ -462,7 +505,7 @@ def page_upgrade(work, info, warnings):
     live = m.group(1) if m else "0"
     if version_tuple(live) >= version_tuple(PAGE_VERSION):
         return None
-    publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
+    publish_page_files(work)
     return {"from": live, "to": PAGE_VERSION}
 
 

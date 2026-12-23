@@ -19,6 +19,8 @@ from .constants import (
     SCHEMA,
     SKILL_VERSION,
 )
+from .layout import CARDS_ON_PAGE, PAGE_LINK
+from .misconceptions import BLUEPRINT_FILE, PAST_NOTES, cut_resolved
 from .scheduling import ensure_topic
 from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
 from .utilities import die, iso
@@ -272,9 +274,19 @@ LEDGER_OPTIONAL = {
 # made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
 # sets the card aside when one is in doubt; an older engine carries the list and does neither, so
 # the mark stays on the card.
+# `cards_to_sign`: the cards released on claims no physician had signed (cards.py), each {fact, claims,
+# round, made, signed, found}: a newer engine tells the page when one is signed; an older one does not.
+# `page_link`: the learner's page's own address, for the page file; an older engine carries it.
 # `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
 # it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
 # `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
+# `past_notes` (ADR 0042, misconceptions.py): what the learner once held wrong and what is right, of
+# gaps no longer in `gaps` or `resolved`; an older engine carries it, and drops the origins of the
+# gaps it closes or writes again itself: those entries are then not shown.
+# `blueprint_file`: the digest of the data/blueprint.json last written; an older engine that changes
+# the blueprint leaves it, and the next write of a newer one sees that it no longer fits.
+# `cards_on_page` (layout.deck_home): {on, url, signing}: since when the cards live in the main page,
+# and the deck page they were moved from. An older engine drops `deck.home` and carries this.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
@@ -282,6 +294,11 @@ LEDGER_CARRIED = {
     "cards_waiting": list,
     "cards_unsigned": list,
     "listening": dict,
+    PAST_NOTES: list,
+    BLUEPRINT_FILE: str,
+    CARDS_ON_PAGE: dict,
+    "cards_to_sign": list,
+    PAGE_LINK: str,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
@@ -509,7 +526,7 @@ def compact(state):
     while len(s["sessions"]) > CAP_SESSIONS:
         s["previous"].append(to_previous(s["sessions"].pop(0)))
     s["previous"] = s["previous"][-CAP_PREVIOUS:]
-    s["resolved"] = s["resolved"][-CAP_RESOLVED:]
+    cut_resolved(s, CAP_RESOLVED)
     s["reviews"] = s["reviews"][-CAP_REVIEWS:]
     s["errata"] = s["errata"][-CAP_ERRATA:]
     for t in s["topics"].values():
@@ -528,7 +545,7 @@ def to_previous(sess):
             "confidence": it.get("confidence"),
         }
         # `stem`, `retests`, `basis`, `pair` (and the case's `twist`): what a hidden retest goes by
-        for k in ("subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
+        for k in ("key", "subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
             if it.get(k):
                 ci[k] = it[k]
         if it.get("type") == "mcq":

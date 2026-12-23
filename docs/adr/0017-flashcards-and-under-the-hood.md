@@ -1,5 +1,7 @@
 # Flashcards for facts, Under the hood for the basis of a decision: two tracks, never mixed
 
+_Amended by ADR 0042: the deck lives in the main page; the three reasons below against it no longer hold._
+
 Rounds teach decisions, and a decision often rests on a fact the learner has to have by heart (a
 dose per kg and its maximum, an infusion rate, how a drug is drawn up, a threshold, the organisms
 to cover) or on knowledge of how a thing works (how a test is measured, how a dose was derived,

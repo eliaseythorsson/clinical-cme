@@ -3,8 +3,10 @@
 ## When this applies
 
 - **New learner**: no store found (`store.md` §3) and the learner confirms they have not
-  used the skill before. Run the setup (about five minutes): welcome (§1) → settings (§2) →
-  create the ledger and the page (§3) → reminders and first round (§4).
+  used the skill before. Run the setup (about five minutes): welcome (§1) → the page (`store.md`
+  §5 step 1) → settings (§2) → the ledger (§3) → reminders and first round (§4).
+- **Setup stopped half-way**: a page **Clinical CME** without `data/state.json` (its button says "Set
+  up"): say so in one line and go on from the questions, into that same page.
 - **On request**: "set up", "how does this work", "FAQ", "change my settings".
 - **A tool missing** (code execution, Python, artifact tools, web search): `missing_tools.md`.
 
@@ -53,7 +55,7 @@ are in, or attach your `state.json`."
 > - **Regular reviews, with a deep analysis.** Every one to three months (you choose) a progress
 >   review, optionally with a candid analysis of your reasoning across the period.
 >
-> Setup takes about five minutes: a few questions, then I create your page.
+> Setup takes about five minutes: I create your page, then ask a few questions.
 >
 > This is self-directed learning, not accredited CME. AI-generated content can contain errors —
 > check anything before you apply it to patient care. Never enter information that could
@@ -292,10 +294,8 @@ and their labels; the config holds `usage`, and `mcqs`, `focused`, `case`, `othe
 chose instead of the recommended rounds: the default passed as `mcqs` 0, `focused` 2, `case` false
 is two focused questions in every round and never a case). Pass only what the learner chose or answered: `init` counts every setting a
 usage preset decides that it is given as the learner's own, kept whatever the usage (`usage.kept`
-in its output). Then create the store from the `files` it prints: where the
-app can host a private page with files, publish `templates/page.html` with the ledger
-files as the page "Clinical CME" and pin it; otherwise a folder the learner names or files
-they keep. Ask which only if more than one is possible and the learner has a preference;
+in its output). Then publish the `files` it prints to the page made before the questions, or put
+them in a folder the learner names or files they keep. Ask which only if more than one is possible and the learner has a preference;
 default to the page. Blueprint: `templates/blueprint.json` for internal/hospital medicine (two
 levels: 16 areas, 144 topics, 347 sub-topics with their decision points); for another
 specialty, first a checked one from `blueprints/` whose specialty matches, else draft one in the same shape (domains with weights, topics with stable IDs such as
@@ -309,8 +309,9 @@ Tell the learner (show this):
 > Your ledger and log are in your private **Clinical CME** page. Rounds work from any device where
 > you are signed in; nothing to download or attach. Please keep the page's title as it is — that
 > is how the skill finds it. Everything in it can be exported at any time.
+> You can put it on your phone's home screen as an icon: I can show you how.
 
-(For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
+(How: `phone_icon.md`, read only when they want it. For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
 `page.json` at the start of each session.)
 
 ## 4. Finish setup

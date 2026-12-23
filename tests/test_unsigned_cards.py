@@ -59,6 +59,9 @@ WHY = "a dose or threshold is keyed and carded only once a physician has signed 
 DAY = cme.parse_date("2026-12-22")
 
 
+SIGNED_ON = "2026-12-20"  # the day the bank says a physician signed the claim
+
+
 def waiting_line(fact, ok=True, claims_=CLAIM):
     line = "- %s | waiting | %s | 2021 | signature: %s" % (fact, SOURCE, claims_)
     return line + (" | %s" % cme.UNSIGNED_OK if ok else "") + "\n"
@@ -361,7 +364,7 @@ def test_the_preparation_finds_which_waiting_cards_may_go_unsigned(tmp_path):
     }  # not there
     # signed: the ordinary release, no mark
     signed = bank_of(dose("signed", signed="2026-12-20"))
-    assert judged(tmp_path, signed, st)[1] == {"facts": ["w/x/y"]}
+    assert judged(tmp_path, signed, st)[1] == {"facts": ["w/x/y"], "on": {"w/x/y": SIGNED_ON}}
     # another claim of the card, not one it waited for, no longer stands
     two = {"cards_waiting": [one(all=[ONE + "@WID-01a", "p1@WID-01a"])]}
     for standing, ok in (("corroborated", True), ("checked", False), ("contested", False)):
@@ -394,9 +397,12 @@ def test_a_card_whose_claim_was_edited_since_is_never_released_with_the_old_text
         assert "edited" in judged(tmp_path, edit(None, **more), st)[1], more
     # written after the edit, or an edit of the locator alone: the card says what was signed
     late = {"cards_waiting": [one(made="2026-12-21")]}
-    assert judged(tmp_path, edit(), late)[1] == {"facts": ["w/x/y"]}
+    assert judged(tmp_path, edit(), late)[1] == {"facts": ["w/x/y"], "on": {"w/x/y": SIGNED_ON}}
     same = edit(None, locator="Section 9")
-    assert judged(tmp_path, same, {"cards_waiting": [one()]})[1] == {"facts": ["w/x/y"]}
+    assert judged(tmp_path, same, {"cards_waiting": [one()]})[1] == {
+        "facts": ["w/x/y"],
+        "on": {"w/x/y": SIGNED_ON},
+    }
 
 
 def test_finish_prepare_marks_them_and_judges_them_again_each_time():

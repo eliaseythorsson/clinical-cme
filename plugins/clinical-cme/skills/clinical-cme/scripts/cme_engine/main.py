@@ -37,7 +37,9 @@ from . import (
     lint,
     listen,
     logs,
+    misconceptions,
     network,
+    old_gaps,
     page,
     plan,
     podcasts,
@@ -68,11 +70,12 @@ from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
-from .layout import STATE_PATH
+from .layout import DECK_HOMES, STATE_PATH
 from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
 from .network import cmd_network
+from .old_gaps import cmd_misconceptions
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -420,6 +423,7 @@ MODULES = (
     blueprint,
     scheduling,
     hidden_retests,
+    misconceptions,
     ledger,
     themed_blocks,
     page,
@@ -431,6 +435,7 @@ MODULES = (
     websites,
     network,
     record,
+    old_gaps,
     guidelines,
     cards,
     lint,
@@ -670,7 +675,13 @@ def build_parser():
     s.add_argument("--decline")
     s = command("snooze", cmd_snooze)
     s.add_argument("--days", type=int, default=7)
+    s = command("misconceptions", cmd_misconceptions)
+    s.add_argument("--list")
+    s.add_argument("--notes")
     s = command("settings", cmd_settings)
+    s.add_argument("--deck-home", choices=DECK_HOMES)
+    s.add_argument("--deck-url")
+    s.add_argument("--link")
     s.add_argument("--config")
     s.add_argument("--profile")
     s.add_argument("--blueprint")
@@ -684,6 +695,8 @@ def build_parser():
     s.add_argument("--config", default="{}")
     s.add_argument("--blueprint", required=True)
     s.add_argument("--start-over", action="store_true")
+    s.add_argument("--page-first", action="store_true")
+    s.add_argument("--link")
     # maintenance tools, outside the protocol: they take their own files and folders
     s = command("validate", cmd_validate, work=False)
     s.add_argument("state", nargs="?")

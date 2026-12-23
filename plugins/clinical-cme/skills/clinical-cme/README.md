@@ -72,8 +72,9 @@ references/                   small files, each read whole when its row in SKILL
                               checker), store.md (where the data lives), onboarding.md (setup, FAQ)
 references/state_schema.md    the index of the ledger and command files, by section
 references/commands/          one file per command: what it reads, writes and prints (generated)
-templates/page.html           the learner's page, published at setup
-templates/deck.html           the flashcard deck (CME Flashcards), published at the first save with cards
+templates/folio/              the learner's page (index.html, folio.css, js/, fonts/, icons), published at
+                              setup: sessions, cards, progress, blueprint, library, reviews, settings
+templates/deck.html           the older flashcard deck (CME Flashcards), for cards not moved to the page yet
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain

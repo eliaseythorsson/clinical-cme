@@ -19,7 +19,7 @@ from .constants import (
     SKILL_REPO,
     SKILL_VERSION,
 )
-from .layout import PAGE_PATH, STATE_PATH
+from .layout import BLUEPRINT_PATH, PAGE_LINK, PAGE_PATH, STATE_PATH
 from .ledger import (
     blank,
     check_schema,
@@ -30,7 +30,9 @@ from .ledger import (
     shape_problems,
     upgrades_needed,
 )
-from .round_text import PAGE_TEMPLATE
+from .misconceptions import page_blueprint
+from .page import set_page_link
+from .round_text import publish_page_files
 from .settings import check_setting_changes, round_estimate
 from .spacing import spacing_status
 from .store import ROUND, commit, written
@@ -57,7 +59,6 @@ from .utilities import (
     load_json_arg,
     now_ts,
     parse_date,
-    read_text,
     save_json,
     today_from,
     tools_profile,
@@ -65,10 +66,12 @@ from .utilities import (
 )
 from .work import (
     PUBLISH_DIR,
+    PUBLISH_FILE,
     current_ledger,
     in_work,
     job,
-    publish_text,
+    publish_json,
+    publish_set,
     refuse_newer,
     store_file,
     work_info,
@@ -84,6 +87,8 @@ def cmd_init(args):
     date: --today, else the learner's date at the UTC offset given in the profile, else UTC
     (never the date of an earlier job in the folder)."""
     work = args.work
+    if args.page_first:
+        return _page_first(args)
     profile = load_json_arg(args.profile) or {}
     if isinstance(profile, dict) and "utc_offset" in profile:
         utc_offset(profile["utc_offset"])
@@ -93,15 +98,18 @@ def cmd_init(args):
         or dt.date.today()
     )
     os.makedirs(work, exist_ok=True)
-    info = work_info(work)
+    info, old = work_info(work), {}
     if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
         die(
             "the store read into this work folder already holds a ledger: change it with `settings`, "
             "or pass --start-over if the learner asked to start again from nothing"
         )
     if info.get("state") and os.path.isfile(info["state"]):
-        refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
+        old = current_ledger(work, info)[0]
+        refuse_newer(old)  # never a way around the refusal
     st = new_state(today)
+    if args.link or old.get(PAGE_LINK):  # started over in the same page
+        set_page_link(st, args.link or old[PAGE_LINK])
     deep_merge(st["profile"], profile)
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}
@@ -174,16 +182,45 @@ def cmd_init(args):
         return out
 
     def then(out, path):
-        if not store_file(
-            work, info, "index.html"
-        ):  # a new store: the page goes with the first ledger
-            publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
+        if not store_file(work, info, "index.html"):  # no page yet: it goes with the first ledger
+            publish_page_files(work)
         out = written(out, path)
         out["work"] = os.path.abspath(work)
         return out
 
     # the first write of the ledger: generation 1, no prepared round
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
+
+
+def _page_first(args):
+    """`init --page-first`: the page before the questions of setup, so that one stopped half-way
+    leaves a page that says how to go on (ADR 0042): the page's files and the blueprint to browse, no
+    ledger and no page file. The `init` that follows in the same work folder puts the ledger beside
+    them, for the same artifact."""
+    work = args.work
+    info = work_info(work)
+    if info.get("state") and os.path.isfile(info["state"]):
+        die(
+            "the store read into this work folder already holds a ledger: there is nothing to set up"
+        )
+    os.makedirs(work, exist_ok=True)
+    info = dict(info or {"store": None, "state": None, "version": None, "prefs": None}, kind="page")
+    save_json(info, os.path.join(work, WORK_FILE))
+    publish_page_files(work)
+    publish_json(
+        work, BLUEPRINT_PATH, page_blueprint({"blueprint": read_blueprint(args.blueprint)})
+    )
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "page_first": True,
+                "work": os.path.abspath(work),
+                "files": publish_set(work, info),
+                "publish": os.path.abspath(os.path.join(work, PUBLISH_FILE)),
+            }
+        )
+    )
 
 
 BLUEPRINT_REPO = SKILL_REPO

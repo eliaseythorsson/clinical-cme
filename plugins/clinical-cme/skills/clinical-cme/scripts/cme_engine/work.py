@@ -4,12 +4,14 @@
 """The work folder: one job's scratch folder, its files and the publish set."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
 
 from .constants import CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
 from .layout import (
+    BLUEPRINT_PATH,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
     PAGE_PATH,
@@ -20,6 +22,7 @@ from .layout import (
     session_path,
 )
 from .ledger import make_current, newer_engine, newer_line
+from .misconceptions import BLUEPRINT_FILE, page_blueprint
 from .page import page_doc, page_lists, page_put_review, page_put_session
 from .utilities import WORK_FILE, die, load_json, save_json
 
@@ -263,6 +266,13 @@ def publish_text(work, rel, text):
     return path
 
 
+def publish_copy(work, rel, src):
+    """Put a file into the publish set as it is, byte for byte (a font or a picture too)."""
+    path = publish_path(work, rel)
+    shutil.copyfile(src, path)
+    return path
+
+
 def publish_order(rel):
     if rel in PUBLISH_LAST:
         return (2, PUBLISH_LAST.index(rel), rel)
@@ -300,7 +310,22 @@ def publish_page(work, info, st, session=None, review=None, fresh=False):
     if review:
         publish_json(work, review_path(review["date"]), review)
         page_put_review(lists, review)
+    publish_blueprint(work, info, st)
     return publish_json(work, PAGE_PATH, page_doc(st, lists))
+
+
+def publish_blueprint(work, info, st, always=False):
+    """Put data/blueprint.json into the publish set when it is not as the ledger's `blueprint_file`
+    says it was last written, and in a folder store when it is missing there. No page store is read
+    for it: the ledger says what it holds. Stamps the ledger, which is written with it."""
+    doc = page_blueprint(st)
+    text = json.dumps(doc, ensure_ascii=False, sort_keys=True)
+    said = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    folder = info.get("store") if info.get("kind") == "folder" else None
+    missing = bool(folder) and not store_copy_file(folder, BLUEPRINT_PATH)
+    if always or missing or st.get(BLUEPRINT_FILE) != said:
+        st[BLUEPRINT_FILE] = said
+        publish_json(work, BLUEPRINT_PATH, doc)
 
 
 def job_round(info, st):

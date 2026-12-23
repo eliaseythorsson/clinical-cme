@@ -16,6 +16,7 @@ from .layout import (
     GUIDELINES_KIND,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
+    PAGE_FOLDERS,
     PAGE_PATH,
     PREPARED_PATH,
     STATE_PATH,
@@ -31,6 +32,7 @@ from .ledger import (
     note_utc_offset,
     stamp_ledger,
 )
+from .misconceptions import drop_overruled
 from .round_text import PAGE_VERSION_RE, page_upgrade
 from .usage import guideline_context
 from .utilities import (
@@ -103,8 +105,9 @@ def publish_ledger(
     refuse_newer(st, work)  # before any file goes into the publish set
     stamp_ledger(st)
     add_token(st, info)
-    path = publish_json(work, STATE_PATH, st)
+    drop_overruled(st)  # a note the learner's version stands against leaves its gap
     publish_page(work, info, st, session=session, review=review, fresh=fresh_page)
+    path = publish_json(work, STATE_PATH, st)  # after the page: it notes which blueprint file went
     if empty_prepared:
         publish_json(work, PREPARED_PATH, emptied_prepared(work, info))
     warnings = []
@@ -333,6 +336,7 @@ STEP_COMMANDS = (
     "tag-checks",
     "finish-backfill",
     "network",
+    "misconceptions",
 )
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 
@@ -425,6 +429,8 @@ def store_documents(store, by_gen=False):
             for d in dirs
             if not d.startswith(".")
             and not (here in (".", "data") and d in ("sessions", "reviews", "testing"))
+            # nor the page's own files: cards/S0042.json is no session document
+            and not (here == "." and d in PAGE_FOLDERS)
         )
         for n in sorted(names):
             if n.startswith(".") or n.endswith(".cme-tmp"):
@@ -489,6 +495,7 @@ STEP_FILE_ARGS = (
     "--profile",
     "--blueprint",
     "--results",
+    "--notes",
 )
 
 

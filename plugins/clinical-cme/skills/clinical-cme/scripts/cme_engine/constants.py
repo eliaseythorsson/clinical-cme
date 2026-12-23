@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "5.15.0"  # page.html carries <meta name="cme-page-version" content="5.15.0">
+PAGE_VERSION = "6.0.0"  # folio/index.html: <meta name="cme-page-version" content="6.0.0">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -535,6 +535,10 @@ GENERIC_WORDS = {
 
 # Caps that keep the state small (it is read and written whole every session).
 PREPARED_MAX_AGE_DAYS = 30
+# The header of every Anki file: the close's and the deck page's export (filled into the page's
+# script as it is published, round_text.publish_page_files, or the deck page; #137), so the two cannot drift apart.
+ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n"
+
 CAP_SESSIONS = 50  # current-period sessions kept in full
 CAP_PREVIOUS = 60  # older sessions kept in compact form
 CAP_HISTORY = 8  # per-topic history rows

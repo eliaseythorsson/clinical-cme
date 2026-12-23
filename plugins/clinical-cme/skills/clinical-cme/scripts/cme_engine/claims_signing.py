@@ -22,6 +22,7 @@ from .claims_format import (
     claims_reduce,
 )
 from .constants import CLAIMS_BANK_DIR
+from .layout import deck_home
 from .page import ARTIFACT_LINK
 from .utilities import die, now_ts
 
@@ -194,12 +195,13 @@ def _deck_fetch(st):
     """What `claims` prints as `signed.deck` (#757): how to read the signatures made on the cards of
     the owner's deck; {} without a deck set up for it (deck.md §8)."""
     led = deck_ledger(st)
-    if not led["url"] or not led.get("signing"):
+    page = deck_home(st) == "page"
+    if not (page or led["url"]) or not led.get("signing"):
         return {}
     now = now_ts()
     return {
         "deck": {
-            "url": led["url"],
+            "url": "the learner's Clinical CME page (its own artifact)" if page else led["url"],
             "check": "get_artifact on the deck (its `read`) and db_rules_get (its rules). Unless "
             "`read` is owner, leave `deck` out",
             "mark": "then db_get deck/signing, and before the next read db_write to it: merge "

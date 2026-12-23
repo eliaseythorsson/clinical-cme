@@ -7,27 +7,29 @@ this file.
 
 ## 7. The page: its file (`data/page.json`) and its settings (`cme/prefs`)
 
-The page renders one file, the **page file**, which `cme.py` writes from the ledger with every
+The page opens on one file, the **page file**, which `cme.py` writes from the ledger with every
 command that writes the ledger (`save`, `close`, `override`, `position`, `settings`, `theme`, `review`,
 `snooze`, `init`) and with `review-doc`. It holds exactly what the page may show, so the
-blinding of the page is decided in the engine (`page_doc`, `cme_engine/page.py`) and tested there: never an open gap,
-a topic's due date, a topic not yet tested, an active drill, the reason for a theme or
+blinding of the page is decided in the engine (`page_doc`, `cme_engine/page.py`) and tested there: never that a gap is
+open, a topic's due date, a topic not yet tested, an active drill, the reason for a theme or
 anything of the prepared round. The page reads nothing else of the store except the session
-and review documents the learner opens, and the ledger when the learner exports.
+and review documents the learner opens, `data/blueprint.json` (below) when they open the blueprint,
+the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
 {"schema": 1, "page_version": "5.4.0", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
-               "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true}],
- "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned"}],
+               "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true,
+               "mix": {"mcqs": 0, "focused": 1, "case": true}}],
+ "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned", "times": 2}],
  "round": {"mix": {"mcqs": 0, "focused": 1, "case": true}, "set_at": "2026-10-08T09:12:00Z", "minutes": 35,
            "minutes_per": {"mcq": 5, "focused": 10, "case": 25}, "limits": {"mcqs": [0, 10], "focused": [0, 6]},
            "timed_rounds": 0, "time_hint": null},
  "block": {"theme": "CARD", "name": "Cardiology", "done": 4, "length": 12},
  "reviews": [{"date": "2026-11-01", "title": "…", "headline": "…"}], "next_review": "2026-12-13",
- "deck": {"url": "https://claude.ai/…", "cards_due": 23, "as_of": "2026-11-20", "struggling": 2,
+ "deck": {"home": "page", "url": null, "cards_due": 23, "as_of": "2026-11-20", "struggling": 2,
           "recall": [{"topic": "GI-06", "label": "…", "reviews": 12, "recalled": 83}], "recall_days": 90},
  "library": [{"session": "S0004", "date": "2026-11-20", "kind": "reading", "topic": "GI-06", "label": "…",
               "title": "…", "link": "https://…", "minutes": 8, "section": "section 9 and its table"},
@@ -44,7 +46,10 @@ and review documents the learner opens, and the ledger when the learner exports.
               "review_every_days": 42, "reminders": false, "emphasis": {}, "self_ratings": {},
               "level": {"label": "attending", "text": "Hospitalist for eight years; …"},
               "aim": {"tags": ["keep up to date"], "text": "Stay current, and …"}},
- "tools": null, "websites": ["www.example-society.org"]}
+ "tools": null, "websites": ["www.example-society.org"],
+ "misconceptions": [{"id": "M-G0007", "topic": "RENAL-02", "subtopic": "RENAL-02b", "had": "You took …", "right": "It is …",
+                     "session": "S0002", "item": "Q2", "point": "②"}],
+ "maintainer": null, "link": "https://claude.ai/artifact/…"}
 ```
 
 - `sessions` (newest first) and `reviews` list the past; a session's `url` is there when its
@@ -53,8 +58,9 @@ and review documents the learner opens, and the ledger when the learner exports.
   `minutes` and `reflected` for the sessions it still holds. A page file that is missing or
   unreadable is built from the ledger alone (`store.md` §6; `rebuild-page` reads the session
   files); a store from before 5.1 has `data/index.json`, whose lists are taken over once.
-- `topics`: only topics already tested, most recently tested first, with the result and the
-  date of the last test. A topic that has a gap but was never tested is not listed. With a
+- `topics`: only topics already tested, most recently tested first, with the result, the
+  date of the last test and how many rounds tested it (`times`, null when not known; also per
+  sub-topic, over the rounds the ledger still holds). A topic that has a gap but was never tested is not listed. With a
   two-level blueprint a topic carries `subtopics`: those already tested, in blueprint order,
   each with `id`, `label`, `mastery` (its last round) and `last`; the page shows them under
   their disease. A sub-topic not yet tested is never named.
@@ -101,15 +107,24 @@ and review documents the learner opens, and the ledger when the learner exports.
   storage keeps a copy for when the database cannot be reached; marks a browser held before
   5.8.1 are added to the document once. The engine never reads it.
 
-- `deck`: the learner's flashcard deck (`deck.md`), null until a close has sent it cards: its
-  link and about how many cards were due (`cards_due`, null when the deck was not read) as of the
-  last close that read it (`as_of`). The page shows a **Review cards (~N due as of <date>)**
-  button linking to it (an https link only). Cards are released facts: the count names no
-  coming topic. With #106: `struggling` (how many cards are struggling, null before a close read
+- `deck`: the learner's flashcards (`deck.md`), null until a round has sent some: where they live
+  (`home`: `page`, in this page; `own`, still on a deck page of their own, whose link is `url`) and
+  about how many were due (`cards_due`, null when the summary was not read) as of the last save or
+  close that read it (`as_of`). Cards are released facts: the count names no coming topic. With #106: `struggling` (how many cards are struggling, null before a close read
   the summary), `recall` (`[{topic, label, reviews, recalled}]`: the share of scheduled reviews
   remembered, in percent, over the last `recall_days` days, only for topics already tested, in
   the order of their ids) shown under Progress as **Your flashcards**; nothing marks the topic a
   struggling card brings back.
+- `misconceptions` (ADR 0042): what the learner once believed or did and what is right, in the
+  examiner's words (the grading form's `note`), with the `session`, the `item` (`Q2`, `case`) and
+  the feedback's `point` to open. An entry is the same whether its gap is open or closed and says
+  neither, nor a date; by topic. Left out: a gap from the deck or a hidden retest, a topic not tested
+  yet, one without its document, and one where the learner's version stands (`disputes.md`: a gap they
+  closed, a topic stopped, a higher score of theirs, a dispute won).
+- `link`: this page's own address (`settings --link`), null until it was given; `mix` of a
+  session: the items as played, null for an old one whose record does not say.
+- `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
+  everyone else.
 - `tools` (issue #439): what the page's **Your tools** tab shows, null for a learner with none of
   claims first on, a claims inbox, a signing page, a library (`profile.library`) or scheduled
   tasks (`profile.tools.tasks`): the tab is then hidden, so the page is unchanged for them.
@@ -126,6 +141,11 @@ and review documents the learner opens, and the ledger when the learner exports.
 - `positions`: the learner's position notes in force, in their own words, with the topic and
   its label (shown under the topics tested). They say what the learner holds, never what a
   round will test; the day a note lapses is not in the file.
+
+**`data/blueprint.json`**: `{"schema": 1, "areas": [{"id", "name", "topics": [{"id", "label",
+"subtopics": [{"id", "label", "points": […]}]}]}]}`: the learner's blueprint without retired topics and
+weights, each decision with the guideline tag it ends with; nothing of the learner. Written at setup and with the ledger when the
+blueprint changed; no job reads it.
 
 The names in the page file are the page's own, not the ledger's: the page knows no ledger
 field. `schema` changes when a page would misread the file; `page_version` is the

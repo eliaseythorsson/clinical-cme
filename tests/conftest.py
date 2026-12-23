@@ -168,6 +168,11 @@ def load_engine(skill=SKILL):
     return EngineView(main.MODULES + (main,), os.path.join(skill, "scripts", "cme.py"))
 
 
+def page_names():
+    """The served paths of the page's files as the engine publishes them, index.html last."""
+    return [rel for rel, _ in load_engine().page_files()]
+
+
 def engine_modules(skill=SKILL):
     """The paths of the package's modules."""
     return sorted(glob.glob(os.path.join(skill, "scripts", PACKAGE, "*.py")))

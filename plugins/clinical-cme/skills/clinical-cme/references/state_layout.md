@@ -44,7 +44,7 @@ section of this file.
                           "history": [["2026-10-26", 3.5, 5, "aligned"]]}},
   "gaps": [{"id": "G0007", "topic": "RENAL-02", "gap": "re-testable description", "self": null,
             "source": ["graded"], "date": "2026-10-26", "opened": "2026-09-17", "last_retested": null,
-            "subtopic": "RENAL-02b"}],
+            "subtopic": "RENAL-02b", "origin": {"session": "S0021", "item": "Q2", "subtopic": "RENAL-02b", "had": "…", "right": "…", "point": "②"}}],
   "resolved": [{"id": "G0004", "topic": "CARD-03", "note": "…", "opened": "…", "resolved": "…", "partial": false},
                {"id": "G0006", "topic": "HEME-04", "note": "…", "opened": "…", "resolved": "…", "partial": false,
                 "closed_by": "learner", "learner_note": "…", "session": "S0021"}],
@@ -76,20 +76,21 @@ and is written as the current format. The format goes up whenever a release adds
 older writer would leave wrong (a top-level field, an upgrade step, a change to the card shape;
 `tests/test_ledger_format.py` keeps the snapshot).
 
-`guidelines_gen` (kept only once tag checks were filed) is the generation of the guideline
-tags' check records last written (`data/guidelines.json`, `guideline_records.md` §10): a job whose copy of that file is
-missing or older does not publish over it.
+`guidelines_gen`: the generation of the guideline tags' check records last written
+(`guideline_records.md` §10): a job with an older copy does not publish over them.
 
 `applied_steps` (kept only once a command has written it) lists the tokens of the latest
-writing steps (up to 64: a job's id and the step's number). A rebase reads off it which of a
-job's steps the store already holds (`publishing.md`, ADR 0010); nothing else reads it.
+writing steps (up to 64), from which a rebase reads which of a job's steps the store already holds (ADR 0010).
 
-`deck` (page store, kept from the first `save` that releases cards, `deck.md`): `{"url", "sessions",
-"owed", "due", "as_of"}`: the deck artifact's link (null until a close knows it), the rounds whose
-card files were sent (the last 60), the rounds whose
-released cards no close has sent yet (a round whose close never ran is sent by a later close),
-and about how many cards were due as of the last close that read the deck's summary. Also
-(`deck.md` §5), once a close read a summary: `review` (`struggling`, `suspended`, `recall`:
+`origin` (a gap's, open or closed; ADR 0042): the item it came from, what the learner believed and
+what is right (`round_forms.md` §2), for the page's past misconceptions; `overruled` in place of the
+note once the learner's version stands. `past_notes`: the origins of gaps no longer listed.
+
+`deck` (page store, `deck.md`): `{"home", "url", "sessions", "owed", "due", "as_of"}`: where the cards
+live (`page` or `own`; absent with a `url`: `own`), the link of a deck page of its own, the rounds
+whose card files were sent (the last 60), those not sent yet, and about how many cards were due at
+the last summary read; `cards_on_page`: since when they live in the main page, and the page they
+were moved from. Also (`deck.md` §5), once a summary was read: `review` (`struggling`, `suspended`, `recall`:
 {topic: [reviews, recalled]}, `recall_days`), `rewrite` (the cards to rewrite, the plan's `cards_rewrite`: `fact`, `reason`, `tags`. Reasons
 `suggested`, `claim_doubt`: `deck.md` §5, §7. `flagged`: flagged wrong on the deck page, refreshed from each summary. Reason `source_changed`
 (#108; a folder store has a `deck` holding only this list): the card's guideline moved on, written
@@ -106,21 +107,17 @@ attempts then}}: the struggling cards whose struggle pulled their topic back, #1
 close first saw the card flagged wrong, or `earlier`}: the cards flagged now; from it `close`
 counts the cards flagged since the last close, `deck.flagged_new`, for testing mode, #114),
 `suggested` ({fact key: {`text`, `on`, `tags`, `topic`, `subtopic`}}: the learner's suggestions
-from the last summary read, waiting for a plan; the plan's `cards_rewrite` carries each as
-`suggestion`) and `suggest_done` ({fact key: text}: suggestions a saved round's plan handed to
-the author, not handed again while the summary lists the same text), `suggest_replies` ({fact
-key: {`text`, `on`, `reason`, `session`}}: the answer to each suggestion a saved round did not take
-into a released rewrite, sent to the deck as `cards/suggestions.json` until the summary no longer
-lists that suggestion) and `replies_sent` (what the last close sent, `<deck id>@<text>`), `deleted` (the fact keys the learner deleted, `deck.md` §3). The page file shows it as `deck` (`page_state.md` §7):
+waiting for a plan), `suggest_done` ({fact key: text}: those handed to an author already),
+`suggest_replies` ({fact key: {`text`, `on`, `reason`, `session`}}: the answers to those not taken
+up, sent until the summary no longer lists the suggestion) and `replies_sent`, `deleted` (the fact keys the learner deleted, `deck.md` §3). The page file shows it as `deck` (`page_state.md` §7):
 the link, the counts and recall by topic tested, never a fact key or a gap. `suspended` (#108,
 only while there are some): the suspensions for a changed source last sent to the deck
 (`<deck id>@<round>`), so that `save` knows whether a close has a list to send (`deck_suspend`).
 
 `card_facts` (kept from the first `save` that releases a card, any store; issue #105): the
-fact-key index, `{"<fact key>": ["<round id>", …]}`, the fact keys of every card released so far
-and the rounds that released one (an update adds its round). `save` keeps it from the cards it
-releases (run again, it takes its round out first), so preparation never reads the deck: the
-plan gives the author the keys by subject (`card_facts`), and the lint and `save` refuse a known
+fact-key index, `{"<fact key>": ["<round id>", …]}`: every card released so far
+and the rounds that released it (an update adds its round), so preparation never reads the deck: the
+plan gives the author the keys by subject, and the lint and `save` refuse a known
 key on a card not marked `update: yes` (rule 13). Keys only: never a card's text. The cards from past rounds (#110,
 `backfill.md`) are listed under the round `backfill`.
 
@@ -147,7 +144,8 @@ page; only the learner's own export (a full backup) holds it.
 verdict (`commands/testing-note.md`).
 
 `cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released
-marked UNSIGNED (`deck.md` §7).
+marked UNSIGNED; `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
+`blueprint_file`: the digest of the `data/blueprint.json` last written.
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",

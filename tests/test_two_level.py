@@ -447,6 +447,7 @@ def test_the_page_lists_tested_sub_topics_under_their_disease_and_nothing_untest
             "label": "Rate versus rhythm control and cardioversion",
             "mastery": 3.0,
             "last": "2026-11-20",
+            "times": 1,
         }
     ]
     assert "subtopics" not in next(t for t in page["topics"] if t["id"] == "ENDO-06")
@@ -489,6 +490,7 @@ def test_the_mapping_moves_each_past_item_to_the_sub_topic_it_tested(tmp_path):
     out = json.loads(r.stdout)
     # through the normal write path: the publish set, the ledger last
     assert [f["as"] for f in out["files"]] == [
+        "data/blueprint.json",
         "data/page.json",
         "data/prepared.json",
         "data/state.json",

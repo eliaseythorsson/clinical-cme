@@ -100,8 +100,10 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
   Listening section come only in that message: read `coding.md` (and `listening.md`) before it.
 - **No short questions**: the case is the first part; the first message sends it, and Stage 2,
   the final answers, the feedback and the reflection follow (`turn` reads the shape).
-- **A specific topic by name**: allowed, but not blind; say so in one line and proceed. Start
-  that round with `--no-prepared` (`turn --store … --no-prepared`).
+- **One topic or sub-topic, by name or id** ("Sodium (RENAL-02)", "RENAL-02b"; the page's "Quiz me"
+  sends such a request, an area's too): allowed, but not blind; say so in one line and proceed with
+  `turn --store … --topic RENAL-02` (or `RENAL-02b`): one item on it, a focused question unless the
+  round due is the case alone or `--case` is given.
 - **A specific area, or a different mix, for this round only** ("a cardiology round", "just
   focused questions today"): the one-off options `--domain CODE`, `--mcqs N`, `--focused N`,
   `--no-case`, `--no-new`, given to `turn --store` (as to `start`). The domain is then known to the learner; the questions are not.
