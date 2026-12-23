@@ -96,14 +96,32 @@ It writes only what changed in the old deck, with the versions the target has. S
 
 ## 8. Switch
 
-    M files --old W/old --old-files W/backup/old --listing W/old-files.txt --target-listing W/new-files.txt \
-      --slug NEW --base-version <NEW's version now> --out W/files
+The card files and the ledger that says where the cards live go out in **one** `publish_files` call. `J` is
+a new, empty work folder, `cme.py` the engine of the installed skill (`scripts/cme.py`).
 
-(after step 7 carried something over: `--old W/again`). Publish `W/files/publish.json`'s arguments **in one call together with** the page file whose
-`deck` block says `home: "page"`, and the page itself if it is not there yet. Never publish the
-card files before step 6 has passed: a page opened on them with an empty database would add old rounds as new
-cards. In the same step the ledger's deck link becomes the main page's (`references/deck.md`), or the
-next save would publish the old deck's page again.
+1. Read NEW as any job does (`references/publishing.md` §1) into `J/store`, with every
+   `data/sessions/<id>.json` it has: only then are the claims of cards sent earlier looked up for a
+   signature from now on (`deck.cards_to_sign` says how many). Note its version, `V`.
+
+       python3 cme.py open --work J --store J/store --version V
+       python3 cme.py settings --work J --deck-home page --link "<the main page's link, without #cards>"
+
+   It prints `deck` (`was: own`, `home: page`) and `files`: the ledger, the page file, whose `deck.home`
+   is now `page`, and every file of the page when NEW still holds an older one (`page_upgraded`). The
+   old deck's link is kept in the ledger, `cards_on_page.url`, for going back.
+2. The card files, for the same version:
+
+       M files --old W/old --old-files W/backup/old --listing W/old-files.txt --target-listing W/new-files.txt \
+         --slug NEW --base-version V --out W/files
+
+   (after step 7 carried something over: `--old W/again`).
+3. One `publish_files` call: `slug` and `base_version` of `W/files/publish.json`, and as `files` its list
+   followed by the `files` that `settings` printed. No path is in both. NEW needs `{"db": {}, "user": {},
+   "downloads": {}}` declared; when something is missing declare it before step 1, since that makes a new version.
+   Refused because the version moved: begin at 1 again with a new `J` and a new `--out`.
+
+Never publish the card files before step 6 has passed: a page opened on them with an empty database would add
+old rounds as new cards. Never without the ledger: the next save would send its cards to the old deck.
 
 Then:
 
@@ -121,8 +139,15 @@ Then:
 
 `M closed-page --restore` prints it. Before the switch (step 8) going back is only step 3 undone: publish the
 backup's `index.html` to OLD; what was copied into NEW does no harm there, and a later plan refuses
-whatever of it differs by then. After the switch, also put the page's `deck` block and the ledger's deck link
-back. Reviews made on NEW since then stay there: they are not carried back.
+whatever of it differs by then. After the switch, also, before any round is saved:
+
+    python3 cme.py open --work J --store J/store --version V        (a new J, NEW read afresh, as in step 8)
+    python3 cme.py settings --work J --deck-home own
+
+and publish the `files` it prints. The link is the one the ledger kept (`cards_on_page.url`); `--deck-url
+<link>` only when it kept none. The page then says that the cards are on the older deck page and links to it.
+The card files may stay: at `own` nothing reads them. Reviews made on NEW since then stay there: they are
+not carried back.
 
 The old deck is deleted by nobody but the owner.
 

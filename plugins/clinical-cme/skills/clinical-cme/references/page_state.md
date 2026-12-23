@@ -17,7 +17,7 @@ and review documents the learner opens, `data/blueprint.json` (below) when they 
 the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
-{"schema": 1, "page_version": "5.4.0", "gen": 14, "updated": "2026-11-20",
+{"schema": 1, "page_version": "6.0.0", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
@@ -110,10 +110,12 @@ the card files (`deck.md`), and the ledger when the learner exports.
 - `deck`: the learner's flashcards (`deck.md`), null until a round has sent some: where they live
   (`home`: `page`, in this page; `own`, still on a deck page of their own, whose link is `url`) and
   about how many were due (`cards_due`, null when the summary was not read) as of the last save or
-  close that read it (`as_of`). Cards are released facts: the count names no coming topic. With #106: `struggling` (how many cards are struggling, null before a close read
+  close that read it (`as_of`). Cards are released facts: the count names no coming topic. At home
+  `page` the count shown is the deck's own, from its summary in the page's database (`deck.md` §5; its
+  `queue` is the exact number for the day it names), and this one stands in when that cannot be read. With #106: `struggling` (how many cards are struggling, null before a close read
   the summary), `recall` (`[{topic, label, reviews, recalled}]`: the share of scheduled reviews
   remembered, in percent, over the last `recall_days` days, only for topics already tested, in
-  the order of their ids) shown under Progress as **Your flashcards**; nothing marks the topic a
+  the order of their ids) shown under Progress as **Flashcards**; nothing marks the topic a
   struggling card brings back.
 - `misconceptions` (ADR 0042): what the learner once believed or did and what is right, in the
   examiner's words (the grading form's `note`), with the `session`, the `item` (`Q2`, `case`) and
@@ -125,9 +127,9 @@ the card files (`deck.md`), and the ledger when the learner exports.
   session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else.
-- `tools` (issue #439): what the page's **Your tools** tab shows, null for a learner with none of
+- `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of
   claims first on, a claims inbox, a signing page, a library (`profile.library`) or scheduled
-  tasks (`profile.tools.tasks`): the tab is then hidden, so the page is unchanged for them.
+  tasks (`profile.tools.tasks`): it is then left out, so the page is unchanged for them.
   `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
   inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,
   the claims bank and the skill's source), `settings` (`{name, value}`, in the page's words:
@@ -136,7 +138,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
   what}`: what to say in a chat, from `requests.md`; the claims, signing page and library
   phrases only when those are set). The page makes a link only of an https address.
 - `websites` (#733): the sites to add to the account's Allowed websites, as the close's hint
-  picks them (`commands/network.md`; the ledger's last note), `[]` when none: the Settings tab's
+  picks them (`commands/network.md`; the ledger's last note), `[]` when none: Settings'
   **Websites to add**, one a line with a Copy button, hidden when empty.
 - `positions`: the learner's position notes in force, in their own words, with the topic and
   its label (shown under the topics tested). They say what the learner holds, never what a
@@ -153,7 +155,7 @@ field. `schema` changes when a page would misread the file; `page_version` is th
 
 ### 7.1 Page settings (`cme/prefs`)
 
-The page's Settings tab lets the learner switch MCQs, focused questions and the case on or off
+The page's Settings let the learner switch MCQs, focused questions and the case on or off
 and set the counts, and rewrite either of their two paragraphs (an "Update" box under each,
 with the open question of setup). The page cannot rewrite the ledger, so it writes one small
 document of its own; every part is optional, and saving one part keeps the others:

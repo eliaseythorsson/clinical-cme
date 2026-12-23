@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from conftest import load_script
+from conftest import ROOT, load_script
 from examples import cme
 from test_deck import page, round_card, stored_card
 from test_deck_comforts import GOOD4, reviewed
@@ -1102,6 +1102,13 @@ def test_the_way_back_is_said(capsys):
     assert maintain.main(["move-deck", "closed-page", "--restore"]) == 0
     said = capsys.readouterr().out
     assert "index.html from the backup" in said and "base_version" in said
+    # the commands it and the procedure name are the engine's, with options that it takes
+    guide = read(os.path.join(ROOT, "docs", "moving-the-deck.md"))
+    for text in (said, guide):
+        assert "settings --work J --deck-home own" in text and "cards_on_page.url" in text
+        for line in re.findall(r"cme\.py (open|settings) ([^\n(]*)", text):
+            words = re.sub(r'"[^"]*"', "x", line[1]).split()
+            cme.build_parser().parse_args([line[0], *words])
 
 
 def test_the_report_is_one_plain_page(tmp_path, run):

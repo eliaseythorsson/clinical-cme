@@ -9,8 +9,10 @@ import json
 import pytest
 
 import folio
+from conftest import load_script
 from test_deck import round_card, round_files, stored_card
 
+move = load_script("move_deck")
 TODAY = "2026-12-22"
 PAGE = {"schema": 1, "sessions": [], "deck": {"url": "https://claude.ai/deck", "home": "page"}}
 RATE = ["c-show-answer", "c-rate-3"]
@@ -55,6 +57,30 @@ def kept(out):
     """The ratings this browser's storage still has to save."""
     all_ = [json.loads(v) for k, v in out["storage"].items() if k.startswith("cme-rating-")]
     return [e for e in all_ if not e.get("landed")]
+
+
+# ---- a review's own mark, the fifth part of it in a card's log --------------------------------------
+
+
+def test_every_reader_of_a_log_takes_a_review_with_its_mark(tmp_path):
+    """The exports, the summary, the chain and the tool that moves a deck: each reads it as the four
+    parts it always had."""
+    out = opened(tmp_path, db_of(due(1)), RATE + [{"wait": 6000}])
+    card = end(out, due(1))
+    first, second = card["log"]
+    assert len(first) == 4 and len(second) == 5 and second[:3] == [TODAY, 3, 12] and second[4]
+    assert out["db"]["deck/summary"]["recall_by_topic"] == {"HEME-01": [1, 1]}
+    assert move.card_problems(card["id"], card) == [] and move.reviews(card) == 2
+    more = opened(
+        tmp_path, out["db"], ["c-export-csv", "c-export-anki"], hash="#deck", downloads=True
+    )
+    csv, anki = (f["data"] for f in more["saved"])
+    said = ";".join(":".join(str(x) for x in r[:4]) for r in card["log"])
+    assert said in csv and second[4] not in csv + anki
+    plain = dict(card, log=[r[:4] for r in card["log"]])
+    logs = "[%s, %s].map(c => [Chain.seed([c]).days, DeckComforts.canRetire(c)])"
+    marked, bare = folio.core(tmp_path, logs % (json.dumps(card), json.dumps(plain)))
+    assert marked == bare and marked[0][TODAY] == "r"
 
 
 # ---- undo ----------------------------------------------------------------------------------------

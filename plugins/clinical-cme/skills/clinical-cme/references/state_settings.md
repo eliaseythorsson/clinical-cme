@@ -200,7 +200,7 @@ checked), written only by `websites --result` (`commands/websites.md`).
 `config.websites_reminder` (true or false) false: the learner declined that setup for good.
 Both keep the prepared round.
 
-`profile.tools` (issue #439): what the page's **Your tools** tab lists that the page cannot see
+`profile.tools` (issue #439): what the page lists under **Your tools** that the page cannot see
 for itself, the learner's scheduled tasks: `{"tasks": [{"name": "Overnight preparation", "when":
 "daily 03:10", "what": "prepares the next round", "needs_mac": false}]}`; null: none. `name` and
 `when` are one line of text (at most 80 characters), `what` one line or empty (at most 300),

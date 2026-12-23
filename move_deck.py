@@ -1258,8 +1258,12 @@ RESTORE = """To open the old deck again (docs/moving-the-deck.md, "Going back"):
    nothing else named. Every other file and the database are as they were.
 3. The move never writes to its database, so the cards and reviews are those of the day of the move.
    Reviews made on the new page since then are only there.
-4. Put the main page's deck block back to home "own" with the old deck's link, and the ledger's deck
-   link back to the old deck, before any round is saved.
+4. After the switch only, before any round is saved: read the main page afresh into J/store at its
+   version V, then
+     python3 cme.py open --work J --store J/store --version V
+     python3 cme.py settings --work J --deck-home own
+   and publish the `files` it prints to the main page in one call. The old deck's link is the one the
+   ledger kept (`cards_on_page.url`); --deck-url <link> only when it kept none.
 """
 
 
