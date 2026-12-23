@@ -378,3 +378,9 @@ def test_a_close_pair_is_judged_before_the_document_is_filed(batch):
     assert batch.file() == 0
     (kept,) = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
     assert kept["statement"] == batch.finals()[1]["statement"]
+
+
+def test_a_rewrite_that_landed_on_another_claims_line_is_caught(batch, capsys):
+    batch.units()
+    assert batch.read(DOSE, dict(DOSE, point="WID-01a", page=3)) == 1
+    assert "wrong line" in capsys.readouterr().out

@@ -431,6 +431,13 @@ def check_unit(checker, folder, unit):
             claim, problems = checker.claim(unit, line)
             if claim and claim["id"] in seen:
                 problems.append("the same claim twice")
+            twin = claim and next(
+                (k for k, c in good if same_fact(c["statement"], claim["statement"])), 0
+            )
+            if twin and not problems:
+                problems.append(
+                    "says the same as line %d: did a rewrite land on the wrong line?" % twin
+                )
             if problems:
                 bad.append((n, problems))
                 continue
@@ -439,8 +446,8 @@ def check_unit(checker, folder, unit):
                 claim["kind"] != "dose" and AMOUNT.search(claim["statement"])
             ):
                 notes.append((n, "a figure under `%s`: dose or threshold?" % claim["kind"]))
-            good.append(claim)
-    return good, bad, notes
+            good.append((n, claim))
+    return [c for _, c in good], bad, notes
 
 
 # ---------------------------------------------------------------- the same thing said twice
