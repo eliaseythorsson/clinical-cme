@@ -91,8 +91,8 @@
     const day = F.today(), c = cards(page, F.state.deckSummary, day);
     const line = [cardsText(c), roundsText(page)].filter(Boolean).join(" ") || "Your sessions.";
     if (h.textContent !== line) h.textContent = line;
-    const button = !c ? "" : c.n === 0 ? `<a class="link" href="#cards">Open your cards</a>` : `<a class="go" href="#cards">Review cards</a>`;
-    const html = button + (metaText(page, day) ? `<span class="meta">${esc(metaText(page, day))}</span>` : "");
+    const button = !c ? "" : c.n === 0 && !c.about ? `<a class="link" href="#cards">Open your cards</a>` : `<a class="go" href="#cards">Review cards</a>`;
+    const html = button + (metaText(page, day) ? ` <span class="meta">${esc(metaText(page, day))}</span>` : "");
     const box = F.$("home-actions");
     if (box._html !== html) { box._html = html; box.innerHTML = html; }
   }

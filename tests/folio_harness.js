@@ -31,6 +31,7 @@
 //   replace: {<file>: [[text, text], …]}   put into a script before it runs
 //   strict: true           an action on something that is not there, not on the screen or disabled is an error
 //                          (default: it does nothing and is listed in `missed`)
+//   force: true            taps reach what is hidden too, as in the old harnesses (to show that a guard holds)
 //
 // ACTIONS. <el> is an id, or a selector (it holds one of # . [ > : or a space).
 //   "<el>" or {click: "<el>"}         a tap: the focus, then the click with its default action
@@ -65,7 +66,7 @@
 //   db: <documents at the end>|null, writes: [path, "delete path"], wrote: [{path, data}], reads: [path],
 //   fetched: [path], fetched_on_load: [path], saved: [{filename, data}], copied: [text], opened: [url], drawn: [[w, h]],
 //   focus: <id>|"" (nothing on the screen holds it), focus_text, hash, title, scroll, selected: <text>, storage,
-//   seen: <all that is on the screen, as text>, text: <everything in the page, seen or not>, h1: [<text of each visible h1>],
+//   seen: <all that is on the screen, as text>, text: <everything in the page, seen or not, but its scripts>, h1: [<text of each visible h1>],
 //   missed: [action], errors: [text]}
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const [folder, mode, arg] = process.argv.slice(2);
@@ -213,6 +214,7 @@ let again = null;
 const el = (x) => typeof x !== "string" ? x : doc.getElementById(x) || (/[#.[>:\s]/.test(x) ? doc.querySelector(x) : null);
 const fire_ = (e, type, o) => e.dispatchEvent(new win.Event(type, Object.assign({bubbles: true}, o)));
 function reach(e) {
+  if (e && spec.force) return true;
   if (!e || !win._dom.visible(e) || (e.disabled && /^(button|input|select|textarea)$/.test(e.localName))) return false;
   const modal = doc.querySelectorAll("dialog[open]").filter((d) => d._modal).pop();
   return !modal || modal.contains(e);
@@ -251,6 +253,8 @@ function press(a) {
   e.dispatchEvent(new win.KeyboardEvent("keyup", o));
 }
 const picture = (p) => p && Object.assign({type: "image/png", size: 1000}, p);
+// all of the page's text and markup, but for its own scripts and styles
+function everything() { const c = doc.documentElement.cloneNode(true); for (const s of c.querySelectorAll("script,style")) s.textContent = ""; return c.textContent + "\n" + c.outerHTML; }
 let stopped = false;
 async function act(a) {
   if (typeof a === "string") return tap(el(a), a);
@@ -340,6 +344,6 @@ async function turn(a) {
   const held = doc.activeElement;
   process.stdout.write(JSON.stringify({ids, db: mock.docs, writes: mock.writes, wrote: mock.wrote, reads: mock.reads, fetched, fetched_on_load: onLoad, saved: mock.saved, copied, opened, drawn: win._drawn,
     focus: held && held !== doc.body ? held.id : "", focus_text: held && held !== doc.body ? nameOf(held) : "", hash: win.location.hash, title: doc.title, scroll: win.scrollY, selected: win.getSelection().toString(),
-    storage: spec.storage === false ? null : kept.storage, seen: win._dom.seenText(doc.body), text: doc.documentElement.textContent + "\n" + doc.documentElement.outerHTML,
+    storage: spec.storage === false ? null : kept.storage, seen: win._dom.seenText(doc.body), text: everything(),
     h1: doc.querySelectorAll("h1").filter((e) => win._dom.visible(e)).map((e) => e.textContent), missed, errors}), () => process.exit(0));
 })().catch((e) => { console.error((e && e.stack) || e); process.exit(1); });

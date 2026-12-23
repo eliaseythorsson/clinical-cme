@@ -12,6 +12,7 @@ is hidden to show that nothing happens)."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -69,7 +70,11 @@ class Result(dict):
             ids={k: v["html"] if "<" in v["html"] else v["text"] for k, v in ids.items()},
             hidden={k: v["hidden"] for k, v in ids.items()},
             tab={k: v["tab"] for k, v in ids.items()},
-            styles={k: v["attrs"]["style"] for k, v in ids.items() if "style" in v["attrs"]},
+            styles={
+                k: dict(re.findall(r"([\w-]+):\s*([^;]+)", v["attrs"]["style"]))
+                for k, v in ids.items()
+                if "style" in v["attrs"]
+            },
             db=self["wrote"],
             db_docs=self["db"] or {},
         )
