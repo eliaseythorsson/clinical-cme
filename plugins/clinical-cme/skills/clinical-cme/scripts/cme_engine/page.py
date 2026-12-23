@@ -104,7 +104,7 @@ def page_session(doc):
 # can be about a coming round; the reasons (`why`) stay in the session document, since they are
 # written about what the learner missed. A note has no link and no minutes: its own text (`text`)
 # is shown on the page instead, as safe Markdown.
-PAGE_LIBRARY_MAX = 100
+PAGE_LIBRARY_MAX = 400  # more than six weeks of rounds: done_lately finds the marks here (#815)
 PAGE_LIBRARY_KINDS = {
     "reading": ("section",),
     "listening": ("show", "apple"),

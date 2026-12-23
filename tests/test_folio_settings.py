@@ -212,7 +212,7 @@ def test_only_the_extras_changed_are_saved(tmp_path):
     seen = shown.seen("extras")
     assert "10 to 15 minutes of review a day" in seen  # each with its cost
     more = shown.html("extras-more")
-    assert "one or more episodes for each point you missed" in more and "three episodes" not in more
+    assert "up to three episodes for each point you missed" in more
     out = settings(tmp_path, ["sw-ex-flashcards", SAVE], state=st)
     extras = saved(out)["extras"]
     assert set(extras) == {"flashcards", "updated"} and extras["flashcards"] is False

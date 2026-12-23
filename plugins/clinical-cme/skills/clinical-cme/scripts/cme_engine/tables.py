@@ -1106,7 +1106,7 @@ COMMANDS = (
         "claims nobody had signed are signed now. Writes nothing to the publish set.",
     ),
     (
-        "`listen-match --work W [--focus F]… \\| [--pick FOCUS=N]… [--doubt FOCUS]…`",
+        "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
         "The Listening section's episodes for a graded round (`listening.md`; issues #238, #751). "
         "Alone: `items`, every marked item, the learner's biggest problem first (a confident "
         "error, then the lowest score, then the case before a question), each with the keywords "
@@ -1127,11 +1127,16 @@ COMMANDS = (
         "is under `bar`, the fit below which the learner's verdicts say an episode is not worth "
         "giving; null while they are few); `dead` (keywords no episode holds) and `wide` "
         "(keywords too many hold to tell episodes apart). Never listed: an episode of an avoided "
-        "show, one an earlier round gave, one without a link. A show whose episodes the learner "
+        "show, one the learner judged weak or wrong, one they marked as done in the last six weeks "
+        "(`--done`), one without a link. A show whose episodes the learner "
         "judged good ranks higher, one judged weak or wrong lower. "
-        "With `--pick FOCUS=N` (the `n` chosen from that focus's shortlist; a focus not named "
-        "gets no episode) and `--doubt FOCUS` (a choice the examiner is not sure fits): `picks`, "
-        "each `focus`, `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
+        "`--done J`, with `--focus` or alone: the page's document `cme/library-recent` "
+        "(`page_state.md` §7); adds `read_lately`, the reading marked as done in those six weeks "
+        "(`title`, `section`, `link`, `done`), not to be pointed to again. "
+        "With `--pick FOCUS=N` (the `n` chosen from that focus's shortlist, up to three as "
+        "`1+3+4`; a focus not named gets no episode) and `--doubt FOCUS` or `FOCUS=N` (a choice "
+        "the examiner is not sure fits): `picks`, each `focus` (a focus's second and third "
+        "episode: `Q2.1b`, `Q2.1c`), `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
         "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
         "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
         "Writes the shortlists and the picks to `listening_picks.json`.",

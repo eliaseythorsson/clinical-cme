@@ -332,7 +332,8 @@ READING_LOAD = (
         48000,  # +2,500 as turn 1 (#716), +1,000 (#749)
     ),
     # -2,000 (#716): the cause rules went to turn 1
-    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13000),
+    # +750 (#815): up to three episodes a point, and what the learner marked as done lately
+    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13750),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",

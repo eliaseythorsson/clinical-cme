@@ -17,7 +17,7 @@ and review documents the learner opens, `data/blueprint.json` (below) when they 
 the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
-{"schema": 1, "page_version": "6.0.2", "gen": 14, "updated": "2026-11-20",
+{"schema": 1, "page_version": "6.0.3", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
@@ -98,14 +98,19 @@ the card files (`deck.md`), and the ledger when the learner exports.
   the page shows as safe Markdown under a "Read the note" toggle. The page makes a link only of
   an http(s) address. The
   reasons stay in the session document. It is carried on from the page file like `sessions`
-  (`rebuild-page` reads it from the session files) and holds the last 100 entries. Nothing
+  (`rebuild-page` reads it from the session files) and holds the last 400 entries. Nothing
   in it comes from the plan, a prepared round or the gaps: only from sessions already saved.
   A page file from before 5.4 has no `library`, and the view says so in one line. Whether an
   entry is done is kept by the page in its own database, never in the store: one document,
   `cme/library-done`, `{"done": ["<session>|<kind>|<link>", …], "updated": "<ISO time>"}`, so
   every device sees the same marks (page 5.8.1; before, each browser kept its own). The browser's
   storage keeps a copy for when the database cannot be reached; marks a browser held before
-  5.8.1 are added to the document once. The engine never reads it.
+  5.8.1 are added to the document once. The engine never reads it. The marks of the last six weeks
+  stand, with their day, in a second, small document, `cme/library-recent` (page 6.0.3, #815):
+  `{"done": {"2026-12-23": "<code> <code> …"}, "updated"}`, a code the FNV-1a hash (32 bits, hex) of
+  the mark's `<session>|<kind>|<link>`. The examiner hands it to `listen-match --done`: what was
+  marked is not given again until the six weeks have passed, what was not may be. A mark made before
+  6.0.3 counts from the day the page first dates it.
 
 - `deck`: the learner's flashcards (`deck.md`), null until a round has sent some: where they live
   (`home`: `page`, in this page; `own`, still on a deck page of their own, whose link is `url`) and

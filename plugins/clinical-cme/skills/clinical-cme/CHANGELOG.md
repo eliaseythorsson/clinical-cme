@@ -5,6 +5,13 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.0.3
+
+- **Up to three episodes for each point you missed**, when that many are good (#815). An episode or a reading
+  suggested before may come again; one you **mark as done** in the Library rests for six weeks first. Marks you
+  made before this update count from the day the page first opens your Library.
+- The Library keeps the last 400 entries, not 100.
+
 ## Page update 6.0.2
 
 - After a rating the page says "**Last card rated** Easy. Back in 32 days.", so that it is not read as being about the

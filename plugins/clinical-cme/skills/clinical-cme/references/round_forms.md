@@ -161,7 +161,7 @@ The round record, as `save` writes it to `record.json`. A
   when none was given; no key at all with listening off. `save` moves the list into the
   session document as its `listening` list (`record.json` never holds it; the ledger keeps each
   as a case, `state_layout.md`), and
-  leaves out a pick that is not complete, an item's fifth or the same episode twice, with a
+  leaves out a pick that is not complete, an item's thirteenth or the same episode twice, with a
   warning naming what to correct.
 - `figures`: the figure links the feedback gave (`feedback_live.md` §2, Figures), one entry
   each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`

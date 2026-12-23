@@ -37,7 +37,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…` |
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `claims --work W [--plan PLAN] [--fetched]` |
-| `listen-match --work W [--focus F]… \| [--pick FOCUS=N]… [--doubt FOCUS]…` |
+| `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
 | `testing-note --work W --feedback J [--session ID]` |

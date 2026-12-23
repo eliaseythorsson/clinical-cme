@@ -210,7 +210,7 @@ def test_the_library_is_carried_forward_newest_session_first(work):
     assert [e["session"] for e in library(work)] == ["S0002"] + ["S0001"] * 4
 
 
-def test_the_library_keeps_the_last_hundred(work):
+def test_the_library_keeps_the_last_four_hundred(work):
     work.init()
     st = work.read_ledger()
     lists = {
@@ -219,7 +219,7 @@ def test_the_library_keeps_the_last_hundred(work):
         "library": [
             {
                 "session": "S%04d" % n,
-                "date": "2026-%02d-%02d" % (1 + n // 28, 1 + n % 28),
+                "date": "20%02d-%02d-%02d" % (10 + n // 336, 1 + n % 336 // 28, 1 + n % 28),
                 "kind": "reading",
                 "topic": "GEN-11",
                 "label": None,
@@ -228,12 +228,12 @@ def test_the_library_keeps_the_last_hundred(work):
                 "minutes": 5,
                 "section": "s",
             }
-            for n in range(1, 131)
+            for n in range(1, 431)
         ],
     }
     page = cme.page_doc(st, copy.deepcopy(lists))
-    assert len(page["library"]) == cme.PAGE_LIBRARY_MAX == 100
-    assert [e["title"] for e in page["library"][:2]] == ["T130", "T129"] and page["library"][-1][
+    assert len(page["library"]) == cme.PAGE_LIBRARY_MAX == 400
+    assert [e["title"] for e in page["library"][:2]] == ["T430", "T429"] and page["library"][-1][
         "title"
     ] == "T31"
     # and a page file written that way is read back as it is, less anything that is not an entry
@@ -244,7 +244,7 @@ def test_the_library_keeps_the_last_hundred(work):
         {"kind": "reading"},
     ]
     work.write("page.json", page)
-    assert len(cme.page_lists(path)["library"]) == 100
+    assert len(cme.page_lists(path)["library"]) == 400
 
 
 def test_rebuild_page_reads_the_library_from_the_session_files(work):

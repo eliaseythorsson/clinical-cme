@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.0.2"  # folio/index.html: <meta name="cme-page-version" content="6.0.2">
+PAGE_VERSION = "6.0.3"  # folio/index.html: <meta name="cme-page-version" content="6.0.3">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -211,6 +211,10 @@ CONTENT_NEUTRAL_PROFILE = (
 # matched again at each testing note. LISTEN_LINK_RE: a pick's links (the any-app link, the
 # episode's own page, Apple Podcasts; a Spotify episode page in a session of an older version).
 LISTEN_FOCI = 4
+LISTEN_EACH = 3  # episodes a focus may get, each a clear fit by itself (#815)
+# An episode or a reading pointer the learner marked as done on the page comes back only once more
+# than this many days have passed since the mark (#815); library.js dates the marks by the same number
+DONE_REST_DAYS = 42
 LISTEN_SHORTLIST = 5
 LISTEN_LEAD = 500
 LISTEN_NEAR = 80
