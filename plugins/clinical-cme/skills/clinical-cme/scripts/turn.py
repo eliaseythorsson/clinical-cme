@@ -2921,7 +2921,7 @@ def prep_claims_refuse(E, work):
             continue
         try:
             with open(path, encoding="utf-8") as fh:
-                bad = bool(E.read_bank_file(fh.read(), point=sid)[1])
+                bad = bool(E.read_bank_file(E.bank_text_known(fh.read()), point=sid)[1])
         except (OSError, UnicodeDecodeError):
             bad = True
         if bad:

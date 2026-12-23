@@ -56,6 +56,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a submission
 #     standing
 #     what a round may do
+#     a bank newer than this engine
 #     reading again
 #   constants.py
 #     the defaults and the constants

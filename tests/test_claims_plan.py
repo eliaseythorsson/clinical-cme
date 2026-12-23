@@ -226,6 +226,41 @@ def test_a_file_that_fails_the_format_is_refused_in_one_line(tmp_path):
     assert "line 1: not JSON" in (r.stdout + r.stderr)
 
 
+def test_a_field_this_plugin_does_not_know_does_not_refuse_the_file(tmp_path):
+    """Issue #801: the bank's format gains a field before every learner's plugin knows it."""
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
+    turn(w, "--store", w.store())
+    sid = plan_subtopics(w)[0][0]
+    new = dict(claim("c1", sid, "checked"), colour="blue")
+    new["source"] = dict(new["source"], isbn="1")
+    new["comments"] = [{"at": "2026-12-01", "note": "A note.", "mood": "sure"}]
+    bank_file(w, sid, [new, claim("c2", sid, "withdrawn")])
+    path = cme.claims_readings_file(w.path, sid)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    reading = {"claim": "c1", "point": sid, "round": "ab" * 16, "date": "2026-10-01"}
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(dict(reading, verdict="agree", mood="sure")) + "\n")
+    turn(w)
+    out = claims(w, "--fetched")
+    assert out["claims"] >= 1 and out["readings"] == 1 and out["readings_passed_over"] == 0
+    held = w.read_json("next", "claims_plan.json")["items"][0]["claims"]
+    assert [c["id"] for c in held] == ["c1"] and "colour" not in held[0]
+    assert cme.read_bank_file(json.dumps(new), submission=True)[1]  # a submission is not cut
+
+
+def test_turn_prepare_keeps_a_file_with_a_new_field_when_it_removes_a_refused_one(tmp_path):
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
+    turn(w, "--store", w.store())
+    first, (other,), _ = two_subtopics(w)
+    bank_file(w, first, ["<html>404</html>"])
+    bank_file(w, other, [dict(claim("c1", other, "checked"), colour="blue")])
+    turn(w)
+    assert not os.path.exists(cme.claims_bank_file(w.path, first))
+    assert os.path.exists(cme.claims_bank_file(w.path, other))
+    items = w.read_json("next", "claims_plan.json")["items"]
+    assert [c["id"] for i in items for c in i["claims"]] == ["c1"]
+
+
 def test_off_it_says_so_and_writes_nothing(tmp_path):
     w = learner(tmp_path, claims_first=False)
     out = claims(w)
