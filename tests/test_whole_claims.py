@@ -111,6 +111,20 @@ def test_a_unit_holds_its_source_pages_and_the_decision_points_that_name_it(batc
     assert "---- PDF p. 4" not in text  # a page with no text
 
 
+def test_a_file_of_two_papers_gives_each_page_its_own_address():
+    doc = {"url": URL, "parts": [{"from_page": 5, "url": URL + "/2"}]}
+    assert [wc.page_url(doc, p) for p in (4, 5, 9)] == [URL, URL + "/2", URL + "/2"]
+    assert wc.page_url({"url": URL}, 9) == URL
+
+
+def test_a_replaced_chapter_is_not_read(batch, tmp_path):
+    skip = tmp_path / "skip.json"
+    skip.write_text(json.dumps({TAG: {"why": "newer", "pages": [[2, 2]]}}), encoding="utf-8")
+    batch.units("--skip", skip)
+    text = (batch.folder / "in" / "D000-01.txt").read_text(encoding="utf-8")
+    assert "---- PDF p. 3" in text and "---- PDF p. 2" not in text
+
+
 def test_a_document_without_an_https_address_is_named_and_not_read(batch, tmp_path, capsys):
     (tmp_path / "sources.json").write_text(json.dumps({TAG: {"url": None}}), encoding="utf-8")
     batch.units()

@@ -14,7 +14,8 @@ holds ids, pages and counts, never a guideline's wording.
 
     python3 whole_claims.py units FOLDER --from-index DIR --bank BANK --sources sources.json
                             [--skip skip.json] [--docs TAG ...] [--words 6000]
-        Cuts each document into units of whole pages and writes `in/<unit>.txt` (the source, the
+        `skip.json` holds {tag: {"why"}} for a document left out and {tag: {"why", "pages":
+        [[first, last]]}} for chapters left out. Cuts each document into units of whole pages and writes `in/<unit>.txt` (the source, the
         sub-topics whose decision points name it, the bank's claims of it, the end of the page
         before, the pages, the recommendation rows read from them), `ref/outline.txt` (every
         sub-topic), `ref/points.txt` (every decision point) and `meta.json`.
@@ -177,6 +178,16 @@ def subtopics(blueprint=None):
     return out
 
 
+def page_url(doc, page):
+    """The address a claim from `page` cites: a file that holds several papers (`parts`, a list
+    of {"from_page", "url"}) has one for each."""
+    url = doc["url"]
+    for part in sorted(doc.get("parts") or [], key=lambda p: p["from_page"]):
+        if part["from_page"] <= page:
+            url = part["url"]
+    return url
+
+
 def make_units(lib, folder, bank, sources, skip=(), tags=(), words=WORDS, blueprint=None):
     subs = subtopics(blueprint)
     os.makedirs(os.path.join(folder, "in"), exist_ok=True)
@@ -203,10 +214,11 @@ def make_units(lib, folder, bank, sources, skip=(), tags=(), words=WORDS, bluepr
     for doc, d in sorted(lib.docs.items()):
         tag = d["tag"]
         key = ei().tag_key(tag)
-        if (wanted and key not in wanted) or tag in skip:
+        if (wanted and key not in wanted) or (tag in skip and not skip[tag].get("pages")):
             continue
         src = sources.get(tag) or {}
-        if not pc.url_ok(src.get("url")):
+        urls = [src.get("url")] + [p["url"] for p in src.get("parts") or []]
+        if not all(pc.url_ok(u) for u in urls):
             refused.append(tag)
             continue
         source = {k: src.get(k) for k in ("title", "body", "year")}
@@ -216,11 +228,15 @@ def make_units(lib, folder, bank, sources, skip=(), tags=(), words=WORDS, bluepr
         rows = doc_rows(lib.db_path, doc)
         near = sorted(set().union(*(linked[k] for k in keys)))
         old = [c for k in sorted(keys) for c in held.get(k, [])]
-        parts = cut(pages, words)
+        out = set()
+        for first, last in (skip.get(tag) or {}).get("pages") or []:
+            out |= set(range(first, last + 1))
+        parts = cut(["" if i in out else p for i, p in enumerate(pages, 1)], words)
         meta["docs"][name] = {
             "tag": tag,
             "source": source,
             "url": src["url"],
+            "parts": src.get("parts") or [],
             "pages": len(pages),
             "points": sum(len(subs[s][1]) for s in near),
             "bank": len(old),
@@ -322,7 +338,7 @@ class Checker:
             "kind": line["kind"],
             "tier": 1,
             "source": doc["source"],
-            "url": doc["url"],
+            "url": page_url(doc, page if isinstance(page, int) else 1),
             "locator": "p. %s" % page,
             "standing": "checked",
             "origin": "library",
