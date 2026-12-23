@@ -470,12 +470,15 @@ def page_files(folder=None):
 
 
 def publish_page_files(work):
-    """Every file of the page into the publish set. Returns their paths."""
+    """Every file of the page into the publish set, the Anki header filled in where one script holds
+    its place. Dies, with nothing written, unless exactly one place is there. Returns their paths."""
     files = page_files()
+    scripts = {rel: read_text(src) for rel, src in files if rel.endswith(".js")}
+    if sum(text.count(ANKI_SLOT) for text in scripts.values()) != 1:
+        die("templates/folio: no single %s to fill" % ANKI_SLOT)
     for rel, src in files:
-        text = read_text(src) if rel.endswith(".js") else ""
-        if ANKI_SLOT in text:
-            publish_text(work, rel, text.replace(ANKI_SLOT, json.dumps(ANKI_HEADER)))
+        if ANKI_SLOT in scripts.get(rel, ""):
+            publish_text(work, rel, scripts[rel].replace(ANKI_SLOT, json.dumps(ANKI_HEADER)))
         else:
             publish_copy(work, rel, src)
     return [rel for rel, _ in files]

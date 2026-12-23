@@ -92,6 +92,18 @@ def test_a_page_of_the_skill_that_is_not_whole_is_not_published(tmp_path, monkey
     assert not (tmp_path / "w").exists()
 
 
+@pytest.mark.parametrize("text", ["", '"{{ANKI_HEADER}}" "{{ANKI_HEADER}}"'])
+def test_a_page_without_exactly_one_place_for_the_anki_header_is_not_published(
+    tmp_path, monkeypatch, text
+):
+    shutil.copytree(os.path.dirname(dict(cme.page_files())["index.html"]), tmp_path / "page")
+    (tmp_path / "page" / "js" / "deck-comforts.js").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(cme, "PAGE_FOLDER", str(tmp_path / "page"))
+    with pytest.raises(cme.CmeError):
+        cme.publish_page_files(str(tmp_path / "w"))
+    assert not (tmp_path / "w").exists()
+
+
 def test_a_folder_store_gets_the_same_files_and_none_is_taken_for_a_document(work):
     work.init()  # published into the folder store/
     for rel in FILES:

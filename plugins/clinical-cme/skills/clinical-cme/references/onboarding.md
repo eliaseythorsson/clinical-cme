@@ -309,7 +309,7 @@ Tell the learner (show this):
 > Your ledger and log are in your private **Clinical CME** page. Rounds work from any device where
 > you are signed in; nothing to download or attach. Please keep the page's title as it is — that
 > is how the skill finds it. Everything in it can be exported at any time.
-> You can put it on your phone's home screen as an icon: I can show you how, in two steps.
+> You can put it on your phone's home screen as an icon: I can show you how.
 
 (How: `phone_icon.md`, read only when they want it. For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
 `page.json` at the start of each session.)

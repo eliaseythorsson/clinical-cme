@@ -9,10 +9,8 @@ The engine is a package beside cme.py (scripts/cme_engine/, ADR 0024). `load_eng
 tests its names as one namespace, as they were when the engine was one file, and `engine_source`
 its text."""
 
-import atexit
 import builtins
 import copy
-import functools
 import glob
 import importlib.abc
 import importlib.machinery
@@ -23,7 +21,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import traceback
 import types
 import warnings
@@ -79,36 +76,6 @@ class _CompiledOnce(importlib.machinery.SourceFileLoader):
 
     def get_code(self, fullname):
         return _code(self.path)
-
-    def exec_module(self, module):
-        super().exec_module(module)
-        if hasattr(module, "PAGE_FOLDER") and not os.path.isfile(
-            os.path.join(module.PAGE_FOLDER, "index.html")
-        ):  # a checkout without the page (templates/folio/): a stand-in with a file of each kind
-            module.PAGE_FOLDER = page_stand_in()
-
-
-PAGE_STAND_IN = {
-    "index.html": b'<!DOCTYPE html><meta name="cme-page-version" content="6.0.0"><title>Folio</title>\n',
-    "folio.css": b"body{margin:0}\n",
-    "js/base.js": b"window.Folio = {};\n",
-    "js/deck-comforts.js": b'const ANKI_HEADER = "{{ANKI_HEADER}}";\n',
-    "fonts/PublicSans.woff2": b"wOF2\x00\x01\xff\xfe\x00",
-    "icon-180.png": b"\x89PNG\r\n\x1a\n\x00\xffIEND\xaeB`\x82",
-}
-
-
-@functools.lru_cache(maxsize=None)
-def page_stand_in():
-    """A folder with a tiny page of several files, for a checkout without templates/folio/."""
-    root = tempfile.mkdtemp(prefix="cme-page-")
-    atexit.register(shutil.rmtree, root, True)
-    for rel, data in PAGE_STAND_IN.items():
-        path = os.path.join(root, *rel.split("/"))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as fh:
-            fh.write(data)
-    return root
 
 
 class _EngineFinder(importlib.abc.MetaPathFinder):
