@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from conftest import ROUND
+from conftest import ROUND, load_engine
 from test_work_folder import Round, rnd  # noqa: F401  (the fixture)
 
 Q_KEYS = """## Keys
@@ -129,7 +129,7 @@ def test_save_builds_the_round_record_from_the_key_headers(rnd):
     }
     assert record["selection_reasons"] == {"HEME-01": "due", "NEURO-04": "new", "GEN-11": "gap"}
     assert record["case_format"] == rnd.read_json("plan.json")["case_format"]
-    assert record["title"] == "malaise and weight loss in a 60-year-old — SECRET-DIAGNOSIS"
+    assert record["title"] == "Malaise and weight loss in a 60-year-old — SECRET-DIAGNOSIS"
     assert record["tags"] == ["GEN-11", "HEME-01", "NEURO-04"]
     assert record["summary"] == "Ferritin first. LP after a normal late CT."
     # the examiner's file is left as written, and the ledger holds the assembled round
@@ -306,3 +306,19 @@ def test_keys_reports_a_sealed_file_without_headers(rnd):
     rnd.play_to_feedback()
     out = json.loads(rnd.run("keys", rnd.path, ok=False).stdout)
     assert out["ok"] is False and sum("no key header" in p for p in out["problems"]) == 2
+
+
+def test_a_round_made_title_starts_with_a_capital_and_ends_at_a_whole_word():
+    cme = load_engine()
+    TITLE_CHARS, round_title = cme.TITLE_CHARS, cme.round_title
+    assert (
+        round_title("persistent  fever on day 13 — a widget")
+        == "Persistent fever on day 13 — a widget"
+    )
+    for kept in ("pH 7.1 and drowsy", "mRNA vaccine and fever", "HFrEF, short of breath", ""):
+        assert round_title(kept) == kept
+    words = "one of many words, " * 20
+    cut = round_title(words)
+    assert len(cut) <= TITLE_CHARS and cut.endswith("…") and len(cut) > TITLE_CHARS - 12
+    assert words.lower().startswith(cut[:-1].lower()) and words[len(cut) - 1] in " ,"
+    assert round_title("x" * 400).endswith("…") and round_title(None) == ""

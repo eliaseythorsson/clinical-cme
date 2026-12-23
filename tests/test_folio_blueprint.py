@@ -194,7 +194,7 @@ def test_a_dot_only_where_something_was_once_wrong(tmp_path):
 
 def test_the_dot_says_what_it_is_to_a_mouse_and_a_keyboard():
     css = folio.text("folio.css")
-    assert ".dot:hover .tip{visibility:visible}" in css
+    assert ".dot:hover .tip{display:block}" in css
     assert "button:focus-visible .dot .tip,a:focus-visible .dot .tip" in css
 
 

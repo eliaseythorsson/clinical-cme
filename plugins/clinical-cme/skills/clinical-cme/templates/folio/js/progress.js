@@ -15,11 +15,11 @@
 
   function topic(t, i){
     const last = t.last ? "Last tested " + F.longDate(t.last) : "", cal = calibration(t.calibration), subs = arr(t.subtopics);
-    const sub = [last, cal].filter(Boolean).join(", "), title = t.label || t.id;
+    const sub = [last, cal].filter(Boolean).join(", "), title = t.label || F.nameOf(t.id) || "A topic";
     if (!subs.length) return F.ui.row({title, sub, num: result(t.mastery)});
     const key = String(t.id || i);
     return `<li><details class="fold" data-key="${esc(key)}"${open[key] ? " open" : ""}><summary class="row"><span class="body"><span class="title">${esc(title)}</span> <span class="sub">${esc(sub)}</span> <span class="sub under">${capital(count(subs.length, "sub-topic"))}</span></span> <span class="num">${esc(result(t.mastery))}</span></summary>
-      <ul class="within">${subs.map(u => F.ui.row({cls: "slim", title: u.label || u.id, sub: u.last ? "Last tested " + F.longDate(u.last) : "", num: result(u.mastery)})).join("")}</ul></details></li>`;
+      <ul class="within">${subs.map(u => F.ui.row({cls: "slim", title: u.label || F.nameOf(u.id) || "A sub-topic", sub: u.last ? "Last tested " + F.longDate(u.last) : "", num: result(u.mastery)})).join("")}</ul></details></li>`;
   }
 
   // the last twelve rounds as one line, 0 to 5, with the same in words
@@ -45,13 +45,13 @@
     if (n) says.push(`${capital(F.words(n))} card${n === 1 ? " is" : "s are"} struggling (failed several times): their facts come back inside a round, unannounced.`);
     says.push(rows.length ? `Recall is the share of your scheduled reviews${isNum(d.recall_days) ? ` over the last ${d.recall_days} days` : ""} you got right. It does not set when your topics come back.` : "No scheduled reviews yet.");
     return `<section class="sec" id="p-cards"><div class="sec-head"><h2 class="h2">Flashcards</h2><span class="aside">${d.as_of ? "Recall, as of " + esc(F.longDate(d.as_of)) : "Recall"}</span></div><p class="lead" id="cards-note">${esc(says.join(" "))}</p>
-      ${rows.length ? `<ul class="list" id="cards-recall">${rows.map(r => F.ui.row({title: r.label || r.topic, sub: isNum(r.reviews) ? `${r.reviews} review${r.reviews === 1 ? "" : "s"}` : "", num: isNum(r.recalled) ? r.recalled + "%" : "–"})).join("")}</ul>` : ""}</section>`;
+      ${rows.length ? `<ul class="list" id="cards-recall">${rows.map(r => F.ui.row({title: r.label || F.nameOf(r.topic) || "Another topic", sub: isNum(r.reviews) ? `${r.reviews} review${r.reviews === 1 ? "" : "s"}` : "", num: isNum(r.recalled) ? r.recalled + "%" : "–"})).join("")}</ul>` : ""}</section>`;
   }
   function positions(page){
     const rows = arr(page.positions);
     if (!rows.length) return "";
     return `<section class="sec" id="p-positions"><h2 class="h2">Your positions</h2><p class="lead">What you hold on a decision where you disagreed with the grading. Rounds on that topic respect it: no question turns on it and you are not marked down for it. Each is listed at your progress review to keep or drop, and lapses after about six months unless you keep it. To take one back, say so in a session.</p>
-      <ul class="list" id="positions">${rows.map(p => F.ui.row({title: p.point || p.label || p.topic || "", subHTML: `${p.point && (p.label || p.topic) ? esc(p.label || p.topic) + ". " : ""}<q>${esc(p.text || "")}</q>${p.set ? " Since " + esc(F.longDate(p.set)) + "." : ""}`})).join("")}</ul></section>`;
+      <ul class="list" id="positions">${rows.map(p => F.ui.row({title: p.point || p.label || F.nameOf(p.topic) || "One decision", subHTML: `${p.point && (p.label || F.nameOf(p.topic)) ? esc(p.label || F.nameOf(p.topic)) + ". " : ""}<q>${esc(p.text || "")}</q>${p.set ? " Since " + esc(F.longDate(p.set)) + "." : ""}`})).join("")}</ul></section>`;
   }
 
   function render(root){
@@ -78,5 +78,11 @@
       F.say(`All ${topics.length} topics are shown.`);
     });
   }
-  F.view("progress", {title: "Progress", show(arg, root){ render(root); }, refresh(arg, root){ render(root); }});
+  // only when something here has no name yet
+  async function named(root){
+    const p = F.state.page || {}, ids = arr(p.topics).flatMap(t => [t].concat(arr(t.subtopics))).filter(t => !t.label).map(t => t.id)
+      .concat(arr((p.deck || {}).recall).filter(r => !r.label).map(r => r.topic), arr(p.positions).filter(x => !x.label && x.topic).map(x => x.topic));
+    if (await F.names(ids) && F.router.current && F.router.current.name === "progress") render(root);
+  }
+  F.view("progress", {title: "Progress", show(arg, root){ render(root); named(root); }, refresh(arg, root){ render(root); }});
 })();

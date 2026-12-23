@@ -131,6 +131,35 @@ def test_a_store_without_the_field_says_when_it_fills(tmp_path):
     assert "after your next round" not in lib(tmp_path, entries=[])["seen"]
 
 
+# ---- finding an entry
+
+
+def test_the_library_is_searched_and_what_is_done_can_be_left_out(tmp_path):
+    def titles(actions, **more):
+        seen = lib(tmp_path, actions, **more)["seen"]
+        return [t for t in ("READ-TITLE", "LISTEN-TITLE", "OLDER-TITLE") if t in seen]
+
+    for q, hits in (
+        ("section-nine", ["READ-TITLE"]),
+        ("podcast beta", ["LISTEN-TITLE"]),
+        ("past-session-title 4 march", ["OLDER-TITLE"]),
+        ("nowhere", []),
+    ):
+        assert titles([{"type": "lib-q", "value": q}]) == hits, q
+    out = lib(tmp_path, [{"type": "lib-q", "value": "older"}])
+    assert out.seen("lib-found") == "One entry" and "OTHER-PAST-SESSION" not in out["seen"]
+    assert "Nothing here matches" in lib(tmp_path, [{"type": "lib-q", "value": "nowhere"}])["seen"]
+    left = titles(["lib-done-0", "lib-left"], db={})
+    assert left == ["LISTEN-TITLE", "OLDER-TITLE"]
+    # an entry marked while they are left out stays under the thumb until the next choice
+    out = lib(tmp_path, ["lib-left", "lib-done-0"])
+    assert "READ-TITLE" in out["seen"] and out["focus"] == "lib-done-0"
+    assert titles(["lib-left", "lib-done-0", "lib-all", "lib-left"]) == left
+    # and the way back finds the search as it was
+    out = lib(tmp_path, [{"type": "lib-q", "value": "older"}, {"go": "#reviews"}, {"back": True}])
+    assert out["ids"]["lib-q"]["value"] == "older" and "READ-TITLE" not in out["seen"]
+
+
 # ---- this browser alone
 
 

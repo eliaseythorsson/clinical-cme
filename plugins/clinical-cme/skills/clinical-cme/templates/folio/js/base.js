@@ -6,6 +6,8 @@
 //   Folio.fmtScore .words .count .list                       numbers and lists in words
 //   Folio.inTime .wait                                       time limits
 //   Folio.files.json(path)                                   the page's own files
+//   Folio.nameOf(id) .names()                               what a topic, sub-topic or area is called; never its code
+//   Folio.titleOf(session, document)                       its title as shown
 //   Folio.textOf .same                                     documents compared
 //   Folio.db .capability .owner .downloads                   the runtime behind claude.use
 //   Folio.local .theme .hot                                  this browser, the look, a new version of the page
@@ -41,7 +43,13 @@ window.Folio = (function(){
       r.heading = (text, level) => { const n = Math.min(6, (ranks && ranks[level]) || level + 1); return `<h${n} class="h${level}">${text}</h${n}>\n`; };
       r.image = (href, title, text) => esc(text || "");
       // a wide table scrolls inside itself, also by keyboard
-      r.table = (head, body) => `<div class="scroll" role="region" aria-label="Table" tabindex="0"><table>\n<thead>\n${head}</thead>\n${body ? `<tbody>${body}</tbody>` : ""}</table></div>\n`;
+      r.table = (head, body) => {
+        const rows = (h) => h.split("</tr>").filter(x => x.includes("<tr")).map(x => x.split(/(?=<t[hd][ >])/).slice(1)), all = rows(body || ""), n = (rows(head)[0] || []).length;
+        // a column of numbers stands to the right
+        const nums = [...Array(n).keys()].filter(i => all.length && all.every(r_ => /^[\d\s.,/%–-]*$/.test((r_[i] || "").replace(/<[^>]*>/g, ""))) && all.some(r_ => /\d/.test((r_[i] || "").replace(/<[^>]*>/g, ""))));
+        const put = (h) => { let i = -1; return nums.length ? h.replace(/<tr>|<(t[hd])(?=[ >])/g, (m, t) => { if (!t) { i = -1; return m; } i++; return nums.includes(i) ? m + ' class="num"' : m; }) : h; };
+        return `<div class="scroll" role="region" aria-label="Table" tabindex="0"><table${n < 6 ? ' class="few"' : ""}>\n<thead>\n${put(head)}</thead>\n${body ? `<tbody>${put(body)}</tbody>` : ""}</table></div>\n`;
+      };
       mdOpts = {mangle: false, headerIds: false, renderer: r};
     } catch (e) { mdOpts = null; }
   }
@@ -138,6 +146,38 @@ window.Folio = (function(){
 
   const state = {page: null, sessions: [], reviews: [], library: null, prefs: null, deckSummary: null, blueprint: null, owner: false,
     online: typeof navigator === "undefined" || navigator.onLine !== false};
+
+  // The title of a session as it is shown: a capital first. The engine once cut a title at 90 signs, also inside a
+  // word: such a one ends at a whole word here, and is shown in full where the session's document (`doc`) has it.
+  function titleOf(s, doc){
+    let t = String((s && s.title) || "").trim();
+    if (/…$/.test(t)) {
+      const stem = t.slice(0, -1).trim().toLowerCase(), d = doc || {};
+      const full = [d.title, String(d.summary || "").split(/(?<=[.!?])\s/)[0]].map(x => String(x || "").trim()).find(x => x.length > stem.length && !/…$/.test(x) && x.toLowerCase().startsWith(stem));
+      if (full) t = full;
+      else if (t.length === 90 && /\s/.test(t)) t = t.replace(/[\s,;:(–—-]+\S*…$/, "…");
+    }
+    return /^\S*[A-Z]/.test(t) ? t : capital(t);                               // "pH 7.1" stays
+  }
+
+  // ---- names --------------------------------------------------------------------------------------------
+  // A code (RENAL-02, RENAL-02b, RENAL) is never shown: its name is, from the page's file or, once names()
+  // has read it, data/blueprint.json. "" when it is not known; then a view leaves the thing out.
+  const sentence = (s) => String(s || "").replace(/\s*&\s*/g, " and ").replace(/(\s)([A-Z])(?=[a-z’']+(?:[\s,]|$))/g, (m, s_, c) => s_ + c.toLowerCase());
+  function nameOf(id){
+    const list = (v) => Array.isArray(v) ? v : [], find = (v) => list(v).find(x => x && x.id === id);
+    for (const t of list(state.page && state.page.topics)) { if (!t) continue; if (t.id === id && t.label) return String(t.label); const u = find(t.subtopics); if (u && u.label) return String(u.label); }
+    for (const a of list(state.blueprint && state.blueprint.areas)) {
+      if (a.id === id) return sentence(a.name);
+      for (const t of list(a.topics)) { if (t.id === id) return String(t.label || ""); const u = find(t.subtopics); if (u) return String(u.label || ""); }
+    }
+    return "";
+  }
+  // Reads the blueprint if one of these codes has no name yet; true when it came. Never throws.
+  async function names(ids){
+    if (state.blueprint || !ids.some(id => !nameOf(id))) return false;
+    try { const d = await files.json("data/blueprint.json"); if (!d || !Array.isArray(d.areas)) return false; state.blueprint = d; return true; } catch (e) { return false; }
+  }
 
   // ---- the page's own files -------------------------------------------------------------------------------
   // Throws: `.absent` for a file that is not there, `.damaged` for one that is there and is no JSON.
@@ -481,9 +521,11 @@ window.Folio = (function(){
   const menuOpen = () => !$("menu").hidden;
   function menu(open, focus){
     const b = $("menu-button");
-    $("menu").hidden = !open; $("main").hidden = open;
+    $("menu").hidden = !open;
+    $("v-" + (now ? now.name : HOME)).hidden = open;                       // the menu takes the view's place
     b.setAttribute("aria-expanded", String(open)); b.textContent = open ? "Close" : "Menu";
-    if (open) window.scrollTo(0, 0); else if (focus) b.focus();
+    if (open) window.scrollTo(0, 0);
+    else if (focus) b.focus();
   }
   const leave = () => { if (now && !menuOpen()) places[now.hash] = {y: window.scrollY || 0, id: (document.activeElement && document.activeElement.id) || ""}; };
   async function route(first){
@@ -492,6 +534,7 @@ window.Folio = (function(){
     if (now && next.name === now.name && next.arg === now.arg) { if (menuOpen()) menu(false); return; }
     if (now && !how.left) leave();
     const mine = ++seq, was = now, place = !first && how.back ? places[next.hash] : null;
+    next.back = !!place; next.from = was ? was.name : null;                 // for a view that opens at a place of its own
     if (menuOpen()) menu(false);
     if (was && views[was.name] && views[was.name].hide) { try { views[was.name].hide(); } catch (e) { console.error(e); } }
     now = next;
@@ -574,7 +617,7 @@ window.Folio = (function(){
         const a = at.closest('a[href^="#"]');
         if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        if (a.id === "skip") { const h = now && $(now.name + "-root").querySelector("h1"); const to = h || $("main"); to.setAttribute("tabindex", "-1"); to.focus(); return; }
+        if (a.id === "skip") { const h = (menuOpen() ? $("menu") : $(now.name + "-root")).querySelector("h1"); const to = h || $("main"); to.setAttribute("tabindex", "-1"); to.focus(); return; }
         router.go(a.getAttribute("href"), {back: a.hasAttribute("data-back")});
       });
       $("menu-button").addEventListener("click", () => menu(!menuOpen(), true));
@@ -599,6 +642,6 @@ window.Folio = (function(){
   const pageFrom = (fn) => { reader = fn; };
 
   return {$, esc, safeHref, webLink, httpsLink, md, today, dayLeft, addDays, daysBetween, fmtDate, shortDate, longDate, fmtScore, words, count, capital, list,
-    wait, inTime, textOf, same, on, emit, state, files, capability, downloads, owner, db, local, theme, hot, say, notice, chat, copyText, ui, view, router,
+    wait, inTime, titleOf, nameOf, names, textOf, same, on, emit, state, files, capability, downloads, owner, db, local, theme, hot, say, notice, chat, copyText, ui, view, router,
     loadPage: pageOnce, pageFrom, get pageRead(){ return pageRead; }};
 })();

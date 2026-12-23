@@ -1737,7 +1737,7 @@
   }
   document.addEventListener("paste", (e) => { if (built && at() === "deck") pasted(e); });
   document.addEventListener("keydown", (e) => {
-    if (!ready || at() !== "cards" || e.ctrlKey || e.metaKey || e.altKey || F.$("main").hidden || F.$("dialog").open) return;     // with a modifier the key is the browser's or the app's
+    if (!ready || at() !== "cards" || e.ctrlKey || e.metaKey || e.altKey || F.$("v-cards").hidden || F.$("dialog").open) return;     // with a modifier the key is the browser's or the app's
     const t = e.target && e.target.closest ? e.target : document.body, enter = e.key === " " || e.key === "Enter";
     if (t.closest("input,textarea,select") || enter && t.closest("button,a,summary")) return;       // on a focused button the key is that button's own
     if (!e.repeat) tapped = null;

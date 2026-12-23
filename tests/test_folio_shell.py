@@ -192,7 +192,7 @@ def test_the_menu_takes_the_screen_on_a_phone_and_gives_it_back(tmp_path):
     shut = folio.run(tmp_path, **phone)
     assert not shut.shown("views") and not shut.shown("menu")
     out = folio.run(tmp_path, actions=["menu-button"], **phone)
-    assert out.shown("menu") and not out.shown("main")
+    assert out.shown("menu") and not out.shown("v-home") and h1(out) == "Menu"
     assert out.seen("menu-button") == "Close"
     assert out["ids"]["menu-button"]["attrs"]["aria-expanded"] == "true"
     for name in ("Sessions", *VIEWS.values()):
@@ -201,13 +201,13 @@ def test_the_menu_takes_the_screen_on_a_phone_and_gives_it_back(tmp_path):
     assert out["title"].startswith("Library |") and out["focus_text"] == h1(out)
     assert not out.shown("menu")
     out = folio.run(tmp_path, actions=["menu-button", {"key": "Escape"}], **phone)
-    assert out.shown("main") and out["focus"] == "menu-button"
+    assert out.shown("v-home") and out["focus"] == "menu-button"
     # the view it is on: back to it
     out = folio.run(tmp_path, actions=["menu-button", {"press": "Sessions"}], **phone)
-    assert out.shown("main") and out["hash"] == ""
+    assert out.shown("v-home") and out["hash"] == ""
     # turned to a wide screen with the menu open: the page is not left empty
     out = folio.run(tmp_path, actions=["menu-button", {"width": 1280}], **phone)
-    assert out.shown("main") and out.shown("views")
+    assert out.shown("v-home") and out.shown("views")
 
 
 def test_signing_and_inbox_are_there_for_an_owner_alone(tmp_path):
@@ -508,7 +508,10 @@ def test_markdown_is_never_live_html(tmp_path):
     assert "<img" not in got and "javascript:" not in got and "<b>" not in got and "alt" in got
     assert '<h2 class="h1">T</h2>' in got
     assert '<a href="https://b.example" target="_blank" rel="noopener noreferrer">b</a>' in got
-    assert '<div class="scroll" role="region" aria-label="Table" tabindex="0"><table>' in got
+    assert (
+        '<div class="scroll" role="region" aria-label="Table" tabindex="0"><table class="few">'
+        in got
+    )
 
 
 def test_a_change_is_made_on_what_the_database_holds_and_never_on_a_copy(tmp_path):

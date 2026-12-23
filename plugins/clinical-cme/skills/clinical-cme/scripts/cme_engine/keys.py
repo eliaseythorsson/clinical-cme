@@ -9,7 +9,7 @@ import re
 from .constants import FOCUSED_ASPECTS
 from .hidden_retests import mark_pair
 from .round_text import BANK_RE, PRESENT_RE, key_id, present_blocks
-from .utilities import clip, die, domain_of, is_case, read_text
+from .utilities import die, domain_of, is_case, read_text
 
 # ---------------------------------------------------------------- structured keys
 #
@@ -182,6 +182,19 @@ def key_headers(paths):
     return headers, problems, by_file
 
 
+TITLE_CHARS = 160
+
+
+def round_title(text):
+    """The title of a round made from what its case or question is about: a capital first, and, when it
+    is too long, cut after a whole word."""
+    text = " ".join(str(text or "").split())
+    if len(text) > TITLE_CHARS:
+        text = text[: TITLE_CHARS - 1].rsplit(" ", 1)[0].rstrip(" ,;:—–-(") + "…"
+    # a name written with a small letter first stays ("pH 7.1", "mRNA")
+    return text if re.match(r"\w*[A-Z]", text.split(" ")[0]) else text[:1].upper() + text[1:]
+
+
 def fill_round_from_keys(rnd, sealed, plan=None):
     """Build the round record in place: every item of `rnd` that names a key ("key": "Q1") gets
     its topic, label, domain, stem summary, aspect and `retests` from that key's header, and the
@@ -274,13 +287,10 @@ def fill_round_from_keys(rnd, sealed, plan=None):
     case = rnd.get("case") if any(is_case(it) for it in items) else None
     if not rnd.get("title"):
         if case and case.get("presentation"):
-            rnd["title"] = clip(
-                " — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x), 90
-            )
+            title = " — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x)
         else:
-            rnd["title"] = clip(
-                next((it["stem_summary"] for it in items if it.get("stem_summary")), None), 90
-            )
+            title = next((it["stem_summary"] for it in items if it.get("stem_summary")), None)
+        rnd["title"] = round_title(title)
     if not rnd.get("tags"):
         rnd["tags"] = sorted({it["topic"] for it in items if it.get("topic")})
     if not rnd.get("summary"):

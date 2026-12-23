@@ -51,3 +51,45 @@ def test_the_shell_in_a_real_browser():
         ):
             wrong = [w for w in shoot(route, width, night, query, do) if "/icon" not in w]
             assert not wrong, (route, width, query, wrong)
+
+
+def test_large_text_breaks_no_word_and_widens_nothing():
+    pytest.importorskip("playwright.sync_api")
+    import shots
+
+    if not shots.chrome():
+        pytest.skip("no Chrome here")
+    with shots.browser() as shoot:
+        for route in ("home", "session-S0043", "progress", "library", "blueprint", "preferences"):
+            wrong = [
+                w
+                for w in shoot(route, 390, text=200)
+                if "broken word" in w or "sideways" in w or "reaches past" in w
+            ]
+            assert not wrong, (route, wrong)
+
+
+def test_no_control_in_focus_is_hidden_by_the_save_bar():
+    pytest.importorskip("playwright.sync_api")
+    import shots
+
+    if not shots.chrome():
+        pytest.skip("no Chrome here")
+    under = """() => {
+      const e = document.activeElement, bar = document.getElementById("save-bar");
+      const low = e.getBoundingClientRect().top >= bar.getBoundingClientRect().top;
+      return !bar.contains(e) && low ? e.id || e.textContent.slice(0, 30) : "";
+    }"""
+    hidden = []
+
+    def through(page):
+        page.set_viewport_size({"width": 390, "height": 600})
+        page.locator("#sw-two").click()
+        page.locator("#n-mcq").focus()
+        for _ in range(45):
+            page.keyboard.press("Tab")
+            hidden.append(page.evaluate(under))
+
+    with shots.browser() as shoot:
+        shoot("preferences", 390, then=through)
+    assert len(hidden) == 45 and not [h for h in hidden if h]

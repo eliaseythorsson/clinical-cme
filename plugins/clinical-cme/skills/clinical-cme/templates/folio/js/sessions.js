@@ -161,7 +161,7 @@
     return flags.concat(what).filter(Boolean).join(". ");
   }
   const row = (s) => F.ui.row({href: F.router.href("session", s.id) || null, id: "s-row-" + String(s.id || "").replace(/[^A-Za-z0-9_-]/g, ""), date: F.shortDate(s.date),
-    title: str(s.title) || "Session " + s.id, subHTML: `<span class="two-lines">${esc(subText(s))}</span>`, num: F.fmtScore(s.score)});
+    title: F.titleOf(s) || "Session " + s.id, subHTML: `<span class="two-lines">${esc(subText(s))}</span>`, num: F.fmtScore(s.score)});
 
   let query = "";
   F.hot.keep("search", () => query || undefined, (v) => { query = str(v); const q = F.$("q"); if (q) { q.value = query; paint(); } });
@@ -172,7 +172,8 @@
     if (k && k.hay) return k.hay;
     ((F.state.page && F.state.page.topics) || []).forEach(t => { labels[t.id] = t.label; });
     const topics = [].concat(s.topics || []);
-    const text = [s.id, s.title, s.summary, s.date, F.fmtDate(s.date), F.longDate(s.date), [].concat(s.tags || []).join(" "), topics.join(" "), topics.map(t => labels[t] || "").join(" "), d.transcript, d.closing, d.addendum].join(" ").toLowerCase();
+    const topics_ = topics.map(t => labels[t] || F.nameOf(t));
+    const text = [s.id, s.title, s.summary, s.date, F.fmtDate(s.date), F.longDate(s.date), [].concat(s.tags || []).join(" "), topics.join(" "), topics_.join(" "), d.transcript, d.closing, d.addendum].join(" ").toLowerCase();
     if (k) k.hay = text;
     return text;
   }
@@ -234,7 +235,7 @@
     return {html: out + html.slice(from), list: use.map(x => ({id: x.id, text: x.text.replace(/[\s.:]+$/, "")}))};
   }
   function partHTML(p, i, id, words, open){
-    const base = `part-${i}`, m = marked(F.md(p.text || "*Nothing was written here.*"), words), long = p.text.length > 3500, pl = long ? places(m.html, base) : {html: m.html, list: []};
+    const base = `part-${i}`, m = marked(F.md(p.text || "*Nothing was written here.*", 3), words), long = p.text.length > 3500, pl = long ? places(m.html, base) : {html: m.html, list: []};
     const jumps = (m.n && long ? [`<li><button class="link quiet" type="button" data-to="mark">First place with the words you searched for</button></li>`] : [])
       .concat(pl.list.map(x => `<li><button class="link quiet" type="button" data-to="${x.id}">${x.text}</button></li>`));
     const note = [p.note, m.n ? "Has the words you searched for" : ""].filter(Boolean).map(capital).join(". ");
@@ -242,11 +243,25 @@
       + `${jumps.length ? `<ul class="jumps" aria-label="In this part">${jumps.join("")}</ul>` : ""}<div class="read">${pl.html}</div></details>`;
   }
   function about(s, d){
-    const labels = {}, topics = [].concat(s.topics || []), known = (x) => typeof x === "string" && x;
-    ((F.state.page && F.state.page.topics) || []).forEach(t => { labels[t.id] = t.label; });
-    const tags = [].concat(s.tags || []).filter(known).filter(t => !topics.includes(t)), rows = [["Session", s.id], ["Kind of case", s.format && capital(String(s.format))], ["Drill", s.drill],
-      ["Topics", topics.filter(known).map(t => labels[t] ? `${labels[t]} (${t})` : t).join(", ")], ["Tags", tags.map(t => t.replace(/-/g, " ")).join(", ")]].filter(([, v]) => v);
-    return `<section class="sec"><h2 class="h2">About this session</h2>${remember(d).length && s.summary ? `<p class="lead">${esc(s.summary)}</p>` : ""}<dl class="kv">${rows.map(([k, v]) => `<div${String(v).length > 24 ? ' class="all"' : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`;
+    const topics = [].concat(s.topics || []), known = (x) => typeof x === "string" && x, code = /^[A-Z]{2,}-\d+[a-z]?$/;
+    const tags = [].concat(s.tags || []).filter(known).filter(t => !topics.includes(t) && !code.test(t)), rows = [["Session", s.id], ["Kind of case", s.format && capital(String(s.format))], ["Drill", s.drill],
+      ["Topics", [...new Set(topics.filter(known).map(t => F.nameOf(t) || (code.test(t) ? "" : t)).filter(Boolean))].join(", ")], ["Tags", tags.map(t => t.replace(/-/g, " ")).join(", ")]].filter(([, v]) => v);
+    return `<section class="sec" id="s-about"><h2 class="h2">About this session</h2>${remember(d).length && s.summary ? `<p class="lead">${esc(s.summary)}</p>` : ""}<dl class="kv">${rows.map(([k, v]) => `<div${String(v).length > 24 ? ' class="all"' : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`;
+  }
+  const wordsSaid = () => `“${query.trim().replace(/\s+/g, " ")}”`;
+  // The part that has most of the words searched for, opened, and its first mark in sight and in focus.
+  function toFound(root, id){
+    let best = null, most = 0;
+    for (const d of root.querySelectorAll("details.part")) {
+      const n = new Set([...d.querySelectorAll("mark")].map(m => m.textContent.toLowerCase())).size;
+      if (n > most) { most = n; best = d; }
+    }
+    if (best) best.open = true;
+    const m = (best || root).querySelector("mark"), at = m && (m.closest("p,li,td,th,h3,h4,h5,h6") || m);
+    if (!at) return false;
+    if (!at.hasAttribute("tabindex")) at.setAttribute("tabindex", "-1");
+    at.focus({preventScroll: true}); m.scrollIntoView({block: "center"});
+    return true;
   }
   function draw(root, id, s, r){
     const d = r.doc || {}, all = Object.assign({}, d, s), list = parts(d), keep = remember(d), points = scores(d), words = wordsOf(query), open = opened[id] || [];
@@ -254,14 +269,21 @@
     let body;
     if (r.broken) body = `<p class="lead" role="alert">This session's file is damaged and cannot be shown. Tell your assistant: it may be put back from a backup.</p>`;
     else if (!list.length) body = `<p class="lead">${url ? `This session's transcript is kept in a separate document: <a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">open the document</a>.` : "Only the summary of this session is stored."}</p>`;
-    else if (list.length === 1 && list[0].kind === "record") body = `<section class="sec"><h2 class="h2">The full record</h2><div class="read">${marked(F.md(list[0].text), words).html}</div></section>`;
+    else if (list.length === 1 && list[0].kind === "record") body = `<section class="sec"><h2 class="h2">The full record</h2><div class="read">${marked(F.md(list[0].text, 2), words).html}</div></section>`;
     else body = `<section class="sec" id="s-record"><div class="sec-head"><h2 class="h2">The full record</h2><button class="link quiet small" type="button" id="s-all">Open all parts</button></div>
       <div class="parts">${list.map((p, i) => partHTML(p, i, id, words, open.includes(i))).join("")}</div></section>`;
-    root.innerHTML = (!keep.length && all.summary ? `<p class="lead" id="s-summary">${esc(all.summary)}</p>` : "")
+    const found = /<mark>/.test(body);
+    root.innerHTML = (found ? `<div class="actions"><button class="link" type="button" id="s-found">Go to ${esc(wordsSaid())} in this session</button></div>` : "") + (!keep.length && all.summary ? `<p class="lead" id="s-summary">${esc(all.summary)}</p>` : "")
       + (keep.length ? `<section class="sec" id="s-remember"><h2 class="h2">To remember</h2><ul class="keep">${keep.map(k => `<li>${F.md(k)}</li>`).join("")}</ul></section>` : "")
       + (points.length ? `<section class="sec" id="s-scores"><h2 class="h2">Scores</h2><ul class="list">${points.map(p => F.ui.row({title: p.label, sub: p.kind, num: F.fmtScore(p.score)})).join("")}</ul></section>` : "")
       + body + about(all, d);
     wire(root, id);
+    // the blueprint is asked for only when a topic of this round has no name yet
+    F.names([].concat(all.topics || [])).then(came => { const at = root.querySelector("#s-about"); if (came && at) at.outerHTML = about(all, d); });
+    if (!found) return;
+    root.querySelector("#s-found").addEventListener("click", () => toFound(root, id));
+    const now = F.router.current;                                            // opened from the search, not on the way back
+    if (now && now.name === "session" && now.arg === id && now.from === "home" && !now.back) toFound(root, id);
   }
   function wire(root, id){
     const all = [...root.querySelectorAll("details.part")], button = root.querySelector("#s-all");
@@ -284,16 +306,18 @@
   }
 
   F.view("session", {
-    title: (id) => { const s = F.state.sessions.find(x => cleanId(x.id) === id); return (s && s.title) || "Session"; },
+    title: (id) => { const s = F.state.sessions.find(x => cleanId(x.id) === id); return F.titleOf(s, s && kept[s.id] && kept[s.id].doc) || "Session"; },
     show(id, root){
       const listed = F.state.sessions.find(x => cleanId(x.id) === id), s = listed || {id};
-      root.innerHTML = `<div class="col"><div class="top"><a class="link quiet" id="back" href="#" data-back>All sessions</a><h1 class="h1">${esc(s.title || "Session " + s.id)}</h1>${s.date ? `<p class="meta" id="s-meta">${esc(meta(s))}</p>` : ""}</div>
+      root.innerHTML = `<div class="col"><div class="top"><a class="link quiet" id="back" href="#" data-back>All sessions</a><h1 class="h1">${esc(F.titleOf(s, kept[s.id] && kept[s.id].doc) || "Session " + s.id)}</h1>${s.date ? `<p class="meta" id="s-meta">${esc(meta(s))}</p>` : ""}</div>
         <div class="col" id="s-detail"></div></div>`;
       const box = root.querySelector("#s-detail");                          // this opening's own: a slower one before it draws into its own
       return F.ui.load(box, {say: "Opening the session", title: "This session could not be read.", text: "Check the connection and try again.",
         run: async (anew) => { const r = await load(s.id, anew); if (r.failed) throw new Error("not read"); return r; },
         draw: (r) => {
           if (!listed && r.missing) { box.innerHTML = `<p class="lead">There is no session with this number on your page.</p>`; return; }
+          const h = root.querySelector("h1"), full = F.titleOf(s.title ? s : r.doc, r.doc);
+          if (box.isConnected && full && h.textContent !== full) { h.textContent = full; F.router.title(); }
           draw(box, id, s, r);
         }});
     },
