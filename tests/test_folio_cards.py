@@ -1090,6 +1090,9 @@ def test_a_second_tap_at_the_same_place_is_not_for_what_took_its_place(
     ]
     out = opened(tmp_path, db, ["c-show-answer", {"wait": 1000}, *tap], strict=False)
     assert out.shown("c-back") == opens and len(end(out, due(1))["log"]) == 1 + rates
+    # a finger that has moved on to another place means it, however quick it is
+    moved = [dict(tap[0], x=30), dict(tap[1], x=200)]
+    assert opened(tmp_path, db, ["c-show-answer", {"wait": 1000}, *moved]).shown("c-back")
     # nor does the tap that opened the answer rate it
     tap = [
         {"click": "c-show-answer", "finger": True, "wait": apart},

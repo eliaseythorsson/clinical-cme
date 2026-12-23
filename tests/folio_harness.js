@@ -37,7 +37,7 @@
 //
 // ACTIONS. <el> is an id, or a selector (it holds one of # . [ > : or a space).
 //   "<el>" or {click: "<el>"}         a tap: the focus, then the click with its default action
-//   {click: "<el>", finger: true}     by a finger or a mouse (detail 1), at the very moment of the clock: how a double
+//   {click: "<el>", finger: true, x: 0}   by a finger or a mouse (detail 1), at the very moment of the clock: how a double
 //                                     tap arrives. Without it a tap counts as one on its own
 //   {click: [<el>, …]}                taps at once, none waiting for another
 //   {click: <el>, data_id: v, data_act: w}   on the child of <el> with data-id (and data-act)
@@ -235,7 +235,7 @@ function tap(e, a) {
   if (!reach(e)) return miss(a);
   let f = e; while (f && f.nodeType === 1 && !win._dom.focusable(f)) f = f.parentNode;
   if (f && f.nodeType === 1) f.focus(); else if (doc.activeElement !== doc.body) doc.activeElement.blur();
-  e.click({trusted: true, detail: a && a.finger ? 1 : 0});
+  e.click({trusted: true, detail: a && a.finger ? 1 : 0, clientX: (a && a.x) || 0});
 }
 const nameOf = (e) => (e.getAttribute("aria-label") || (e.getAttribute("aria-labelledby") || "").split(/\s+/).map((i) => i && doc.getElementById(i)).filter(Boolean).map((x) => x.textContent).join(" ") || win._dom.seenText(e) || (e.localName === "input" ? e.value : "")).replace(/\s+/g, " ").trim();
 function typeIn(a, e, value, left) {
