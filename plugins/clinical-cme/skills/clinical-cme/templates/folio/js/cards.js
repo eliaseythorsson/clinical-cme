@@ -176,7 +176,7 @@
         const was = text(read.get(card.id) || null);
         list.push(card);
         const over = () => { list.splice(list.indexOf(card), 1); if (!list.length) strays.delete(card.id); };
-        e.call().then(() => { over(); const mine = read.get(card.id); if (mine && text(mine) !== was && !same(mine, card)) { ratings.push({op: "mend", id: card.id, doc: card}); work(); } tidy(); }, () => { over(); tidy(); });
+        e.call().then(() => { over(); const mine = read.get(card.id); if (mine && text(mine) !== was && !same(mine, card)) { ratings.push({op: "mend", id: card.id, doc: card}); work(); } }, over);
       }
       throw e;
     }
@@ -257,8 +257,9 @@
   //   {k, op: "undo", of, id, before, after}   takes the rating `of` back: the document from before, if the card
   //           is still as the rating left it
   //   {op: "mend", id, doc}   a write given up on has landed over a newer one (in memory only)
-  // A saved rating stays in the storage for three days as a receipt. Should another device's late write land
-  // over it, the next opening finds it missing from the card's log and puts it back, or says that it is lost.
+  // What is done stays in the storage for three days as a receipt. Should a late write land over it, another
+  // device's or this one's from before it was closed, the next opening finds the rating missing from the card's
+  // log (or one taken back in it again) and puts that right, or says that it cannot.
   const RATED = ["", "Again", "Hard", "Good", "Easy"], KEY = "cme-rating-", WAITS = [5000, 15000, 45000, 60000], RECEIPT = 3 * 864e5;
   const ratings = [];
   let lastAt = 0, last = null, working = null, more = false, retry = null, step = 0;
@@ -297,9 +298,9 @@
   function checkReceipts(){
     for (const e of copies()) {
       if (!e.landed) continue;
-      const c = read.get(e.id);
-      if (Date.now() - e.at > RECEIPT || !c || e.face !== faceOf(c)) dropCopy(e);        // old, or the card was rewritten since
-      else if (!has(c, e.k)) { delete e.landed; e.again = true; adopt([e]); }
+      const c = read.get(e.id), undo = e.op === "undo";
+      if (Date.now() - e.at > RECEIPT || !c || !undo && e.face !== faceOf(c)) dropCopy(e);        // old, or the card was rewritten since
+      else if (undo ? has(c, e.of) : !has(c, e.k)) { delete e.landed; e.again = true; adopt([e]); }
     }
   }
   // The card in memory: as the database has it, with what still waits for it on top. The object stays the
@@ -363,7 +364,12 @@
       }
       if (now) read.set(e.id, now);
       drop(e);
-      if (!strays.has(e.id)) dropCopy(e);                         // else kept until the write under way has ended
+      if (now && !same(now, e.before)) {                          // the rating is not there, nor is the card from before it
+        dropCopy(e);
+        if (ready) { rebuild(e.id); if (cur && cur.id === e.id && outOfDate()) showCard(); movedOn(); }
+        return;
+      }
+      keepCopy(Object.assign({}, e, {landed: true}));
       if (ready) { rebuild(e.id); scheduleSummary(); keepDays({gone: e.day}); }
       return;
     }
@@ -376,7 +382,6 @@
     landed(e, next);
   }
   const waitingOnes = () => ratings.filter(e => e.k && e.failed && !e.quiet);
-  function tidy(){ for (const e of copies()) if (e.op === "undo" && !strays.has(e.id) && !ratings.some(x => x.k === e.k)) dropCopy(e); }
   // Tries everything that waits, in order; a card's later ratings wait for its earlier ones.
   function work(){
     if (working) { more = true; return working; }
@@ -801,7 +806,11 @@
       return Object.assign({}, sm, {merged: rounds.concat(sm.merged).slice(-60)}, canSign() || was && was.claims_moved ? {claims_moved: mine.concat(told)} : {});
     };
     if (lastSummary && same(lastSummary, over(lastSummary))) return;
-    try { lastSummary = await F.db.change("deck/summary", (was) => { const next = over(was); return same(was, next) ? undefined : next; }); } catch (e) { /* next review or visit */ }
+    try { lastSummary = await F.db.change("deck/summary", (was) => { const next = over(was); return same(was, next) ? undefined : next; }); } catch (e) { return; /* next review or visit */ }
+    if (at() !== "home") return;                                  // home read the number from before: it is shown anew
+    const id = document.activeElement && document.activeElement.id;
+    F.router.refresh();
+    if (id && F.$(id) && document.activeElement !== F.$(id)) { if (F.$(id).tagName === "H1") F.$(id).setAttribute("tabindex", "-1"); F.$(id).focus({preventScroll: true}); }
   }
   function scheduleSummary(){ clearTimeout(summaryTimer); summaryTimer = setTimeout(writeSummary, 2500); }
 
@@ -1561,7 +1570,7 @@
     if (pageNewer || Date.now() - openedAt > AWAY_MS && Date.now() - usedAt > AWAY_MS) return comeBack();
   }
   let usedAt = 0;
-  const hide = () => { usedAt = Date.now(); if (built) { offerRateUndo(null); if (!copyWait) status(""); } };
+  const hide = () => { usedAt = Date.now(); if (built) { offerRateUndo(null); if (!copyWait) status(""); } if (summaryTimer) writeSummary(); };
   const refresh = (arg, root) => { if (home() === "page" && drawn) comeBack(); else show(arg, root); };
   F.view("cards", {title: "Cards", show, hide, refresh});
   F.view("deck", {title: "Deck options", show, hide, refresh});

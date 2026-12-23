@@ -13,9 +13,9 @@ import inspect
 import re
 import types
 
-import folio
 import pytest
 
+import folio
 import test_backfill
 import test_card_edges
 import test_card_facts
