@@ -20,6 +20,7 @@ from conftest import (
     SKILL,
     Work,
     load_engine,
+    page_names,
     run_script,
 )
 
@@ -34,6 +35,7 @@ STAGE2 = "Stage 2\n\nCT abdomen: RESULT-TEXT\n\n1. Your diagnosis? 2. Your treat
 PART_B = "### Discussion (verbatim)\n\nNone.\n\n### Grade changes\n\nNone.\n\n### Coded analysis\n\nDG 1.\n"
 STATE, PAGE_FILE, PREPARED = "data/state.json", "data/page.json", "data/prepared.json"
 SESSION = "data/sessions/S0001.json"
+BLUEPRINT_FILE = "data/blueprint.json"
 
 
 class Round(Work):
@@ -357,7 +359,15 @@ def test_publish_set_carries_the_store_version_and_the_page_before_the_ledger(tm
     )
     saved = rnd.play_to_feedback(start=False).save()
     assert saved["page_upgraded"]["from"] == "1.0.0"
-    assert names(saved) == [SESSION, PAGE_FILE, "index.html", PREPARED, STATE]
+    assert names(saved) == [
+        SESSION,
+        BLUEPRINT_FILE,
+        *page_names()[:-1],
+        PAGE_FILE,
+        "index.html",
+        PREPARED,
+        STATE,
+    ]
     assert rnd.manifest()["version"] == "v12"
 
 
@@ -792,7 +802,8 @@ def test_init_sets_up_a_work_folder_without_a_store_and_the_first_round_can_star
     )
     assert out["gen"] == 1 and out["topics"] > 50 and out["work"] == w.path
     assert (
-        names(out) == [PAGE_FILE, "index.html", PREPARED, STATE] and w.manifest()["version"] is None
+        names(out) == [BLUEPRINT_FILE, *page_names()[:-1], PAGE_FILE, "index.html", PREPARED, STATE]
+        and w.manifest()["version"] is None
     )
     assert 'name="cme-page-version"' in Path(w.pub("index.html")).read_text(encoding="utf-8")
     st = w.read_json("publish", "data", "state.json")
@@ -824,7 +835,7 @@ def test_init_does_not_replace_a_ledger_unless_asked_to_start_over(rnd):
         BLUEPRINT,
         "--start-over",
     )
-    assert names(out) == [PAGE_FILE, PREPARED, STATE]
+    assert names(out) == [BLUEPRINT_FILE, PAGE_FILE, PREPARED, STATE]
     assert rnd.read_json("publish", "data", "state.json")["sessions"] == []
     assert rnd.read_json("publish", "data", "page.json")["sessions"] == []
 

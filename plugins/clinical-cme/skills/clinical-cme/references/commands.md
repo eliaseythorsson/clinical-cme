@@ -1,10 +1,9 @@
 # Commands
 
-Every command of `scripts/cme.py` with its options; the list is generated from the engine. What
-one command reads, writes and prints is its own file, `commands/<command>.md`:
-read that one file, and this one only for a command's options. The work folder's files are in
-`work_folder.md`, the round's clock in `round_clock.md`.
-Section numbers are those of the old single `state_schema.md`, kept for stable pointers; a § without a file name is a section of this file.
+Every command of `scripts/cme.py` with its options (generated). What one command reads, writes
+and prints is its own file, `commands/<command>.md`: read that one; this only for options.
+The work folder's files are in `work_folder.md`, the round's clock in `round_clock.md`.
+Section numbers are the old `state_schema.md`'s; a bare § is this file's.
 
 ## 6. Commands
 
@@ -52,10 +51,11 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `websites --work W [--result J]` |
 | `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE]` |
+| `misconceptions --work W --list FILE \| --notes FILE` |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]]` |
 | `theme --work W [--set DOMAIN \| --another]` |
 | `blueprint-export --work W --out DIR` |
-| `init --work W --profile J --config J --blueprint FILE [--start-over]` |
+| `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first]` |
 
 Maintenance tools, outside the protocol; they take their own files and folders:
 

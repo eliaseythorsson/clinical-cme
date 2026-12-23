@@ -479,10 +479,14 @@ def test_done_for_the_day_says_what_comes_tomorrow(tmp_path):
 # ---- the engine: the close sends the cards to the deck ------------------------------------------
 
 
-def page_round(tmp_path, config=None, **in_ledger):
+def page_round(tmp_path, config=None, home="own", **in_ledger):
+    """A round on a page store whose cards live on a deck page of their own (`home`: "own", what
+    these tests were written for; None or "page": on the main page, ADR 0042)."""
     rnd = Round(tmp_path).setup(config=config)
-    if in_ledger:
-        rnd.write_ledger(dict(rnd.read_ledger(), **in_ledger))
+    st = dict(rnd.read_ledger(), **in_ledger)
+    if home:
+        st["deck"] = dict({"home": home}, **(st.get("deck") or {}))
+    rnd.write_ledger(st)
     rnd.start(DAY, "--version", "5")
     rnd.play_to_feedback(GRADES, start=False)
     rnd.write("sealed_questions.md", Q_KEYS)
@@ -563,6 +567,7 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
     assert rnd.read_json("publish", "data", "page.json")[
         "deck"
     ] == {  # #106: the reviews' snapshot beside it
+        "home": "own",
         "url": URL,
         "cards_due": 14,
         "as_of": DAY,
@@ -733,7 +738,7 @@ def test_the_anki_header_is_written_once_and_both_files_carry_it(tmp_path):
     text = Path(DECK).read_text(encoding="utf-8")
     assert (
         not [line for line in cme.ANKI_HEADER.splitlines() if line in text]
-        and text.count(cme.DECK_ANKI_SLOT) == 1
+        and text.count(cme.ANKI_SLOT) == 1
     )
     rnd = page_round(tmp_path)
     rnd.save()

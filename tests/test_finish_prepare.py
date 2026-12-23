@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import examples
-from conftest import Work
+from conftest import Work, page_names
 from examples import cme
 
 DAY = "2026-11-02"
@@ -696,7 +696,13 @@ def test_settings_upgrades_an_old_page_read_with_the_ledger(store):
         fh.write('<meta name="cme-page-version" content="1.0.0">')
     out = settings(store, "--config", '{"testing": true}')
     assert out["page_upgraded"] == {"from": "1.0.0", "to": cme.PAGE_VERSION}
-    assert [f["as"] for f in out["files"]] == ["data/page.json", "index.html", "data/state.json"]
+    assert [f["as"] for f in out["files"]] == [
+        "data/blueprint.json",
+        *page_names()[:-1],
+        "data/page.json",
+        "index.html",
+        "data/state.json",
+    ]
     assert os.path.isfile(store.pub("index.html"))
     again = settings(store, "--config", '{"testing": false}')
     assert "page_upgraded" not in again and "index.html" in [

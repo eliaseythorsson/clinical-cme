@@ -41,3 +41,28 @@ def readings_path(sid):
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
 STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")
+BLUEPRINT_PATH = "data/blueprint.json"  # the blueprint as the page shows it; no job reads it
+# the page's own folders in a page or folder store: never searched for a store document
+PAGE_FOLDERS = ("cards", "css", "fonts", "js")
+
+
+# ---------------------------------------------------------------- where the cards live (ADR 0042)
+#
+# The ledger's `deck.home`: "page", the learner's cards live in the main page (its files under
+# cards/, its database), or "own", they still live in a deck page of their own (CME Flashcards, made
+# before page 6.0.0). Unset, a deck with a link is "own" and any other ledger "page".
+# `settings --deck-home` changes it, once the cards have been moved. `cards_on_page` ({"on", "url" and
+# "signing" of the deck page they were moved from, or null}) says so too, from the first card sent:
+# an engine that knows no home rebuilds `deck` without it.
+
+DECK_HOMES = ("page", "own")
+CARDS_ON_PAGE = "cards_on_page"
+
+
+def deck_home(st):
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    if led.get("home") in DECK_HOMES:
+        return led["home"]
+    if isinstance(st.get(CARDS_ON_PAGE), dict):
+        return "page"
+    return "own" if led.get("url") else "page"

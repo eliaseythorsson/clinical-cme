@@ -13,10 +13,10 @@ import os
 
 import pytest
 
-from conftest import ROUND
+from conftest import ROUND, page_names
 from examples import cme
 from test_listening import APPLE, LINK, PICKS
-from test_page import PAGE, SECRETS, STATE, page_text, render, store_with
+from test_page import SECRETS, STATE, page_text, render, store_with
 from test_page_file import assert_blind
 
 READING = [
@@ -503,8 +503,7 @@ def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):
     assert (
         names.index("data/page.json") < names.index("index.html") < names.index("data/state.json")
     )
-    with open(work.pub("index.html"), encoding="utf-8") as fh:
-        assert fh.read() == page_text() and PAGE.endswith("page.html")
+    assert set(page_names()) <= set(names)
     assert len(library(work)) == 2
     # once published, the next job leaves the page alone
     work.close_round("2026-11-03")

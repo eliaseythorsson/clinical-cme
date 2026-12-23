@@ -46,7 +46,8 @@ def test_every_place_that_states_the_version_states_skill_version():
 
 def test_page_version_has_its_meta_and_its_note():
     p = cme.PAGE_VERSION
-    assert cme.PAGE_VERSION_RE.search(read(SKILL, "templates", "page.html")).group(1) == p
+    index = dict(cme.page_files())["index.html"]
+    assert cme.PAGE_VERSION_RE.search(read(index)).group(1) == p
     notes = re.findall(r"^## Page update ([\d.]+)$", read(SKILL, "CHANGELOG.md"), re.M)
     assert notes and notes[0] == p, "the newest page note is %s, PAGE_VERSION is %s" % (
         notes[:1],

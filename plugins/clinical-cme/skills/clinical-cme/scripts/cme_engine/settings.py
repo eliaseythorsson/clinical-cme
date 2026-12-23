@@ -8,6 +8,7 @@ import datetime as dt
 import json
 
 from .blueprint import migrate_domains, read_blueprint
+from .cards import set_deck_home
 from .claims_signing import CLAIMS_SIGNING_RE
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
@@ -503,6 +504,9 @@ def cmd_settings(args):
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
+    if args.deck_url and not args.deck_home:
+        die("--deck-url goes with --deck-home own")
+    deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
     # what changed decides whether the round prepared ahead still stands: the values, not the
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on
@@ -545,6 +549,8 @@ def cmd_settings(args):
             }
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
+        if deck:
+            out["deck"] = deck
         out["prepared"] = (
             {
                 "kept": False,

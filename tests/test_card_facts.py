@@ -202,8 +202,7 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
         "dropped": 0,
         "unchecked": 0,
         "repeated": 1,
-        "updated": 1,
-        "deck": True,
+        "updated": 1,  # and no `deck`: the cards went with the save, to the main page (ADR 0042)
     }
     assert any(
         "1 card(s) of the items graded were not released: the learner already has" in w

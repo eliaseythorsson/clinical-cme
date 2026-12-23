@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from conftest import ROUND
+from conftest import ROUND, SKILL
 from examples import cme
 from test_finish_prepare import DAY, Next, edit, nxt  # noqa: F401  (the fixture)
 from test_forms import answered, form
@@ -260,7 +260,9 @@ def test_the_page_shows_figures_as_web_links_with_a_viewed_toggle(tmp_path):
     assert "javascript:" not in view and "<img" not in view
     assert out["ids"]["lib-done-0"] == "✓ Viewed" and out["ids"]["lib-done-1"] == "Mark viewed"
     assert out["ids"]["lib-count"] == "1 of 2 to do"
-    assert "Reading, listening &amp; figures" in read_file(cme.PAGE_TEMPLATE)
+    assert "Reading, listening &amp; figures" in read_file(
+        os.path.join(SKILL, "templates", "page.html")
+    )
 
 
 def test_rebuild_page_reads_the_figures_from_the_session_files(work):

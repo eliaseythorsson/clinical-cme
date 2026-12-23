@@ -19,7 +19,8 @@ from .constants import (
     ROUND_LIMITS,
     SKILL_REPO,
 )
-from .layout import PAGE_SCHEMA
+from .layout import CARDS_ON_PAGE, PAGE_SCHEMA, deck_home
+from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
@@ -47,8 +48,9 @@ from .utilities import LIBRARY_REPO_RE, id_num, parse_date
 # data/page.json is all the page reads of the store, apart from the session and review
 # documents it opens when asked. It is rebuilt from the ledger on every write, so the blinding
 # of the page is decided here and tested in Python: past sessions, topics already tested, the
-# round mix, the block's theme, reviews and settings. Never an open gap, a topic's due date, a
-# topic not yet tested, an active drill, the reason for a theme or the prepared round.
+# round mix, the block's theme, reviews and settings, and what the learner once held wrong
+# (misconceptions.py). Never that a gap is open, a topic's due date, a topic not yet tested, an
+# active drill, the reason for a theme or the prepared round.
 
 
 PAGE_SITE_RE = re.compile(r"^(\*\.)?[a-z0-9.-]{1,253}$")  # a site the page lists (#733)
@@ -185,11 +187,18 @@ def page_put_review(lists, doc):
 
 
 def page_deck(st):
-    """The page file's `deck`: {url, cards_due, as_of}, or null while the learner has no deck."""
-    d = st.get("deck")
-    if not isinstance(d, dict) or not d.get("url"):
+    """The page file's `deck`: {home, url (of a deck page of its own), cards_due, as_of}, or null
+    while the learner has no cards."""
+    d = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    own = deck_home(st) == "own"
+    if not (d.get("url") if own else d.get("sessions") or st.get(CARDS_ON_PAGE)):
         return None
-    out = {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+    out = {
+        "home": "own" if own else "page",
+        "url": d["url"] if own else None,
+        "cards_due": d.get("due"),
+        "as_of": d.get("as_of"),
+    }
     out.update(page_deck_review(st, d.get("review")))
     return out
 
@@ -296,6 +305,11 @@ def page_doc(st, lists=None):
         # the sites to add to the account's Allowed websites (issue #733), as the ledger last
         # noted them (network.note_wanted): host names only, [] when there are none
         "websites": page_websites(st),
+        # what the learner once held wrong, each with its original to open (ADR 0042)
+        "misconceptions": page_misconceptions(
+            st, {e["id"] for e in sessions if e.get("id") and not e.get("url")}
+        ),
+        "maintainer": page_maintainer(st),
     }
 
 
@@ -533,6 +547,15 @@ def _page_tasks(prof):
                 }
             )
     return out
+
+
+def page_maintainer(st):
+    """The links to the owner's signing page and inbox, or None for every other learner: one with
+    an inbox alone was invited to send claims and is not the owner."""
+    signing = _artifact_link(st["config"].get("claims_signing"))
+    if not signing:
+        return None
+    return {"signing": signing, "inbox": _artifact_link(st["config"].get("claims_inbox"))}
 
 
 def page_tools(st):

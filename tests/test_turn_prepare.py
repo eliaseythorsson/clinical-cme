@@ -584,7 +584,7 @@ def test_a_round_that_rewrites_cards_asks_for_the_decks_summary_until_it_is_stas
         rnd.write(os.path.join("next", name), text)
     o = turn(rnd, today=DAY2)
     assert o["phase"] == "prepare_checking" and o["next"]["then"] == asks
-    assert ("deck.md", "§2") in [
+    assert ("deck_own.md", "§2") in [
         (os.path.basename(r["file"]), r.get("section")) for r in o["next"]["read"]
     ]
     # the checkers' first pass gives up a claim: the round goes back, and the call after it still

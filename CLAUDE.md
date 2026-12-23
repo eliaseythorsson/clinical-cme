@@ -67,7 +67,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
     `state_schema.md` is only an index of the ledger and command files;
     `references/commands/` holds one generated file per command (ADR 0036)
-  - `templates/` — `page.html`, `deck.html` (ADR 0018), default blueprint, resource library,
+  - `templates/` — `folio/`, the learner's page as several files published at the same paths (ADR
+    0042), `deck.html` (ADR 0018; only for cards not moved to the page yet), default blueprint, resource library,
     `podcast_shows.json`, `episode_snapshot.jsonl` (ADR 0027; cut with `maintain.py
     episode-snapshot` at a release), `guideline_checks.json` (kept current by `maintain.py
     central-checks`, `docs/maintaining-guidelines.md`)
@@ -120,8 +121,8 @@ is a new plugin version — do not add one.
 - Version bump: `SKILL_VERSION` in `cme_engine/constants.py`, plus the engine docstring, the
   `SKILL.md` and skill `README.md` headings, the "Current version" lines of both READMEs and this
   file, and `CITATION.cff` (`tests/test_version.py` checks), with a "What is new in version" entry
-  at the top of `CHANGELOG.md`. A page change bumps `PAGE_VERSION` (its `<meta>` in `page.html`
-  and a "Page update" entry).
+  at the top of `CHANGELOG.md`. A page change bumps `PAGE_VERSION` (its `<meta>` in
+  `folio/index.html` and a "Page update" entry): without it no learner gets the changed files.
 - Licences: content CC BY-NC 4.0; code MIT, each file with an `SPDX-License-Identifier` line.
   `LICENSE.md` at the root, in the plugin and in the skill folder (last two identical; a test
   checks).

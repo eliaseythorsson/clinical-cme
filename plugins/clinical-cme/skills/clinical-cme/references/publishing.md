@@ -68,5 +68,5 @@ In `publishing_stores.md` §3, read only when the learner carries their files.
 ## 5. Updating the page (once per skill version)
 
 When a command's output has `page_upgraded` (the learner's `index.html` was older than this
-skill's template, so the new one is in the publish set), read `publishing_page_update.md`
+skill's page, so its files are in the publish set), read `publishing_page_update.md`
 before the first publish that carries it.
