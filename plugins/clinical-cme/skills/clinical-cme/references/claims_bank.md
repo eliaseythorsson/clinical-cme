@@ -27,5 +27,8 @@ says, and change nothing without their yes.
 
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
 
+`claims-wanted` lists the subjects rounds looked for in the bank in vain, for the next article to add:
+subjects and counts only, kept in the learner's own store and sent to nobody.
+
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).

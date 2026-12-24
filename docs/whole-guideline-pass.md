@@ -22,8 +22,8 @@ has passed. Finished claims are not read again.
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold
 guideline text: they stay in a run folder outside every repository. Reports and
 PR bodies carry ids, tags, page numbers and counts only, and so does what the tool prints, but for
-`check`, `verdicts` and `mend`: these quote claims, and the words a line shares with the guideline.
-Never paste their output outside the run folder.
+`check`, `verdicts`, `mend` and `search`: these quote claims and the guideline. Never paste their
+output outside the run folder.
 
 ## Setting up a run
 
@@ -65,6 +65,15 @@ the top of its part what it does.
    `$TOOL limit $RUN b13 --parts 100` hands out these and no more; `$TOOL stop $RUN` ends the run
    after the jobs in hand.
 
+**The rest of the document** (#825). A part comes with what other pages recommend and warn of on its
+subjects (at most 1,500 words; what withdraws or contraindicates one of its drugs comes first, in 1,000
+of its own, and one that does not fit is named with its page), the claims that exist from other pages, and which of its pages repeat
+others. Reader and reviewer can search every page (`$TOOL search $RUN/<batch> <UNIT> WORDS`), and a
+reviewer must before `not_in_source`. Round 2 waits until all parts of the document have round 1
+behind them; what a finished claim says in the same words is then set aside, and close claims stand on the
+sheets. A part of references only, in which nothing was written, is closed without reviewers.
+`$TOOL report $RUN/<batch>` says how many words this adds to a part.
+
 A unit's round is settled when all its verdicts are in and hold no fault: a claim every reviewer calls
 right is final, one with a fault goes to the next round as rewritten, to be judged by others. After
 three rounds what is not settled is left out and listed.
@@ -85,9 +94,10 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
     with every batch that holds parts of the same documents: one agent reads all claims on a drug
     beside every warning on it. Drugs with claims from tables and figures come first: warnings are
     missing in 5 to 8% of those, in about 2% of claims from text.
+    Then **conflicts** ([conflicts.md](whole-pass/conflicts.md)) after `$TOOL conflicts $RUN <batches>
+    --set k1`: claims that give one limit with another sign, value or unit.
 11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
-12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
-    proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
+12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11 proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
 13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left: a claim corrected twice in different ways
     is merged by a reader, never overwritten. What its writer alone has seen is compared with the old

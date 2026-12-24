@@ -133,6 +133,8 @@ What the rounds added is there already: each round writes its claims and reading
 This task writes none. It makes one list for the report, the library's documents that no live claim of
 the bank comes from: `python3 $B/tools/whole_claims.py unread $B --from-index $X --bank $W/bank` (tags
 only).
+What rounds looked for in the bank in vain (#805) is not seen from here: it is kept in the learner's
+ledger, which this task does not read. The library update names those subjects.
 
 ### 5. Audit: 60 bank claims read again
 

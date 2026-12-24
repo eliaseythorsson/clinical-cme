@@ -42,6 +42,7 @@ import time
 
 from . import context, units_check
 from .base import ROOT, RULES, load, pc, read_json
+from .doctext import running_text
 from .layout import (
     add_batch,
     bank_for,
@@ -421,15 +422,21 @@ def picture_batch(run, name, bank, most=80, index=None):
         names = ["%s-%d" % (d, first + i) for i in range(len(cuts))]
         meta["docs"][d] = dict(source, units=names)
         head = head_of(os.path.join(run, home[d]), source["units"][0])
+        said = running_text(run, d)
+        said.update((p, said.get(p, "") + "\n" + t) for p, t in pages.items())
+        with_tables = [said.get(p, "") for p in range(1, source["pages"] + 1)]
+        whole = context.Document(d, source["tag"], with_tables, {}, [], [])
         for unit, nums in zip(names, cuts):
+            more = context.whole_document(whole, nums)
             title = "UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, len(cuts), source["tag"])
-            body = table_unit(run, d, title, head, nums, pages, by_page, texts_of)
+            body = table_unit(run, d, title, head, nums, pages, by_page, texts_of, more)
             texts[unit] = body
             meta["units"][unit] = {
                 "code": hashlib.sha256(body.encode("utf-8")).hexdigest()[:12],
                 "doc": d,
                 "pages": nums,
-                "words": len(body.split()),
+                "words": len(body.split()) - len(" ".join(more).split()),
+                "context_words": len(" ".join(more).split()),
                 "rows": 0,
             }
     counts = {
@@ -480,9 +487,10 @@ def head_of(folder, unit):
     return text[start : text.index("\n" + context.HELD, start)].rstrip()
 
 
-def table_unit(run, doc, title, head, nums, pages, by_page, running):
+def table_unit(run, doc, title, head, nums, pages, by_page, running, more=()):
     """The text of a unit. `pages`: {page: its tables}, `running`: the text of each page of the
-    document, from page 1, as the index has it."""
+    document, from page 1, as the index has it, `more`: what the rest of the document says of
+    these pages' subjects (`context.py`)."""
     lines = [title, "", head, ""]
     where = os.path.join(os.path.abspath(run), "pics", doc)
     lines.append(
@@ -498,7 +506,7 @@ def table_unit(run, doc, title, head, nums, pages, by_page, running):
         for p in nums
         for c in by_page[(doc, p)]
     ]
-    lines += old or ["- none"]
+    lines += (old or ["- none"]) + list(more)
     beside = {q for p in nums for q in (p - 1, p, p + 1) if 1 <= q <= len(running)}
     for p in sorted(beside | set(nums)):
         if p in nums:
