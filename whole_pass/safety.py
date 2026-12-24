@@ -27,12 +27,12 @@ import collections
 import glob
 import json
 import os
-import re
 
 from .alike import FILLER, dropped, words_of
 from .base import load, read_json, save
 from .context import page_of
-from .doctext import running_text, sentences, transcriptions
+from .corrections import squeezed
+from .doctext import GRAVE, SUMMARY, WARNS, running_text, sentences, transcriptions
 from .layout import batches as all_batches
 from .layout import is_pictures, put_json, write_lines
 from .readings import in_sheets
@@ -44,58 +44,6 @@ LINES = 500  # claims and warnings of a drug sheet at most, unless one drug has 
 SHOWN = 60  # words of a warning that a sheet shows; the page holds the rest
 LONG = 500  # characters of a claim at most
 ACTED_ON = ("dose", "recommendation", "threshold")
-
-# what a guideline warns with, the gravest first: a warning names one of these as its strength
-WARNS = collections.OrderedDict(
-    (name, re.compile(words, re.I))
-    for name, words in (
-        (
-            "withdrawn",
-            r"withdrawn|no longer (?:available|licen[sc]ed|marketed|recommended|used|advised)"
-            r"|off the market|suspended",
-        ),
-        ("contraindicated", r"contra-?indicat"),
-        (
-            "not recommended",
-            r"\bnot (?:be )?(?:\w+ly )?(?:recommended|advised|indicated|appropriate|suitable"
-            r"|licen[sc]ed|approved|used|given|started|combined|offered)|against"
-            r"|\b(?:should|must|do|can|shall|may) ?not\b|\bnever\b|avoid|refrain|harmful|unsafe"
-            r"|ineligible",
-        ),
-        (
-            "only if",
-            r"\bonly (?:if|when|after|in|with|for|by|once|under)\b|unless|provided that"
-            r"|(?:restricted|limited) to|reserved for",
-        ),
-        (
-            "caution",
-            r"caution|careful|warning|toxic|fatal|life-threatening|serious adverse|risk of"
-            r"|increased risk",
-        ),
-        (
-            "group",
-            r"pregnan|breast-?feed|lactat|teratogen|\b(?:renal|kidney|hepatic|liver) "
-            r"(?:impairment|failure|insufficiency|dysfunction|disease)|\begfr\b"
-            r"|creatinine clearance|\bcrcl\b|cirrhosis|child-pugh|g6pd|allerg|hypersensitiv",
-        ),
-        (
-            "interaction",
-            r"interact|concomitant|co-?administ|combin(?:ed|ation|ing) with|concurrent"
-            r"|together with",
-        ),
-        (
-            "stop or test first",
-            r"\b(?:stop|discontinu|withh[eo]ld|interrupt)|\bbefore (?:starting|initiati|treat"
-            r"|giving|use)|prior to|\bbaseline\b|screen(?:ed|ing)? for|\bexclude",
-        ),
-    )
-)
-GRAVE = ("withdrawn", "contraindicated", "not recommended")
-SUMMARY = re.compile(
-    r"\b(?:abstract|executive summary|key (?:points|messages|recommendations)|at a glance"
-    r"|summary of (?:the )?recommendations)\b",
-    re.I,
-)
 
 # ---------------------------------------------------------------- the claims of a document
 
@@ -291,10 +239,6 @@ def drug_sheets(run, name, batches, size=LINES):
 
 
 # ---------------------------------------------------------------- what an answer leaves open
-
-
-def squeezed(text):
-    return " ".join(str(text or "").split())
 
 
 def lost_words(old, new, more=()):

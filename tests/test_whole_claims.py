@@ -226,7 +226,8 @@ def test_one_reviewers_fault_sends_the_claim_to_new_reviewers_as_rewritten(batch
     batch.to_review(DOSE)
     fixed = "In adults short of widgets, start sprocketol with 5 mg once daily, taken with food."
     batch.votes(1, "A", {"n": 1, "v": "ok"})
-    batch.votes(1, "B", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": fixed}})
+    fix = {"n": 1, "v": "fix", "why": "condition", "to": {"statement": fixed}, "from": 2}
+    batch.votes(1, "B", fix)
     assert batch.settle(1) == 0
     assert not batch.finals()
     assert [c["statement"] for c in batch.rows("r2/D000-01.jsonl")] == [fixed]

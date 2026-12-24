@@ -24,13 +24,13 @@ checks its lines (`checker.py`), on each correction (`fixes`) and at filing (`fi
 hit to `todo/lint.jsonl`: {"check", "batch", "unit", "id", "page", ...}. Printed: counts."""
 
 import collections
-import glob
 import json
 import os
 import re
 
 from .base import save
 from .context import page_of
+from .doctext import running_text, transcriptions
 from .layout import batches as all_batches
 from .state import standing
 
@@ -62,9 +62,6 @@ SPELLED = re.compile(
     % ("|".join(TENS), "|".join(ONES), "|".join(TENS + TEENS + ONES)),
     re.I,
 )
-HEAD = re.compile(r"-+ PDF p\. (\d+)")
-# lines of a unit that are not the page's own: a machine's reading of it, and what stands after
-NOT_PAGE = re.compile(r"-- recommendations of p\. |---- NOTICES ON THESE PAGES")
 
 
 def in_figures(text):
@@ -118,24 +115,11 @@ class Pages:
         if doc not in self._kept:
             if len(self._kept) > 30:
                 self._kept.clear()
-            text = collections.defaultdict(str)
-            for path in sorted(glob.glob(os.path.join(self.run, "*", "in", doc + "-*.txt"))):
-                page = None
-                with open(path, encoding="utf-8") as fh:
-                    for line in fh:
-                        m = HEAD.match(line)
-                        page = int(m.group(1)) if m else page
-                        if NOT_PAGE.match(line):  # a wrong figure there would hide a wrong page
-                            page = None
-                        if page and not m:
-                            text[page] += line
-            for path in sorted(glob.glob(os.path.join(self.run, "pics", doc, "p*.[vw].md"))):
-                page, kind = re.search(r"p(\d+)\.([vw])\.md$", path).groups()
-                if kind == "w" and os.path.isfile(path[:-4] + "v.md"):
-                    continue
-                with open(path, encoding="utf-8") as fh:
-                    text[int(page)] += "\n" + fh.read()
-            self._kept[doc] = {p: on_page(t) for p, t in sorted(text.items())}
+            text, drawn = running_text(self.run, doc), transcriptions(self.run, doc)
+            self._kept[doc] = {
+                p: on_page(text.get(p, "") + "\n" + drawn.get(p, ""))
+                for p in sorted(set(text) | set(drawn))
+            }
         return self._kept[doc]
 
 

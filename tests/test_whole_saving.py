@@ -75,7 +75,7 @@ def test_a_run_goes_on_from_its_saved_copy_alone(run, clone, tmp_path_factory, c
     assert wc.main(["next", str(back), "w2", "--no-advance"]) == 0
     got = capsys.readouterr().out
     assert "reviewer A, round 1" in got and str(back) in got
-    check = got.split("CHECK after each: ")[1].split("whole_claims.py ")[1]
+    check = got.split("CHECK after each: ")[1].split("\n")[0].split("whole_claims.py ")[1]
     rev = back / "work" / "rev" / "D000-01.1.A.jsonl"
     code = (back / "work" / "sheets" / "D000-01.1.A.txt").read_text(encoding="utf-8")
     rows = [{"sheet": code.split("sheet ")[1].split()[0]}, *ok(1, 2)]

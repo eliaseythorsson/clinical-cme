@@ -64,7 +64,7 @@ from .layout import (
     setting,
 )
 from .pictures import held_back, list_captions, transcribed, wanted_pages, words_transcribed
-from .review import make_sheets, settle_unit
+from .review import make_sheets, needs_no_reviewer, settle_unit
 from .saving import is_due, minutes_since, trouble
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
@@ -157,7 +157,8 @@ def weight(folder, meta, role, name):
     if role == "T":
         return (twin_pairs(folder, name) or 0) * 70
     x = meta["units"][name]
-    words, tables = x["words"], len(x["pages"]) if is_pictures(folder, meta) else 0
+    words = x["words"] + x.get("context_words", 0)
+    tables = len(x["pages"]) if is_pictures(folder, meta) else 0
     if not tables:  # a page of text whose tables are transcribed: the reader opens these too
         words += words_transcribed(run_of(folder), x)
     later = 0.6 if role[-1] in "23" else 1  # the cited pages, not the whole unit
@@ -301,6 +302,7 @@ def assignment(role, folder, units):
                 names = " ".join("p%d.v.md" % p for p in pages)
                 where = os.path.join(run_of(folder), "pics", doc)
                 tables.append("TABLES of %s, checked: %s in %s" % (u, names, where))
+    find = "%s search %s <UNIT> WORDS   (every page of the unit's document)" % (tool, folder)
     return "\n".join(
         [
             "ROLE: " + head,
@@ -311,6 +313,7 @@ def assignment(role, folder, units):
             *tables,
             "CHECK after each: " + check,
         ]
+        + (["SEARCH: " + find] if role != "T" else [])
     )
 
 
@@ -369,6 +372,8 @@ def advance(folder, date, bank=None):
     """Takes a batch as far as its files allow. {(unit, round): [problems]} of verdict files with
     a fault."""
     meta, bad = meta_of(folder), {}
+    limit = limits(run_of(folder))
+    only = None if limit is None else limit.get(os.path.basename(os.path.abspath(folder)), set())
     if bank is None:
         bank = pc.bank_claims(bank_for(folder))
     dedupe_documents(folder, bank)
@@ -385,6 +390,9 @@ def advance(folder, date, bank=None):
             claims = load(rpath(folder, n, unit))
             if n > 1 and not claims:
                 continue
+            if n == 1 and needs_no_reviewer(meta, unit, claims):
+                settle_unit(of(x["doc"]), folder, unit, n)
+                continue
             if not current_sheet(folder, unit, n, claims):
                 need.append(unit)
                 continue
@@ -394,7 +402,7 @@ def advance(folder, date, bank=None):
                 if "problems" in got:
                     bad[(unit, n)] = got["problems"]
         if need:
-            make_sheets(folder, n, units=need)
+            make_sheets(folder, n, units=need, only=only)
     new = [
         d
         for d in meta["docs"]

@@ -36,6 +36,7 @@ from .base import (
     rpath,
     save,
 )
+from .context import page_of
 from .layout import blueprint_for, index_for, pictures_of, run_of
 
 FIGURE = r"[-−]?\d+(?:[.,·]\d+)*\s?%?"
@@ -145,6 +146,13 @@ class Checker:
             pc.kind_flag(claim) or (claim["kind"] != "dose" and AMOUNT.search(claim["statement"]))
         ):
             out.append("a figure under `%s`: a dose or a threshold?" % claim["kind"])
+        there = self.meta["units"][unit].get("repeats", {}).get(str(page_of(claim)))
+        if there is not None:
+            pages = " (p. %s)" % ", ".join(map(str, there)) if there else ""
+            out.append(
+                "p. %s is a summary or repeats other pages%s: where the full text says it with its"
+                " conditions, the claim must have them" % (page_of(claim), pages)
+            )
         return out
 
     def claim(self, unit, line):
