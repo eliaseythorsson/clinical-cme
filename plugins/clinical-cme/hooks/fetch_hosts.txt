@@ -22,6 +22,10 @@
 #      DOI prefix counted there lands, or is named in a helper's brief as the other route to a
 #      document. Counts (2026-12-15, bank 88e93fa, plugin e771084) are in the pull request of
 #      issue #555. `fetch_refused` in a preparation's result shows the hosts to consider.
+#      Since 2026-12-24 (the owner, #606) another reason will do: a round asked for it and could
+#      not read it, if conditions 1 to 3 hold and its terms allow a program to read a page for
+#      one reader. The entry says so, with the day its terms were read; ADR 0038 says what they
+#      say. `asked: <host>` beside an entry is a host that no data names, for the fetch survey.
 #
 # Which of them answer a program was measured on 2026-12-19 (docs/fetch-survey.md in the
 # repository): most publishers do not, and no DOI led to a page. They stay on this list, which says
@@ -55,6 +59,7 @@ fda.gov
 accessdata.fda.gov        # US product labels (bank)
 medicines.org.uk          # UK product information (eMC)
 nice.org.uk
+shotuk.org                # UK haemovigilance scheme; a round asked for it; terms read 2026-12-24 (ADR 0038); asked: www.shotuk.org
 who.int
 
 # -- societies and guideline bodies

@@ -92,7 +92,7 @@ questions (about 20 minutes with feedback), then a full case on its own (about 2
 **Next time** just say **quiz me** in a new chat.
 
 **Websites, once, after your first round (six or seven minutes, on a computer).** When your first
-round closes, Claude offers one optional setup: 43 medical websites that a small program in the
+round closes, Claude offers one optional setup: 44 medical websites that a small program in the
 plugin may open to check the facts in your feedback at their source. Say **set up my websites**,
 then or at any time. You add them yourself under **Settings → Capabilities → Allowed websites**,
 one at a time, as Claude shows them; then say **check my websites** and Claude names any you

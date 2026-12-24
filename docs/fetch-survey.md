@@ -5,9 +5,11 @@ was read through `scripts/fetch_source.py`, one request at a time. Host names, t
 reader's outcome lines and counts only: no path, no DOI and no word of a page.
 
 - Where: a cloud session started from the Claude app on the owner's paid individual plan, 2026-12-19 11:38 to 11:44 UTC, after he added the 84 entries of issue #593's list to "Allowed websites".
-- Addresses asked: 186 (53 read).
-- Entries of `hooks/fetch_hosts.txt`: 70; hosts that earned a place: 43; entries a
-  learner adds: 43.
+- Addresses asked: 188 (54 read).
+- Entries of `hooks/fetch_hosts.txt`: 71; hosts that earned a place: 44; entries a
+  learner adds: 44.
+- Added by hand: the two rows of `shotuk.org`, asked by the same code and rules on 2026-12-24,
+  13:01 UTC, in an agent's cloud session on the same account (#606). Nothing else was asked again.
 - Addresses came from the plugin's data and the claims bank's sources; `front page`: the host's own.
 - A host earns its place when a request to it was part of a run that ended `read:`
   with at least 600 characters (a shorter page is a front door, not content). Where
@@ -44,6 +46,8 @@ reader's outcome lines and counts only: no path, no DOI and no word of a page.
 | `nice.org.uk` | `nice.org.uk` | front page | nice.org.uk → www.nice.org.uk | `read: www.nice.org.uk text/html 4348` | 4348 |  |
 | `nice.org.uk` | `www.nice.org.uk` | checks | www.nice.org.uk | `read: www.nice.org.uk text/html 3043` | 3043 | yes |
 | `thinkkidneys.nhs.uk` | `thinkkidneys.nhs.uk` | front page | thinkkidneys.nhs.uk | `not allowed: thinkkidneys.nhs.uk` |  |  |
+| `shotuk.org` | `shotuk.org` | front page | shotuk.org | `not allowed: shotuk.org` |  |  |
+| `shotuk.org` | `www.shotuk.org` | front page | www.shotuk.org | `read: www.shotuk.org text/html 3480` | 3480 |  |
 | `who.int` | `who.int` | front page | who.int → www.who.int | `read: www.who.int text/html 7017` | 7017 |  |
 | `who.int` | `www.who.int` | bank | www.who.int | `read: www.who.int text/html 6525` | 6525 | yes |
 | `aasld.org` | `aasld.org` | front page | aasld.org → www.aasld.org | `read: www.aasld.org text/html 5650` | 5650 |  |
@@ -217,9 +221,9 @@ last host requested is the publisher's.
 
 ## What a learner enters
 
-The hosts that earned a place, as `--websites` writes them (43):
+The hosts that earned a place, as `--websites` writes them (44):
 
-`pmc.ncbi.nlm.nih.gov`, `eutils.ncbi.nlm.nih.gov`, `dailymed.nlm.nih.gov`, `ebi.ac.uk`, `www.ebi.ac.uk`, `ema.europa.eu`, `www.ema.europa.eu`, `www.fda.gov`, `medicines.org.uk`, `www.medicines.org.uk`, `nice.org.uk`, `www.nice.org.uk`, `who.int`, `www.who.int`, `aasld.org`, `www.aasld.org`, `b-s-h.org.uk`, `bsg.org.uk`, `www.bsg.org.uk`, `cpoc.org.uk`, `ecco-ibd.eu`, `entnet.org`, `www.entnet.org`, `www.escardio.org`, `escp.eu.com`, `www.escp.eu.com`, `esvs.org`, `gi.org`, `goldcopd.org`, `idsociety.org`, `www.idsociety.org`, `iwgdfguidelines.org`, `kdigo.org`, `thalassaemia.org.cy`, `thoracic.org`, `www.thoracic.org`, `uroweb.org`, `mja.com.au`, `www.mja.com.au`, `clinician.nejm.org`, `dermnetnz.org`, `msdmanuals.com`, `www.msdmanuals.com`
+`pmc.ncbi.nlm.nih.gov`, `eutils.ncbi.nlm.nih.gov`, `dailymed.nlm.nih.gov`, `ebi.ac.uk`, `www.ebi.ac.uk`, `ema.europa.eu`, `www.ema.europa.eu`, `www.fda.gov`, `medicines.org.uk`, `www.medicines.org.uk`, `nice.org.uk`, `www.nice.org.uk`, `www.shotuk.org`, `who.int`, `www.who.int`, `aasld.org`, `www.aasld.org`, `b-s-h.org.uk`, `bsg.org.uk`, `www.bsg.org.uk`, `cpoc.org.uk`, `ecco-ibd.eu`, `entnet.org`, `www.entnet.org`, `www.escardio.org`, `escp.eu.com`, `www.escp.eu.com`, `esvs.org`, `gi.org`, `goldcopd.org`, `idsociety.org`, `www.idsociety.org`, `iwgdfguidelines.org`, `kdigo.org`, `thalassaemia.org.cy`, `thoracic.org`, `www.thoracic.org`, `uroweb.org`, `mja.com.au`, `www.mja.com.au`, `clinician.nejm.org`, `dermnetnz.org`, `msdmanuals.com`, `www.msdmanuals.com`
 
 ## Left out, with the reason
 
@@ -234,6 +238,7 @@ The hosts that earned a place, as `--websites` writes them (43):
 | `fda.gov` | `fda.gov` | `not reached: www.fda.gov status 404` |
 | `accessdata.fda.gov` | `accessdata.fda.gov` | `not reached: accessdata.fda.gov no answer` |
 | `thinkkidneys.nhs.uk` | `thinkkidneys.nhs.uk` | `not allowed: thinkkidneys.nhs.uk` |
+| `shotuk.org` | `shotuk.org` | `not allowed: shotuk.org` |
 | `escardio.org` | `escardio.org` | `not reached: escardio.org no answer` |
 | `esmo.org` | `esmo.org` | `not reached: www.esmo.org status 404; read: www.esmo.org text/html 591` |
 | `esmo.org` | `www.esmo.org` | `not reached: www.esmo.org status 404; read: www.esmo.org text/html 591` |

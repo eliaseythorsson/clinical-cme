@@ -233,6 +233,21 @@ def test_survey_names_a_refusal_a_missing_host_and_a_status():
     assert fs.earned(rows) == {}
 
 
+def test_the_www_form_is_asked_when_the_list_names_it():
+    """A host no data names (#606): the list's own `asked: <host>` is why its `www.` form is
+    asked, where the bare name is not allowed and sends nobody there."""
+    lines = ["# -- public bodies", "nice.org.uk  # a round asked; asked: www.nice.org.uk"]
+    (entry,) = fs.entries_of(lines)
+    assert entry.asked == "www.nice.org.uk" and entry.check is None
+    web = Web({"nice.org.uk": "tunnel", "www.nice.org.uk": PAGE})
+    rows = run(fs.plan([entry], [], reader), web)
+    assert [r["passed"] for r in rows] == [["nice.org.uk"], ["www.nice.org.uk"]]
+    assert [w for _e, w, _c in fs.learner_entries([entry], rows)] == ["www.nice.org.uk"]
+    # without the words nobody asks it
+    (plain,) = fs.entries_of(["nice.org.uk"])
+    assert plain.asked is None and len(run(fs.plan([plain], [], reader), web)) == 1
+
+
 def test_the_www_form_is_asked_when_the_data_names_it():
     nice = entries()[1]
     web = Web({"nice.org.uk": "tunnel", "www.nice.org.uk": 404})

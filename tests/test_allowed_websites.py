@@ -47,6 +47,20 @@ def test_every_entry_is_a_host_name_the_gate_reads():
             assert entry == host
 
 
+def test_the_number_of_entries_is_the_same_wherever_it_is_written():
+    count = len(entries())
+    skill = os.path.join(PLUGIN, "skills", "clinical-cme")
+    for path, words in (
+        (os.path.join(PLUGIN, "README.md"), "%d medical websites"),
+        (os.path.join(skill, "references", "websites_setup.md"), "the %d entries"),
+        (os.path.join(ROOT, "docs", "fetch-survey.md"), "learner adds: %d."),
+        (os.path.join(ROOT, "docs", "fetch-survey.md"), "writes them (%d):"),
+    ):
+        with open(path, encoding="utf-8") as fh:
+            assert words % count in " ".join(fh.read().split()), path
+    assert "www.shotuk.org" in [entry for entry, _host in entries()]  # #606
+
+
 def test_no_entry_is_written_twice_and_none_is_covered_by_a_tree_of_the_list():
     written = [entry for entry, _host in entries()]
     assert len(written) == len(set(written))

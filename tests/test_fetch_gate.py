@@ -22,6 +22,7 @@ from conftest import ROOT
 HOOKS = os.path.join(ROOT, "plugins", "clinical-cme", "hooks")
 GATE = os.path.join(HOOKS, "fetch_gate.py")
 HOSTS_FILE = os.path.join(HOOKS, "fetch_hosts.txt")
+ADR_0038 = os.path.join("docs", "adr", "0038-sources-are-read-from-the-shell.md")
 AGENTS = os.path.join(ROOT, "plugins", "clinical-cme", "agents")
 
 
@@ -664,6 +665,46 @@ def test_the_shipped_list_allows_every_host_of_the_bank_and_of_the_briefs_routes
     hosts = shipped_hosts()
     for host in BANK_HOSTS + ["europepmc.org", "www.ema.europa.eu", "www.bmj.com", "gut.bmj.com"]:
         assert verdict("https://%s/x" % host, hosts=hosts) == "allow", host
+
+
+def test_a_host_listed_because_a_round_asked_for_it_says_so_and_its_terms_are_on_record():
+    """Condition 4 is also met by a host a round asked for and could not read (owner, 2026-12-24,
+    #606), if conditions 1 to 3 hold and its terms allow a program to read a page for one reader:
+    the header says so, and each such entry carries the reason and the day its terms were read."""
+    with open(HOSTS_FILE, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    header = " ".join(line.lstrip("# ") for line in lines[: lines.index("")])
+    rule = header[header.index("4. it was counted") : header.index("Which of them answer")]
+    for words in (
+        "a round asked for it and could not read it",
+        "if conditions 1 to 3 hold and its terms allow a program to read a page for one reader",
+    ):
+        assert words in rule, words
+    asked_for = [line for line in lines if not line.startswith("#") and "a round asked" in line]
+    assert [line.split("#")[0].strip() for line in asked_for] == ["shotuk.org"]
+    with open(os.path.join(HOOKS, "..", "..", "..", ADR_0038), encoding="utf-8") as fh:
+        record = " ".join(fh.read().split())
+    for line in asked_for:
+        day = re.search(r"terms read (\d{4}-\d\d-\d\d)", line)
+        assert day, line
+        name = line.split("#")[0].strip()
+        assert "**`www.%s` is listed (%s)" % (name, day.group(1)) in record, name
+
+
+def test_shot_is_read_at_its_own_site_only():
+    hosts = shipped_hosts()
+    assert verdict("https://www.shotuk.org/resources/", hosts=hosts) == "allow"
+    # its other names, and the three sites measured with it that are not listed
+    for host in (
+        "blog.shotuk.org",
+        "hello.shotuk.org",
+        "www.jpac.org.uk",
+        "www.transfusionguidelines.org",
+        "sps.nhs.uk",
+        "www.sps.nhs.uk",
+        "bnf.nice.org.uk",
+    ):
+        assert verdict("https://%s/x" % host, hosts=hosts) == "deny", host
 
 
 @pytest.mark.parametrize(

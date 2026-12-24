@@ -33,7 +33,7 @@ A host **earns its place** when a request to it was part of a run that ended `re
 page of content, at least the reader's `SHORT_TEXT` characters (the host that answered, and
 every host that passed the reader on to it). Where the data names addresses of an entry, they
 decide: its front pages count only once one of them gave content. The `www.` form of a name is asked only when the
-data names it or the reader was sent there. `--websites FILE` writes those
+data names it, the gate's list does (`asked: www.name`), or the reader was sent there. `--websites FILE` writes those
 hosts as the list a learner enters, in the order of the gate's list, a tree as `*.name` with
 the host it was read through (`# check: <host>`, for `scripts/check_sites.py`).
 
@@ -65,9 +65,10 @@ DATA_FILES = (
 URL_RE = re.compile(r"https://[A-Za-z0-9.-]+(?:/[^\s\"'<>\\\]]*)?")
 DOI_URL_RE = re.compile(r"https://doi\.org/(10\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9]+)\Z")
 CHECK_RE = re.compile(r"(?<![\w-])check:\s*([A-Za-z0-9.-]+)")
+ASKED_RE = re.compile(r"(?<![\w-])asked:\s*([A-Za-z0-9.-]+)")  # a host only the list names (#606)
 GROUP_RE = re.compile(r"#\s*--\s*(.+)")
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{3,}")
-Entry = collections.namedtuple("Entry", "written name tree check group")
+Entry = collections.namedtuple("Entry", "written name tree check group asked")
 Ask = collections.namedtuple("Ask", "address host kind marker entry label")
 
 
@@ -82,7 +83,8 @@ def load_file(path, name):
 
 def entries_of(lines):
     """[Entry] of the gate's list in its order: the name as written, a tree (`.name`) with the
-    host its comment names, and the heading (`# -- …`) it stands under."""
+    host its comment names, the heading (`# -- …`) it stands under, and the host its comment
+    says to ask (`asked: www.name`) where no data names it."""
     found, group = [], ""
     for line in lines:
         body, _hash, comment = line.partition("#")
@@ -94,7 +96,9 @@ def entries_of(lines):
         tree = written.startswith(".")
         mark = CHECK_RE.search(comment)
         check = mark.group(1).lower() if tree and mark else None
-        found.append(Entry(written, written[1:] if tree else written, tree, check, group))
+        named = ASKED_RE.search(comment)
+        asked = named.group(1).lower() if named else None
+        found.append(Entry(written, written[1:] if tree else written, tree, check, group, asked))
     return found
 
 
@@ -232,9 +236,11 @@ def survey(asks, reader, gate, hosts, pause=PAUSE, opener=None, sleep=time.sleep
     """[row] for the asks, in order: what was asked, the hosts requested on the way, the
     reader's outcome line, the characters read and whether the marker was in them. The next
     address of a host is asked only while none of it gave content, and the `www.` form of a
-    name only when the data names it or the reader was sent there: nobody else is."""
+    name only when the data or the gate's list (`asked:`) names it or the reader was sent
+    there: nobody else is."""
     rows, done = [], set()
-    met = set()  # every host requested so far: the data's, and where the reader was sent
+    # every host requested so far: the data's, and where the reader was sent; and the list's own
+    met = {a.entry.asked for a in asks if a.entry is not None and a.entry.asked}
     opener = opener or reader.get
     for ask in asks:
         if ask.entry is not None and ask.host in done:

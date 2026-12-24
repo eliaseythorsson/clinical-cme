@@ -8,6 +8,7 @@
 # Every entry answered the shell reader with a page in the survey of 2026-12-19
 # (docs/fetch-survey.md; `python3 maintain.py fetch-survey --websites` writes this file). A host
 # of hooks/fetch_hosts.txt that did not is left out, and named there with its reason.
+# One was asked after that survey, on the date beside it, by the same rules (#606).
 
 # -- resolver, indexes and public bodies
 pmc.ncbi.nlm.nih.gov
@@ -22,6 +23,7 @@ medicines.org.uk
 www.medicines.org.uk
 nice.org.uk
 www.nice.org.uk
+www.shotuk.org  # 2026-12-24
 who.int
 www.who.int
 

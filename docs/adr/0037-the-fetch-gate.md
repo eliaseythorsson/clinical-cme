@@ -29,7 +29,9 @@ what the shell reader applies. The fetch decision is kept for a fetching helper 
 - **The list is one data file**, `hooks/fetch_hosts.txt`; its header says what may be listed:
   one body answers for the host; nobody else can publish there; the entry is as narrow as the
   use needs; and it was counted in the bank or the guideline checks, is where a counted DOI
-  prefix lands, or is a route a brief names.
+  prefix lands, or is a route a brief names. Since 2026-12-24 (the owner, #606) also a host a
+  round asked for and could not read, if the first three hold and its terms allow a program to
+  read a page for one reader; ADR 0038 records what the terms say.
 - **An entry is one host**: the name and `www.` + the name. A leading dot marks a tree (the
   name and everything under it), in the shipped list only, for a publisher that gives each
   journal a host; a test names the trees (two).

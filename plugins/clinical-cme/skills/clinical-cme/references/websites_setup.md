@@ -15,7 +15,7 @@ offer it, and the offer is made once: never offer it again.
 > pages: PubMed and Europe PMC, medicines agencies and other public bodies, medical societies, and
 > a few journals and reference works. Your Claude account decides which websites such a program
 > may open, in a list called **Allowed websites**. The plugin cannot change that list, so you
-> add the 43 entries by hand, one at a time, and the setting lasts, in every chat.
+> add the 44 entries by hand, one at a time, and the setting lasts, in every chat.
 >
 > **Where.** In a web browser on a computer, not the phone app:
 > [claude.ai/settings/capabilities](https://claude.ai/settings/capabilities) (or your name in the

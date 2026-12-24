@@ -70,7 +70,8 @@ or the claims bank's sources, a host's front page, or built by the reader.
   three addresses, pages a web search finds in place, and its front page gives 591
   characters); `accessdata.fda.gov` and `escardio.org` without `www.` (no answer: a
   certificate the shell does not accept); the Thieme hosts (379 characters, a front door).
-- **The list a learner enters** is `hooks/allowed_websites.txt`: those 43 hosts, as
+- **The list a learner enters** is `hooks/allowed_websites.txt`: those 43 hosts, 44 with
+  SHOT since 2026-12-24 (below), as
   `fetch-survey --websites` wrote them (`tests/test_allowed_websites.py` ties the file to the
   committed survey). With it the `websites` line of `open` and `start` is on; its words are
   #599's. `thinkkidneys.nhs.uk` left the gate's list the same day: it lands on another body's
@@ -85,7 +86,7 @@ or the claims bank's sources, a host's front page, or built by the reader.
 One round's checkers had been refused four UK sites (S0052, #606); the owner entered them in his
 "Allowed websites", and they were measured the same day, 10:31 to 10:33 UTC, in an agent's cloud
 session. The reader was the plugin's, on a scratch copy whose `fetch_hosts.txt` also named the four.
-**None joined either list; the survey and its 43 entries stand.**
+**None joined either list that morning; SHOT did later the same day ("The owner's rule", below).**
 
 | Host asked | Addresses asked | Outcome | Terms for a program |
 |---|---|---|---|
@@ -94,12 +95,34 @@ session. The reader was the plugin's, on a scratch copy whose `fetch_hosts.txt` 
 | `www.sps.nhs.uk` | front page, `robots.txt`, a content page, the terms page | `not allowed: sps.nhs.uk`, all four: the site sends every address on to the name without `www.`, which the account's network refused | not read, for the same reason |
 | `bnf.nice.org.uk` | front page, `robots.txt`, two content pages | `not reached: bnf.nice.org.uk status 403`, all four: the network let the request through and the site refused it | the terms on `www.nice.org.uk` want the publishers' express permission for use with AI |
 
-- **SHOT reads, and is not listed**: it fails the fourth condition of `fetch_hosts.txt`. No source
+- **SHOT read, and was not listed that morning**: it failed the fourth condition of `fetch_hosts.txt`. No source
   of the public claims bank (6e160a1), no guideline check, no DOI landing and no helper's brief
-  names it. Whether a round's refused host is reason enough is the owner's to decide.
+  names it. Whether a round's refused host is reason enough was left to the owner.
 - **JPAC and the Specialist Pharmacy Service** were not followed to the hosts they send the
   reader to: those two were not in what the owner had been asked to allow.
 - **BNF stays out** on both counts, the site's refusal and its terms.
+
+### The owner's rule, and what it changed (2026-12-24, 12:54 UTC, #606)
+
+The fourth condition of `fetch_hosts.txt` is also met by a host that a round asked for and could
+not read, if conditions 1 to 3 hold and its terms allow a program to read a page for one reader.
+
+- **`www.shotuk.org` is listed (2026-12-24)**, in both lists, so a learner adds 44 entries. One
+  body, NHS Blood and Transplant's haemovigilance scheme, answers for the site; the entry is the
+  one host. The survey's code asked it at 13:01 UTC: `read:`, 3,480 characters. The name without
+  `www.` is `not allowed` on the owner's account and earned no place.
+- **What its terms say**, read again that day (their own date is July 2019): nothing about
+  programs, robots or AI. They forbid copying or changing any part, except that "clients and
+  prospective clients" may keep a copy of pages for personal use, and they call unauthorised
+  copying, downloading, framing and linking a breach. `robots.txt` closes nothing to any program
+  and asks for 10 seconds between requests, which the reader does not keep by itself. The terms
+  page does not hold the words on commercial use and wider circulation in the table above.
+- **So the condition is met by a reading, not by a permission**: no rule of the site is against a
+  program that opens one public page for one reader. A page is read, cited and linked; it is never
+  copied into the bank or the repository. SHOT has not been asked.
+- **JPAC (`www.jpac.org.uk`) and the Specialist Pharmacy Service (`sps.nhs.uk`)** were asked once
+  each at 12:56 UTC: `not allowed:`, both. The account may lack them, or the running session may
+  not have seen a new entry. Nothing else was tried; neither is listed and their terms are unread.
 
 ## What was measured live for `WebFetch` (2026-12-19, #600)
 
