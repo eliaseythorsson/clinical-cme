@@ -1735,13 +1735,20 @@ def _claims_edit(bank, c, who, action, clinicians, points):
 def claims_reduce(bank, action, clinicians=(), points=None):
     """The bank after one action (a new dict; `bank` is not changed). `clinicians`: the
     physicians who may sign; `points` as in `claim_problems`, for a submission. The claims that
-    state the same fact as one it changed are worked out again (claims_same_fact), and `changed`
-    names those too."""
+    state the same fact as one it changed are worked out again (claims_same_fact): `changed` names
+    those too, and `alike` all that were changed so since the bank was read, whose files a tool must
+    write as well."""
     bank = _claims_step(bank, action, clinicians, points)
     if not bank["changed"]:
         return bank
     bank, more = claims_same_fact(bank, bank["changed"])
-    return {**bank, "changed": bank["changed"] + [x for x in more if x not in bank["changed"]]}
+    if not more:
+        return bank
+    return {
+        **bank,
+        "changed": bank["changed"] + [x for x in more if x not in bank["changed"]],
+        "alike": sorted(set(bank.get("alike") or []) | set(more)),
+    }
 
 
 def _claims_judged(bank, reading):
