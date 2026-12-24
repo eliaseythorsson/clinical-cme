@@ -31,6 +31,7 @@ from .claims_format import (
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
+    claim_expert,
     claim_figures,
     claim_line,
     claim_problems,
@@ -165,6 +166,12 @@ def kind_name(kind):
 
 ADD_IF_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**add if not ordered\b.*\n?", re.I | re.M)
 CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence file and the draft
+# a claim of tier 3 is expert opinion, signed or not (#794). The engine says so, never the author: the
+# evidence file names the source under the claim (EXPERT_FIELD), the draft ends each block the claim is
+# cited in with it (checks_experts), and a card's source line opens with it (_card_source)
+EXPERT_MARK = "Expert opinion"
+EXPERT_FIELD = "Rests on"
+EXPERT_NAME_MAX = 160  # characters of a source's name in the mark
 CHECKS_HEADER = (
     "# Evidence, claims first: written by cme.py finish-prepare from the claims check, the "
     "item check and the solver (issue #404)"
@@ -625,6 +632,31 @@ def checks_status(cid, bank, verdicts, revised):
     )
 
 
+def expert_name(claim):
+    """The source of an expert-opinion claim as its mark names it: body, title, year."""
+    src = claim.get("source") if isinstance(claim.get("source"), dict) else {}
+    name = checks_text(
+        ", ".join(str(x) for x in (src.get("body"), src.get("title"), src.get("year")) if x)
+    )
+    return (name or "source not named").replace("*", "")[:EXPERT_NAME_MAX].rstrip()
+
+
+def _card_source(cited, others):
+    """The source line of a card: the claim it cites first (`cited`), its place and address; opened
+    by EXPERT_MARK when that claim, or another the card rests on (`others`), is expert opinion."""
+    src = cited.get("source") if isinstance(cited.get("source"), dict) else {}
+    where = ", ".join(
+        str(x) for x in (src.get("body"), src.get("title"), cited.get("locator")) if x
+    )
+    if claim_expert(cited):
+        where = "%s: %s" % (EXPERT_MARK, where or "source not named")
+    else:
+        names = list(dict.fromkeys(expert_name(c) for c in others if claim_expert(c)))
+        if names:
+            where = "%s in part (%s); %s" % (EXPERT_MARK, "; ".join(names), where or "source")
+    return checks_text("%s — %s" % (where or "source", cited.get("url") or ""))
+
+
 def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
     fact = card.get("fact")
     if not ids:
@@ -663,9 +695,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         )
     c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
-    where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
-    source = checks_text("%s — %s" % (where or "source", c.get("url") or ""))
+    source = _card_source(c, [claims.get(cid) or {} for cid in ids])
     line = "- %s | %s | %s | %s" % (
         fact,
         "waiting" if unsigned else "verified",
@@ -1000,6 +1031,8 @@ def _compose_part(
                 c.get("url") or "",
             ),
         ]
+        if claim_expert(c):
+            lines.append("**%s:** %s: %s" % (EXPERT_FIELD, EXPERT_MARK, expert_name(c)))
         if st == "not verified":
             lines.append(
                 "**Tried:** %s"
@@ -1213,23 +1246,45 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
 CHECKS_BLOCK_RE = re.compile(r"^###[ \t]+\d+\.[^\n]*$", re.M)
 
 
-def checks_flags(text):
-    """{block id: [comment line]} for the draft: each claim of an evidence file written claims
-    first that is not confirmed, and each finding, above every prepared block it names."""
-    flags = {}
+def _evidence_fields(text):
+    """[(heading line, {field in lower case: value})] of an evidence file's numbered blocks."""
+    out = []
     text = text or ""
     starts = list(CHECKS_BLOCK_RE.finditer(text))
     for i, m in enumerate(starts):
         body = text[m.start() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
         body = body.split("\n## ", 1)[0]
-        field = {
-            k.lower(): v.strip()
-            for k, v in re.findall(r"^\*\*([A-Za-z ]+):\*\*[ \t]*(.*)$", body, re.M)
-        }
+        fields = re.findall(r"^\*\*([A-Za-z ]+):\*\*[ \t]*(.*)$", body, re.M)
+        out.append((m.group(0), {k.lower(): v.strip() for k, v in fields}))
+    return out
+
+
+def checks_experts(text):
+    """{block id: "Expert opinion: <source>; <source>"} for every prepared block that a claim of an
+    evidence file written claims first is cited in, when that claim is expert opinion."""
+    named = {}
+    for _, field in _evidence_fields(text):
+        said = field.get(EXPERT_FIELD.lower(), "")
+        if not said.startswith(EXPERT_MARK + ": "):
+            continue
+        for bid in (b.strip() for b in field.get("blocks", "").split(",")):
+            if bid:
+                named.setdefault(bid, []).append(said[len(EXPERT_MARK) + 2 :])
+    return {
+        bid: "%s: %s" % (EXPERT_MARK, "; ".join(dict.fromkeys(names)))
+        for bid, names in named.items()
+    }
+
+
+def checks_flags(text):
+    """{block id: [comment line]} for the draft: each claim of an evidence file written claims
+    first that is not confirmed, and each finding, above every prepared block it names."""
+    flags = {}
+    for heading, field in _evidence_fields(text):
         status, blocks = field.get("status", ""), field.get("blocks", "")
         if not blocks or status == "confirmed":
             continue
-        head = checks_text(m.group(0).lstrip("# "))
+        head = checks_text(heading.lstrip("# "))
         said = field.get("note") or field.get("what the source says") or ""
         line = "<!-- check: %s (%s): %s — correct or qualify it here -->" % (
             checks_text(status),

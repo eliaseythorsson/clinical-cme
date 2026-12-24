@@ -103,6 +103,13 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         `successors.json` is left out. It only lists: a pair lapses nothing until the owner
         confirms it (the bank's FORMAT.md, "The weekly audit"). Takes `--from-index DIR` too.
 
+The pass writes guideline claims (tier 1) and nothing else (#794). A document whose record in the
+library gives a `type` other than guideline or product text (a review, a trial, or a type that
+could not be told) gives no claims: `select` takes no point for it alone, `gather` lists it
+(`not_guideline`) and leaves its pages out, and `copytest` faults a claim of it. A document
+without a type is taken for a guideline because a decision point cites its tag, unless that tag
+only says that there is no guideline (`expert review`).
+
 A decision names its guideline by the blueprint's tag, which is never rewritten. `select` and
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
 set's edition answer calls superseded (a region's own guideline is left out, #583;
@@ -212,7 +219,8 @@ FIELDS = {
     "origin",
     "checked",
 }
-OPTIONAL = {"fact", "fulltext_url"}
+OPTIONAL = {"fact", "fulltext_url", "type", "rests_on"}
+NO_GUIDELINE = ("no guideline", "expert review")  # a decision's words where no guideline answers it
 # a statement taken over from an earlier edition, whose reasons the document does not give
 CARRIED_RE = re.compile(
     r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
@@ -225,6 +233,14 @@ NICE_DATE_RE = re.compile(r"\[\s*((?:19|20)\d\d)\b[^\]]{0,40}\]")
 
 
 # ---------------------------------------------------------------- the library
+
+
+def guideline_document(doc):
+    """Whether a document of the library may give guideline claims (tier 1): its record says
+    guideline or product text, or gives no type and it is found by a tag a decision cites."""
+    if doc.get("type"):
+        return doc["type"] in [t for t, tier in cf().CLAIM_TYPES.items() if tier == 1]
+    return ei().tag_key(doc.get("tag")) not in [ei().tag_key(t) for t in NO_GUIDELINE]
 
 
 class Library:
@@ -264,10 +280,12 @@ class Library:
         finally:
             db.close()
         self.by_tag = {}
+        self.other = {}  # the documents that give no guideline claims (guideline_document)
         for n, d in sorted(self.docs.items()):
             for t in [d.get("tag")] + list(d.get("also") or []):
                 if t:
-                    self.by_tag.setdefault(ei().tag_key(t), n)
+                    into = self.by_tag if guideline_document(d) else self.other
+                    into.setdefault(ei().tag_key(t), n)
         self.cards = []
         if os.path.isfile(self.cards_path):
             with open(self.cards_path, encoding="utf-8") as fh:
@@ -285,6 +303,14 @@ class Library:
 
     def doc_of(self, tag):
         return self.by_tag.get(ei().tag_key(self.newest(tag) or tag))
+
+    def not_guideline(self, tag):
+        """What the library holds under `tag` when that is no guideline or product text: its
+        type, "not known" when it has none; None when it holds nothing there, or a guideline."""
+        n = self.other.get(ei().tag_key(self.newest(tag) or tag))
+        if n is None or self.doc_of(tag) is not None:
+            return None
+        return str(self.docs[n].get("type") or "not known")
 
     def path(self, doc):
         return os.path.join(self.folder, self.docs[doc]["file"])
@@ -513,6 +539,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         "point": point,
         "parts": len(parts),
         "missing_sources": [],
+        "not_guideline": [],
         "no_card_rows": [],
         "no_body": [],
         "uncovered_parts": [],
@@ -528,7 +555,9 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
     found = []
     for tag in tags:
         doc = lib.doc_of(tag)
-        if doc is None:
+        if doc is None and lib.not_guideline(tag):
+            gaps["not_guideline"].append({"tag": tag, "type": lib.not_guideline(tag)})
+        elif doc is None:
             # fault 1: named, not in the library; of a replaced tag, its newest edition (#546)
             gaps["missing_sources"].append(lib.newest(tag) or tag)
         elif doc not in [d for _, d in found]:
@@ -656,6 +685,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
                 "give their reasons; do not look for them."
                 % (carried, "; rows %s" % crow if crow else "")
             )
+        if d.get("type"):
+            body.append("TYPE FOR CLAIMS: %s" % d["type"])
         body.append("CARD ROWS (recommendations already on the topic card):")
         for r in rows_of[doc]:
             body.append(
@@ -677,6 +708,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             {
                 "tag": d.get("tag"),
                 "named": tag,
+                "type": d.get("type"),
                 # the document's tags, by which `report` knows the point's claims from it (#581)
                 "names": [t for t in [d.get("tag")] + list(d.get("also") or []) if t],
                 "doc": doc,
@@ -695,6 +727,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         gaps[k]
         for k in (
             "missing_sources",
+            "not_guideline",
             "no_url",
             "no_body",
             "uncovered_parts",
@@ -705,6 +738,11 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         head.append("GAPS (read before writing; the gaps report has them too):")
         for tag in gaps["missing_sources"]:
             head.append("- named source not in the library: %s (no claims from it)" % tag)
+        for e in gaps["not_guideline"]:
+            head.append(
+                "- %s is no guideline or product text in the library (type: %s): this pass writes "
+                "no claims from it" % (e["tag"], e["type"])
+            )
         for tag in gaps["no_url"]:
             head.append(
                 "- %s: no https url for claims, so the bank refuses its claims: write none from "
@@ -811,6 +849,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
 
 GAP_KINDS = (
     ("missing_sources", "named source not in the library"),
+    ("not_guideline", "named source that is no guideline or product text (no claims from it)"),
     ("no_body", "source gives no body text beyond card rows"),
     ("uncovered_parts", "part of the decision no page matches"),
     ("lacking_words", "words of an unmatched part the source does not use"),
@@ -1007,6 +1046,19 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
             )
         elif c.get("url") != docs[0]["url"]:
             faults.append("url must be %s" % docs[0]["url"])
+        if docs:
+            kept = lib.docs.get(docs[0]["doc"]) or {}  # as the library says now, not at gather
+            if not guideline_document(kept):
+                faults.append(
+                    "the source is no guideline or product text (type: %s): this pass writes no "
+                    "claims from it" % (kept.get("type") or "not known")
+                )
+            elif c.get("type") != kept.get("type"):
+                faults.append(
+                    "type must be %s" % kept["type"]
+                    if kept.get("type")
+                    else "no type: the library's record of the source gives none"
+                )
         if other and docs:
             keys = {ei().tag_key(docs[0].get(k)) for k in ("tag", "named") if docs[0].get(k)}
             if not keys & {ei().tag_key(tag) for tag in named_sources(near[home])}:
@@ -1428,6 +1480,11 @@ def main(argv=None):
             for p, t in points.items()
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
+        left = sorted(
+            p
+            for p, t in points.items()
+            if p not in decisions and any(lib.not_guideline(x) for x in named_sources(t))
+        )
         # a point a pass left empty waits, unless a document of its sources changed (#549)
         record = empty_record(a.bank)
         hold = held(lib, decisions, record, a.date or today())
@@ -1459,6 +1516,11 @@ def main(argv=None):
             "%d points (%s)"
             % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
         )
+        if left:
+            print(
+                "%d not taken, no guideline or product text among their documents: %s"
+                % (len(left), " ".join(left))
+            )
         if hold:
             print("%d held back, left empty by a pass: %s" % (len(hold), " ".join(sorted(hold))))
         if later:
@@ -1511,11 +1573,12 @@ def main(argv=None):
                 print("%s: %s" % (gp["point"], gp["error"]))
                 continue
             print(
-                "%s: missing %d, no url %d, no body %d, uncovered parts %d, weak parts %d, "
+                "%s: missing %d, not a guideline %d, no url %d, no body %d, uncovered parts %d, weak parts %d, "
                 "empty pages %d, carried %d, cut %d"
                 % (
                     gp["point"],
                     len(gp["missing_sources"]),
+                    len(gp["not_guideline"]),
                     len(gp["no_url"]),
                     len(gp["no_body"]),
                     len(gp["uncovered_parts"]),
