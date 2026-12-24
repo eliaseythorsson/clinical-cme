@@ -349,8 +349,9 @@ def _told_alike(lines):
 
 
 def _mend_row_text(text, own, beside=(), every=()):
-    """A row's text with the signs of its `own` page's lines, of those `beside` it (by their whole
-    context only: the same words may stand there without the sign) and of `every`."""
+    """A row's text with the signs of its `own` page's lines, of those `beside` it and of `every`.
+    A line of another page puts a sign where the text has nothing by its whole context only: the
+    same words may stand here without the sign. One that mends a misread mark needs no such care."""
     if not isinstance(text, str) or not (own or beside or every):
         return text
     # a row keeps its lost characters as the font gave them; the page's text has the mark
@@ -360,7 +361,9 @@ def _mend_row_text(text, own, beside=(), every=()):
         # the nearest page's lines first: another page's say nothing against them
         taken = {where for where, _, _ in wanted}
         for r in lines:
-            for start, end in places(bare, r, repeats=True, shorter=shorter):
+            misread = bool(r["reads"]) and not r["reads"].isdigit()
+            short = shorter or (lines is beside and misread)
+            for start, end in places(bare, r, repeats=True, shorter=short):
                 if r["sure"] and (start, end) not in taken:
                     wanted.append(((start, end), r["sign"], r))
                 elif not r["sure"] and LOST not in bare[max(0, start - 1) : end + 1]:
@@ -395,6 +398,12 @@ PAGES_RE = re.compile(r"\b(?:pages?|pp?\.)\s+([A-Z]?\d+(?:(?:,\s*|\s+and\s+)[A-Z
 # the bare heading, alone or with the notice's first words after it: what is corrected (a name, a
 # table), where "Correction of sodium" or "correction factor" goes on in small letters
 BARE_RE = re.compile(r"^(?:Corrections?|CORRECTIONS?)(?:\s+(?=[A-Z\d\u201c\"\u2018'])|$)")
+# and what a notice says and a table's cell under "Correction" does not
+AMENDS_RE = re.compile(
+    r"\b(?:incorrect(?:ly)?|corrected|error|errors|wrong(?:ly)?|omitted|misprint\w*|clarif\w+|amended"
+    r"|should (?:have|be|read)|(?:has|have) been (?:changed|replaced|updated))\b",
+    re.I,
+)
 PUBLISHED_RE = re.compile(r"\b(?:article|guidelines?|version|publi\w+|doi|recommendation)\b", re.I)
 NOTICE_LONGEST = 6000  # characters of a notice read
 SAID_LONGEST = 700  # characters a page's passage gives of it
@@ -468,7 +477,9 @@ def notices(blocks):
         m = NOTICE_RE.search(text)
         # "Correction:" heads a column of insulin doses too: a notice names what was published
         for start in sorted(({m.start()} if m else set()) | {bare.get(page, len(text))}):
-            if PUBLISHED_RE.search(text[start : start + 600]):
+            said = text[start : start + 600]
+            told = AMENDS_RE.search(said) or (m and m.start() == start)
+            if told and PUBLISHED_RE.search(said):
                 out.append((page, text[start:][:NOTICE_LONGEST]))
                 break
     return out

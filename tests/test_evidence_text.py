@@ -158,6 +158,10 @@ def test_a_row_gets_the_sign_only_where_its_own_figure_stands():
     # and a row of the page beside it gets nothing by one
     row = [0, "p. 2", "Widgets that are aged 65 years.", {"id": "x:t1", "page": 2}]
     assert et.mend_rows([row], [sign(*AGED)]) == 0
+    # but a mark misread there is mended by it
+    row[2] = "Widgets that are aged > _ 65 years."
+    assert et.mend_rows([row], [sign("getsthatareaged", ">_", "\u2265", "65yearsrestat")]) == 1
+    assert row[2] == "Widgets that are aged \u2265 65 years."
 
 
 def test_a_removed_mark_alone_in_its_paragraph_moves_no_other():
@@ -302,7 +306,11 @@ def test_a_notice_under_the_bare_heading_is_listed():
         BODY + [(5, None, "Correction"), (5, None, said)],
     ):
         assert et.correction_passages(blocks, []) == ([], {"unplaced": [5]})
-    for text in ("Correction of the oil by the guideline.", "Correction factor in the guideline."):
+    for text in (
+        "Correction of the wrong oil by the guideline.",
+        "Correction factor wrong in the guideline.",
+        "Correction Phase 5 ml Gear 10 ml, study of the widget guideline.",  # a table's cell
+    ):
         assert et.correction_passages(notice(text), []) == ([], {})
 
 
