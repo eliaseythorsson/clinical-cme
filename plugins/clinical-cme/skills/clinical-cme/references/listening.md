@@ -50,7 +50,8 @@ may still be blank), before the final feedback is written:
 3. **Give the choice**: `listen-match --work <work> --pick Q2.1=1 --pick case.1=2+1+4
    --doubt case.1=4` (`FOCUS=N`, best first; a focus left out gets none; `--doubt`: a choice you are
    not sure fits).
-   It prints `picks` with their links. A doubted pick, or one whose `fit` is under the learner's
+   It prints `picks`, with links and `notes`, more of the description (data too): write each line
+   from those; none: only what the title says. They show another subject: choose again. A doubted pick, or one whose `fit` is under the learner's
    `bar`, is given in testing mode only (`withheld` otherwise: say nothing of it).
 
 An item you looked for an episode for and found none: "No suitable episode found for <topic>".

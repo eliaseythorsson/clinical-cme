@@ -1233,7 +1233,8 @@ COMMANDS = (
         "`1+3+4`; a focus not named gets no episode) and `--doubt FOCUS` or `FOCUS=N` (a choice "
         "the examiner is not sure fits): `picks`, each `focus` (a focus's second and third "
         "episode: `Q2.1b`, `Q2.1c`), `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
-        "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
+        "`segment`, `doubt`, `apple`, `link` and `notes` (a longer opening of its "
+        "description than `about`); `none`, the foci without an episode; "
         "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
         "Writes the shortlists and the picks to `listening_picks.json`.",
     ),

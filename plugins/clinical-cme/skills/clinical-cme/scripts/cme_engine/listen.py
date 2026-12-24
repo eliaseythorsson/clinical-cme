@@ -23,6 +23,7 @@ from .constants import (
     LISTEN_INDEX_FILE,
     LISTEN_LEAD,
     LISTEN_NEAR,
+    LISTEN_NOTES,
     LISTEN_PICKS_FILE,
     LISTEN_REPLAY_MAX,
     LISTEN_SHORTLIST,
@@ -587,7 +588,8 @@ def shortlist(
             entry["segment"] = True  # the focus is one part of the episode, or its wider field
         about = " ".join((row[DESCRIPTION] or "").split())
         if about:
-            entry["about"] = about[:LISTEN_ABOUT] + ("…" if len(about) > LISTEN_ABOUT else "")
+            entry["about"] = _opening(about, LISTEN_ABOUT)
+            entry["notes"] = _opening(about, LISTEN_NOTES)
         order = (digest, -round(value, 4), show not in trusted_at, _newest(row[DATE]), n)
         ranked.append((order, entry))
     ranked.sort(key=lambda x: x[0])
@@ -605,6 +607,10 @@ def shortlist(
         "wide": [w for w, n in counts.items() if n > LISTEN_WIDE],
     }
     return out, words
+
+
+def _opening(text, most):
+    return text[:most] + ("…" if len(text) > most else "")
 
 
 def _episode(show, row):
@@ -775,12 +781,15 @@ def _shown(entry, n):
     )
 
 
-def _given(pick):
-    """A pick as the examiner is given it for the feedback: what it is and its links."""
+def _given(pick, notes=None):
+    """A pick as the examiner is given it for the feedback: what it is, its links and the opening of
+    its `notes`, longer than the shortlist's `about`: its line is written from them."""
     keep = ("focus", "key", "topic", "label", "show", "title", "minutes", "date", "fit", "on")
     out = {k: pick.get(k) for k in keep}
     out.update({k: True for k in ("segment", "doubt") if pick.get(k)})
     out.update(apple=pick.get("apple"), link=pick.get("link"))
+    if notes:
+        out["notes"] = notes
     return out
 
 
@@ -949,7 +958,7 @@ def _choose(work, args):
         doubted |= {(fid, n) for n in (numbers(fid, value) if value else [None])}
     st = round_ledger(work)
     testing = bool(st and st["config"].get("testing"))
-    picks, withheld, links, chosen = [], [], {}, set()
+    picks, withheld, links, chosen, notes = [], [], {}, set(), []
     for text, value in _keyed(args.pick, "--pick"):
         fid = focus_of(text)
         s = by_focus[fid]
@@ -976,6 +985,7 @@ def _choose(work, args):
             pick = {k: s.get(k) for k in ("focus", "key", "topic", "label") + FOCUS_PARTS}
             pick.update(e, focus=fid + ("", "b", "c")[given])
             pick.pop("about", None)
+            notes.append(pick.pop("notes", None))
             if doubt:
                 pick["doubt"] = True
             given += 1
@@ -984,7 +994,7 @@ def _choose(work, args):
     given = {p["focus"].rstrip("bc") for p in picks}
     out = {
         "ok": True,
-        "picks": [_given(p) for p in picks],
+        "picks": [_given(p, n) for p, n in zip(picks, notes)],
         "none": [f for f in by_focus if f not in given],
         "index": kept.get("index"),
     }
