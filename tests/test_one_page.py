@@ -495,7 +495,7 @@ def test_the_page_knows_its_own_address_once_it_is_given(work):
     work.run_json("--today", DAY, *out, "--link", SLUG)
     assert page_file(work)["link"] == LINK and not cme.shape_problems(ledger(work))
     other = LINK.replace("0123abcd", "4567abcd")
-    settings(work, "--link", other, "--config", json.dumps({"claims_first": True}))
+    settings(work, "--link", other, "--profile", json.dumps({"library": "ann/library"}))
     page = page_file(work)
     assert page["link"] == other and page["tools"]["pages"][0]["link"] == other
     assert work.run("settings", "--work", work.path, "--link", "x y", ok=False).returncode

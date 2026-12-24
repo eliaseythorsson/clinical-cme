@@ -16,7 +16,7 @@ import pytest
 
 import examples
 import folio
-from conftest import DEFAULT_BLUEPRINT, MIX, Work
+from conftest import DEFAULT_BLUEPRINT, MIX, NO_BANK, Work
 from test_cards import card, verdicts
 from test_deck import page as deck_page
 from test_finish_prepare import evidence
@@ -98,7 +98,7 @@ class Learner(Work):
     def set_up(self):
         at = ["--today", DAY, "init", "--work", self.path, "--blueprint", DEFAULT_BLUEPRINT]
         yield self.carry(self.run_json(*at, "--page-first"))
-        config = json.dumps(dict(MIX, mcqs=1, focused=1))
+        config = json.dumps(dict(MIX, mcqs=1, focused=1, **NO_BANK))
         yield self.carry(self.run_json(*at, "--config", config))
 
     def prepare(self):

@@ -233,7 +233,7 @@
     const rows = [["Where it is", repo ? "Your private GitHub repository " + repo : "On this page"],
       ["Claims", repo ? "Counted in the repository, not here" : n ? n.toLocaleString("en") : "None yet: it starts empty"],
       ["How full", repo ? "" : full >= 100 ? "Large for a page. It still works, and can move to GitHub." : full < 1 ? "Less than 1%" : full + "%"],
-      ["Waiting", w ? (w === 1 ? "What 1 round found" : `What ${w} rounds found`) + " goes in when your next round is prepared" : ""],
+      ["Waiting", w ? "New claims go in when your next round is prepared" : ""],
       ["Signing", signs ? "On, and optional" : b.signing ? "On your separate signing page" : "Off"],
       ["Reminders to sign", b.signing ? days ? (days === 1 ? "At most once a day" : `At most every ${days} days`) : "Never" : ""],
       ["Doses on cards", b.signed_only === true ? "Only those you have signed" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);

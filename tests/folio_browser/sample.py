@@ -498,6 +498,10 @@ def page(day, variant, owner, areas):
             }
         ],
         websites=["www.example-society.org", "*.example-journal.com"],
+        bank={
+            "repo": None, "claims": 1284, "full": 5, "waiting": 1, "signing": None, "reminder_days": 7,
+            "signed_only": False,
+        },
         misconceptions=[
             {"id": "M-G0001", "topic": "RENAL-01", "subtopic": "RENAL-01a", "had": "You read a low urine sodium as proof of dehydration.", "right": "It is also low in heart failure and cirrhosis.", "session": "S0042", "item": "Q1", "point": "②"},
             {"id": "M-G0002", "topic": "RENAL-02", "subtopic": "RENAL-02b", "had": "You corrected towards a target sodium.", "right": "The limit is on the rise in 24 hours, not on the level you reach.", "session": "S0043", "item": "Q1", "point": "②"},

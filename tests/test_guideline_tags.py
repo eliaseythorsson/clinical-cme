@@ -18,7 +18,7 @@ import shutil
 import pytest
 
 import examples
-from conftest import DEFAULT_BLUEPRINT, Work
+from conftest import DEFAULT_BLUEPRINT, NO_BANK, Work
 from examples import cme
 from test_finish_prepare import evidence
 
@@ -721,7 +721,7 @@ class Learner(Work):
         super().__init__(path)
 
     def setup(self, tmp_path, config=None):
-        cfg = dict({"mcqs": 1, "focused": 1, "case": True}, **(config or {}))
+        cfg = dict(NO_BANK, **{"mcqs": 1, "focused": 1, "case": True, **(config or {})})
         self.run(
             "--today",
             DAY,
@@ -1021,7 +1021,7 @@ def test_a_large_review_sweep_goes_to_one_checker_per_list_of_at_most_forty(tmp_
         "--blueprint",
         write_custom_default(tmp_path),
         "--config",
-        json.dumps({"guideline_region": "Elsewhere"}),
+        json.dumps(dict(NO_BANK, guideline_region="Elsewhere")),
     )
     w.publish()
     w.forget_job()
@@ -1058,7 +1058,7 @@ def test_a_custom_blueprint_is_not_seeded_and_the_default_is_for_every_region(tm
         "--blueprint",
         write_custom_default(tmp_path),
         "--config",
-        json.dumps({"guideline_region": "Japan", "mcqs": 1, "focused": 0, "case": False}),
+        json.dumps(dict(NO_BANK, guideline_region="Japan", mcqs=1, focused=0, case=False)),
     )
     w.publish()
     w.forget_job()

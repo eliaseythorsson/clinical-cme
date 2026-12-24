@@ -633,7 +633,7 @@ def test_the_claims_bank_says_where_it_is_how_full_and_what_was_chosen_on_signin
     page = cme.page_doc(cme.make_current(st))
     page["bank"].update(claims=26000, full=104, waiting=2, signing="page", reminder_days=7)
     seen = re.sub(r"\s+", " ", settings(tmp_path, page=page).seen("bank"))
-    assert "26,000" in seen and "can move to GitHub" in seen and "What 2 rounds found" in seen
+    assert "26,000" in seen and "can move to GitHub" in seen and "New claims go in when" in seen
     assert "On, and optional" in seen and "At most every 7 days" in seen
     page["bank"].update(repo="ann/<b>bank</b>", claims=None, full=None, reminder_days=0)
     out = settings(tmp_path, page=page)
