@@ -87,21 +87,36 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
     with every batch that holds parts of the same documents: one agent reads all claims on a drug
     beside every warning on it. Drugs with claims from tables and figures come first: warnings are
     missing in 5 to 8% of those, in about 2% of claims from text.
+    Then **conflicts** ([conflicts.md](whole-pass/conflicts.md)) after `$TOOL conflicts $RUN <batches>
+    --set k1`: claims that give one limit with another sign, value or unit.
 11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
-12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
-    proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
+12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11 proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
-13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left, and each `OVERWRITTEN` line is read.
-    Then the same with `--write`.
-14. **A trial filing** into a throwaway clone of the private bank, and its `check.py`: 0 problems.
+13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left: a claim corrected twice in different ways
+    is merged by a reader, never overwritten. What its writer alone has seen is compared with the old
+    text by another agent ([comparing.md](whole-pass/comparing.md)). Read each `TWIN GONE` line: the
+    claim that stood for two was dropped, so the other comes back (`"keep": true`) or is dropped
+    too. `DROPPED BEFORE` names a correction of a claim that is already dropped: it stays dropped.
+    `todo/owner_signed.jsonl` lists what was proposed for signed claims: the owner's to decide. Then
+    the same with `--write`.
+14. **The trial filing**: `$TOOL close $RUN <batch> --useful-first --bank <clone of the private
+    bank>`. It files the batch into a throwaway copy of the bank, twice (as the bank is, and with the
+    bank changed since the batch was judged), and runs the bank's `check.py` each time. Only at 0
+    problems is the batch done (`"closed": true`). It prints counts only: filed, held, left out with
+    the reason, corrected; what stands in the way is in `todo/close_<batch>.json`. A batch that
+    changes afterwards is closed again.
 
 ## Filing
 
 15. `$TOOL file-all $RUN <batches> --useful-first --bank <clone of the private bank> --date
-    YYYY-MM-DD`, `check.py` and the bank's tests, one pull request a batch with counts only. Text
-    batches go before picture batches, by themselves: a claim of a table is left out for its twin
-    only when that twin is in the bank. The pairs of a document answer to the bank they were judged
-    against: where it has changed since, `judged_on` in `run.json` (or `--judged-on`) names a clone of
-    it as it was.
+    YYYY-MM-DD`, `check.py` and the bank's tests, one pull request a batch with counts only. It
+    files only a closed batch, and only into a clone whose every remote GitHub calls private: there
+    is no way from here to a public repository. Text batches go before picture batches, by
+    themselves, and the tables of a document wait until its text is in the bank: a claim of a table
+    is left out for its twin only when that twin is there. The pairs of a document answer to the bank
+    they were judged against; `close` keeps what is needed of it in `<batch>/judged/`. For a batch
+    judged earlier, `judged_on` in `run.json` (or `--judged-on`) names a clone of the bank as it was.
+    With each dose, threshold or other claim that needs a signature go its reviewers' agreeing
+    readings, under anonymous hashes, so that the bank holds it as `corroborated`.
 
 A document is filed only when every unit is settled and every close pair judged.

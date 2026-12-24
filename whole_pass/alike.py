@@ -36,6 +36,48 @@ TURNS = frozenset(
 )
 
 
+STRENGTH = re.compile(
+    r"\s*\((class (?:I{1,3}|IV|IIa|IIb|1|2a|2b|3)(?:[ :,][^()]{0,40})?|grade [^()]{1,30}"
+    r"|(?:strong|weak|conditional|good practice)[^()]{0,40})\)",
+    re.I,
+)
+ANY_STRENGTH = re.compile(
+    r"\bclass (I|1|2|3)|grade \w|strong|weak|conditional|good practice|\([12][A-D]\)", re.I
+)
+# the strength of a recommendation by the way it is graded, for `lacks`: a class of patients, of
+# obesity or of drugs is none
+GRADED = {
+    "class": re.compile(
+        r"(?<!nyha )(?<!functional )(?<!killip )(?<!who )\bclass (iib|iia|iii|iv|ii|i|[123][ab]?)\b"
+        r"(?![ -](?:obes|heart|hf|angina|symptom|anti-?arr|drug|agent|device|patient))",
+        re.I,
+    ),
+    "grade": re.compile(r"\bgrade (\w[+-]?)|\(([12][A-D])\)", re.I),
+    "word": re.compile(r"\b(strong|weak|conditional|good practice)", re.I),
+}
+SAME_GRADE = {"1": "i", "2": "ii", "2a": "iia", "2b": "iib", "3": "iii", "conditional": "weak"}
+# words for who is meant: of two that say the same, the one that stays must hold them
+PATIENTS = {
+    "adult": "adult",
+    "child": "child",
+    "children": "child",
+    "adolescent": "adolescent",
+    "man": "man",
+    "men": "man",
+    "woman": "woman",
+    "women": "woman",
+    "pregnant": "pregnant",
+    "pregnancy": "pregnant",
+    "postpartum": "postpartum",
+    "breastfeeding": "breastfeeding",
+    "older": "older",
+    "elderly": "older",
+    "young": "young",
+    "frail": "frail",
+    "aged": "aged",
+}
+
+
 def words_of(text):
     """The words of a statement as `same_fact` compares them: a figure and its unit are one word,
     a sign is a word, a plural is its singular."""
@@ -93,6 +135,25 @@ def near(statement, others, most=3, share=0.6):
     return [c for _, _, c in sorted(found, key=lambda x: x[:2])[:most]]
 
 
+def strengths(text):
+    """{way of grading: {strengths}} that a statement names."""
+    out = {}
+    for way, pattern in GRADED.items():
+        found = {next(x for x in m.groups() if x).lower() for m in pattern.finditer(text)}
+        if found:
+            out[way] = {SAME_GRADE.get(x, x) if way != "grade" else x for x in found}
+    return out
+
+
+def lacks(kept, gone):
+    """What the claim that stays lacks of its twin's: ["strength", patients]. Another strength,
+    graded in the same way, is a missing one."""
+    who = [{PATIENTS[w] for w in words_of(t) if w in PATIENTS} for t in (kept, gone)]
+    has, had = strengths(kept), strengths(gone)
+    weak = had and (not has or any(had[way] - has[way] for way in had if way in has))
+    return (["strength"] if weak else []) + sorted(who[1] - who[0])
+
+
 def dedupe(claims, bank):
     """(kept, [(claim, the one that stays)]): `claims` of one document, in page order."""
     order = sorted(claims, key=lambda c: (-len(c["statement"]), c["id"]))
@@ -128,7 +189,9 @@ def dedupe_documents(folder, bank, docs=()):
             n["not ready or done"] += 1
             continue
         where = {u: load(rpath(folder, 1, u)) for u in d["units"]}
-        kept, twice = dedupe([c for u in d["units"] for c in where[u]], of_document(bank, d))
+        old = of_document(bank, d)
+        there = {c["id"] for c in old}
+        kept, twice = dedupe([c for u in d["units"] for c in where[u]], old)
         keep = {c["id"] for c in kept}
         seen = set()
         for u in d["units"]:
@@ -143,6 +206,8 @@ def dedupe_documents(folder, bank, docs=()):
                     "statement": c["statement"],
                     "twin": k["statement"],
                     "page": int(c["locator"][3:]),
+                    "for": k["id"],
+                    "bank": k["id"] in there,
                 }
                 for c, k in twice
             ],

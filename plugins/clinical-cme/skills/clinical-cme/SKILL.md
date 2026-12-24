@@ -133,13 +133,13 @@ folder, files what you give it, takes the engine's steps and prints `phase` and 
 what `next` holds, in its order: start its `helpers`; read its `read`; open its `open`; `verify`;
 mark the form in `mark`; write the files in `write`; correct what `fix` names; send what `send`
 describes (with `say`'s lines as each `as` says, `present` exactly as printed, Stage 2 from
-`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole
-reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
-marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
-message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
---printed` (nothing on standard input: the engine files its own `present` text; only for a message
-that held `present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix`
-fires), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
+`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole reply);
+publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the marks, files or
+fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the message just sent, on
+standard input, exactly as sent, straight after sending), `turn --sent --printed` (no standard input: the
+engine files its own `present` text; only for a message that held `present` unchanged: one you changed goes,
+as sent, to plain `turn --sent`, so its `fix` fires), `turn --sent --as-sent` (no standard input: the app's
+copy is filed; refused, do as it says), `wait` (the learner's next message; `expect`: its labels) or `done`.
 `keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
 `start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
@@ -191,10 +191,10 @@ request → `requests.md`.
 
 ### Every message from the learner: label it, file it first
 
-Read each message and give it one **label**; file it with `turn --label <label>` (the message on
-standard input, exactly as written) before anything else in the turn: it times the round. An
-answer to a first message never filed with `turn --sent` files that message too, at the time it
-was printed: never file it with `turn --sent` once the answer has come.
+Give each message one **label**; file it with `turn --label <label>` (the message on standard input,
+exactly as written; or as the last `next.file` says, nothing typed) before anything else in the turn:
+it times the round. An answer to a first message never filed with `turn --sent` files that message
+too, at the time it was printed: never file it with `turn --sent` once the answer has come.
 
 | Label | The message |
 |---|---|
@@ -254,7 +254,7 @@ that fails or says "update the plugin": never report it saved or retype a ledger
 ## Boundaries
 
 - Cases are fictional. Never request or store patient-identifiable information; if the learner
-  pastes some, do not save it, and write `[removed: identifiable information]` in the log.
+  pastes some, do not save it, and write `[removed: identifiable information]` in the log (typed, never `--as-sent`).
 - Original items only: no copyrighted question banks or case records; paraphrase, quote briefly.
 - Self-directed learning, not accredited CME. Content can contain errors; cite sources.
 - Professional, collegial tone; specific and honest grading rather than flattery.

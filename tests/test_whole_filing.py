@@ -159,16 +159,29 @@ def test_text_batches_are_filed_before_picture_batches(batch, tmp_path, capsys):
 # ---------------------------------------------------------------- corrections
 
 
-def fix_file(batch, name, *rows):  # noqa: F811
+def fix_file(batch, name, *rows, **more):  # noqa: F811
+    """Corrections with all that a line must give; `more` changes that, None leaves it out."""
     folder = batch.folder.parent / "fixes"
     folder.mkdir(exist_ok=True)
-    rows = [dict({"batch": "work", "unit": batch.unit}, **r) for r in rows]
+    texts = {c["id"]: c["statement"] for c in batch.finals()}
+    told = {"batch": "work", "unit": batch.unit, "by": "w1", "compared": "w2"}
+    rows = [dict(dict(told, old=texts.get(r.get("id"), "")[:40], **more), **r) for r in rows]
+    rows = [{k: v for k, v in r.items() if v is not None} for r in rows]
     text = "".join(json.dumps(r) + "\n" for r in rows)
     (folder / name).write_text(text, encoding="utf-8")
 
 
 def fix(batch, *more):  # noqa: F811
     return batch.run("fixes", "--bank", batch.bank_dir, *more, bp=True, index=True)
+
+
+def compare(batch, v="ok", by="w3"):  # noqa: F811
+    """Everything on the comparison sheet judged by one reader."""
+    text = (batch.folder / "sheets" / "fixes.C.txt").read_text(encoding="utf-8")
+    heads = [x[4:].split(" | ") for x in text.splitlines() if x.startswith("=== ")]
+    rows = [{"id": h[0], "text": h[2].split()[1], "v": v, "by": by} for h in heads]
+    batch.write("rev/fixes.C.jsonl", rows)
+    return text
 
 
 def test_corrections_reach_the_bank_and_only_when_written(batch):  # noqa: F811
@@ -207,8 +220,17 @@ def test_a_correction_that_breaks_a_rule_is_refused_and_nothing_written(batch, c
     assert base.load(str(batch.folder.parent / "todo" / "refused_work.jsonl"))[0]["id"] == cid
 
 
+def made_before(batch):  # noqa: F811
+    """The batch as one made before the rules of #830 and #829."""
+    path = batch.folder / "meta.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    del meta["rules"]
+    path.write_text(json.dumps(meta), encoding="utf-8")
+
+
 def test_two_files_that_reword_one_claim_are_named(batch, capsys):  # noqa: F811
     settled(batch, DOSE)
+    made_before(batch)  # a finished batch stays as it was corrected
     cid = batch.finals()[0]["id"]
     fix_file(batch, "a.jsonl", {"id": cid, "to": {"statement": BETTER}})
     fix_file(batch, "b.jsonl", {"id": cid, "to": {"statement": IN_BANK}})
@@ -239,6 +261,8 @@ def test_the_claim_that_stays_takes_over_the_strength_of_its_twin(batch):  # noq
     text = (batch.folder / "sheets" / "D000.T.txt").read_text(encoding="utf-8")
     code = text.split("sheet ")[1].split()[0]
     batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "a"}])
+    assert fix(batch, "--write") == 0 and not batch.rows("amend.jsonl")  # the judge sees to it
+    made_before(batch)
     assert fix(batch, "--write") == 0
     (row,) = batch.rows("amend.jsonl")
     assert row["to"]["statement"] == DOSE["statement"][:-1] + " (class I)."

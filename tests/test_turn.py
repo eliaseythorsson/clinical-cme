@@ -431,7 +431,7 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    for name in ("turn.py", "turn_sent.py"):  # turn_sent.py: a part of it, loaded from beside it
+    for name in ("turn.py", "turn_sent.py", "turn_copies.py"):  # parts of it, loaded from beside it
         path = os.path.join(SKILL, "scripts", name)
         assert os.path.isfile(path)
         src = Path(path).read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import make_library
 from test_whole_claims import DOSE, TAG, URL, blueprint
-from whole_pass import base, context, doctext, jobs, state
+from whole_pass import base, context, doctext, fixes, jobs, state
 
 wc = load_script("whole_claims")
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
@@ -434,7 +434,7 @@ def test_round_two_waits_only_for_the_parts_in_hand(doc):
     assert (doc.folder / "sheets" / "D000-02.2.A.txt").exists()
 
 
-def test_what_a_finished_claim_says_in_the_same_words_is_not_judged_again(doc, capsys):
+def test_what_a_finished_claim_says_in_the_same_words_is_not_judged_again(doc, capsys, monkeypatch):
     doc.read(p2=[RAMIPRIL], p3=[COGS])
     doc.advance()
     for which in "AB":
@@ -450,6 +450,8 @@ def test_what_a_finished_claim_says_in_the_same_words_is_not_judged_again(doc, c
     assert jobs.all_settled(str(doc.folder), doc.meta())
     # and is not lost with the one it was set aside for
     drop = {"batch": "work", "unit": "D000-02", "id": gone["for"], "drop": True}
+    drop.update(old=RAMIPRIL["statement"], by="w1", compared="w2")
+    monkeypatch.setattr(fixes, "clone_for", lambda run, bank: str(bank))
     doc.write("fixes/a.jsonl", json.dumps(drop) + "\n")
     capsys.readouterr()
     doc("fixes", "--bank", doc.run / "bank")
