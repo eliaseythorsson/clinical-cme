@@ -76,6 +76,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     usage: full or economy (issue #93, ADR 0015)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
+#   signatures.py
+#     an entry on a claim (#775, #841)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py

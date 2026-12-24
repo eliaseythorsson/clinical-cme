@@ -5,11 +5,13 @@
 
 import json
 import os
+import re
 import shlex
 
 from .bank_merge import (
     BANK_CANDIDATES,
     BANK_OUT_KIND,
+    BANK_REFUSED_SIGNATURES,
     BankFileRefused,
     bank_merge,
     bank_out_checksum,
@@ -19,7 +21,13 @@ from .bank_merge import (
 )
 from .bank_place import BANK_GITHUB, BANK_PAGE, BANK_PLACE_FILE, bank_part, own_bank
 from .claims_format import BANK_FOLDER, bank_path, bank_readings_path, read_bank_file
+from .claims_signing import (
+    SIGNING_JOB,
+    signatures_to_carry,
+    signing_note_refused,
+)
 from .constants import CLAIMS_BANK_DIR
+from .signatures import SIGNING_DOC, SIGNING_KEY
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -65,6 +73,9 @@ BANK_ASKED = "bank_asked"  # work.json: this job, on this read of the store, ask
 BANK_STUCK = "bank_stuck"  # work.json: documents a damaged bank file has refused BANK_TRIES times
 BANK_TRIES = 3
 BANK_JOB = "bank_merged"  # work.json: {"ids", "parts"} merged by this job, not yet published
+BANK_NOT_SIGNED = (
+    "bank_not_signed"  # work.json: {entry id: why} of signatures the bank did not take
+)
 BANK_SCRIPT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bank_repo.py"
 )
@@ -178,6 +189,7 @@ def bank_settle(work, st, today):
     for x in rows:
         if _is_done(x, done):
             _filed(work, x["id"], today)
+    signing_note_refused(st, (_json(bank_folder(work, BANK_SENT)) or {}).get("not_signed"))
     st[BANK_OUT] = left
     return True
 
@@ -243,6 +255,34 @@ def bank_send(work, info, st):
 def bank_unsent(work, st):
     done = bank_sent(work, own_bank(st).repo)
     return [x["id"] for x in bank_listed(st) if not _is_done(x, done)]
+
+
+def signatures_noted(work, info, st):
+    """`claims --fetched`: what the learner signed on their own page since it was last carried is
+    kept in `info` (the caller saves it) until the round is stashed; how many."""
+    info.pop(SIGNING_JOB, None)
+    new = signatures_to_carry(work, st)
+    if not new:
+        return 0
+    info[SIGNING_JOB] = new
+    return len(new["signatures"])
+
+
+def signatures_leave(work, info, st, engine):
+    """`finish-prepare` (#841): those signatures as one more document for the learner's bank, into
+    the publish set and the ledger's list (in place), merged like a round's at the next chance.
+    Whether the ledger changed."""
+    new = info.get(SIGNING_JOB)
+    if not own_bank(st) or not isinstance(new, dict) or not new.get("signatures"):
+        return False
+    state = dict(st.get(SIGNING_KEY) or {})
+    oid = SIGNING_DOC + re.sub(r"[^0-9TZ]", "", new["read"])
+    doc = {"id": oid, "created": new["read"], "round": None, "engine": engine}
+    rel, doc = bank_leave(st, dict(doc, signatures=new["signatures"]))
+    st[BANK_OUT][-1]["from"] = state.get("carried")
+    st[SIGNING_KEY] = dict(state, carried=new["read"])
+    publish_json(work, rel, doc)
+    return True
 
 
 # ---- what a round reads
@@ -380,7 +420,7 @@ def _merge_page(work, info, st, parts, held):
             continue
         files = {rel: (held.get(_rel_part(rel)) or {}).get(rel, "") for rel in rels}
         try:
-            new, _ = bank_merge(files, doc)
+            new, counts = bank_merge(files, doc)
         except BankFileRefused:
             refused.append(row["id"])
             continue
@@ -388,6 +428,7 @@ def _merge_page(work, info, st, parts, held):
             held.setdefault(_rel_part(rel), {})[rel] = text
             changed.add(_rel_part(rel))
         ids.append(row["id"])
+        info.setdefault(BANK_NOT_SIGNED, {}).update(counts.get(BANK_REFUSED_SIGNATURES) or {})
     return ids, sorted(changed), refused
 
 
@@ -404,6 +445,7 @@ def bank_read(work, info, st, sids):
         return {"state": state or BANK_UNREACHABLE, "missing": 0}
     _forget_files(work, sids)
     info.pop(BANK_JOB, None)
+    info.pop(BANK_NOT_SIGNED, None)
     parts, said = _page_parts(work, info, st)
     if parts is None:  # nothing is merged, and nothing said of it, until it is known
         return {"state": BANK_UNREACHABLE, "missing": 1}
@@ -470,6 +512,7 @@ def bank_publish(work, info, st, today):
     for oid in job["ids"]:
         _filed(work, oid, today)
     st[BANK_PAGE_KEY] = index
+    signing_note_refused(st, info.get(BANK_NOT_SIGNED))
     st[BANK_OUT] = [x for x in bank_listed(st) if x["id"] not in job["ids"]]
     return True
 

@@ -51,6 +51,7 @@ from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
+from .signatures import SIGNING_OWN, own_signing, signing_for_page
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit
 from .usage import (
@@ -1261,8 +1262,10 @@ def _deck_time(x):
 
 def deck_signing(st):
     """Whether the learner's deck may sign claims (#757): a signing page is set (`claims_signing`,
-    a slug by settings.py's check), so he is the owner whose signatures count."""
-    return bool(((st or {}).get("config") or {}).get("claims_signing"))
+    a slug by settings.py's check), so he is the owner whose signatures count, or the learner's own
+    page for a bank of their own (#841)."""
+    set_to = ((st or {}).get("config") or {}).get("claims_signing")
+    return own_signing(st) if set_to == SIGNING_OWN else bool(set_to)
 
 
 def signature_claim(text):
@@ -2808,6 +2811,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
         if deck_signing(st) and led.get("signing"):
             index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
+            index.update(signing_for_page(st))  # #841
         put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             sent = [deck_card(x) for x in c]

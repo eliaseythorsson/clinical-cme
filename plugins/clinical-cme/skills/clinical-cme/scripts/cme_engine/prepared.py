@@ -12,7 +12,7 @@ import re
 import sys
 import zlib
 
-from .bank_own import bank_publish
+from .bank_own import bank_publish, signatures_leave
 from .bank_place import own_bank
 from .card_readings import take_card_readings
 from .cards import (
@@ -62,7 +62,7 @@ from .claims_format import (
     read_readings_file,
 )
 from .claims_search import claims_found_ok
-from .claims_signing import claims_signing
+from .claims_signing import signs_claims
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
@@ -632,7 +632,7 @@ def cmd_finish_prepare(args):
             plan,
             today_from(args),
             revised=args.revised,
-            signing=claims_signing(st) is not None,
+            signing=signs_claims(st),
             signed_only=signed_only(st),
             helpers=helpers_on(st),
         )
@@ -1028,6 +1028,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             secret = None  # already in the ledger: no write for it
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
+    banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
     # what the checker read of earlier rounds' cards on a figure (#773): the next save releases them
@@ -1245,7 +1246,7 @@ def submission_checksum(doc):
     return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
-def _round_claims(work):
+def round_claims(work):
     """The claims the round in the work folder carries (ROUND_CLAIMS_FILE's `parts`), when they
     are the plan's: brought by the `start` that took this plan from a prepared round, whose key
     both hold. None otherwise."""
@@ -1293,7 +1294,7 @@ def round_submission(work, st, rnd, created, warnings=None):
     if os.path.isfile(path):
         os.remove(path)
     place, inbox = own_bank(st), claims_inbox(st)
-    parts = _round_claims(work) if place or inbox else None
+    parts = round_claims(work) if place or inbox else None
     if not parts:
         return None
     graded = {
@@ -1425,7 +1426,7 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     date = iso(today)
     points = checks_bank_points()
     bank = {}  # the bank claims this round cited, by id, with their points
-    for part in (_round_claims(work) or {}).values():
+    for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
             bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})

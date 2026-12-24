@@ -306,6 +306,7 @@ LEDGER_CARRIED = {
     PAGE_LINK: str,
     "claims_out": list,  # bank_own.BANK_OUT
     "claims_page": dict,  # bank_own.BANK_PAGE_KEY
+    "signing": dict,  # claims_signing.SIGNING_KEY
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
@@ -313,6 +314,7 @@ CONFIG_NULLABLE = {
     "claims_bank": str,
     "claims_inbox": str,
     "claims_signing": str,
+    "signing_reminder_days": int,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,

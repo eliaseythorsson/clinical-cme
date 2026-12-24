@@ -23,6 +23,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .signatures import claims_signature_problem, signature_apply, signature_holds, signature_order
 
 # ---------------------------------------------------------------- what a round adds, merged into the bank
 #
@@ -41,7 +42,16 @@ from .claims_format import (
 BANK_OUT_KIND = "claims_out"
 BANK_OUT_SUMMED = ("id", "created", "round", "claims", "readings", "findings", "disputed", "engine")
 BANK_OUT_LISTS = ("claims", "readings", "findings", "disputed")
-BANK_OUT_FIELDS = ("kind", "checksum") + BANK_OUT_SUMMED
+# what the learner signed on their own page (#841): in a document, and in its sum, only when it holds any
+BANK_OUT_SIGNATURES = "signatures"
+BANK_OUT_FIELDS = ("kind", "checksum", BANK_OUT_SIGNATURES) + BANK_OUT_SUMMED
+BANK_REFUSED_SIGNATURES = "refused_signatures"  # beside the counts: {entry id: {"why", "reason"}}
+BANK_SIGNATURE_WHY = {
+    "changed": "the claim has changed since you signed it: look at it again",
+    "doubt": "the claim was in doubt by then: settle it here",
+    "other": "the claim cannot be changed so",
+    "unknown": "your bank does not hold this claim",
+}
 BANK_FINDINGS = "candidates/findings.jsonl"
 BANK_DISPUTED = "candidates/disputed.jsonl"
 BANK_CANDIDATES = "candidates"  # as bank_part takes it: where a page bank keeps both
@@ -54,6 +64,8 @@ class BankFileRefused(ValueError):
 
 def bank_out_checksum(doc):
     body = {k: doc.get(k) for k in BANK_OUT_SUMMED}
+    if BANK_OUT_SIGNATURES in doc:
+        body[BANK_OUT_SIGNATURES] = doc[BANK_OUT_SIGNATURES]
     text = json.dumps(body, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
 
@@ -64,8 +76,10 @@ def bank_out_problem(doc):
         return "not a round's document for the bank"
     if set(doc) - set(BANK_OUT_FIELDS):
         return "it holds what this version does not know: update the plugin"
-    if not isinstance(doc.get("id"), str) or not all(
-        isinstance(doc.get(k), list) for k in BANK_OUT_LISTS
+    if (
+        not isinstance(doc.get("id"), str)
+        or not all(isinstance(doc.get(k), list) for k in BANK_OUT_LISTS)
+        or not isinstance(doc.get(BANK_OUT_SIGNATURES, []), list)
     ):
         return "not in form"
     if doc.get("checksum") != bank_out_checksum(doc):
@@ -77,8 +91,8 @@ def bank_out_subtopics(doc):
     """The sub-topics whose bank files a document needs; those of a line out of form left out."""
     points = [
         x.get("point")
-        for k in ("claims", "readings", "disputed")
-        for x in doc[k]
+        for k in ("claims", "readings", "disputed", BANK_OUT_SIGNATURES)
+        for x in doc.get(k) or []
         if isinstance(x, dict)
     ]
     # by the format's own pattern: a sub-topic goes into a path
@@ -118,7 +132,36 @@ def _appended(text, lines):
     return text + "".join(x + "\n" for x in lines)
 
 
-def _merge_subtopic(files, sid, claims, readings, counts, aside):
+def _merge_signatures(bank, sigs, counts, refused):
+    """The bank after the learner's own entries, in the order of their times; those that no longer
+    hold go into `refused` ({entry id: {"why", "reason"}})."""
+    for sig in sorted(sigs, key=signature_order):
+        claim = next((c for c in bank["claims"] if c["id"] == sig["claim"]), None)
+        why = "unknown" if claim is None else signature_holds(claim, sig)
+        after = None if why else signature_apply(bank, sig, sig["claim"])
+        if after and after["changed"]:
+            bank = after
+            counts[BANK_OUT_SIGNATURES] += 1
+        elif why or sig["action"] == "edit":
+            why = why or "other"
+            counts["refused"] += 1
+            refused[str(sig.get("id"))] = {"why": why, "reason": BANK_SIGNATURE_WHY[why]}
+        else:
+            counts["passed_over"] += 1  # an objection to a claim that is held back already
+    return bank
+
+
+def _filed(record):
+    """A record as its bank file has it: an open dispute reads as contested and unsigned, since a
+    file holds no dispute (as the bank's own tools write it)."""
+    out = {k: v for k, v in record.items() if k not in CLAIM_PRIVATE}
+    if record.get("dispute") and out.get("standing") not in ("withdrawn", "lapsed"):
+        out["standing"] = "contested"
+        out.pop("signed", None)
+    return out
+
+
+def _merge_subtopic(files, sid, claims, readings, counts, aside, sigs=(), refused=None):
     """The changed texts of one sub-topic's two files."""
     rel, read_rel = bank_path(sid), bank_readings_path(sid)
     text, read_text = files.get(rel) or "", files.get(read_rel) or ""
@@ -155,7 +198,8 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
             continue
         counts["readings"] += 1
         new.append(claim_reading_line(reading))
-    now = [{k: v for k, v in c.items() if k not in CLAIM_PRIVATE} for c in bank["claims"]]
+    bank = _merge_signatures(bank, sigs, counts, refused)
+    now = [_filed(c) for c in bank["claims"]]
     out = {}
     if [c for c in now if before.get(c["id"]) != c]:
         # a claim that did not change keeps its line, byte for byte
@@ -177,19 +221,19 @@ def bank_merge(files, doc, aside=()):
     problem = bank_out_problem(doc)
     if problem:
         raise BankFileRefused(problem)
-    counts = dict.fromkeys(BANK_OUT_LISTS + ("passed_over", "refused"), 0)
-    by_sid = {sid: ([], []) for sid in bank_out_subtopics(doc)}
-    for n, kind in enumerate(("claims", "readings")):
-        for line in doc[kind]:
+    counts = dict.fromkeys(BANK_OUT_LISTS + (BANK_OUT_SIGNATURES, "passed_over", "refused"), 0)
+    by_sid = {sid: ([], [], []) for sid in bank_out_subtopics(doc)}
+    for n, kind in enumerate(("claims", "readings", BANK_OUT_SIGNATURES)):
+        for line in doc.get(kind) or []:
             point = line.get("point") if isinstance(line, dict) else None
             sid = claim_subtopic(point) if isinstance(point, str) else None
-            if sid in by_sid:
+            if sid in by_sid and not (n == 2 and claims_signature_problem(line)):
                 by_sid[sid][n].append(line)
             else:
                 counts["refused"] += 1
-    out = {}
-    for sid, (claims, readings) in sorted(by_sid.items()):
-        out.update(_merge_subtopic(files, sid, claims, readings, counts, aside))
+    out, refused = {}, {}
+    for sid, (claims, readings, sigs) in sorted(by_sid.items()):
+        out.update(_merge_subtopic(files, sid, claims, readings, counts, aside, sigs, refused))
     for kind, rel, test, key in (
         ("findings", BANK_FINDINGS, claim_finding_problems, lambda x: x["id"]),
         ("disputed", BANK_DISPUTED, claim_disputed_problems, lambda x: (x["claim"], x["round"])),
@@ -208,4 +252,6 @@ def bank_merge(files, doc, aside=()):
                 counts[kind] += 1
         if new:
             out[rel] = _appended(files.get(rel), new)
+    if refused:
+        counts[BANK_REFUSED_SIGNATURES] = refused
     return out, counts

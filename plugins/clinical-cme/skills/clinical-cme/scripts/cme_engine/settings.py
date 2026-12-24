@@ -24,6 +24,7 @@ from .ledger import fill_defaults, to_previous
 from .network import suggest_network, take_network
 from .page import position_lapses, set_page_link
 from .record import lapse_positions, position_for_round, standing_positions
+from .signatures import SIGNING_OWN
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
@@ -400,8 +401,14 @@ def check_setting_changes(changes):
     if "claims_bank" in changes:
         changes["claims_bank"] = bank_place_value(changes["claims_bank"])
     v = changes.get("claims_signing")
-    if v is not None and not (isinstance(v, str) and CLAIMS_SIGNING_RE.match(v)):
-        die("config.claims_signing must be the signing page's slug (a UUID) or null")
+    if v not in (None, SIGNING_OWN) and not (isinstance(v, str) and CLAIMS_SIGNING_RE.match(v)):
+        die(
+            "config.claims_signing must be \"page\" (the learner's own page), a signing page's slug "
+            "(a UUID) or null"
+        )
+    v = changes.get("signing_reminder_days")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 365):
+        die("config.signing_reminder_days must be whole days from 0 (never) to 365, or null")
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
         die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
     if "usage" in changes and changes["usage"] not in USAGE_MODES:
