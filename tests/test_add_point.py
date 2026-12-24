@@ -53,9 +53,24 @@ def subs(bp):
     return cme.bp_subtopics({"blueprint": bp})
 
 
-@pytest.mark.parametrize("sid", ["CARD-01a", "WH-03b", "WH-04a"])
-def test_the_point_comes_last_and_nothing_else_changes(folder, sid):
+def with_room(bp, ends=None):
+    """The sub-topics that can take a point, in the blueprint's order; `ends`: only those that also
+    end their "topic" or "domain", so that another heading follows. Which these are changes with
+    every point added, so no test names one."""
+    all_, most = subs(bp), max(len(i["points"]) for i in subs(bp).values())
+    ids = list(all_)
+    return [
+        s
+        for s, after in zip(ids, ids[1:] + [None])
+        if len(all_[s]["points"]) < most
+        and (ends is None or after is None or all_[s][ends] != all_[after][ends])
+    ]
+
+
+@pytest.mark.parametrize("ends", [None, "topic", "domain"])
+def test_the_point_comes_last_and_nothing_else_changes(folder, ends):
     old = read(folder)
+    sid = with_room(old, ends)[-1 if ends else 0]
     lines = (folder / "blueprint.md").read_text(encoding="utf-8").split("\n")
     n = len(subs(old)[sid]["points"])
     assert add(folder, sid) == {"ok": True, "point": "%s#%d" % (sid, n + 1), "text": LINE}
@@ -79,11 +94,12 @@ def test_what_is_refused_writes_nothing(folder):
     files = [folder / "blueprint.md", folder / "blueprint.json", checkout(folder) / PIN]
     before = [p.read_bytes() for p in files]
     full = next(s for s, i in subs(read(folder)).items() if len(i["points"]) == 5)
-    there = subs(read(folder))["CARD-01a"]["points"][0]
+    room = with_room(read(folder))[0]
+    there = subs(read(folder))[room]["points"][0]
     for sid, line, says in (
         ("CARD-99z", LINE, "no sub-topic"),
-        ("CARD-01a", "Whether a widget needs oil", "in brackets"),
-        ("CARD-01a", there, "already"),
+        (room, "Whether a widget needs oil", "in brackets"),
+        (room, there, "already"),
         (full, LINE, "the most"),
     ):
         assert says in add(folder, sid, line)["error"]
@@ -99,7 +115,8 @@ def test_the_tests_the_procedure_names_pass_after_a_point(tmp_path):
     skip = shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", ".ruff_cache")
     shutil.copytree(ROOT, str(root), ignore=skip)
     folder = root / os.path.relpath(TEMPLATES, ROOT)
-    tag = subs(read(folder))["CARD-01a"]["points"][0].rpartition("[")[2]
+    sid = with_room(read(folder))[0]
+    tag = subs(read(folder))[sid]["points"][0].rpartition("[")[2]
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
 
@@ -108,9 +125,9 @@ def test_the_tests_the_procedure_names_pass_after_a_point(tmp_path):
         return subprocess.run(argv, cwd=str(root), env=env, capture_output=True, text=True)
 
     line = "Whether a widget needs oil [" + tag
-    done = run("maintain.py", "add-point", "--subtopic", "CARD-01a", "--point", line)
+    done = run("maintain.py", "add-point", "--subtopic", sid, "--point", line)
     assert json.loads(done.stdout)["ok"], done.stdout + done.stderr
-    assert subs(read(folder))["CARD-01a"]["points"][-1] == line
+    assert subs(read(folder))[sid]["points"][-1] == line
     done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", *named)
     assert done.returncode == 0, done.stdout[-3000:]
 
@@ -120,12 +137,13 @@ def test_a_total_that_is_not_the_blueprints_is_refused(folder):
     text = re.sub(r"(?m)^POINTS = \d+", "POINTS = 7", pin.read_text(encoding="utf-8"))
     pin.write_text(text, encoding="utf-8")
     before = (folder / "blueprint.md").read_bytes()
-    assert "does not hold POINTS" in add(folder, "CARD-01a")["error"]
+    assert "does not hold POINTS" in add(folder, with_room(read(folder))[0])["error"]
     assert (folder / "blueprint.md").read_bytes() == before
 
 
 def test_two_files_that_do_not_agree_are_refused(folder):
     bp = read(folder)
+    sid = with_room(bp)[0]
     bp["CARD"]["weight"] = 0.1
     (folder / "blueprint.json").write_text(json.dumps(bp), encoding="utf-8")
-    assert "do not agree" in add(folder, "CARD-01a")["error"]
+    assert "do not agree" in add(folder, sid)["error"]

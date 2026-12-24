@@ -38,8 +38,12 @@ REST = (
     "FROM THE REST OF THE DOCUMENT (take what limits your facts into your claims; write no claim"
     " from these lines; a warning that names no drug may be missing: `search`)"
 )
-REPEATS = "PAGES OF THIS UNIT THAT REPEAT OTHERS (write from the full text; what it lacks, compare)"
+REPEATS = (
+    "PAGES OF THIS UNIT THAT REPEAT OTHERS (the full text earns the claims, in this part or another:"
+    " write from these pages only a fact it lacks; `search` shows what it says)"
+)
 PAGE = "---- PDF p. %d"
+NOTICES = "---- NOTICES ON THESE PAGES (they go before the text above)"
 ROOM = 1500  # words of other pages' recommendations and warnings that a unit gets at most
 WARNED = 1000  # words, apart from these, of what withdraws or contraindicates a drug of the unit
 CLAIMS_ROOM = 800  # words of claims from other pages at most
@@ -56,9 +60,10 @@ class Document:
     {page: [recommendation as the index read it]}; `held`: the live claims of it, the bank's and the
     run's; `near`:
     [(sub-topic, label, [decision])] whose decision points name it; `notices`: the run's
-    `notices.jsonl` rows of it."""
+    `notices.jsonl` rows of it; `room`: words of the rest of the document, where not `ROOM`."""
 
-    def __init__(self, name, tag, pages, rows, held, near, notices=()):
+    def __init__(self, name, tag, pages, rows, held, near, notices=(), room=None):
+        self.room = ROOM if room is None else room
         self.name, self.tag, self.pages, self.rows = name, tag, pages, rows
         self.held, self.near, self.notices = held, near, list(notices)
         self._about = self._says = self._repeated = None
@@ -92,9 +97,14 @@ class Document:
                     yield page, what, x, names, set(words(x))
 
     def drugs(self, nums):
-        """The drugs and classes that a unit's pages name, and the classes of those drugs."""
+        """The drugs and classes that a unit's pages name, the classes of those drugs, and of a
+        class it names the drugs that the document names: a warning on ramipril is one on what a
+        page says of "ACE inhibitors"."""
         named = {n for p in nums for n in self.about().names[p - 1]}
         named = {n for n in named if kind_of(n) in ("drug", "class")}
+        classes = {n for n in named if kind_of(n) == "class"} - WIDE
+        everywhere = {n for page in self.about().names for n in page if kind_of(n) == "drug"}
+        named |= {n for n in everywhere if classes & set(family(n)[1:])}
         return named | {f for n in named for f in family(n) if f not in WIDE}
 
     def repeated(self):
@@ -323,7 +333,7 @@ def whole_document(doc, nums):
         return []
     first, left, _ = choose(list(stops), WARNED)
     rest = [row for row in scored if row not in stops]
-    chosen, left, twice = choose(rest + left, ROOM)
+    chosen, left, twice = choose(rest + left, doc.room)
     unseen = collections.defaultdict(set)
     for row in left:
         for name in stops.get(row, ()):
@@ -365,7 +375,7 @@ def notices(doc, nums):
         "- %s%s" % ("p. %d: " % n["page"] if n.get("page") is not None else "", n["text"])
         for n in mine
     ]
-    return ["\n---- NOTICES ON THESE PAGES (they go before the text above)"] + lines if mine else []
+    return ["\n" + NOTICES] + lines if mine else []
 
 
 BEFORE = [subtopics_of, held_claims, held_elsewhere, whole_document, repeats, page_before]

@@ -93,6 +93,23 @@ def test_a_unit_goes_from_its_reader_to_two_others_and_is_done(run, capsys):
     assert run.json(capsys, "status") == {"parts": 1, "settled": 1}
 
 
+def test_nothing_new_is_given_while_ones_own_check_fails(run, capsys):
+    run.next("w1", capsys)
+    run.batch.write("out/D000-01.jsonl", [dict(DOSE, page=9)])
+    assert run.next("w1", capsys).startswith("YOURS FIRST\nwork/D000-01: ")
+    assert run.next("w2", capsys) == "WAIT\n"  # another is not held up by it
+    assert run.batch.read(DOSE) == 0
+    run("advance", "--once")
+    run.next("w2", capsys)
+    run.batch.votes(1, "A", {"n": 1, "v": "fix", "why": "condition"})
+    assert run.next("w2", capsys).startswith("YOURS FIRST\nwork/D000-01: ")
+    run.batch.votes(1, "A", *ok(1))
+    assert run.next("w2", capsys) == "WAIT\n"
+    run.write("STOP", "")
+    run.batch.votes(1, "A", {"n": 1, "v": "fix", "why": "condition"})
+    assert run.next("w2", capsys) == "FINISHED\n"
+
+
 def test_the_check_an_assignment_names_runs_as_it_stands(run, capsys):
     got = run.next("w1", capsys)
     run.batch.write("out/D000-01.jsonl", [DOSE])
@@ -291,6 +308,21 @@ def test_an_audit_draws_the_same_claims_for_the_same_seed(run, capsys):
     assert "in/D000-01.txt p. 2 | WID-01a#1 | dose | " in first.replace(os.sep, "/")
     run(*args)
     assert run.text("audit/a.txt") == first
+
+
+def test_an_audit_draws_claims_with_their_corrections(run, capsys):
+    finish(run, DOSE, PLAIN)
+    dose, plain = [c["id"] for c in run.batch.finals()]
+    new = "In dry levers start sprocketol at 5 mg once daily."
+    run.lines(
+        "work/amend.jsonl",
+        {"id": dose, "to": {"statement": new}},
+        {"id": plain, "drop": True},
+    )
+    run("audit-sample", "work", "--name", "a", "--claims", 9, "--seed", 4)
+    text = run.text("audit/a.txt")
+    assert new in text and len(text.splitlines()) == 1
+    assert DOSE["statement"] not in text and PLAIN["statement"] not in text
 
 
 # ---------------------------------------------------------------- checks by script

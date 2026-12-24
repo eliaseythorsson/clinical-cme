@@ -41,6 +41,12 @@ the top of its part what it does.
    repository that keeps the run, on an empty branch of its own: `git checkout --orphan NAME`, then
    `git rm -rf .`; the clone lies outside the run). Then `$TOOL split-index $RUN`: many agents
    open one small index each instead of the whole.
+   Two entries make a part cheaper and are **off unless the owner asks for them** (#833):
+   `"short_rounds": true` gives the reviewers of rounds 2 and 3 a sheet with the cited pages on it in
+   place of the whole part, and `"rest_words": 700` a part fewer words of the rest of its document than
+   the usual 1,500 (what contraindicates its own drugs keeps its own room). Set the second before `batch`.
+   The first may be switched on in a run under way: `advance` prints the open sheets of those rounds
+   again, with their pages, and until then their reviewers are told to read the whole part.
 3. `$TOOL batch $RUN b01`, `b02` and so on: about 70 parts each, the documents that most decision
    points name first.
 
