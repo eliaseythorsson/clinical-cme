@@ -90,7 +90,9 @@ def card_has_figure(card):
 def card_holds(card, held):
     """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
     figure the card states, and its patients; true of a card that states none (#840)."""
-    return text_holds(card_statement(card), held, _card_year(card), card.get("context") or "")
+    return text_holds(
+        card_statement(card), held, _card_year(card), card.get("context") or "", card=True
+    )
 
 
 def signing_frees(st, e):

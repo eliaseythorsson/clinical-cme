@@ -720,10 +720,12 @@ def _no_edition(text):
     return _EDITION.sub(" ", _one_spelling(text))
 
 
-def text_holds(text, held, year=0, context=""):
+def text_holds(text, held, year=0, context="", card=False):
     """Whether one of `held` (claim_holds of each claim it cites) holds what a text says of figures and
     people. `context`: a card's own, held sentence by sentence (the comment above). A text that states no
-    figure is held only to what claims on a figure negate: it may not turn them all round."""
+    figure is held only to what claims on a figure negate: it may not turn them all round. `card`: the text
+    is a card's front, which keeps its claim's conditions too (_keeps); a key's sentence is of a patient
+    whose conditions the question has given."""
     said = [s for s in re.split(r"(?<=[.!?])\s+", " ".join(str(context or "").split())) if s]
     figures = [s for s in said if text_has_number(_SENTENCE_ONLY.sub(" ", s), year)]
     plain = [s for s in said if s not in figures]
@@ -735,11 +737,14 @@ def text_holds(text, held, year=0, context=""):
             return False
         if not figures and not ours:
             return True  # nothing here is on a figure
+    fronts = held  # those that may hold a card's front: it keeps what they tie to the figure
+    if card and stated:
+        fronts = [x for x in held if _keeps(_statement(x), text)]
     signed = {_statement(x) for x in held if x[0] == "signed"}
     free = signed and all(x[0] == "said" or _statement(x) in signed for x in held)
-    if free and (not stated or any(_holds(x, text) for x in held if _statement(x) in signed)):
+    if free and (not stated or any(_holds(x, text) for x in fronts if _statement(x) in signed)):
         return True
-    for one in held:
+    for one in fronts:
         front = not stated or _holds(one, text)
         if figures and not _holds_all(one, text, figures):
             front = front and all(
@@ -750,6 +755,29 @@ def text_holds(text, held, year=0, context=""):
         if front and not any(_adds(_statement(one), s) and not _warns(one, s, held) for s in plain):
             return True
     return False
+
+
+# What a claim ties to its figure, a card's front keeps: a front without `in suspected gout`, `with folic
+# acid` or `by slow infusion` states another dose, though every word of it is the claim's. Every clause
+# that one of _OPENS begins, and each word for a route or a rate; of a claim with several figures, whose
+# parts may stand alone, the opening clause and those words.
+_ROUTE_WORDS = re.compile(
+    r"(?i)\b(?:oral(?:ly)?|mouth|iv|intravenous\w*|im|intramuscular\w*|sc|subcutaneous\w*|inhal\w*"
+    r"|nebuli\w*|topical\w*|rectal\w*|infus\w*|bolus\w*|slow\w*|rapid\w*)\b"
+)
+
+
+def _keeps(statement, text):
+    """Whether a card's front says every condition of its claim (the comment above)."""
+    statement = _no_edition(statement)
+    whole, said = _clauses(statement), set(_words_said(_no_edition(text))[0])
+    one = sum(isinstance(w[0], tuple) for w in whole) + _loose(statement) == 1
+    inside = False
+    for n, (word, opens, ends, joined) in enumerate(whole):
+        inside = (opens and (one or not n)) or (inside and not ends and not joined)
+        if inside and isinstance(word, str) and word not in said:
+            return False
+    return all(_base(w) in said for w in _ROUTE_WORDS.findall(statement))
 
 
 def _warns(one, sentence, held):

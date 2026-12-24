@@ -583,3 +583,55 @@ def test_a_warning_that_a_cited_claim_carries_does_not_hold_the_card(warned, con
     on = {"cloze": FITS, "context": context, "date": "2026"}
     assert cme.card_holds(on, dosed + more) is goes
     assert not cme.card_holds(dict(on, cloze=OFF), dosed + more)  # its front is held all the same
+
+
+# ---------------------------------------------------------------- a front keeps its claim's conditions
+
+
+CONDITIONS = [
+    (
+        "In suspected gout, adults are given widgetol 5 mg once daily by mouth with folic acid.",
+        ["In suspected gout, ", " by mouth", " with folic acid", "suspected "],
+    ),
+    ("Widgetol 5 mg is given to adults by slow infusion.", [" by slow infusion", " slow"]),
+    (
+        "Widgetol 5 mg is given to adults by slow infusion over 30 minutes.",
+        [" by slow infusion over 30 minutes"],
+    ),
+    (
+        "Give intravenous widgetol 5 mg once daily to adults after dialysis.",
+        [" intravenous", " after dialysis"],
+    ),
+    ("In adults with gout and croup, widgetol 5 mg is given.", [" and croup"]),
+    ("In suspected gout, give widgetol 5 mg, then 3 mg in croup.", ["In suspected gout, "]),
+]
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+@pytest.mark.parametrize(
+    "statement, left_out", [(s, x) for s, some in CONDITIONS for x in some], ids=str
+)
+def test_a_cards_front_leaves_out_no_condition_of_its_claim(how, statement, left_out):
+    """Each of these is all in the claim's words and order, and states another dose without them."""
+    assert left_out in statement
+
+    def goes(text):
+        blank = text.replace("5 mg", "{{c1::5 mg}}", 1)
+        return cme.card_holds({"cloze": blank, "context": "", "date": "2026"}, [(how, statement)])
+
+    assert goes(statement)
+    assert not goes(statement.replace(left_out, ""))
+
+
+def test_a_condition_left_out_by_two_equal_forms_holds_the_card():
+    said = "In suspected gout, adults are given widgetol 5 mg once daily by mouth."
+    claims = held(said, "adults", ("5", "", "mg", "once daily"))
+    front = {"context": "", "date": "2026"}
+    blank = said.replace("5 mg", "{{c1::5 mg}}")
+    assert cme.card_holds(dict(front, cloze=blank), claims)
+    moved = "Adults are given widgetol {{c1::5 mg}} once daily by mouth in suspected gout."
+    assert cme.card_holds(dict(front, cloze=moved), claims)
+    for left_out in ("In suspected gout, ", " by mouth"):
+        assert not cme.card_holds(dict(front, cloze=blank.replace(left_out, "")), claims)
+    # a key is of a patient whose conditions the question gives
+    assert cme.text_holds("Adults are given widgetol 5 mg once daily by mouth.", claims)
