@@ -404,7 +404,7 @@ def _disputes(work, st):
     path = os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *BANK_DISPUTED.split("/"))
     if not own_signing(st) or not os.path.isfile(path):
         return {}
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8", errors="replace") as fh:  # a damaged line is passed over
         return disputes_before(fh.read())
 
 

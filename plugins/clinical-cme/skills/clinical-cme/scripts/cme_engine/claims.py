@@ -34,6 +34,7 @@ from .claims_format import (
     bank_readings_path,
     bank_text_known,
     claim_needs_signature,
+    claim_read_in_run,
     claim_reading_known,
     claim_reread,
     claim_reread_draw,
@@ -68,6 +69,7 @@ from .readings import (
     figures_agreed,
     forms_before,
     kept_reading,
+    once_more_waits,
     waits_to_be_signed,
 )
 from .usage import claims_first, claims_reread, signed_only
@@ -222,7 +224,8 @@ def claims_read_readings(work, sid, found):
     except (OSError, UnicodeDecodeError):
         return [], 1
     text = bank_text_known(text, claim_reading_known)
-    readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
+    held = {c["id"]: c for c in found}
+    readings, problems = read_readings_file(text, point=sid, claims=held, own=True)
     return readings, len(problems)
 
 
@@ -479,6 +482,8 @@ def cmd_claims(args):
         for c in chosen:
             cid = c["id"]
             number = c["point"].partition("#")[2]
+            if number and int(number) > len(labels) > 0:
+                number = ""  # a point newer than this ledger's own blueprint (issue #808)
             applies = "point %s" % number if number else "every point of the sub-topic"
             for p in entry.get("points") or []:
                 if not number or p["point"] == c["point"]:
@@ -489,7 +494,7 @@ def cmd_claims(args):
             one["reread"] = cid in rereads
             if cid in rereads:
                 one["reread_why"] = rereads[cid]
-                once_more = signed_only(st) or cid not in forms
+                once_more = once_more_waits(st, c, forms)
                 one["if_confirmed"] = claims_if_confirmed(beside[sid], cid, rnd, today, once_more)
             if cid in private:
                 one["private_passage"] = private[cid]
@@ -641,7 +646,9 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             x
             for cid in ids
             if cid in have
-            for x in claim_holds(have[cid], kept_reading(st, have[cid]))
+            for x in claim_holds(
+                have[cid], kept_reading(st, have[cid]), claim_read_in_run(have[cid])
+            )
         ]
         return card_holds(e["card"], held)
 

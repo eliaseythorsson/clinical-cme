@@ -22,6 +22,7 @@ RETIRED = {
     "EMRG-01": "RHEUM-04a",
 }
 DAY = dt.date(2026, 11, 20)
+POINTS = 1056  # every sub-topic's together; `maintain.py add-point` raises it (issue #808)
 
 
 def read(path):
@@ -146,7 +147,7 @@ def test_areas_counts_and_weights_follow_the_proposal():
         assert sum(1 for i in live.values() if i["domain"] == d) == diseases, d
         assert sum(1 for i in subs.values() if i["domain"] == d) == subtopics, d
     assert len(live) == 144 and len(subs) == 347
-    assert sum(len(i.get("points") or []) for i in subs.values()) == 1056
+    assert sum(len(i.get("points") or []) for i in subs.values()) == POINTS
     # the header says so too
     assert "16 areas, 144 diseases and\n347 sub-topics" in read(MD)
     # a disease with no sub-topics is a one-level topic: only the meta-skill

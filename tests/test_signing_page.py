@@ -15,6 +15,7 @@ import pytest
 import examples
 import folio
 import test_own_bank
+import test_second_source as second
 from examples import cme
 from second_reading import verdict_line
 from test_cards import card
@@ -832,6 +833,8 @@ def test_a_signature_settles_no_dispute_of_its_day_or_later(tmp_path, day, after
     out, counts = cme.bank_merge(files, doc)
     assert json.loads(out.get(POINT_FILE, files[POINT_FILE]))["standing"] == after
     assert ("refused_signatures" in counts) is (after == "contested")
+    both = cme.bank_merge({POINT_FILE: text}, out_doc(disputed=[dispute], signatures=[sig]))[0]
+    assert json.loads(both[POINT_FILE])["standing"] == after  # in one document too
     # used at once, from the files as the engine lays them out
     nxt = Next(tmp_path / "w")
     os.makedirs(nxt.p("claims_bank", "candidates"))
@@ -876,3 +879,137 @@ def test_a_bank_moved_while_signatures_wait_takes_them_in_the_repository(tmp_pat
     assert cme.signing_merged(st) == "2026-11-04T10:00:00Z"
     held = hub.rows(cme.bank_path(sids[0]))[0]
     assert held["standing"] == "signed"
+
+
+@pytest.mark.parametrize("bank", ["page", REPO])
+def test_the_disputes_come_with_the_bank_whenever_its_claims_are_signed(tmp_path, hub, bank):
+    """Nothing waits to be merged, so only the signing asks for the list of disputes: without it a
+    signature older than a dispute would count at once, and nothing would say so."""
+    page, nxt, sids = full_page(tmp_path)
+    cid, point = "c-" + sids[0], sids[0]
+    row = claim(cid, point, "contested", statement="Widgets of %s are oiled." % point)
+    dispute = {"claim": cid, "point": row["point"], "round": "0123456789abcdef"}
+    dispute.update(date="2026-11-04", outcome="learner_right")
+    files = {cme.bank_path(point): bank_text(row), cme.BANK_DISPUTED: json.dumps(dispute) + "\n"}
+    ledger = page.folder / "data" / "state.json"
+    st = json.loads(ledger.read_text())
+    assert not st.get("claims_out")
+    st["config"].update(claims_signing="page", claims_bank=bank)
+    st["deck"] = {"signing": SINCE, "home": "page"}
+    if bank == REPO:
+        hub.push(files)
+    else:
+        for part in (cme.bank_part(point), cme.bank_part(cme.BANK_CANDIDATES)):
+            held = {k: v for k, v in files.items() if cme.bank_part(k.split("/")[-1][:-6]) == part}
+            held = held or {cme.BANK_DISPUTED: files[cme.BANK_DISPUTED]}
+            doc = json.dumps(cme.bank_part_doc(part, held))
+            (page.folder / "data" / "bank" / (part + ".json")).write_text(doc)
+            st["claims_page"]["parts"][part] = cme.bank_part_size(held)
+    info = nxt.read_json("work.json")
+    asked = cme.bank_fetch(nxt.path, info, st, [point])
+    bring(page, asked["read"])
+    if asked["run"]:
+        assert hub.sh(asked["run"])[0] == 0
+    assert cme.bank_read(nxt.path, info, st, [point])["state"] == "ok"
+    seen = dict({k: row[k] for k in cme.CLAIMS_SEEN}, standing="contested")
+    for day, counts in (("04", {"doubt": 1, "applied": 0}), ("05", {"applied": 1})):
+        sig = summed(entry(cid), point=row["point"], seen=seen, at="2026-11-%sT09:00:00.000Z" % day)
+        deck_file(nxt, [sig], read="2026-11-06T10:00:00Z")
+        with open(cme.claims_bank_file(nxt.path, point), encoding="utf-8") as fh:
+            rows, _ = cme.read_bank_file(fh.read(), point=point)
+        said = cme.claims_signed_read(nxt.path, st, cme.bank_from_files(rows, []))[1]
+        assert {k: said.get(k) for k in counts} == counts
+
+
+# ---------------------------------------------------------------- signatures and a second source (#796)
+
+
+def two_sources():
+    """({path: text}, the claims) of a bank whose claims A and B corroborate each other."""
+    claims_ = {c["id"]: c for c in second.both(second.pair())["claims"]}
+    files = {
+        cme.bank_path(cme.claim_subtopic(c["point"])): cme.claim_line(c) + "\n"
+        for c in claims_.values()
+    }
+    return files, claims_
+
+
+def on(c, action, day="2026-12-26", **more):
+    seen = dict({k: c[k] for k in cme.CLAIMS_SEEN}, standing=c["standing"])
+    at = day + "T09:00:00.000Z"
+    return summed(entry(c["id"], action, at=at), point=c["point"], seen=seen, **more)
+
+
+def standing_now(files):
+    rows = [json.loads(x) for rel in files for x in files[rel].splitlines() if "claims/" in rel]
+    return cme.new_bank([cme.claim_record(c) for c in rows])
+
+
+@pytest.mark.parametrize("at_hand", [True, False])
+@pytest.mark.parametrize("action", ["dispute", "withdraw", "edit"])
+def test_a_claim_objected_to_or_edited_is_no_second_source_any_more(action, at_hand):
+    files, held = two_sources()
+    assert second.uses(standing_now(files)) == "AKTC BKTC"
+    more = {"note": "Not so."} if action == "dispute" else {}
+    if action == "edit":
+        more["edit"] = {"statement": held["A"]["statement"] + " Always."}
+    late = dict(on(held["B"], "sign"), seen=dict(held["B"], statement="Other words."))
+    sigs = [on(held["A"], action, **more)] + ([summed(late)] if at_hand else [])
+    doc = out_doc(signatures=sigs)
+    need = {rel: files[rel] for rel in cme.bank_rels(doc) if rel in files}
+    assert len(need) == (2 if at_hand else 1)
+    out, counts = cme.bank_merge(need, doc)
+    assert counts["signatures"] == 1 and counts["refused"] == int(at_hand)
+    assert list(counts.get("refused_signatures") or {}) == ([late["id"]] if at_hand else [])
+    after = standing_now({**files, **out})
+    b = next(c for c in after["claims"] if c["id"] == "B")
+    assert not cme.claim_uses(after, "B")["key"]  # judged from the claims, whatever B's note says
+    if at_hand:
+        assert not any(e["counts"] for e in b.get("same_fact") or [])
+
+
+def test_a_judgement_made_on_the_words_before_an_edit_does_not_come_back_with_it():
+    """One document with a reading that names a second source and an edit of an earlier day."""
+    bank = second.steps(second.pair(), second.read("A"))
+    held = {c["id"]: c for c in bank["claims"]}
+    files = {
+        cme.bank_path(cme.claim_subtopic(c["point"])): cme.claim_line(c) + "\n"
+        for c in held.values()
+    }
+    reading = second.read("B", same_as="A@RHEUM-01b")["reading"]
+    out, counts = cme.bank_merge(files, out_doc(readings=[reading]))
+    assert counts["readings"] == 1 and "same_fact" in out[cme.bank_path("RHEUM-01b")]
+    words = {"statement": held["A"]["statement"] + " Always."}
+    sig = on(held["A"], "edit", day="2026-12-20", edit=words)
+    out, counts = cme.bank_merge(files, out_doc(readings=[reading], signatures=[sig]))
+    assert counts["readings"] == counts["signatures"] == 1
+    after = standing_now({**files, **out})
+    assert not any("same_fact" in c for c in after["claims"])
+
+
+def test_a_signed_claim_keeps_its_second_source():
+    files, held = two_sources()
+    out, _ = cme.bank_merge(files, out_doc(signatures=[on(held["A"], "sign")]))
+    after = standing_now({**files, **out})
+    assert after["claims"][0]["standing"] == "signed" and second.uses(after) == "AKTC BKTC"
+
+
+# ---------------------------------------------------------------- who is asked to sign
+
+
+@pytest.mark.parametrize(
+    "context, asked",
+    [("", True), ("It eases widgets slowly.", True), ("Take 7 mg of widgetol.", False)],
+)
+def test_a_card_held_for_its_own_text_is_nobodys_to_sign(context, asked):
+    """Two claims, one waiting for a signature. The other, read alike twice, frees no context of its
+    own when the first is signed, as a claim signed itself would."""
+    first = dict(wid("a", kind="dose", statement=DOSE), standing="checked")
+    other = dict(wid("b", kind="dose", statement="Give gadgetol 9 mg once daily to adults."))
+    other["standing"] = "corroborated"
+    said = {"cloze": DOSE.replace("5 mg", "{{c1::5 mg}}"), "context": context, "rests_on": []}
+    said["rests_on"] = [first, other]
+    names = ["%s@%s" % (c["id"], c["point"]) for c in (first, other)]
+    e = {"card": said, "claims": names[:1], "all": names}
+    assert cme.signing_frees({}, e) is asked
+    assert cme.signing_frees({}, dict(e, claims=names)) is True  # both signed: the context is free

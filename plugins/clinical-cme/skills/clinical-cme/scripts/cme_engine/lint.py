@@ -30,7 +30,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
-from .readings import claim_holds, reading_digest, text_holds, text_measures
+from .readings import claim_holds, reading_digest, text_has_number, text_holds
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
@@ -594,17 +594,22 @@ def repeated_claims_problem(folder, plan):
     ]
 
 
+_NO_FIGURE = re.compile(  # the only numbers of a key that are no figure: the paper's own
+    r"\bQ\d+\b|\b(?:topic|question|option|part)\s+\d+(?=\s*(?:[.,;:)](?!\d)|\Z|(?:is|and)\b))"
+    r"|\A\s*\d\d?[.)]\s+(?=\S)",
+    re.I,
+)
+
+
 def key_beyond(prose, held_to):
     """The first sentence of a key's prose that states a figure or patients that no claim it cites
-    holds (#840), or None; a sentence that cites none is held to the key's claims."""
+    holds (#840), or turns round what they say, or None; one that cites none is held to all of the key's."""
     every = citation_ids(prose)
     for sentence in block_sentences(prose) if every else ():
         ids = citation_ids(sentence)
-        said = re.sub(r"\bQ\d+\b", " ", strip_citations(sentence))
+        said = _NO_FIGURE.sub(" ", strip_citations(sentence))
         held = [x for cid in ids or every for x in held_to.get(cid, [])]
-        if not ids and not text_measures(said):
-            continue  # a bare number in a sentence of no source: "Topic 1", "2 points"
-        if not text_holds([said], held, strict=bool(ids)):
+        if (ids or text_has_number(said)) and not text_holds(said, held):
             return sentence
     return None
 
@@ -635,8 +640,8 @@ def forms_note(folder, plan):
     unlike = _unlike_claims(folder, names, held)
     if unlike:
         out.append(
-            "%s: a figure or its patients are not as one claim cited there has them, so it will wait or "
-            "be marked unsigned (figure_form.md, the last rule)" % ", ".join(unlike)
+            "%s: not in the words of one claim cited there, with its figures and patients, so it will wait "
+            "or be marked unsigned (author_claims.md §3)" % ", ".join(unlike)
         )
     return out
 

@@ -501,7 +501,9 @@ def test_a_claim_without_its_writers_form_has_one_reading(tmp_path):
         ("Stop widgetol when the torque is above {{c1::5.5 mg/L}}.", False),
         ("Stop widgetol at a torque of {{c1::5.5 mmol/L or more}}.", False),
         ("Stop widgetol {{c1::daily}} when the torque is above 5.5 mmol/L.", False),
-        ("A 2025 text: watch IL-6 in adults when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("A 2025 text: watch IL-6 in adults when the torque is above {{c1::5.5 mmol/L}}.", False),
+        ("A 2025 text: stop widgetol in adults if the torque is above {{c1::5.5 mmol/L}}.", False),
+        ("A 2025 text: stop widgetol in adults when torque is above {{c1::5.5 mmol/L}}.", True),
     ],
 )
 def test_a_card_says_no_other_figure_than_its_claim(tmp_path, card, stated):
@@ -555,8 +557,287 @@ def held_to(statement, kind="dose", signed=False):
 )
 def test_no_card_of_the_reviews_goes_by_its_claim(claimed, card, signed):
     held = held_to(claimed, signed=signed)
-    assert held and cme.text_holds([claimed], held, strict=True)
-    assert not cme.text_holds([card], held, strict=True)
+    assert held and cme.text_holds(claimed, held)
+    assert not cme.text_holds(card, held)
+
+
+# The fourth review's, and what else a closed rule must stop: (the claim, a text on it)
+MINUS = [
+    ("Start widgetol in adults at a T-score of %s or below.", "-2.5", "2.5"),
+    ("Give widgetol to adults with a base excess below %s mmol/L.", "-10", "10"),
+    ("Keep adults at a RASS of %s.", "-2 to 0", "2 to 0"),
+    ("Keep adults at a RASS of %s.", "0 to -2", "0 to 2"),
+    ("Keep adults at a RASS of %s.", "0 to -2", "0"),
+    ("Keep adults at a RASS of %s.", "-5 to -1", "-5 to 1"),
+    ("Store widgetol for adults at %s °C.", "-20", "20"),
+]
+
+
+@pytest.mark.parametrize("said, figure, without", MINUS)
+def test_a_minus_is_part_of_its_figure(said, figure, without):
+    claimed = said % figure
+    held = held_to(claimed, kind="threshold", signed=True)
+    for dash in ("-", "−", "–", "—", "- ", "− ", "minus "):
+        assert cme.text_holds(said % figure.replace("-", dash), held), dash
+    assert not cme.text_holds(said % without, held)
+    assert not cme.text_holds(claimed, held_to(said % without, kind="threshold", signed=True))
+    # nor where the claim needs no second reading
+    assert not cme.text_holds(said % without, held_to(claimed, kind="epidemiology"))
+
+
+def test_a_minus_stuck_to_a_word_is_not_lost():
+    held = held_to("Keep adults at a score of-2 points.", kind="threshold", signed=True)
+    assert cme.text_holds("Keep adults at a score of -2 points.", held)
+    assert not cme.text_holds("Keep adults at a score of 2 points.", held)
+
+
+BROUGHT = [
+    *(
+        "%s, also in %s." % (DOSE[:-1], who)
+        for who in (
+            "kids",
+            "CKD",
+            "seniors",
+            "minors",
+            "nursing mothers",
+            "schoolchildren",
+            "ESRD",
+            "AKI",
+            "diabetics",
+            "heart failure",
+            "veterans",
+        )
+    ),
+    *("%s, then %s of that." % (DOSE[:-1], x) for x in "½¼¾⅐⅞⅔"),
+    DOSE[:-1] + ", or 1½ tablets.",
+    DOSE[:-1] + ", or ② puffs.",
+    DOSE[:-1] + " (Ⅱ).",
+    DOSE[:-1] + " (II doses).",
+    DOSE[:-1] + ", or V mg.",
+    DOSE[:-1] + " unless frail.",
+    DOSE[:-1] + ", except in gout.",
+    DOSE[:-1] + ", for a decade.",
+    DOSE[:-1] + " with gadgetol.",
+    DOSE + " Octogenarians as well.",
+    DOSE + " Kids.",
+    "Never give widgetol 5 mg once daily to adults.",
+    "Do not give widgetol 5 mg once daily to adults.",
+    "Widgetol 5 mg once daily must not be given to adults.",
+    "Don't give widgetol 5 mg once daily to adults.",
+    "Avoid widgetol 5 mg once daily in adults.",
+    "Withhold widgetol 5 mg once daily in adults.",
+    "Give gadgetol 5 mg once daily to adults.",
+    "Give widgetol 5 mg once daily to non-adults.",
+    "Never give widgetol to adults.",
+]
+
+
+@pytest.mark.parametrize("how", ["form", "signed"])
+@pytest.mark.parametrize("card", BROUGHT)
+def test_a_text_brings_nothing_its_claim_has_not(card, how):
+    held = held_to(DOSE, signed=how == "signed")
+    assert not cme.text_holds(card, held)
+    if "." not in card[:-1]:  # a key is held sentence by sentence
+        assert cme.key_beyond(card[:-1] + " [qc1].", {"qc1": held})
+
+
+@pytest.mark.parametrize(
+    "card",
+    [
+        DOSE,
+        "In adults, give widgetol 5 mg once daily.",
+        "To adults give widgetol 5 mg once daily.",
+        "The answer is to give adults widgetol, five mg once daily.",
+    ],
+)
+def test_other_ways_to_say_the_same_still_go(card):
+    assert cme.text_holds(card, held_to(DOSE, signed=True))
+
+
+EXPLAINS = [  # a context sentence without a figure, in its own words: goes
+    "First choice in this group.",
+    "It is cleared by the kidney, so accumulation matters when function falls.",
+    "It is given with the penicillin, not instead of it.",
+    "Avoid NSAIDs, which blunt its effect.",
+    "Do not give it with antacids, which bind it.",
+    "Unlike the older drugs, it needs no monitoring.",
+    "It also protects against stroke, and lowers admissions as well.",
+    "At this dose the risk of bleeding is lower.",
+    "Once stable, follow them in primary care. A third-line drug is rarely needed.",
+    "The same trial showed fewer strokes.",
+    "It is also given in adults.",
+    "It is given so. The dose for adults is 5 mg once daily.",  # its figure, its words
+]
+TURNS_ROUND = [  # waits
+    "Use a higher dose when symptoms persist.",
+    "Double it when symptoms persist.",
+    "The dose should be reduced in frail people.",
+    "Then half of that.",
+    "Then ½ of that.",
+    "A tenth of it suffices.",
+    "Never give it.",
+    "Never give widgetol.",
+    "Do not use this drug.",
+    "Avoid widgetol in pregnancy.",
+    "It is contraindicated in this group.",
+    "Widgetol must not be given.",
+    "It is not recommended in CKD.",
+    "The same in children.",
+    "Also in CKD.",
+    "It applies equally to pregnant women.",
+    "The same dose is given to toddlers with croup.",
+    "Likewise in heart failure.",
+    "In nursing mothers as well.",
+    "Children too.",
+    "Seniors as well.",
+    "The maximum is 20 mg.",
+    "Children get 10 mg twice daily.",
+    "Give 5 mg twice daily to adults.",
+    "The dose for children is 5 mg once daily.",
+]
+
+
+FRONT = "Give widgetol {{c1::5 mg}} once daily to adults."
+
+
+def on_card(context, cloze=FRONT):
+    return {"cloze": cloze, "context": context, "date": "2021"}
+
+
+@pytest.mark.parametrize("context", EXPLAINS)
+def test_a_context_explains_in_its_own_words(context):
+    for more in (context, "This matters in gout. " + context):
+        assert cme.card_holds(on_card(more), held_to(DOSE)), more
+        assert cme.card_holds(on_card(more), held_to(DOSE, signed=True)), more
+        # the front is held all the same
+        front = DOSE.replace("5 mg", "{{c1::50 mg}}")
+        for signed in (False, True):
+            assert not cme.card_holds(on_card(more, front), held_to(DOSE, signed=signed)), more
+
+
+@pytest.mark.parametrize("context", TURNS_ROUND)
+def test_a_context_does_not_turn_its_claim_round(context):
+    for more in (context, "This matters in gout. " + context, context + " It hums."):
+        assert not cme.card_holds(on_card(more), held_to(DOSE)), more
+        # what a physician signed is held by the front alone
+        assert cme.card_holds(on_card(more), held_to(DOSE, signed=True)), more
+
+
+def test_a_signature_frees_the_context_of_its_own_claim_only():
+    """A second claim the card cites, on a figure nobody signed, is still held."""
+    held = held_to(DOSE, signed=True) + held_to("The gadgetol dose for adults is 3 mg once daily.")
+    assert len(held) == 2
+    assert cme.card_holds(on_card("It hums."), held)
+    assert cme.card_holds(on_card("A further dose may follow later."), held)
+    assert not cme.card_holds(on_card("The gadgetol dose for adults is 9 mg once daily."), held)
+    assert cme.card_holds(on_card("The gadgetol dose for adults is 3 mg once daily."), held)
+
+
+def test_another_dose_in_words_stands_only_where_the_claim_says_it():
+    said = "Give widgetol 5 mg once daily to adults, a lower dose than for gout."
+    held = held_to(said, signed=True)
+    held = [("read", held[0][1])]  # as two readers called it right, with no signature
+    for context, goes in (("A lower dose is given.", True), ("A higher dose is given.", False)):
+        assert cme.card_holds(on_card(context, said), held) is goes
+    apart = "Give widgetol 5 mg once daily to adults at higher risk."
+    assert not cme.card_holds(on_card("A higher dose is given.", apart), [("read", apart)])
+
+
+def test_the_figure_of_a_card_may_stand_in_its_context():
+    front = "Widgetol is the {{c1::first}} choice in gout."
+    for signed in (False, True):
+        assert cme.card_holds(on_card(DOSE, front), held_to(DOSE, signed=signed))
+    assert not cme.card_holds(on_card(DOSE.replace("5", "50"), front), held_to(DOSE))
+    assert not cme.card_holds(on_card(DOSE, front), [])
+
+
+def test_an_instruction_stands_in_both_or_in_neither():
+    never = "Do not give widgetol 5 mg once daily to adults."
+    for signed in (False, True):
+        held = held_to(never, signed=signed)
+        assert held and cme.text_holds(never, held)
+        assert not cme.text_holds(DOSE, held)
+
+
+@pytest.mark.parametrize(
+    "claimed, other",
+    [
+        (
+            "Give widgetol 5 mg twice daily to adults and 10 mg once daily to children.",
+            "Give widgetol 10 mg once daily to adults and 5 mg twice daily to children.",
+        ),
+        (
+            "Give widgetol 5 mg for gout and 10 mg for asthma in adults.",
+            "Give widgetol 5 mg for asthma and 10 mg for gout in adults.",
+        ),
+        (
+            "Give widgetol 5 mg for gout and 10 mg for asthma in adults.",
+            "Give widgetol 10 mg for gout in adults.",
+        ),
+    ],
+)
+def test_no_figure_changes_its_owner(claimed, other):
+    for signed in (False, True)["children" in claimed :]:  # a form has one group of patients
+        held = held_to(claimed, signed=signed)
+        assert cme.text_holds(claimed, held) and not cme.text_holds(other, held)
+
+
+def test_how_often_without_a_number_changes_no_owner_either():
+    said = "Give widgetol %s daily for gout and %s daily for asthma."
+    held = held_to(said % ("once", "twice"), signed=True)
+    assert cme.text_holds(said % ("once", "twice"), held)
+    assert not cme.text_holds(said % ("twice", "once"), held)
+    assert not cme.text_holds(said % ("twice", "twice"), held)
+
+
+def test_a_name_with_a_digit_keeps_its_last_one():
+    held = held_to("Give 5 mg at a WGT20 below 9 points.", signed=True)
+    assert not cme.text_holds("Give 5 mg at a WGT200 below 9 points.", held)
+    held = held_to("Give 5 mg if WGT200 falls.", signed=True)
+    assert not cme.text_holds("Give 5 mg if WGT20 falls.", held)
+
+
+def test_by_is_not_to():
+    held = held_to("Mortality fell by 20% in adults.", kind="threshold", signed=True)
+    assert not cme.text_holds("Mortality fell to 20% in adults.", held)
+
+
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("sign", "½⅓²Ⅳ②")
+def test_a_sign_that_is_a_number_is_seen_without_a_word_beside_it(sign, signed):
+    assert not cme.text_holds(DOSE + " " + sign, held_to(DOSE, signed=signed))
+
+
+def test_heart_failure_is_not_atrial_fibrillation():
+    said = "Give widgetol 5 mg once daily in %s."
+    held = held_to(said % "atrial fibrillation", signed=True)
+    assert cme.text_holds(said % "atrial fibrillation", held)
+    for other in ("heart failure", "atrial flutter", "CKD", "atrial fibrillation or gout"):
+        assert not cme.text_holds(said % other, held), other
+
+
+@pytest.mark.parametrize(
+    "key, beyond",
+    [
+        ("Target INR is 4 in adults. Tune it [qc1].", True),
+        ("The potassium limit is 6. Tune it [qc1].", True),
+        ("The dose is 50. Tune it [qc1].", True),
+        ("The dose is fifty. Tune it [qc1].", True),
+        ("The limit is one. Tune it [qc1].", True),
+        ("The cut-off is 3 points. Tune it [qc1].", True),
+        ("Take step 3. Tune it [qc1].", True),
+        ("Option 3 mg. Tune it [qc1].", True),
+        ("The dose is ½. Tune it [qc1].", True),
+        ("Cut it by a fifth [qc1].", True),
+        ("Give widgetol to adults once [qc1].", True),
+        ("Topic 1. Tune it [qc1].", False),
+        ("Option 3 is right. Q2. Tune it [qc1].", False),
+        ("This is the right one. Tune it [qc1].", False),
+        ("Give adults widgetol 5 mg once daily. Tune it [qc1].", False),
+    ],
+)
+def test_a_number_in_a_key_is_a_figure_unless_it_is_the_papers(key, beyond):
+    assert bool(cme.key_beyond(key, {"qc1": held_to(DOSE)})) is beyond
 
 
 def test_a_claim_without_a_figure_holds_none():
@@ -568,20 +849,23 @@ def test_a_claim_without_a_figure_holds_none():
         "aged sixty or over",
         "50",
     ):
-        assert not cme.text_holds(["Give widgetol %s." % said], held, strict=True), said
-        assert not cme.text_holds(["Give widgetol %s." % said], [], strict=True), said
-    assert cme.text_holds(["Tune widgets by hand."], held, strict=True)
+        assert not cme.text_holds("Give widgetol %s." % said, held), said
+        assert not cme.text_holds("Give widgetol %s." % said, []), said
+    assert cme.text_holds("Tune widgets by hand.", held)
 
 
 def test_a_figure_the_rule_asks_no_second_reading_of_is_still_its_claims():
     held = held_to("About 10% of adults hum after 5 years.", kind="epidemiology")
-    assert cme.text_holds(["About 10% of adults hum."], held, strict=True)
+    assert cme.text_holds("About 10% of adults hum.", held)
     for other in (
         "About 12% of adults hum.",
         "About 10% of children hum.",
         "10% hum after 5 months.",
     ):
-        assert not cme.text_holds([other], held, strict=True), other
+        assert not cme.text_holds(other, held), other
+    held = held_to("Adults drink 5 mL of oil twice daily.", kind="epidemiology")
+    for other in ("Adults drink 5 mL of oil daily.", "Adults drink 5 mL of oil."):
+        assert not cme.text_holds(other, held), other
 
 
 def with_card(folder, cloze, statement=DOSE, key=None):
@@ -638,7 +922,7 @@ def test_a_waiting_card_is_judged_by_its_own_text_at_every_preparation(tmp_path,
         ("Give widgetol {{c1::5 mg}} once daily to adults.", True),
     ):
         held = one(made="2026-12-19", reread=True)
-        held["card"] = dict(held["card"], cloze=cloze)
+        held["card"] = dict(held["card"], cloze=cloze, context="The recommendation.")
         now = dict(st, cards_waiting=[held])
         for _ in range(2):  # and at the one after it
             counts, doc = judged(tmp_path, bank, now, claims_signing=None, unsigned_cards=False)
@@ -830,19 +1114,89 @@ def test_a_card_edited_after_the_check_is_not_the_one_read_twice(tmp_path):
     assert released(rnd) == []
 
 
-@pytest.mark.parametrize("twice", [True, False])
-def test_a_figure_read_once_is_no_second_source_of_another(tmp_path, twice):
-    """A tier 3 dose needs two sources; one whose own reading is missing does not count."""
-    a = dict(kind="dose", statement="Give adults 5 mg daily.", tier=3, fact="widget dose")
-    other = dict(a, url="https://example.org/other")
-    other["source"] = {"title": "Another text", "body": "Widget guild", "year": 2024}
-    text = compose_one_card(
-        tmp_path / "x",
-        [new_claim("qc1", **a), new_claim("qc3", **other)],
-        readings=None if twice else {"qc3": {"reading": None}},
+def two_reviews(**second):
+    """Two of a round's own claims of one dose, from two reviews shown to be independent (#796)."""
+    a = dict(kind="dose", statement="Give adults 5 mg daily.", tier=3)
+    papers = [
+        dict(authors=["Berg A"], ids=["doi:10.1000/a"], rests_on=[]),
+        dict(authors=["Dahl C"], ids=["doi:10.1000/b"], rests_on=[]),
+    ]
+    papers[1].update(
+        source={"title": "Another text", "body": "Widget guild", "year": 2024},
+        url="https://example.org/other",
+        **second,
     )
+    return [new_claim(cid, **dict(a, **p)) for cid, p in zip(("qc1", "qc3"), papers)]
+
+
+@pytest.mark.parametrize(
+    "second, line, released",
+    [
+        ({}, {}, True),  # the checker judged them one fact and read both figures alike
+        ({}, {"reading": None}, False),  # the other's own reading is missing
+        ({}, {"reading": {"figures": [{"n": "5", "unit": "mg/day"}], "who": "women"}}, False),
+        ({}, {"same_as": None}, False),  # nobody judged them one fact
+        ({"statement": "Give adults 50 mg daily."}, {}, False),  # judged so, and tenfold apart
+        ({"authors": ["Berg A"]}, {}, False),  # two texts of one author
+    ],
+)
+def test_a_tier_3_dose_needs_two_sources_and_two_readings_of_each(tmp_path, second, line, released):
+    """The second source is no reading of the figure (#840), nor the readings a source (#796)."""
+    readings = {"qc3": dict({"same_as": "qc1"}, **line)}
+    text = compose_one_card(tmp_path / "x", two_reviews(**second), readings=readings)
     v = cme.card_verdict(text, "widget/tuning/0")
-    assert bool(v.get("unsigned")) is twice and (v["verdict"] == "waiting") is twice
+    assert bool(v.get("unsigned")) is released and (v["verdict"] == "waiting") is released
+    # its own figure read once: a second source does not stand in for the reading
+    readings["qc1"] = {"reading": None}
+    text = compose_one_card(tmp_path / "y", two_reviews(**second), readings=readings)
+    assert not cme.card_verdict(text, "widget/tuning/0").get("unsigned")
+
+
+def test_a_second_source_whose_figure_was_read_differently_now_corroborates_nothing():
+    """A bank pair (#796), and this round's form of the other one's figure does not agree (#840)."""
+    rows = []
+    for c, other in zip(two_reviews(), ("qc3", "qc1")):
+        kept = {"claim": other, "point": c["point"], "round": "ab" * 8, "date": "2026-12-20"}
+        rows.append(dict(c, standing="corroborated", same_fact=[dict(kept, counts=True)]))
+        rows[-1]["uses"] = {"key": True, "teach": True, "card": True, "why": []}
+    bank = {c["id"]: c for c in rows}
+    for why, stands in ((None, True), ("reading", True), ("who", False), ("form", False)):
+        line = {"id": "qc3", "verdict": "confirmed", **({"one_reading": why} if why else {})}
+        got = cme.checks_uses(bank, [], {"qc3": line}, "2026-12-24")["qc1"]
+        assert (got["key"], got["card"]) == (stands, stands), why
+
+
+def test_neither_the_other_claim_nor_the_judgement_may_rest_on_a_missing_reading():
+    one, two = two_reviews()
+    whole = {"id": "qc1", "verdict": "confirmed"}
+    missing = {"id": "qc3", "verdict": "confirmed", "one_reading": "reading"}
+
+    def key(bank, new, *lines):
+        return cme.checks_uses(bank, new, {v["id"]: v for v in lines}, "2026-12-24")["qc1"]["key"]
+
+    held = {"qc3": dict(two, standing="corroborated")}  # confirmed by an earlier round
+    judged = dict(whole, same_as="qc3")
+    assert key({}, [one, two], judged, {"id": "qc3", "verdict": "confirmed"}) is True
+    assert key({}, [one, two], judged, missing) is False  # the other's own figure was read once
+    assert key(held, [one], judged, missing) is True  # the bank's word on it stands
+    assert key(held, [one], whole, dict(missing, same_as="qc1")) is False  # judged unread
+
+
+def test_a_tier_3_figure_read_once_is_taught_only_with_a_second_source():
+    one, two = two_reviews()
+    lines = {"qc1": {"id": "qc1", "verdict": "confirmed", "one_reading": "reading"}}
+    assert cme.checks_uses({}, [one], lines, "2026-12-24")["qc1"]["teach"] is False
+    lines["qc3"] = {"id": "qc3", "verdict": "confirmed", "same_as": "qc1"}
+    got = cme.checks_uses({}, [one, two], lines, "2026-12-24")["qc1"]
+    assert (got["key"], got["teach"], got["card"]) == (False, True, False)
+    # the bank's own, read here with a form that does not agree: as the plan found it
+    lines["qc1"]["one_reading"] = "who"
+    for teach in (False, True):
+        said = {"key": False, "teach": teach, "card": False, "why": []}
+        held = {"qc1": dict(one, standing="corroborated", uses=said)}
+        assert cme.checks_uses(held, [], lines, "2026-12-24")["qc1"]["teach"] is teach
+    tier_1 = dict(one, tier=1)
+    assert cme.checks_uses({}, [tier_1], lines, "2026-12-24")["qc1"]["teach"] is True
 
 
 def test_a_learner_who_requires_signatures_gets_none_whenever_the_setting_came(tmp_path):

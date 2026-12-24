@@ -49,18 +49,9 @@ from .claims_signing import claims_signed_read
 from .constants import CLAIMS_SEARCHES_FILE, EXPERT_MARK, ROUND_CLAIMS_FILE
 from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
-from .readings import forms_before, waits_to_be_signed
+from .readings import forms_before, once_more_waits, waits_to_be_signed
 from .subjects import subject_list, subject_words
-from .usage import signed_only
-from .utilities import (
-    CmeError,
-    die,
-    load_json,
-    now_ts,
-    read_text,
-    save_json,
-    today_from,
-)
+from .utilities import CmeError, die, load_json, now_ts, read_text, save_json, today_from
 from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 
 # ---------------------------------------------------------------- a search's words
@@ -487,15 +478,15 @@ def _judge(index, pool, work, st, rnd, today):
     """[(claim record, uses, reread why, what it may do once confirmed)] for the claims of `pool`
     that are still in use for this round, in its order."""
     chosen = {c["id"]: c for c in pool}
-    for c in pool:  # what may be a second source of it (claim_uses): the same fact there
+    for c in pool:  # what may be a second source of it (claim_uses): the whole bank is at hand
         for twin in index.same_fact(c):
-            if twin["id"] not in chosen and not claim_problems(twin):
-                chosen[twin["id"]] = twin
+            if not claim_problems(twin):  # one out of form, or gone from the bank, is none
+                chosen.setdefault(twin["id"], twin)
     readings = [
         r
         for cid, c in chosen.items()
         for r in index.readings(cid)
-        if not claim_reading_problems(r, claim=c)
+        if not claim_reading_problems(r, claim=c, own=True)
     ]
     bank = bank_from_files(list(chosen.values()), readings)
     bank, _ = claims_signed_read(work, st, bank)
@@ -515,9 +506,8 @@ def _judge(index, pool, work, st, rnd, today):
             elif r["standing"] in ("checked",) + CLAIMS_LIVE and claim_reread(r, rnd):
                 why = "drawn"
             if why:
-                confirmed = claims_if_confirmed(
-                    bank, r["id"], rnd, today, signed_only(st) or r["id"] not in forms
-                )
+                once_more = once_more_waits(st, r, forms)
+                confirmed = claims_if_confirmed(bank, r["id"], rnd, today, once_more)
         out.append((r, claim_uses(bank, r["id"], rnd, waits_to_be_signed(st, r)), why, confirmed))
     return out
 

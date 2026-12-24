@@ -84,29 +84,27 @@ def card_has_figure(card):
     )
 
 
-def card_texts(card):
-    """What a card says as readings.text_holds takes it: its sentence and its context, in both orders."""
-    said, context = card_statement(card), " ".join(str(card.get("context") or "").split())
-    said, context = (x + "" if not x or x[-1] in ".!?:" else x + "." for x in (said, context))
-    return ["%s %s" % (said, context), "%s %s" % (context, said)] if context else [said]
-
-
 def card_holds(card, held):
     """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
     figure the card states, and its patients; true of a card that states none (#840)."""
-    return text_holds(card_texts(card), held, _card_year(card), strict=True)
+    return text_holds(card_statement(card), held, _card_year(card), card.get("context") or "")
 
 
 def signing_frees(st, e):
     """Whether signing its claims can release the waiting card `e` (#841): not when its own text says
     a figure or patients that they do not, as the card holds them, for then it waits signed or not
-    (claims_cards_signed, `unlike`). A claim the card only names may hold it: yes."""
+    (claims_cards_signed, `unlike`). A claim it does not wait for is taken as it stands: by the form two
+    readers gave of it, or by its marks. A claim the card only names may hold it: yes."""
     held = {c.get("id"): c for c in e["card"].get("rests_on") or [] if isinstance(c, dict)}
     claims = [held.get(x.partition("@")[0]) for x in e.get("all") or e["claims"]]
     if not all(c and c.get("statement") for c in claims):
         return True
-    signed = [(dict(c, standing="signed"), kept_reading(st, c)) for c in claims]
-    return card_holds(e["card"], [x for c, form in signed for x in claim_holds(c, form)])
+    asked, said = {x.partition("@")[0] for x in e["claims"]}, []
+    for c in claims:
+        form = kept_reading(st, c)
+        c = dict(c, standing="signed") if c["id"] in asked else c
+        said += claim_holds(c, form, exact=form is None)
+    return card_holds(e["card"], said)
 
 
 def first_form(card, evidence):
