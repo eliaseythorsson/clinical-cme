@@ -39,10 +39,10 @@ when a pass finds something new.
 | Audit corrections must not change the sheets that verdicts answer to | `amend.jsonl`, applied as the claims are written | `filing.py`, `fixes` |
 | Some guidelines' terms bar reuse in AI tools or of derived material | All claims go to the owner's private bank (owner, 2026-12-24) | ADR 0043; #821 |
 | **Running many agents** | | |
-| Agents ran out of room on pages with pictures | Half as many units in one assignment | `jobs.py` (`CAP`); #832 |
-| Agents left extracts outside the run folder | The brief names one scratch folder | brief `rules`; a check that looks for others: #832 |
+| Agents ran out of room on pages with pictures | Half as many units in one assignment | the words of the tables and 2,500 for each picture count: `jobs.py` (`CAP`, `PICTURE`) |
+| Agents left extracts outside the run folder | The brief names one scratch folder | brief `rules`; `strays` |
 | Stopping a run | A `STOP` file: the queue answers `FINISHED` and every agent ends after the job in hand | `stop` (`jobs.py`) |
-| A run lives in one container | The whole folder saved to a private branch at the end; it should have been saved every hour from the start, the inputs too | #832 |
+| A run lives in one container | The whole folder and its inputs saved to a private branch every hour from the start; a run is taken up from there alone | `save`, `restore` (`saving.py`) |
 | Agents cannot start agents; workers waited on one lock | One queue; one process that settles and prints sheets; an assignment is given only when its sheet exists | `next`, `advance` (`jobs.py`) |
 
 ### Measured in the first session
@@ -98,9 +98,9 @@ would have been refused.
 | Filing had been tried on one batch | A trial filing closes every batch, also on a bank that has changed; `file` refuses a batch without one | `close` (`trial.py`) |
 | **Running** | | |
 | "Do 100 parts and stop" was not possible | | `limit` (`jobs.py`) |
-| The last parts wait for reviewers who have not seen them | Two or three workers are kept back | the pass, step 4; #832 |
-| Two helpers used one script name in `/tmp`; results written only at the end | A folder of one's own; writing in steps | brief `rules`; #832 |
-| Solutions scattered over reports | A problem log for each worker, in one format | brief `rules`; #832 |
+| The last parts wait for reviewers who have not seen them | Two or three workers are kept back | `keep`, `status` |
+| Two helpers used one script name in `/tmp`; results written only at the end | A folder of one's own; writing in steps | brief `rules`; `status` names a job without a file |
+| Solutions scattered over reports | A problem log for each worker, in one format | brief `rules`, `problems` |
 
 ### Measured in the second session
 
@@ -141,5 +141,5 @@ every judged document still answers to its sheet.
 ### Left in the run on purpose
 
 Scripts used once, or whose work another ticket builds from the ground: the repair of lost signs in
-the index and putting recovered text into units (now the library build's), saving the run folder to its private branch
-(#832), subject labels for finished claims (#802), planted faults to test reviewers with (#833).
+the index and putting recovered text into units (now the library build's),
+subject labels for finished claims (#802), planted faults to test reviewers with (#833).
