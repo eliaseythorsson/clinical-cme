@@ -13,7 +13,7 @@ from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import make_library
 from test_whole_claims import DOSE, TAG, URL, blueprint
-from whole_pass import base, context, doctext, fixes, jobs, review, state
+from whole_pass import base, context, doctext, fixes, jobs, readings, review, state
 
 wc = load_script("whole_claims")
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
@@ -592,6 +592,41 @@ def test_a_short_round_holds_the_cited_page_and_the_edges_of_its_neighbours(doc,
     assert "READ: " not in jobs.assignment("B1", folder, ["D000-02"])
 
 
+def test_short_rounds_switched_on_in_a_run_under_way(doc):
+    """A sheet printed before the switch holds no page: until it is printed again its reviewer is
+    told to read the whole part, and one already judged stays as it was."""
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    folder = str(doc.folder)
+    a, b = [doc.folder / ("sheets/D000-02.2.%s.txt" % which) for which in "AB"]
+    old = jobs.weight(folder, doc.meta(), "B2", "D000-02")
+    short(doc)
+    assert "READ: " not in jobs.assignment("B2", folder, ["D000-02"])
+    assert jobs.weight(folder, doc.meta(), "B2", "D000-02") == old
+    doc.advance()
+    for which, path in zip("AB", (a, b)):
+        assert review.SHEET_PAGES in path.read_text(encoding="utf-8")
+        assert "READ: the sheets alone;" in jobs.assignment(which + "2", folder, ["D000-02"])
+    # of two parts, one with its pages: the other is still read whole
+    told = jobs.assignment("B2", folder, ["D000-02", "D000-03"])
+    assert "READ: the sheets alone of D000-02;" in told
+
+
+def test_a_round_judged_before_the_switch_is_settled_as_it_stands(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    path = doc.folder / "sheets/D000-02.2.A.txt"
+    before = path.read_text(encoding="utf-8")
+    for which in "AB":
+        doc.votes(2, 2, which, {"n": 1, "v": "ok"})
+    short(doc)
+    doc.advance()
+    assert path.read_text(encoding="utf-8") == before
+    assert doc.rows("log/D000-02.2.jsonl")
+
+
 def test_rounds_are_as_they_were_unless_the_run_asks_for_short_ones(doc):
     first_round(doc)
     doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
@@ -626,3 +661,31 @@ def test_an_assignment_says_how_to_search_and_counts_what_came_with_a_part(doc):
     x = meta["units"]["D000-02"]
     assert x["context_words"] > 0
     assert jobs.weight(str(doc.folder), meta, "A1", "D000-02") == x["words"] + x["context_words"]
+
+
+def test_a_settled_round_and_a_job_long_gone_hold_no_worker_up(doc):
+    first_round(doc)
+    doc.advance()
+    assert doc.rows("log/D000-02.1.jsonl") and not doc.rows("log/D000-03.1.jsonl")
+    for part in (2, 3):  # a fix that names no page: the check refuses it
+        fix = {"n": 1, "v": "fix", "why": "condition", "to": {"statement": WHOLE}}
+        doc.votes(part, 1, "A", fix)
+    given = {"A1 D000-0%d" % part: {"w": "w1", "t": 1000} for part in (2, 3)}
+    doc.write("work/assigned.json", json.dumps(given))
+    run = str(doc.run)
+    assert jobs.not_right(run, "w1", 1000 + jobs.STALE - 1) == ["work/D000-03"]
+    assert jobs.not_right(run, "w1", 1000 + jobs.STALE) == []
+
+
+def test_an_audit_names_the_part_a_correction_moved_a_claim_to(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    for which in "AB":
+        doc.votes(2, 2, which, {"n": 1, "v": "ok"})
+    doc.advance()
+    folder = str(doc.folder)
+    (moved,) = state.finals(folder, "D000-02")
+    doc.lines("amend.jsonl", [{"id": moved["id"], "to": {"locator": "p. 3"}}])
+    drawn = {c["id"]: unit for _, unit, c in readings.audit_sample(str(doc.run), ["work"], 9, 1)}
+    assert len(drawn) == 2 and drawn[moved["id"]] == "D000-03"

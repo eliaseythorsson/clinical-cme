@@ -390,6 +390,16 @@ def with_pages(pages, notices, claims):
     return lines + (["", NOTICES] + notices if notices else [])
 
 
+def sheet_alone(folder, unit, n, which):
+    """Whether a reviewer reads the sheet in place of the part: the run asks for short rounds and
+    this sheet holds its pages. One printed before the setting was switched on does not."""
+    path = os.path.join(folder, "sheets", "%s.%d.%s.txt" % (unit, n, which))
+    if n < 2 or not short_rounds(folder) or not os.path.isfile(path):
+        return False
+    with open(path, encoding="utf-8") as fh:
+        return SHEET_PAGES in fh.read().splitlines()
+
+
 def _sheets_args(p):
     p.add_argument("folder")
     p.add_argument("--round", type=int, required=True)

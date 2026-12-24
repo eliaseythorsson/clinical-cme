@@ -66,7 +66,7 @@ from .layout import (
     short_rounds,
 )
 from .pictures import held_back, list_captions, transcribed, wanted_pages, words_transcribed
-from .review import make_sheets, needs_no_reviewer, settle_unit, verdicts
+from .review import make_sheets, needs_no_reviewer, settle_unit, sheet_alone, verdicts
 from .saving import is_due, minutes_since, trouble
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
@@ -159,8 +159,8 @@ def weight(folder, meta, role, name):
     if role == "T":
         return (twin_pairs(folder, name) or 0) * 70
     sheet = os.path.join(folder, "sheets", "%s.%s.%s.txt" % (name, role[-1], role[0]))
-    if role[-1] in "23" and short_rounds(folder) and os.path.isfile(sheet):
-        with open(sheet, encoding="utf-8") as fh:  # its reviewer reads the sheet alone
+    if role[-1] in "23" and sheet_alone(folder, name, int(role[-1]), role[0]):
+        with open(sheet, encoding="utf-8") as fh:
             return len(fh.read().split())
     x = meta["units"][name]
     words = x["words"] + x.get("context_words", 0)
@@ -321,10 +321,13 @@ def assignment(role, folder, units):
         head = "reviewer %s, round %s" % (role[0], role[1])
         briefs.append("reviewer.md")
         check = "%s verdicts %s --round %s --reviewer %s <UNIT>" % (tool, folder, role[1], role[0])
-    short, tables = role[-1] in "23" and short_rounds(folder), []
-    if short:
+    alone, tables = [], []
+    if role[-1] in "23":
+        alone = [u for u in units if sheet_alone(folder, u, int(role[-1]), role[0])]
+    if alone:
         tables.append(
-            "READ: the sheets alone; each holds the pages its claims cite. Not $B/in/<UNIT>.txt"
+            "READ: the sheets alone%s; each holds the pages its claims cite. Not $B/in/<UNIT>.txt"
+            % ("" if alone == units else " of " + " ".join(alone))
         )
     if is_pictures(folder) and role != "T":
         briefs.append("pictures.md")  # it changes the brief for this batch
@@ -332,7 +335,7 @@ def assignment(role, folder, units):
         all_units = meta_of(folder)["units"]
         for u in units:
             pages = transcribed(run_of(folder), all_units[u])
-            if short:
+            if u in alone:
                 cited = {int(c["locator"][3:]) for c in load(rpath(folder, int(role[1:]), u))}
                 pages = [p for p in pages if p in cited]
             if pages:
@@ -396,14 +399,22 @@ def pages_waited_for(run):
 
 
 def current_sheet(folder, unit, n, claims):
-    """Whether the sheets of a round are there and made of these claims."""
+    """Whether the sheets of a round are there, made of these claims, and hold the pages where the
+    run has come to ask for them; a sheet already judged is left as it was."""
     path = os.path.join(folder, "sheets", "%s.%d." % (unit, n))
     if not os.path.isfile(path + "A.txt"):
         return False
     if any(map(gated, claims)) and not os.path.isfile(path + "B.txt"):
         return False
     with open(path + "A.txt", encoding="utf-8") as fh:
-        return digest(claims) in fh.readline()
+        if digest(claims) not in fh.readline():
+            return False
+    if n == 1 or not short_rounds(folder):
+        return True
+    return all(
+        sheet_alone(folder, unit, n, which) or os.path.isfile(vote_path(folder, unit, n, which))
+        for which in (("A", "B") if any(map(gated, claims)) else ("A",))
+    )
 
 
 def advance(folder, date, bank=None):
