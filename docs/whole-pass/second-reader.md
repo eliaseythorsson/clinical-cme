@@ -17,17 +17,21 @@ One line for each claim that changes; batch and unit are those of the claim's ow
     {"batch": "...", "unit": "...", "id": "whl-...", "old": "...", "drop": true, "why": "...", "by": "<your id>"}
     {"batch": "...", "unit": "...", "new": {"point": "...", "statement": "...", "kind": "...", "page": 12}, "why": "...", "by": "<your id>"}
 
-- `to` holds only what changes: `statement`, `point`, `page`, `kind`.
+- `to` holds only what changes: `statement`, `point`, `page`, `kind`; the tool refuses any other field.
 - `old`: the first 40 characters of the claim's text as it stands. Never find a claim by a line's number.
 - `by`: who wrote the words. If you take a proposal **word for word**, `by` is the proposer and
-  `"compared": "<your id>"` says that you compared it with the old text. Your own wording is compared by
+  `"compared": "<your id>"` says that you compared the whole of it with the old text and the page: that counts as a reading of it. Your own wording is compared by
   another agent ([comparing.md](comparing.md)).
 - **Search the id in all of `$RUN/fixes/` first.** Two lines that change the same thing in one claim stop
-  the step; yours must then hold what both mend, and say so: `"merges": ["<the other file>"]`.
+  the step; yours must then hold what both mend, decide every field they differ in, and say so:
+  `"merges": ["<the other file>"]`. Where one of them drops the claim, say `"drop": true`, or
+  `"drop": false` if it stays.
 - A signed claim is never changed: the tool puts your proposal on the owner's list.
 
 Then `$TOOL fixes $RUN/<batch>` for each batch, without `--write`:
-- `REFUSED`: mend it.
+- `REFUSED`: mend it. Until nothing is refused and `--write` has been run, the batch cannot be filed.
+- `NO SUCH BATCH`: the batch's name is misspelt, and the line did nothing.
+- `MERGED`: what a merged line sets aside. Read it: a line added after the merge may be among it.
 - `DROPPED BEFORE`: another file dropped the claim, and a claim once dropped stays dropped; your line did
   nothing. If the drop was wrong, say so to the lead.
 - `TWIN GONE`: a claim was dropped for which another, judged the same, had been left out: nothing says the

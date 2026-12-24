@@ -34,21 +34,37 @@ import os
 import sys
 
 from .alike import ANY_STRENGTH, STRENGTH
-from .base import ROUNDS, as_line, claim_id, load, pc, read_json, rpath, save, strict
+from .base import (
+    ROUNDS,
+    as_line,
+    claim_id,
+    load,
+    pc,
+    read_json,
+    rpath,
+    save,
+    strict,
+    write_json,
+)
 from .checker import checkers, checking_args
 from .context import page_of
 from .corrections import (
+    APPLIED,
     OLD_AT_LEAST,
     READ,
     Comparison,
+    changes_of,
     is_signed,
-    old_text_fits,
+    not_changed_so,
     one_of,
     said_already,
     said_in,
+    set_aside,
     squeezed,
+    state_of,
     touches,
     waiting,
+    wrong_claim,
 )
 from .filing import clone_for, judged_bank
 from .layout import bank_for, batches, run_of
@@ -213,20 +229,20 @@ class Fixes:
 
     def compare(self, first, wrote):
         """What nobody but its writer has compared with the old text goes on a sheet. `first`:
-        the claims before their corrections, `wrote`: {id: the correction}."""
+        the claims before their corrections, `wrote`: {id: [the corrections that touch it]}."""
         for cid, row in self.amend.items():
-            source, new = wrote.get(cid, {}), row.get("new")
+            new, lines = row.get("new"), []
             unit, claim = self.where[new["id"] if new else cid]
             old, now = None if new else first[cid], None if row.get("drop") else claim
             if old and now and all(old.get(k) == now.get(k) for k in READ):
                 continue
-            said, by, compared = (new or source.get("to") or {}), source.get("by"), None
-            if (
-                source.get("drop")
-                or said.get("statement", claim["statement"]) == claim["statement"]
-            ):
-                compared = source.get("compared")
-            bad = self.comparison.add(cid, unit, old, now, by, compared, source.get("why"))
+            for r in wrote.get(cid, ()):
+                gives = None if r.get("drop") else dict(first[cid], **changes_of(r))
+                lines.append((r, gives))
+            why = "; ".join(dict.fromkeys(squeezed(r["why"]) for r, _ in lines if r.get("why")))
+            agreed, bad = self.comparison.add(cid, unit, old, now, lines, why)
+            if agreed and now:
+                row["agreed"] = agreed
             if bad:
                 self.refuse(unit, cid, claim["statement"], bad)
         if self.comparison.items:
@@ -244,7 +260,14 @@ def gather(folder, of, bank, filed=()):
     `filed`: those of the bank filed into."""
     out = Fixes(folder, of)
     name = os.path.basename(os.path.abspath(folder))
-    rows = [(f, r) for f, r in waiting(run_of(folder)) if r.get("batch") == name]
+    run = run_of(folder)
+    all_of_run = waiting(run)
+    for f, r in all_of_run:
+        other = str(r.get("batch"))
+        if other != name and not os.path.isfile(os.path.join(run, other, "meta.json")):
+            out.n["no such batch"] += 1
+            out.said.append("NO SUCH BATCH %s (%s): this line changes nothing" % (other, f))
+    rows = [(f, r) for f, r in all_of_run if r.get("batch") == name]
     signed = {c["id"] for c in filed if is_signed(c)}
     for f, r in rows:
         if r.get("id") in signed:
@@ -279,12 +302,14 @@ def gather_strictly(out, rows, bank, filed):
         others = [x for x in others if x[1] != cid]
         there = said_already(text, others)
         if there:
+            if there.split()[0] in {x for x, _ in rows}:
+                there += "; one of the two lines must go"
             out.refuse(r["unit"], None, text, ["said already: " + there])
             continue
         claim = out.add(r, f)
         if claim:
             out.where[claim["id"]] = (r["unit"], claim)
-            wrote[claim["id"]] = r
+            wrote[claim["id"]] = [r]
     by_id = collections.defaultdict(list)
     for f, r in rows:
         if "new" not in r:
@@ -295,20 +320,21 @@ def gather_strictly(out, rows, bank, filed):
         if cid not in out.where:
             out.refuse(unit, cid, None, ["no finished claim of this batch"])
             continue
-        texts = [first[cid]["statement"]]
-        texts += [squeezed((r.get("to") or {}).get("statement")) for _, r in mine]
+        why = next((x for x in (not_changed_so(r) for _, r in mine) if x), None)
         asks = [r for _, r in mine if r.get("to") or r.get("drop")]
-        why = [x for x in (old_text_fits(r, texts) for r in asks) if x]
-        row, clash = (None, None) if why else one_of(mine)
-        if why or clash:
-            out.refuse(unit, cid, first[cid]["statement"], why[:1] or [clash])
+        why = why or wrong_claim(first[cid]["statement"], asks)
+        row, why = (None, why) if why else one_of(mine)
+        if why:
+            out.refuse(unit, cid, first[cid]["statement"], [why])
             continue
+        if row.get("merges"):
+            for f, gone in set_aside(mine, row):
+                out.said.append("MERGED %s: %s of %s set aside" % (cid, ", ".join(gone), f))
         out.add(row, ", ".join(sorted({f for f, _ in mine})))
         moved = [f for f, r in mine if row.get("drop") and not r.get("drop")]
         if moved and not row.get("merges"):
             out.said.append("DROPPED BEFORE %s: %s changes nothing" % (cid, ", ".join(moved)))
-        if touches(row):
-            wrote[cid] = row
+        wrote[cid] = wrote.get(cid, []) + [r for _, r in mine if touches(r)]
     out.copy_strength(bank)
     out.check()
     out.compare(first, wrote)
@@ -395,6 +421,7 @@ def _fixes(a):
     write = a.write and not got.refused and not got.comparison.items
     if write:
         save(os.path.join(a.folder, "amend.jsonl"), list(got.amend.values()))
+        write_json(os.path.join(a.folder, APPLIED), {"of": state_of(a.folder)})
     print(json.dumps(dict(got.n, written=write)))
     return 1 if got.refused or (a.write and not write) else 0
 
