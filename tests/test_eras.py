@@ -104,7 +104,6 @@ def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
     old["config"]["cards_per_round"] = 40  # the round's card budget (issue #203): the default
-    old["config"]["claims_inbox"] = None  # the claims inbox (issue #426): none
     # the spacing presets (issue #200): the default preset, Wide; the old default ladder it holds
     # stays as stored and reads as the preset's (no upgrade step, ADR 0026)
     old["config"].update(spacing_preset="wide", spacing_preset_set_at=None)
@@ -146,7 +145,6 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")
     ] == [True, True, True, None]  # filled for reading (issue #113)
     assert st["config"].pop("cards_per_round") == 40  # filled for reading (issue #203)
-    assert st["config"].pop("claims_inbox") is None  # filled for reading (issue #426)
     assert [st["config"].pop(k) for k in ("spacing_preset", "spacing_preset_set_at")] == [
         "wide",
         None,

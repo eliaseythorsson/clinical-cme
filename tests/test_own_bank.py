@@ -21,7 +21,7 @@ from conftest import SKILL
 from examples import cme
 from test_claims_out import wid as author_claim
 from test_claims_plan import claim, learner, plan_subtopics
-from test_claims_submit import ON, PLAYED_DAY, new_session, save, write_round
+from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close, finding
 from test_turn_prepare import turn
@@ -46,8 +46,7 @@ def settings(w, value, ok=True, day=DAY):
 @pytest.mark.parametrize(
     "value",
     [
-        "eliaseythorsson/clinical-cme-claims",
-        "https://github.com/EliasEythorsson/clinical-cme-claims.git",
+        "https://github.com/EliasEythorsson/clinical-cme.git",
         "eliaseythorsson/clinical-cme",
         "/home/ann/bank",
         "ann",
@@ -70,14 +69,13 @@ def test_what_is_no_place_for_a_private_bank_is_refused(tmp_path, value):
     assert "ask first" not in out["error"]
 
 
-def test_a_stored_value_that_is_no_place_is_read_as_none(tmp_path):
+def test_a_stored_value_that_is_no_place_is_read_as_the_page(tmp_path):
     """A hand edit of the ledger must not reach a command line."""
-    for value in ("ann/b; touch x", "eliaseythorsson/clinical-cme-claims", "ann/x.git"):
+    for value in ("ann/b; touch x", "eliaseythorsson/clinical-cme", "ann/x.git", 7, "", None):
         st = {"config": dict(OWN, claims_bank=value)}
-        assert cme.own_bank(st) is None
+        assert cme.own_bank(st) == cme.Place("page", None)
     assert cme.own_bank({"config": dict(OWN)}).kind == "page"
     assert cme.own_bank({"config": dict(OWN, claims_first=False)}) is None
-    assert cme.own_bank({"config": {"claims_first": True, "claims_bank": None}}) is None
 
 
 def test_the_page_is_named_at_once_and_a_prepared_round_is_kept(tmp_path):
@@ -85,13 +83,7 @@ def test_the_page_is_named_at_once_and_a_prepared_round_is_kept(tmp_path):
     out = settings(w, "page")
     assert out["prepared"]["kept"] is True
     assert out["claims_bank"] == {"place": "page", "waiting": 0, "claims": 0, "bytes": 0}
-    assert "claims_bank" not in settings(w, None)
-
-
-def test_without_the_setting_the_shared_bank_is_read_and_written_as_before(tmp_path):
-    w = learner(tmp_path)
-    out = json.loads(w.run("claims", "--work", w.path).stdout)
-    assert "own" not in out and all("clinical-cme-claims" in f["url"] for f in out["fetch"])
+    assert settings(w, None)["claims_bank"]["place"] == "page"  # not chosen: the page
 
 
 # ---------------------------------------------------------------- a repository on GitHub
@@ -697,11 +689,14 @@ def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path)
 def test_a_round_prepared_for_the_inbox_is_played_and_saved_to_the_learners_own_bank(tmp_path):
     """The owner's switch: the round was prepared with the shared bank and the inbox set; then the
     one setting changes. The prepared round stands, and what it adds goes to the new place alone."""
-    nxt = Next(tmp_path).setup(config=ON)
+    nxt = Next(tmp_path).setup(config={"claims_first": True})
     write_round(nxt, "ALPHA")
     nxt.finish()
     nxt.publish()
     nxt.forget_job()
+    st = store_ledger(nxt)
+    st["config"].update(claims_inbox="bd302120-ead9-426f-a613-81c1eed0bf7d", claims_bank=None)
+    nxt.write_ledger(st)  # as the engine before this one left it
     nxt.open(today=DAY)
     assert settings(nxt, "page")["prepared"]["kept"] is True
     nxt.publish()
@@ -710,7 +705,7 @@ def test_a_round_prepared_for_the_inbox_is_played_and_saved_to_the_learners_own_
     out = save(nxt)[1]
     assert "submit" not in out
     st = nxt.read_json("publish", "data", "state.json")
-    assert len(st["claims_out"]) == 1 and st["config"]["claims_inbox"] == ON["claims_inbox"]
+    assert len(st["claims_out"]) == 1 and "claims_inbox" not in st["config"]
 
 
 def test_a_save_run_again_lists_its_document_once(tmp_path):

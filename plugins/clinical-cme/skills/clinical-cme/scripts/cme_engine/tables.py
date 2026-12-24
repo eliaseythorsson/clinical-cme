@@ -774,7 +774,7 @@ COMMANDS = (
         "(`written`, `agree`, `disagree`, `unreachable`, `out_of_form`, `kept`, `file`). "
         "Nothing is submitted here (#498): this preparation's own claims and readings, by "
         "part, none kept from an earlier one, are packed inside the prepared round, and the "
-        "round's `save` writes what it adds to the bank from them. "
+        "round's `save` takes them from there. "
         "With released cards citing a guideline (ledger `cards.cites`, #108), it then "
         "suspends every "
         "one whose guideline the records (the ones filed, or the store's read now, with the "
