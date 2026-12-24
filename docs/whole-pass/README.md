@@ -23,3 +23,4 @@ in it (`whole_pass/layout.py` says what lies where).
 | [safety.md](safety.md) | reads all claims on a drug beside every warning on it | a batch is done |
 | [rescue.md](rescue.md) | writes again what three rounds could not settle | a batch is done |
 | [second-reader.md](second-reader.md) | decides on every proposed change | after each of the last five |
+| [comparing.md](comparing.md) | compares each corrected claim with its old text, having written none | after the second readers |

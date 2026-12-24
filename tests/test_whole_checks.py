@@ -213,17 +213,16 @@ def test_a_refused_correction_keeps_the_guidelines_words_in_the_run(batch, capsy
     settled(batch, DOSE)
     cid = batch.finals()[0]["id"]
     new = dict(DOSE, statement=COPIED)
-    fix_file(
-        batch,
-        "a.jsonl",
-        {"id": cid, "to": {"statement": COPIED}},
-        {"new": new},
-    )
-    capsys.readouterr()
-    assert fix(batch, "--write") == 1
-    out = capsys.readouterr().out
+    out, kept = "", []
+    refused = str(batch.folder.parent / "todo" / ("refused_%s.jsonl" % batch.folder.name))
+    # one after the other: together the second is refused for saying what the first does (#830)
+    for row in ({"id": cid, "to": {"statement": COPIED}}, {"new": new}):
+        fix_file(batch, "a.jsonl", row)
+        capsys.readouterr()
+        assert fix(batch, "--write") == 1
+        out += capsys.readouterr().out
+        kept += base.load(refused)
     assert words not in out
     assert "REFUSED %s p. 2: eight words in a row from p." % cid in out
     assert "REFUSED a new claim of D000-01 p. 2: eight" in out
-    kept = base.load(str(batch.folder.parent / "todo" / ("refused_%s.jsonl" % batch.folder.name)))
     assert len(kept) == 2 and all(words in " ".join(r["why"]) for r in kept)
