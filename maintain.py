@@ -22,6 +22,8 @@ maintainer live here, at the repo root, and import the engine by path:
   episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl)
   listen-eval     the listening benchmark, or a learner's verdicts, against an episode index
                   (listen_eval.py, issue #751)
+  subjects-check  what is wrong with the subject list, and the synonyms two labels share (#801)
+  search-eval     the benchmark of the search over the claims bank (search_eval.py, issue #801)
   fetch-survey    which of the fetch gate's hosts answer the shell reader with content, and the
                   list a learner enters (fetch_survey.py, issue #593; docs/fetch-survey.md)
   move-deck       a learner's flashcards from the old deck's artifact into the main page's, on files
@@ -1446,6 +1448,28 @@ def cmd_listen_eval(args):
     return module.cmd_listen_eval(args, cme)
 
 
+def cmd_subjects_check(args):
+    """What is wrong with the subject list (or with the files given, read as one), and the
+    synonyms more than one label has, which a search reads as each (issue #801)."""
+    paths = args.files or cme.subject_files()
+    subjects, problems = cme.read_subject_files(paths)
+    problems += cme.subject_problems(subjects)
+    out = {"ok": not problems, "files": [os.path.basename(p) for p in paths]}
+    out.update(labels=len(subjects), problems=problems, shared=cme.subject_shared(subjects))
+    print(json.dumps(out, ensure_ascii=False))
+    return 1 if problems else 0
+
+
+def cmd_search_eval(args):
+    """The search's benchmark (search_eval.py, beside this file, loaded by its path)."""
+    spec = importlib.util.spec_from_file_location(
+        "search_eval", os.path.join(ROOT, "search_eval.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.cmd_search_eval(args, cme)
+
+
 def fetch_survey_module():
     """fetch_survey.py, beside this file, loaded by its path (as the episode index is)."""
     spec = importlib.util.spec_from_file_location(
@@ -1546,6 +1570,12 @@ def build_parser():
     s.add_argument("--ledger")
     s.add_argument("--min-first", type=int)
     s.add_argument("--min-listed", type=int)
+    s = command("subjects-check", cmd_subjects_check)
+    s.add_argument("files", nargs="*")
+    s = command("search-eval", cmd_search_eval)
+    s.add_argument("--bundle", required=True)
+    s.add_argument("--cases")
+    s.add_argument("--subjects")
     s = command("fetch-survey", cmd_fetch_survey)
     s.add_argument("--out", required=True)
     s.add_argument("--bank")

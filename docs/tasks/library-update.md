@@ -100,5 +100,5 @@ holds file names, types, counts and tags only.
    today's date, the bank's tests, a pull request with auto-merge on). It needs push access to
    the bank (`gh api repos/eliaseythorsson/clinical-cme-claims --jq .permissions.push`); without
    it, say the pairs wait and that he can confirm them in any chat with the bank attached. The
-   next claims weekly lapses the claims, and the one after writes their points again from the new
-   edition (#546). Pairs he does not confirm are listed again each Sunday.
+   next claims weekly lapses the claims; the new edition is then read whole when the owner says so
+   (`docs/whole-guideline-pass.md`). Pairs he does not confirm are listed again each Sunday.

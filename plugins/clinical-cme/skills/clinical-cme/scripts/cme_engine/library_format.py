@@ -401,9 +401,14 @@ def _fts_stem(word):
     return stem
 
 
+def fts_split(folded):
+    """The words of folded text (`fold_text`), not yet stemmed."""
+    return folded.translate(_FTS_CHARS).split()
+
+
 def fts_words(folded):
     """The words of folded text (`fold_text`) as the database's full-text index holds them."""
-    return [_fts_stem(w) for w in folded.translate(_FTS_CHARS).split()]
+    return [_fts_stem(w) for w in fts_split(folded)]
 
 
 # ---------------------------------------------------------------- a row
