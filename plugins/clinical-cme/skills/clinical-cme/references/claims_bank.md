@@ -14,7 +14,8 @@ standing:
   read nor written.
 - null: none named. The shared bank and its inbox are used as before.
 
-While it is set, `claims_inbox` is not used and nothing goes to anyone else.
+While it is set, `claims_inbox` is not used and nothing goes to anyone else. Nobody is invited to the
+shared bank any more.
 
 What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
 in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's

@@ -44,6 +44,18 @@ Gone, for a bank of one's own: the inbox and its guards (300 claims a day, 1 MB)
 
 Not decided here: whether a dose or threshold needs a signature (#840), and the signing page (#841). Until #840 the rule of ADR 0033 stands.
 
+## A claim's standings, for one user
+
+Nothing depends on another account.
+
+- **Checked**: written in one of the user's rounds and checked against its source by a second helper.
+- **Corroborated**: a later round of the same user read the source afresh and agrees. Each session is a new reader, so the same account may do it.
+- **Signed**: the user has read it against its source. No other physician is needed.
+- **Contested**: a later round read it differently, or the user won a dispute that rests on it, or both views held (#839). No round uses it before reading it again; one that agrees may use it in that round, and it stays contested until the user settles it. A signature given on or before the day of the dispute goes with it, as an open dispute has always taken it in the bank's files: a dose the user showed to be wrong must not be keyed or carded on their earlier word. They sign it again, or withdraw it; a signature of a later day settles the dispute. The same holds for a claim demoted from signed. The dispute is listed, and a claim that enters after the dispute on it (its own document came later) enters contested.
+- **Withdrawn** by the user, or **lapsed** with its source's new edition.
+
+A second source for the same fact is another claim, with standings of its own; ADR 0033 says when one is needed for a claim from a review.
+
 ## Considered
 
 - *The whole bank as one file on the page*: every round would fetch all of it.
@@ -55,4 +67,4 @@ Not decided here: whether a dose or threshold needs a signature (#840), and the 
 
 - A push goes to the default branch with the engine's own check of the files it touches, not the bank's full check. A rule on the repository that demands pull requests would stop it.
 - A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
-- Live findings and claims in doubt wait in `candidates/`. On a page nothing reads them yet (#839).
+- Live findings wait in `candidates/`. On a page nothing reads them yet.

@@ -9,6 +9,7 @@ import json
 from .claims_format import (
     CLAIM_POINT_RE,
     CLAIM_PRIVATE,
+    CLAIMS_LIVE,
     bank_from_files,
     bank_path,
     bank_readings_path,
@@ -98,13 +99,18 @@ def bank_out_subtopics(doc):
 
 def bank_rels(doc):
     """The bank files a document needs to be merged, by their paths in the bank. A candidates file
-    only when the document has entries for it: the ledger's row (bank_leave) names its part only
-    then, and a file nobody brought keeps the document waiting."""
+    only when the document has a use for it: its own entries, and for new claims the disputes that
+    may have come before them."""
     out = []
     for sid in bank_out_subtopics(doc):
         out += [bank_path(sid), bank_readings_path(sid)]
     return out + [
-        rel for k, rel in (("findings", BANK_FINDINGS), ("disputed", BANK_DISPUTED)) if doc[k]
+        rel
+        for rel, needed in (
+            (BANK_FINDINGS, doc["findings"]),
+            (BANK_DISPUTED, doc["disputed"] or doc["claims"]),
+        )
+        if needed
     ]
 
 
@@ -132,6 +138,21 @@ def _bank_lines(rel, text, key, test):
     return out
 
 
+def _disputes_before(text):
+    """{(claim, sub-topic): the latest day} of the disputes merged so far. A damaged line is passed
+    over: it holds up only a document with disputes of its own."""
+    out = {}
+    for line in (text or "").splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not claim_disputed_problems(entry):
+            key = entry["claim"], claim_subtopic(entry["point"])
+            out[key] = max(entry["date"], out.get(key, ""))
+    return out
+
+
 def _appended(text, lines):
     text = text or ""
     if text and not text.endswith("\n"):
@@ -139,8 +160,11 @@ def _appended(text, lines):
     return text + "".join(x + "\n" for x in lines)
 
 
-def _merge_subtopic(files, sid, claims, readings, counts, aside):
-    """(the changed texts of one sub-topic's two files, the readings counted)."""
+def _merge_subtopic(files, sid, lines, counts, aside):
+    """(the changed texts of one sub-topic's two files, the readings counted). `lines`: the
+    document's claims, readings and the claims a dispute has newly put in doubt, {id: its day}."""
+    claims, readings, disputed = lines
+    earlier = _disputes_before(files.get(BANK_DISPUTED)) if claims else {}
     rel, read_rel = bank_path(sid), bank_readings_path(sid)
     text, read_text = files.get(rel) or "", files.get(read_rel) or ""
     held, problems = read_bank_file(text, point=sid)
@@ -159,6 +183,10 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
             continue
         bank = claims_reduce(bank, {"type": "submit", "who": claim.get("round"), "claim": claim})
         counts["claims" if bank["changed"] else "refused"] += 1
+        # the document with a dispute on it may have been merged before the one that brings it
+        day = earlier.get((claim["id"], sid))
+        if day:
+            disputed[claim["id"]] = max(day, disputed.get(claim["id"], ""))
     new, counted = [], []
     for reading in readings:
         record = None
@@ -177,6 +205,16 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
         counts["readings"] += 1
         new.append(claim_reading_line(reading))
         counted.append(reading)
+    for record in bank["claims"]:
+        # the user won a dispute that rests on it, or both views held: no round uses it before it
+        # has read it again. Their signature from before goes with it, so that no key or card rests
+        # on a dose they showed to be wrong; one of a later day settles the dispute (ADR 0044)
+        day = disputed.get(record["id"])
+        settled = record["standing"] == "signed" and record.get("signed", "") > (day or "")
+        # (a claim demoted from signed is contested already, and keeps its `signed` until now)
+        if day and not settled and record["standing"] in ("checked", "contested") + CLAIMS_LIVE:
+            record["standing"] = "contested"
+            record.pop("signed", None)
     now = [{k: v for k, v in c.items() if k not in CLAIM_PRIVATE} for c in bank["claims"]]
     out = {}
     if [c for c in now if before.get(c["id"]) != c]:
@@ -220,6 +258,13 @@ def _merge_same_fact(files, out, sids, readings):
             )
 
 
+def _dispute_key(entry):
+    return entry["claim"], entry["round"]
+
+
+_dispute_problem = claim_disputed_problems
+
+
 def bank_merge(files, doc, aside=()):
     """({path: text} of the bank files that `doc` changes, the counts) of merging a round's
     document into `files` ({path in the bank: text}; one that is missing is empty). `aside`: ids
@@ -229,7 +274,7 @@ def bank_merge(files, doc, aside=()):
     if problem:
         raise BankFileRefused(problem)
     counts = dict.fromkeys(BANK_OUT_LISTS + ("passed_over", "refused"), 0)
-    by_sid = {sid: ([], []) for sid in bank_out_subtopics(doc)}
+    by_sid = {sid: ([], [], {}) for sid in bank_out_subtopics(doc)}
     for n, kind in enumerate(("claims", "readings")):
         for line in doc[kind]:
             point = line.get("point") if isinstance(line, dict) else None
@@ -239,14 +284,22 @@ def bank_merge(files, doc, aside=()):
             else:
                 counts["refused"] += 1
     out, counted = {}, []
-    for sid, (claims, readings) in sorted(by_sid.items()):
-        changed, new = _merge_subtopic(files, sid, claims, readings, counts, aside)
+    # a dispute merged before counts once: the user may have settled the claim since
+    # (the file is read only for a document with disputes: a damaged line in it holds up no other)
+    before = files.get(BANK_DISPUTED) if doc["disputed"] else ""
+    known = set(_bank_lines(BANK_DISPUTED, before, _dispute_key, _dispute_problem))
+    for entry in doc["disputed"]:
+        if not _dispute_problem(entry) and _dispute_key(entry) not in known:
+            days = by_sid[claim_subtopic(entry["point"])][2]
+            days[entry["claim"]] = max(entry["date"], days.get(entry["claim"], ""))
+    for sid, lines in sorted(by_sid.items()):
+        changed, new = _merge_subtopic(files, sid, lines, counts, aside)
         out.update(changed)
         counted += new
     _merge_same_fact(files, out, by_sid, counted)
     for kind, rel, test, key in (
         ("findings", BANK_FINDINGS, claim_finding_problems, lambda x: x["id"]),
-        ("disputed", BANK_DISPUTED, claim_disputed_problems, lambda x: (x["claim"], x["round"])),
+        ("disputed", BANK_DISPUTED, _dispute_problem, _dispute_key),
     ):
         if not doc[kind]:
             continue
