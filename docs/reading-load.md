@@ -25,29 +25,29 @@ role is cut. After changing a reference, paste the command's output here.
 | Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 47,962 | 48,000 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 13,603 | 13,750 |
 | Examiner, turn 2, the episodes to Spotify too | `coding.md`, `listening.md`, `spotify.md` | 15,120 | 15,750 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,775 | 20,000 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,978 | 20,000 |
 | Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,256 | 99,000 |
 | Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,245 | 95,500 |
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,399 | 92,000 |
 | Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,345 | 117,500 |
-| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,445 | 127,500 |
+| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,495 | 127,500 |
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 40,875 | 41,500 |
 | Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,284 | 62,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,496 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,474 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,499 | 4,650 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,567 | 4,650 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,997 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,990 | 12,000 |
+| Lookup: the work folder | `work_folder.md` | 11,986 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,992 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,421 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,892 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,214 | 17,250 |
+| Lookup: a field of the ledger | `state_layout.md` | 17,243 | 17,250 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,494 | 18,500 |
-| Lookup: the learner's own claims bank | `claims_bank.md` | 1,806 | 2,500 |
+| Lookup: the learner's own claims bank | `claims_bank.md` | 1,988 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
@@ -94,8 +94,8 @@ It opens `standards_cards_rewrite.md` only when a kit holds a card marked
 `rewrite` or a `suggestion` block. `standards_checks.md` (which rule `cme.py` checks) is read by
 no role in a round.
 `claims_search.md` (one search over the whole claims bank, #801) is read only when needed too: by
-the claims-first author when a case has a problem from another branch or an item is short of
-claims, by the examiner when an answer raises what the evidence file does not cover, and for a
+the claims-first author for the side problems of the case and of a focused question (#803) or an
+item short of claims, by the examiner when an answer raises what the evidence file does not cover, and for a
 dispute. The pointers to it were paid for by cuts in `author_claims.md` (§2, what the fields of
 `claims_plan.json` are, which the file itself says), `item_check.md` and
 `standards_lint_claims.md`; no ceiling was raised.

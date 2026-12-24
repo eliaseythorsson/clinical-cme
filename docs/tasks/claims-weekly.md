@@ -115,6 +115,8 @@ guideline or a new edition. This task writes none: it keeps true what the bank h
 of the step stays so that the others keep theirs. It makes one list for the report, the library's
 documents that no live claim of the bank comes from, waiting for a whole reading:
 `python3 $B/tools/whole_claims.py unread $B --from-index $X --bank $W/bank` (tags only).
+What rounds looked for in the bank in vain (#805) is not seen from here: it is kept in the learner's
+ledger, which this task does not read. The library update names those subjects.
 
 ### 5. Audit: 60 bank claims read again
 
@@ -186,7 +188,8 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    `successors.json`: a row is added only in a session with the owner (the bank's `FORMAT.md`,
    "Confirming an edition"). `lapsed` empty: no branch. Otherwise the same command without
    `--dry-run` on branch `lapse/$RUN`, `check.py` and tests, a PR "Lapse superseded guidelines
-   $TODAY (clinical-cme#454)" with ids only, auto-merge on. The new edition is then
+   $TODAY (clinical-cme#454)" with `lapsed_count` and `by_tag` only (`lapsed` prints the first 100
+   ids), auto-merge on. The new edition is then
    read whole (`docs/whole-guideline-pass.md`), once the library holds it and the owner says so;
    the report names it until then.
 5. **Editions to confirm.** `python3 $B/tools/passage_claims.py editions --from-index $X --bank

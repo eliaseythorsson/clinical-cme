@@ -345,12 +345,22 @@ CLAIMS_BUNDLE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/bundle/claims.jsonl.gz"
 )
 CLAIMS_BUNDLE_FILE = "bundle.jsonl.gz"
+CLAIMS_INDEX_FILE = "bundle.db"  # beside it: its index (claims_index.py)
 CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads
 # this many due bank claims of the plan's sub-topics again beyond those drawn, a signed one only
 # when its own draw falls under CLAIMS_SIGNED_SAMPLE
 CLAIMS_EXTRA_REREADS = 3
 CLAIMS_SIGNED_SAMPLE = 0.1
+# What of a sub-topic's claims a plan item is offered (claims_offer.py): this many at most, their
+# statements this many characters together, of them this many contested and this many doses,
+# thresholds or figures that may carry a key; `more` says what this many of the contested, signed
+# or disputed ones left out are about
+CLAIMS_OFFER_MAX = 20
+CLAIMS_OFFER_CHARS = 4500
+CLAIMS_OFFER_CONTESTED = 2
+CLAIMS_OFFER_FIRM = 6
+CLAIMS_OFFER_NAMED = 10
 # The claims inbox (issue #426): an artifact's slug or its claude.ai link
 CLAIMS_INBOX_RE = re.compile(
     r"^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https://claude\.ai/[^\s<>\"']+)$"
@@ -365,6 +375,10 @@ CLAIMS_SUBMISSION_FILE = "claims_submission.json"
 # claims a dispute put in doubt, #719), which `close` writes from it and the reflection.
 LIVE_FINDINGS_FILE = "live_findings.json"
 CLAIMS_CLOSE_FILE = "claims_close.json"
+# The searches of the whole bank while grading, and which claims were used and why (issues #801,
+# #804): of this round alone, dropped when the next begins; `save` and `close` read them
+CLAIMS_SEARCHES_FILE = "claims_searches.jsonl"
+EXPERT_MARK = "Expert opinion"  # what rests on a tier 3 claim is shown under it (#794)
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

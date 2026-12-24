@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 
+from .alike import same_fact
 from .base import load, names_of, pc, read_json, save
 from .filing import CLOSED, clone_for, code_of_batch, file_claims, judged_bank, text_batches
 from .layout import is_pictures, put_json
@@ -42,19 +43,29 @@ def left_by_reason(folder):
     return dict(n)
 
 
+def close_to(claim):
+    """A claim's statement as another session might have put it: close, but not the same fact."""
+    return claim["statement"].rstrip(". ") + ", unless told otherwise."
+
+
 def changed_since(copy, folder):
     """Adds to the copy a claim close to one of each document's, as another session might have
     filed it since the pairs were judged."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     for d in meta["docs"].values():
         claims = [c for u in d["units"] for c in finals(folder, u)]
-        claims = [c for c in claims if len(c["statement"]) <= LONGEST]
+        # a claim that already says "unless" would come out as the same fact, and be left out
+        claims = [
+            c
+            for c in claims
+            if len(c["statement"]) <= LONGEST and not same_fact(c["statement"], close_to(c))
+        ]
         if not claims:
             continue
         c = dict(min(claims, key=lambda c: (len(c["statement"]), c["id"])))
         c.pop("gate", None)
         c.pop("about", None)
-        c["statement"] = c["statement"].rstrip(". ") + ", unless told otherwise."
+        c["statement"] = close_to(c)
         c["id"] = "lib-1-" + hashlib.sha256(c["id"].encode("utf-8")).hexdigest()[:16]
         path = os.path.join(copy, "claims", c["point"].split("-")[0])
         path = os.path.join(path, c["point"].split("#")[0] + ".jsonl")

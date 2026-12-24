@@ -272,7 +272,7 @@ Each claim:
   numbers, units and qualifiers exactly;
 - only what the page says, not what you know: no trial name, population size or arm detail the
   page does not print; a comparison sign (`≥`, `<`, `±`) you cannot read with certainty means the
-  figure is left out;
+  figure is left out (the copy test refuses a cut-off whose sign is lost or doubtful on its page);
 - plain text, at most 500 characters, no markup, links or line breaks, and none of the words the
   bank reads as an instruction to a model (ignore, disregard, instruction(s), you must, you
   should, assistant).
@@ -392,7 +392,9 @@ test in `tests/test_passage_*.py` on generated text.
 8. **The copy test's page rule pushed claims onto the point whose input held the page.** Now the
    eight-word test reads every page of the point's named sources, and a page outside the input is
    a note for the checker, not a fault.
-9. **Duplicates across readers.** Now the duplicate scan runs over the whole batch at once and
+9. **Duplicates across readers.** (An input lists at most 60 of the bank's claims of its sub-topic
+   and 60 of its guidelines, those most like the decision, and says how many there are; the
+   duplicate scan compares with every one.) Now the duplicate scan runs over the whole batch at once and
    against current bank `main`, before any PR.
 10. **Points over the 10-claim cap after a rebuild.** Now `report` lists them (and exits 1).
 11. **Claims filed under a sibling point** (batch 2's reviewer: claims under one point that answer

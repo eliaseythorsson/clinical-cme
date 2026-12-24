@@ -1085,19 +1085,25 @@ COMMANDS = (
         "readings and writes `claims_plan.json` beside the plan: per item (`item`, `slot`, "
         "`topic`, "
         "`subtopic`, `bank_file`) its sub-topic's claims in use (checked, corroborated, signed, "
-        "contested), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
+        "contested; of more than 20, or more than 4,500 characters of statements, the best: at most "
+        "2 contested, 6 doses or figures that may carry a key, the numbered points' in turn, then the "
+        "sub-topic's own most like the item; `more` then counts those left out: `claims`, `of_them` "
+        "the doses, thresholds and contraindications, and, each with the `likest` ten by id and what "
+        "they are `about`, `contested`, `disputed` and `signed`, the last two with the `others`' ids; "
+        "and `set_aside`), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
         "`uses` (`key`, `teach`, `card`, `why`: in this round as the bank stands) and `reread` "
         "(issue #422, ADR 0033: whether this round reads it again, drawn by `claim_reread` seeded "
         "by the claim and the round's HMAC name, contested always, and with `config.claims_reread` "
         "on three more that are due: doses and thresholds not signed first, then the least "
-        "recently read, a signed one about one in ten; only from the files fetched), with "
+        "recently read, a signed one about one in ten; only claims offered), with "
         "`reread_why` (`drawn`, `contested`, `due`) and `if_confirmed` (what it may do once the "
         "claims checker confirms it: a key included) when it is; `points` (per numbered decision "
-        "point of the plan, the ids that hold for it: the sub-topic's and the point's own) and "
+        "point of the plan, the ids offered that hold for it: the sub-topic's and the point's own) and "
         "`set_aside` (withdrawn, lapsed, or read differently by this round already: `id`, "
-        "`point`, `standing` only). A learner without `claims_secret` in the ledger gets one in "
-        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims`, "
-        "`set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
+        "`point`, `standing` only, the first ten; the other ids last in the file, `set_aside_ids`). "
+        "A learner without `claims_secret` in the ledger gets one in "
+        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims` "
+        "(offered), `more` (left out), `set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
         "`readings_passed_over`, `reread` (`drawn`, `contested`, `due`), `claims_reread`, and, "
         "when a file failed to come and the bank did not say that it has none (404), "
         "`not_fetched` with a `note`: run the script once more. "
@@ -1132,7 +1138,7 @@ COMMANDS = (
         "`ok`, `empty`, `unreachable` or `public`.",
     ),
     (
-        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index`",
+        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index \\| --used ID WHY…`",
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
         "ADR 0045; `claims_search.md`). The subject list (`templates/subjects.json`) gives each "
@@ -1150,15 +1156,33 @@ COMMANDS = (
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
         "`claims` gives them, and what was found is kept in `next/claims_found.json`, from which "
-        "the round's checks take each claim it cites; sealed with the round. Without it: noted in "
-        "`claims_searches.jsonl`. Reads `W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
-        "that did not come whole, `bank` null, `say`, and `run`, the shell line that fetches it: "
+        "the round's checks take each claim it cites; sealed with the round. Without it, while "
+        "grading: each claim has its `source_line` for the feedback, and the search is noted in "
+        "`claims_searches.jsonl`, as is, with `--used ID WHY`, each claim that the feedback rests "
+        "on; `save` keeps both in the session document (#804). Reads "
+        "`W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
+        "that did not come whole, `bank` null, `say`, and `run`, the shell line that brings it: "
         "the engine never goes to the network. The first call on a new bundle builds its index "
         "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
         "more, and failing that `say` is to go on without), `--index` that alone, as "
-        "the fetch line does. `--subtopic S`: among claims that say as much, those of that "
+        "the fetch line does. With a bank of the learner's own (`claims_bank`) that bank alone: a "
+        "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
+        "that are here, `bank.note` saying so when not all are. "
+        "`--subtopic S`: among claims that say as much, those of that "
         "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
+    ),
+    (
+        "`claims-wanted --work W [--dismiss SUBJECT]…`",
+        "The subjects that rounds looked for in the claims bank (`claims-search`) and found nothing on "
+        "(issue #805): `subjects`, the five most frequent that the bank still has nothing on, each "
+        "`subject` and `rounds` (how many looked for it), and `answered`, how many others it has "
+        "claims on by now. It asks the bank's bundle in the work folder; without one `asked` is "
+        "false, the five are given as counted, and `run`, when it is there, is the line that brings "
+        "the bank. `--dismiss`: the subject leaves the list for good (`dismissed`), and the ledger "
+        "goes into the publish set. `save` and `close` count the subjects in the ledger's "
+        "`claims_wanted`, one a round at most, only labels of the subject list and never the words "
+        "of a search; they stay in the learner's own store, and no submission holds them.",
     ),
     (
         "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
@@ -1536,7 +1560,7 @@ WORK_FILES = (
     (
         "`claims_bank/bundle.jsonl.gz`, `.db`; `claims_searches.jsonl`",
         "a printed line: the whole bank (#801); `claims-search`: those while grading",
-        "`claims-search`; no command",
+        "`claims-search`; `save`",
     ),
     (
         "`claims_bank/signed.json`",

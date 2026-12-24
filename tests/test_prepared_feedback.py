@@ -418,5 +418,8 @@ def test_a_fault_in_the_measured_counts_never_stops_a_save(rnd, monkeypatch):
     rnd.write("kit_questions.md", "x")
     with pytest.raises(TypeError):
         cme.prepared_words(rnd.path, adapted)
-    cme._measured_parts(doc, rnd.path, adapted)
+    warnings = []
+    cme._measured_parts(doc, rnd.path, adapted, warnings)
     assert doc == {}
+    # said, so that it does not look like a round without a draft
+    assert len(warnings) == 1 and "not counted for the log (TypeError)" in warnings[0]

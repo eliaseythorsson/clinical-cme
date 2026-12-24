@@ -3,7 +3,7 @@
 `data/sessions/S0042.json` in the store is the full
 record of a round. The artifact page lists these
 documents, searches them by title, tags and text, and renders the transcript. The ledger stays
-the compact memory that drives scheduling; the log is the record.
+the compact memory that drives scheduling.
 
 ## 1. Rules
 
@@ -13,8 +13,8 @@ the compact memory that drives scheduling; the log is the record.
 - **Written only during sessions.** Never during a review, a search or a settings change.
 - **Do not read the log to run a round.** Selection, novelty and scheduling come from the
   ledger. Read it for a review, a teaching export, or when the learner asks to find something.
-- **Verbatim means verbatim.** Copy the case, stages, questions and feedback exactly as sent;
-  copy the learner's messages exactly, typos included; record discussion as alternating
+- **Verbatim means verbatim.** Copy the case, stages, questions and feedback exactly as sent, and
+  the learner's messages exactly, typos included; record discussion as alternating
   `**You:**` / `**Assistant:**` paragraphs. If part of the conversation is no longer available
   word for word, write `[Not reproduced verbatim — summary: …]`.
 - **No patient-identifiable information.** Replace it with `[removed: identifiable information]`
@@ -40,12 +40,11 @@ then the case, its answers and the final feedback (with `case_first`, the case s
 first and there is one feedback section). `cme.py save` assembles it from the files in the work
 folder (`work_folder.md` §6.1): the sealed `present` blocks, `stage2.md`, the answers added
 with `cme.py answer`, `feedback_questions.md` and `feedback.md`. The
-"Questions" sections hold the MCQs and the focused questions together, as they were presented
-and answered; a round without a case has no case sections. `save` adds the metadata from the round record (id, date, title, summary,
+"Questions" sections hold the MCQs and the focused questions together; a round without a case has no case sections. `save` adds the metadata from the round record (id, date, title, summary,
 tags, topics, score, format, drill), the reading pointers as the document's `reading` list,
-when the round had a Listening section the picks as its `listening` list, and, with figures on,
+when the round had a Listening section the picks as its `listening` list, with figures on
 the figure links the feedback gave as its `figures` list, and, when the final feedback as sent
-carries the round's Under the hood note, the note as its `under_the_hood` (`{"item", "topic",
+carries the Under the hood note, that as its `under_the_hood` (`{"item", "topic",
 "title", "text"}`, the prepared text) (`round_forms.md` §2; the page shows all four under
 "Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
@@ -58,14 +57,17 @@ blocks were used as prepared, which were changed and which were left out: `{"off
 "as_prepared": ["Q1 model", …], "changed": ["Q4.2 missed"], "discarded": []}`, with
 `"teaching": n`, the teaching blocks among those offered (claims first: written from, never sent),
 and `"shares": {"Q1 model": 1.0, …}`, each block's share of three-word runs found in the message
-as sent (0.9 or more counts as prepared, under 0.2 as left out). It is the log's
-record of how far the feedback was adapted to the answer; it is never written into the feedback,
-and the ledger does not keep it. Beside it, `feedback_words` (issue #749): for each message
-sent (`questions_feedback`, `feedback`), its parts in order as `{"part", "words", "repeated"}`,
+as sent (0.9 or more counts as prepared, under 0.2 as left out). It shows how far the feedback
+was adapted to the answer, and stays out of the feedback and the ledger. Beside it, `feedback_words` (#749): for each message
+sent (`questions_feedback`, `feedback`), its parts as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
-said. `save` warns from four such sentences in a message; nothing is cut by it. Two counts more,
-for the log alone: `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
-`settled_by` (the round's claims by what settled each; `bank`: a bank claim not read again).
+said. `save` warns from four such sentences in a message; nothing is cut by it. And, counts for
+the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
+`settled_by` (the round's claims by what settled each; `bank`: a bank claim not read again). And,
+claims first, `claims_used` (#803): `other_branches`, how many claims of the bank from other
+branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
+parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
+`searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`).
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`
@@ -119,7 +121,7 @@ learner returns to an old case in a later session, note the current session's ID
 
 ## 5. Errata
 
-An erratum corrects an earlier teaching point. Two sources:
+An erratum corrects an earlier teaching point:
 
 - **During a session**: something taught earlier was wrong or has been superseded. Put it in
   the round JSON `errata` list: `{"corrects": "S0012", "point": "…", "correction": "…", "source": "…"}`.
@@ -143,7 +145,7 @@ An erratum corrects an earlier teaching point. Two sources:
 
 - **Finding cases**: `data/page.json` lists id, date, title, summary, tags and topics for every
   session (`sessions`); filter it in Python. For words inside transcripts, read the session files into local
-  files and search them. Answer with a short table (ID, date, title). The learner can also use the page.
+  files and search them. Answer with a short table (ID, date, title).
 - **Teaching export** ("make S0042 into a teaching case"):
   1. Read the session document into a local file. Check the content is still current (a quick guideline check
      if older than a year or an erratum points to it).
