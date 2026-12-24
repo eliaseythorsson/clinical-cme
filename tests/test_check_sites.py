@@ -379,6 +379,38 @@ def test_no_host_is_asked_once_the_deadline_has_passed():
     assert [outcome for _e, outcome in got] == [cs.NO_ANSWER] * 3 * cs.WORKERS
 
 
+def test_a_stall_past_the_deadline_asks_no_further_host(monkeypatch):
+    """A busy machine stops the check just after it read the clock: the hosts' answers and the
+    deadline both come before it goes on. The clock is made up, so the stall comes each time."""
+    module = load(os.path.join(SCRIPTS, "check_sites.py"))
+    gate = module.load_reader().load_gate()
+    hosts = module.load_reader().load_hosts(gate)
+    entries = [("h%d" % n, "www.nice.org.uk") for n in range(3 * module.WORKERS)]
+    asked, answer, before = [], threading.Event(), set(threading.enumerate())
+    clock = {"now": 0.0}
+
+    def held(url, timeout):
+        asked.append(url)
+        answer.wait(10)
+        return module.ALLOWED
+
+    def monotonic():
+        read = clock["now"]
+        if len(asked) == module.WORKERS and not answer.is_set():
+            clock["now"] = 2.0
+            answer.set()
+            for worker in set(threading.enumerate()) - before:
+                worker.join(10)
+        return read
+
+    monkeypatch.setattr(
+        module, "time", types.SimpleNamespace(monotonic=monotonic, sleep=time.sleep)
+    )
+    got = module.check(entries, gate, hosts, held, deadline=1.0, wait=10)
+    assert answer.is_set() and len(asked) == module.WORKERS
+    assert len(got) == len(entries)
+
+
 def test_the_defaults_are_bounded_as_the_issue_asks():
     assert cs.DEADLINE <= 30 and cs.WAIT <= cs.DEADLINE and 1 < cs.WORKERS <= 16
 

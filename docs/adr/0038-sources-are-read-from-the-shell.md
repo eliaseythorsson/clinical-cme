@@ -314,7 +314,7 @@ for one it composed or was handed.
   `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
-  papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
+  papers' 121, the PDF reader's 270 and the site check's 48, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 
