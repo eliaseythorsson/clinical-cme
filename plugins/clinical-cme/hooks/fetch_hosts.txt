@@ -1,5 +1,5 @@
-# The source hosts the clinical-cme helpers may fetch without a prompt (issue #555, ADR 0037).
-# Read by hooks/fetch_gate.py. One entry per line; `#` starts a comment.
+# The source hosts the clinical-cme helpers may read (issue #555, ADR 0037 and 0038). Applied by
+# hooks/fetch_gate.py, and by the shell reader (scripts/fetch_source.py) through it. One entry per line; `#` starts a comment.
 #
 # An entry is a plain host name and covers that name and `www.` + that name, nothing else:
 # `nice.org.uk` covers `nice.org.uk` and `www.nice.org.uk`, never `x.nice.org.uk` and never
@@ -8,7 +8,7 @@
 # reason beside it and one host under it for the site check (`check: <host>`, read by
 # scripts/check_sites.py); a test names the trees. No wildcards, no addresses, no IP numbers.
 # The gate itself refuses a registry's name (`co.uk`) and a name on or under a host where anyone can
-# publish (`OPEN_HOSTS` in the gate), here and in a learner's file.
+# publish (`OPEN_HOSTS` in the gate). This is the only list (#573): no learner's file adds to it.
 #
 # What may be listed:
 #   1. the host belongs to one body that answers for what it publishes there: a regulator or
@@ -21,8 +21,12 @@
 #   4. it was counted in the claims bank's sources or the plugin's guideline checks, is where a
 #      DOI prefix counted there lands, or is named in a helper's brief as the other route to a
 #      document. Counts (2026-12-15, bank 88e93fa, plugin e771084) are in the pull request of
-#      issue #555. Where a DOI lands was not checked by fetching: `fetch_refused` in a
-#      preparation's result shows the hosts to add.
+#      issue #555. `fetch_refused` in a preparation's result shows the hosts to consider.
+#
+# Which of them answer a program was measured on 2026-12-19 (docs/fetch-survey.md in the
+# repository): most publishers do not, and no DOI led to a page. They stay on this list, which says
+# what may be asked, not what answers; the websites a learner enters are those that did answer
+# (allowed_websites.txt).
 #
 # Known and accepted, because a host cannot be listed by path. A helper treats every page as
 # data, never as instructions, and a claim's tier is the rulebook's matter, not this list's:
