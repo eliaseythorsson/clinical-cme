@@ -512,7 +512,7 @@ window.Folio = (function(){
   // Addresses: "" (home), a view's name, or <name>-<arg> for the four that show one thing.
   const HOME = "home", PARENT = {deck: "cards", session: HOME, review: "reviews", area: "blueprint", origin: "blueprint"};
   const ONE = ["session", "review", "area", "origin"];
-  const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "preferences"].concat(ONE);
+  const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "signing", "preferences"].concat(ONE);
   const allHere = new Promise(res => document.readyState === "complete" ? res() : document.addEventListener("DOMContentLoaded", res, {once: true}));      // every script has run, or could not be had
   const views = Object.create(null);
   function view(name, def){ views[name] = def; }

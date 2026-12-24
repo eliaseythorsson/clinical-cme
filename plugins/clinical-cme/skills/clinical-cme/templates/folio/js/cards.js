@@ -108,6 +108,7 @@
             <div id="c-figs-skipped-box"><h3 class="h3">Does not fit (<span id="c-n-figs-skipped">0</span>)</h3><ul class="list" id="c-figs-skipped"></ul></div>
             <input type="file" id="c-fig-file" accept="image/*" aria-label="A picture of the figure" hidden>
           </div></li>
+        <li id="c-sign-more" hidden><a class="row" href="#signing"><span class="body"><span class="title">Sign claims</span> <span class="sub">Those behind your cards first</span></span></a></li>
         <li id="c-signed-box" hidden>${opens("signed", "Signed on your cards", "Not yet in the claims bank", "signed")}
           <div class="panel" id="c-signed" hidden><p class="small meta">Undo is offered until your next round is prepared or the weekly merge into the claims bank runs. After that a claim marked wrong is changed on your signing page. When you also act on a claim there, the later entry stands, but a signature here never settles a claim in doubt.</p><ul class="list" id="c-signed-list"></ul></div></li>
         <li id="c-aside-box" hidden>${opens("aside", "Set aside with a claim", "They rest on a claim you changed or rejected", "aside")}
@@ -135,7 +136,7 @@
   let marks = new Map(), figTarget = null, figBusy = false;                // #207
   const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
-  let signing = "", owner = false, sigs = [], signState = null, signOn = null, undoSig = null, kept = "";     // #757; `kept`: a note typed on a card changed meanwhile
+  let signingOwn = null, signing = "", owner = false, sigs = [], signState = null, signOn = null, undoSig = null, kept = "";     // #757; `kept`: a note typed on a card changed meanwhile
   let ready = false, built = false;
 
   const at = () => (F.router.current || {}).name;                          // the view that is open
@@ -933,6 +934,8 @@
   const mayReturn = (c) => DeckSigning.mayReturn(c, sigs, signState) && !leftBehind(c);
   const canSign = () => !!signing && owner;
   const setUp = (state) => !!state && !state.setting_up && state.since === signing;
+  // for a bank of one's own, cards/index.json says what the bank took (#841)
+  const told = (state) => signingOwn ? Object.assign({}, state, {merged: signingOwn.merged || null, refused: signingOwn.refused || {}}) : state;
   // Signing was taken back while the page is open: nothing here counts any more, and there are no buttons.
   function noSigning(){
     signing = ""; sigs = []; signState = null;
@@ -943,7 +946,7 @@
   // An entry that was undone here, or was said not to be saved, may land late all the same. This browser
   // remembers it, and it is taken out again instead of being carried out.
   const REFUSED = "cme-no-signature-";
-  async function takeOut(id){ await F.db.del("signatures/" + id); F.local.del(REFUSED + id); }
+  async function takeOut(id){ await F.db.del("signatures/" + id); F.local.del(REFUSED + id); F.signing.count(); }
   const dataId = (e) => { const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null; return b ? b.getAttribute("data-id") : null; };
   // Only once the runtime says he owns the deck: until then nothing in `signatures` is read, let
   // alone finished. And only while `deck/signing` says the same `since` as the engine's file: the time
@@ -952,7 +955,8 @@
     try {
       const state = await F.db.sure("deck/signing");
       if (!setUp(state)) return noSigning();
-      signState = state;
+      F.signing.count();                                     // one that was not counted when it was made
+      signState = told(state);
       const all = await F.db.list("signatures", {fresh: true, ms: 60000});
       if (all.copy) throw new Error("not confirmed");
       sigs = all.filter(s => F.local.get(REFUSED + s.id) !== true);
@@ -985,9 +989,11 @@
     else if (!cramList && ready) showCard();
   }
   async function putSign(s){
+    s = Object.assign({}, s, {sum: DeckSigning.sumOf(s)});
     await F.db.set("signatures/" + s.id, s);
     const i = sigs.findIndex(x => x.id === s.id);
     if (i >= 0) sigs[i] = s; else sigs.push(s);
+    F.signing.count();
   }
   async function applySign(s){
     const changed = await putFrom(() => DeckSigning.apply(cards, s, F.today()));
@@ -1099,7 +1105,7 @@
         busy = false; $("sign-go").disabled = false;
         return refreshCards(was.id, true);
       }
-      signState = state;
+      signState = told(state);
       // tried again: the same entry, so that a first try whose answer was lost does not leave two
       const what = JSON.stringify([act, claim.id, cur.id, more]);
       if (!attempt || attempt.what !== what) attempt = {what, entry: DeckSigning.entry(cur, claim, act, more, Date.now(), signState, sigs, Math.random().toString(36).slice(2, 10))};
@@ -1139,13 +1145,14 @@
     try {
       const state = await F.db.sure("deck/signing");        // read while this page was open?
       if (!setUp(state)) { noSigning(); status("Signing on cards is not set up any more, so nothing was changed.", true); }
-      else if (DeckSigning.stateOf(s, signState = state) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
+      else if (DeckSigning.stateOf(s, signState = told(state)) !== "new") status("It has been read, so it cannot be undone. Make a new entry on the claim: the later one stands.", true);
       else {
         // the cards first: a signature left on cards put back is applied again, one gone never is
         await putSign(Object.assign({}, s, {done: false}));
         await putFrom(() => DeckSigning.unapply(cards, id));
         F.local.set(REFUSED + id, true);
         await F.db.del("signatures/" + id);
+        F.signing.count();
         sigs = sigs.filter(x => x.id !== id);
         undone.add(s.claim);
         done = true;
@@ -1173,6 +1180,7 @@
     const open = on ? sigs.filter(s => at(s) !== "merged" && (at(s) !== "refused" || last(s))).sort((a, b) => a.at < b.at ? 1 : -1) : [];
     const aside = on ? DeckCore.perCard(cards.filter(c => c.suspended === DeckSigning.ASIDE && !c.gone)) : [];
     $("signed-box").hidden = !open.length;
+    $("sign-more").hidden = !canSign();
     $("n-signed").textContent = String(open.length);
     $("signed-list").innerHTML = open.map(s => item(`<p>${esc((s.edit && s.edit.statement) || (s.seen && s.seen.statement) || s.claim)}</p><p class="small meta">${esc(DeckSigning.sayState(s, signState, {}))}${s.note ? " " + esc(s.note) : ""}</p>`,
       last(s) && at(s) === "new" ? act(s.id, "Undo") : "")).join("");
@@ -1203,6 +1211,7 @@
   async function mergeRounds(asked){
     let index = null;
     try { index = await asked; } catch (e) { return 0; }
+    signingOwn = index && index.signing_own && typeof index.signing_own === "object" ? index.signing_own : null;
     signing = index && typeof index.signing === "string" ? index.signing : "";     // #757: a signing page, and since when
     const sessions = index && Array.isArray(index.sessions) ? index.sessions.filter(s => /^[A-Za-z0-9_-]{1,40}$/.test(String(s))) : [];
     const have = new Map(cards.map(c => [c.id, c]));
@@ -1768,6 +1777,7 @@
   F.view("cards", {title: "Cards", show, hide, refresh});
   F.view("deck", {title: "Deck options", show, hide, refresh});
 
+  F.on("signed", () => { if (ready && signing) findOwner(); });      // js/signing.js: the cards on that claim
   F.on("route", paintUnsaved);
   F.on("online", () => { if (ratings.length) work(); if (partial) comeBack(); });
   let hiddenAt = 0;

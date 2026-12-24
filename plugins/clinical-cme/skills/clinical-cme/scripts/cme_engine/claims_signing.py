@@ -329,7 +329,7 @@ def claims_at(x):
     return claim_at_key(x["at"] if isinstance(x, dict) else x)[:19]
 
 
-def claims_signed_apply(bank, doc, st=None, now=None):
+def claims_signed_apply(bank, doc, st=None, now=None, by=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
@@ -337,7 +337,7 @@ def claims_signed_apply(bank, doc, st=None, now=None):
     than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
     signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
     after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
-    time unless given."""
+    time unless given; `by` is filled with how many of each action were applied (#775)."""
     now = now or now_ts()
     own = own_signing(st or {})
     actions = CLAIMS_DECK_ACTIONS + (("withdraw",) if own else ())
@@ -345,7 +345,7 @@ def claims_signed_apply(bank, doc, st=None, now=None):
     merged = doc.get("merged_through") if isinstance(doc, dict) else None
     merged = claim_at_key(merged)  # None: not a time, so nothing is taken for merged
     sigs = doc.get("signatures") if isinstance(doc, dict) else None
-    todo, by = [], {}
+    todo, by = [], {} if by is None else by
     on_deck, deck_merged, _ = claims_deck_signatures(doc, st or {})
     newest = {}  # what the signing page's entries already in the bank last said of each claim
     for sig in sigs if isinstance(sigs, list) and merged else []:
@@ -389,8 +389,6 @@ def claims_signed_apply(bank, doc, st=None, now=None):
             by[sig["action"]] = by.get(sig["action"], 0) + 1
         else:
             counts["skipped"] += 1
-    if by:
-        counts["by_action"] = by
     why = deck_not_counted(doc)
     if why:
         counts["not_counted"] = why
@@ -413,8 +411,11 @@ def claims_signed_read(work, st, bank):
             "%s refused: not JSON (%s); read the signatures from the page again, or remove the "
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
-    bank, counts = claims_signed_apply(bank, doc, st)
+    by = {}
+    bank, counts = claims_signed_apply(bank, doc, st, by=by)
     out = dict(file=path, **counts)
+    if by:  # to set against what the page shows (#775)
+        out["by_action"] = by
     if "not_counted" in counts:
         out["note"] = (
             "the signatures of the cards do not match the page's own count, so only its objections "

@@ -151,7 +151,7 @@ def _merge_signatures(bank, sigs, counts, refused):
     return bank
 
 
-def _filed(record):
+def _as_filed(record):
     """A record as its bank file has it: an open dispute reads as contested and unsigned, since a
     file holds no dispute (as the bank's own tools write it)."""
     out = {k: v for k, v in record.items() if k not in CLAIM_PRIVATE}
@@ -199,7 +199,7 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside, sigs=(), refuse
         counts["readings"] += 1
         new.append(claim_reading_line(reading))
     bank = _merge_signatures(bank, sigs, counts, refused)
-    now = [_filed(c) for c in bank["claims"]]
+    now = [_as_filed(c) for c in bank["claims"]]
     out = {}
     if [c for c in now if before.get(c["id"]) != c]:
         # a claim that did not change keeps its line, byte for byte
@@ -252,6 +252,8 @@ def bank_merge(files, doc, aside=()):
                 counts[kind] += 1
         if new:
             out[rel] = _appended(files.get(rel), new)
+    if BANK_OUT_SIGNATURES not in doc:
+        counts.pop(BANK_OUT_SIGNATURES)
     if refused:
         counts[BANK_REFUSED_SIGNATURES] = refused
     return out, counts

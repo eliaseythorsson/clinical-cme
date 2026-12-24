@@ -329,6 +329,8 @@ def said(counts):
     total = {}
     for c in counts.values():
         for k, n in c.items():
+            if k == BANK_REFUSED_SIGNATURES:  # which they are goes into sent.json
+                continue
             total[k] = total.get(k, 0) + n
     return total
 
