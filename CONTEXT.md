@@ -590,6 +590,14 @@ _Avoid_: approved, signed, trusted
 A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044). Until a user has named one, rounds use the older public bank.
 _Avoid_: shared library, knowledge base, central repository (with a learner)
 
+**Subject**:
+What a claim is about, as a label of the one **subject list** the engine ships: with its synonyms, spellings, drug names and broader subjects, by which a search over the whole bank finds it (ADR 0045).
+_Avoid_: tag (a guideline's), keyword, topic (the blueprint's)
+
+**Side problem**:
+A part of a case that belongs to another branch of the blueprint than its item, such as the potassium in a neutropenic enterocolitis; the author searches the whole bank for it before the web (ADR 0045).
+_Avoid_: comorbidity, secondary topic
+
 **Outbox** (of the claims bank):
 What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).
 _Avoid_: inbox (the public bank's page), submission

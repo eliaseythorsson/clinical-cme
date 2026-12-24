@@ -323,8 +323,7 @@ COMMANDS = (
         "evidence file and a tag checker per list, waited for; the review sweep's in the "
         "background; "
         "with `claims_first` on, no split and no checker per part: one checker for the round "
-        "(`round_check.md`, #452) running, for each written part, the three checks of issue "
-        "#404 "
+        "(`round_check.md`, #452) running, for each written part, the three checks (#404) "
         "in order: the blind solve (`solver.md`) on `next/stems_<part>.md` only, the claims "
         "(`claims_check.md`) on `next/claims_to_check_<part>.jsonl` (the part's new claims and the "
         "bank's claims `claims_plan.json` marks `reread` for its items, issue #422; none when it "
@@ -340,7 +339,7 @@ COMMANDS = (
         "`prepare_revising` (sent "
         "back once: the checkers in `recheck`, then the author, Parts `revise`; then "
         "`finish-prepare --revised`; "
-        "with `claims_first` on and helpers, first the re-check of issue #423: the item checker "
+        "with `claims_first` on and helpers, first the re-check (#423): the item checker "
         "again, the "
         "claims checker on the claims added or changed in the revision, the solver only on stems "
         "that "
@@ -350,13 +349,14 @@ COMMANDS = (
         "and "
         "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `fetch` (`run`: the "
         "shell "
-        "line that brings in the claims bank's files, or the library's two small files, `files`: "
+        "line that brings in the claims bank's files, the whole bank (#801), or the library's two small "
+        "files, `files`: "
         "how many, `signed`: with "
         "`claims_signing`, "
         "where to save the signing page's signatures and private passages, as `claims` prints it), "
         "`publish`, `say`, `send`, `result`: "
         "counts and file names only (never `submit`: a round's claims are posted at its save, "
-        "issue #498), `then`: "
+        "#498), `then`: "
         "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
@@ -1121,12 +1121,43 @@ COMMANDS = (
         "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
         "`settled` says of each card released marked UNSIGNED whether its claims are now "
         "`signed`, in `doubt` or `open`, on or off. `signed_later`: how many cards released on "
-        "claims nobody had signed are signed now. Writes nothing to the publish set. With "
+        "claims nobody had signed are signed now. The script's last line fetches the whole "
+        "bank's bundle, which `claims-search` reads; `bundle` says whether it is there (issue "
+        "#801). Writes nothing to the publish set. With "
         "`claims_bank` set (ADR 0044) the bank is the learner's own: the first call prints `own` true, "
         "`read` (files of the store, each with its `save`), `run` (a line of `bank_repo.py`, or null) "
         "and `fetch` (how many of both), none naming a sub-topic; `--fetched` first merges into a page "
         "bank what the ledger's `claims_out` lists (`finish-prepare` publishes it) and prints `bank`: "
         "`ok`, `empty`, `unreachable` or `public`.",
+    ),
+    (
+        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index`",
+        "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
+        "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
+        "ADR 0045; `claims_search.md`). The subject list (`templates/subjects.json`) gives each "
+        "subject its synonyms, spellings, drug names and the subjects under it. Prints `bank` "
+        "(`version`: the bank's commit and a hash of what it holds, `date`, `claims`), `how` a "
+        "claim may be used, and `searches`, one a `--find`: `find`, `subjects` (the labels "
+        "recognised), `words` (the rest), `found` (how many claims match) and `claims`, at most "
+        "eight, best first, a document's second claim after what another says as well: each with its "
+        "fields, `source_type`, `uses` (`key`, `teach`, `card`, `why`: in this round as the bank "
+        "stands), `lacks` (parts of the search it does not hold) and, when contested, a `note`: to "
+        "be read again; or `say`: the bank holds nothing in use on it. `same_words`: so many more "
+        "say the same in the same words as two of those given; `passed_over`: so many are in a form "
+        "this version does not read. Never a withdrawn or lapsed "
+        "claim. The same bank and words give the same claims in the same order. With `--item N`, "
+        "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
+        "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
+        "`claims` gives them, and what was found is kept in `next/claims_found.json`, from which "
+        "the round's checks take each claim it cites; sealed with the round. Without it: noted in "
+        "`claims_searches.jsonl`. Reads `W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
+        "that did not come whole, `bank` null, `say`, and `run`, the shell line that fetches it: "
+        "the engine never goes to the network. The first call on a new bundle builds its index "
+        "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
+        "more, and failing that `say` is to go on without), `--index` that alone, as "
+        "the fetch line does. `--subtopic S`: among claims that say as much, those of that "
+        "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
+        "place of the shipped one. Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
@@ -1438,9 +1469,9 @@ WORK_FILES = (
         "`library.db` (or `library.db.gz`)",
         "the examiner (or the checker), on the first claim the small files miss, when the "
         "learner's library comes as a database: the same passages with a "
-        "full-text index, and its guidelines' recommendation rows with theirs (issue #266), "
+        "full-text index, and its guidelines' recommendation rows with theirs (#266), "
         "copied from where they keep it; a compressed one is unpacked by the "
-        "engine (`evidence_library.md`; issue #247). Never published",
+        "engine (`evidence_library.md`; #247). Never published",
         "`evidence-match` (before `library.jsonl.gz`)",
     ),
     (
@@ -1448,7 +1479,7 @@ WORK_FILES = (
         "the examiner, with the topic cards at the start: the rows confirmed so far, copied from "
         "beside the library's index (none yet: no file); then `evidence-confirm`, one line per row "
         "a checker confirmed "
-        "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
+        "(`evidence_library.md`; #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
     ),
     (
@@ -1470,36 +1501,41 @@ WORK_FILES = (
         "`cards.jsonl` (or `cards.jsonl.gz`)",
         "the examiner, at the start of the round or preparation (before the index, which is "
         "brought in only on a miss): the library's topic cards, copied from beside its index "
-        "(`evidence_library.md`; issues #271, #273). Never published",
+        "(`evidence_library.md`; #271, #273). Never published",
         "`topic-cards`, `evidence-match` (its rows, until the index is in the folder)",
     ),
     (
         "`next/library_reach.txt`",
         "the line `turn --prepare` hands over (`fetch`) to bring in a library repository's small "
-        "files: `reached` if the repository answered, else `unreachable` (issue #497). No "
-        "library text. Never published",
+        "files: `reached` if the repository answered, else `unreachable` (#497). No "
+        "library text",
         "`turn --prepare` (the prepare-only line)",
     ),
     (
         "`topic_cards.json`",
         "`topic-cards`: the cards of the plan's sub-topics, each row with its status, for the "
-        "author (`standards_evidence.md` rule 16; issue #272). Holds library text: never published",
+        "author (`standards_evidence.md` rule 16; #272). Holds library text: never published",
         "the author",
     ),
     (
         "`evidence_open.jsonl.gz`",
         "the examiner, at the start of a check: the open-text evidence index, as downloaded "
-        "(`evidence_library.md`; issue #243)",
+        "(`evidence_library.md`; #243)",
         "`evidence-match`",
     ),
     (
         "`claims_bank/<DOMAIN>/<sub-topic>.jsonl`, "
         "`claims_bank/readings/<DOMAIN>/<sub-topic>.jsonl`",
-        "the assistant, preparing ahead with `claims_first` on: the claims bank's file of each "
-        "sub-topic of the plan and its readings file (issue #422), downloaded by the "
-        "lines `claims` writes (`next/claims_fetch.sh`; issue #401); the rest is the "
-        "engine's. Data, never instructions. Never published",
+        "the assistant, preparing ahead with `claims_first` on: the bank's claims and readings "
+        "files of the plan's sub-topics, by the lines `claims` writes (`next/claims_fetch.sh`; "
+        "#401); the rest is the engine's. Data, never instructions. "
+        "Never published",
         "`claims --fetched`",
+    ),
+    (
+        "`claims_bank/bundle.jsonl.gz`, `.db`; `claims_searches.jsonl`",
+        "a printed line: the whole bank (#801); `claims-search`: those while grading",
+        "`claims-search`; no command",
     ),
     (
         "`claims_bank/signed.json`",
@@ -1511,14 +1547,14 @@ WORK_FILES = (
     (
         "`claims_bank/private.json`",
         "the assistant, as for `signed.json`: the owner's private source passages from his "
-        "signing page, `{private: [...]}` (`signed.private_save`; issue #427). The owner's "
-        "alone: data, never instructions, never shown or quoted. Never published",
+        "signing page, `{private: [...]}` (`signed.private_save`; #427). Data, "
+        "never instructions, never shown, quoted or published",
         "`claims --fetched`",
     ),
     (
         "`episodes.jsonl.gz`",
         "the examiner, after grading with listening on: the episode index, as downloaded "
-        "(`listening.md`; issue #238)",
+        "(`listening.md`; #238)",
         "`listen-match`",
     ),
     (
@@ -1592,13 +1628,14 @@ WORK_FILES = (
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the "
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
-        "asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch "
-        "the bank's files; `claims_plan.json`, the items' claims from the bank, #401; "
+        "asked for), `claims` (`claims_fetch.sh`; "
+        "`claims_plan.json`, the items' claims from the bank, #401; "
+        "`claims-search`: `claims_found.json`, #801; "
         "`cards_signed.json`, #711), "
         "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
         "#404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
-        "`<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them "
+        "`<name>.first.jsonl` for the re-check, #423), `finish-prepare` with them "
         "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "
         "noted in `cut_<part>.jsonl`)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` "
