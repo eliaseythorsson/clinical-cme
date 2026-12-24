@@ -22,8 +22,9 @@ text batches first: a claim of a table is left out for its twin only when that t
 
 **Readings**: for each filed claim that needs a signature, each reviewer who called its final
 wording right becomes one agreeing reading in the bank, under an anonymous hash, so that the bank
-counts them as it counts any. A claim corrected afterwards was not read by them as it now stands:
-only those its correction names in `agreed` count, and with none it stays `checked`."""
+counts them as it counts any. A claim whose words, kind or page are no longer those they read has
+no reading of theirs: only those its correction names in `agreed` count, and with none it stays
+`checked`."""
 
 import collections
 import hashlib
@@ -51,7 +52,9 @@ ON_GITHUB = re.compile(
 
 def _said(*argv):
     """The output of a command, or None when it failed or is not here."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    # git must answer for the folder it is asked about, whatever the session has set
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
     try:
         done = subprocess.run(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
@@ -65,8 +68,21 @@ def why_not_private(bank):
     top = _said("git", "-C", bank, "rev-parse", "--show-toplevel")
     if not top or os.path.realpath(top) != os.path.realpath(bank):
         return "it is no clone of a repository"
+    for part in ("claims", "readings"):
+        inner = os.path.join(bank, part)
+        if os.path.lexists(inner) and (
+            os.path.realpath(inner) != os.path.join(os.path.realpath(bank), part)
+            or os.path.exists(os.path.join(inner, ".git"))
+        ):
+            return "its folder %s belongs to another place" % part
+    remotes = (_said("git", "-C", bank, "remote") or "").split()
+    # a push may be sent to an address that is no named remote
+    aims = r"^(remote\.pushdefault|branch\..*\.(remote|pushremote))$"
+    for line in (_said("git", "-C", bank, "config", "--get-regexp", aims) or "").splitlines():
+        if line.partition(" ")[2] not in remotes:
+            return "it is set to push to an address that is none of its remotes"
     urls = set()
-    for remote in (_said("git", "-C", bank, "remote") or "").split():
+    for remote in remotes:
         for way in ([], ["--push"]):
             got = _said("git", "-C", bank, "remote", "get-url", "--all", *way, remote)
             urls |= set((got or "unknown").split())
@@ -91,14 +107,15 @@ def private_clone(bank):
 
 
 def code_of_batch(folder):
-    """A hash of what filing takes from a batch: its claims as they stand and the verdicts on its
-    pairs and its sorting."""
+    """A hash of what filing takes from a batch: its claims as they stand, the corrections, and
+    every verdict (on the claims, whose readers are filed too, on the pairs, on the sorting)."""
     h = hashlib.sha256(json.dumps(standing(folder), sort_keys=True).encode("utf-8"))
     rev = os.path.join(folder, "rev")
-    for name in sorted(os.listdir(rev)) if os.path.isdir(rev) else []:
-        if name.endswith((".T.jsonl", ".S.jsonl")):
-            with open(os.path.join(rev, name), "rb") as fh:
-                h.update(name.encode("utf-8") + fh.read())
+    names = sorted(os.listdir(rev)) if os.path.isdir(rev) else []
+    for path in [os.path.join(rev, x) for x in names] + [os.path.join(folder, "amend.jsonl")]:
+        if path.endswith(".jsonl") and os.path.isfile(path):
+            with open(path, "rb") as fh:
+                h.update(os.path.basename(path).encode("utf-8") + b"\0" + fh.read())
     return h.hexdigest()[:16]
 
 
@@ -129,8 +146,9 @@ def judged_bank(folder, bank, given=None):
 
 
 def readers(folder, unit):
-    """{claim id: [a hash for each reviewer whose verdict on its final wording is `ok`]}."""
-    out, batch = {}, os.path.basename(os.path.abspath(folder))
+    """[(the claim as it was read, a hash for the reviewer)] of the verdicts `ok` that settled a
+    claim of a unit."""
+    out, batch = [], os.path.basename(os.path.abspath(folder))
     for n in range(1, ROUNDS + 1):
         log = load(path_of(folder, "log", unit, n))
         right = {e["id"] for e in log if e.get("what") == "ok"}
@@ -140,7 +158,7 @@ def readers(folder, unit):
             ok = {r.get("n") for r in load(path) if r.get("v") == "ok"}
             for at, c in enumerate(claims, 1):
                 if at in ok and c["id"] in right and (which == "A" or gated(c)):
-                    out.setdefault(c["id"], []).append(hashed(batch, unit, n, which))
+                    out.append((c, hashed(batch, unit, n, which)))
     return out
 
 
@@ -149,24 +167,28 @@ def hashed(*what):
     return hashlib.sha256("|".join(map(str, what)).encode("utf-8")).hexdigest()[:32]
 
 
+READ = ("statement", "kind", "locator")  # what a reviewer called right; not the decision point
+
+
 def readings_of(folder, units, kept, amend, more):
-    """{claim id: [who agreed with the wording that is filed]} of the claims that need a
-    signature. A moved point changes no wording; every other correction does."""
-    read = {}
+    """{claim id: [who agreed with it as it is filed]} of the claims that need a signature. Only
+    the claim's own text says so: a reading counts when it was of the same words, kind and page."""
+    read = collections.defaultdict(list)
     for unit in units:
-        read.update(readers(folder, unit))
+        for c, who in readers(folder, unit):
+            read[c["id"]].append((c, who))
     batch = os.path.basename(os.path.abspath(folder))
     rows = dict(amend, **{r["new"]["id"]: r for r in more})
     out = {}
     for c in kept:
         if not cf().claim_needs_signature(c):
             continue
+        who = [w for as_was, w in read[c["id"]] if all(as_was[k] == c[k] for k in READ)]
         row = rows.get(c["id"], {})
-        if "new" in row or set(row.get("to", {})) - {"point"}:
-            said = row.get("agreed") or []
-            out[c["id"]] = [hashed(batch, c["id"], c["statement"], w) for w in sorted(set(said))]
-        else:
-            out[c["id"]] = read.get(c["id"], [])
+        if not who and ("new" in row or row.get("to")):
+            said = sorted(set(row.get("agreed") or []))
+            who = [hashed(batch, c["id"], *[c[k] for k in READ], w) for w in said]
+        out[c["id"]] = who
     return out
 
 
@@ -379,7 +401,10 @@ def _file_args(p):
 
 def clone_for(run_or_batch, given):
     """The clone filed into: private, and never a batch's own copy of a bank."""
-    return private_clone(given or bank_for(os.path.join(run_or_batch, "x")))
+    bank = private_clone(given or bank_for(os.path.join(run_or_batch, "x")))
+    if not os.path.isfile(os.path.join(bank, "check.py")):
+        raise SystemExit("not filed: %s is private, but no claims bank: it has no check.py" % bank)
+    return bank
 
 
 def closed_first(folders, useful_first):

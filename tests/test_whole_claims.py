@@ -50,6 +50,7 @@ def batch(tmp_path, monkeypatch):
     index = make_library(tmp_path, [(TAG, 2031, pages, {})], []) + "/_index"
     bank = tmp_path / "bank"
     (bank / "claims" / "WID").mkdir(parents=True)
+    (bank / "check.py").write_text("", encoding="utf-8")
     source = {"title": TAG, "body": "WS", "year": 2031}
     sources = tmp_path / "sources.json"
     sources.write_text(json.dumps({TAG: dict(source, url=URL)}), encoding="utf-8")
