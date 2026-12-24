@@ -12,9 +12,9 @@ of it. None of it ships."""
 #   state.py     which units are settled, which claims came out right, with their corrections
 #   subjects.py  the drugs, classes, tests, devices and procedures a text names
 #   doctext.py   the whole text of a document, page by page, from every batch
+#   alike.py     the same thing said twice -> dedupe
 #   context.py   what stands before and after a unit's own pages, the rest of the document too
 #   units.py     documents cut into units -> units, unread
-#   alike.py     the same thing said twice -> dedupe
 #   lint.py      cheap checks of claims by script, notes only -> lint
 #   checker.py   a light line made into the bank's claim, or refused -> check
 #   search.py    every place of a document that holds given words, claims too -> search
@@ -36,9 +36,9 @@ MODULES = (
     "state",
     "subjects",
     "doctext",
+    "alike",
     "context",
     "units",
-    "alike",
     "lint",
     "checker",
     "search",

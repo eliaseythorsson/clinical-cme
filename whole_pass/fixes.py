@@ -187,6 +187,18 @@ class Fixes:
                     self.to(keep["id"])["statement"] = claim["statement"]
                     self.n["strength copied"] += 1
 
+    def set_aside(self):
+        """Names a dropped claim for which another was set aside before anybody judged it."""
+        for doc, d in self.meta["docs"].items():
+            for name in [doc] + ["%s.2" % u for u in d["units"]]:
+                for r in load(os.path.join(self.folder, "dups", name + ".jsonl")):
+                    if "drop" in self.amend.get(r.get("for"), {}):
+                        self.n["twin gone"] += 1
+                        self.said.append(
+                            "TWIN GONE %s: dropped, and one that said the same was set aside for it"
+                            " unjudged (dups/%s.jsonl): if true, give it anew" % (r["for"], name)
+                        )
+
     def check(self):
         """The reader's full check of every claim that was changed, and its page's address."""
         for cid, row in self.amend.items():
@@ -230,6 +242,7 @@ def gather(folder, of, bank):
             if row.get("batch") == name and row.get("v") != "no":
                 out.add(row, path)
     out.copy_strength(bank)
+    out.set_aside()
     out.check()
     return out
 

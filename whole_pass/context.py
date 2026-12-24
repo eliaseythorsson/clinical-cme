@@ -12,17 +12,23 @@ and `AFTER` list them in the order they are printed: a new one is written here a
 recommendations, and their sentences that withdraw, contraindicate, advise against or allow only
 if. What to print is ranked by script: names of drugs, tests and the like that both hold
 (`subjects.py`), and other words that few pages have. `ROOM` words are printed, and the rest is
-counted, with the command that finds it. Nothing here is certain to be complete, so the briefs send
-to `search` as well."""
+counted, with the command that finds it.
+
+What says that a drug of the unit is withdrawn or contraindicated never competes with
+recommendations: it comes first, in `WARNED` words of its own, and one that still does not fit is
+named, drug and page. A warning is left out as a repeat only where it says the very same condition,
+and the line that stays gives its page. Nothing here is certain to be complete (a warning that names
+no drug comes only by its other words), so the briefs send to `search` as well."""
 
 import collections
 import math
 import re
 
+from .alike import telling
 from .base import BEFORE as TAIL
 from .base import pc
 from .doctext import ADVISES, CITED, GRAVE, SUMMARY, WARNS, sentences
-from .subjects import family, names_in
+from .subjects import WIDE, family, kind_of, names_in
 
 # what the headings of a unit's text begin with; `pictures.py` finds its way by the first two
 SUBTOPICS = "SUB-TOPICS WHOSE DECISION POINTS NAME THIS GUIDELINE"
@@ -30,13 +36,18 @@ HELD = "ALREADY IN THE BANK FROM THESE PAGES (do not write again)"
 ELSEWHERE = "ALREADY CLAIMS FROM OTHER PAGES OF THIS DOCUMENT (do not write again)"
 REST = (
     "FROM THE REST OF THE DOCUMENT (take what limits your facts into your claims; write no claim"
-    " from these lines)"
+    " from these lines; a warning that names no drug may be missing: `search`)"
 )
 REPEATS = "PAGES OF THIS UNIT THAT REPEAT OTHERS (write from the full text; what it lacks, compare)"
 PAGE = "---- PDF p. %d"
 ROOM = 1500  # words of other pages' recommendations and warnings that a unit gets at most
+WARNED = 1000  # words, apart from these, of what withdraws or contraindicates a drug of the unit
 CLAIMS_ROOM = 800  # words of claims from other pages at most
 SHOWN = 70  # words of one of them; its page holds the rest
+SHOWN_WARNING = 110  # words of such a warning
+STOPS = ("withdrawn", "contraindicated")
+ITEMS = 12  # items, at most, that are joined to a warning that ends in a colon
+ITEM = 25  # words of one of them at most
 RARE = 0.15  # a word on at most this share of the pages says what a text is about
 
 
@@ -67,7 +78,7 @@ class Document:
         for page, text in enumerate(self.pages, 1):
             lines = [("recommendation", x) for x in self.rows.get(page, ())]
             graded = bool(lines)
-            for x in sentences(text):
+            for x in with_items(sentences(text)):
                 if len(CITED.findall(x)) > 1:  # a list of references names titles, not advice
                     continue
                 strong = [k for k in GRAVE + ("only if",) if WARNS[k].search(x)]
@@ -76,8 +87,15 @@ class Document:
                 elif not graded and ADVISES.search(x):
                     lines.append(("recommendation", x))
             for what, x in lines:
-                if len(x.split()) > 4:
-                    yield page, what, x, names_in(x), set(words(x))
+                names = names_in(x)
+                if len(x.split()) > 4 or (what in STOPS and names):
+                    yield page, what, x, names, set(words(x))
+
+    def drugs(self, nums):
+        """The drugs and classes that a unit's pages name, and the classes of those drugs."""
+        named = {n for p in nums for n in self.about().names[p - 1]}
+        named = {n for n in named if kind_of(n) in ("drug", "class")}
+        return named | {f for n in named for f in family(n) if f not in WIDE}
 
     def repeated(self):
         """{page: [the pages it repeats]}: an abstract or key points, by its title, and a page of
@@ -85,6 +103,22 @@ class Document:
         if self._repeated is None:
             self._repeated = repeated(self.pages)
         return self._repeated
+
+
+def with_items(parts):
+    """The sentences of a page, a grave one that ends in a colon with the list that follows it:
+    "X is contraindicated in:" says nothing by itself."""
+    for i, x in enumerate(parts):
+        if x.endswith(":") and any(WARNS[k].search(x) for k in GRAVE):
+            items = []
+            for y in parts[i + 1 : i + 1 + ITEMS]:
+                if len(y.split()) > ITEM or y.endswith(":"):
+                    break
+                items.append(y.rstrip(";,"))
+                if y.endswith("."):
+                    break
+            x = " ".join([x, "; ".join(items)])
+        yield x
 
 
 def words(text):
@@ -163,38 +197,70 @@ def nearness(weights, names, words):
     return sum(sorted(shared, reverse=True)[:4]) + 0.4 * sum(rare)
 
 
-def short(text, most=SHOWN):
+def short(text, most=SHOWN, what=None):
+    """A text cut to `most` words: its beginning, or, of a warning, the words round the one that
+    makes it one."""
     found = text.split()
-    return " ".join(found[:most]) + (" ..." if len(found) > most else "")
+    if len(found) <= most:
+        return text
+    m = WARNS[what].search(" ".join(found)) if what in WARNS else None
+    at = len(" ".join(found)[: m.start()].split()) if m else 0
+    start = at - most // 3 if at > most // 2 else 0
+    start = max(0, min(start, len(found) - most))
+    end = " ..." if start + most < len(found) else ""
+    return ("... " if start else "") + " ".join(found[start : start + most]) + end
+
+
+def says_it(new, chosen, what):
+    """Whether a line of the same sort says a new one already. A warning only in the very same
+    words: a wider one ("in renal failure", beside "in severe renal failure") is another."""
+    if what in WARNS:
+        return new == chosen
+    lost = set(new) - set(chosen)
+    return len(lost) <= 0.2 * len(set(new)) and not any(re.search(r"\d", w) for w in lost)
 
 
 def choose(scored, room):
-    """[(page, line)] of [(score, page, line, words, what it is)] that fit into `room` words, the
-    best first; and the pages of those that did not fit. What one of the same sort (a
-    recommendation, a contraindication) says already is left out; a claim, of no sort, never."""
-    out, said, over = [], [], collections.Counter()
-    for _, page, line, has, what in sorted(scored, key=lambda x: (-x[0], x[1], x[2])):
-        if what and any(w == what and len(has & s) >= 0.8 * len(has) for s, w in said):
-            continue
-        n = len(line.split())
-        if n > room:
-            over[page] += 1
-            continue
-        room -= n
-        out.append((page, line))
-        said.append((has, what))
-    return out, over
+    """(lines, left, twice) of [(score, page, line, words, what it is)]: [(page, line)] that fit
+    into `room` words, the best first; those of `scored` that did not fit; and {page: how many} that
+    one of the same sort (a recommendation, a contraindication) says already. A claim, of no sort,
+    is never such a repeat. Of a warning the line that stays gives the other pages."""
+    out, left, twice = [], [], collections.Counter()
+    for row in sorted(scored, key=lambda x: (-x[0], x[1], x[2])):
+        _, page, line, has, what = row
+        same = [o for o in out if what and o[3] == what and says_it(has, o[2], what)]
+        if same and what in WARNS:
+            if page != same[0][0]:
+                same[0][4].add(page)
+        elif same:
+            twice[page] += 1
+        elif len(line.split()) > room:
+            left.append(row)
+        else:
+            room -= len(line.split())
+            out.append((page, line, has, what, set()))
+    also = [" (also p. %s)" % ", ".join(map(str, sorted(o[4]))) if o[4] else "" for o in out]
+    return [(o[0], o[1] + x) for o, x in zip(out, also)], left, twice
 
 
-def left_over(doc, over):
-    if not over:
-        return []
-    pages = sorted(over)
-    named = ", ".join(map(str, pages[:25])) + (" and others" if len(pages) > 25 else "")
-    return [
-        "- %d more, on p. %s: `search` finds them (the reader brief says how)"
-        % (sum(over.values()), named)
-    ]
+def pages_named(pages, most=25):
+    pages = sorted(pages)
+    return ", ".join(map(str, pages[:most])) + (" and others" if len(pages) > most else "")
+
+
+def left_over(left, twice=None):
+    out = []
+    if left:
+        out.append(
+            "- %d more, on p. %s: `search` finds them (the reader brief says how)"
+            % (len(left), pages_named({row[1] for row in left}))
+        )
+    if twice:
+        out.append(
+            "- %d more that say nearly what a line above says, on p. %s"
+            % (sum(twice.values()), pages_named(twice))
+        )
+    return out
 
 
 def page_of(claim):
@@ -227,28 +293,49 @@ def held_elsewhere(doc, nums):
         near = nearness(weights, names_in(st), set(words(st)))
         line = "- p. %d [%s] %s" % (page, c["point"], st)
         scored.append((near, page, line, (), None))
-    chosen, over = choose(scored, CLAIMS_ROOM)
+    chosen, left, _ = choose(scored, CLAIMS_ROOM)
     if not scored:
         return []
-    return ["\n" + ELSEWHERE] + [line for _, line in chosen] + left_over(doc, over)
+    return ["\n" + ELSEWHERE] + [line for _, line in chosen] + left_over(left)
 
 
 def whole_document(doc, nums):
-    """What other pages recommend and warn of on this unit's subjects, each with its page."""
+    """What other pages recommend and warn of on this unit's subjects, each with its page: first
+    what withdraws or contraindicates its drugs, in room of their own."""
     weights, scored, own = doc.about().of(nums), [], set(nums)
+    drugs, stops = doc.drugs(nums), {}
     for page, what, text, names, has in doc.says():
         near = 0 if page in own else nearness(weights, names, has)
-        if near:
+        mine = names & drugs if what in STOPS and page not in own else ()
+        if near or mine:
             near *= 0.5 if page in doc.repeated() else 1
             near *= 1.3 if what in GRAVE or page in doc.rows else 1
             near /= max(1, len(text.split()) / 40) ** 0.5
             mark = " (summary)" if page in doc.repeated() else ""
-            line = "- p. %d%s [%s] %s" % (page, mark, what, short(text))
-            scored.append((near, page, line, has, what))
+            cut = short(text, SHOWN_WARNING if mine else SHOWN, what)
+            if mine and not names_in(cut) & mine:
+                mark += " (%s)" % ", ".join(sorted(mine))
+            line = "- p. %d%s [%s] %s" % (page, mark, what, cut)
+            scored.append((near, page, line, telling(text), what))
+            if mine:
+                stops[scored[-1]] = mine
     if not scored:
         return []
-    chosen, over = choose(scored, ROOM)
-    return ["\n" + REST] + [line for _, line in chosen] + left_over(doc, over)
+    first, left, _ = choose(list(stops), WARNED)
+    rest = [row for row in scored if row not in stops]
+    chosen, left, twice = choose(rest + left, ROOM)
+    unseen = collections.defaultdict(set)
+    for row in left:
+        for name in stops.get(row, ()):
+            unseen[name].add(row[1])
+    out = ["\n" + REST] + [line for _, line in first + chosen]
+    if unseen:
+        named = ("%s p. %s" % (n, pages_named(p, len(p))) for n, p in sorted(unseen.items()))
+        out.append(
+            "- NOT PRINTED, and each withdraws or contraindicates a drug of this unit: %s. Search"
+            ' for each, as "<drug> contraindicated", before you write of it' % "; ".join(named)
+        )
+    return out + left_over([row for row in left if row not in stops], twice)
 
 
 def repeats(doc, nums):

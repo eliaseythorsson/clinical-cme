@@ -59,10 +59,11 @@ the top of its part what it does.
    after the jobs in hand.
 
 **The rest of the document** (#825). A part comes with what other pages recommend and warn of on its
-subjects (at most 1,500 words), the claims that exist from other pages, and which of its pages repeat
+subjects (at most 1,500 words; what withdraws or contraindicates one of its drugs comes first, in 1,000
+of its own, and one that does not fit is named with its page), the claims that exist from other pages, and which of its pages repeat
 others. Reader and reviewer can search every page (`$TOOL search $RUN/<batch> <UNIT> WORDS`), and a
 reviewer must before `not_in_source`. Round 2 waits until all parts of the document have round 1
-behind them; what a finished claim says already is then set aside, and close claims stand on the
+behind them; what a finished claim says in the same words is then set aside, and close claims stand on the
 sheets. A part of references only, in which nothing was written, is closed without reviewers.
 `$TOOL report $RUN/<batch>` says how many words this adds to a part.
 

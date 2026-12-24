@@ -24,7 +24,7 @@ import collections
 import json
 import os
 
-from .alike import as_full, dropped, near
+from .alike import dropped, near, same_words
 from .base import (
     DROPS,
     FAULTS,
@@ -45,7 +45,7 @@ from .base import (
 )
 from .checker import begin, checkers, checking_args, unquoted
 from .layout import questions_of, write_lines
-from .search import likely_pages, was_searched
+from .search import likely_pages, says_what_about, was_searched
 from .state import finals
 
 
@@ -155,10 +155,14 @@ def unfounded(checker, folder, unit, claim, vote):
     if vote["v"] == "ok":
         return []
     name = checker.meta["units"][unit]["doc"]
-    if vote["why"] == "not_in_source" and not was_searched(folder, unit, vote.get("searched")):
+    if vote["why"] == "not_in_source" and not (
+        was_searched(folder, unit, vote.get("searched"))
+        and says_what_about(checker, name, claim, vote["searched"])
+    ):
         there = ", ".join(map(str, likely_pages(checker, name, claim)))
         return [
-            'not_in_source holds for the whole document: run `search`, then give its words as "searched"'
+            "not_in_source holds for the whole document: run `search` with what the claim is about"
+            ' (its drug, its rarer words), then give those words as "searched"'
             + ("; look at p. " + there if there else "")
         ]
     if vote["v"] == "fix" and vote["why"] in ("condition", "population"):
@@ -228,7 +232,7 @@ def held_of(folder, meta, doc):
 def ready_for_two(folder, meta, doc, only=None):
     """Whether the second round of a document may begin: all its parts (of `only`, where the queue
     is limited to some) have the first behind them. On the way a claim of it that a finished one
-    says in full is set aside. Two of the same round both go on, since either may yet be dropped:
+    says in the same words is set aside. Two of the same round both go on, since either may yet be dropped:
     the sheets show them as close."""
     if not strict(meta):
         return True
@@ -244,14 +248,15 @@ def ready_for_two(folder, meta, doc, only=None):
     for u in todo:
         kept, gone = [], []
         for c in load(rpath(folder, 2, u)):
-            twin = next((o for o in there if as_full(o["statement"], c["statement"])), None)
+            twin = next((o for o in there if same_words(o["statement"], c["statement"])), None)
             if twin:
                 gone.append(dict(c, **{"for": twin["id"], "twin": twin["statement"]}))
             else:
                 kept.append(c)
+        # the record first: stopped between the two, the claim is judged, not lost
+        save(done[u], gone)
         if gone:
             save(rpath(folder, 2, u), kept)
-        save(done[u], gone)
     return True
 
 

@@ -71,9 +71,15 @@ def dropped(old, new):
     return exact, turns, [w for w in gone if w not in exact and w not in turns]
 
 
-def as_full(longer, shorter):
-    """Whether two statements surely say the same and the first lacks no word of the second."""
-    return same_fact(longer, shorter) and compared(shorter)[2] <= compared(longer)[2]
+def same_words(a, b):
+    """Whether two statements say the same in the same words in the same order, fillers and plurals
+    aside. One that adds "with a raised potassium" is another fact, not a fuller one."""
+    return telling(a) == telling(b) != ()
+
+
+def telling(text):
+    """The words of a statement in their order, fillers left out."""
+    return tuple(w for w in words_of(text) if w not in FILLER)
 
 
 def near(statement, others, most=3, share=0.6):

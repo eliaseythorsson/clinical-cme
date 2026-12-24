@@ -10,7 +10,8 @@ those that hold most are printed, and the output says so. It prints the guidelin
 the agent alone: never paste it outside the run folder.
 
 Each search is noted in `searched/<unit>.jsonl`. A reviewer who says `not_in_source` names in
-`"searched"` the words looked for, and `verdicts` looks for them there."""
+`"searched"` the words looked for, and `verdicts` looks for them there; they must hold a name or a
+rarer word of the claim."""
 
 import collections
 import json
@@ -19,7 +20,7 @@ import os
 import re
 
 from .base import load, read_json
-from .context import SHOWN, page_of, short, words
+from .context import RARE, SHOWN, page_of, short, words
 from .doctext import running_text, sentences, transcriptions
 from .layout import batches, run_of
 from .lint import figures
@@ -94,6 +95,18 @@ def likely_pages(checker, doc, claim, most=3):
         return []
     near = [p for p, s in scores.items() if s >= 0.8 * top]
     return sorted(sorted(near, key=lambda p: -scores[p])[:most])
+
+
+def says_what_about(checker, doc, claim, asked):
+    """Whether the words looked for hold a name of a claim, or a word of it that few pages of its
+    document have (any longer word, where it has neither): "the" finds nothing out."""
+    names = {f for n in names_in(claim["statement"]) for f in family(n)}
+    if names & names_in(asked):
+        return True
+    pages = [set(words(t)) for t in checker.lib.pages(int(doc[1:]))]
+    on = {w: sum(w in p for p in pages) for w in words(claim["statement"])}
+    rare = {w for w, n in on.items() if n <= max(2, RARE * len(pages))}
+    return bool((rare or (set() if names else set(on))) & set(words(asked)))
 
 
 def log_path(folder, unit):

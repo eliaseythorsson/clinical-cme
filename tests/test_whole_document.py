@@ -126,9 +126,12 @@ def test_the_page_itself_is_never_among_the_rest(doc):
 
 def test_what_does_not_fit_is_counted_with_its_pages(doc, monkeypatch):
     monkeypatch.setattr(context, "ROOM", 3)
+    monkeypatch.setattr(context, "WARNED", 3)
     doc.units()
     rest = section(doc.text(2), context.REST)
-    assert "contraindicated" not in rest and " more, on p. " in rest and "4" in rest
+    assert "brass" not in rest and "drug of this unit: ramipril p. 4. Search" in rest
+    rest = section(doc.text(3), context.REST)
+    assert "autumn" not in rest and "- 1 more, on p. 4: `search` finds them" in rest
 
 
 def test_a_summary_is_marked_and_a_claim_from_it_noted(doc, capsys):
@@ -193,10 +196,121 @@ def test_the_added_words_are_measured(doc, capsys):
 
 
 def test_a_line_that_says_the_opposite_is_never_left_out_as_said_already():
-    has = {"ramipril", "recommended", "lever"}
+    has = frozenset({"ramipril", "recommended", "lever"})
     rows = [(2, 1, "for", has, "recommendation"), (1, 2, "against", has, "not recommended")]
     rows += [(1, 3, "again", has, "recommendation")]
-    assert context.choose(rows, 10) == ([(1, "for"), (2, "against")], {})
+    lines, left, twice = context.choose(rows, 10)
+    assert (lines, left, twice) == ([(1, "for"), (2, "against")], [], {3: 1})
+    dose = "we recommend ramipril at %s mg once daily for a dry lever of the older kind"
+    rows = [(2, n, "x", tuple((dose % n).split()), "recommendation") for n in (5, 10)]
+    assert len(context.choose(rows, 10)[0]) == 2  # another figure is no repeat
+
+
+def rest_of(first, *others, **sizes):
+    """What a part on `first` is told of the other pages."""
+    pages = [t + " " + filler(n) for n, t in enumerate((first,) + others, 1)]
+    return context.whole_document(context.Document("D000", TAG, pages, {}, [], []), [1])
+
+
+NO = "Ramipril is contraindicated in patients with %s."
+
+
+@pytest.mark.parametrize(
+    "one, other",
+    [
+        ("severe hepatic failure and in pregnancy", "severe renal failure"),
+        ("severe renal failure", "renal failure"),  # the wider one is another warning
+        ("an eGFR below 15 mL/min", "an eGFR below 30 mL/min"),
+        ("a pressure below 90 and a pulse above 50", "a pressure above 90 and a pulse below 50"),
+    ],
+)
+def test_two_warnings_are_one_only_when_they_say_the_same_condition(one, other):
+    text = "\n".join(rest_of("Ramipril is started at 5 mg.", NO % one, NO % other))
+    assert NO % one in text and NO % other in text
+
+
+def test_a_warning_said_twice_is_printed_once_with_both_pages():
+    lines = rest_of("Ramipril is started at 5 mg.", NO % "renal failure", NO % "renal failure")
+    assert [x for x in lines if "renal" in x] == [
+        "- p. 2 [contraindicated] %s (also p. 3)" % (NO % "renal failure")
+    ]
+
+
+ADVICE = "We recommend ramipril at 5 mg daily for every lever of the %s kind."
+
+
+def test_what_contraindicates_a_drug_of_the_part_has_room_of_its_own(monkeypatch):
+    advice = " ".join(
+        "We recommend ramipril %s." % x
+        for x in (
+            "each morning before breakfast at home",
+            "whenever cogs creak loudly in winter",
+            "after every heavy storm that floods",
+            "while clerks count spare parts slowly",
+        )
+    )
+    late = "Many who mind levers at home and in the shop must know that " + (NO % "angioedema")
+    monkeypatch.setattr(context, "ROOM", 26)  # two of the four
+    lines = rest_of("Ramipril is started at 5 mg. Ramipril is good.", advice, late)
+    assert late in lines[1] and sum("[recommendation]" in x for x in lines) == 2
+    assert "- 2 more, on p. 2" in lines[-1]
+    # of a class it belongs to as well, and of a drug that is gone
+    for text in (
+        "ACE inhibitors are contraindicated in angioedema.",
+        "Ramipril was withdrawn.",
+    ):
+        assert text in rest_of("Ramipril is started at 5 mg. Ramipril is good.", advice, text)[1]
+    # another drug's is ranked with the rest
+    other = "Metformin is contraindicated in renal failure."
+    monkeypatch.setattr(context, "ROOM", 0)
+    lines = rest_of("Renal failure of widgets is common.", other, "")
+    assert "- 1 more, on p. 2" in lines[-1] and "NOT PRINTED" not in "".join(lines)
+
+
+def test_a_warning_that_does_not_fit_is_named_with_its_drug_and_page(monkeypatch):
+    texts = [NO % x for x in ("renal failure", "angioedema", "pregnancy")]
+    monkeypatch.setattr(context, "WARNED", 12)
+    monkeypatch.setattr(context, "ROOM", 12)  # one in each
+    lines = rest_of("Ramipril is started at 5 mg.", *texts)
+    shown = [n for n, t in enumerate(texts, 2) if any(t in x for x in lines)]
+    (gone,) = {2, 3, 4} - set(shown)
+    assert "NOT PRINTED" in lines[-1] and "unit: ramipril p. %d. Search" % gone in lines[-1]
+
+
+def test_a_long_warning_is_cut_round_its_word():
+    long = "In those with %s of the lever ramipril is contraindicated, and %s." % (
+        " and ".join("fault%d" % n for n in range(80)),
+        " or ".join("rust%d" % n for n in range(80)),
+    )
+    (line,) = [x for x in rest_of("Ramipril is started at 5 mg.", long) if "fault" in x]
+    assert "ramipril is contraindicated, and rust0" in line and "] ... " in line
+    assert line.endswith(" ...") and len(line.split()) < context.SHOWN_WARNING + 10
+    far = "Ramipril, %s, is contraindicated." % " ".join("fault%d" % n for n in range(150))
+    (line,) = [x for x in rest_of("Ramipril is started at 5 mg.", far) if "fault" in x]
+    assert line.startswith("- p. 2 (ramipril) [contraindicated] ... ")
+    assert context.short(" ".join("w%d" % n for n in range(80))).startswith("w0 ")
+
+
+def test_a_list_after_a_colon_belongs_to_its_warning():
+    text = "Ramipril is contraindicated in: \u2022 pregnancy \u2022 angioedema."
+    lines = rest_of("Ramipril is started at 5 mg.", text)
+    assert (
+        "- p. 2 [contraindicated] Ramipril is contraindicated in: pregnancy; angioedema." in lines
+    )
+
+
+def test_a_warning_goes_before_advice_and_a_summary_after_the_full_text():
+    lines = rest_of(
+        "Ramipril is started at 5 mg.",
+        "We recommend ramipril for the dry lever.",
+        "We never give ramipril for the wet lever.",
+        "We recommend ramipril for the old lever.",
+    )
+    assert "[not recommended]" in lines[1]
+    pages = ["Ramipril is started at 5 mg.", "Key messages. " + ADVICE % "dry"]
+    pages.append("We recommend ramipril at 9 mg weekly in every season for cogs.")
+    lines = rest_of(*pages)
+    assert "p. 3 [rec" in lines[1] and "p. 2 (summary) [rec" in lines[2]
 
 
 # ---------------------------------------------------------------- the search
@@ -227,6 +341,14 @@ def test_not_in_source_needs_a_search_and_says_where_to_look(doc, capsys):
     assert "holds for the whole document" in capsys.readouterr().out
     doc.votes(2, 1, "A", dict(drop, searched="ramipril brass"))
     assert doc.verdicts(2) == 1  # said, not done
+    doc("search", "D000-02", "the")  # nor by a word that says nothing of the claim
+    doc.votes(2, 1, "A", dict(drop, searched="the"))
+    assert doc.verdicts(2) == 1
+    doc.votes(2, 1, "A", dict(drop, searched="ramipril brass"))
+    doc("search", "D000-02", "ramipril")  # its drug is enough, though many pages name it
+    doc.votes(2, 1, "A", dict(drop, searched="ramipril"))
+    assert doc.verdicts(2) == 0
+    doc.votes(2, 1, "A", dict(drop, searched="ramipril brass"))
     doc("search", "D000-02", "Ramipril", "brass")
     assert doc.verdicts(2) == 0
 
@@ -239,6 +361,8 @@ def test_a_condition_names_its_page_in_any_part(doc, capsys):
         doc.votes(2, 1, "A", dict(fix, **given))
         assert doc.verdicts(2) == 1
     assert '"from": 31' in capsys.readouterr().out
+    doc.votes(2, 1, "A", dict(fix, why="population"))
+    assert doc.verdicts(2) == 1
     doc.votes(2, 1, "A", dict(fix, **{"from": 4}))
     assert doc.verdicts(2) == 0
     assert "not on the page named" not in capsys.readouterr().out
@@ -310,7 +434,7 @@ def test_round_two_waits_only_for_the_parts_in_hand(doc):
     assert (doc.folder / "sheets" / "D000-02.2.A.txt").exists()
 
 
-def test_what_a_finished_claim_says_in_full_is_not_judged_again(doc):
+def test_what_a_finished_claim_says_in_the_same_words_is_not_judged_again(doc, capsys):
     doc.read(p2=[RAMIPRIL], p3=[COGS])
     doc.advance()
     for which in "AB":
@@ -324,6 +448,29 @@ def test_what_a_finished_claim_says_in_full_is_not_judged_again(doc):
     (gone,) = doc.rows("dups/D000-03.2.jsonl")
     assert gone["for"] == state.finals(str(doc.folder), "D000-02")[0]["id"]
     assert jobs.all_settled(str(doc.folder), doc.meta())
+    # and is not lost with the one it was set aside for
+    drop = {"batch": "work", "unit": "D000-02", "id": gone["for"], "drop": True}
+    doc.write("fixes/a.jsonl", json.dumps(drop) + "\n")
+    capsys.readouterr()
+    doc("fixes", "--bank", doc.run / "bank")
+    assert "TWIN GONE %s" % gone["for"] in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("first, second", [("", " in the hot shop"), (" in the hot shop", "")])
+def test_a_wider_or_narrower_claim_is_judged_beside_the_finished_one(doc, first, second):
+    # "in renal failure" is no repeat of "in renal failure with a raised potassium"
+    says = RAMIPRIL["statement"][:-1]
+    doc.read(p2=[dict(RAMIPRIL, statement=says + first + ".")], p3=[COGS])
+    doc.advance()
+    for which in "AB":
+        doc.votes(2, 1, which, {"n": 1, "v": "ok"})
+    again = dict(RAMIPRIL, statement=says + second + ".", page=3)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"}, {"new": again})
+    for part in (1, 4):
+        doc.votes(part, 1, "A")
+    doc.advance()
+    assert [c["statement"] for c in doc.rows("r2/D000-03.jsonl")] == [again["statement"]]
+    assert "CLOSE TO IT" in (doc.folder / "sheets" / "D000-03.2.A.txt").read_text(encoding="utf-8")
 
 
 def test_a_claim_may_be_cut_to_its_new_half(doc):
@@ -345,6 +492,14 @@ def test_a_part_of_references_closes_without_reviewers(doc):
     assert not doc.rows("log/D000-04.1.jsonl")  # a page of text with no claim is still read
     assert not (doc.folder / "sheets" / "D000-05.1.A.txt").exists()
     assert (doc.folder / "sheets" / "D000-04.1.A.txt").exists()
+
+
+def test_a_claim_written_from_a_part_of_references_is_reviewed(doc):
+    line = dict(COGS, statement="A trial of the year 2029 counted the widgets.", page=5)
+    doc.read(p5=[line])
+    doc.advance()
+    assert not doc.rows("log/D000-05.1.jsonl")
+    assert (doc.folder / "sheets" / "D000-05.1.A.txt").exists()
 
 
 def test_references_with_one_page_of_text_are_no_references():
