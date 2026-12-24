@@ -63,6 +63,15 @@ def begin(statement):
     return '"%s"' % (st if len(st) <= 40 else st[:40] + "...")
 
 
+COPIED = 'eight words in a row from p. %d of the guideline, "%s": rephrase'
+
+
+def unquoted(problems):
+    """Problems without the guideline's words that a copied run repeats: for every output but the
+    writer's own check, since what is printed there may be pasted into a report."""
+    return [re.sub(r'(of the guideline), "[^"]*"(: rephrase)', r"\1\2", p) for p in problems]
+
+
 class Checker:
     """Turns the light lines of a reader or reviewer into the bank's claims, or says why not."""
 
@@ -162,9 +171,7 @@ class Checker:
         }
         bad += ["the bank refuses it: " + p for p in cf().claim_problems(claim, submission=True)]
         for words, there in self.shared(name, st):
-            bad.append(
-                'eight words in a row from p. %d of the guideline, "%s": rephrase' % (there, words)
-            )
+            bad.append(COPIED % (there, words))
         if needs_two(claim):
             claim["gate"] = True
         if about:

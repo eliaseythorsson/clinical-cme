@@ -127,6 +127,13 @@ class NoPages:
         ("Follow WS 4711 and give 5 mg.", "dose", None),  # a figure of the guideline's name
         ("Give 5 mg since 2031.", "dose", None),  # a year
         ("Give 50 mg.", "dose", "number"),
+        ("Give 8 mg.", "dose", "number"),  # one digit, with a unit
+        ("Give 8 to 5 mg.", "dose", "number"),
+        ("Give 5 mg by route 8.", "dose", None),
+        ("Act from 8% rust.", "threshold", "number"),
+        ("Give 2000 mg.", "dose", "number"),  # with a unit it is no year
+        ("Offer it for two weeks.", "recommendation", "amount"),
+        ("Offer 3 drops.", "recommendation", "amount"),
         ("Give 50 mg.", "epidemiology", None),
         ("Offer it for 7 days.", "recommendation", "amount"),
         ("Offer it when 7% are rusty.", "recommendation", None),
@@ -143,3 +150,80 @@ def test_what_each_check_names(statement, kind, hit):
         "source": {"title": "WS 4711"},
     }
     assert [n for n, _, _ in lint.notes("D000", claim, NoPages())] == ([hit] if hit else [])
+
+
+@pytest.mark.parametrize(
+    "text, figures",
+    [
+        ("for fourteen days", {"14"}),
+        ("twenty-five or forty units", {"25", "40"}),
+        ("two hundred, sixteen thousand", {"200", "16000"}),
+        ("2.50 and 3.0 mg", {"2.5", "3"}),
+        ("10-20 000", {"10", "10000", "20000"}),
+    ],
+)
+def test_figures_are_read_in_one_form(text, figures):
+    assert lint.figures(text) == figures
+
+
+def test_a_page_is_read_both_ways_where_a_space_may_join_or_part():
+    assert lint.on_page("Table 2 100 mg") == {"2", "100", "2100"}
+
+
+def test_only_the_page_itself_counts_as_the_page(tmp_path):
+    (tmp_path / "b01" / "in").mkdir(parents=True)
+    text = "---- PDF p. 2\nGive 5 mg.\n-- recommendations of p. 2 as read by the index\n* 60 mg\n"
+    text += "---- PDF p. 3\nGive 7 mg.\n---- NOTICES ON THESE PAGES\n- p. 3: 80 mg\n"
+    (tmp_path / "b01" / "in" / "D000-01.txt").write_text(text, encoding="utf-8")
+    assert lint.Pages(str(tmp_path)).of("D000") == {2: {"5"}, 3: {"7"}}
+
+
+def test_one_figure_gets_one_note(batch):  # noqa: F811
+    batch.units()
+    of = checker.checkers(str(batch.folder), batch.index_dir, "2031-01-01")("D000")
+    found = {}
+    for kind in ("recommendation", "background"):
+        claim = {"statement": "Offer sprocketol 30 mg.", "kind": kind, "locator": "p. 2"}
+        found[kind] = of.notes("D000-01", claim)
+    assert ["dose or a threshold" in x for x in found["recommendation"]] == [True]
+    assert ["dose or a threshold" in x for x in found["background"]] == [True]
+
+
+COPIED = "Remember that pulley wear is graded by the depth of grooves along the outer rim."
+
+
+def test_only_the_writers_own_check_repeats_the_guidelines_words(batch, capsys):  # noqa: F811
+    words = "pulley wear is graded by the depth"
+    batch.to_review(DOSE)
+    cid = batch.rows("r1/D000-01.jsonl")[0]["id"]
+    batch.votes(1, "A", {"n": 1, "v": "fix", "why": "figure", "to": {"statement": COPIED}})
+    batch.votes(1, "B", {"n": 1, "v": "ok"})
+    capsys.readouterr()
+    args = ("--round", 1, "--reviewer", "A", batch.unit)
+    assert batch.run("verdicts", *args, bp=True, index=True) == 1
+    assert words in capsys.readouterr().out
+    assert batch.run("settle", "--round", 1, bp=True, index=True) == 1
+    out = capsys.readouterr().out
+    assert words not in out and "Remember" not in out
+    assert "A: 1 %s p. 2: eight words in a row from p." % cid in out
+
+
+def test_a_refused_correction_keeps_the_guidelines_words_in_the_run(batch, capsys):  # noqa: F811
+    words = "pulley wear is graded by the depth"
+    settled(batch, DOSE)
+    cid = batch.finals()[0]["id"]
+    new = dict(DOSE, statement=COPIED)
+    fix_file(
+        batch,
+        "a.jsonl",
+        {"id": cid, "to": {"statement": COPIED}},
+        {"new": new},
+    )
+    capsys.readouterr()
+    assert fix(batch, "--write") == 1
+    out = capsys.readouterr().out
+    assert words not in out
+    assert "REFUSED %s p. 2: eight words in a row from p." % cid in out
+    assert "REFUSED a new claim of D000-01 p. 2: eight" in out
+    kept = base.load(str(batch.folder.parent / "todo" / ("refused_%s.jsonl" % batch.folder.name)))
+    assert len(kept) == 2 and all(words in " ".join(r["why"]) for r in kept)

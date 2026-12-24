@@ -10,8 +10,9 @@ whose library, copy test and duplicate score it uses) as the way claims are writ
 
 Nothing here ships with the plugin, and nothing it reads or writes is ever committed here: the
 inputs hold guideline text and stay in a work folder outside every repository. What it prints holds
-ids, tags, pages and counts, never a guideline's wording; only `check`, `verdicts` and
-`mend` quote the caller's own words back.
+ids, tags, pages, figures and counts, never a guideline's wording, but for `check`, `verdicts` and
+`mend`: they quote the caller's own words back, and the first two the words a line shares with the
+guideline. Their output is never pasted outside the run folder.
 
     python3 whole_claims.py COMMAND FOLDER ...        `--help` lists the commands
 

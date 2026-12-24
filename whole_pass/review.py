@@ -34,7 +34,7 @@ from .base import (
     rpath,
     save,
 )
-from .checker import begin, checkers, checking_args
+from .checker import begin, checkers, checking_args, unquoted
 from .layout import questions_of, write_lines
 
 
@@ -128,23 +128,30 @@ def read_votes(path, claims, which):
     return votes, new, bad
 
 
-def verdicts(checker, folder, unit, n, which, claims):
-    """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims."""
+def verdicts(checker, folder, unit, n, which, claims, quote=False):
+    """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims. With
+    `quote` (the reviewer's own check) a claim is named by its first words and a copied run is
+    repeated; else ids and pages only."""
     path = os.path.join(folder, "rev", "%s.%d.%s.jsonl" % (unit, n, which))
     if not os.path.isfile(path):
         return {}, [], ["no verdicts of reviewer %s" % which]
     votes, new, bad = read_votes(path, claims, which)
     if bad:
         return votes, new, bad
+
+    def look(at, cid, line):
+        why = checker.claim(unit, line)[1]
+        if why and quote:
+            bad.append("%s %s: %s" % (at, begin(line.get("statement") or ""), "; ".join(why)))
+        elif why:
+            where = [at] + ([cid] if cid else []) + ["p. %s" % line.get("page")]
+            bad.append("%s: %s" % (" ".join(where), "; ".join(unquoted(why))))
+
     for i, v in votes.items():
         if v["v"] == "fix":
-            why = checker.claim(unit, dict(as_line(claims[i - 1]), **v["to"]))[1]
-            text = v["to"].get("statement", claims[i - 1]["statement"])
-            bad += ["%d %s: %s" % (i, begin(text), "; ".join(why))] if why else []
+            look(str(i), claims[i - 1]["id"], dict(as_line(claims[i - 1]), **v["to"]))
     for k, line in enumerate(new, 1):
-        why = checker.claim(unit, line)[1]
-        text = begin(line.get("statement") or "")
-        bad += ["added fact %d %s: %s" % (k, text, "; ".join(why))] if why else []
+        look("added fact %d" % k, None, line)
     return votes, new, bad
 
 
@@ -287,7 +294,7 @@ def _verdicts(a):
             return 2
         claims = load(rpath(a.folder, a.round, unit))
         checker = of(meta["units"][unit]["doc"])
-        votes, new, bad = verdicts(checker, a.folder, unit, a.round, a.reviewer, claims)
+        votes, new, bad = verdicts(checker, a.folder, unit, a.round, a.reviewer, claims, True)
         print("%s: %d verdicts, %d added, %d failing" % (unit, len(votes), len(new), len(bad)))
         for b in bad:
             print("  FAIL " + b)
