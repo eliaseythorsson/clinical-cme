@@ -8,12 +8,15 @@ import json
 import os
 import zipfile
 
+from .bank_merge import bank_rel_known
 from .bank_own import (
     BANK_EMPTY,
     BANK_INDEX,
     BANK_INDEX_KIND,
     BANK_OK,
     BANK_PAGE_KEY,
+    BANK_REFUSED,
+    BANK_WHOLE,
     BANK_WHOLE_DIR,
     bank_ask_whole,
     bank_bring_parts,
@@ -23,6 +26,7 @@ from .bank_own import (
     bank_part_doc,
     bank_part_path,
     bank_place_asked,
+    bank_rel_part,
     bank_script,
     bank_status,
 )
@@ -39,11 +43,14 @@ from .work import current_ledger, job
 # private repository and compares the two (bank_repo.py copy, which notes in BANK_COPIED what it
 # compared); `--switch` changes the setting only when that note is of this very bank: the files'
 # digest, and the page's index as the ledger has it. The copy on the page stays, marked with where it
-# went, until `--drop-page`. Rounds played meanwhile are safe: what they add is listed in the
+# went, until `--drop-page`: that empties the only other copy, so it first has the repository brought
+# anew, and goes on only when each part of the page's bank has as many claims there.
+# Rounds played meanwhile are safe: what they add is listed in the
 # ledger, not in the page's files, and goes to the repository after the switch.
 
 BANK_COPYING = "copying.json"  # there: the page's index as the ledger had it when it was copied
 BANK_COPIED = "copied.json"  # in W/claims_bank/: {"repo", "same", "digest", "claims", "readings"}
+BANK_DROPPING = "bank_dropping"  # work.json: this job had the repository brought for `--drop-page`
 
 
 def bank_digest(files):
@@ -58,6 +65,23 @@ def bank_counts(files):
         for kind, folder in (("claims", BANK_FOLDER), ("readings", BANK_READINGS_FOLDER)):
             if rel.startswith(folder + "/"):
                 out[kind] += sum(1 for x in text.splitlines() if x.strip())
+    return out
+
+
+def bank_ids(files):
+    """What a bank's files hold, one entry a line: a claim or a finding by its id, a reading or a
+    disputed claim by its claim and round, a line that is none of these by its text."""
+    out = set()
+    for rel, text in files.items():
+        for line in text.splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                row = None
+            row = row if isinstance(row, dict) else {}
+            key = [row.get("id")] if row.get("id") else [row.get("claim"), row.get("round")]
+            if line.strip():
+                out.add((rel, json.dumps(key) if all(key) else line))
     return out
 
 
@@ -83,7 +107,9 @@ def bank_lay_whole(work, files):
 def _bank_whole(work, info, st, place):
     """The whole bank as this session has it. Stops when a part of it did not come."""
     if place.kind == BANK_GITHUB:
-        reach = bank_json(bank_folder(work, "whole.json")) or {}
+        reach = bank_json(bank_folder(work, BANK_WHOLE)) or {}
+        if reach.get("repo") == place.repo and reach.get("state") == BANK_REFUSED:
+            die("the bank in %s cannot be read whole: %s" % (place.repo, reach.get("why")))
         if reach.get("repo") != place.repo or reach.get("state") not in (BANK_OK, BANK_EMPTY):
             die("the bank has not been brought: `bank --work %s --bring` first" % work)
         return bank_whole_files(work)
@@ -100,7 +126,14 @@ def _bank_whole(work, info, st, place):
             "%s of the bank's %d files on the page did not come: `bank --work %s --bring`, and bring "
             "every file it names" % (len(missing), len(parts), work)
         )
-    return {rel: text for files in held.values() for rel, text in files.items() if text}
+    out = {rel: text for files in held.values() for rel, text in files.items() if text}
+    odd = sum(1 for rel in out if not bank_rel_known(rel))
+    if odd:  # a name becomes a path: never one the bank's own files do not have
+        die(
+            "%d file(s) of the bank on the page have names that a bank's files do not have: written by "
+            "a newer plugin (update this one), or damaged. Nothing was written" % odd
+        )
+    return out
 
 
 def _place(st, page=False):
@@ -180,11 +213,39 @@ def _switch(work, info, st, repo, today):
 
 
 def _drop_page(work, info, st, today):
-    """The page's copy of a bank that has been moved: its files emptied (a publish takes no file away)."""
+    """The page's copy of a bank that has been moved: its files emptied (a publish takes no file away),
+    once the repository, brought anew by this job, is seen to hold what the copy does."""
     place = _place(st)
     known = st.get(BANK_PAGE_KEY) or {}
     if place.kind != BANK_GITHUB or (known.get("moved") or {}).get("to") != place.repo:
         die("no copy to drop: the page's bank has not been moved to the repository in use")
+    if not info.get(BANK_DROPPING) or not bank_json(bank_folder(work, BANK_WHOLE)):
+        ask = bank_ask_whole(work, info, st, place)
+        info[BANK_DROPPING] = True
+        save_json(info, os.path.join(work, WORK_FILE))
+        then = "bank --work %s --drop-page" % work
+        note = (
+            "nothing has been emptied yet: run `run` in the shell, which looks whether the repository "
+            "still holds the bank, then `%s` again" % then
+        )
+        return print(json.dumps(dict({"ok": True, "emptied": 0}, **ask, then=then, note=note)))
+    info.pop(BANK_DROPPING)
+    save_json(info, os.path.join(work, WORK_FILE))  # refused: the next try looks again
+    there = {}
+    for rel, text in _bank_whole(work, info, st, place).items():
+        if rel.startswith(BANK_FOLDER + "/"):
+            part = bank_rel_part(rel)
+            there[part] = there.get(part, 0) + bank_counts({rel: text})["claims"]
+    short = sum(
+        max(0, ((x or {}).get("claims") or 0) - there.get(p, 0))
+        for p, x in (known.get("parts") or {}).items()
+    )
+    aside = (bank_json(bank_folder(work, BANK_WHOLE)) or {}).get("aside") or 0
+    if short > aside:  # what the repository's owner set aside there is not missing
+        die(
+            "%s lacks %d claim(s) that the page's copy holds: the copy stays. Nothing was changed"
+            % (place.repo, short - aside)
+        )
     parts = sorted(known.get("parts") or {})
     files = [(bank_part_path(p), bank_part_doc(p, {})) for p in parts]
     files.append((BANK_INDEX, {"kind": BANK_INDEX_KIND, "v": 1, "parts": {}}))

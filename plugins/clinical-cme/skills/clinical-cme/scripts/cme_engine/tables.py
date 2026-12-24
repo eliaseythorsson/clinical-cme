@@ -1042,8 +1042,9 @@ COMMANDS = (
         "`readings` counted; stops when a part did not come. `--copy-to`: prints `run`, which copies a "
         "page bank into a private repository and compares the two. `--switch`: names that repository "
         "in `config.claims_bank`, only when they were the same and the page's bank has not changed "
-        "since; the page's copy is kept. `--drop-page`: empties that copy. The last two write the "
-        "ledger; a prepared round stands.",
+        "since; the page's copy is kept. `--drop-page`: empties that copy, in two steps: "
+        "the first prints `run`, which brings the repository again, and the same line then empties the "
+        "copy if the repository still holds its claims. The last two write the ledger; a prepared round stands.",
     ),
     (
         "`claims --work W [--plan PLAN] [--fetched]`",

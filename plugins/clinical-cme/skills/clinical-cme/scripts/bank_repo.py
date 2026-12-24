@@ -20,10 +20,11 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
   merged in sent.json. Only the files a document needs are brought. When another session pushed
   first the push is refused, and it fetches and merges again on what is there now: nothing of
   either is lost. A document that was merged before adds nothing. Exit 1 when some are left.
-- `whole` is for an export: the claims, readings and candidates, and whole.json, {"repo", "state"}.
+- `whole` is for an export, and the look before the page's copy is dropped: the claims, readings and
+  candidates, and whole.json, {"repo", "state", "aside": how many ids the owner has set aside}.
 - `copy` is the move of a bank from the page (`bank --copy-to`): it refuses a repository that holds
-  claims it did not copy there itself, pushes, fetches the repository anew and compares every
-  file; copied.json says what it found. Exit 1 unless the two are the same.
+  claims it did not copy there itself or that the bank to be copied lacks, pushes, fetches the
+  repository anew and compares every file; copied.json says what it found. Exit 1 unless the two are the same.
 
 Nothing is written to a repository unless GitHub answers that it is private, asked before
 anything is sent; no answer is not a yes. Nothing is read from one that is public either. git never asks for a
@@ -51,12 +52,14 @@ from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside thi
     BankFileRefused,
     bank_merge,
     bank_out_problem,
+    bank_rel_known,
     bank_rels,
 )
 from cme_engine.bank_move import (  # noqa: E402
     BANK_COPIED,
     bank_counts,
     bank_digest,
+    bank_ids,
     bank_lay_whole,
     bank_whole_files,
 )
@@ -66,8 +69,10 @@ from cme_engine.bank_own import (  # noqa: E402
     BANK_OUT_DIR,
     BANK_PUBLIC,
     BANK_REACH,
+    BANK_REFUSED,
     BANK_SENT,
     BANK_UNREACHABLE,
+    BANK_WHOLE,
     bank_folder,
     bank_local,
 )
@@ -347,29 +352,41 @@ def tree(folder):
         for at, _, names in os.walk(os.path.join(folder, top.rstrip("/"))):
             for name in names:
                 path = os.path.join(at, name)
-                with open(path, encoding="utf-8", newline="") as fh:
-                    out[os.path.relpath(path, folder).replace(os.sep, "/")] = fh.read()
+                rel = os.path.relpath(path, folder).replace(os.sep, "/")
+                try:
+                    with open(path, encoding="utf-8", newline="") as fh:
+                        out[rel] = fh.read()
+                except UnicodeDecodeError:
+                    raise BankFileRefused("%s is not UTF-8 text" % rel) from None
     return out
 
 
 def cmd_whole(args):
     state, files, folder = BANK_UNREACHABLE, {}, scratch(args.work)
+    aside, why = 0, None
     try:
         if is_private(args.repo) is False:
             state = BANK_PUBLIC
         else:
             clone = Clone(args.repo, os.path.join(folder, "bank"))
-            clone.update(BANK_TREES)
+            clone.update(BANK_TREES + [ASIDE_DIR + "/"])
             files = {} if clone.empty else tree(clone.folder)
             state = BANK_OK if files else BANK_EMPTY
+            aside = len(clone.set_aside())
             bank_lay_whole(args.work, files)
-    except (Unreachable, OSError, UnicodeDecodeError):
+    except BankFileRefused as e:
+        state, files, why = BANK_REFUSED, {}, str(e)
+    except (Unreachable, OSError):
         state = BANK_UNREACHABLE
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    save_json({"repo": args.repo, "state": state}, bank_folder(args.work, "whole.json"))
+    note = dict(
+        {"repo": args.repo, "state": state, "aside": aside}, **({"why": why} if why else {})
+    )
+    save_json(note, bank_folder(args.work, BANK_WHOLE))
     done = state in (BANK_OK, BANK_EMPTY)
-    print(json.dumps(dict({"ok": done, "state": state}, **bank_counts(files))))
+    out = dict({"ok": done, "state": state}, **bank_counts(files))
+    print(json.dumps(dict(out, **({"error": why} if why else {}))))
     return 0 if done else 1
 
 
@@ -378,14 +395,17 @@ def cmd_copy(args):
     files, there, why = bank_whole_files(work), {}, None
     folder = scratch(work)
     try:
-        if is_private(args.repo) is not True:
+        if not all(map(bank_rel_known, files)):
+            why = "a file to be copied has a name that a bank's files do not have: nothing was sent"
+        elif is_private(args.repo) is not True:
             why = "GitHub does not say that the repository is private: nothing was sent"
         else:
             clone = Clone(args.repo, os.path.join(folder, "bank"))
             clone.update(BANK_TREES)
             held = {} if clone.empty else tree(clone.folder)
             last = run(["git", "log", "-1", "--format=%s"], clone.folder)[1].strip()
-            if held and held != files and last != COPY_LINE:
+            if held != files and ((held and last != COPY_LINE) or bank_ids(held) - bank_ids(files)):
+                # an earlier copy is written over only by a bank that holds all of it
                 why = "the repository holds claims already: name an empty one"
             elif held != files:
                 for rel in set(held) - set(files):
@@ -398,7 +418,9 @@ def cmd_copy(args):
                 fresh = Clone(args.repo, os.path.join(folder, "again"))
                 fresh.update(BANK_TREES)
                 there = {} if fresh.empty else tree(fresh.folder)
-    except (Unreachable, OSError, UnicodeDecodeError):
+    except BankFileRefused as e:
+        why = "%s, in the repository: nothing was sent" % e
+    except (Unreachable, OSError):
         why = "the repository could not be reached"
     finally:
         shutil.rmtree(folder, ignore_errors=True)

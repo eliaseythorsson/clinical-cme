@@ -762,15 +762,20 @@ def test_a_line_that_did_not_change_keeps_its_bytes():
     assert cme.bank_merge(texts, out_doc(claims=[new]))[0] == {}
 
 
-def test_a_claim_a_dispute_put_in_doubt_is_contested_once_and_a_signature_stands():
+def test_a_claim_a_dispute_put_in_doubt_is_contested_once_and_a_later_signature_settles_it():
     text = bank_text(wid("a"), wid("b", standing="signed", signed="2026-10-02"), wid("c"))
     entry = {"point": wid("x")["point"], "round": "0123456789abcdef", "date": "2026-11-03"}
     entry["outcome"] = "learner_right"
     doc = out_doc(disputed=[dict(entry, claim=x) for x in ("a", "b")])
     texts, counts = cme.bank_merge({POINT_FILE: text}, doc)
     rows = [json.loads(x) for x in texts[POINT_FILE].splitlines()]
-    assert [r["standing"] for r in rows] == ["contested", "signed", "checked"]
+    assert [r["standing"] for r in rows] == ["contested", "contested", "checked"]
+    assert "signed" not in rows[1]  # the word given before the dispute goes with it
     assert counts["disputed"] == 2
+    # signed again before the round's document came: that is the later word
+    later = bank_text(wid("a"), wid("b", standing="signed", signed="2026-11-04"))
+    rows = cme.bank_merge({POINT_FILE: later}, doc)[0][POINT_FILE].splitlines()
+    assert [json.loads(r)["standing"] for r in rows] == ["contested", "signed"]
     # settled by the user since: merging the same document again does not undo it
     texts[POINT_FILE] = bank_text(wid("a", standing="signed", signed="2026-11-05"))
     assert cme.bank_merge(texts, doc)[0] == {}
@@ -778,9 +783,37 @@ def test_a_claim_a_dispute_put_in_doubt_is_contested_once_and_a_signature_stands
     assert cme.bank_merge(texts, doc)[0] == {}
 
 
+@pytest.mark.parametrize("standing", ["signed", "corroborated", "checked"])
+def test_a_dose_the_user_showed_to_be_wrong_is_not_keyed_carded_or_taught(standing):
+    more = {"signed": "2026-11-03"} if standing == "signed" else {}  # the very day: not later
+    dose = wid("a", standing=standing, kind="dose", statement="Widgets take 5 mg of oil.", **more)
+    entry = {"claim": "a", "point": dose["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    text = cme.bank_merge({POINT_FILE: bank_text(dose)}, out_doc(disputed=[entry]))[0][POINT_FILE]
+    rows, problems = cme.read_bank_file(text, point=cme.claim_subtopic(dose["point"]))
+    uses = cme.claim_uses(cme.bank_from_files(rows, []), "a")
+    assert problems == [] and not (uses["key"] or uses["card"] or uses["teach"])
+    assert "dispute" in uses["why"][0]
+    # a round that reads it again and agrees may teach it; the key and the card wait for a signature
+    read = {"claim": "a", "point": dose["point"], "round": "f" * 16, "date": "2026-11-05"}
+    bank = cme.bank_from_files(rows, [dict(read, verdict="agree")])
+    uses = cme.claim_uses(bank, "a", "f" * 16)
+    assert uses["teach"] and not (uses["key"] or uses["card"])
+
+
+def test_a_damaged_list_of_disputes_holds_up_only_a_document_with_disputes():
+    files = {cme.BANK_DISPUTED: "{broken\n"}
+    texts, counts = cme.bank_merge(files, out_doc(claims=[wid("x")]))
+    assert counts["claims"] == 1 and POINT_FILE in texts
+    entry = {"claim": "x", "point": wid("x")["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    with pytest.raises(cme.BankFileRefused):
+        cme.bank_merge(files, out_doc(disputed=[entry]))
+
+
 def test_a_point_that_is_no_point_never_becomes_a_path():
     doc = out_doc(claims=[wid("x", point="../../etc-1")], disputed=[{"point": "../x-1"}])
-    assert cme.bank_rels(doc) == [cme.BANK_FINDINGS, cme.BANK_DISPUTED]
+    assert cme.bank_rels(doc) == [cme.BANK_DISPUTED]
     texts, counts = cme.bank_merge({}, doc)
     assert texts == {} and counts["refused"] == 2
 
@@ -790,6 +823,32 @@ def test_a_document_changed_on_the_way_or_of_a_newer_engine_waits():
     for bad in (dict(doc, claims=[]), dict(doc, notes=[]), dict(doc, claims=None), [], None):
         with pytest.raises(cme.BankFileRefused):
             cme.bank_merge({}, bad)
+
+
+def test_a_document_without_findings_is_merged_beside_a_candidates_part_nobody_asked_for(tmp_path):
+    """Once a bank holds findings, a round without any must not wait for their file."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    (page.folder / "data" / "bank").mkdir()
+    (page.folder / "data" / "claims").mkdir()
+    part, files = cme.bank_part(cme.BANK_CANDIDATES), {cme.BANK_FINDINGS: ""}
+    text = json.dumps(cme.bank_part_doc(part, files))
+    (page.folder / "data" / "bank" / (part + ".json")).write_text(text)
+    st = page.json("data/state.json")
+    st["claims_page"] = {"parts": {part: cme.bank_part_size(files)}}
+    rel, doc = cme.bank_leave(st, out_doc(claims=[wid("x")]))
+    (page.folder / rel).write_text(json.dumps(doc))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    info, ledger, sids = nxt.read_json("work.json"), nxt.read_ledger(), ["CARD-01"]
+    assert part not in [cme.bank_part(s) for s in sids]
+    asked = cme.bank_fetch(nxt.path, info, ledger, sids)["read"]
+    assert [f["path"] for f in asked] == [rel]
+    bring(page, asked)
+    assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
+    assert info["bank_merged"]["ids"] == [doc["id"]]
 
 
 # ---------------------------------------------------------------- the whole bank: size, export, move (#838)
@@ -864,10 +923,116 @@ def test_the_bank_moves_to_a_repository_only_once_the_two_are_the_same(tmp_path,
     assert st["config"]["claims_bank"] == REPO and st["claims_page"]["moved"]["to"] == REPO
     assert len(page.bank()) == 3  # the copy stays until the learner says it may go
     page.open()
+    drop(nxt, hub)
     assert bank(nxt, "--drop-page")["emptied"] == 3
     page.publish()
     assert page.bank() == {} and page.json("data/state.json")["claims_page"] == {"parts": {}}
     assert len(hub.rows(cme.bank_path("GI-02"))) == 1
+
+
+def drop(nxt, hub):
+    """The first step of `--drop-page`: nothing emptied, and the repository brought again."""
+    asked = bank(nxt, "--drop-page")
+    assert asked["emptied"] == 0 and "whole" in asked["run"]
+    return hub.sh(asked["run"])
+
+
+def moved(tmp_path, hub):
+    """A page bank of three claims, copied and switched to the repository; the next job is open."""
+    page, nxt, sids = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    assert hub.sh(bank(nxt, "--copy-to", REPO)["run"])[0] == 0
+    bank(nxt, "--switch", REPO)
+    page.publish()
+    page.open()
+    return page, nxt, sids
+
+
+def test_the_copy_on_the_page_goes_only_while_the_repository_holds_its_claims(tmp_path, hub):
+    page, nxt, sids = moved(tmp_path, hub)
+    away = hub.bare.rename(hub.bare.with_name("away"))
+    assert drop(nxt, hub)[0] == 1  # no answer
+    assert "--bring" in bank(nxt, "--drop-page", ok=False)["error"]
+    away.rename(hub.bare)
+    lost = hub.show(cme.bank_path(sids[0]))
+    hub.push({cme.bank_path(sids[0]): ""})
+    assert drop(nxt, hub)[0] == 0
+    said = bank(nxt, "--drop-page", ok=False)["error"]
+    assert "lacks 1 claim(s)" in said and nxt.read_ledger()["claims_page"]["parts"]
+    hub.push({"quarantine/claims/x.jsonl": lost}, name="aside")  # set aside there: not lost
+    assert drop(nxt, hub)[0] == 0
+    assert bank(nxt, "--drop-page")["emptied"] == 3
+    page.publish()
+    assert page.bank() == {}
+
+
+def test_a_copy_never_takes_away_claims_that_only_the_repository_holds(tmp_path, hub):
+    """Moved, dropped from the page, then a new page bank copied to the same repository."""
+    page, nxt, _ = moved(tmp_path, hub)
+    drop(nxt, hub)
+    bank(nxt, "--drop-page")
+    page.publish()
+    shutil.rmtree(str(tmp_path / "w"))
+    (tmp_path / "again").mkdir()
+    page, nxt, _ = full_page(tmp_path / "again", n=1)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    code, out, _ = hub.sh(bank(nxt, "--copy-to", REPO)["run"])
+    assert code == 1 and "holds claims already" in out[0]["error"]
+    assert hub.commits() == 1 and len(hub.rows(cme.bank_path("GI-02"))) == 1
+
+
+def test_a_bank_that_grew_since_the_copy_is_copied_again(tmp_path, hub):
+    page, nxt, _ = full_page(tmp_path, n=2)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    line = bank(nxt, "--copy-to", REPO)["run"]
+    assert hub.sh(line)[0] == 0
+    more = os.path.join(nxt.path, "claims_bank", "whole", *cme.bank_path("RENAL-04").split("/"))
+    os.makedirs(os.path.dirname(more))
+    with open(more, "w") as fh:
+        fh.write(bank_text(wid("more", point="RENAL-04")))
+    code, out, _ = hub.sh(line)
+    assert code == 0 and out[0]["same"] is True and out[0]["repository"]["claims"] == 3
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        *("../../../ESC", "/etc/x", "claims/CARD/../../x.jsonl", "claims/GI/CARD-01.jsonl"),
+        *("notes.txt", "claims/CARD/CARD-01#2.jsonl", "candidates/../x.jsonl", ""),
+    ],
+)
+def test_a_name_that_is_no_bank_files_never_becomes_a_path(tmp_path, rel):
+    page, nxt, sids = full_page(tmp_path)
+    assert not cme.bank_rel_known(rel) and cme.bank_rel_known(cme.bank_path("CARD-01b"))
+    at = page.folder / "data" / "bank" / (cme.bank_part(sids[0]) + ".json")
+    doc = json.loads(at.read_text())
+    doc["files"][rel] = "made up"
+    at.write_text(json.dumps(doc))
+    page.open()
+    before = sorted(str(p) for p in tmp_path.rglob("*"))
+    bring(page, bank(nxt, "--bring")["read"])
+    for argv in (["--export", str(tmp_path / "b.zip")], ["--copy-to", REPO]):
+        nxt.write("claims_bank/place.json", {"repo": REPO, "private": True})
+        assert "names that a bank's files do not have" in bank(nxt, *argv, ok=False)["error"]
+    new = {str(p) for p in tmp_path.rglob("*")} - set(before)
+    assert not [p for p in new if not p.startswith(str(nxt.path))]
+
+
+def test_a_repository_file_that_is_not_text_is_named(tmp_path, hub):
+    page, nxt, _ = moved(tmp_path, hub)
+    clone = tmp_path / "seed"
+    hub.git("clone", "-q", "https://github.com/" + REPO, str(clone), cwd=tmp_path)
+    (clone / POINT_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (clone / POINT_FILE).write_bytes(b"\xff\xfe")
+    hub.git("add", "-A", cwd=clone)
+    hub.git("commit", "-q", "-m", "x", cwd=clone)
+    hub.git("push", "-q", "origin", "HEAD:main", cwd=clone)
+    code, out, _ = hub.sh(bank(nxt, "--bring")["run"])
+    assert code == 1 and out[0]["state"] == "refused" and "not UTF-8" in out[0]["error"]
+    assert "not UTF-8" in bank(nxt, "--export", str(tmp_path / "b.zip"), ok=False)["error"]
 
 
 def test_a_repository_that_holds_other_claims_is_not_copied_over(tmp_path, hub):

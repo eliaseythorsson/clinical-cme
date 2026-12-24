@@ -34,7 +34,7 @@ So the learner is told once, at 20 MB (about 25,000 such claims), that the bank 
 
 ## Moving a bank from the page to GitHub
 
-The user makes an empty private repository and gives Claude access to it. The program copies, fetches the repository again and compares every file, and only then changes the setting, in one publish pinned to the page's version. A repository that holds other claims is refused. The page's copy stays until the user says that it may go. There is no program for the way back; the export (`bank --export`) is a zip of the same files.
+The user makes an empty private repository and gives Claude access to it. The program copies, fetches the repository again and compares every file, and only then changes the setting, in one publish pinned to the page's version. A repository that holds claims the page's bank lacks is refused, also after an earlier copy. The page's copy stays until the user says that it may go, and goes only once the repository has been read again and holds as many claims, part for part (less those the user set aside there). There is no program for the way back; the export (`bank --export`) is a zip of the same files.
 
 ## What of ADR 0033 still holds
 
@@ -51,7 +51,7 @@ Nothing depends on another account.
 - **Checked**: written in one of the user's rounds and checked against its source by a second helper.
 - **Corroborated**: a later round of the same user read the source afresh and agrees. Each session is a new reader, so the same account may do it.
 - **Signed**: the user has read it against its source. No other physician is needed.
-- **Contested**: a later round read it differently, or the user won a dispute that rests on it, or both views held (#839). No round uses it before reading it again; one that agrees may use it in that round, and it stays contested until the user settles it. A claim the user has signed stays signed after a dispute, and the dispute is listed.
+- **Contested**: a later round read it differently, or the user won a dispute that rests on it, or both views held (#839). No round uses it before reading it again; one that agrees may use it in that round, and it stays contested until the user settles it. A signature given on or before the day of the dispute goes with it, as an open dispute has always taken it in the bank's files: a dose the user showed to be wrong must not be keyed or carded on their earlier word. They sign it again, or withdraw it; a signature of a later day settles the dispute. The dispute is listed.
 - **Withdrawn** by the user, or **lapsed** with its source's new edition.
 
 A second source for the same fact is another claim, with standings of its own; ADR 0033 says when one is needed for a claim from a review.

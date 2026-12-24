@@ -1188,10 +1188,10 @@ def blueprint_path(given=None):
     return None
 
 
-def blueprint_points(blueprint):
+def blueprint_points(blueprint, every=False):
     """[(subtopic, n, point, tags)] of a blueprint in its JSON form ({domain: {"subtopics":
     {topic: {subtopic: {"label", "points"}}}}}), in its order; a sub-topic marked retired is
-    left out, and so is a point that cites no guideline."""
+    left out, and so is a point that cites no guideline (with `every` it is listed, no tags)."""
     out = []
     for domain in blueprint.values():
         if not isinstance(domain, dict):
@@ -1205,7 +1205,7 @@ def blueprint_points(blueprint):
                 for n, point in enumerate(sub.get("points") or [], 1):
                     m = POINT_TAGS_RE.search(point or "")
                     tags = [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
-                    if tags:
+                    if tags or every:
                         out.append((sid, n, point, tags))
     return out
 
@@ -1418,9 +1418,10 @@ def build_cards(
     editions = editions or {}
     db = sqlite3.connect(db_path)
     try:
-        by_tag = {}
+        by_tag, entries = {}, []
         for n, data in db.execute("select id, json from documents order by id"):
             doc = json.loads(data)
+            entries.append(doc)
             for t in [doc.get("tag")] + list(doc.get("also") or []):
                 if t:
                     by_tag.setdefault(tag_key(t), []).append(n)
@@ -1444,7 +1445,13 @@ def build_cards(
                 rows.append(lf.card_row(fields, text, rank=rank, matched=matched))
             return rows
 
-        listed = blueprint_points(blueprint)
+        # a point's guidelines: those it cites and those its records link to it (issue #797)
+        sources = lf.PointSources(entries, lambda tag: editions.get(tag_key(tag)))
+        listed = [
+            (sid, n, point, sources.guidelines("%s#%d" % (sid, n), tags))
+            for sid, n, point, tags in blueprint_points(blueprint, every=True)
+        ]
+        listed = [x for x in listed if x[3]]
         # issue #364: the points of a sub-topic that cite a guideline, and the candidates each
         # is offered (made when a neighbour's answer wants them), for widening
         neighbours, offered = {}, {}
@@ -1555,7 +1562,8 @@ def build_cards(
                     report["no_document"] += 1
                     missing[newest or tag] = missing.get(newest or tag, 0) + 1
                     continue
-                documents = [d for d in documents if d in with_rows]
+                # of the documents under one tag, only those that may stand for it (#797)
+                documents = [d for d in documents if d in with_rows and sources.gives_guidance(d)]
                 if not documents:
                     report["no_rows"] += 1
                     continue
@@ -2109,7 +2117,7 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     module = rows_module() if rows is False else rows
     kept, problems = module.kept_answers(folder) if module is not None else ({}, {})
     settled, settled_problems = kept.get("settled") or {}, problems.get("settled") or []
-    listed, ignore = {}, []
+    listed, ignore, dated = {}, [], False
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
         with open(manifest, encoding="utf-8") as f:
@@ -2118,10 +2126,14 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             if isinstance(d, dict) and d.get("file"):
                 listed[str(d["file"]).replace(os.sep, "/")] = d
         ignore = [str(p) for p in told.get("ignore") or []]
+        dated = bool(told.get(lf.RECORDS_MARK))
+    recorded = {d["sha"]: d for d in listed.values() if isinstance(d.get("sha"), str)}
     # the documents in their order, each file once (by its hash): what is to be read, and the
     # second copies of a file, put on the first's entry once it has been read
     documents, tasks, copies, by_sha = [], [], [], {}
-    for rel in library_files(folder, ignore):
+    # of two copies of a file, the one its record names comes first (#797)
+    files = sorted(library_files(folder, ignore), key=lambda x: not listed.get(x, {}).get("sha"))
+    for rel in files:
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
         # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list
@@ -2135,8 +2147,6 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             "file": rel,
             "passages": 0,
         }
-        if told.get("type"):  # the kind of document (#794): only a guideline gives tier 1 claims
-            doc["type"] = told["type"]
         try:
             with open(os.path.join(folder, rel), "rb") as f:
                 doc["sha"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -2144,6 +2154,7 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             documents.append(doc)
             doc["error"] = (str(e) or type(e).__name__)[:160]
             continue
+        lf.record_onto(doc, recorded.get(doc["sha"], told), dated)  # type and links (#797)
         first = by_sha.get(doc["sha"])
         if first is not None:  # one document under two tags: indexed once, found by either
             copies.append((first, doc["tag"], rel))
@@ -2211,6 +2222,8 @@ def looks_wrong(doc, found):
     m = NOT_THE_GUIDELINE_RE.search(start)
     if m:
         return "its first page reads as %s: is it the full document?" % m.group(0).lower()
+    if lf.LIBRARY_TYPES.get(doc.get("type"), 1) > 1:  # an article is short (issue #797)
+        return None
     if doc.get("tag") and doc.get("pages") and doc["pages"] < SHORT_GUIDELINE:
         return "%d pages under a guideline tag: is it the full document?" % doc["pages"]
     return None
