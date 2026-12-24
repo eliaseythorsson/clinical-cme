@@ -189,7 +189,7 @@ def test_a_card_signed_since_is_released_with_the_next_rounds_cards(tmp_path):
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     (late,) = [c for c in doc["cards"] if c["fact"] == "widget/humming/interval"]
     assert (late["status"], late["session"]) == ("verified", "S0001")
-    assert late["released"] is not None and late["cloze"].startswith("Tune a humming widget")
+    assert late["released"] is not None and late["cloze"].endswith("is cleared in part by CYP3A4.")
     assert [c["fact"] for c in doc["cards"]].count(OTHER) == 1
     st = ledger(rnd)
     assert st["card_facts"]["widget/humming/interval"] == ["S0001"]
@@ -204,7 +204,7 @@ def test_a_card_signed_since_is_released_with_the_next_rounds_cards(tmp_path):
     assert shut["cards"]["count"] == 4 and shut["cards_waiting"]["count"] == 1
     with open(shut["cards"]["anki"], encoding="utf-8") as fh:
         anki = fh.read()
-    assert "Tune a humming widget" in anki
+    assert "is cleared in part by CYP3A4." in anki
 
 
 def test_a_later_save_drops_the_cards_released_before(rnd):

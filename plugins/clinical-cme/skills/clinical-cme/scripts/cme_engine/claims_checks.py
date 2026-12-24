@@ -1033,7 +1033,7 @@ def checks_compose(
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
-    held_to = _held_to(claims, verdicts, kept or {}, signed_ids, {c["id"] for c in all_new})
+    held_to = _held_to(claims, verdicts, kept or {}, bank)
     held_to.update(dict.fromkeys(clashes, []))
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
@@ -1342,13 +1342,14 @@ def _compose_part(
     return "\n".join(lines)
 
 
-def _held_to(claims, verdicts, kept, signed_ids, new):
+def _held_to(claims, verdicts, kept, bank):
     """{claim id: what a card or a key's sentence on it is held to} (readings.claim_holds): the form
     this round's readers agreed on, or earlier rounds' (`kept`), or the statement a physician
-    signed."""
+    signed: the bank's word (`bank`), which an author's copy of the same line has too (two texts under
+    one id hold nothing: _claim_clashes)."""
     out = {}
     for cid, c in claims.items():
-        v, reading = verdicts.get(cid) or {}, None if cid in new else kept.get(cid)
+        v, reading = verdicts.get(cid) or {}, kept.get(cid) if cid in bank else None
         if v.get("verdict") == "confirmed" and not v.get("one_reading") and v.get("reading"):
             theirs = c.get("reading") if isinstance(c.get("reading"), dict) else {}
             names = [r.get("names") for r in (v["reading"], theirs)]
@@ -1356,11 +1357,10 @@ def _held_to(claims, verdicts, kept, signed_ids, new):
             reading = dict(v["reading"], names=names[:READING_NAMES_MAX])
         # the bank lets it carry a figure, and neither a form nor a signature does: its marks do
         # (claim_read_in_run), and the plan holds no readings
-        may = c.get("uses") if cid not in new and isinstance(c.get("uses"), dict) else {}
+        ours = bank.get(cid) or {}
+        may = ours.get("uses") if isinstance(ours.get("uses"), dict) else {}
         exact = not reading and bool(may.get("key") or may.get("card"))
-        out[cid] = claim_holds(
-            dict(c, standing="signed" if cid in signed_ids else "checked"), reading, exact
-        )
+        out[cid] = claim_holds(dict(c, standing=ours.get("standing")), reading, exact)
     return out
 
 
