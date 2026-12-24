@@ -34,7 +34,7 @@ So the learner is told once, at 20 MB (about 25,000 such claims), that the bank 
 
 ## Moving a bank from the page to GitHub
 
-The user makes an empty private repository and gives Claude access to it. The program copies, fetches the repository again and compares every file, and only then changes the setting, in one publish pinned to the page's version. A repository that holds other claims is refused. The page's copy stays until the user says that it may go. There is no program for the way back; the export (`bank --export`) is a zip of the same files.
+The user makes an empty private repository and gives Claude access to it. The program copies, fetches the repository again and compares every file, and only then changes the setting, in one publish pinned to the page's version. A repository that holds claims the page's bank lacks is refused, also after an earlier copy. The page's copy stays until the user says that it may go, and goes only once the repository has been read again and holds as many claims, part for part (less those the user set aside there). There is no program for the way back; the export (`bank --export`) is a zip of the same files.
 
 ## What of ADR 0033 still holds
 

@@ -24,4 +24,4 @@ and their readings; nothing else of theirs.
    the bank since; begin again from a fresh read of the store.
 5. Tell them: how many claims moved, that rounds use the repository from now on, and that the copy on
    the page is still there. Ask whether it may go; only on a yes, now or later, `bank --work <work>
-   --drop-page`, and publish.
+   --drop-page`: its `run`, then the same line again, and publish. Refused: the copy stays; say why.
