@@ -38,7 +38,7 @@ One finding per fault, each with its `kind`:
   the text nor its claims name, nor say the source leaves open;
 - `not_clinical`: an item that asks how a document is written, not for a clinical choice;
 - `teach_only_key`: a key that cites a claim whose `uses.key` is false (a dose or threshold not
-  signed; tier 3 without a second source and a signature): the key is marked "expert opinion,
+  signed; tier 3 without a second source): the key is marked "expert opinion,
   not yet signed" for the examiner. The engine finds these too;
 - from the solver's file, by item, against the key and the rubric:
   `solver_disagrees` (its answer is not the key's best answer, nor an answer the key accepts),

@@ -38,6 +38,7 @@ from .claims_format import (
     claim_reading_line,
     claim_reading_problems,
     claim_record,
+    claim_sound_source,
     claim_uses,
     claim_why_waits,
     claims_signed_on,
@@ -100,7 +101,7 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # anything else is kept, and the draft shows each finding to the examiner as a
 # `<!-- check: … -->` line above the block it names (never to the learner). Never a second
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
-# threshold not signed, a tier 3 claim without a second source and a signature) is marked "expert
+# threshold not signed, a tier 3 claim without a second independent source) is marked "expert
 # opinion, not yet signed", and a card on such a claim is not released. A card held back only
 # because a claim it rests on waits for a physician's signature (claim_card_waits, #711) is not
 # dropped: its verdict is `waiting`, with the ids under which the bank will hold those claims (a
@@ -544,6 +545,22 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
+def _judged_alike(pool, verdicts, today):
+    """The pool with the checker's judgements that two of its claims state the same fact (#796): the
+    `same_as` of a claim it confirmed, naming another one in the pool. Whether they then count as two
+    sources is claims_format's to say (claim_not_independent)."""
+    held = {c["id"]: c for c in pool["claims"]}
+    for cid, v in verdicts.items():
+        other = finding_text(v, "same_as")
+        if v.get("verdict") != "confirmed" or not {cid, other} <= set(held) or cid == other:
+            continue
+        for one, two in ((cid, other), (other, cid)):
+            entry = {"claim": two, "point": held[two].get("point"), "round": "", "counts": False}
+            kept = [e for e in held[one].get("same_fact") or [] if e["claim"] != two]
+            held[one]["same_fact"] = kept + [dict(entry, date=str(today))]
+    return pool
+
+
 def checks_uses(bank, new, verdicts, today, waits=None):
     """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
@@ -566,8 +583,9 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     for c in new:
         if (verdicts.get(c["id"]) or {}).get("verdict") == "confirmed":
             rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
+            rec = claim_sound_source(rec)
             records.append(claim_record(dict(rec, standing="corroborated", checked=today), None))
-    pool = new_bank(records)
+    pool = _judged_alike(new_bank(records), verdicts, today)
     out = {}
     for r in pool["claims"]:
         try:
@@ -1378,6 +1396,7 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
             )
             if rnd:
                 claim["round"] = rnd
+            claim = claim_sound_source(claim)
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
@@ -1440,6 +1459,11 @@ def checks_readings(folder, today, rnd, parts, points=None):
                 if len(says) > CLAIM_STATEMENT_MAX:
                     says = says[: CLAIM_STATEMENT_MAX - 1] + "\u2026"
                 reading["says"] = says
+            other = finding_text(v, "same_as")  # judged to state the same fact (#796)
+            if reading["verdict"] == "agree" and other in bank:
+                alike = dict(reading, same_as="%s@%s" % (other, bank[other].get("point")))
+                if not claim_reading_problems(alike, points=points, claim=bank[cid]):
+                    reading = alike
             if claim_reading_problems(reading, points=points, claim=bank[cid]):
                 counts["out_of_form"] += 1
                 continue

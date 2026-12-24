@@ -1104,6 +1104,15 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
     # the same bank dose with a twin in the bank: the plan says only the signature lacks
     t3["uses"] = dict(t3["uses"], teach=True, why=[unsigned, cme.CLAIM_KEY_ONLY_WHY])
+    t3["same_fact"] = [
+        {
+            "claim": "b9",
+            "point": "WID-01b",
+            "round": "ab" * 8,
+            "date": "2026-12-20",
+            "counts": True,
+        }
+    ]
     text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=[t3])
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "waiting"
 
