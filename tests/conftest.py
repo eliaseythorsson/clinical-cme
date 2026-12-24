@@ -44,6 +44,10 @@ DEFAULT_BLUEPRINT = os.path.join(SKILL, "templates", "blueprint.json")
 
 SUBPROCESS = os.environ.get("CME_TEST_SUBPROCESS") == "1"
 
+# The suite may run inside a Claude session: its id would have every round of the tests keep its
+# messages' copies (#705). A test of the copies sets an id of its own.
+os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
+
 
 # ---- a part of the suite, for CI's machines
 

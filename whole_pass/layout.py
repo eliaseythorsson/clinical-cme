@@ -119,6 +119,15 @@ def bank_for(folder, given=None):
     return found
 
 
+def questions_of(folder):
+    """{decision point: its question} of a batch's `ref/points.txt`."""
+    path = os.path.join(folder, "ref", "points.txt")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return dict(x.rstrip("\n").split(" ", 1) for x in fh if " " in x)
+
+
 def references(run):
     """({point: its question}, {sub-topic: its label}) of the first batch that has them."""
     for name in batches(run):
