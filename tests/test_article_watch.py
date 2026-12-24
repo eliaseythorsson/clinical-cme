@@ -43,7 +43,7 @@ class Watch(Bench):
         self.mine = self.write(m, FACTS)
         self.judge(self.mine)
         self.run("file")
-        web = dict(self.claims()[0], id="web-1", origin="round", anchor="a few words",
+        web = dict(self.claims()[0], id="web-1", point="WID-01a", origin="round", anchor="a b",
                    url="https://journal.example/doi/full/10.5555/web.1", type="trial", tier=2,
                    rests_on=["pmid:777"], kind="dose", standing="signed", signed=DAY,
                    source={"title": "A web trial", "body": "J", "year": 2029})  # fmt: skip

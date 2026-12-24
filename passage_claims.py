@@ -248,7 +248,7 @@ class Library:
     With `from_index`, `folder` is a folder holding `library.db` and `cards.jsonl` (the private
     index, unpacked) and the pages are rebuilt from the database's passages, not read from files."""
 
-    def __init__(self, folder, reader=None, ocr=None, from_index=False):
+    def __init__(self, folder, reader=None, ocr=None, from_index=False, corrections=()):
         self.folder = folder
         self.from_index = from_index
         if from_index and ocr:
@@ -260,7 +260,10 @@ class Library:
         self.ocr = ocr
         db = sqlite3.connect(self.db_path)
         try:
-            self.docs = {i: json.loads(j) for i, j in db.execute("select id, json from documents")}
+            self.docs = {
+                i: ei().lf.correct_onto(json.loads(j), corrections)
+                for i, j in db.execute("select id, json from documents")
+            }
             self._headings = collections.defaultdict(lambda: collections.defaultdict(set))
             self._passages = collections.defaultdict(lambda: collections.defaultdict(list))
             for doc, loc, text in db.execute("select doc, locator, text from passages order by id"):
@@ -1441,9 +1444,12 @@ SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse 
 def open_library(a, ocr=None):
     """The library of a command's arguments: the index folder with `--from-index`, else the
     library folder."""
+    bank = getattr(a, "bank", None)  # the owner's corrections of documents (#800)
+    path = os.path.join(bank or "", ei().lf.CORRECTIONS_FILE)
+    told = load_jsonl([path]) if bank and os.path.isfile(path) else []
     if a.from_index:
-        return Library(a.from_index, from_index=True)
-    return Library(a.library, ocr=ocr)
+        return Library(a.from_index, from_index=True, corrections=told)
+    return Library(a.library, ocr=ocr, corrections=told)
 
 
 def main(argv=None):
@@ -1476,6 +1482,9 @@ def main(argv=None):
     c.add_argument("folder")
     c.add_argument("--points", nargs="*", action="extend", help=POINTS)
     c.add_argument("--checked")
+    c.add_argument(
+        "--bank", help="a clone of the bank: the owner's corrections of documents (#800)"
+    )
     c.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     d = sub.add_parser("dups")
     d.add_argument("folder")
