@@ -1317,6 +1317,8 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
         if "end" not in x:
             block, item = finding_text(x, "block"), finding_text(x, "item")
             kind = x.get("kind")
+            if isinstance(kind, str) and kind in ENGINE_FINDINGS:
+                kind = NOT_A_NAME  # the engine's own to say: beside its finding, never in its place
             add(
                 {
                     "kind": kind if isinstance(kind, str) or kind is None else NOT_A_NAME,

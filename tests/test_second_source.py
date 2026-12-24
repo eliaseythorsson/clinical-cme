@@ -142,6 +142,18 @@ def test_the_round_that_wrote_a_claim_judges_nothing():
         ({"ids": ["doi:10.1000/b"]}, {}, "same document"),
         ({"ids": ["doi:10.1000/B%2Ev2"]}, {}, "same document"),  # encoded, and a later version
         ({"url": "https://www.example.org/b/"}, {}, "same document"),
+        # two editions of one document, on either side: a Cochrane review, a preprint
+        (
+            {"ids": ["doi:10.1000/WID1234.pub2"]},
+            {"ids": ["doi:10.1000/WID1234.pub3"]},
+            "same document",
+        ),
+        ({"ids": ["doi:10.1000/pre.7v1"]}, {"ids": ["doi:10.1000/pre.7v2"]}, "same document"),
+        (
+            {"rests_on": ["doi:10.1000/WID1234.pub2"]},
+            {"rests_on": ["doi:10.1000/WID1234.pub3"]},
+            "in common",
+        ),
         # one trial or guideline named in two forms, or one resting on the other
         ({"rests_on": ["NCT01234567"]}, {}, "compared"),
         ({"rests_on": ["WIDGET-1 trial"]}, {}, "compared"),
