@@ -14,6 +14,7 @@ correction mends; two situations that the claims do not name; a guideline that d
 itself where a claim does not say what the other place says."""
 
 import collections
+import fractions
 import functools
 import hashlib
 import json
@@ -68,6 +69,26 @@ SAME_UNIT = {
     "beats": "bpm",
     "iu": "unit",
 }
+# units that are turned into each other before two values are compared: each family is closed
+_F = fractions.Fraction
+FAMILIES = {
+    "mass": {"ng": _F(1, 1000), "µg": _F(1), "mg": _F(10**3), "g": _F(10**6), "kg": _F(10**9)},
+    "volume": {"ml": _F(1), "l": _F(1000)},
+    "time": {
+        "ms": _F(1, 1000),
+        "second": _F(1),
+        "minute": _F(60),
+        "hour": _F(3600),
+        "day": _F(86400),
+        "week": _F(7 * 86400),
+        "month": _F(1461 * 86400, 48),
+        "year": _F(1461 * 86400, 4),
+    },
+}
+FAMILY = {unit: (name, size) for name, all_ in FAMILIES.items() for unit, size in all_.items()}
+AMOUNT = re.compile(r"\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?")
+CALENDAR = {"month", "year"}  # of no fixed length: 30 days are a month, 12 weeks are not three
+ROUNDED = _F(1, 50)  # what a month or a year may be off, against days or weeks
 # words that carry a sign: another one is a difference, not another subject
 SIGNS = set(
     re.findall(r"[a-z]+", " ".join(BEFORE.values()) + " or more higher greater older less minimum")
@@ -102,10 +123,38 @@ def measures(statement):
     return frozenset(out)
 
 
+def family_of(value, unit):
+    """The family of an amount, or None: another unit, or no number ("1.2.3")."""
+    return FAMILY[unit][0] if unit in FAMILY and AMOUNT.fullmatch(value) else None
+
+
+@functools.lru_cache(maxsize=60000)
+def size_of(value, unit):
+    """The ends of an amount in units of one size for its family."""
+    return tuple(fractions.Fraction(end) * FAMILY[unit][1] for end in value.split("-"))
+
+
+def equal(one, other):
+    """Whether two (value, unit) are one amount: "1 g" and "1000 mg", "12 months" and "1 year"."""
+    if one == other or not family_of(*one) or family_of(*one) != family_of(*other):
+        return one == other
+    x, y = size_of(*one), size_of(*other)
+    off = ROUNDED if len(CALENDAR & {one[1], other[1]}) == 1 else 0
+    return len(x) == len(y) and all(abs(p - q) <= off * max(p, q) for p, q in zip(x, y))
+
+
+def in_one_wording(a, b):
+    """Two sets of measures with one amount given in two units written in one way."""
+    amounts = sorted({m[1:] for m in a | b})
+    same = {m: next(n for n in amounts if equal(m, n)) for m in amounts}
+    return [{(sign,) + same[value, unit] for sign, value, unit in side} for side in (a, b)]
+
+
 def differences(a, b):
     """[what two sets of measures disagree in]: one value with two signs or two units, or, in one
-    unit, a value on each side that the other lacks ("5 mg, at most 20 mg", "5 mg, at most 40
-    mg")."""
+    unit or in units of one family, a value on each side that the other lacks ("5 mg, at most 20
+    mg", "5 mg, at most 40 mg"; "1 g", "500 mg")."""
+    a, b = in_one_wording(a, b)
     out, by_unit = [], [collections.defaultdict(dict), collections.defaultdict(dict)]
     for side, found in zip(by_unit, (a, b)):
         for sign, value, unit in found:
@@ -121,11 +170,23 @@ def differences(a, b):
     for side, found in zip(units, (a, b)):
         for _, value, unit in found:
             side[value].add(unit)
+    told = set()
     for value in sorted(set(units[0]) & set(units[1])):
         x, y = units[0][value], units[1][value]
         if not x & y and "" not in x | y:
+            told.add(value)
             out.append(
                 "unit of %s: %s and %s" % (value, ", ".join(sorted(x)), ", ".join(sorted(y)))
+            )
+    x, y = {m[1:] for m in a}, {m[1:] for m in b}
+    x, y = sorted(x - y), sorted(y - x)
+    for family in FAMILIES:
+        one, other = ([m for m in side if family_of(*m) == family] for side in (x, y))
+        # said above: two values in one unit, one value in two units
+        said = any(p[1] == q[1] or p[0] == q[0] and p[0] in told for p in one for q in other)
+        if one and other and not said:
+            out.append(
+                "value: %s and %s" % tuple(", ".join(map(" ".join, z)) for z in (one, other))
             )
     return [" ".join(x.split()) for x in out]
 

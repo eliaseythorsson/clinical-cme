@@ -10,8 +10,8 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 |---|---|---|---|---|---|---|---|---|---|
 | [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store; the run record, document `cme/task-run-<date>` of the store's database | the skill's own | not measured yet |
 | [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, one or two audit readers) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 2 helpers, 2 hours | not measured yet |
-| [claims-weekly-private](claims-weekly-private.md) | Sunday 22:41, in place of `claims-weekly` once made (below) | Opus (session, one or two audit readers) | no | the private bank (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the signing page and the owner's page "Clinical CME" | the private bank, the signing page, the `signatures` on his cards, the text in `cme-library` | the private bank, by its own `tools/bank_push.py`; suggestions and the queue on the signing page, `deck/signing` | at most 2 helpers, 2 hours | not measured yet |
-| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
+| [claims-weekly-private](claims-weekly-private.md) | Sunday 22:41, in place of `claims-weekly` once made (below) | Opus (session, one or two audit readers) | no | the private bank (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the signing page and the owner's page "Clinical CME" | the private bank, the signing page, the `signatures` on his cards, the text in `cme-library` | the private bank, by its own `tools/bank_push.py`, claims from articles included (#800); suggestions and the queue on the signing page, `deck/signing` | at most 2 helpers, 2 hours | not measured yet |
+| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`), the private bank (push, step 3a; without it a retraction is only reported) | Claude_Docs | the web, PubMed, the ledger (read only), `suggested.jsonl`, the private bank | new lines in `suggested.jsonl`, in the private bank the claims a retraction or correction touches, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus (session; for new articles up to 4 readers at once and a checker) | **yes** | `cme-library` (push, branch `index`), the owner's private bank (push, for claims from articles, #799), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources, PubMed | the records in the folder's `library.json`; the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
 A decision point proposed to the owner, and what a chat does with his answer:
@@ -52,8 +52,12 @@ makes, fires and deletes tasks:
    | claims-weekly | `clinical-cme-claims` (push), `cme-library` (read) |
    | monthly-watch | `cme-library` (push) |
 
+   These are the tasks as they were before the move to the private bank. From then on the table in that
+   section holds instead.
 2. Ask there for the task, with its prompt below word for word, its schedule from the table above,
-   the old task's notifications and connectors, and no persistent session (rule 9).
+   the old task's notifications and connectors, and no persistent session (rule 9). The answer says
+   whether its runs go on without asking. If they ask, switch the task to automatic approval in its
+   settings: nobody is there at night to answer.
 3. Set its model once it is made (rule 6): a task made from a chat takes that chat's model.
 4. Delete the old task, and check with `list_triggers` that the new one shows no
    `persistent_session_id`.
@@ -74,31 +78,56 @@ What each task needs, and what the owner does:
 |---|---|---|---|
 | claims-weekly | works on another repository | `<private bank>` (push), `cme-library` (read) | new, below |
 | overnight-prep | its rounds read the private bank | `<private bank>` (read), `cme-library` (read) | the same |
-| monthly-watch | does not: it never touched a bank | as it is | the same |
+| monthly-watch | a retraction or a correction changes claims in the bank (its step 3a, #807); without the bank it only reports them, and the claims stay in use | `<private bank>` (push), `cme-library` (push) | new, below |
 | library-update | a chat of his own, no scheduled task | add `<private bank>` (push) to the chat | the same |
 
-In this order, on one day, not a Sunday night:
+**Before you begin.** `<private bank>` is on your list of repositories at github.com: the private one that
+holds a file `COPIED_FROM.json`. Put its `owner/name` in wherever these lines say `<private bank>`. When a
+chat does not offer it to be added, give Claude's GitHub app access to it first (github.com, Settings,
+Applications, the app's Configure). Update the plugin clinical-cme in the app. Decide one thing: may
+the two tasks that write to the bank put their own checked work in place? Then their prompts get one
+line more ("The prompts"), and a retraction takes effect the same night. Without it each run waits for
+you to land it. You can change this later: only the prompt changes, and the task need not be made again.
 
-1. The last run of the old claims weekly has ended, and its pull requests are merged.
-2. In a chat with `clinical-cme-claims` and `<private bank>` added, say: "Copy the public claims bank
-   into <private bank> again, with tools/copy_bank.py as its FORMAT.md says, and land it when the
-   comparison shows 0 differences."
-3. Pause the old claims weekly. Make the new one ("Making a task") from a chat with the repositories
-   above. Decide whether its prompt gets the line that lets it land its own work (below).
-4. Fire the new one once, at a time you can watch it, and read its report. Then land its work, if it
-   waits for you. Only when both ended well, delete the old task.
-5. In a chat with the skill, say: "My claims bank is <private bank>" (#837, #846). Make
-   `overnight-prep` again, and read its next report.
+In this order, on one day. A Monday is easiest, since the old claims weekly ran the night before. Your own
+part is about 40 minutes; two runs of the weekly task, up to 2 hours each, lie between. **Play no round
+from step 1 until step 5 is done:** what a round adds to the public bank after its last run is not copied.
+
+1. **The old bank is finished.** The last run of the old claims weekly has ended, and
+   https://github.com/eliaseythorsson/clinical-cme-claims/pulls shows none of its pull requests open. When
+   you have played a round since that run, start the old task once more by hand, and wait for its end.
+2. **The last copy.** In a chat with `clinical-cme-claims` (read) and `<private bank>` (push) added, say:
+   "Copy the public claims bank into <private bank> again, with tools/copy_bank.py as its FORMAT.md
+   says, and land it when the comparison shows 0 differences." Go on when it answers that it is landed
+   with 0 differences.
+3. **The new claims weekly.** Pause the old one in your list of scheduled tasks; do not delete it yet.
+   Make the new one ("Making a task", its steps 1 to 3) from a new chat with the repositories above, with
+   the prompt "claims-weekly on the private bank".
+4. **Watch it once.** Start the new one by hand and read its report. When the report says that its work
+   waits, land it (below). When it stopped, do what its line says, or take the way back (below). Only
+   when it has ended well and its work is landed, delete the old task.
+5. **Your rounds.** In a chat with the skill and `<private bank>` (push) added, say: "My claims bank is
+   <private bank>" (#837, #846), and wait for the answer that it is set. Rounds may be played again;
+   what one adds waits in your own store when its chat cannot reach the bank.
+6. **Overnight prep.** Make `overnight-prep` again, from a new chat with the repositories above and the
+   same prompt, and delete the old one. Its next report has neither `bank not reached` nor `bank not
+   private`.
+7. **Monthly watch**, before the 3rd of the month. Make it again from a new chat with the repositories
+   above, with the prompt "monthly-watch with the private bank" and its connector Claude_Docs, and
+   delete the old one. Its report on the 3rd must not say `not read: the private bank`.
+8. **Library update.** Nothing to make. From now on add `<private bank>` (push) to that chat too.
 
 Until step 3 nothing changes: the old task follows its own file.
 
-**Landing a run's work.** Do not press GitHub's merge button: it would take in what nobody checked
-together. In a chat with `<private bank>` added, say: "Land the branch weekly/<RUN> of <private bank>:
+**Landing a run's work.** The report names the branch, `weekly/<RUN>` or, from the monthly watch,
+`watch/<RUN>`. Do not press GitHub's merge button: it would take in what nobody checked
+together. In a chat with `<private bank>` added, say: "Land the branch <branch> of <private bank>:
 clone it, check that branch out, run python3 tools/bank_push.py --main, and then do 'Once it lies on
-the bank's main' of its tools/signatures_prompt.md." The pull request then shows as merged. A run
-that is not landed is not lost: the next one goes on from it.
+the bank's main' of its tools/signatures_prompt.md." The pull request then shows as merged. A
+weekly run that is not landed is not lost: the next one goes on from it. The monthly watch finds the
+same notices again next month, and until then a retracted article's claims stay in use.
 
-**The way back**, before step 5: delete the new task. When none of its work was landed, start the old
+**The way back**, before step 5: delete the new claims weekly. When none of its work was landed, start the old
 one again; it is as it was. When some was, the new run has told your card page which signatures it
 took, and the old task would pass over them. First say, in a chat with `<private bank>` added: "Put
 `merged` in `deck/signing` of my Clinical CME page back to what state/deck_before.json in <private
@@ -209,7 +238,7 @@ Reply with your report in 5 lines or fewer, with your token use; never guideline
 ```
 
 As it stands, that task leaves its work on a branch with one pull request, for the owner to land. To
-let it land by itself, he adds this to its first line:
+let it land by itself, he adds this to its first line. The same holds for the monthly watch below:
 
 ```
 You may put changes on the bank's main yourself once its tools/bank_push.py has checked them.
@@ -219,6 +248,14 @@ monthly-watch:
 
 ```
 Work unattended. Needs eliaseythorsson/cme-library (push, only suggested.jsonl and branches guideline-checks and task-reports): the task file's preflight checks it. Clone clinical-cme read-only without attaching it.
+Read docs/tasks/monthly-watch.md in https://github.com/eliaseythorsson/clinical-cme and follow it exactly.
+Reply with your report in 5 lines or fewer, with your token use; never guideline wording.
+```
+
+monthly-watch with the private bank (after the move above; put in the bank's name):
+
+```
+Work unattended. The bank is <private bank> (push, only for step 3a). Needs eliaseythorsson/cme-library (push, only suggested.jsonl and branches guideline-checks and task-reports): the task file's preflight checks it. Clone clinical-cme read-only without attaching it.
 Read docs/tasks/monthly-watch.md in https://github.com/eliaseythorsson/clinical-cme and follow it exactly.
 Reply with your report in 5 lines or fewer, with your token use; never guideline wording.
 ```
