@@ -393,28 +393,18 @@ def test_a_missing_tool_gets_a_fixed_message_that_names_the_fix():
     assert "## 6." not in read(os.path.join(REFERENCES, "onboarding.md"))
 
 
-def test_setup_says_what_claims_first_shares_and_that_rereading_can_be_turned_off():
-    """#428 (ADR 0033): setup and the settings flow say plainly that a round's checked claims
-    always go to the bank through the inbox, that nothing about the learner goes in, that the
-    owner sees who submitted what, and that the re-reads are on and can be turned off."""
-    onboarding = flat(read(os.path.join(REFERENCES, "onboarding.md")).replace(">", " "))
-    for said in (
-        "every round's checked claims, and what its re-reads found, always go to the public claims bank",
-        "this cannot be turned off while claims first is on",
-        "Turn claims first on?",
-        "Nothing about you goes into the bank",
-        "The bank's owner sees who submitted what.",
-        "reads up to three bank claims again",
-        "costs about a minute",
-        '"no re-reading"',
-        "`claims_reread` false",
-    ):
-        assert said in onboarding, said
+def test_nobody_is_invited_to_contribute_and_claims_first_comes_with_a_bank_of_ones_own():
+    """#839 (ADR 0044), in place of #428's paragraph on what claims first shares: setup asks nothing
+    of a shared bank, and claims first turned on in a chat names a private one. That the re-reads
+    are on and can be turned off is still said."""
+    onboarding = read(os.path.join(REFERENCES, "onboarding.md"))
+    for gone in ("claims_inbox", "invited", "public claims bank", "bank's owner"):
+        assert gone not in onboarding, gone
     requests = read(os.path.join(REFERENCES, "requests.md"))
-    assert "| **Claims first**" in requests and "`onboarding.md` §2 (Claims first)" in requests
-    assert "'{\"claims_reread\": false}'" in requests and "claims_inbox" in requests
-    # without an inbox page claims first still runs, locally: nothing is sent (ADR 0033)
-    assert "Without an inbox page" in requests and "nothing is sent to the bank" in requests
+    row = next(x for x in requests.splitlines() if x.startswith("| **Claims first**"))
+    assert '{"claims_first": true, "claims_bank": "page"}' in row and "private" in row
+    assert '{"claims_reread": false}' in row and "about a minute" in row
+    assert '"claims_inbox": "' not in requests  # nothing sets one any more
 
 
 def test_the_reflection_does_not_ask_for_reading_minutes():

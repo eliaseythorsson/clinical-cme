@@ -737,6 +737,22 @@ def test_a_line_that_did_not_change_keeps_its_bytes():
     assert cme.bank_merge(texts, out_doc(claims=[new]))[0] == {}
 
 
+def test_a_claim_a_dispute_put_in_doubt_is_contested_once_and_a_signature_stands():
+    text = bank_text(wid("a"), wid("b", standing="signed", signed="2026-10-02"), wid("c"))
+    entry = {"point": wid("x")["point"], "round": "0123456789abcdef", "date": "2026-11-03"}
+    entry["outcome"] = "learner_right"
+    doc = out_doc(disputed=[dict(entry, claim=x) for x in ("a", "b")])
+    texts, counts = cme.bank_merge({POINT_FILE: text}, doc)
+    rows = [json.loads(x) for x in texts[POINT_FILE].splitlines()]
+    assert [r["standing"] for r in rows] == ["contested", "signed", "checked"]
+    assert counts["disputed"] == 2
+    # settled by the user since: merging the same document again does not undo it
+    texts[POINT_FILE] = bank_text(wid("a", standing="signed", signed="2026-11-05"))
+    assert cme.bank_merge(texts, doc)[0] == {}
+    texts[POINT_FILE] = bank_text(wid("a", standing="corroborated"))
+    assert cme.bank_merge(texts, doc)[0] == {}
+
+
 def test_a_point_that_is_no_point_never_becomes_a_path():
     doc = out_doc(claims=[wid("x", point="../../etc-1")], disputed=[{"point": "../x-1"}])
     assert cme.bank_rels(doc) == [cme.BANK_FINDINGS, cme.BANK_DISPUTED]
