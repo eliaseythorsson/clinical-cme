@@ -44,6 +44,7 @@ from .base import (
 )
 from .checker import checkers
 from .layout import (
+    add_batch,
     bank_for,
     batches,
     blueprint_for,
@@ -382,8 +383,7 @@ def new_batch(run, name, index, sources, skip, bank, size=SIZE, lost_signs=False
     meta, refused = make_units(
         lib, folder, bank, sources, skip, tags, blueprint=blueprint, notices=notices
     )
-    with open(os.path.join(run, "BATCHES"), "a", encoding="utf-8") as fh:
-        fh.write(name + "\n")
+    add_batch(run, name)
     return {"documents": len(meta["docs"]), "units": len(meta["units"]), "no_address": refused}
 
 

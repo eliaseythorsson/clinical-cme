@@ -29,6 +29,12 @@ point was not written at all.
 - **One reviewer agent a claim.** Each would open the same page for one sentence and see none of
   the claims beside it, so it could not notice two that contradict or a condition left out.
 - **A cap a guideline** (30, as #799 sets for an article): most of a large guideline would be lost.
-- **Keeping the new claims in a private repository.** The bank now restates nearly all the
-  clinical content of a guideline in our own words. The wording rule holds as before; that some
-  publishers may object to the coverage was put to the owner, who chose the public bank.
+- **The public bank** (as first decided, 2026-12-23). The bank now restates nearly all the clinical
+  content of a guideline in our own words, and some publishers' terms bar that or its use in AI
+  tools. See the change below.
+
+## Changed 2026-12-24: claims go to the owner's private bank
+
+It replaces the choice of the public bank above. Every claim of this pass is filed into the owner's
+own private claims bank (ADR 0044, spec #821), none into a public one, whatever the guideline's
+licence. No public text says which guidelines are restricted. The rest of the decision stands.

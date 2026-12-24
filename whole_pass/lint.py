@@ -12,7 +12,8 @@ names them.
 - `number`: a figure of a dose or threshold that the cited page does not hold, in its text or in
   its transcription. Figures in words and thousands are understood; a year and a one-digit figure
   are not looked for. `elsewhere` names the pages of the document that do hold it.
-- `amount`: a recommendation that holds a figure with a unit: a dose or threshold?
+- `amount`: a recommendation that holds a figure with a unit (no percentage): a dose or
+  threshold?
 - `no_figure`: a threshold without a figure."""
 
 import collections
@@ -28,7 +29,7 @@ from .state import standing
 
 UNIT = (
     r"(?:mg|g|mcg|micrograms?|µg|ml|mL|l|units?|IU|mmol|kg|mmHg|hours?|h|days?|weeks?|months?"
-    r"|years?|times (?:a|per) (?:day|week|year)|%)"
+    r"|years?|times (?:a|per) (?:day|week|year))"
 )
 AMOUNT = re.compile(r"\d+(?:\.\d+)? ?(?:to \d+(?:\.\d+)? ?)?(?:" + UNIT + r")(?!\w)")
 SAID = re.compile(
@@ -58,9 +59,10 @@ HEAD = re.compile(r"-+ PDF p\. (\d+)")
 
 def figures(text):
     """The figures of a text as strings: thousands joined, a raised point as a point, number
-    words as figures ("two hundred" is 200)."""
+    words as figures ("two hundred" is 200), a last nought after the point dropped."""
     t = re.sub(r"(\d)[,\u2009\u202f\xa0 ](\d{3})(?!\d)", r"\1\2", text)
     t = re.sub(r"(\d)[·,](\d)", r"\1.\2", t)
+    t = re.sub(r"(?<![\d.])\.(?=\d)", "0.", t)
     out = set(re.findall(r"\d+(?:\.\d+)?", t))
     # "10-20 000": the first figure's thousands are printed once
     out |= {a + "000" for a in re.findall(r"\b(\d{1,3}) ?[-–−] ?\d{1,3}000\b", t)}
@@ -68,7 +70,7 @@ def figures(text):
         for m in re.finditer(r"\b%s\b(?:[ -](hundred|thousand))?" % word, t, re.I):
             size = {"hundred": 100, "thousand": 1000}.get((m.group(1) or "").lower(), 1)
             out.add(str(value * size))
-    return out
+    return {re.sub(r"\.?0+$", "", x) if "." in x else x for x in out}
 
 
 class Pages:

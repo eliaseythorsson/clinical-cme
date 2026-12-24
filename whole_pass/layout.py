@@ -56,6 +56,12 @@ def batches(run):
         return [x.strip() for x in fh if x.strip()]
 
 
+def add_batch(run, name):
+    """Puts a new batch at the end of BATCHES."""
+    with open(os.path.join(run, "BATCHES"), "a", encoding="utf-8") as fh:
+        fh.write(name + "\n")
+
+
 def is_pictures(folder, meta=None):
     meta = meta or read_json(os.path.join(folder, "meta.json"), {})
     return bool(meta.get("pictures")) or os.path.basename(os.path.abspath(folder)).startswith("pic")

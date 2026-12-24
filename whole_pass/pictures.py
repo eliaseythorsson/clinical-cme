@@ -15,9 +15,11 @@ second agent against it, and read as units of their own.
 `pictures-next RUN WORKER` hands out up to eight pages to transcribe or to check (never both of one
 page to one worker), `pictures-next RUN --status` counts them. `pictures-units RUN NAME` makes a
 batch of the documents whose every listed page is checked and whose text batch is finished, with a
-copy of the bank and of all finished claims in its `bank/`. `pictures-figures` names checked pages
-with figures that the page's own text does not hold: a hint of a misread one. `pictures-left` names
-the pages that readers reported as unreadable (`LEFTOUT.md`) and nobody has judged."""
+copy of the bank and of all finished claims in its `bank/`, and puts it in BATCHES.
+
+`pictures-figures` names checked pages with figures that the page's own text does not hold: a hint
+of a misread one. `pictures-left` names the pages that readers reported as unreadable
+(`LEFTOUT.md`) and nobody has judged."""
 
 import collections
 import hashlib
@@ -29,7 +31,7 @@ import time
 
 from . import context
 from .base import load, pc, read_json
-from .layout import bank_for, batches, is_pictures, locked, put_json, write_lines
+from .layout import add_batch, bank_for, batches, is_pictures, locked, put_json, write_lines
 from .state import standing
 
 UNIT_WORDS = 5000  # words of a unit of transcriptions at most; a claim to be checked counts 25
@@ -217,6 +219,7 @@ def picture_batch(run, name, bank, most=80):
         ],
     )
     put_json(os.path.join(out, "meta.json"), meta)
+    add_batch(run, name)
     return counts
 
 
