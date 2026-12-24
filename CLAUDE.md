@@ -108,6 +108,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     and `library_records.py`
   - `article_watch.py` — the monthly look for corrections, retractions and what is newer than an old
     review (`docs/article-watch.md`, #807), through PubMed; it loads `library_articles.py`
+  - `library_correct.py` — the owner's word on a document's type or place, its claims changed with
+    it (`docs/article-pass.md`, #800); it loads `article_watch.py`
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)

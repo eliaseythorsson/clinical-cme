@@ -12,6 +12,7 @@ import time
 
 from .claims_bundle import bundle_header, bundle_lines, bundle_row
 from .claims_format import claim_known, claim_reading_known, claim_subtopic
+from .constants import CLAIMS_INDEX_FILE
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .library_format import FOLD_VERSION, FTS_TOKENIZE, fold_text
 from .work import file_digest
@@ -32,7 +33,6 @@ from .work import file_digest
 # and builds it once more. A Python whose SQLite has no FTS5 cannot build it: NoSearch, and the
 # round goes on without the search.
 
-CLAIMS_INDEX_FILE = "bundle.db"
 CLAIMS_INDEX_VERSION = 3
 CLAIMS_INDEX_DEAD = 3600  # seconds: an unfinished build older than this has died
 CLAIMS_INDEX_BATCH = 5000

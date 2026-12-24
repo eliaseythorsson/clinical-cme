@@ -1172,3 +1172,97 @@ def test_a_large_page_bank_is_said_once(tmp_path):
     info.pop(cme.BANK_LARGE)
     cme.bank_publish(nxt.path, info, ledger, today)
     assert cme.bank_large_say(info, ledger) is None
+
+
+# ---------------------------------------------------------------- the search over a bank of one's own (#844)
+
+
+def find(w, words, *more):
+    return json.loads(w.run("claims-search", "--work", w.path, "--find", words, *more).stdout)
+
+
+def found(out):
+    return [c["id"] for s in out.get("searches") or [] for c in s["claims"]]
+
+
+def oiled(cid, sub, **fields):
+    return claim(cid, sub, "checked", statement="Replace the potassium of widgets first.", **fields)
+
+
+def test_a_repository_is_searched_whole_from_any_branch_and_named_by_nothing_said(tmp_path, hub):
+    w = learner(tmp_path)
+    note = [{"at": "2026-12-01", "note": "The owner's own words."}]
+    files = {cme.bank_path(s): bank_text(oiled(c, s)) for c, s in (("k1", "GI-01a"),)}
+    far = bank_text(oiled("k2", "RHEUM-01b", comments=note, subjects=["potassium"], colour="red"))
+    files[cme.bank_path("RHEUM-01b")] = far + "not a claim\n" + bank_text(oiled("k1", "RHEUM-01b"))
+    hub.push(dict(files, **{"claims/README.md": "words", "tools/x.jsonl": bank_text(wid("t1"))}))
+    on_github(w, hub)
+    out = json.loads(w.run("claims", "--work", w.path).stdout)
+    code, said, _ = hub.sh(out["run"])
+    assert code == 0 and [s["state"] for s in said] == ["ok"]
+    out = find(w, "potassium repletion")
+    assert sorted(found(out)) == ["k1", "k2"] and out["bank"]["claims"] == 2
+    assert out["bank"]["version"].startswith(hub.git("rev-parse", "main")[:12])
+    assert "note" not in out["bank"] and "own words" not in json.dumps(out)
+    # a session that has not brought it, such as the one that grades, is given the line that does
+    shutil.rmtree(w.p("claims_bank"))
+    out = find(w, "potassium")
+    assert out["bank"] is None and "clinical-cme-claims" not in json.dumps(out)
+    assert not [s for s in ("GI-01", "RHEUM") if s in json.dumps(out)]
+    code, said, _ = hub.sh(out["run"])
+    assert (code, said) == (0, [])
+    assert sorted(found(find(w, "potassium"))) == ["k1", "k2"]
+
+
+@pytest.mark.parametrize("private", ["false", None])
+def test_a_repository_made_public_or_out_of_reach_gives_no_search_and_stops_nothing(
+    tmp_path, hub, private
+):
+    w = learner(tmp_path)
+    hub.push({cme.bank_path("GI-01a"): bank_text(oiled("k1", "GI-01a"))})
+    on_github(w, hub)
+    hub.answer(private)
+    if private is None:
+        shutil.rmtree(str(hub.bare))
+    out = json.loads(w.run("claims", "--work", w.path).stdout)
+    assert hub.sh(out["run"])[0] == 0
+    out = find(w, "potassium")
+    assert out["bank"] is None and "go on without" in out["say"]
+
+
+def test_a_bundle_of_another_bank_is_never_searched(tmp_path, hub):
+    w = learner(tmp_path)
+    hub.push({cme.bank_path("GI-01a"): bank_text(oiled("k1", "GI-01a"))})
+    on_github(w, hub)
+    path = cme.claims_bundle_path(w.path)
+    text = {cme.bank_path("GI-01a"): bank_text(oiled("zz9", "GI-01a"))}
+    for place in (None, "ann/an-older-bank", "page"):  # None: the public bank's
+        cme.write_claims_bundle(path, text, place)
+        out = find(w, "potassium")
+        assert out["bank"] is None and "zz9" not in json.dumps(out), place
+    cme.write_claims_bundle(path, text, REPO)
+    assert found(find(w, "potassium")) == ["zz9"]
+    settings(w, None)  # back to the shared bank: the private one's claims stay out of it
+    out = find(w, "potassium")
+    assert out["bank"] is None and "bundle/claims.jsonl.gz" in out["run"]
+
+
+def test_a_page_bank_is_searched_in_the_parts_that_are_here_and_says_so(tmp_path):
+    w = learner(tmp_path, claims_bank="page")
+    out = find(w, "potassium")
+    assert out["bank"] is None and "run" not in out  # an empty bank
+    store = Path(w.store("data", "bank"))
+    store.mkdir(parents=True)
+    index = {}
+    for cid, sub in (("k1", "GI-01a"), ("k2", "RHEUM-01b")):
+        part, files = cme.bank_part(sub), {cme.bank_path(sub): bank_text(oiled(cid, sub))}
+        index[part] = {"claims": 1, "bytes": 9}
+        (store / (part + ".json")).write_text(json.dumps(cme.bank_part_doc(part, files)))
+    assert len(index) == 2
+    doc = {"kind": "claims_bank_index", "v": 1, "parts": index}
+    (store / "bank.json").write_text(json.dumps(doc))
+    out = find(w, "potassium")
+    assert sorted(found(out)) == ["k1", "k2"] and "note" not in out["bank"]
+    os.remove(str(store / (cme.bank_part("RHEUM-01b") + ".json")))  # the page did not send it
+    out = find(w, "potassium")
+    assert found(out) == ["k1"] and "1 of 2" in out["bank"]["note"]
