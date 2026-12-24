@@ -10,6 +10,7 @@ import shutil
 
 from .bank_merge import (
     BANK_CANDIDATES,
+    BANK_DISPUTED,
     BANK_OUT_KIND,
     BankFileRefused,
     bank_merge,
@@ -332,6 +333,21 @@ def _forget_files(work, sids):
                 os.remove(bank_local(work, rel))
 
 
+def _disputes_none(parts):
+    """Whether the page's index says that the candidates hold no dispute: then nobody has to bring
+    them for a document with new claims. An index that does not say is not taken for none."""
+    held = parts.get(bank_part(BANK_CANDIDATES))
+    return isinstance(held, dict) and held.get("disputed") == 0
+
+
+def _parts_owed(st, parts):
+    """The parts that the listed documents are merged into, and the candidates with them: a new
+    claim is held against the disputes merged before it, whatever its row names."""
+    listed = bank_listed(st)
+    out = {p for x in listed for p in x.get("parts") or []}
+    return out if not listed or _disputes_none(parts) else out | {bank_part(BANK_CANDIDATES)}
+
+
 def bank_fetch(work, info, st, sids):
     """What a session brings before a round on the sub-topics `sids` is written: {"read": files of
     the learner's store to save, "run": a shell line or None, "how"}. Neither names a sub-topic.
@@ -356,7 +372,7 @@ def bank_fetch(work, info, st, sids):
         return {"read": [], "run": None, "how": None}
     parts, said = bank_page_parts(work, info, st)
     wanted = {bank_part(sid) for sid in sids}
-    wanted |= {p for x in bank_listed(st) for p in x.get("parts") or []}
+    wanted |= _parts_owed(st, parts or {})
     rels = [bank_out_path(x["id"]) for x in bank_listed(st)]
     rels += [] if said else [BANK_INDEX]  # none there: a new bank; there: its parts next time
     rels += [bank_part_path(p) for p in sorted(wanted) if p in (parts or {})]
@@ -422,13 +438,17 @@ def bank_part_doc(part, files):
 
 
 def bank_part_size(files):
-    """What the index says of a part: its claims and its size."""
+    """What the index says of a part: its claims and its size, and of the candidates how many
+    disputes they hold."""
     claims = sum(
         sum(1 for x in text.splitlines() if x.strip())
         for rel, text in files.items()
         if rel.startswith(BANK_FOLDER + "/")
     )
-    return {"claims": claims, "bytes": len(json.dumps(files, ensure_ascii=False).encode("utf-8"))}
+    size = {"claims": claims, "bytes": len(json.dumps(files, ensure_ascii=False).encode("utf-8"))}
+    if any(rel.startswith(BANK_CANDIDATES + "/") for rel in files):
+        size["disputed"] = sum(1 for x in files.get(BANK_DISPUTED, "").splitlines() if x.strip())
+    return size
 
 
 def _merge_page(work, info, st, parts, held):
@@ -442,6 +462,8 @@ def _merge_page(work, info, st, parts, held):
             continue
         rels = bank_rels(doc)
         needed = {bank_rel_part(rel) for rel in rels}
+        if not doc["findings"] and not doc["disputed"] and _disputes_none(parts):
+            needed.discard(bank_part(BANK_CANDIDATES))
         if any(p in parts and p not in held for p in needed):
             continue
         files = {rel: (held.get(bank_rel_part(rel)) or {}).get(rel, "") for rel in rels}
@@ -473,8 +495,7 @@ def bank_read(work, info, st, sids):
     parts, said = bank_page_parts(work, info, st)
     if parts is None:  # nothing is merged, and nothing said of it, until it is known
         return {"state": BANK_UNREACHABLE, "missing": 1}
-    listed = bank_listed(st)
-    wanted = {bank_part(sid) for sid in sids} | {p for x in listed for p in x.get("parts") or []}
+    wanted = {bank_part(sid) for sid in sids} | _parts_owed(st, parts)
     held = bank_bring_parts(work, info, [p for p in sorted(wanted) if p in parts])
     ids, changed, stuck = _merge_page(work, info, st, parts, held)
     for part in changed:

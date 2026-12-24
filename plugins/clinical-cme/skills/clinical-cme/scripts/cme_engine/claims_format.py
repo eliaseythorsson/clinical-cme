@@ -2332,7 +2332,8 @@ def claim_uses(bank, cid, round=None):
             out["why"].append(CLAIM_DEMOTED_WHY)
         else:
             out["why"].append(
-                "contested: read differently by a later round; read it again before any use"
+                "contested: read differently by a later round, or put in doubt by a dispute; read it "
+                "again before any use"
             )
             return out
     elif level == "checked" and mine:
