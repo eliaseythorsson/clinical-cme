@@ -135,6 +135,35 @@ bank> says." Then start the old task again. Signatures from the signing page nee
 task goes by its own time.
 To try the move again later, first have the folder `state/` taken out of the private bank.
 
+## From the older signing page to the Signing view
+
+The Signing view of your Clinical CME page now does what the older page "Clinical CME signing" does, for the
+whole bank (#775, #841). Do this after "The move to the private bank", steps 1 to 5. Your older page stays as it
+is and goes on working all the time. About 15 minutes, and one run of the weekly task.
+
+1. **The bank's tools.** In a chat with `<private bank>` (push) added, say: "Land the branch
+   tools/signing-view-775 of <private bank> with its tools/bank_push.py --main." Not before the last copy
+   of the public bank is done: a copy stops when it finds the tools changed.
+2. **The list.** Start claims weekly by hand, or wait for Sunday. Its report says that the list was published. Nobody but
+   you may be able to open your Clinical CME page: when it is shared, the list is not put there.
+3. **The page.** Update the plugin and play your next round; the page renews itself at the end of it. Then
+   open **Signing**: doses in use stand first, then claims in doubt. Everything you have signed is there, under
+   **Filter**, Standing "Signed".
+4. **Your comments and source texts.** In a chat, say: "Bring my comments and source texts from my older signing
+   page to my Clinical CME page, as 'Bringing his notes over' in tools/signatures_prompt.md of <private bank>
+   says." They are copied; the older page keeps its own.
+5. **Try it.** Sign, correct and reject a few claims there. After the next weekly run each is in the bank, or
+   stands under "Not taken by your bank" with the reason. You can use both pages meanwhile: the later of two entries on a
+   claim stands.
+6. **When you are content**, say in a chat with the skill and `<private bank>` added: "Set up signing on my page: it takes
+   the place of my signing page." From then on what you sign goes into the bank after each prepared round. Your
+   last entries on the older page are still taken by the next weekly run, so leave that page until then. Whether and
+   when it is deleted is yours to say.
+
+**The way back.** Until step 6 there is nothing to undo: use the older page. To have the list taken away, say: "Remove
+the files under data/signing from my Clinical CME page." After step 6, say: "Set claims_signing back to my older
+signing page", with its link. No signature is lost either way.
+
 ## Trial runs
 
 A trial (a smaller run, or one that measures) is a **one-off task of its own** whose prompt holds

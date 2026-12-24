@@ -86,7 +86,8 @@ one line. The fix for a repository not reached is: make the task again from a ch
 - the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) answers one `db_get`. Then
   `get_artifact`, its `read`: **only when it is `owner` may anything of the bank go there.** Anything
   else is no stop, but the run publishes no queue and leaves out step 6, and the report's first line
-  says who can open the page;
+  says who can open the page. The same for the owner's page `Clinical CME` (found as step 4a of the
+  bank's `tools/nightly_prompt.md` says): open to others, it gets no list and its comments are not read;
 - `list_artifacts` answers.
 
 ### 2. Set up
@@ -185,7 +186,7 @@ Then **land**.
 
 ### 6. Comment review
 
-Follow `$W/bank/tools/comment_review_prompt.md`. Where it says to clone the bank, use `$W/bank`; where
+Follow `$W/bank/tools/comment_review_prompt.md`, on both pages it names. Where it says to clone the bank, use `$W/bank`; where
 it says to get `cme-library`, use `$X/library.db`; the bank it speaks of is this one. It writes
 suggestions and its own state on the signing page and never the bank; an edit the owner accepts comes
 in with next week's signatures. Its report is counts.
@@ -202,7 +203,7 @@ it, and land again.
 
 - The run record (README "Run records"): `runs/$RUN.json`, committed on the run's branch. **Land.**
 - When something was landed on `main` in this run: "Once it lies on the bank's `main`" once more, so
-  that the queue holds what the audit changed.
+  that the queue and the list of the Signing view hold what the audit changed.
 - Remove `$B`, `$W/cme-library` and `$W/bank`.
 - Reply in **5 lines or fewer**, never with guideline wording or claim text: (1) signatures read,
   merged, refused (ids); lines set aside; demoted; (2) audit: candidates (disputed read, findings

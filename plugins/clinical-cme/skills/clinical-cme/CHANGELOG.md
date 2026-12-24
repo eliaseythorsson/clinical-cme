@@ -5,6 +5,17 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.2.0
+
+- **The whole claims bank in the Signing view when it lies in a private repository** (#775, #841), for a bank
+  whose weekly task puts its list beside the page. Doses in use and unsigned come first, then claims in doubt with
+  every reading, claims that cards wait for, edits suggested from your comments, and the rest, ten at a time.
+- Find any claim by its words, source, area, kind or standing, a signed one too, and correct it with **Edit and
+  sign**. A comment and a source text can be kept with a claim; they stay on your page.
+- A signature counts only for the exact words that were on the screen. When the claim has been changed since, it is
+  shown again as it is now.
+- What you signed and your bank does not hold yet stands at the end of the view, with its Undo.
+
 ## Page update 6.1.1
 
 - **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and

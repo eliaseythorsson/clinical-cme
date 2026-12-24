@@ -320,7 +320,7 @@ def claims_deck_signatures(doc, st):
         return none  # not read as told: none of it is taken for read
     counted = signatures_checked([r["data"] for r in rows], deck.get("count"))[0]
     if own_signing(st):
-        merged = signing_merged(st)
+        merged = signing_merged(st) or merged  # what the weekly merge took before they moved here
     found = [
         r["data"]
         for r in rows
@@ -470,10 +470,10 @@ def signatures_to_carry(work, st):
         return None
     with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
         doc = json.load(fh)
-    sigs, _, read = claims_deck_signatures(doc, st)
+    sigs, merged, read = claims_deck_signatures(doc, st)
     if read is None or deck_not_counted(doc):
         return None
-    done = signing_state(st).get("carried")
+    done = signing_state(st).get("carried") or merged
     new = [
         {k: s[k] for k in SIGNATURE_KEPT if k in s}
         for s in sigs

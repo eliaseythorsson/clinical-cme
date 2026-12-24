@@ -115,6 +115,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     review (`docs/article-watch.md`, #807), through PubMed; it loads `library_articles.py`
   - `library_correct.py` — the owner's word on a document's type or place, its claims changed with
     it (`docs/article-pass.md`, #800); it loads `article_watch.py`
+  - `signing_list.py` — a private bank written out as the list the Signing view reads (#775, ADR 0044):
+    the weekly task publishes it to the owner's own page; prints counts only
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)

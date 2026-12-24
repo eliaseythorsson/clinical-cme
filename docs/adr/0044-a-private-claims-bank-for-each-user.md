@@ -90,6 +90,38 @@ This replaces ADR 0033's rule that only the owner sees a signing page. The owner
 - **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
 - **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.
 
+## Amendment (2026-12-24, #775 and #841: the Signing view does all that the owner's older page does)
+
+Approved by the owner on 2026-12-24. The older page stays as it is until he says that he is content with the view.
+
+- **A page cannot read a private repository, so the weekly task puts the bank beside the page.** After the
+  signatures lie on the bank's `main`, `signing_list.py` writes the whole bank out as at most 256 small files under
+  `data/signing/`, and the task publishes them to the owner's page, only while nobody else can open it. No queue of
+  400: with 49,726 claims the list is 225 files and 31 MB, and the view reads about 0.4 MB to open and one to five
+  files for ten more claims or a search. The preparation does not make it: that would publish 30 MB each night for
+  what the page works out itself (its own entries lie over the list until the bank holds them).
+- **The list says how fresh it is** (`generated`), and through when the page's signatures are in it (`merged`). For
+  an entry up to that time the bank's word stands, also when the claim has come into doubt since; for a later one,
+  the entry's. A file of another list than the one opened is refused, so a list made anew is never mixed with it.
+- **Order**: in use and unsigned; in doubt, with every reading; claims that cards wait for; what the bank did not
+  take; edits suggested from his comments; the others behind cards and answers; the rest that needs a signature, what
+  rounds wrote or read first; what needs none. Signed claims are found by search or filter. What is in use is the engine's word
+  alone, and the bank's standing goes before a card's: a claim the list has in doubt is never shown as agreed.
+- **A signature is of words.** An entry made in the view holds `seen.digest`, the engine's `claim_exact` of the
+  kind, statement, source, place and addresses that were on the screen. In the engine and in the bank's merge one that does not match
+  never counts, and the claim is shown again. One that matches may reject a claim and settle a doubt it showed, also
+  beside the older page. An objection on older words still holds the claim back. An entry on a card has no digest and
+  is held to statement, place and address as before.
+- **The older page's entries have none.** The merge refuses a sign or an edit there when the claim was changed after
+  that page's list was made, or was withdrawn or lapsed before the run; everything else counts as it did.
+- **A signed claim is corrected by the physician alone**: found in the view, then "Edit and sign".
+- **Who carries it**: while `claims_signing` names the older page, the weekly merge carries the entries of both
+  pages, and his rounds read both at once. With `"page"` the engine carries them after each preparation.
+- **Comments are private.** They lie in the page's own database (`private/<claim>`), beside a source text he has
+  checked; the weekly review turns them into suggested edits (`suggestions/<id>`), and only his tap signs one. The older page's
+  public comment is left out, since nobody else reads a private bank; those the bank holds are shown. "Copy
+  signed.json" is left out too: the assistant reads the page itself.
+
 ## Amendment (2026-12-24, #842: signing for everyone from the start)
 
 Decided by the owner on 2026-12-24. It replaces "signing is optional, and off until the learner asks" of #841 and #842, and the order of the amendment above. He wants each colleague to take responsibility for their own signing. A dose that two independent readings agree on may be used, and stands at the top of the colleague's Signing view.
