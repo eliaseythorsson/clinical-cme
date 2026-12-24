@@ -10,17 +10,25 @@ never `rm`. Do not look at another reviewer's file in `$B/rev/`, at `$B/log/` or
 copy guideline text into your reply.
 
 **Per unit:** read `$B/in/<UNIT>.txt` whole, then the sheet `$B/sheets/<UNIT>.<ROUND>.<LETTER>.txt`.
-Take each numbered claim, find its place on its page, and compare word for word what matters:
-figures, units, signs (`≥` or `>`; `≤` or `<`), drug and route, frequency, duration, who it holds
-for, every condition attached, direction (for or against, more or less), strength of the wording,
-which arm or row a figure belongs to in a flattened table. **Then read the sentences before and
-after it and the other half of its item: does anything there change how the claim is used (an
-exception, another group, a later result, the start of the clock) that the claim leaves out?**
-Two omissions that audits still found: a trial's result given without the larger or later trial on
-the same page that found the opposite (the reader is taught the wrong thing), and an instruction
-without the limit below or above which the guideline advises against it. Both are `fix`.
-That is a fault (`condition` or `population`), and the one most often missed. Then: does it stand alone? Is the kind
-right by the reader brief's tests? Is the point right (`$B/ref/points.txt`, `$B/ref/outline.txt`)?
+Find each claim's place on its page and compare word for word: figures, units, signs (`≥` or `>`),
+drug, route, frequency, duration, who it holds for, direction, strength, which arm or row a figure
+belongs to. Then go through the reader brief's twelve faults, each a `fix` (an omission: `condition`
+or `population`). Invented examples, page first, then claim:
+1. "not a brass lever" in a footnote; left out. Or "not above 9 widgets"; the advice without its
+   limit. The commonest: read the places named each time
+2. heat mandatory, rust optional; "needs rust"
+3. five contraindications; three, as if all
+4. box "may be considered"; "is recommended"
+5. pooled result: no difference; one trial's benefit alone
+6. tried after a normal count; count not named
+7. "rust, and noise or heat"; "rust, noise or heat"
+8. "for the first 3 days"; "on day 3"
+9. ratio 0.9 (0.7 to 1.2); "lowers the risk"
+10. "if eligible"; for what is not said
+11. "wait, unless it leaks"; "wait"
+12. "clears slowly"; "so halve the dose" (nothing else in it: `drop`)
+
+Does it stand alone? Are kind and point right (`$B/ref/points.txt`, `$B/ref/outline.txt`)?
 
 Write `$B/rev/<UNIT>.<ROUND>.<LETTER>.jsonl`. First line `{"sheet": "<the code on the sheet's
 first line>"}` (always; without it the file is refused), then **one line for every numbered claim on your sheet**:
@@ -29,7 +37,7 @@ first line>"}` (always; without it the file is refused), then **one line for eve
     {"n": 2, "v": "fix", "why": "condition", "to": {"statement": "..."}}
     {"n": 3, "v": "drop", "why": "not_in_source"}
 
-- `ok`: every element is on the page as claimed. Another wording you would prefer is no fault.
+- `ok`: every element is on the page as claimed. Wording you would prefer is no fault.
 - `fix`: mendable, and it changes something. `to` holds only the fields that change (`statement`, `kind`, `point`, `page`).
   A new statement keeps every rule of the reader brief (own words, never eight in a row from the
   page, under 500 characters, stands alone). `why`, the gravest that applies: `figure`, `sign`,
@@ -46,7 +54,7 @@ Recommendations, doses, thresholds and contraindications first. Add each as
 
     {"new": {"point": "...", "statement": "...", "kind": "...", "page": 12, "about": ["..."]}}
 
-They are read by another reviewer next. Do not add what is already said in other words.
+Another reviewer reads them next. Nothing already said in other words.
 
 **Then run the check your brief names** (it reads only your own file) and mend every FAIL.
 

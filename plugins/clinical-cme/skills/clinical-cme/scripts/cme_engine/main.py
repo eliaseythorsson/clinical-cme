@@ -606,6 +606,8 @@ def build_parser():
     s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
+    # with --label or --sent: from the app's own copy, nothing typed (#705)
+    s.add_argument("--as-sent", action="store_true")
     s.add_argument("--store")
     s.add_argument("--version")
     s.add_argument("--prefs")
