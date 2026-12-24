@@ -37,3 +37,14 @@ Not decided here: whether a dose or threshold needs a signature (#840), and the 
 - A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
 - Live findings and claims in doubt wait in `candidates/`. On a page nothing reads them yet (#839).
 - How much a page can hold is not measured (#838).
+
+## Amendment (2026-12-24, #841 with #775: a signing page for everyone)
+
+This replaces ADR 0033's rule that only the owner sees a signing page. The owner's page, its address, its rules and its signatures stay as they are, and the weekly job still merges them.
+
+- **It is a view of the learner's Clinical CME page**, not another artifact: `claims_signing` is `"page"`, in force only with a claims bank of one's own. The view and the card's back write to one collection of the page's database, behind the same rules (owner only) and the same set-up, so all of ADR 0033's guards for card signatures hold.
+- **Order**: claims behind the learner's cards, then those that decided an answer, then the rest. The first come from the cards themselves; the others from the page bank's parts, one at a time and only when asked for, so the size of the bank does not matter. A bank in a repository gives the first only: the page cannot read a private repository.
+- **More than a card offers**: Reject (`withdraw`), and settling a claim in doubt. An entry lifts a doubt only when it says that the claim was shown as in doubt.
+- **The engine carries the entries**: a preparation reads them, uses them at once, and leaves them as one more document of `claims_out` (`signatures`), merged as a round's is. The key is in a document, and in its checksum, only when there is any. A document an older engine reads is refused and waits.
+- **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
+- **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.

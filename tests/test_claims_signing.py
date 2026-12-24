@@ -96,6 +96,7 @@ def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
         "merged": 1,
         "skipped": 4,
         "private_passages": 0,
+        "by_action": {"sign": 4, "dispute": 1, "withdraw": 2},  # to set against the page (#775)
     }
     got, aside = plan_claims(w)
     assert got["d1"]["standing"] == "signed" and got["d1"]["signed"] == "2026-12-14"

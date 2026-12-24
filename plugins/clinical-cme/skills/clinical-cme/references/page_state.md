@@ -17,7 +17,7 @@ and review documents the learner opens, `data/blueprint.json` (below) when they 
 the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
-{"schema": 1, "page_version": "6.0.4", "gen": 14, "updated": "2026-11-20",
+{"schema": 1, "page_version": "6.1.0", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
@@ -131,7 +131,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
 - `link`: this page's own address (`settings --link`), null until it was given; `mix` of a
   session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
-  everyone else.
+  everyone else. `signing_view` is true for a learner who signs on this page (#841).
 - `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of
   claims first on, a claims bank of their own, a claims inbox, a signing page, a library (`profile.library`) or scheduled
   tasks (`profile.tools.tasks`): it is then left out, so the page is unchanged for them.

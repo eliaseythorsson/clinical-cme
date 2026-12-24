@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Signing: the claims no physician has signed, one after another, for the learner's own bank (#841). The
-// same entries as on a card (js/deck-signing.js), in the same collection of the page's own database, under
+// same entries as on a card (js/deck-signing.js, js/deck-count.js), in the same collection of the page's own database, under
 // the same rules; js/cards.js changes the cards on a claim when it next reads them.
 //
 // The order gives the most for the learner's time, and only what is on the screen has been read:
@@ -19,10 +19,10 @@
   let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, shown = STEP, open = null, busy = false, gone = 0;
 
   // one count at a time, over the entries as the database has them
-  const count = () => F.db.change(D.COUNT, async (was) => {
+  const count = () => F.db.change(DeckCount.COUNT, async (was) => {
     const all = await F.db.list("signatures", {fresh: true, ms: 60000});
     if (all.copy) return undefined;
-    const now = D.countOf(all);
+    const now = DeckCount.countOf(all);
     return was && was.count === now.count && was.sum === now.sum ? undefined : Object.assign(now, {at: new Date().toISOString()});
   });
   F.signing = {count: () => count().catch(() => { /* counted at the next visit; until then the list only holds claims back */ })};
@@ -47,7 +47,7 @@
     return [...at.values()].filter(e => waits(e.claim)).sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim) || b.cards - a.cards || (a.claim.id < b.claim.id ? -1 : 1));
   }
   const add = (list) => { for (const e of list) if (!listed.has(e.claim.id)) { listed.add(e.claim.id); queue.push(e); } };
-  const partOf = (point) => (parseInt(D.sha256(String(point).split("#")[0]).slice(-2), 16) % PARTS).toString(16).padStart(2, "0");
+  const partOf = (point) => (parseInt(DeckCount.sha256(String(point).split("#")[0]).slice(-2), 16) % PARTS).toString(16).padStart(2, "0");
   async function readPart(p){
     let doc = null;
     try { doc = await F.files.json(`data/bank/${p}.json`); } catch (e) { if (!e || !e.absent) throw e; }
@@ -216,7 +216,7 @@
       if (!at.entry || at.said !== JSON.stringify(more)) {
         at.said = JSON.stringify(more);
         at.entry = D.entry(D.objects({action: act}) && e.card || {}, Object.assign({}, c, {standing: stands(c)}), act, more, Date.now(), state, sigs, Math.random().toString(36).slice(2, 10));
-        at.entry.sum = D.sumOf(at.entry);
+        at.entry.sum = DeckCount.sumOf(at.entry);
       }
       await F.db.set("signatures/" + at.entry.id, at.entry);
       sigs.push(at.entry); open = null; gone++;

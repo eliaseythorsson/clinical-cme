@@ -5,7 +5,7 @@
 // every switch of deck_harness.js, which runs the older deck page. From Python: tests/folio.py.
 //
 //   node folio_harness.js <templates/folio> core <snippet.js>
-//     The scripts without a page alone (fsrs, deck-core, deck-comforts, deck-figures, deck-signing, chain):
+//     The scripts without a page alone (fsrs, deck-core, deck-comforts, deck-figures, deck-signing, deck-count, chain):
 //     the snippet is evaluated with them in scope and its value printed as JSON.
 //   node folio_harness.js <templates/folio> page <spec.json>
 //     The whole page; what it became is printed as JSON (OUTPUT below).
@@ -74,7 +74,7 @@
 //   missed: [action], errors: [text]}
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const [folder, mode, arg] = process.argv.slice(2);
-const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing", "chain"];
+const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing", "deck-count", "chain"];
 let spec = {};
 const source = (rel) => {
   let text = fs.readFileSync(path.join(folder, ...rel.split("/")), "utf8");

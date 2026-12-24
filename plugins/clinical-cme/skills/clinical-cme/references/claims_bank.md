@@ -25,5 +25,13 @@ A file of the bank with a line out of form is never written to: what rounds add 
 learner is told after three tries. Asked to look: name the file and the line to them, never what it
 says, and change nothing without their yes.
 
+**Signing** (optional, #841). `settings --config '{"claims_signing": "page"}'` gives them the Signing
+view of their page, for this bank only; then set it up once as `deck.md` §8 says. There, and on the
+back of a card, they sign, edit, mark wrong or reject a claim: claims behind their cards first, then
+those that decided an answer, then the others of a bank on the page (one in a repository: only the
+first). A signature means that they read the claim against its source; nothing waits for it. A preparation reads
+the entries and carries them into the bank by itself. The close's line on what waits comes at most
+every `signing_reminder_days` (7; 0: never): set it as they ask, off with `claims_signing` null.
+
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).

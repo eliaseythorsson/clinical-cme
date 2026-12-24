@@ -989,7 +989,7 @@
     else if (!cramList && ready) showCard();
   }
   async function putSign(s){
-    s = Object.assign({}, s, {sum: DeckSigning.sumOf(s)});
+    s = Object.assign({}, s, {sum: DeckCount.sumOf(s)});
     await F.db.set("signatures/" + s.id, s);
     const i = sigs.findIndex(x => x.id === s.id);
     if (i >= 0) sigs[i] = s; else sigs.push(s);

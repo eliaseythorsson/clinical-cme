@@ -93,7 +93,7 @@ def test_the_page_and_the_engine_sum_alike(tmp_path):
     sig["seen"]["none"] = None
     out = folio.core(
         tmp_path,
-        "const s = %s; ({sum: DeckSigning.sumOf(s), count: DeckSigning.countOf([{sum: 'b'}, {sum: 'a'}, {}])})"
+        "const s = %s; ({sum: DeckCount.sumOf(s), count: DeckCount.countOf([{sum: 'b'}, {sum: 'a'}, {}])})"
         % json.dumps(sig),
     )
     assert out["sum"] == cme.signature_sum(sig)
@@ -185,7 +185,7 @@ def test_signatures_travel_from_the_page_into_the_bank_with_the_next_rounds(tmp_
     nxt.init(today=DAY, config=SIGNING)
     page = Page(tmp_path, nxt)
     # a bank with one claim, and signing set up on the page
-    part = cme.bank_part(POINT)
+    part = cme.bank_part(cme.claim_subtopic(POINT))
     parts = {part: {"claims": 1, "bytes": 1}}
     for rel, doc in {
         "data/bank/%s.json" % part: cme.bank_part_doc(part, {POINT_FILE: bank_text(wid("a"))}),
@@ -195,7 +195,7 @@ def test_signatures_travel_from_the_page_into_the_bank_with_the_next_rounds(tmp_
         (page.folder / rel).write_text(json.dumps(doc))
     ledger = page.folder / "data" / "state.json"
     st = json.loads(ledger.read_text())
-    st[cme.CARDS_ON_PAGE] = {"on": DAY, "url": None, "signing": SINCE}
+    st[cme.CARDS_ON_PAGE] = {"on": DAY, "url": None, "page_signing": SINCE}
     st["deck"] = {"signing": SINCE}
     st["claims_page"] = {"parts": parts}
     ledger.write_text(json.dumps(st))
@@ -210,6 +210,34 @@ def test_signatures_travel_from_the_page_into_the_bank_with_the_next_rounds(tmp_
 
     monkeypatch.setattr(nxt, "run_json", run)
     _, got = prepare_next(page, DAY, "ALPHA", 0)
+    assert got["signed"]["to_bank"] == 1
+    page.publish()
+    st = page.json("data/state.json")
+    (row,) = st["claims_out"]
+    assert row["id"].startswith("sign-") and st["signing"]["carried"] == "2026-11-04T10:00:00Z"
+    assert cme.signing_merged(st) is None  # on its way, not there
+    # the next preparation merges it; the entry read again is not carried twice
+    page.open(day="2026-11-04")
+    info = nxt.read_json("work.json")
+    for rel in ("data/claims/%s.out.json" % row["id"], "data/bank/%s.json" % part):
+        os.makedirs(nxt.p("claims_bank", "read"), exist_ok=True)
+        page.read(rel, nxt.p("claims_bank", "read", rel.replace("/", "-")))
+    info[cme.BANK_ASKED] = True
+    assert cme.bank_read(nxt.path, info, st, [])["state"] == "ok"
+    assert cme.bank_publish(nxt.path, info, st, cme.parse_date("2026-11-04"))
+    assert st["claims_out"] == [] and cme.signing_merged(st) == "2026-11-04T10:00:00Z"
+    held = nxt.read_json("publish", "data", "bank", part + ".json")["files"][POINT_FILE]
+    assert json.loads(held)["standing"] == "signed"
+    deck_file(nxt, [entry("a")])
+    assert cme.signatures_to_carry(nxt.path, st) is None
+
+
+def test_a_page_of_ones_own_needs_a_bank_of_ones_own_and_the_owners_page_is_as_it_was():
+    def st(**config):
+        return {"config": dict(OWN, **config), "claims_out": []}
+
+    page = st(claims_signing="page")
+    assert cme.own_signing(page) and cme.claims_signing(page) is None
     assert not cme.own_signing(st(claims_signing="page", claims_bank=None))
     assert not cme.deck_signing(st(claims_signing="page", claims_bank=None))
     slug = st(claims_signing=SLUG)
