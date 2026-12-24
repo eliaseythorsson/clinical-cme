@@ -10,6 +10,7 @@ import pytest
 from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import filler, make_library
+from whole_pass import alike, base, sorting, state, units
 
 wc = load_script("whole_claims")
 
@@ -76,7 +77,7 @@ def batch(tmp_path):
             (b / name).write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
 
         def rows(self, name):
-            return wc.load(str(b / name))
+            return base.load(str(b / name))
 
         def to_review(self, *lines):
             self.units()
@@ -85,12 +86,12 @@ def batch(tmp_path):
             assert self.run("sheets", "--round", 1) == 0
 
         def votes(self, n, which, *lines, sheet=True):
-            code = [{"sheet": wc.digest(self.rows("r%d/%s.jsonl" % (n, self.unit)))}]
+            code = [{"sheet": base.digest(self.rows("r%d/%s.jsonl" % (n, self.unit)))}]
             name = "rev/%s.%d.%s.jsonl" % (self.unit, n, which)
             self.write(name, (code if sheet else []) + list(lines))
 
         def finals(self):
-            return wc.finals(str(b), self.unit)
+            return state.finals(str(b), self.unit)
 
         def problems(self, n, capsys):
             capsys.readouterr()
@@ -108,9 +109,9 @@ def batch(tmp_path):
 
 def test_units_hold_every_page_with_text_once():
     pages = ["a " * 40, "b " * 40, "", "c " * 90, "d " * 10]
-    assert wc.cut(pages, 100) == [[1, 2], [4, 5]]
+    assert units.cut(pages, 100) == [[1, 2], [4, 5]]
     long = ["x " * 300, "y " * 60]
-    assert wc.cut(long, 100) == [[1], [2]]
+    assert units.cut(long, 100) == [[1], [2]]
 
 
 def test_a_unit_holds_its_source_pages_and_the_decision_points_that_name_it(batch):
@@ -123,8 +124,8 @@ def test_a_unit_holds_its_source_pages_and_the_decision_points_that_name_it(batc
 
 def test_a_file_of_two_papers_gives_each_page_its_own_address():
     doc = {"url": URL, "parts": [{"from_page": 5, "url": URL + "/2"}]}
-    assert [wc.page_url(doc, p) for p in (4, 5, 9)] == [URL, URL + "/2", URL + "/2"]
-    assert wc.page_url({"url": URL}, 9) == URL
+    assert [units.page_url(doc, p) for p in (4, 5, 9)] == [URL, URL + "/2", URL + "/2"]
+    assert units.page_url({"url": URL}, 9) == URL
 
 
 def test_a_replaced_chapter_is_not_read(batch, tmp_path):
@@ -170,8 +171,8 @@ def test_a_checked_line_becomes_a_full_claim(batch):
 
 def test_a_fact_said_twice_stays_once():
     a = "In adults short of widgets, sprocketol is started at 5 mg once daily."
-    assert wc.same_fact(a, "Sprocketol is started at 5mg once daily in adults short of widgets.")
-    assert wc.same_fact(a, a.replace("daily", "daily with breakfast"))
+    assert alike.same_fact(a, "Sprocketol is started at 5mg once daily in adults short of widgets.")
+    assert alike.same_fact(a, a.replace("daily", "daily with breakfast"))
 
 
 @pytest.mark.parametrize(
@@ -191,7 +192,7 @@ def test_a_fact_said_twice_stays_once():
     ],
 )
 def test_facts_that_differ_in_one_word_that_matters_both_stay(a, b):
-    assert not wc.same_fact(a, b) and not wc.same_fact(b, a)
+    assert not alike.same_fact(a, b) and not alike.same_fact(b, a)
 
 
 def test_a_dose_needs_both_reviewers_and_a_plain_fact_one(batch, capsys):
@@ -206,7 +207,7 @@ def test_a_dose_needs_both_reviewers_and_a_plain_fact_one(batch, capsys):
     batch.votes(1, "B", {"n": 1, "v": "ok"})
     assert batch.settle(1) == 0
     assert batch.file() == 0
-    assert len(wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))) == 2
+    assert len(base.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))) == 2
 
 
 def test_a_claim_with_no_verdict_holds_the_unit(batch, capsys):
@@ -293,7 +294,7 @@ def test_both_reviewers_faults_count_and_a_relabelled_dose_keeps_two_readers(bat
 
 def test_an_amount_under_an_ungated_kind_is_read_twice():
     st = "Sprocketol was started at 5 mg once daily."
-    assert wc.gated({"statement": st, "kind": "trial_result", "tier": 1, "source": {}})
+    assert base.gated({"statement": st, "kind": "trial_result", "tier": 1, "source": {}})
 
 
 def test_a_unit_with_nothing_written_is_still_read_by_reviewer_a(batch, capsys):
@@ -328,7 +329,7 @@ def test_a_unit_already_reviewed_is_neither_read_again_nor_cut_again(batch):
 
 def test_a_recommendation_row_is_no_ones_own_words(batch, monkeypatch):
     row = "Offer sprocket therapy twice a week to every adult short of widgets this winter."
-    monkeypatch.setattr(wc, "doc_rows", lambda *a, **k: {2: [row]})
+    monkeypatch.setattr(units, "doc_rows", lambda *a, **k: {2: [row]})
     batch.units()
     assert batch.read(dict(DOSE, statement=row)) == 1
 
@@ -369,14 +370,15 @@ def test_a_close_pair_is_judged_before_the_document_is_filed(batch):
         batch.votes(1, which, {"n": 1, "v": "ok"}, {"n": 2, "v": "ok"})
     assert batch.settle(1) == 0
     assert batch.file() == 1  # the pair is not judged
-    assert batch.run("twins", "--bank", batch.bank_dir) == 0
+    # nobody has judged it: a problem, never finished (#822)
+    assert batch.run("twins", "--bank", batch.bank_dir) == 1
     text = (batch.folder / "sheets" / "D000.T.txt").read_text(encoding="utf-8")
     code = text.split("sheet ")[1].split()[0]
     batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "c"}])
     assert batch.run("twins", "--bank", batch.bank_dir) == 1 and batch.file() == 1
     batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "b"}])
-    assert batch.file() == 0
-    (kept,) = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    assert batch.run("twins", "--bank", batch.bank_dir) == 0 and batch.file() == 0
+    (kept,) = base.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
     assert kept["statement"] == batch.finals()[1]["statement"]
 
 
@@ -400,7 +402,7 @@ def test_with_useful_first_the_rest_waits_until_it_is_sorted(batch, capsys):
     assert batch.run(*first) == 1 and "bank or hold" in capsys.readouterr().out
     batch.write("rev/D000.S.jsonl", [{"id": rest[0], "v": "hold"}])
     assert batch.run(*first) == 0
-    bank = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    bank = base.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
     assert [c["kind"] for c in bank] == ["dose"]
     assert [c["id"] for c in batch.rows("filed/D000.held.jsonl")] == rest
     batch.write("rev/D000.S.jsonl", [{"id": rest[0], "v": "bank"}])
@@ -410,9 +412,9 @@ def test_with_useful_first_the_rest_waits_until_it_is_sorted(batch, capsys):
 
 def test_every_claim_of_another_kind_needs_an_answer():
     rows = [dict(PLAIN, id="x1", kind="mechanism"), dict(DOSE, id="x2")]
-    assert [c["id"] for c in wc.to_sort(rows)] == ["x1"]
-    assert wc.sorted_out("/nowhere", rows)[1] == ["not sorted"]
-    assert wc.sorted_out("/nowhere", rows[1:]) == (set(), [])
+    assert [c["id"] for c in sorting.to_sort(rows)] == ["x1"]
+    assert sorting.sorted_out("/nowhere", rows)[1] == ["not sorted"]
+    assert sorting.sorted_out("/nowhere", rows[1:]) == (set(), [])
 
 
 def test_an_audits_correction_is_applied_as_the_claim_is_written(batch):
@@ -431,6 +433,6 @@ def test_an_audits_correction_is_applied_as_the_claim_is_written(batch):
         ],
     )
     assert batch.file() == 0
-    bank = wc.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
+    bank = base.load(str(batch.bank_dir / "claims" / "WID" / "WID-01a.jsonl"))
     assert sorted(c["statement"] for c in bank) == sorted([better, plain["statement"]])
     assert plain["id"] not in [c["id"] for c in bank]

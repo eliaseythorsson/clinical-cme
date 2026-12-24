@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson.
-"""Twins of the whole-guideline pass (`whole_claims.py`, `docs/whole-guideline-pass.md`): pairs of
-claims of one document, or of one and a claim the bank holds of it, that are close in words but
-not surely one fact. An agent says of each whether they are; `whole_claims.py file` leaves one of
-the same out. Nothing here ships."""
+"""Twins: pairs of claims of one document, or of one and a claim the bank holds of it, that are
+close in words but not surely one fact (those are `alike.py`'s).
 
+`twins` writes `sheets/<doc>.T.txt` for each settled document and names the faults of the verdicts
+`rev/<doc>.T.jsonl` (docs/whole-pass/twins.md); a document with pairs that nobody has judged is one
+of them, and exits 1. An agent says of each pair whether it is one fact; `file` leaves one of the
+same out, and refuses a document whose pairs are not judged."""
+
+import collections
 import hashlib
 import json
+import os
+
+from .alike import FILLER, words_of
+from .base import names_of, pc, read_json
+from .layout import bank_for
+from .state import document_settled, finals, of_document
 
 CLOSE = 0.75  # the share of the shorter claim's words that makes a pair worth comparing
 
@@ -76,3 +86,61 @@ def votes(path, pairs):
         if r["v"] == "same" and c["id"] not in out and o["id"] not in out:
             out.add(o["id"] if r["keep"] == "a" else c["id"])
     return out, bad
+
+
+def twins(folder, doc, meta, bank):
+    """The close pairs of a settled document; none with a claim of its own that the bank holds
+    already, so that filing twice asks nothing new. `bank`: the claims the pairs are, or were,
+    judged against."""
+    d = meta["docs"][doc]
+    claims = [c for u in d["units"] for c in finals(folder, u)]
+    ids = {c["id"] for c in claims}
+    filed = {c["id"] for c in bank} & ids
+    old = [c for c in of_document(bank, d) if c["id"] not in ids]
+    new = [] if filed else claims
+    return pairs_of(new, old, lambda st: set(words_of(st)) - FILLER)
+
+
+def verdicts_of(folder, doc):
+    return os.path.join(folder, "rev", doc + ".T.jsonl")
+
+
+# ---------------------------------------------------------------- commands
+
+
+def _twins_args(p):
+    p.add_argument("folder")
+    p.add_argument("--bank")
+    p.add_argument("--docs", nargs="*", default=[])
+
+
+def make_twin_sheets(folder, bank, docs=()):
+    """(counts, {document: [problems]}) of the settled documents, each with its sheet written."""
+    meta = read_json(os.path.join(folder, "meta.json"), {})
+    os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
+    n, bad = collections.Counter(), {}
+    for doc in names_of(folder, docs):
+        if not document_settled(folder, meta, doc):
+            continue
+        pairs = twins(folder, doc, meta, bank)
+        with open(os.path.join(folder, "sheets", doc + ".T.txt"), "w", encoding="utf-8") as fh:
+            fh.write(sheet(doc, pairs))
+        n["documents"] += 1
+        n["pairs"] += len(pairs)
+        path = verdicts_of(folder, doc)
+        # a document whose pairs nobody has judged is a problem, never finished
+        if pairs or os.path.isfile(path):
+            problems = votes(path, pairs)[1]
+            if problems:
+                bad[doc] = problems
+    return dict(n), bad
+
+
+def _twins(a):
+    bank = pc.bank_claims(bank_for(a.folder, a.bank))
+    n, bad = make_twin_sheets(a.folder, bank, a.docs)
+    print(json.dumps(dict(n, problems=bad)))
+    return 1 if bad else 0
+
+
+COMMANDS = {"twins": (_twins_args, _twins, "close pairs, for an agent to judge")}
