@@ -78,7 +78,7 @@ def vouched(rnd, *facts, twice=True):
     for kit in cme.KIT_FOR.values():
         for card in cme.parse_cards(Path(rnd.p(kit)).read_text(encoding="utf-8"))[0]:
             if card.get("fact") in facts:
-                record[cme.card_digest(card)] = {"on": None, "claims": []}
+                record[cme.card_digest(card)] = {"on": None, "claims": [], "waits": True}
     plan["cards_signatures"] = record
     if twice:
         plan["figures_read_twice"] = True

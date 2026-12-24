@@ -291,6 +291,7 @@ SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH fo
      [("5", "", "mg"), ("3", "", ""), ("", "", "4 times daily")], "form"),
     ("give 5 mg/kg ideal body weight", [("5", "", "mg/kg")], "form"),
     ("give 5 mg at weekends", [("5", "", "mg")], "form"),
+    ("give 5 mg after a stroke", [("5", "", "mg")], "form"),
     ("give 5 mg if needed", [("5", "", "mg")], "form"),
     ("dilute it 1:1000", [("1", "", "")], "form"),
     # no two figures change places
@@ -643,6 +644,48 @@ def test_the_evidence_files_own_word_releases_nothing(tmp_path, plan):
     assert rnd.save()["cards"]["waiting"] == 1 and released(rnd) == []
     (e,) = ledger(rnd)["cards_waiting"]
     assert e["reread"] is True
+
+
+def test_a_waiting_line_made_verified_in_the_evidence_file_releases_nothing(tmp_path):
+    """The claims check had the card wait; whoever changed its word since did not read the source."""
+    rnd = Round(tmp_path).setup()
+    written(rnd, waiting_line(FACT))
+    path = Path(rnd.p("evidence_questions.md"))
+    text = path.read_text(encoding="utf-8")
+    (line,) = [x for x in text.splitlines() if x.startswith("- %s |" % FACT)]
+    parts = [p.strip() for p in line.split("|")]
+    path.write_text(
+        text.replace(line, " | ".join([parts[0], "verified"] + parts[2:4])), encoding="utf-8"
+    )
+    assert cme.card_verdict(path.read_text(encoding="utf-8"), FACT)["verdict"] == "verified"
+    rnd.save()
+    assert released(rnd) == []
+
+
+def test_a_card_edited_after_the_check_is_not_the_one_read_twice(tmp_path):
+    rnd = Round(tmp_path).setup()
+    written(rnd, waiting_line(FACT))
+    kit = Path(rnd.p("kit_questions.md"))
+    text = kit.read_text(encoding="utf-8")
+    kit.write_text(text.replace("cloze: ", "cloze: Now ", 1), encoding="utf-8")
+    assert rnd.read_json("plan.json")["figures_read_twice"] is True
+    rnd.save()
+    assert released(rnd) == []
+
+
+@pytest.mark.parametrize("twice", [True, False])
+def test_a_figure_read_once_is_no_second_source_of_another(tmp_path, twice):
+    """A tier 3 dose needs two sources; one whose own reading is missing does not count."""
+    a = dict(kind="dose", statement="Give adults 5 mg daily.", tier=3, fact="widget dose")
+    other = dict(a, url="https://example.org/other")
+    other["source"] = {"title": "Another text", "body": "Widget guild", "year": 2024}
+    text = compose_one_card(
+        tmp_path / "x",
+        [new_claim("qc1", **a), new_claim("qc3", **other)],
+        readings=None if twice else {"qc3": {"reading": None}},
+    )
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert bool(v.get("unsigned")) is twice and (v["verdict"] == "waiting") is twice
 
 
 def test_a_learner_who_requires_signatures_gets_none_whenever_the_setting_came(tmp_path):

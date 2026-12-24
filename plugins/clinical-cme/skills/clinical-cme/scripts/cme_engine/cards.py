@@ -1459,7 +1459,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                     )
                 )
             continue
-        if verdict["verdict"] != "verified" and not goes:
+        if not goes and not (verdict["verdict"] == "verified" and c.get("requested")):
             n["unchecked"] += 1
             continue
         if keeps_mark(c, marked, gated):

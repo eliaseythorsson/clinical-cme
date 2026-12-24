@@ -352,7 +352,7 @@ _COUNTS = (
 )
 _NOT = (
     r"not|no|never|without|except\w*|excluding|unless|unlike|nor|neither|non|cannot|instead|rather"
-    r"|other|omit\w*|off|if|but|\w+n't"
+    r"|other|omit\w*|off|if|but|\w+n't|until|before|after|during|while"
 )
 _UNIT_WORDS = "|".join(
     re.escape(f) for forms in _UNIT_SAID.values() for f in forms if f[0].isalpha() and len(f) > 1
