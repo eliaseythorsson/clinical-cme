@@ -350,3 +350,34 @@ def test_the_checkers_judgement_goes_to_the_bank_with_its_reading(tmp_path):
     assert cme.read_readings_file(text, claims={c["id"]: c for c in kept})[1] == []
     bank = cme.new_bank([cme.claim_record(c) for c in kept])
     assert uses(steps(bank, *({"type": "read", "reading": r} for r in out))) == "b1KTC b2KTC"
+
+
+# ---------------------------------------------------------------- in a learner's own bank (#837)
+
+
+def test_a_rounds_judgement_reaches_both_files_of_a_private_bank():
+    files = {}
+    for c in pair()["claims"]:
+        claim_ = {k: v for k, v in c.items() if k not in cme.CLAIM_PRIVATE}
+        files[cme.bank_path(claim_["point"])] = cme.claim_line(claim_) + "\n"
+    out = dict.fromkeys(cme.BANK_OUT_LISTS, [])
+
+    def merged(files, *actions):
+        doc = dict(out, kind=cme.BANK_OUT_KIND, id="x", readings=[a["reading"] for a in actions])
+        doc["checksum"] = cme.bank_out_checksum(doc)
+        rels = cme.bank_rels(doc)
+        changed, counts = cme.bank_merge({r: files[r] for r in rels if r in files}, doc)
+        assert counts["readings"] == len(actions) and counts["refused"] == 0
+        return dict(files, **changed), rels
+
+    def counts(files):
+        rows = [json.loads(files[p]) for p in sorted(p for p in files if p.startswith("claims/"))]
+        return {c["id"]: [e["counts"] for e in c.get("same_fact") or []] for c in rows}
+
+    one, _ = merged(files, read("A"))
+    two, rels = merged(one, read("B", same_as="A@RHEUM-01b"))  # A's file is fetched for it
+    assert cme.bank_path("RHEUM-01b") in rels and counts(two) == {"A": [True], "B": [True]}
+    lost, _ = merged(two, read("A", OTHER, verdict="disagree"))
+    assert counts(lost)["A"] == [False]
+    again, _ = merged(lost, read("B", OTHER, "A@RHEUM-01b"))  # with both at hand, both are right
+    assert counts(again) == {"A": [False], "B": [False]}

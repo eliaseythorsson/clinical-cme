@@ -30,6 +30,8 @@ DEFAULT_CONFIG = {
     # each round's claims and readings are posted there once it is saved (issue #498,
     # prepared.round_submission); null:
     # none, nothing is posted
+    "claims_bank": None,  # the learner's own, private claims bank (ADR 0044): "page" or
+    # "owner/name"; null: none named, the shared bank and its inbox; read through bank_place.own_bank
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
@@ -179,6 +181,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "cards_per_round",
     "extras_set_at",
     "spacing_preset_set_at",
+    "claims_bank",
     "claims_inbox",
     "claims_signing",
     "unsigned_cards",
@@ -335,6 +338,13 @@ SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
 TOOLS_TASKS_MAX = 20
 TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
 CLAIMS_BANK_DIR = "claims_bank"
+# The whole bank in one file (issue #801, ADR 0045): published to the bank's `bundle` branch each
+# time its main changes, fetched into CLAIMS_BANK_DIR by a line the engine prints, searched by
+# `claims-search`
+CLAIMS_BUNDLE_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/bundle/claims.jsonl.gz"
+)
+CLAIMS_BUNDLE_FILE = "bundle.jsonl.gz"
 CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads
 # this many due bank claims of the plan's sub-topics again beyond those drawn, a signed one only

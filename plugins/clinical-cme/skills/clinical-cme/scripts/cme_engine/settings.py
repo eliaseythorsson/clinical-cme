@@ -8,6 +8,8 @@ import datetime as dt
 import json
 import os
 
+from .bank_own import bank_place_asked, bank_status
+from .bank_place import bank_place_value
 from .blueprint import migrate_domains, read_blueprint
 from .cards import seed_cards_to_sign, set_deck_home
 from .claims_signing import CLAIMS_SIGNING_RE
@@ -393,6 +395,8 @@ def check_setting_changes(changes):
     inbox = changes.get("claims_inbox")
     if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
         die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")
+    if "claims_bank" in changes:
+        changes["claims_bank"] = bank_place_value(changes["claims_bank"])
     v = changes.get("claims_signing")
     if v is not None and not (isinstance(v, str) and CLAIMS_SIGNING_RE.match(v)):
         die("config.claims_signing must be the signing page's slug (a UUID) or null")
@@ -508,6 +512,8 @@ def cmd_settings(args):
     cfg_changes = load_json_arg(args.config) if args.config else {}
     prof_changes = load_json_arg(args.profile) if args.profile else {}
     change_settings(st, cfg_changes, prof_changes)
+    if "claims_bank" in (cfg_changes or {}):
+        bank_place_asked(work, was["config"].get("claims_bank"), st["config"]["claims_bank"])
     if "review_interval_days" in (cfg_changes or {}):
         anchor = (
             parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
@@ -571,6 +577,8 @@ def cmd_settings(args):
             out["labels_needed"] = labels_needed(st)
         if deck:
             out["deck"] = deck
+        if bank_status(st):
+            out["claims_bank"] = bank_status(st)
         out["prepared"] = (
             {
                 "kept": False,
