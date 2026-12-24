@@ -170,7 +170,7 @@ def _merge_subtopic(files, sid, lines, counts, aside):
     held, problems = read_bank_file(text, point=sid)
     if problems:
         raise BankFileRefused("%s %s" % (rel, problems[0].split(":", 1)[0]))
-    known, problems = read_readings_file(read_text, point=sid)
+    known, problems = read_readings_file(read_text, point=sid, own=True)
     if problems:
         raise BankFileRefused("%s %s" % (read_rel, problems[0].split(":", 1)[0]))
     bank, before = bank_from_files(held, known), {c["id"]: c for c in held}

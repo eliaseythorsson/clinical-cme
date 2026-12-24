@@ -1434,7 +1434,12 @@ def _held_to(claims, verdicts, kept, bank):
             names = [r.get("names") for r in (v["reading"], theirs)]
             names = [x for n in names if isinstance(n, list) for x in n]
             reading = dict(v["reading"], names=names[:READING_NAMES_MAX])
-        out[cid] = claim_holds(dict(c, standing=(bank.get(cid) or {}).get("standing")), reading)
+        # the bank lets it carry a figure, and neither a form nor a signature does: its marks do
+        # (claim_read_in_run), and the plan holds no readings
+        ours = bank.get(cid) or {}
+        may = ours.get("uses") if isinstance(ours.get("uses"), dict) else {}
+        exact = not reading and bool(may.get("key") or may.get("card"))
+        out[cid] = claim_holds(dict(c, standing=ours.get("standing")), reading, exact)
     return out
 
 
