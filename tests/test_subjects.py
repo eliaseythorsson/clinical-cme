@@ -9,6 +9,7 @@ import pytest
 
 from conftest import MAINTAIN, run_script
 from examples import cme
+from test_claims_plan import claim
 
 
 def checked(tmp_path, *docs):
@@ -75,3 +76,46 @@ def test_a_label_in_two_files_is_refused_and_a_shared_synonym_only_named(tmp_pat
 
 def test_no_file_of_the_list_is_over_the_plugins_limit():
     assert all(os.path.getsize(p) <= 256 * 1024 for p in cme.subject_files())
+
+
+# ---------------------------------------------------------------- a claim's subjects (#802)
+
+
+def test_a_claim_takes_one_to_six_labels_of_the_list():
+    plain = claim("c0", "CARD-01a", "checked")
+    assert cme.claim_problems(plain, subjects={"widget"}) == []  # without the field: as before
+    c = claim("c1", "CARD-01a", "checked", subjects=["widget", "sprocket"])
+    assert cme.claim_problems(c, subjects={"widget", "sprocket"}) == []
+    assert cme.claim_problems(c) == []  # no list at hand: its form alone
+    unknown = cme.claim_problems(c, subjects={"widget"})
+    assert unknown == ["subjects not on the subject list: sprocket"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [[], "widget", None, ["widget"] * 2, ["Widget"], [1], ["wid\nget"], ["<b>"], [""], [" a"]]
+    + [["w%d" % i for i in range(7)], ["w" * 81]],
+)
+def test_subjects_out_of_form_are_refused_with_or_without_a_list(bad):
+    c = claim("c1", "CARD-01a", "checked", subjects=bad)
+    for labels in (None, {"widget"}):
+        assert any(p.startswith("subjects") for p in cme.claim_problems(c, subjects=labels)), bad
+
+
+def test_a_bank_file_and_a_submission_hold_the_labels_to_the_list():
+    line = cme.claim_line(claim("c1", "CARD-01a", "checked", subjects=["widget"]))
+    assert json.loads(line)["subjects"] == ["widget"]
+    for labels, n in (({"widget"}, 1), ({"sprocket"}, 0), (None, 1)):
+        found, wrong = cme.read_bank_file(line, point="CARD-01a", subjects=labels)
+        assert len(found) == n and len(wrong) == 1 - n
+
+
+def test_an_edit_and_a_reading_keep_a_claims_subjects():
+    c = claim("c1", "CARD-01a", "checked", subjects=["widget"])
+    bank = cme.bank_from_files([c])
+    edit = {"type": "edit", "id": "c1", "who": "dr", "at": "2026-12-20", "sign": True}
+    after = cme.claims_reduce(
+        bank, dict(edit, fields={"statement": "Widgets hum."}), clinicians=("dr",)
+    )
+    assert after["claims"][0]["subjects"] == ["widget"]
+    assert "subjects" not in after["claims"][0]["history"][0]
