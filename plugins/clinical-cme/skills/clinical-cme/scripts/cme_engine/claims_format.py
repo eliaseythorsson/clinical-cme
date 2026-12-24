@@ -2292,12 +2292,12 @@ def _claims_step(bank, action, clinicians, points):
 # fact, with the same figures, from a document shown to be independent, itself at hand and
 # corroborated or signed (`same_fact`, #796; a shared `fact` label or another title settles
 # nothing). A tier 3 claim whose document a physician chose for the library (`endorsed`, #795)
-# needs no second source: it carries a key and a card once corroborated or signed, a dose,
-# threshold or figure once signed, and then it is
-# taught too. Contested: nothing until it is read again; demoted (contested after a signature):
-# what a corroborated claim may, until it is signed again. A round that read the claim again and
-# agrees (`round`) may do with it what a corroborated claim may, contested or not; one that read
-# it differently may do nothing with it. An open dispute suspends keys and cards;
+# needs no second source: it carries a key and a card once corroborated or signed; a dose,
+# threshold or figure of it is taught, keyed and carded once signed. Contested: nothing until it is
+# read again; demoted (contested after a signature): what a corroborated claim may, until it is
+# signed again. A round that read the claim again and agrees (`round`) may do with it what a
+# corroborated claim may, contested or not; one that read it differently may do nothing with it. An
+# open dispute suspends keys and cards;
 # teaching goes on.
 
 

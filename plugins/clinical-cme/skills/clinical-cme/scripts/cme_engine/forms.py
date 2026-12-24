@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .claims_checks import checks_either
 from .clock import answer_depth, answer_siblings, part_keys
 from .constants import (
     ART_LABELS,
@@ -28,8 +29,8 @@ from .misconceptions import gap_note
 from .round_text import key_id
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
-from .utilities import clip, die, domain_of, load_json, save_json
-from .work import PLAN_FILE, ROUND_FILE, SEALED_FILES, in_work
+from .utilities import clip, die, domain_of, load_json, read_text, save_json
+from .work import EVIDENCE_FOR, PLAN_FILE, ROUND_FILE, SEALED_FILES, in_work
 
 # ---------------------------------------------------------------- the grading and reflection forms
 #
@@ -167,8 +168,19 @@ def grading_guide(listening, figures=False):
     return {"how": how, "codes": grading_codes(), "shapes": shapes}
 
 
-def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=None):
-    """One entry of the grading form for the item of key `kid`."""
+def _either_refused(work, part):
+    """The `either` elements of the part that the round's checks did not let stand (checks_either)."""
+    path = in_work(work, EVIDENCE_FOR[SEALED_FILES[0 if part == "questions" else 1]])
+    return checks_either(read_text(path)) if path else {}
+
+
+def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=None, refused=None):
+    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused."""
+    one = {n: whose for (k, n), whose in (refused or {}).items() if k == kid}
+    rubric = [
+        {k: v for k, v in e.items() if k != "either"} if n in one else e
+        for n, e in enumerate(rubric or [], 1)
+    ]
     typ = h.get("type")
     it = {"key": kid, "type": typ, "topic": h.get("topic"), "label": h.get("label")}
     if h.get("subtopic"):
@@ -191,11 +203,22 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
         )
     if any(e.get("either") for e in rubric or []):  # issue #795
         given["either"] = (
-            "the element(s) with `either`: a guideline and a review the learner's physician chose "
+            "the element(s) with `either`: a guideline and a review chosen for the library "
             "disagree, and the key holds both answers. Either is a hit when the learner reasons for "
             "it: put the reason, in the learner's own words, in `reason` (`draft` refuses a hit without). "
             "One side named with no reason is partial at most. The feedback sets out both, their "
             "sources and why they differ"
+        )
+    if one:
+        given["one_answer"] = (
+            "the key was written to accept two answers here, and the check did not let that stand: %s. "
+            "Where one answer counts, mark by it alone; the other side is no hit, whatever its reason. "
+            "Where neither is settled, mark nothing against the learner: a hit, no error and no gap. "
+            "The feedback follows the comment above the model answer, never that both are defended"
+            % "; ".join(
+                "%s.%d: %s" % (kid, n, "only %s counts" % whose if whose else "neither is settled")
+                for n, whose in sorted(one.items())
+            )
         )
     if given:
         it[FORM_GIVEN] = given
@@ -230,6 +253,7 @@ def write_grading_form(work, part, today=None, keys=None):
     if not keys or not keys[0]:
         return None
     headers, rubrics, st = keys
+    refused = _either_refused(work, part)
     depth, positions = answer_depth(work, part, today, keys)
     siblings = answer_siblings(keys) or {}
     path = os.path.join(work, ROUND_FILE)
@@ -273,6 +297,7 @@ def write_grading_form(work, part, today=None, keys=None):
                     (positions or {}).get(kid),
                     siblings.get(kid),
                     learner_record(st, h, drilled.get(kid), case_follows),
+                    refused,
                 )
             )
             added.append(kid)
@@ -370,6 +395,16 @@ def round_from_form(rnd):
                     "%s: %d rubric element(s) not marked %s"
                     % (name, unmarked, " / ".join(RUBRIC_MARKS))
                 )
+            bare_hits = [
+                "%s.%d" % (name, i)
+                for i, e in enumerate(rubric, 1)
+                if isinstance(e, dict)
+                and e.get("either")
+                and e.get("mark") == "hit"
+                and not str(e.get("reason") or "").strip()
+            ]
+            if bare_hits:  # a mark raised after `draft`, which asks for it too (#795)
+                blank.append("the learner's `reason` for the side taken on " + ", ".join(bare_hits))
             unquoted = sum(
                 1
                 for e in rubric

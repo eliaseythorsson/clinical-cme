@@ -158,6 +158,8 @@ ITEM_FINDINGS = {
 # what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
 # claims do not allow it, or with one side left out
 ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}
+EITHER_FIELD = "Counts"  # of such a finding: whose answer counts, element by element
+EITHER_NEITHER = "neither"
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
@@ -918,7 +920,9 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
             uses.setdefault(
                 c["id"], {"key": False, "teach": False, "card": False, "why": [UNREACHED_WHY]}
             )
-    claims = dict(bank, **{c["id"]: c for c in all_new})
+    # (`endorsed` is the bank's to say: an author's own is not believed, #795)
+    claims = {c["id"]: {k: v for k, v in c.items() if k != "endorsed"} for c in all_new}
+    claims = dict(bank, **claims)
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
     out = {
@@ -1179,6 +1183,8 @@ def _compose_part(
         ]
         if f.get("block") and not str(f["block"]).startswith("card "):
             lines.append("**Blocks:** %s" % f["block"])
+        if f.get("counts"):
+            lines.append("**%s:** %s" % (EITHER_FIELD, f["counts"]))
         lines += ["**Note:** %s" % note, ""]
     kit = os.path.join(folder, KIT_FOR[sealed])
     cards = parse_cards(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else []
@@ -1252,6 +1258,36 @@ def _either_problem(pair, claims, uses, keyed, blocks, kid, n):
     return None
 
 
+def _either_counts(pair, claims, uses):
+    """Whose answer alone counts where an `either` does not stand, as the examiner reads it: the
+    signed claim's for a dose, threshold or figure, else the one that may carry a key, else the
+    guideline's against a review nobody endorsed; EITHER_NEITHER when none of these settles it."""
+    able = [cid for cid in pair if claims.get(cid) and (uses.get(cid) or {}).get("key")]
+    if any(claim_needs_signature(claims[cid]) for cid in pair if cid in claims):
+        able = [cid for cid in able if claims[cid].get("standing") == "signed"]
+    elif len(able) == 2 and not any(claims[cid].get("endorsed") is True for cid in able):
+        able = [cid for cid in able if claims[cid].get("tier") == 1]
+    if len(able) != 1:
+        return EITHER_NEITHER
+    claim = claims[able[0]]
+    title = checks_text((claim.get("source") or {}).get("title")).replace("|", "/")
+    whose = {1: "guideline", 3: "review"}.get(claim.get("tier"), "study")
+    return "the %s's answer (%s)" % (whose, title)
+
+
+def checks_either(text):
+    """{(key id, number of the rubric element): whose answer counts, or None for neither} for every
+    `either` that the evidence file says does not stand (#795)."""
+    out = {}
+    for _, field in _evidence_fields(text):
+        for part in field.get(EITHER_FIELD.lower(), "").split(" | "):
+            m = re.match(r"^(\w+)\.(\d+) = (.+)$", part)
+            if m:
+                said = m.group(3)
+                out[m.group(1), int(m.group(2))] = None if said == EITHER_NEITHER else said
+    return out
+
+
 def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     """The part's findings: the item checker's lines, then what the engine finds itself (a key on
     a claim a round may not key on; a claim id where the learner reads; after the one revision, a
@@ -1306,12 +1342,19 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     kit = os.path.join(folder, KIT_FOR[sealed])
     blocks = parse_blocks(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else {}
     for kid, elements in parse_rubrics(text, sealed)[0].items():
+        whys, counts = [], []
         for n, e in enumerate(elements, 1):
             why = e.get("either") and _either_problem(
                 e["either"], claims, uses, checks_key_claims(text).get(kid, ()), blocks, kid, n
             )
             if why:
-                add({"kind": "either", "item": kid, "block": "%s model" % kid, "note": why})
+                whys.append(why)
+                said = _either_counts(e["either"], claims, uses)
+                counts.append("%s.%d = %s" % (kid, n, said))
+        if whys:
+            note, counted = "; ".join(dict.fromkeys(whys)), " | ".join(counts)
+            found_ = {"kind": "either", "item": kid, "block": "%s model" % kid, "note": note}
+            add(dict(found_, counts=counted))
     if revised:
         for kid, sentence, words in key_rank_sentences(text, folder_claim_statements(folder) or {}):
             add(

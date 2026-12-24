@@ -15,6 +15,7 @@ from test_claims_format import claim as bank_claim
 from test_forms import answered, fill, finish, form, item
 from test_keys import Q_KEYS
 from test_prepared_feedback import draft, kits, marked
+from test_second_source import PAPER_A, PAPER_B
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 # ---------------------------------------------------------------- what the claim may do
@@ -88,7 +89,14 @@ def test_an_author_cannot_endorse_a_claim_of_its_own(tmp_path):
 
 
 def two_sided(
-    tmp_path, one=None, two=None, model="b1, b2", teach="b1, b2", key="b1, b2", pair="b1, b2"
+    tmp_path,
+    one=None,
+    two=None,
+    model="b1, b2",
+    teach="b1, b2",
+    key="b1, b2",
+    pair="b1, b2",
+    revised=False,
 ):
     """finish-prepare on Q1, whose rubric accepts the guideline's answer and the review's."""
     b1 = dict(bank("b1", "corroborated"), **(one or {}))
@@ -113,7 +121,11 @@ def two_sided(
     write(folder, "claims_verdicts_questions.jsonl", "")
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
-    out = cme.checks_compose(folder, {}, "2026-12-24")
+    if revised:  # the one revision is behind it, and the item was read again
+        cme.checks_recheck(folder, "sealed_questions.md")
+        for name in ("claims_verdicts", "solver", "item_check"):
+            write(folder, name + "_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-24", revised=revised)
     return out, read(folder, "evidence_questions.md")
 
 
@@ -149,6 +161,87 @@ def test_two_positions_that_do_not_stand_go_back_once_and_are_shown(tmp_path, ch
     out, text = two_sided(tmp_path, **change)
     assert out["findings"]["either"] == 1 and out["send_back"] is True
     assert any("two positions" in f and why in f for f in cme.checks_flags(text)["Q1 model"])
+
+
+GUIDELINES = "the guideline's answer"
+REVIEWS = "the review's answer"
+
+
+@pytest.mark.parametrize(
+    "change, whose",
+    [
+        ({"one": {"kind": "dose", **SIGNED}, "two": {"kind": "dose"}}, GUIDELINES),
+        ({"one": {"kind": "dose"}, "two": {"kind": "dose", **SIGNED}}, REVIEWS),
+        ({"one": {"kind": "dose", **SIGNED}, "two": {"kind": "dose", **SIGNED}}, None),
+        ({"one": {"kind": "dose"}, "two": {"kind": "dose"}}, None),
+        ({"two": {"endorsed": None}}, GUIDELINES),
+        ({"one": {"uses": {"key": False, "teach": True, "card": False, "why": []}}}, REVIEWS),
+        ({"key": "b1"}, None),
+    ],
+)
+def test_two_positions_that_do_not_stand_after_the_revision_give_no_mark_for_either_side(
+    rnd,  # noqa: F811
+    tmp_path,
+    change,
+    whose,
+):
+    """From finish-prepare --revised to the form and the draft: the finding stands, one answer counts."""
+    (tmp_path / "checks").mkdir()
+    out, text = two_sided(tmp_path / "checks", revised=True, **change)
+    assert out["findings"]["either"] == 1 and out["send_back"] is False
+    counts = cme.checks_either(text)
+    assert list(counts) == [("Q1", 1)]
+    assert counts["Q1", 1] is None if whose is None else counts["Q1", 1].startswith(whose)
+    # the same finding on this round's Q2, whose first element is an `either`
+    rnd.write("evidence_questions.md", text.replace("Q1.1", "Q2.1").replace("Q1 model", "Q2 model"))
+    answered(rnd, "questions", questions=EITHER)
+    kits(rnd)
+    q2 = item(form(rnd), "Q2")
+    first = q2["rubric"][0]
+    assert "either" not in first and "reason" not in first and "either" not in q2["given"]
+    said = q2["given"]["one_answer"]
+    assert ("Q2.1: only %s" % whose in said) if whose else ("Q2.1: neither is settled" in said)
+    assert "b1" not in said and "b2" not in said
+    marked(rnd)
+    assert "both are defended" not in read(rnd.path, draft(rnd, "questions")["file"])
+
+
+def test_an_authors_own_endorsement_gives_no_second_answer(tmp_path):
+    """`endorsed` is the bank's to say; the author's own is not believed, whatever corroborates it."""
+    own = claim("qc1", tier=3, type="review", endorsed=True, **PAPER_A)
+    other = claim("qc2", tier=3, type="review", **PAPER_B)
+    b1 = bank("b1", "corroborated")
+    folder = folder_with(tmp_path, [own, other, b1], plan_claims=[b1])
+    write(
+        folder,
+        "sealed_questions.md",
+        "<!-- key: Q1 -->\ntype: focused\n<!-- /key -->\n<!-- rubric: Q1 -->\n"
+        "- either [b1, qc1]: tune it or leave it :: Tune it\n<!-- /rubric -->\n"
+        "Tune it, or leave it [b1, qc1].\n<!-- present: questions -->\nQ1. A widget hums.\n"
+        "<!-- /present -->\n",
+    )
+    write(
+        folder,
+        "kit_questions.md",
+        "## Q1\n<!-- block: Q1 model -->\nBoth are defended [b1, qc1].\n<!-- /block -->\n"
+        "<!-- block: Q1.1 teach -->\nThey weigh noise differently [b1, qc1].\n<!-- /block -->\n",
+    )
+    verdicts = [{"id": "qc1", "verdict": "confirmed"}]
+    verdicts.append({"id": "qc2", "verdict": "confirmed", "same_as": "qc1"})
+    write(folder, "claims_verdicts_questions.jsonl", jsonl(verdicts))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-24")
+    assert out["findings"].get("either") == 1 and out["send_back"] is True
+    counts = cme.checks_either(read(folder, "evidence_questions.md"))
+    assert counts["Q1", 1].startswith(GUIDELINES)
+
+
+def test_a_mark_raised_after_the_draft_needs_its_reason_too(rnd):  # noqa: F811
+    answered(rnd, "questions", "case", questions=EITHER)
+    f = fill(form(rnd))
+    r = finish(rnd, f)
+    assert r.returncode != 0 and "side taken on Q2.1" in r.stdout
 
 
 def test_an_either_line_out_of_form_stops_the_lint():
