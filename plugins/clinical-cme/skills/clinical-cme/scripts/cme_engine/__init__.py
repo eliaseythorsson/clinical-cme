@@ -57,6 +57,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     standing
 #     what a round may do
 #     reading again
+#   readings.py
+#     two readings of a figure (#840)
 #   constants.py
 #     the defaults and the constants
 #   spacing.py

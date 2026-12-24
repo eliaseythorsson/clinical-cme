@@ -400,6 +400,13 @@ def claims_inbox(st):
     return inbox if isinstance(inbox, str) and inbox and claims_first(st) else None
 
 
+def signed_only(st):
+    """Whether the learner requires a physician's signature on a dose, a threshold or another gated
+    figure before it is a card or decides an answer (#840): `config.signed_only`, only when set to
+    true. Off, two separate readings that agree are enough. The one reader of the setting."""
+    return ((st or {}).get("config") or {}).get("signed_only") is True
+
+
 def claims_reread(st):
     """Whether a preparation written claims first reads due bank claims again beyond those drawn
     (issue #422, ADR 0033): `config.claims_reread`, on unless set to false (missing or null read

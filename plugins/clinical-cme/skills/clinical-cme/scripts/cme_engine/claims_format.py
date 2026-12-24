@@ -1557,13 +1557,17 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 # ---------------------------------------------------------------- what a round may do
 #
 # A round may teach from a claim, rest a key on it, or put it on a card (ADR 0033). Checked: teach
-# only. Corroborated or signed: a key rests on tier 1 or 2; a dose or threshold (or a figure under
-# another kind, claim_needs_signature, #513) carries a key or a card only when signed; a tier 3 dose
+# only. Corroborated or signed: a key rests on tier 1 or 2, a dose or threshold (or a figure under
+# another kind, claim_needs_signature, #513) too, since two separate readings agree on it (#840; the
+# owner, 2026-12-24); for a learner who has chosen to require signatures (`signed_only`) such a
+# claim carries a key or a card only when signed; a tier 3 dose
 # or threshold is taught only with a second independent
 # source (`fact`); a tier 3 claim carries a key only with that second source and a signature
 # (expert opinion). Contested: nothing until it is read again; demoted (contested after a
 # signature): what a corroborated claim may, until it is signed again. A round that read the claim
-# again and agrees (`round`) may do with it what a corroborated claim may, contested or not; one
+# again and agrees (`round`) may do with it what a corroborated claim may, contested or not, but a
+# dose, threshold or figure that is contested or demoted carries no key and no card until a
+# physician has settled it, whoever reads it again; one
 # that read it differently may do nothing with it. An open dispute suspends keys and cards;
 # teaching goes on.
 
@@ -1572,6 +1576,9 @@ CLAIM_DISPUTE_WHY = "open dispute"
 CLAIM_DEMOTED_WHY = "demoted from signed: only what a corroborated claim may, until signed again"
 CLAIM_REREAD_WHY = "marked for a second look"
 CLAIM_UNSIGNED_WHY_END = "keyed and carded only once a physician has signed it"
+CLAIM_UNSETTLED_WHY = (  # ends as CLAIM_UNSIGNED_WHY_END: a signature settles it
+    "a dose, threshold or figure read differently: " + CLAIM_UNSIGNED_WHY_END
+)
 # a reason that holds back a key only, never a card (a card's verdict names another, #711)
 CLAIM_KEY_ONLY_WHY = (
     "a key rests on a tier 3 claim only with a second independent source and a "
@@ -1579,9 +1586,10 @@ CLAIM_KEY_ONLY_WHY = (
 )
 
 
-def claim_uses(bank, cid, round=None):
+def claim_uses(bank, cid, round=None, signed_only=False):
     """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
-    the round asking, whose own reading of the claim (in the record's readings) counts for it."""
+    the round asking, whose own reading of the claim (in the record's readings) counts for it.
+    `signed_only`: the learner requires a signature on a dose, threshold or figure (#840)."""
     c = _bank_find(bank, cid)
     out = {"key": False, "teach": False, "card": False, "why": []}
     if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE:
@@ -1619,8 +1627,12 @@ def claim_uses(bank, cid, round=None):
             "and agrees",
         )
         return out
-    signed = not gated or level == "signed"
-    if not signed:
+    # two separate readings agree on it, and nobody read it differently (#840)
+    agreed = not signed_only and c["standing"] != "contested"
+    signed = not gated or level == "signed" or agreed
+    if not signed and not signed_only:
+        out["why"] = [w for w in out["why"] if w != CLAIM_DEMOTED_WHY] + [CLAIM_UNSETTLED_WHY]
+    elif not signed:
         out["why"].append(
             "a dose or threshold is keyed and carded only once a physician has signed it"
             if c["kind"] in CLAIM_NEEDS_SIGNATURE
@@ -1649,20 +1661,20 @@ def claim_why_waits(why):
 
 
 def claim_card_waits(bank, cid, round=None):
-    """True when claim `cid` may not carry a card now only for want of a physician's signature
-    (#711): a dose, threshold or figure, corroborated (or demoted, or read again by `round`), with
-    the second source a tier 3 one needs and no open dispute, so that signing it alone lets it
-    carry a card. A claim that is checked only, contested and unread, withdrawn, or read
-    differently waits for more than a signature."""
+    """True when claim `cid` lacks only a physician's signature for a card, where one is required
+    (#711; `signed_only`, or a contested claim): a dose, threshold or figure, corroborated (or
+    demoted, or read again by `round`), with the second source a tier 3 one needs and no open
+    dispute, so that signing it alone lets it carry a card. A claim that is checked only, contested
+    and unread, withdrawn, or read differently waits for more than a signature."""
     c = _bank_find(bank, cid)
     if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
         return False
-    now = claim_uses(bank, cid, round)
+    now = claim_uses(bank, cid, round, signed_only=True)
     if now["card"] or not now["teach"]:
         return False
     signed = dict(c, standing="signed", demoted=False)
     after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
-    return claim_uses(after, cid, round)["card"]
+    return claim_uses(after, cid, round, signed_only=True)["card"]
 
 
 # ---------------------------------------------------------------- reading again

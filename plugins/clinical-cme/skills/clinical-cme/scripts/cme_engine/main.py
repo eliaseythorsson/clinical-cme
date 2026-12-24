@@ -44,6 +44,7 @@ from . import (
     plan,
     podcasts,
     prepared,
+    readings,
     record,
     round_commands,
     round_text,
@@ -427,6 +428,7 @@ TURN_LABELS = (
 MODULES = (
     library_format,
     claims_format,
+    readings,
     constants,
     spacing,
     layout,

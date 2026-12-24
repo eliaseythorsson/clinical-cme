@@ -108,7 +108,7 @@ from .scheduling import subtopic_problems
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
-from .usage import apply_prefs, figures_status, listening_status, podcast_sources
+from .usage import apply_prefs, figures_status, listening_status, podcast_sources, signed_only
 from .utilities import (
     WORK_FILE,
     CmeError,
@@ -594,8 +594,16 @@ def cmd_save(args):
     )
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
     made = ((load_json(plan_path) if plan_path else None) or {}).get("prepared") or {}
+    marked = unsigned_cards(st)  # UNSIGNED in the card's text (#756), or on its source line (#840)
     cards = waiting_at_save(
-        st, sid, today, cards, waiting, parse_date(made.get("made")), unsigned_cards(st)
+        st,
+        sid,
+        today,
+        cards,
+        waiting,
+        parse_date(made.get("made")),
+        marked,
+        not marked and not signed_only(st),
     )
     # a case the learner never saw stays out of the log, which the page shows: it comes back
     seen = case_seen(work) or any(is_case(it) for it in rnd.get("items") or [])

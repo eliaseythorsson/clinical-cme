@@ -57,6 +57,7 @@ from .lint import (
     parse_blocks,
     strip_citations,
 )
+from .readings import READING_DIFFERS, reading_problem, reading_text
 from .round_text import BANK_RE, key_id, present_blocks
 from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
@@ -100,7 +101,12 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # `<!-- check: … -->` line above the block it names (never to the learner). Never a second
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
 # threshold not signed, a tier 3 claim without a second source and a signature) is marked "expert
-# opinion, not yet signed", and a card on such a claim is not released. A card held back only
+# opinion, not yet signed", and a card on such a claim is not released. A dose, threshold or figure
+# (claim_needs_signature) needs two readings that agree (#840): the claim as its writer read it, and
+# the checker's own, written down as `reading` and compared by the engine (readings.py). A
+# `confirmed` whose reading gives another number, sign or unit is `unsettled` (not verified, shown to
+# the examiner); one without a full reading confirms the claim for teaching and is one reading
+# (`one_reading`): no key, no card, and no reading for the bank. A card held back only
 # because a claim it rests on waits for a physician's signature (claim_card_waits, #711) is not
 # dropped: its verdict is `waiting`, with the ids under which the bank will hold those claims (a
 # round's own claim by checks_claim_id), and `save` keeps it in the ledger until they are signed.
@@ -126,11 +132,13 @@ FIRST = ".first"  # a first pass's file set aside for the re-check: item_check_q
 # wrong), a reveal, the Under the hood note or a rubric line
 TEACH_KINDS = ("hit", "partial", "missed", "teach", "decisive", "differential", "pearls", "deeper")
 CHECK_VERDICTS = ("confirmed", "changed", "overstated", "unreachable")
+UNSETTLED = "unsettled"  # the engine's own (#840): confirmed, by a reading that says otherwise
 CHECK_STATUS = {
     "confirmed": "confirmed",
     "changed": "changed",
     "overstated": "overstated",
     "unreachable": "not verified",
+    UNSETTLED: "not verified",
 }
 # the item check's findings: (sends the round back once, the label the examiner reads)
 ITEM_FINDINGS = {
@@ -430,8 +438,23 @@ def checks_read(folder, sealed, used):
                 given.get(cid) and cid in used and _checked_as(given[cid]) == _checked_as(used[cid])
             ):
                 continue
-            out[cid] = x
+            out[cid] = _second_reading(x, used.get(cid) or (given or {}).get(cid))
     return out
+
+
+def _second_reading(verdict, claim):
+    """A verdict line with what its reading of a dose, threshold or figure is worth (#840):
+    `confirmed` only when the checker's own reading says what the claim says; `one_reading`, a word
+    (readings.reading_problem), when it does not show that; UNSETTLED when it says otherwise."""
+    if verdict["verdict"] != "confirmed" or not isinstance(claim, dict):
+        return verdict
+    why = reading_problem(claim, verdict.get("reading"))
+    if why is None:
+        return verdict
+    if why in READING_DIFFERS:
+        said = "read a second time with another %s: %s" % (why, reading_text(verdict["reading"]))
+        return dict(verdict, verdict=UNSETTLED, one_reading=why, says=said, tried=said)
+    return dict(verdict, one_reading=why)
 
 
 def checks_used(folder):
@@ -537,8 +560,15 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
-def checks_uses(bank, new, verdicts, today, waits=None):
-    """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
+ONE_READING_WHY = (
+    "read alike by one helper only: a second reading must agree on number, sign, unit and who it "
+    "applies to"
+)
+
+
+def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
+    """{claim id: uses} (claim_uses; `signed_only` as there) for what this round may do with each
+    claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
     what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
@@ -547,11 +577,13 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
     claim by checks_claim_id, a bank claim by its id."""
     records = []
+    once = {cid for cid, v in verdicts.items() if v.get("one_reading")}  # #840
     for cid, c in bank.items():
         rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
-        if (verdicts.get(cid) or {}).get("verdict") == "confirmed" and rec.get("standing") in (
-            "checked",
-            "contested",
+        if (
+            (verdicts.get(cid) or {}).get("verdict") == "confirmed"
+            and cid not in once
+            and rec.get("standing") in ("checked", "contested")
         ):
             rec["standing"] = "corroborated"
             rec.pop("signed", None)
@@ -564,7 +596,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     out = {}
     for r in pool["claims"]:
         try:
-            out[r["id"]] = claim_uses(pool, r["id"])
+            out[r["id"]] = claim_uses(pool, r["id"], signed_only=signed_only)
         except (KeyError, TypeError):  # a claim out of form: it may do nothing
             out[r["id"]] = {"key": False, "teach": False, "card": False, "why": ["out of form"]}
     if waits is not None:
@@ -581,7 +613,8 @@ def checks_uses(bank, new, verdicts, today, waits=None):
                 # a bank claim waits only as the whole bank judged it (claims_plan.json): a
                 # dispute, or a twin that is only this round's own claim (the pool counts it,
                 # the bank does not), keep it from waiting
-                said = bank[cid].get("if_confirmed" if verdict == "confirmed" else "uses")
+                read = verdict == "confirmed" and cid not in once
+                said = bank[cid].get("if_confirmed" if read else "uses")
                 if not (
                     isinstance(said, dict)
                     and all(claim_why_waits(w) for w in said.get("why") or [])
@@ -592,13 +625,23 @@ def checks_uses(bank, new, verdicts, today, waits=None):
                     # one the bank holds contested (demoted included) is never released unsigned,
                     # whatever this round read
                     sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
+                    if cid in once and cid not in bank:
+                        sound = (
+                            False  # one reading alone (#840): it waits for another, or a signature
+                        )
                     waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
         verdict = (verdicts.get(cid) or {}).get("verdict")
+        if verdict == "confirmed" and cid in once:
+            verdict = None  # it adds no reading: the claim stands as the bank holds it
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
+        elif verdict == UNSETTLED:
+            out[cid] = {"key": False, "teach": False, "card": False, "why": [ONE_READING_WHY]}
+            if waits is not None:
+                waits.pop(cid, None)
         elif verdict in ("changed", "overstated"):
             out[cid] = {
                 "key": False,
@@ -608,6 +651,9 @@ def checks_uses(bank, new, verdicts, today, waits=None):
             }
         elif verdict is None and isinstance(c.get("uses"), dict):
             out[cid] = c["uses"]
+    for c in new:
+        if c["id"] in once and c["id"] in out:
+            out[c["id"]] = {"key": False, "teach": True, "card": False, "why": [ONE_READING_WHY]}
     return out
 
 
@@ -643,7 +689,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         if st != "confirmed":
             return "- %s | dropped | claim %s %s | tried: claims check" % (fact, cid, st)
         u = uses.get(cid) or {}
-        if not u.get("card") and (waits or {}).get(cid, (None, False))[1]:
+        if (waits or {}).get(cid, (None, False))[1]:  # no physician has signed it
             unsigned.append(waits[cid][0])
             waits_for = waits_for or cid
             may_go = may_go and waits[cid][2]
@@ -687,11 +733,7 @@ def card_claim_line(fact, ids, claims, uses, waits, bank, when):
     JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
     with no id when it holds none; first the one the card cites as its source, as _card_line does. A
     standing is the bank's word (`bank`), never the author's file's. `when`: checks_read_times."""
-    cited = [
-        cid
-        for cid in ids
-        if not (uses.get(cid) or {}).get("card") and (waits.get(cid) or (None, False))[1]
-    ]
+    cited = [cid for cid in ids if (waits.get(cid) or (None, False))[1]]
     rows = []
     for cid in dict.fromkeys(cited[:1] + ids):
         c = claims.get(cid) or {}
@@ -747,13 +789,14 @@ def _card_replaces_mark(card, ids, claims, signed_ids):
     return bool(ids) and (bool(stated) or not figures(text))
 
 
-def checks_compose(folder, plan, today, revised=False, signing=False):
+def checks_compose(folder, plan, today, revised=False, signing=False, signed_only=False):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
-    card that may be released gets its claims (card_claim_lines, #757). Returns the counts, never
+    card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
+    checks_uses. Returns the counts, never
     content."""
     bank = checks_bank_claims(folder)
     parts = [
@@ -790,7 +833,7 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
-    uses = checks_uses(bank, all_new, verdicts, today, waits)
+    uses = checks_uses(bank, all_new, verdicts, today, waits, signed_only)
     clashes = _claim_clashes(bank, all_new)
     for cid in clashes:
         uses[cid] = {"key": False, "teach": False, "card": False, "why": [CLASH_WHY]}
@@ -798,6 +841,8 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
     for c in all_new:
         if c["id"] not in verdicts and c["id"] not in clashes:
             uses[c["id"]] = {"key": False, "teach": False, "card": False, "why": [UNREAD_WHY]}
+        elif (verdicts.get(c["id"]) or {}).get("verdict") == UNSETTLED:
+            uses[c["id"]] = {"key": False, "teach": False, "card": False, "why": [ONE_READING_WHY]}
         elif (verdicts.get(c["id"]) or {}).get("verdict") == "unreachable":
             uses.setdefault(
                 c["id"], {"key": False, "teach": False, "card": False, "why": [UNREACHED_WHY]}
@@ -1366,7 +1411,10 @@ def checks_readings(folder, today, rnd, parts, points=None):
                     parts[sealed].append(cid)
                 continue
             v = verdicts.get(cid) or {}
-            if v.get("verdict") not in ("confirmed", "changed", "overstated"):
+            # one that does not show number, sign, unit and patients is no reading of a figure (#840)
+            if v.get("verdict") not in ("confirmed", "changed", "overstated") or v.get(
+                "one_reading"
+            ):
                 counts["unreachable"] += 1
                 continue
             reading = {

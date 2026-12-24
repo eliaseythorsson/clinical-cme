@@ -105,6 +105,7 @@ from .usage import (
     card_caps,
     claims_first,
     claims_inbox,
+    signed_only,
     speed_settings,
 )
 from .utilities import (
@@ -619,6 +620,7 @@ def cmd_finish_prepare(args):
             today_from(args),
             revised=args.revised,
             signing=claims_signing(st) is not None,
+            signed_only=signed_only(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -664,7 +666,7 @@ def cmd_finish_prepare(args):
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
-    carded = {} if args.no_evidence else _card_checks(files, plan, out)
+    carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))
     recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
     warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
     if checks is not None:
@@ -861,7 +863,7 @@ def _tag_check_counts(folder, plan, out):
     return results, tagged
 
 
-def _card_checks(files, plan, out):
+def _card_checks(files, plan, out, signed_only=False):
     """The cards' source check (issue #103): the checker's verdict on every card of its part, or
     the card is never released; a verdict missing, out of form or given up too soon sends it back
     once. Returns {evidence file: its counts of cards}, also in `out` when there are any."""
@@ -871,7 +873,9 @@ def _card_checks(files, plan, out):
         kit_cards.setdefault(c["kit"], []).append(c)
     for sealed, kit in KIT_FOR.items():
         if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
-            carded[EVIDENCE_FOR[sealed]] = card_checks(kit_cards[kit], files[EVIDENCE_FOR[sealed]])
+            carded[EVIDENCE_FOR[sealed]] = card_checks(
+                kit_cards[kit], files[EVIDENCE_FOR[sealed]], signed_only
+            )
     if carded:
         out["cards"] = carded
     return carded
