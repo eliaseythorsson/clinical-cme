@@ -32,7 +32,7 @@ claim the folder already holds. Memory only tells you where to look.
    round's key** (a later session's agreeing reading corroborates it, ADR 0033). So rest a key on
    it as on a claim of your own, and cite it; if the checker finds it changed, the round comes
    back to you once. A claim with `reread` false does only what `uses` says. Never use one under
-   `set_aside` (withdrawn, lapsed: ids only). A claim of the sub-topic holds for each of its
+   `set_aside` (withdrawn, lapsed: ids only); `more`: see the file's `note`. A claim of the sub-topic holds for each of its
    decision points, a claim of a numbered point (`RHEUM-01b#2`) for that point only: `points`
    lists, per point, the claims that hold for it. Where the plan leaves the item's decision
    point open, write it on a point that has claims there, unless none fits the item. No file, or

@@ -140,6 +140,7 @@ import argparse
 import collections
 import datetime
 import difflib
+import functools
 import glob
 import hashlib
 import json
@@ -169,6 +170,7 @@ from passage_common import (  # noqa: E402
     named_sources,
     part_terms,
     read_json,
+    stem,
     write_json,
 )
 from passage_editions import (  # noqa: E402
@@ -191,7 +193,7 @@ from passage_editions import (  # noqa: E402
     update_record,
     write_record,
 )
-from passage_misfiled import misfiled, word_weights  # noqa: E402
+from passage_misfiled import _cosine, _vector, misfiled, word_weights  # noqa: E402
 from passage_pages import (  # noqa: E402
     EMPTY,
     choose_pages,
@@ -206,6 +208,10 @@ CLAIMS_CAP = 10  # claims a point holds at most
 NEIGHBOUR_CAP = 3  # claims for neighbouring points a point's file holds at most
 BODY_WORDS = 120  # words of body text a named source must give
 DUP, NEAR = 0.85, 0.70
+# below this share of common word stems two statements are not compared letter by letter, unless the
+# shorter has fewer than DUP_SHORT words: there one reworded pair of words is a large share
+DUP_WORDS, DUP_SHORT = 0.4, 9
+AVOID_CAP = 60  # bank claims an input lists as those not to write again, of each of its two lists
 FIELDS = {
     "id",
     "point",
@@ -530,6 +536,29 @@ def neighbours(point, decision, decisions, top=NEIGHBOURS):
     return out
 
 
+def avoid_list(decision, own, others, cap=AVOID_CAP):
+    """(claims, note): the bank's claims an input lists as those not to write again: all of `own`
+    and `others` while they are at most `cap`, else the `cap` most like the decision, those of
+    `own` first; `note` then says how many are not listed. `dups` compares with every one."""
+    if len(own) + len(others) <= cap:
+        return list(own) + list(others), ""
+    text = decision_text(decision)
+    weights = word_weights([c.get("statement") or "" for c in list(own) + list(others)] + [text])
+    asked = _vector(text, weights)
+
+    def likest(claims):
+        return sorted(
+            claims,
+            key=lambda c: (
+                -round(_cosine(_vector(c.get("statement"), weights), asked), 4),
+                c["id"],
+            ),
+        )
+
+    listed = (likest(own) + likest(others))[:cap]
+    return listed, ", the %d most like the decision listed" % cap
+
+
 def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False, decisions=None):
     """(input text, meta, gaps) of one point: see the module's docstring. With `decisions`
     ({point id: decision line}) the input lists the point's neighbours (`neighbours`)."""
@@ -823,20 +852,22 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             "source(s) (below), none yet from these: read their pages first; from the others "
             "write only what the claims below lack." % "; ".join(meta["uncovered"])
         )
+    listed, left = avoid_list(decision, mine_claims, sub_claims)
     head.append(
-        "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d); do not duplicate:"
-        % (sid, len(mine_claims) + len(sub_claims))
+        "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d%s); do not duplicate:"
+        % (sid, len(mine_claims) + len(sub_claims), left)
     )
-    for c in mine_claims + sub_claims:
+    for c in listed:
         head.append(
             "- [%s] %s %s (%s, %s)"
             % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
         )
+    listed, left = avoid_list(decision, (), same)
     head.append(
-        "\nOTHER BANK CLAIMS OF THE SAME GUIDELINE(S), other points (%d); do not duplicate these either:"
-        % len(same)
+        "\nOTHER BANK CLAIMS OF THE SAME GUIDELINE(S), other points (%d%s); do not duplicate these either:"
+        % (len(same), left)
     )
-    for c in same:
+    for c in listed:
         head.append(
             "- [%s] %s %s (%s, %s)"
             % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
@@ -1096,23 +1127,34 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
 # ---------------------------------------------------------------- dups
 
 
+@functools.lru_cache(maxsize=None)
 def _norm(s):
     return " ".join(re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", (s or "").lower()))
 
 
+@functools.lru_cache(maxsize=None)
 def _toks(s):
-    return {w for w in _norm(s).split() if w not in STOP}
+    return frozenset(w for w in _norm(s).split() if w not in STOP)
+
+
+@functools.lru_cache(maxsize=None)
+def _stems(s):
+    return frozenset(stem(w) for w in _toks(s))
 
 
 def dup_score(a, b):
     """Overlap of two statements, scored against the shorter (a short claim wholly inside a
-    longer one is a duplicate), or their character sequence ratio, whichever is higher."""
+    longer one is a duplicate), or their character sequence ratio, whichever is higher; the ratio,
+    far dearer, only for two that share DUP_WORDS of their words' stems, or for a short one."""
     if _norm(a) == _norm(b):
         return 1.0
     ta, tb = _toks(a), _toks(b)
     if not ta or not tb:
         return 0.0
     c = len(ta & tb) / min(len(ta), len(tb))
+    sa, sb = _stems(a), _stems(b)
+    if min(len(ta), len(tb)) >= DUP_SHORT and len(sa & sb) / min(len(sa), len(sb)) < DUP_WORDS:
+        return c
     if min(len(ta), len(tb)) < 5:
         c *= 0.9
     return max(c, difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio())
@@ -1495,7 +1537,10 @@ def main(argv=None):
         again = due_again(lib, bank) & set(decisions)
         # a point with a passage claim, short of a named source the library holds (#581)
         passed = {c.get("point") for c in bank if str(c.get("id", "")).startswith(PASSAGE)}
-        short = {p: uncovered(lib, p, named_sources(t), bank) for p, t in decisions.items()}
+        of_point = collections.defaultdict(list)
+        for c in bank:
+            of_point[c.get("point")].append(c)
+        short = {p: uncovered(lib, p, named_sources(t), of_point[p]) for p, t in decisions.items()}
         short = {p: u for p, u in short.items() if u and p in passed and p not in again}
         exclude = set()
         for f in a.exclude:

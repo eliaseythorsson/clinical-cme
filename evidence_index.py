@@ -112,6 +112,7 @@ same file. Python 3.8+, standard library only.
 import argparse
 import datetime as dt
 import fnmatch
+import functools
 import gzip
 import hashlib
 import html
@@ -1225,7 +1226,12 @@ def point_words(point):
 
 def tag_key(tag):
     """A guideline tag as the engine compares it (evidence.py's `_tag_key`)."""
-    return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
+    return _tag_key(str(tag or ""))
+
+
+@functools.lru_cache(maxsize=None)  # a few hundred tags, asked of every claim of the bank
+def _tag_key(tag):
+    return " ".join(re.sub(r"[^\w]+", " ", tag.casefold()).split())
 
 
 def _sections_holding(db, within, words):

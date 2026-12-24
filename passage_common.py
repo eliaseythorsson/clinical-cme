@@ -7,6 +7,7 @@ file; `claims_format.py` beside it or from the plugin of the repository), the wo
 a decision are matched by, the decision line and its parts, the prefixes of a passage claim's
 id, and the json files of a batch. Nothing here reads a guideline's wording into what it prints."""
 
+import functools
 import importlib.util
 import json
 import os
@@ -65,6 +66,7 @@ def grams(words, n=8):
     return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
 
 
+@functools.lru_cache(maxsize=None)
 def stem(word):
     """A word as the page and the decision are matched by: its plural ending taken off, folded
     once as the library folds text (British and American spelling alike), then cut to its first

@@ -144,10 +144,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the owner's signatures (issue #427)
 #   bank_merge.py
 #     what a round adds, merged into the bank
-#   bank_own.py
-#     a round and the learner's own bank (ADR 0044)
 #   claims_bundle.py
 #     the bank's bundle (issue #801)
+#   bank_own.py
+#     a round and the learner's own bank (ADR 0044)
+#   claims_offer.py
+#     the best claims of a sub-topic
 #   claims.py
 #     the plan's claims (issue #401) -> claims
 #   claims_index.py
