@@ -22,7 +22,7 @@ import re
 from passage_common import named_sources
 
 from . import context
-from .base import WORDS, ei, load, pc, read_json, rpath, write_json
+from .base import RULES, WORDS, ei, load, pc, read_json, rpath, write_json
 from .layout import bank_for, blueprint_for, index_for, run_of
 
 
@@ -134,7 +134,7 @@ def make_units(
     for c in bank:
         if c.get("standing") not in ("withdrawn", "lapsed"):
             held[ei().tag_key((c.get("source") or {}).get("title"))].append(c)
-    meta = read_json(os.path.join(folder, "meta.json"), {"docs": {}, "units": {}})
+    meta = read_json(os.path.join(folder, "meta.json"), {"rules": RULES, "docs": {}, "units": {}})
     wanted = {ei().tag_key(t) for t in tags}
     refused, changed, texts = [], [], {}
 

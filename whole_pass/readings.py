@@ -51,7 +51,7 @@ def place_sheets(run, name, batches, size=SHEET):
         for _, unit, c in standing(os.path.join(run, b)):
             if unit and "#" in c["point"]:
                 under[c["point"]].append(c)
-                where[c["id"]] = [b, unit]
+                where[c["id"]] = [b, unit, c["statement"]]
     points = collections.defaultdict(list)
     for p in sorted(under):
         points[p.split("#")[0]].append(p)
@@ -82,9 +82,10 @@ def place_moves(run, name):
             if r.get("id") not in where or r.get("to") not in known:
                 bad.append("%s line %d: no such claim or place" % (os.path.basename(path), at))
                 continue
-            batch, unit = where[r["id"]]
+            batch, unit = where[r["id"]][:2]
             why = "place: " + str(r.get("why") or "")
             row = {"batch": batch, "unit": unit, "id": r["id"], "to": {"point": r["to"]}}
+            row["old"] = "".join(where[r["id"]][2:])
             out[r["id"]] = dict(row, why=why)
     return list(out.values()), bad
 

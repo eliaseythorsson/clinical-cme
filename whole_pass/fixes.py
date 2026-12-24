@@ -20,6 +20,9 @@ ids and counts; a claim refused goes with its reasons to `todo/refused_<batch>.j
 is written while one is refused. An `OVERWRITTEN` line names a claim that two files give a new
 wording: read both. Without `--write` it only looks.
 
+A batch made since #830 is held to more (`corrections.py`): each line names the claim's old text and
+its writer, two that differ stop the step, and what nobody else has compared goes on a sheet.
+
 `late` names verdicts changed after their round had closed, which the settled result does not
 hold."""
 
@@ -30,16 +33,27 @@ import os
 import re
 import sys
 
-from .base import ROUNDS, as_line, load, pc, read_json, rpath, save
+from .base import ROUNDS, as_line, claim_id, load, pc, read_json, rpath, save, strict
 from .checker import checkers, checking_args
 from .context import page_of
-from .filing import judged_bank
+from .corrections import (
+    OLD_AT_LEAST,
+    READ,
+    Comparison,
+    is_signed,
+    old_text_fits,
+    one_of,
+    said_already,
+    said_in,
+    squeezed,
+    touches,
+    waiting,
+)
+from .filing import clone_for, judged_bank
 from .layout import bank_for, batches, run_of
 from .state import finals
 from .twins import code_of, twins, verdicts_of
 from .units import page_url
-
-OLD_AT_LEAST = 25  # characters that must be given to find a line by its text
 
 STRENGTH = re.compile(
     r"\s*\((class (?:I{1,3}|IV|IIa|IIb|1|2a|2b|3)(?:[ :,][^()]{0,40})?|grade [^()]{1,30}"
@@ -95,6 +109,8 @@ class Fixes:
         }
         self.amend, self.n = {}, collections.Counter()
         self.said, self.refused = [], []
+        self.owner = []  # corrections of signed claims, which nobody but the owner changes
+        self.comparison = Comparison(folder)
         self._worded = {}
 
     def to(self, cid):
@@ -109,11 +125,11 @@ class Fixes:
             claim, bad = self.of(doc).claim(row["unit"], row["new"])
             if bad:
                 self.refuse(row["unit"], None, row["new"].get("statement"), bad)
-                return
+                return None
             claim.pop("gate", None)
             self.amend[claim["id"]] = {"doc": doc, "new": claim}
             self.n["new"] += 1
-            return
+            return claim
         cid = row["id"]
         if cid not in self.where:
             self.n["not final"] += 1
@@ -201,6 +217,29 @@ class Fixes:
             if bad:
                 self.refuse(unit, cid, claim["statement"], bad)
 
+    def compare(self, first, wrote):
+        """What nobody but its writer has compared with the old text goes on a sheet. `first`:
+        the claims before their corrections, `wrote`: {id: the correction}."""
+        for cid, row in self.amend.items():
+            source, new = wrote.get(cid, {}), row.get("new")
+            unit, claim = self.where[new["id"] if new else cid]
+            old, now = None if new else first[cid], None if row.get("drop") else claim
+            if old and now and all(old.get(k) == now.get(k) for k in READ):
+                continue
+            said, by, compared = (new or source.get("to") or {}), source.get("by"), None
+            if (
+                source.get("drop")
+                or said.get("statement", claim["statement"]) == claim["statement"]
+            ):
+                compared = source.get("compared")
+            if not source:
+                by = "the script: the strength of its twin"
+            bad = self.comparison.add(cid, unit, old, now, by, compared, source.get("why"))
+            if bad:
+                self.refuse(unit, cid, claim["statement"], bad)
+        if self.comparison.items:
+            self.n["to compare"] = len(self.comparison.items)
+
     def refuse(self, unit, cid, statement, why):
         self.n["refused"] += 1
         self.said.append("REFUSED %s: %s" % (cid or "a new claim of " + unit, "; ".join(why)))
@@ -208,16 +247,79 @@ class Fixes:
         self.refused.append(dict(row, statement=statement, why=why))
 
 
-def gather(folder, of, bank):
-    """`Fixes` of a batch, complete and checked."""
+def gather(folder, of, bank, filed=()):
+    """`Fixes` of a batch, complete and checked. `bank`: the claims its pairs were judged against;
+    `filed`: those of the bank filed into."""
     out = Fixes(folder, of)
     name = os.path.basename(os.path.abspath(folder))
-    for path in sorted(glob.glob(os.path.join(run_of(folder), "fixes", "*.jsonl"))):
-        for row in load(path):
-            if row.get("batch") == name and row.get("v") != "no":
-                out.add(row, path)
+    rows = [(f, r) for f, r in waiting(run_of(folder)) if r.get("batch") == name]
+    signed = {c["id"] for c in filed if is_signed(c)}
+    for f, r in rows:
+        if r.get("id") in signed:
+            out.owner.append(dict(r, file=f))
+            out.n["signed, for the owner"] += 1
+    rows = [(f, r) for f, r in rows if r.get("id") not in signed]
+    if strict(out.meta):
+        return gather_strictly(out, rows, bank, filed)
+    for f, r in rows:
+        out.add(r, f)
     out.copy_strength(bank)
     out.check()
+    return out
+
+
+def gather_strictly(out, rows, bank, filed):
+    """The corrections of a batch made under #830: each passes what `corrections.py` asks."""
+    wrote, said = {}, {}
+    # claims given anew first: another correction may speak of one of them
+    for f, r in rows:
+        if "new" not in r:
+            continue
+        doc = out.meta["units"][r["unit"]]["doc"]
+        if doc not in said:
+            said[doc] = said_in(out.folder, filed, out.meta["docs"][doc], doc)
+        text = squeezed(r["new"].get("statement"))
+        # the line itself is among the waiting ones, and once written among the batch's claims
+        mine, others = (f, "", text), list(said[doc])
+        if mine in others:
+            others.remove(mine)
+        cid = claim_id(r["new"].get("point"), text)
+        others = [x for x in others if x[1] != cid]
+        there = said_already(text, others)
+        if there:
+            out.refuse(r["unit"], None, text, ["said already: " + there])
+            continue
+        claim = out.add(r, f)
+        if claim:
+            out.where[claim["id"]] = (r["unit"], claim)
+            wrote[claim["id"]] = r
+    by_id = collections.defaultdict(list)
+    for f, r in rows:
+        if "new" not in r:
+            by_id[r.get("id")].append((f, r))
+    first = {cid: dict(c) for cid, (_, c) in out.where.items()}
+    for cid, mine in by_id.items():
+        unit = mine[0][1].get("unit")
+        if cid not in out.where:
+            out.refuse(unit, cid, None, ["no finished claim of this batch"])
+            continue
+        texts = [first[cid]["statement"]]
+        texts += [squeezed((r.get("to") or {}).get("statement")) for _, r in mine]
+        asks = [r for _, r in mine if r.get("to") or r.get("drop")]
+        why = [x for x in (old_text_fits(r, texts) for r in asks) if x]
+        row, clash = (None, None) if why else one_of(mine)
+        if why or clash:
+            out.refuse(unit, cid, first[cid]["statement"], why[:1] or [clash])
+            continue
+        out.add(row, ", ".join(sorted({f for f, _ in mine})))
+        moved = [f for f, r in mine if row.get("drop") and not r.get("drop")]
+        if moved and not row.get("merges"):
+            out.said.append("DROPPED BEFORE %s: %s changes nothing" % (cid, ", ".join(moved)))
+        if touches(row):
+            wrote[cid] = row
+    out.copy_strength(bank)
+    out.check()
+    out.compare(first, wrote)
     return out
 
 
@@ -283,18 +385,26 @@ def _fixes_args(p):
 
 def _fixes(a):
     of = checkers(a.folder, a.from_index, a.date, a.blueprint)
-    bank = judged_bank(a.folder, bank_for(a.folder, a.bank), a.judged_on)
-    got = gather(a.folder, of, pc.bank_claims(bank))
+    judged = judged_bank(a.folder, bank_for(a.folder, a.bank), a.judged_on)
+    into = clone_for(run_of(a.folder), a.bank)
+    bank = pc.bank_claims(judged)
+    got = gather(a.folder, of, bank, bank if into == judged else pc.bank_claims(into))
     for line in got.said:
         print(line)
     if got.refused:
         batch = os.path.basename(os.path.abspath(a.folder))
         save(os.path.join(run_of(a.folder), "todo", "refused_%s.jsonl" % batch), got.refused)
-    write = a.write and not got.refused
+    if got.owner:
+        path = os.path.join(run_of(a.folder), "todo", "owner_signed.jsonl")
+        name = got.owner[0]["batch"]
+        save(path, [r for r in load(path) if r["batch"] != name] + got.owner)
+    if strict(got.meta):
+        got.comparison.write()
+    write = a.write and not got.refused and not got.comparison.items
     if write:
         save(os.path.join(a.folder, "amend.jsonl"), list(got.amend.values()))
     print(json.dumps(dict(got.n, written=write)))
-    return 1 if got.refused else 0
+    return 1 if got.refused or (a.write and not write) else 0
 
 
 def _late_args(p):

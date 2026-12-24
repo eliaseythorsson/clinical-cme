@@ -13,14 +13,28 @@ condition;** a claim that will not fit is split.
 One line for each claim that changes; batch and unit are those of the claim's own file
 (`<batch>/final/<unit>.<round>.jsonl`):
 
-    {"batch": "...", "unit": "...", "id": "whl-...", "to": {"statement": "..."}, "why": "..."}
-    {"batch": "...", "unit": "...", "id": "whl-...", "drop": true, "why": "..."}
-    {"batch": "...", "unit": "...", "new": {"point": "...", "statement": "...", "kind": "...", "page": 12}, "why": "..."}
+    {"batch": "...", "unit": "...", "id": "whl-...", "old": "...", "to": {"statement": "..."}, "why": "...", "by": "<your id>"}
+    {"batch": "...", "unit": "...", "id": "whl-...", "old": "...", "drop": true, "why": "...", "by": "<your id>"}
+    {"batch": "...", "unit": "...", "new": {"point": "...", "statement": "...", "kind": "...", "page": 12}, "why": "...", "by": "<your id>"}
 
-`to` holds only what changes: `statement`, `point`, `page`, `kind`. **First search the id in all of
-`$RUN/fixes/` and `$RUN/todo/`:** a later file wins over an earlier one, so your text must hold what the
-earlier one mended. Then `$TOOL fixes $RUN/<batch>` for each batch (without `--write`): mend every
-`REFUSED`, read every `OVERWRITTEN`.
+- `to` holds only what changes: `statement`, `point`, `page`, `kind`.
+- `old`: the first 40 characters of the claim's text as it stands. Never find a claim by a line's number.
+- `by`: who wrote the words. If you take a proposal **word for word**, `by` is the proposer and
+  `"compared": "<your id>"` says that you compared it with the old text. Your own wording is compared by
+  another agent ([comparing.md](comparing.md)).
+- **Search the id in all of `$RUN/fixes/` first.** Two lines that change the same thing in one claim stop
+  the step; yours must then hold what both mend, and say so: `"merges": ["<the other file>"]`.
+- A signed claim is never changed: the tool puts your proposal on the owner's list.
+
+Then `$TOOL fixes $RUN/<batch>` for each batch, without `--write`:
+- `REFUSED`: mend it.
+- `DROPPED BEFORE`: another file dropped the claim, and a claim once dropped stays dropped; your line did
+  nothing. If the drop was wrong, say so to the lead.
+- `TWIN GONE`: a claim was dropped for which another, judged the same, had been left out: nothing says the
+  fact now. Read the other one. If it is true, bring it back with
+  `{"batch": "...", "unit": "...", "id": "<the other>", "keep": true}`; if it was wrong too, drop it.
+- `OVERWRITTEN` (batches made before these rules): a later file replaced the wording of an earlier; read
+  both, and see that the later holds what the earlier mended.
 
 **A warning added** (from the safety reading): read the claim's own page and the warning's. Take it only if
 the guideline gives it for this very drug or test and these patients, for one indication only if it says
