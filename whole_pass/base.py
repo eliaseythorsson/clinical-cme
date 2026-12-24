@@ -27,7 +27,7 @@ LINE_FIELDS = {"point", "statement", "kind", "page"}
 LINE_OPTIONAL = {"about"}
 # what a reviewer may call a fault; `kind`, `point` and `page` are labels, counted apart
 FAULTS = ("figure", "sign", "strength", "population", "condition", "not_in_source", "unclear")
-LABELS = ("kind", "point", "page")
+LABELS = ("kind", "point", "page", "duplicate")
 DROPS = ("not_clinical", "duplicate", "not_in_source", "unreadable")
 UNITS = r"(?:mg|µg|mcg|micrograms?|ng|g|kg|units?|iu|miu|meq|mmol|µmol|mosm|ml|l|kcal|mmhg)"
 AMOUNT = re.compile(r"\d\s?" + UNITS + r"\b", re.I)

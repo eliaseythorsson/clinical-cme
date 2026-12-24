@@ -22,8 +22,10 @@ import re
 from passage_common import named_sources
 
 from . import context
-from .base import RULES, WORDS, ei, load, pc, read_json, rpath, write_json
-from .layout import bank_for, blueprint_for, index_for, run_of
+from .base import RULES, WORDS, ei, load, pc, read_json, rpath, save, write_json
+from .doctext import only_references
+from .layout import bank_for, batches, blueprint_for, index_for, run_of
+from .state import standing
 
 
 def cut(pages, words=WORDS):
@@ -123,6 +125,25 @@ def linked_subtopics(subs):
     return linked
 
 
+def of_the_run(folder, keys):
+    """The claims of a document (its tag's keys) that the run's other batches have finished."""
+    run, out = run_of(folder), []
+    for name in batches(run):
+        other = os.path.join(run, name)
+        if os.path.abspath(other) == os.path.abspath(folder):
+            continue
+        docs = read_json(os.path.join(other, "meta.json"), {"docs": {}})["docs"]
+        mine = {d for d, x in docs.items() if ei().tag_key(x["tag"]) in keys}
+        out += [c for _, _, c in standing(other, mine)] if mine else []
+    return out
+
+
+def own_code(doc, nums):
+    """A code of what a unit is read for: its pages, their rows, the notices on them."""
+    lines = [str(nums)] + context.own_pages(doc, nums) + context.notices(doc, nums)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12]
+
+
 def make_units(
     lib, folder, bank, sources, skip=(), tags=(), words=WORDS, blueprint=None, notices=()
 ):
@@ -141,6 +162,9 @@ def make_units(
     def was_read(unit):
         return os.path.isfile(rpath(folder, 1, unit))
 
+    if not any(was_read(u) for u in meta["units"]):
+        meta["rules"] = RULES  # an older batch that nobody has begun, cut again
+
     for doc, d in sorted(lib.docs.items()):
         tag = d["tag"]
         key = ei().tag_key(tag)
@@ -154,13 +178,15 @@ def make_units(
         source = {k: src.get(k) for k in ("title", "body", "year")}
         keys = {key, ei().tag_key(source["title"])}
         name = "D%03d" % doc
+        claims = {c["id"]: c for k in sorted(keys) for c in held.get(k, [])}
+        claims.update((c["id"], c) for c in of_the_run(folder, keys) if c["id"] not in claims)
         near = sorted(set().union(*(linked[k] for k in keys)))
         whole = context.Document(
             name,
             tag,
             lib.pages(doc),
             doc_rows(lib.db_path, doc),
-            [c for k in sorted(keys) for c in held.get(k, [])],
+            list(claims.values()),
             [(s,) + subs[s] for s in near],
             [n for n in notices if n["doc"] == name],
         )
@@ -184,12 +210,17 @@ def make_units(
             "bank": len(whole.held),
             "units": names,
         }
+        save(
+            os.path.join(folder, "ref", "held", name + ".jsonl"),
+            [{k: c.get(k) for k in ("id", "point", "locator", "statement")} for c in whole.held],
+        )
         for unit, nums in zip(names, parts):
-            body = context.unit_text(whole, unit, len(parts), nums)
+            body, more = context.unit_text(whole, unit, len(parts), nums)
             code = hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
-            was = (meta["units"].get(unit) or {}).get("code")
-            if was and was != code and was_read(unit):
-                changed.append(unit)
+            own, was = own_code(whole, nums), meta["units"].get(unit) or {}
+            if was.get("code") and was["code"] != code and was_read(unit):
+                if was.get("own") != own:
+                    changed.append(unit)
                 continue
             texts[unit] = body
             meta["units"][unit] = {
@@ -198,7 +229,12 @@ def make_units(
                 "pages": nums,
                 "words": sum(pc.n_words(whole.pages[p - 1]) for p in nums),
                 "rows": sum(len(whole.rows.get(p, ())) for p in nums),
+                "context_words": more,
+                "own": own,
+                "repeats": {str(p): o for p, o in whole.repeated().items() if p in nums},
             }
+            if only_references([whole.pages[p - 1] for p in nums]):
+                meta["units"][unit]["references"] = True
     if changed:
         raise SystemExit(
             "already read, and its text is now another: %s. Use a new folder." % ", ".join(changed)
