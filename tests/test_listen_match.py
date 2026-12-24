@@ -994,6 +994,7 @@ def test_the_choice_writes_the_picks_and_save_completes_the_round_s_entries(grad
         "on": "title",
         "apple": "https://podcasts.apple.com/us/podcast/y/id1757024862?i=1000706",
         "link": case["link"],
+        "notes": E[2][7],
     }
     kept = graded.read_json(cme.LISTEN_PICKS_FILE)
     assert [p["focus"] for p in kept["picks"]] == ["case.1", "Q1.1"] and len(
@@ -1796,3 +1797,22 @@ def test_the_four_episodes_of_issue_193_are_found():
     for name, _, _ in SHOWS_193:
         assert shipped[name]["spotify"].startswith("https://open.spotify.com/show/"), name
         assert shipped[name]["feed"].startswith("http"), name
+
+
+# ---------------------------------------------------------------- a chosen episode's notes
+
+
+def test_a_chosen_episode_comes_with_more_of_its_notes_than_the_shortlist_shows(graded):
+    """An episode's description named its real subject 474 characters in, past the 220 a shortlist
+    shows, and its line in the feedback was written from the shortlist (2026-12-24)."""
+    header, rows = index()
+    rows[2][7] = "word " * 80 + "sprocket disease " + "word " * 100
+    write_index(graded.p(cme.LISTEN_INDEX_FILE), header, rows)
+    graded.write("kit_case.md", KIT)
+    listed = match(graded, "--focus", "case: Communicable")["shortlists"][0]["episodes"]
+    (n,) = [e["n"] for e in listed if e["title"] == rows[2][3]]
+    assert "sprocket" not in listed[n - 1]["about"] and "notes" not in listed[n - 1]
+    (pick,) = match(graded, "--pick", "case.1=%d" % n)["picks"]
+    assert "sprocket disease" in pick["notes"] and len(pick["notes"]) == cme.LISTEN_NOTES + 1
+    (kept,) = graded.read_json(cme.LISTEN_PICKS_FILE)["picks"]
+    assert "notes" not in kept and "about" not in kept  # nor in the ledger, which `save` fills
