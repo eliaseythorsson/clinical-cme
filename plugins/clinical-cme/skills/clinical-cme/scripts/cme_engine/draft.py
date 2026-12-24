@@ -8,7 +8,7 @@ import os
 import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
-from .claims_checks import CHECKS_HEADER, checks_flags
+from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_flags
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
@@ -146,6 +146,9 @@ REPEAT_LINE = (
     "<!-- repeat: %d of this block's %d cited sentences rest on claims already stated in %s "
     "(%s): say here only what is new -->"
 )
+# the last line of a prepared block that rests on a review or another tier 3 source (#794): written
+# here, from the claims, so that no author can leave it out
+EXPERT_LINE_RE = re.compile(r"\n+\*%s: [^*\n]+\*\Z" % EXPERT_MARK)
 MODEL_ANSWER_WORDS = 60  # an answer line is shorter; a block prepared as a full plan is cut
 MODEL_LONG_LIVE = (
     "the block below was prepared as a full model answer: send only the %s in one or two "
@@ -401,7 +404,8 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         groups = teaching_points(it, cites if claims_first else None)
         points = {n: i for i, g in enumerate(groups, 1) for n in g}
         out.append(live(VERDICT_LIVE))
-        if len((blocks.get(block_id(kid, None, "model")) or "").split()) > MODEL_ANSWER_WORDS:
+        answer = EXPERT_LINE_RE.sub("", blocks.get(block_id(kid, None, "model")) or "")
+        if len(answer.split()) > MODEL_ANSWER_WORDS:
             out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
         put("model")
         out.extend(answer_steps(typ, rubric, points))
@@ -506,7 +510,8 @@ DRAFT_HEAD = (
     "answer calls for goes there. Send each finished block as it stands unless a check line "
     "flags it, the key was corrected, the cause of the miss needs it cut, or it says again what "
     "an earlier part of this message says (a repeat line names it): then only what is new; drop "
-    "one whole where the answer already showed what it says. Each rule is explained once, in its "
+    "one whole where the answer already showed what it says. Keep a block's Expert opinion line "
+    "with whatever you send of it. Each rule is explained once, in its "
     "numbered point; elsewhere it is named by that number. Send it without these comment lines "
     "(grading.md section 2.3). -->"
 )
@@ -844,6 +849,9 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
             # claims first (issue #404): the three checks' findings, each in full, for the examiner;
             # a file the evidence checker wrote (no checks ahead, checked at the session): its flags
             ours = cited and text.startswith(CHECKS_HEADER)
+            for k, said in (checks_experts(text) if ours else {}).items():
+                if blocks.get(k):
+                    blocks[k] = "%s\n\n*%s*" % (blocks[k].rstrip(), said)
             for k, v in (checks_flags(text) if ours else evidence_flags(text)).items():
                 if not (case_part and set_aside) or k in blocks:
                     flags.setdefault(k, []).extend(v)
@@ -1003,7 +1011,7 @@ def _glossary_line(blocks, used):
     common = common_abbreviations() or set()
     seen = []
     for b in used:
-        for m in ABBREVIATION_RE.finditer(blocks.get(b) or ""):
+        for m in ABBREVIATION_RE.finditer(EXPERT_LINE_RE.sub("", blocks.get(b) or "")):
             if (
                 m.group(1) not in common
                 and not ROMAN_RE.match(m.group(1))

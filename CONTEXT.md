@@ -590,6 +590,14 @@ _Avoid_: evidence card, row card
 One fact in our own words, with the source and place it was read from, for one decision point; never from memory, and holding no wording of the source (ADR 0031).
 _Avoid_: summary card, knowledge card, fact, row
 
+**Document type**:
+The kind of document a claim comes from: guideline or product text (tier 1), trial or systematic review (tier 2), review or teaching article (tier 3). It decides the claim's tier; what rests on tier 3 is shown as **expert opinion**, signed or not (ADR 0033).
+_Avoid_: source quality, evidence level
+
+**Endorsed**:
+Said of a claim whose document a physician chose for the library. The bank's own word, never a submission's; it says who chose the source, not that anyone checked the claim.
+_Avoid_: approved, signed, trusted
+
 **Claims bank**:
 The public set of claims every learner's rounds read from and add to, one file per sub-topic; claims only (ADR 0032).
 _Avoid_: shared library, knowledge base, central repository (with a learner)

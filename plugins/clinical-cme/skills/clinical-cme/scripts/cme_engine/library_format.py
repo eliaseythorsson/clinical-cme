@@ -101,8 +101,11 @@ def record_onto(doc, told, dated):
     """Puts the record `told` (an entry of library.json, or {}) of a document onto `doc`, its
     entry of the header, which has its `sha`. A record is for one file: where the file has
     been replaced since, or a folder with records (`dated`) has none for it yet, `doc` is marked
-    `unrecorded` and its type is not known. An entry with no `sha` is no record."""
-    if told.get("sha") and told["sha"] == doc.get("sha"):
+    `unrecorded` and its type is not known. An entry with no `sha` is what the owner wrote by
+    hand: a type there is his word."""
+    if told.get("type") and not told.get("sha"):
+        doc["type"] = told["type"]
+    elif told.get("sha") and told["sha"] == doc.get("sha"):
         doc.update((k, told[k]) for k in RECORD_FIELDS if told.get(k))
     elif dated or told.get("sha"):
         doc["unrecorded"] = True
@@ -128,9 +131,10 @@ class PointSources:
         """The type of document `n`: its record's; else, where a decision point cites it and
         it is not waiting for a record, "guideline"; else None (not known)."""
         doc = self.documents[n]
-        if doc.get("type") in LIBRARY_TYPES:
-            return doc["type"]
-        return "guideline" if cited and not doc.get("unrecorded") else None
+        if doc.get("type"):
+            return doc["type"] if doc["type"] in LIBRARY_TYPES else None
+        named = source_key(doc.get("tag")) not in NO_SOURCE
+        return "guideline" if cited and named and not doc.get("unrecorded") else None
 
     def _replaced(self, tag):
         """Whether the library also holds the edition on record that replaced `tag`."""

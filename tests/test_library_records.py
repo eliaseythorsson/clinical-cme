@@ -333,6 +333,22 @@ def test_what_the_owner_wrote_in_the_list_is_kept(shelf):
     assert shelf.manifest()["ignore"] == ["notes*"]
 
 
+def test_a_type_the_owner_wrote_in_the_list_is_his_word(shelf):
+    told = {"documents": [{"file": "a.txt", "type": "trial"}]}
+    (shelf.dir / "library.json").write_text(json.dumps(told), encoding="utf-8")
+    rec = shelf.read("a.txt", REVIEW, type="review")
+    assert rec["type"] == "trial" and rec["decided"]["by"] == "owner" and "unclear" not in rec
+
+
+def test_a_cited_name_does_not_undo_the_type_the_owner_wrote(shelf):
+    told = {"documents": [{"file": "WS widgets 2031.txt", "type": "review"}]}
+    (shelf.dir / "library.json").write_text(json.dumps(told), encoding="utf-8")
+    assert shelf.update()["to_read"] == 1
+    shelf.answer("WS widgets 2031.txt", type="guideline")
+    shelf.update()
+    assert shelf.record("WS widgets 2031.txt")["type"] == "review"
+
+
 def test_a_file_moved_by_hand_keeps_its_record_and_a_replaced_one_is_recognised_anew(shelf):
     shelf.read("a.txt", REVIEW, type="review", points=["WID-01a#2"])
     (shelf.dir / "deep").mkdir()

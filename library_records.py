@@ -687,7 +687,8 @@ class Update:
         self.before = sorted(sha for _, sha, _ in new if sha in held)
         for rel, sha, entry in new:
             year, tag = ei().lf.document_tag(rel, entry)
-            if sha not in held or ei().lf.source_key(tag) not in self.bp.cited:
+            typed = (entry or {}).get("type")  # by the owner's hand: his word, not this rule's
+            if typed or sha not in held or ei().lf.source_key(tag) not in self.bp.cited:
                 rest.append((rel, sha, entry))
                 continue
             product = re.search(r"\b(?:SmPC|label|prescribing information)\b", tag, re.I)
@@ -760,9 +761,16 @@ class Update:
                 }
             )
             return
+        hand = (entry or {}).get("type") if not (entry or {}).get("sha") else None
         rec = self.entry(rel, sha, entry)
         put_links(rec, answer.get("subtopics") or [], answer.get("points") or [])
         self.settle(rec, answer.get("type"), text, state, hit, answer)
+        if hand in tiers():  # the owner wrote it in library.json himself
+            rec.update(type=hand, decided={"by": "owner", "before": rec["type"]})
+            rec.pop("unclear", None)
+            if rec.get("named"):
+                rec["tag"] = tag_text(name_of(rec, answer, hit))
+            rec["tag"] = free_tag(rec["tag"], taken_tags(self.f, rec, self.bp))
         links = rec.get("points") or cited_points(rec, self.bp) or rec.get("subtopics") or []
         rec["specialty"] = answer.get("specialty") or self.bp.specialty(links)
         if not rec["specialty"]:
