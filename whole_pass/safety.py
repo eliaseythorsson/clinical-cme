@@ -139,7 +139,11 @@ class Warnings:
         self.text, drawn = running_text(run, doc), transcriptions(run, doc)
         self.summary = {p for p, t in self.text.items() if SUMMARY.search(t[:600])}
         for page, text in self.text.items():
-            self._page(page, sentences(text), False)
+            lines = sentences(text)
+            after = sentences(self.text.get(page + 1, ""))[:1]
+            if lines and after and lines[-1][-1] not in ".;:!?":  # it goes on over the page
+                lines[-1] += " " + after[0]
+            self._page(page, lines, False)
         for page, text in drawn.items():
             self._page(page, sentences(text, line_by_line=True), True)
             self.text[page] = self.text.get(page, "") + "\n" + text
@@ -289,6 +293,10 @@ def drug_sheets(run, name, batches, size=LINES):
 # ---------------------------------------------------------------- what an answer leaves open
 
 
+def squeezed(text):
+    return " ".join(str(text or "").split())
+
+
 def lost_words(old, new, more=()):
     """What a correction lost of the old text, `more` the claims that a split put beside it."""
     exact, turns, words = dropped(old, " . ".join([new] + list(more)))
@@ -297,19 +305,38 @@ def lost_words(old, new, more=()):
 
 def wording(row, old, halves):
     """[problems] of a new text against the old one."""
-    new = " ".join(str((row.get("to") or {}).get("statement") or "").split())
+    new = squeezed((row.get("to") or {}).get("statement"))
     if not new or new == old:
         return ["%s: no new statement" % row["id"]]
     bad = ["%s: over %d characters: split it" % (row["id"], LONG)] if len(new) > LONG else []
     gone, words = lost_words(old, new, halves.get(row["id"], ()))
     said = row.get("gone") or {}
-    gone = [w for w in gone + words if w not in said]
+    gone = [w for w in gone + words if not str(said.get(w) or "").strip()]
     if gone:
         bad.append(
             '%s: gone from the old text: %s. Put it back, split the claim, or say why in "gone"'
             % (row["id"], ", ".join(gone))
         )
     return bad
+
+
+def twice(rows):
+    """[problems]: two lines for one claim, of which only one could stand."""
+    seen = collections.Counter(r["id"] for r in rows if r.get("id") and "clash" not in r)
+    return [
+        "%s: %d lines for one claim: write one text that holds it all" % (i, n)
+        for i, n in seen.items()
+        if n > 1
+    ]
+
+
+def no_warning_added(row, old):
+    """[note] where a new text holds no more words of warning than the old."""
+    found = [
+        sum(len(words.findall(t)) for words in WARNS.values())
+        for t in (old, squeezed((row.get("to") or {}).get("statement")))
+    ]
+    return [] if found[1] > found[0] else ["%s: no warning seen in the new text" % row["id"]]
 
 
 def halves_of(rows):
@@ -322,26 +349,30 @@ def halves_of(rows):
 
 
 def printed(warnings, row, names):
-    """[problems]: a warning names pages that print it of this very drug, or of its class."""
+    """([problems], [notes]): a warning names pages that print it of this very drug, or of its
+    class. Where a page has the word and the name, but not together, only a reader can tell."""
     if row.get("strength") not in WARNS:
-        return ["strength must be one of: " + ", ".join(WARNS)]
+        return ["strength must be one of: " + ", ".join(WARNS)], []
     pages = row.get("pages")
     if not isinstance(pages, list) or not pages or not all(type(p) is int for p in pages):
-        return ["pages must be a list of page numbers"]
+        return ["pages must be a list of page numbers"], []
     if row.get("picture"):  # read from the page's image, where the text was lost
-        return []
+        return [], []
     wide = {x for n in names for x in family(n)}
-    out = []
+    there = [x for x in warnings.places if x in wide or set(family(x)) & set(names)]
+    out, notes = [], []
     for p in pages:
-        there = [x for x in warnings.places if x in wide or set(family(x)) & set(names)]
-        if not any(q == p and row["strength"] in s for x in there for (q, _), s in
-                   warnings.places[x].items()):  # fmt: skip
-            text = warnings.text.get(p, "")
-            if not (WARNS[row["strength"]].search(text) and names_in(text) & (wide | set(there))):
-                out.append("p. %d does not say %s of it" % (p, row["strength"]))
+        said = [s for x in there for (q, _), s in warnings.places[x].items() if q == p]
+        if any(row["strength"] in s for s in said):
+            continue
+        text = warnings.text.get(p, "")
+        if WARNS[row["strength"]].search(text) and names_in(text) & (wide | set(there)):
+            notes.append("p. %d says %s, perhaps of something else" % (p, row["strength"]))
+        else:
+            out.append("p. %d does not say %s of it" % (p, row["strength"]))
     if not out and set(pages) <= warnings.summary:
         out.append("only a summary is cited: find the place in the body that says it in full")
-    return out
+    return out, notes
 
 
 def n_of(row):
@@ -370,7 +401,7 @@ def likely_sisters(claims, ids, changes, n):
 
 def check_sheet(run, groups, rows):
     """([problems], [notes]) of the answers to a sheet."""
-    bad, notes, warned = [], [], {}
+    bad, notes, warned = twice(rows), [], {}
     changes = {r["id"]: r for r in rows if r.get("id") and "to" in r}
     halves = halves_of(rows)
     known = {i: c for g in groups for i, c in g["claims"].items()}
@@ -381,6 +412,7 @@ def check_sheet(run, groups, rows):
         if (r.get("batch"), r.get("unit")) != (known[i]["batch"], known[i]["unit"]):
             bad.append("%s stands in %s %s" % (i, known[i]["batch"], known[i]["unit"]))
         bad += wording(r, known[i]["statement"], halves)
+        notes += no_warning_added(r, known[i]["statement"])
     answers = collections.defaultdict(list)
     for r in rows:
         if "group" in r:
@@ -390,7 +422,15 @@ def check_sheet(run, groups, rows):
         if not mine:
             bad.append("%s (%s, %s): no answer" % (at, g["doc"], g["about"] or "no name"))
         for r in mine:
-            if r.get("none") is True or g["about"] is None:
+            if g["about"] is None:
+                continue
+            if r.get("none") is True:
+                grave = sorted({p for p, s in g["places"] if s in GRAVE[:2]})
+                if grave and not r.get("why"):
+                    bad.append(
+                        '%s, %s: p. %s says withdrawn or contraindicated: say in "why" what nobody'
+                        " needs to add" % (at, g["about"], pages_said(grave))
+                    )
                 continue
             about = r.get("about") or g["about"]
             if about != g["about"] and about not in g["names"]:
@@ -399,7 +439,9 @@ def check_sheet(run, groups, rows):
             if g["doc"] not in warned:
                 warned[g["doc"]] = Warnings(run, g["doc"])
             names = [about] if about != g["about"] else [about] + sorted(g["names"])
-            bad += ["%s, %s: %s" % (at, about, p) for p in printed(warned[g["doc"]], r, names)]
+            wrong, unsure = printed(warned[g["doc"]], r, names)
+            bad += ["%s, %s: %s" % (at, about, p) for p in wrong]
+            notes += ["%s, %s: %s" % (at, about, p) for p in unsure]
             also = {p for p, s in g["places"] if s == r.get("strength")} - set(r.get("pages") or [])
             if also:
                 notes.append("%s, %s: also p. %s" % (at, about, pages_said(sorted(also))))
@@ -416,7 +458,8 @@ def check_sheet(run, groups, rows):
 
 
 def check_second(groups, proposed, decided):
-    """[problems] of the second reader's file: each proposal decided, nothing lost on the way."""
+    """([problems], [notes]) of the second reader's file: each proposal decided, nothing lost on
+    the way."""
     known = {i: c for g in groups for i, c in g["claims"].items()}
     halves, seen = halves_of(decided), {r["id"] for r in decided if r.get("id")}
     bad = [
@@ -424,10 +467,12 @@ def check_second(groups, proposed, decided):
         for r in proposed
         if r.get("id") and "to" in r and r["id"] not in seen
     ]
+    bad, notes = twice(decided) + bad, []
     for r in decided:
         if r.get("id") in known and "to" in r and r.get("v") != "no":
             bad += wording(r, known[r["id"]]["statement"], halves)
-    return bad
+            notes += no_warning_added(r, known[r["id"]]["statement"])
+    return bad, notes
 
 
 # ---------------------------------------------------------------- the same reading elsewhere
@@ -525,7 +570,7 @@ def _check(a):
             rows = load(os.path.join(a.folder, "todo", name))
             if a.second:
                 decided = load(os.path.join(a.folder, "fixes", name))
-                bad = check_second(groups[key], rows, decided)
+                bad, notes = check_second(groups[key], rows, decided)
             else:
                 bad, notes = check_sheet(a.folder, groups[key], rows)
         except ValueError as e:

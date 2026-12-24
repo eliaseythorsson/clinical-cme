@@ -115,10 +115,10 @@ would have been refused.
 ### Measured for the reading per drug (#827)
 
 `safety-drugs` was run over the 55,883 finished claims (208 guidelines) to see whether it would have
-shown 1,269 warnings that second readers had confirmed there. In 1,162 (92%) the claim names a drug,
-class, test, device or procedure the script knows; in 1,051 (83%) the page of the warning stands beside
+shown 1,269 warnings that second readers had confirmed there. In 1,171 (92%) the claim names a drug,
+class, test, device or procedure the script knows; in 1,069 (84%) the page of the warning stands beside
 the claim on the sheet. The rest is why the last groups are read too. The corrections had dropped a
-figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 54
+figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
 claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
 
 ### Left in the run on purpose

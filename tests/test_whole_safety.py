@@ -73,7 +73,7 @@ def check(run, capsys, *rows, second=()):  # noqa: F811
 def answers(run, warning, *changes):  # noqa: F811
     """A full answer to the sheet: the warning on widgolol, nothing on the others."""
     n = run.group["beta-blocker"]
-    rest = [{"group": g, "none": True} for g in run.group.values() if g != n]
+    rest = [{"group": g, "none": True, "why": "x"} for g in run.group.values() if g != n]
     return rest + [dict({"group": n, "about": "widgolol", "warning": 1}, **warning)] + list(changes)
 
 
@@ -201,6 +201,78 @@ def test_claims_that_repeat_a_corrected_misreading_are_named(drugs, capsys):
     assert (got["of"], got["id"], got["still"]) == (drugs.id(TABLE), same["id"], ["under"])
 
 
+def test_two_warnings_on_one_claim_go_into_one_line(drugs, capsys):
+    # the later of two lines would win in silence, and one warning be lost
+    one = change(drugs, START, SAFE)
+    two = change(drugs, START, SAFE.replace("wet gears", "rusty levers"), warning=2)
+    warning = dict(FOUND, stays={drugs.id(TABLE): "says it already"})
+    assert "2 lines for one claim" in check(drugs, capsys, *answers(drugs, warning, one, two))
+    drugs.lines("fixes/safe_s1_01.jsonl", one, two)
+    assert "2 lines for one claim" in check(drugs, capsys, one, second=True)
+
+
+def test_a_new_text_without_a_warning_is_noted(drugs, capsys):
+    warning = dict(FOUND, stays={drugs.id(TABLE): "says it already"})
+    plain = change(drugs, START, START["statement"][:-1] + ", by day.")
+    note = drugs.id(START) + ": no warning seen in the new text"
+    assert note in check(drugs, capsys, *answers(drugs, warning, plain))
+    safe = change(drugs, START, SAFE)
+    assert note not in check(drugs, capsys, *answers(drugs, warning, safe))
+    drugs.lines("fixes/safe_s1_01.jsonl", plain)
+    assert note in check(drugs, capsys, plain, second=True)
+
+
+def test_a_grave_warning_is_not_waved_through(drugs, capsys):
+    none = [{"group": g, "none": True} for g in drugs.group.values()]
+    out = check(drugs, capsys, *none)
+    assert "beta-blocker: p. 1, 3 says withdrawn or contraindicated" in out
+    assert check(drugs, capsys, *[dict(r, why="all say it") for r in none]) == "0 failing\n"
+
+
+def test_a_change_names_its_own_batch_and_unit(drugs, capsys):
+    warning = dict(FOUND, stays={drugs.id(TABLE): "says it already"})
+    wrong = dict(change(drugs, START, SAFE), unit="D000-02")
+    assert "stands in work D000-01" in check(drugs, capsys, *answers(drugs, warning, wrong))
+
+
+def warned(tmp_path, *pages):
+    (tmp_path / "b01" / "in").mkdir(parents=True)
+    text = "".join("---- PDF p. %d\n%s\n" % (n, t) for n, t in enumerate(pages, 1))
+    (tmp_path / "b01" / "in" / "D001-01.txt").write_text(text, encoding="utf-8")
+    return safety.Warnings(str(tmp_path), "D001")
+
+
+def test_a_strength_said_of_another_drug_is_only_a_note(tmp_path):
+    got = warned(
+        tmp_path,
+        "Widgolol is started low. Many pages follow. Sprocketstatin is contraindicated in rust.",
+        "Rust is contraindicated here. It is wet.",
+    )
+    row = {"strength": "contraindicated", "pages": [1]}
+    note = ["p. 1 says contraindicated, perhaps of something else"]
+    assert safety.printed(got, row, ["widgolol"]) == ([], note)
+    assert safety.printed(got, row, ["sprocketstatin"]) == ([], [])
+    # the word alone, with no name of it on the page, is no warning on it
+    assert safety.printed(got, dict(row, pages=[2]), ["widgolol"])[0]
+
+
+def test_a_sentence_speaks_of_what_the_one_before_named_also_over_a_page(tmp_path):
+    got = warned(
+        tmp_path,
+        "Widgolol is started low. It is contraindicated in rust. Sprocketstatin must",
+        "never be given to wet gears. Then it is oiled.",
+    )
+    assert [p[0] for p in got.of(["widgolol"], ["contraindicated"])] == [1]
+    assert [p[0] for p in got.of(["sprocketstatin"], ["not recommended"])] == [1]
+
+
+def test_a_claim_on_a_class_sees_what_is_grave_for_one_of_its_drugs(pages, run, capsys):  # noqa: F811
+    # a dose, so that both reviewers of `finish` have something to judge
+    finish(run, dict(START, statement="In adults short of widgets, a beta-blocker is given daily."))
+    (got,) = safety.groups_of(str(run.folder), ["work"])
+    assert {(p[0], p[1]) for p in got["places"]} == {(1, "widgolol"), (3, "widgolol")}
+
+
 # ---------------------------------------------------------------- names
 
 
@@ -215,6 +287,8 @@ def test_claims_that_repeat_a_corrected_misreading_are_named(drugs, capsys):
         ("Methicillin-resistant germs; the concept; cholesterol", set()),
         ("Cystatin C is measured.", set()),
         ("SGLT2 inhibitors and widgetase inhibitors", {"sglt2 inhibitor", "widgetase inhibitor"}),
+        ("sacubitril/valsartan, carvedilol", {"sacubitril", "valsartan", "carvedilol"}),
+        ("naltrexone-bupropion; an aspirin-like drug", {"naltrexone", "bupropion", "aspirin"}),
         ("A pacemaker and a stent", {"pacemaker", "stent"}),
     ],
 )

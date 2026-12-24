@@ -18,7 +18,7 @@ import re
 ENDINGS = (
     (r"\w{3,}pril", "ace inhibitor"),
     (r"\w{2,}sartan", "angiotensin receptor blocker"),
-    (r"\w{2,}[ao]lol", "beta-blocker"),
+    (r"\w{2,}[aio]lol", "beta-blocker"),
     (r"\w{2,}dipine|diltiazem|verapamil", "calcium channel blocker"),
     (r"(?!nystatin|somatostatin|pentostatin|cilastatin|cystatin|bestatin)\w{3,}statin", "statin"),
     (r"\w{2,}gliflozin", "sglt2 inhibitor"),
@@ -123,7 +123,7 @@ PLAIN = re.findall(
     " apremilast idarucizumab protamine nicotine varenicline testosterone oestrogen"
     " progesterone levonorgestrel tibolone finasteride tamsulosin mirabegron oxybutynin"
     " collagenase phentermine rasburicase mavacamten strontium acetylcholine saline crystalloid"
-    " radioiodine sympathomimetic"
+    " radioiodine sympathomimetic adenosine"
     " sucralfate cholestyramine colestyramine albumin heparin ivermectin praziquantel"
     " albendazole mebendazole bosutinib tolvaptan avacopan hydroxychloroquine",
 )
@@ -136,6 +136,9 @@ SAME = {
     "low molecular weight heparin": "low-molecular-weight heparin",
     "ufh": "unfractionated heparin",
     "acei": "ace inhibitor",
+    "ace-i": "ace inhibitor",
+    "rasi": "renin-angiotensin inhibitor",
+    "raas inhibitor": "renin-angiotensin inhibitor",
     "acei/arb": "ace inhibitor",
     "angiotensin-converting enzyme inhibitor": "ace inhibitor",
     "angiotensin converting enzyme inhibitor": "ace inhibitor",
@@ -193,6 +196,8 @@ SAME = {
     "sulfamethoxazole": "co-trimoxazole",
     "tmp-smx": "co-trimoxazole",
     "cotrimoxazole": "co-trimoxazole",
+    "trimethoprim-sulfamethoxazole": "co-trimoxazole",
+    "trimethoprim/sulfamethoxazole": "co-trimoxazole",
     "gentamycin": "gentamicin",
     "clavulanate": "amoxicillin",
     "estrogen": "oestrogen",
@@ -444,6 +449,15 @@ def plain(text):
     return text.lower()
 
 
+@functools.lru_cache(maxsize=None)
+def _parts(word):
+    """The names in a word that is not one itself: "sacubitril/valsartan" names two drugs; of a
+    word with a hyphen only its drugs count ("naltrexone-bupropion")."""
+    out = {_single(x) for x in word.split("/")} if "/" in word else set()
+    drugs = {_single(x) for x in re.split("[/-]", word)} if "-" in word else set()
+    return frozenset(x for x in out | {d for d in drugs if d and kind_of(d) == "drug"} if x)
+
+
 def names_in(text):
     """{name} of the subjects a text names: the longest name at each place."""
     words = WORD.findall(plain(text or ""))
@@ -463,6 +477,8 @@ def names_in(text):
             got = _single(words[i])
             if got:
                 out.add(got)
+            elif words[i] not in NOT_ONE:
+                out |= _parts(words[i])
         i += step
     return out
 

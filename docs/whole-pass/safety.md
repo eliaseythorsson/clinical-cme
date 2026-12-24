@@ -22,14 +22,15 @@ treatment is dangerous.
    not incompleteness: something a competent hospital physician could miss. Expect one or two in a
    hundred claims, and then **all** claims on that drug that lack it: text, table, summary, subgroup.
 
-Write `$RUN/todo/safe_<SET>_<NN>.jsonl`. For every group either `{"group": 3, "none": true}` or a line for
-each warning, numbered from 1 within the sheet:
+Write `$RUN/todo/safe_<SET>_<NN>.jsonl`. For every group either `{"group": 3, "none": true}`
+(with `"why"` where a page says withdrawn or contraindicated) or a line for each warning, numbered from 1 within the sheet:
 
     {"group": 1, "about": "sprocketol", "warning": 1, "pages": [12, 40], "strength": "contraindicated", "says": "<in our own words>", "only_for": "<the indication, if the page limits it to one>", "stays": {"whl-...": "says it already", "rest": "other patients"}}
     {"batch": "...", "unit": "...", "id": "whl-...", "warning": 1, "to": {"statement": "<the whole claim, in our own words, with the warning in it>"}, "why": "warning on p. 40"}
 
 `about` is one name of the group's heading, or the group itself (then all its claims are meant); `id`, `batch`
-and `unit` are in `groups.json` beside the sheets. `warning` may be a list. `rest` answers for the claims not
+and `unit` are in `groups.json` beside the sheets. A claim has **one** line, also when it takes two
+warnings or stands in two groups: `"warning": [1, 4]`, one text that holds both. `rest` answers for the claims not
 named; every dose, and every claim much like one you changed, needs its own line in `stays` or a change.
 
 - **Only what the guideline says.** Never advice of your own ("check first") that the page does not give;
