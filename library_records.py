@@ -7,7 +7,7 @@ the library" (`docs/tasks/library-update.md`). Nothing here ships with the plugi
 renamed or moved here.
 
     python3 library_records.py update FOLDER [--blueprint blueprint.json] [--seconds 120]
-                                      [--pubmed answers.json] [--today YYYY-MM-DD]
+                                      [--pubmed answers.json] [--today YYYY-MM-DD] [--bank BANK]
         Run it, answer what it asks, run it again, until `to_read` is 0. Each run goes on from
         where the last one stopped, and one with nothing new changes no file. It stops by itself
         after --seconds (`left` says how many documents wait) so that a shell with a time limit
@@ -627,6 +627,7 @@ TOOL_FIELDS = (  # of a record: never the owner's, so they go with the file they
     "retracted",
     "duplicate_of",
     "filled",
+    "corrected",
     "sha",
 )
 
@@ -691,11 +692,14 @@ def taken_tags(folder, rec, bp):
 
 
 class Update:
-    def __init__(self, folder, bp, today, given=None, seconds=120.0, get=None):
+    def __init__(self, folder, bp, today, given=None, seconds=120.0, get=None, bank=None):
         self.f, self.bp, self.today = Folder(folder), bp, today
         self.pubmed = PubMed(self.f, given, get)
         self.until = time.time() + seconds
         self.answers, self.problems = read_answers(self.f.private("answers.jsonl"), bp)
+        path = os.path.join(bank or "", ei().lf.CORRECTIONS_FILE)
+        lines = open_text(path).splitlines() if bank and os.path.isfile(path) else []
+        self.corrections = [json.loads(x) for x in lines if x.strip()]
         self.wrote, self.ask, self.left, self.duplicates = [], [], 0, []
         self.before = {}
 
@@ -722,6 +726,8 @@ class Update:
             if since >= SAVE_EVERY:
                 self.save()
                 since = 0
+        for rec in self.f.records():
+            self.take_corrections(rec)
         self.same_articles()
         for rec in self.f.records():
             cited = cited_points(rec, self.bp)
@@ -890,6 +896,16 @@ class Update:
             fill(rec, "tag", tag_text(name_of(rec, answer, hit)))
         rec["tag"] = free_tag(rec["tag"], taken_tags(self.f, rec, self.bp))
 
+    def take_corrections(self, rec):
+        """What the owner said of the document in a chat without this folder, each once."""
+        for x in self.corrections:
+            if x.get("sha") == rec["sha"] and x["at"] > rec.get("corrected", ""):
+                word = [x.get(k) for k in ("type", "specialty", "link", "unlink", "tag")]
+                correct_record(self.f, rec, self.bp, *word, today=x["at"][:10])
+                rec["corrected"] = x["at"]
+                if rec not in self.wrote:
+                    self.wrote.append(rec)
+
     def look_again(self, rec):
         """PubMed asked for a record that waits for it, or that the first run made: what it
         says is added; the type changes only where it was waiting."""
@@ -1005,6 +1021,14 @@ def correct(folder, bp, file, kind=None, specialty=None, link=(), unlink=(), tag
     if len(found) != 1:
         raise ValueError("%d records for %s: give its path in the folder" % (len(found), file))
     rec = found[0]
+    correct_record(f, rec, bp, kind, specialty, link, unlink, tag, today)
+    f.save()
+    return line_of(rec, f)
+
+
+def correct_record(f, rec, bp, kind, specialty, link, unlink, tag, today):
+    """The owner's word put into a record of the folder `f`."""
+    link, unlink = link or [], unlink or []
     subs = [i for i in link if "#" not in i]
     wrong = link_problem(subs, [i for i in link if "#" in i], bp)
     if wrong:
@@ -1025,12 +1049,11 @@ def correct(folder, bp, file, kind=None, specialty=None, link=(), unlink=(), tag
     if (tag or kind or specialty) and "placed" in rec:
         rec["placed"] = rec["file"]  # its place is worked out again (library_names.py)
     if link or unlink:
-        drop = set(unlink)
-        points = set(rec.get("points") or []) | {i for i in link if "#" in i}
-        points = {p for p in points if p not in drop and p.split("#")[0] not in drop}
-        put_links(rec, (set(rec.get("subtopics") or []) | set(subs)) - drop, points)
-    f.save()
-    return line_of(rec, f)
+        told = ei().lf.correct_onto(
+            {k: rec.get(k) for k in ("sha", "points", "subtopics")},
+            [{"sha": rec["sha"], "link": link, "unlink": unlink}],
+        )
+        put_links(rec, told.get("subtopics") or [], told.get("points") or [])
 
 
 def main(argv=None):
@@ -1038,6 +1061,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     u = sub.add_parser("update")
     u.add_argument("--seconds", type=float, default=120.0)
+    u.add_argument("--bank", help="a clone of the private bank: the owner's corrections (#800)")
     u.add_argument("--pubmed", help="PubMed's answers from a file, in place of the network")
     s = sub.add_parser("set")
     s.add_argument("--file", required=True)
@@ -1072,7 +1096,7 @@ def main(argv=None):
                 said = {"ok": True, "record": got}
             else:
                 given = read_json(a.pubmed, {}) if a.pubmed else None
-                said = Update(a.folder, bp, a.today, given, a.seconds).run()
+                said = Update(a.folder, bp, a.today, given, a.seconds, bank=a.bank).run()
     except ValueError as e:
         said = {"ok": False, "error": str(e)}
     print(json.dumps(said, ensure_ascii=False, indent=1))

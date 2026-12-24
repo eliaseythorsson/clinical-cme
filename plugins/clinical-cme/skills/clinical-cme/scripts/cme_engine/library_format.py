@@ -111,6 +111,34 @@ def record_onto(doc, told, dated):
         doc["unrecorded"] = True
 
 
+CORRECTIONS_FILE = "passes/corrections.jsonl"  # in the owner's private bank: his word on a document
+
+
+def correct_onto(doc, lines):
+    """The owner's corrections (`lines` of CORRECTIONS_FILE, the oldest first; issue #800) put onto
+    a document's entry of the header: he makes them in any chat, and the index is built later."""
+    for x in lines:
+        if x.get("sha") != doc.get("sha"):
+            continue
+        if x.get("type"):
+            doc["type"] = x["type"]
+            doc.pop("unclear", None)
+            doc.pop("unrecorded", None)
+        if x.get("specialty"):
+            doc["specialty"] = x["specialty"]
+        drop, link = set(x.get("unlink") or []), x.get("link") or []
+        points = set(doc.get("points") or []) - drop
+        points = {p for p in points if p.split("#")[0] not in drop} | {i for i in link if "#" in i}
+        subs = (set(doc.get("subtopics") or []) - drop) | {i for i in link if "#" not in i}
+        subs |= {p.split("#")[0] for p in points}
+        for k, v in (("points", points), ("subtopics", subs)):
+            if v:
+                doc[k] = sorted(v)
+            else:
+                doc.pop(k, None)
+    return doc
+
+
 class PointSources:
     """The documents a decision point rests on: the one place that says so (issue #797).
     `documents` are the entries of an index's header, in order; `newest(tag)` gives the tag
