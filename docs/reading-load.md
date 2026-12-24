@@ -36,7 +36,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `figure_form.md`, `figure_readings.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 27,900 | 28,000 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `figure_form.md`, `figure_readings.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 34,878 | 35,000 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,567 | 4,650 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,621 | 4,650 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,997 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 12,075 | 12,250 |
 | Lookup: the round's clock | `round_clock.md` | 3,992 | 4,000 |
@@ -47,8 +47,9 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: the reflection form | `reflection_form.md` | 5,892 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 17,473 | 17,500 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,500 | 18,500 |
-| Lookup: the learner's own claims bank | `claims_bank.md` | 2,499 | 2,500 |
+| Lookup: the learner's own claims bank | `claims_bank.md` | 2,419 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
+| Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,992 | 17,500 |

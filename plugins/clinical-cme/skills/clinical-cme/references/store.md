@@ -116,9 +116,10 @@ the rules for every store, updating the page): `publishing.md`.
    an app on a computer):
    `{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`.
    One refused as unavailable: leave that one out and go on. Pin the page if the app can. (A folder or carried files: skip this step.)
-2. After the questions (`onboarding.md` §2): `python3 cme.py --today <date> init --work <work>
+2. After the questions (`onboarding.md` §2), on a page: set it up for signing (`signing_setup.md`; not when
+   they want no claims bank). Then `python3 cme.py --today <date> init --work <work>
    --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json --link
-   <the page's link, when there is one>` (or a
+   <the page's link, when there is one> --signing '<its time>'` (a step refused: without `--signing`) (or a
    blueprint drafted for the learner's specialty in the same JSON shape, or as Markdown like
    `templates/blueprint.md`). It adds the first ledger and the page file to `files`.
    **The page**: publish them to that same artifact, keeping its other files, pinned to its

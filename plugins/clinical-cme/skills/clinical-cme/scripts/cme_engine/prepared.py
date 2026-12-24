@@ -32,10 +32,12 @@ from .cards import (
     deck_suspensions,
     mark_signed_cards,
     moved_card_sources,
+    refresh_signing,
     round_cards,
     send_rewrites_at_prepare,
     settle_signed_later,
     settle_unsigned_cards,
+    signing_lost,
     suspend_for_records,
 )
 from .claims import claims_round, claims_secret
@@ -43,9 +45,11 @@ from .claims_checks import (
     checks_bank_claims,
     checks_bank_points,
     checks_cited,
+    checks_claim_id,
     checks_compose,
     checks_forms,
     checks_listed,
+    checks_new_claims,
     checks_read_differently,
     checks_readings,
     checks_submission,
@@ -64,7 +68,7 @@ from .claims_format import (
     read_readings_file,
 )
 from .claims_search import claims_found_ok
-from .claims_signing import signs_claims
+from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import read_times, stamp
 from .constants import (
@@ -106,6 +110,7 @@ from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
+from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
@@ -645,6 +650,7 @@ def cmd_finish_prepare(args):
             "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
         )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
+    keyed = {}
     checks = (
         checks_compose(
             folder,
@@ -656,6 +662,7 @@ def cmd_finish_prepare(args):
             helpers=helpers_on(st),
             forms=forms_before(st, st.get("next_id")),
             kept=kept_readings(st),
+            keyed=keyed,
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -720,7 +727,7 @@ def cmd_finish_prepare(args):
         )
         print(json.dumps(out, ensure_ascii=False))
         return
-    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out)
+    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed)
 
 
 # ---- cmd_finish_prepare's steps
@@ -1014,7 +1021,7 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     return steps
 
 
-def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out):
+def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed):
     """File the tag results with the round and stash it as data/prepared.json, through the
     publish set."""
     doc = None
@@ -1058,6 +1065,14 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
     banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
+    found = info.pop(IN_USE_JOB, None) or {}
+    banked = signing_settled(st, found.get("ids") or []) or banked  # #842
+    if found.get("again"):
+        signing_again(st, found["again"])
+        banked = True
+    if found.get("lost"):
+        signing_lost(st)
+        banked = True
     if bank_large_say(info, st):
         out["bank_large"] = bank_large_say(info, st)
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
@@ -1068,6 +1083,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     )
     if twice:
         out["cards_read_twice"] = twice
+    if store_kind(info) == "page" and refresh_signing(
+        work, st
+    ):  # what is in doubt now is not in use
+        banked = True
     if marked:
         out["cards_signed"] = marked
     if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
@@ -1076,7 +1095,9 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     def stashed(out, _):
         carry = own = None
         if claims_out:  # before the prepared round is replaced: it may carry earlier claims
-            out["claims_out"], carry, own = _write_claims_out(work, info, st, today_from(args))
+            out["claims_out"], carry, own = _write_claims_out(
+                work, info, st, today_from(args), keyed
+            )
         # nothing is submitted here (issue #498): the round is sealed until it is answered, so its
         # own claims travel inside it and `save` writes the submission (round_submission)
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry, own))
@@ -1163,7 +1184,7 @@ def _kept_lines(work, info, rel, carried, read, key, new):
     return kept
 
 
-def _write_claims_out(work, info, st, today):
+def _write_claims_out(work, info, st, today, keyed=None):
     """Claims first (issue #405): the round's claims the claims checker confirmed, written out
     with standing checked into the publish set (claims_path, with the round's id), for a later
     step to submit to the claims bank; nothing is sent. Beside it (issue #422), the round's
@@ -1237,6 +1258,17 @@ def _write_claims_out(work, info, st, today):
         doubted = checks_read_differently(folder, sealed, bank)
         if doubted:
             part["doubted"] = doubted
+        # the ids the part's keys cite its own new claims by, as the bank will know them; and the
+        # figures nobody has signed that a key may rest on, two readings agreeing on each (#842)
+        ids = {
+            c["id"]: checks_claim_id(c)
+            for c in checks_new_claims(folder, sealed)
+            if c.get("origin") == "round" and checks_claim_id(c) in of_claims.get(sealed, ())
+        }
+        if ids:
+            part["ids"] = ids
+        if (keyed or {}).get(sealed):
+            part["figures"] = keyed[sealed]
         side = side_searches(folder, sealed)  # sealed until the save (issue #803)
         if side:
             part[SIDE_KEY] = side

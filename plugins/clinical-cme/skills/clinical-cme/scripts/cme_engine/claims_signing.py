@@ -9,6 +9,7 @@ import os
 import re
 
 from .bank_merge import BANK_DISPUTED, disputes_before
+from .bank_place import own_bank
 from .cards import (
     PLAIN,
     REWORDED,
@@ -17,10 +18,12 @@ from .cards import (
     cards_off_wording,
     cards_to_free,
     cards_unsigned,
+    claims_in_use,
     deck_deleted,
     deck_ledger,
 )
 from .claims_format import (
+    CLAIM_NEEDS_SIGNATURE,
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
     claim_ahead,
@@ -45,6 +48,7 @@ from .signatures import (
     signatures_checked,
     signing_merged,
     signing_state,
+    signing_texts,
 )
 from .usage import claims_first, signed_only
 from .utilities import die, now_ts
@@ -261,7 +265,15 @@ def _deck_fetch(st):
             "`read` is owner, leave `deck` out",
             "mark": "then db_get deck/signing, and before the next read db_write to it: merge "
             '{"read": "%s"} (ifVersion as read), nothing else. Refused, no such document, or `setting_up` in it: leave '
-            "`deck` out" % now,
+            "`deck` out%s"
+            % (
+                now,
+                "; when there is none, or it says `setting_up` or another `since` than %s: write "
+                '{"deck": {"since": <its since, or null>}} and nothing else, so that the page is set up '
+                "again" % led["signing"]
+                if not claims_signing(st)
+                else "",
+            ),
             "read": "then its collection `signatures`, every document (follow nextCursor; a list "
             "not read to its end: leave `deck` out), with `as_file` where offered. Never write to "
             "`signatures`. And db_get %s (none: null), read after them" % SIGNATURES_COUNT,
@@ -471,6 +483,54 @@ def signatures_to_carry(work, st):
     return {"read": read, "signatures": new} if new else None
 
 
+IN_USE_JOB = "in_use_settled"  # work.json: what finish-prepare is to do with claims in use (#842)
+
+
+IN_USE_HELD = "in_use_held"  # work.json: what bank_read saw of them in every part it had
+
+
+def in_use_unsound(texts, claims):
+    """The ids of `claims` (the bank's) that are not as they were taken into use (`texts`): signed, in
+    doubt, or in other words."""
+    return [
+        c["id"]
+        for c in claims
+        if c["id"] in texts
+        and (
+            c.get("standing") not in CLAIM_UNSIGNED_STANDINGS
+            or c.get("dispute")
+            or any(c.get(k) != texts[c["id"]].get(k) for k in ("statement", "url"))
+        )
+    ]
+
+
+def in_use_read(work, st, bank, held=()):
+    """`claims --fetched`: what it found of the claims in use, for finish-prepare: {"ids": those the bank
+    holds signed, in doubt or in other words than were read, "lost": whether the page is no longer set up
+    as the ledger says}. Not only in the sub-topics read now: also in what was merged (`held`) and in the
+    bank's own list of disputes."""
+    texts = signing_texts(st)
+    ids = in_use_unsound(texts, bank["claims"]) + [x for x in held or [] if x in texts]
+    ids += [cid for cid, _ in _disputes(work, st) if cid in texts]
+    ids = list(dict.fromkeys(ids))
+    lost, path = False, claims_signed_file(work)
+    if own_signing(st) and os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
+            deck = json.load(fh).get("deck")
+        if isinstance(deck, dict) and "since" in deck:
+            lost = deck["since"] != deck_ledger(st).get("signing") or bool(deck.get("setting_up"))
+    # one settled before that the bank now holds sound may be taken into use again by a later round
+    sound = [
+        c["id"]
+        for c in bank["claims"]
+        if c.get("standing") in CLAIM_UNSIGNED_STANDINGS and not c.get("dispute")
+    ]
+    past = {cid for cid, _ in _disputes(work, st)}
+    done = signing_state(st).get("settled") or []
+    again = [x for x in done if x in sound and x not in past and x not in ids]
+    return dict({"ids": ids, "lost": lost}, **({"again": again} if again else {}))
+
+
 def signing_note_refused(st, refused):
     """Keep, in the ledger (in place), which entries the learner's bank did not take, and why
     ({entry id: {"why", "reason"}}): their page says it beside the claim."""
@@ -496,6 +556,49 @@ def signing_reminder_due(st, today):
     except (TypeError, ValueError):
         return True
     return gap <= 0 or gap >= days
+
+
+SIGNING_REFUSED = "refused"  # `settings --signing`: the page would not be set up for it
+SIGNING_SETUP = (
+    "after the close is sent and published, behind the scenes: set the learner's page up for signing "
+    "(references/signing_setup.md), then `settings --signing`. Nothing waits for it"
+)
+SIGNING_NOT_YET = (
+    "Signing is not on yet: your page could not be set up for it this time. Your rounds work as usual, "
+    "and I will try again after your next round."
+)
+
+
+SIGNING_ENTRIES = "entries"  # `settings --signing`: signatures of before stand on the page
+SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
+SIGNING_ENTRIES_SAY = (
+    "Signing is off: your page holds signatures from an earlier set-up, and I cannot tell that they are "
+    "yours. Your rounds work as usual. To begin afresh, say \u201cdelete my old signatures and set up "
+    "signing\u201d."
+)
+
+
+def signing_blocked(st, on=None):
+    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
+    learner has said so. `on`: set it, or lift it."""
+    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
+    if on is not None and signing_state(st):
+        st[SIGNING_KEY] = state
+    if on:
+        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
+    return signing_state(st).get(SIGNING_BLOCKED) is True
+
+
+def signing_not_yet(st, today):
+    """The line for a set-up that was refused, no oftener than a reminder (#842), or None."""
+    state = signing_state(st)
+    was = dict(st, **{SIGNING_KEY: {"said": state.get("not_yet")}})
+    if state.get("not_yet") and (state["not_yet"] == today.isoformat()):
+        return None
+    if state.get("not_yet") and not signing_reminder_due(was, today):
+        return None
+    st[SIGNING_KEY] = dict(state, not_yet=today.isoformat())
+    return SIGNING_NOT_YET
 
 
 def signing_reminded(st, today):
@@ -588,10 +691,67 @@ def cards_unsigned_at_close(st, sid):
     }
 
 
-def cards_waiting_at_close(st, sid):
+STOP_SAY = "To stop this reminder, say \u201cstop reminding me to sign\u201d."
+
+
+NOT_COUNTED = " (counted when this round was prepared)"  # a close cannot see what was signed since
+
+
+def to_sign_line(used, waiting, only=False, doses=True):
+    """The one reminder of somebody who signs on their own page (#842): `used` figures in use, all of
+    them doses or thresholds with `doses`, and `waiting` cards. `only`: they asked for only signed
+    doses."""
+    out, find = [], "You find %s at the top of your Signing view."
+    if used:
+        one, many = ("dose or threshold", "doses or thresholds")
+        if not doses:
+            one, many = ("dose, threshold or other figure", "doses, thresholds or other figures")
+        out.append(
+            "%d %s in use %s not been signed by a physician%s."
+            % (*((1, one, "has") if used == 1 else (used, many, "have")), NOT_COUNTED)
+        )
+        out.append(find % ("it" if used == 1 else "them"))
+    if waiting:
+        out.append(
+            "%d card%s%s wait%s for %s."
+            % (
+                waiting,
+                "" if waiting == 1 else "s",
+                " also" if used else "",
+                "s" if waiting == 1 else "",
+                ("your signature" + ("" if used else NOT_COUNTED)) if only else "a second reading",
+            )
+        )
+        if not used:
+            out.append(
+                (
+                    find
+                    if only
+                    else "If you would rather check %s yourself: it is at the top of your "
+                    "Signing view."
+                )
+                % ("it" if waiting == 1 else "them")
+            )
+    return " ".join(out + ["Your rounds do not wait.", STOP_SAY])
+
+
+def to_sign_at_close(st):
+    """What `close` prints as `to_sign` for somebody who signs on their own page, or None when there is
+    nothing: `in_use`, `waiting` and `line`, the close's one line."""
+    used, waiting = claims_in_use(st), len(cards_to_free(st))
+    if not used and not waiting:
+        return None
+    doses = all(c.get("kind") in CLAIM_NEEDS_SIGNATURE for c in used)
+    line = to_sign_line(len(used), waiting, signed_only(st), doses)
+    return {"in_use": len(used), "waiting": waiting, "line": line}
+
+
+def cards_waiting_at_close(st, sid, kind="page"):
     """What `close` prints as `cards_waiting` (#711), or None when no card waits: `count` (the
     cards still waiting that a signature can release), `new` (this round's), `sign` (where: the owner's
-    signing page, `page` and `link`, or the claims bank, `bank`) and `line`, the close's one line."""
+    signing page, `page` and `link`, the Signing view, `view`, or the claims bank, `bank`) and `line`,
+    the close's one line; with one's own Signing view to_sign_at_close has the line. `kind`: the store's
+    (work.store_kind): in a folder there is nowhere to sign."""
     pending = cards_to_free(st)
     if not pending:
         return None
@@ -620,14 +780,37 @@ def cards_waiting_at_close(st, sid):
             "line": "%s: sign those claims on your signing page (%s), and the next round "
             "prepared after it releases them with its cards.%s" % (head, link, also),
         }
-    if own_signing(st):
-        return {
-            "count": n,
-            "new": new,
-            "sign": {"view": SIGNING_VIEW},
-            "line": "%s: sign those claims in %s, and the next round prepared after it releases "
-            "them with its cards.%s" % (head, SIGNING_VIEW, also),
-        }
+    if own_signing(st) and deck_ledger(st).get("signing"):
+        return {"count": n, "new": new, "sign": {"view": SIGNING_VIEW}}
+    if own_bank(st):  # nobody else signs in a bank of one's own, and nobody has to (#842)
+        one = n == 1
+        line = "%d card%s wait%s (%d from this round): " % (
+            n,
+            *(("", "s") if one else ("s", "")),
+            new,
+        )
+        ask = kind == "page" and not own_signing(st)  # turned on and not set up yet: said elsewhere
+        if signed_only(st):
+            line += "you asked for only signed doses."
+            if kind != "page":
+                line += (
+                    " Signing needs a Clinical CME page, and your record is kept in a folder. To get %s "
+                    "unsigned, say \u201cunsigned doses are fine\u201d." % ("it" if one else "them")
+                )
+            elif ask:
+                line += " To sign, say \u201cset up signing on my page\u201d."
+        else:
+            line += (
+                "the dose, threshold or figure on %s has not been confirmed twice yet. There is nothing "
+                "for you to do: %s once a later round reads the source again and agrees."
+                % (("it", "it comes") if one else ("them", "they come"))
+            )
+            if ask:
+                line += " If you would rather check it yourself, say \u201cset up signing on my page\u201d."
+        return dict(
+            {"count": n, "new": new, "line": line},
+            **({"sign": {"ask": "set up signing on my page"}} if ask else {}),
+        )
     return {
         "count": n,
         "new": new,

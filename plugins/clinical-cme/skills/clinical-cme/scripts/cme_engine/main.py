@@ -19,6 +19,7 @@ from . import (
     bank_move,
     bank_own,
     bank_place,
+    bank_start,
     blueprint,
     card_readings,
     cards,
@@ -453,6 +454,7 @@ MODULES = (
     subjects,
     usage,
     bank_place,
+    bank_start,
     signatures,
     podcasts,
     blueprint,
@@ -745,6 +747,7 @@ def build_parser():
     s = command("settings", cmd_settings)
     s.add_argument("--deck-home", choices=DECK_HOMES)
     s.add_argument("--deck-url")
+    s.add_argument("--signing")
     s.add_argument("--republish-page", action="store_true")
     s.add_argument("--link")
     s.add_argument("--config")
@@ -761,6 +764,7 @@ def build_parser():
     s.add_argument("--blueprint", required=True)
     s.add_argument("--start-over", action="store_true")
     s.add_argument("--page-first", action="store_true")
+    s.add_argument("--signing")
     s.add_argument("--link")
     # maintenance tools, outside the protocol: they take their own files and folders
     s = command("validate", cmd_validate, work=False)

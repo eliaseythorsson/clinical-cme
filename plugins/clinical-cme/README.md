@@ -82,6 +82,18 @@ Every answer has a sensible default, and everything can be changed later just by
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading
 and settings, and offers the first round.
 
+**Your claims bank.** The page also holds the medical facts behind your rounds, each with its
+source. This bank is yours and private. It starts empty and grows with every round. Settings on the
+page show how many facts it holds and how full it is. If it ever grows large, Claude tells you, and
+can move it to a private GitHub repository of yours.
+
+**Doses and signing.** Two helpers read each dose and threshold in its source, separately, and one
+they agree on is used at once, in answers and on flashcards. No physician has checked it unless you
+sign it. Signing is yours to do, and your responsibility: in the **Signing** view of your page you
+read a fact against its source, then sign it, correct it or reject it. Doses and thresholds in use
+stand first. Your rounds never wait for it. To do without the view, say **turn signing off**. If you
+keep your record in a folder, there is no page to sign on.
+
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
@@ -161,9 +173,9 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   and, with flashcards on, your cards are kept. Nobody else sees it unless you share it.
-- **A claims bank of your own**, only if you turned **claims first** on and named one: the medical
-  facts behind your rounds, each with its source, are kept on your Clinical CME page or in a private
-  GitHub repository of yours. Nobody else sees them.
+- **Your own claims bank**: the medical facts behind your rounds, each with its source, are kept on
+  your Clinical CME page, or in a private GitHub repository of yours if you move them there. Nothing
+  of it is sent to the author or to other users. Say **claims first off** to do without it.
 - **The older shared claims bank**, only if you were invited to it earlier and have not named a bank of
   your own (nobody is invited any more):
   the medical facts behind your rounds and those read while grading, each with its source, what

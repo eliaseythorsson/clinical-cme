@@ -1621,6 +1621,8 @@ def closed(E, work, args):
             nxt.update({k: again[k] for k in ("mark", "write", "read", "then")})
         return nxt
     say = []
+    if out.get("bank_moved"):  # an existing learner's own claims bank, said once (#842)
+        say.append({"line": out["bank_moved"], "as": "word for word"})
     if out.get("next_block"):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
     if out.get("time_hint"):
@@ -1633,6 +1635,9 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    to_sign = out.get("to_sign") or {}
+    if to_sign.get("line"):  # figures in use nobody has signed, and cards that wait (#842)
+        say.append({"line": to_sign["line"], "as": "word for word, one line"})
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
@@ -1700,6 +1705,9 @@ def closed(E, work, args):
         nxt.setdefault("read", []).append(
             ref("claims_submit.md", "after the publish, post the close's submission to the inbox")
         )
+    if out.get("signing_setup"):  # the page to be set up for signing (#842)
+        nxt["result"].pop("signing_setup", None)
+        nxt.setdefault("read", []).append(ref("signing_setup.md", out["signing_setup"]))
     if out.get("bank"):  # the learner's own claims bank, in a repository (ADR 0044)
         nxt["bank"] = nxt["result"].pop("bank", out["bank"])
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:

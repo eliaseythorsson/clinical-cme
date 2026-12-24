@@ -17,7 +17,7 @@ and review documents the learner opens, `data/blueprint.json` (below) when they 
 the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
-{"schema": 1, "page_version": "6.1.0", "gen": 14, "updated": "2026-11-20",
+{"schema": 1, "page_version": "6.1.1", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
@@ -132,8 +132,12 @@ the card files (`deck.md`), and the ledger when the learner exports.
   session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else. `signing_view` is true for a learner who signs on this page (#841).
+- `bank` (#842), only with a claims bank of their own: `{"repo", "claims", "full", "waiting", "signing",
+  "signing_on", "signing_old", "can_sign", "reminder_days", "only_signed"}`, what Settings show under **Your claims bank**. `repo` null: it is on this page,
+  and `full` is the percent of the size at which the learner is told that it is large; `claims` and `full` are null for a
+  repository. `signing_on`: the page is set up for signing; `signing_old`: entries of an earlier set-up stop that; `can_sign` false: there is no page to sign on. Counts only.
 - `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of
-  claims first on, a claims bank of their own, a claims inbox, a signing page, a library (`profile.library`) or scheduled
+  claims first on (but with a bank on this page: `bank` shows that), a claims bank in a repository, a claims inbox, a signing page, a library (`profile.library`) or scheduled
   tasks (`profile.tools.tasks`): it is then left out, so the page is unchanged for them.
   `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
   inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,

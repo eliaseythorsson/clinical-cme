@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.1.0"  # folio/index.html: <meta name="cme-page-version" content="6.1.0">
+PAGE_VERSION = "6.1.1"  # folio/index.html: <meta name="cme-page-version" content="6.1.1">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new

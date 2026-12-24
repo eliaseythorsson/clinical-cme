@@ -207,8 +207,8 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
-Claims first is not offered here (off is the default); asked for later, see `requests.md` (Claims
-first).
+The claims bank and signing are not questions: `init` turns both on (§3; not with `prepare_ahead` false), and §3 explains them. Mention
+GitHub only when they ask. One who does not want a bank: pass `config.claims_first` false.
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
 in, and the questions and grading are only as good as that model: rounds are meant for Claude
@@ -293,7 +293,20 @@ Tell the learner (show this):
 > is how the skill finds it. Everything in it can be exported at any time.
 > You can put it on your phone's home screen as an icon: I can show you how.
 
-(How: `phone_icon.md`, read only when they want it. For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
+> **Your claims bank** is there too. It holds the medical facts behind your rounds, each with its
+> source. It is yours and it is private. It starts empty and grows with every round.
+>
+> **Doses and thresholds.** Two helpers read each one in its source, separately. One they agree on is used
+> at once, in answers and on flashcards. No physician has checked it unless you sign it.
+>
+> **Signing** is yours to do, and your responsibility. In the **Signing** view of your page you read a
+> fact against its source and sign it, correct it or reject it. Doses and thresholds in use stand first.
+> Your rounds never wait for it. Keep the page to yourself: signatures do not count while it is shared.
+
+(These only when `init` printed `claims_bank`. `signing.on` false with a `say`: add that line after them.
+With a folder: "in your folder" for "there", and in place of **Signing** one line: "You cannot sign facts
+yourself: signing needs a Clinical CME page, and your record is kept in a folder." With a single assistant:
+"Two separate readings of the source must agree on each one, and it is then used at once". The icon: `phone_icon.md`, read only when they want it. For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
 `page.json` at the start of each session.)
 
 ## 4. Finish setup
@@ -312,6 +325,23 @@ Tell the learner (show this):
   never adjusted from scores on its own.
 
 ## 5. FAQ (answer on request)
+
+**What is my claims bank?** The medical facts behind your rounds, one short sentence each, with the
+source and where in it the fact stands. New questions are written from it, and each round reads some
+of it again and adds more. It is on your Clinical CME page, under Settings, and nobody else sees it.
+You need not do anything with it. You can save it as a file at any time ("export my claims bank").
+
+**What if the claims bank gets too large?** You are told once, long before it stops working. You can
+then move it to a private GitHub repository of your own ("move my claims bank to GitHub").
+
+**Has a physician checked the doses?** No, unless you signed them. Two helpers read each dose or threshold
+in its source, separately, and it is used as settled only when they agree. Signing is yours to do, and your
+responsibility: open **Signing** on your Clinical CME page, where those in use stand first. You can also ask
+for only signed doses on your cards ("only signed doses").
+
+**Do I have to sign?** No round, answer or card waits for it, unless you ask for only signed doses. You are
+reminded at most once in seven days, and can stop that ("stop reminding me to sign") or do without the view
+("turn signing off"). Until you sign a fact, its card says that no physician has.
 
 **What is the difference between Full and Economy?** How much of your Claude usage the rounds
 take. Full: every claim the feedback rests on is

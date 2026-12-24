@@ -950,7 +950,9 @@ def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, 
 
 def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_so(tmp_path):
     out, files = carded(tmp_path, ON)
-    assert "signing" not in files["cards/index.json"] and "§8" in out["deck"]["signing"]
+    assert (
+        "signing" not in files["cards/index.json"] and "signing_setup.md" in out["deck"]["signing"]
+    )
     st = {"config": dict(ON), "deck": {"url": URL, "signing": SINCE}}
     for same in (URL + "/", URL + "?x=1", URL + "/#top"):
         cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], {"url": same}, DAY)

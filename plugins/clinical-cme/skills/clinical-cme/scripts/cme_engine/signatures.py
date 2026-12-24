@@ -43,6 +43,9 @@ SIGNING_DOC = "sign-"  # how the id of a document of signatures starts
 SIGNING_ANSWERS_MAX = 200
 SIGNING_WAITS_FILE = "cards/to_sign.json"  # the claims cards still wait for, for the Signing view
 SIGNING_WAITS_SENT = "waits_sent"  # the ledger's `deck`: a checksum of that file as last sent
+SIGNING_TEXTS = "texts"  # in SIGNING_KEY: signing_texts
+SIGNING_SETTLED = "settled"  # in SIGNING_KEY: the ids signing_settled took off, never kept anew
+SIGNING_TEXTS_MAX = 300
 SIGNATURES_COUNT = "deck/signatures"  # the page's own document of the count and the sum
 
 
@@ -206,12 +209,72 @@ def signing_merged(st):
 
 
 def signing_answers(st, found):
-    """Keep `found` ([{"id", "point"}]), the claims a round's answers rested on, before those of
-    earlier rounds (in place)."""
-    state = signing_state(st)
-    old = [x for x in state.get("answers") or [] if x not in found]
+    """Keep `found` ([{"id", "point"}], with `figure`, its kind, for a dose, a threshold or another figure
+    nobody had signed), the claims a round's answers rested on, before those of earlier rounds (in place)."""
+    state, new = signing_state(st), {x["id"] for x in found}
+    old = [x for x in state.get("answers") or [] if isinstance(x, dict) and x.get("id") not in new]
     if found:
         st[SIGNING_KEY] = dict(state, answers=(found + old)[:SIGNING_ANSWERS_MAX])
+
+
+def signing_figures(st):
+    """The ids of the doses, thresholds and other figures that decided an answer (#842)."""
+    rows = signing_state(st).get("answers") or []
+    return [x["id"] for x in rows if isinstance(x, dict) and x.get("figure")]
+
+
+def signing_texts(st):
+    """{id: the claim as it was read twice} of the claims in use that nobody has signed: what the
+    Signing view shows of them and the close counts, wherever the bank lies (#842)."""
+    got = signing_state(st).get(SIGNING_TEXTS)
+    return got if isinstance(got, dict) else {}
+
+
+def signing_keep(st, claims):
+    """Keep `claims` (cards.CARD_CLAIM_FIELDS), figures two readings agree on, in use from now on."""
+    done = signing_state(st).get(SIGNING_SETTLED) or []  # a round prepared before that knew it not
+    new = {c["id"]: c for c in claims if c.get("id") and c.get("statement") and c["id"] not in done}
+    if new:
+        old = {k: v for k, v in signing_texts(st).items() if k not in new}
+        rows = list(dict(old, **new).items())[-SIGNING_TEXTS_MAX:]
+        st[SIGNING_KEY] = dict(signing_state(st), **{SIGNING_TEXTS: dict(rows)})
+
+
+def signing_settled(st, ids):
+    """These claims are not in use and unsigned any more (in place): the learner has had their word
+    on them, or the bank holds them signed, in doubt or in other words. One the learner's bank does
+    not take is shown by the page as refused."""
+    state, ids = signing_state(st), {x for x in ids if isinstance(x, str)}
+    done = state.get(SIGNING_SETTLED) or []
+    if not own_signing(st) or not ids - set(done):
+        return False
+    st[SIGNING_KEY] = dict(
+        state,
+        settled=([x for x in done if x not in ids] + sorted(ids))[-SIGNING_TEXTS_MAX:],
+        answers=[
+            {k: v for k, v in x.items() if k != "figure"} if x.get("id") in ids else x
+            for x in state.get("answers") or []
+        ],
+        **{SIGNING_TEXTS: {k: v for k, v in signing_texts(st).items() if k not in ids}},
+    )
+    return True
+
+
+def signing_again(st, ids):
+    """These may be taken into use anew (in place): the bank holds them sound and unsigned."""
+    done = signing_state(st).get(SIGNING_SETTLED) or []
+    st[SIGNING_KEY] = dict(signing_state(st), settled=[x for x in done if x not in ids])
+
+
+def signing_doubted(doc):
+    """The claims that a document for the learner's bank puts in doubt: disputed with success, or read
+    differently. The bank holds each contested once it is merged, whatever a preparation reads (#842)."""
+    out = [x.get("claim") for x in doc.get("disputed") or [] if isinstance(x, dict)]
+    return out + [
+        x.get("claim")
+        for x in doc.get("readings") or []
+        if isinstance(x, dict) and x.get("verdict") == "disagree"
+    ]
 
 
 def signing_waits(waiting):
@@ -232,19 +295,21 @@ def signing_waits(waiting):
     return rows, [x for cid, x in without.items() if cid not in claims]
 
 
-def signing_waits_doc(st, waiting):
-    """(SIGNING_WAITS_FILE's text, its checksum) for a page of one's own, (None, None) without."""
+def signing_waits_doc(st, waiting, used=()):
+    """(SIGNING_WAITS_FILE's text, its checksum) for a page of one's own, (None, None) without:
+    `claims` that cards wait for and, first in the view, `use`: `used` (cards.claims_in_use)."""
     if not own_signing(st):
         return None, None
-    doc = {"schema": 1, "claims": signing_waits(waiting)[0]}
+    doc = {"schema": 1, "claims": signing_waits(waiting)[0], "use": list(used)}
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
-    return text, _sha(json.dumps(doc, sort_keys=True)) if doc["claims"] else None
+    held = doc["claims"] or doc["use"]
+    return text, _sha(json.dumps(doc, sort_keys=True)) if held else None
 
 
-def signing_for_page(st, waiting=()):
+def signing_for_page(st, waiting=(), used=()):
     """What cards/index.json says of a page of one's own (#841), {} for any other learner:
     `signing_own` {"bank": where the bank lies, "merged", "refused", "answers", "waits": whether
-    SIGNING_WAITS_FILE names claims that cards wait for}."""
+    SIGNING_WAITS_FILE names claims that cards wait for, "use": whether it names claims in use (#842)}."""
     if not own_signing(st):
         return {}
     refused = signing_state(st).get("refused")
@@ -254,7 +319,14 @@ def signing_for_page(st, waiting=()):
     rows, without = signing_waits(waiting)
     if rows:
         out["waits"] = True
-    answers = without + [x for x in signing_state(st).get("answers") or [] if x not in without]
+    if used:
+        out["use"] = True
+    known = {x["id"] for x in without}
+    answers = without + [
+        {k: x[k] for k in ("id", "point")}
+        for x in signing_state(st).get("answers") or []
+        if x["id"] not in known
+    ]
     if answers:
         out["answers"] = answers
     return {"signing_own": out}

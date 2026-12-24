@@ -4,20 +4,22 @@
 // the same rules; js/cards.js changes the cards on a claim when it next reads them.
 //
 // The order gives the most for the learner's time, and only what is on the screen has been read:
-//   1 claims a card waits for        cards/to_sign.json: no such card is in the database yet
-//   2 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
-//   3 claims behind their cards      from the cards themselves (`rests_on`)
-//   4 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
-//   5 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
-// 4 and 5 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own
-// kind, group 3 is all there is: claims in doubt, and the rest, stay on that page.
+//   1 doses, thresholds and other figures in use that nobody has signed (#842)   as the engine lists
+//                                    them, in full, in cards/to_sign.json (`use`): its close counts the same
+//   2 claims a card waits for        the same file (`claims`): no such card is in the database yet
+//   3 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
+//   4 claims behind their cards      from the cards themselves (`rests_on`)
+//   5 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
+//   6 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
+// 5 and 6 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own kind, group 4 is all there
+// is: claims in doubt, and the rest, stay on that page.
 // Folio.signing is how both scripts write entries: js/cards.js has no way of its own.
 (function(){
   "use strict";
   const F = window.Folio, D = DeckSigning, {esc} = F, $ = F.$;
   const STEP = 10, SETTLE_MS = 600, PARTS = 64;
   const FIELDS = [["statement", "The claim", "area"], ["title", "Source title"], ["body", "Published by"], ["year", "Year"], ["locator", "Where in the source"], ["url", "Source address"], ["fulltext_url", "Full-text address (optional)"]];
-  const GROUPS = {waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
+  const GROUPS = {use: "Doses and thresholds in use, not signed", waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
   let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, shown = STEP, open = null, busy = false, gone = 0;
 
   // ---- the entries, for this view and for js/cards.js -------------------------------------------------------
@@ -91,7 +93,7 @@
     for (const card of cards) if (card && !card.gone && !card.retired) for (const c of D.claimsOf(card.rests_on) || []) {
       if (!c.id) continue;
       const was = at.get(c.id);
-      if (was) { was.cards++; if (String(card.released || "") > was.on) Object.assign(was, {claim: c, on: String(card.released || "")}); } else at.set(c.id, {claim: c, cards: 1, card, on: String(card.released || ""), group: "cards"});
+      if (was) { was.cards++; was.aside = was.aside && !!card.suspended; if (String(card.released || "") > was.on) Object.assign(was, {claim: c, on: String(card.released || "")}); } else at.set(c.id, {claim: c, cards: 1, card, aside: !!card.suspended, on: String(card.released || ""), group: "cards"});
     }
     return [...at.values()].filter(e => waits(e.claim)).sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim) || b.cards - a.cards || (a.claim.id < b.claim.id ? -1 : 1));
   }
@@ -109,12 +111,13 @@
     return out.sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim));
   }
   const claimOf = (c) => (D.claimsOf([c]) || [])[0];
-  // what cards wait for that are not here yet: they come once their claims are signed
-  async function waitedFor(){
-    if (!own || !own.waits) return [];
+  // the engine's two lists: what is in use and unsigned, and what cards wait for that are not here yet
+  async function engineLists(){
+    if (!own || !own.waits && !own.use) return {use: [], waiting: []};
     let doc = null;
     try { doc = await F.files.json("cards/to_sign.json"); } catch (e) { if (!e || !e.absent) throw e; }
-    return (doc && Array.isArray(doc.claims) ? doc.claims : []).map(c => ({claim: claimOf(c), cards: c.cards || 1, group: "waits"})).filter(e => e.claim && waits(e.claim));
+    const rows = (k, group) => (doc && Array.isArray(doc[k]) ? doc[k] : []).map(c => ({claim: claimOf(c), cards: +c.cards || 0, answer: c.answer === true, group})).filter(e => e.claim && waits(e.claim));
+    return {use: rows("use", "use"), waiting: rows("claims", "waits").map(e => Object.assign(e, {cards: e.cards || 1}))};
   }
   // signed on words that have changed since: shown as the bank has them, or they could never be signed
   const notTaken = () => sigs.filter(s => D.latest(sigs, s.claim) === s).map(s => D.refusal(s, state)).filter(r => r && r.claim)
@@ -156,19 +159,26 @@
     if (all.copy) throw new Error("not confirmed");
     sigs = all.filter(s => !refused(s.id)); cards = deck;
     queue = []; listed = new Set(); parts = answers = null; gone = 0; shown = STEP; open = null;
-    add(await waitedFor());
     // the bank's present words before those on a card
-    const now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
-    for (const e of queue) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
+    const behind = behindCards(), {use, waiting} = await engineLists(), now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
+    for (const e of behind.concat(waiting)) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
+    // The engine alone says what is in use. Not here: what was put in doubt since, or whose cards are all set aside.
+    const safe = (e) => {
+      const here = behind.find(b => b.claim.id === e.claim.id);
+      if (here) e.card = here.card;
+      return !now.has(e.claim.id) && !D.doubted(e.claim) && stands(e.claim) !== "contested" && !(here && (here.aside || D.doubted(here.claim)));
+    };
+    add(use.filter(safe));
+    add(waiting);
     add(notTaken());
-    add(behindCards());
+    add(behind);
     await fill(STEP);
     F.signing.count();
     return "on";
   }
 
   // ---- what is shown ------------------------------------------------------------------------------------
-  const says = {checked: "Read once against its source.", corroborated: "Read alike by separate readers.", contested: "In doubt: it was read differently, or marked wrong. Check it with care: signing settles it."};
+  const says = {checked: "Checked against its source in one round.", corroborated: "Read alike by separate readers.", contested: "In doubt: it was read differently, or marked wrong. Check it with care: signing settles it."};
   const link = (u, name) => F.httpsLink(u) ? `<a href="${esc(F.httpsLink(u))}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   function rowHTML(e, i){
     const c = e.claim, s = D.latest(sigs, c.id), made = settled(c), undo = made && D.stateOf(s, state) === "new";
@@ -176,7 +186,7 @@
     const now = s && s.edit && last(c) ? D.edited(c, s.edit) : c;
     const from = [now.source.title, now.source.body, now.source.year, now.locator].filter(Boolean).map(esc).join(" · ");
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
-    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[stands(c)] || "");
+    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.answer ? "An answer rested on it. " : "") + (e.group === "use" ? "Two helpers read it separately and agreed." : says[stands(c)] || "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${esc(now.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>`
       + `<div class="row">${undo ? b("undo", "Undo") : made ? "" : b("sign", "Sign") + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own ? b("withdraw", "Reject") : "")}</div>`
@@ -207,14 +217,15 @@
   function draw(how){
     const root = $("signing-root");
     if (how === "off" || how === "guest") {
-      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat("Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
+      const old = !!(F.state.page && F.state.page.bank && F.state.page.bank.signing_old === true);
+      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : old ? "Signing is off: this page holds signatures from an earlier set-up, and nobody can tell that they are yours. Your rounds work the same. To begin afresh, ask in a chat." : F.state.page && F.state.page.signing_view === true ? "Signing is not on yet. It is set up by itself after a round, or at once if you ask for it in a chat. Your rounds work the same without it." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat(old ? "Delete my old signatures and set up signing" : "Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
       return;
     }
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";
-    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. It is optional: your rounds and cards never wait for it unless you asked for that.</p><p class="status" id="sg-status" role="status"></p></div>
+    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="lead">Check that no condition is missing: who it applies to, what must be given with it, and for how long.</p><p class="status" id="sg-status" role="status"></p></div>
       <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
       <p class="lead" id="sg-end"></p></div>`;
-    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. The others lie in your repository: name one in a chat to go through it." : "";
+    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. Doses and thresholds that decided an answer are here too. The others lie in your repository: name one in a chat to go through it." : "";
     paint();
   }
   // Rows keep their numbers, also when one is done: nothing moves under the thumb.
@@ -223,7 +234,7 @@
     if (!list) return;
     let group = null, html = "";
     queue.slice(0, shown + gone).forEach((e, i) => {
-      if (e.group !== group) { html += `${group ? "</ul></section>" : ""}<section class="sec"><h2 class="h2">${GROUPS[e.group]}</h2><ul class="list">`; group = e.group; }
+      if (e.group !== group) { html += `${group ? "</ul></section>" : ""}<section class="sec"><h2 class="h2">${GROUPS[e.group]}</h2>${e.group === "use" ? `<p class="lead">Two helpers read each one separately and agreed, so your rounds and cards use it. No physician has checked it. A figure of another kind that needs a signature stands here too.</p>` : ""}<ul class="list">`; group = e.group; }
       html += rowHTML(e, i);
     });
     list.innerHTML = html ? html + "</ul></section>" : `<p class="lead">Nothing waits for you here.</p>`;

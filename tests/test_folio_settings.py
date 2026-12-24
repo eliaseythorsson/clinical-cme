@@ -619,3 +619,30 @@ def test_areas_are_named_and_never_coded(tmp_path):
         assert code not in seen
     seen = folio.run(tmp_path, page=page, hash="preferences").seen("settings")
     assert "Some areas" in seen and "RENAL" not in seen
+
+
+def test_the_claims_bank_says_where_it_is_how_full_and_what_was_chosen_on_signing(tmp_path):
+    assert "bank" not in settings(tmp_path)["ids"]
+    st = state(claims_first=True, claims_bank="page")
+    out = settings(tmp_path, state=st)
+    seen = re.sub(r"\s+", " ", out.seen("bank"))
+    assert "Where it is On this page" in seen and "None yet: it starts empty" in seen
+    assert "How full Less than 1%" in seen and "Signing Off" in seen and "Waiting" not in seen
+    assert "not checked by a physician" in seen and "GitHub" not in seen
+    assert "Set%20up%20signing%20on%20my%20page" in out.html("bank")
+    page = cme.page_doc(cme.make_current(st))
+    page["bank"].update(claims=26000, full=104, waiting=2, signing="page", reminder_days=7)
+    page["bank"].update(signing_on=True)
+    seen = re.sub(r"\s+", " ", settings(tmp_path, page=page).seen("bank"))
+    assert "26,000" in seen and "can move to GitHub" in seen and "New claims go in when" in seen
+    assert "On, in the Signing view" in seen and "At most every 7 days" in seen
+    assert "No physician has checked one unless you signed it" in seen
+    page["bank"].update(signing_on=False)
+    assert "Not on yet" in settings(tmp_path, page=page).seen("bank")
+    page["bank"].update(signing=None, can_sign=False)  # a folder: nothing to sign on, none offered
+    assert "Set%20up%20signing" not in settings(tmp_path, page=page).html("bank")
+    page["bank"].update(signing="page", signing_on=True)
+    page["bank"].update(repo="ann/<b>bank</b>", claims=None, full=None, reminder_days=0)
+    out = settings(tmp_path, page=page)
+    assert "<b>bank" not in out.html("bank") and "Counted in the repository" in out.seen("bank")
+    assert re.search(r"Reminders to sign\s+Never", out.seen("bank"))
