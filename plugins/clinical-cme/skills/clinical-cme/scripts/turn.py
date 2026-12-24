@@ -2897,6 +2897,16 @@ SIGNED_FIX = (
 )
 
 
+def flags_own_bank(E, work):
+    return E.own_bank(E.current_ledger(work, E.work_info(work))[0]) is not None
+
+
+def bank_line(E, work):
+    """The one line on the learner's own claims bank, once a round is prepared: it gave the round
+    nothing, or a file of it is damaged; None when there is nothing to say."""
+    return E.BANK_SAY.get(prep_mark(E, work).get("bank")) or E.bank_stuck_say(E.work_info(work))
+
+
 def prep_own_bank(out):
     """What a preparation brings from the learner's own claims bank (ADR 0044): the page's files,
     by names that say nothing of the round, or a repository's by a shell line."""
@@ -2906,7 +2916,8 @@ def prep_own_bank(out):
         fix.append(
             "claims first: bring each file of `fetch.read` (`path`: in the learner's store) into its "
             "`save`, with the tool that reads the store's files into local files; one the store "
-            "lacks: repeat the read without it"
+            "lacks: repeat the read without it, and where it has `if_none`, run that line (only when "
+            "the tool says that the file is not there, never when a read failed)"
         )
     if out["run"]:
         fetch["run"] = out["run"]
@@ -2936,7 +2947,9 @@ def prep_claims(E, work):
     if filled(os.path.join(folder, E.CLAIMS_PLAN_FILE)):
         return None
     argv = ["claims", "--work", work, "--plan", os.path.join(folder, E.PLAN_FILE)]
-    if not prep_mark(E, work).get("claims_asked"):
+    # a bank of the learner's own is asked for again once the store has been read again (ADR 0044)
+    asked = E.work_info(work).get(E.BANK_ASKED) or not flags_own_bank(E, work)
+    if not (prep_mark(E, work).get("claims_asked") and asked):
         out = step(E, argv)
         if out.get("own") and (out["fetch"] or out.get("signed")):
             set_mark(E, work, claims_asked=True)
@@ -3407,12 +3420,12 @@ def prep_done(E, work, flags):
             reach = mark["library"] if "library" in mark else E.library_reach(next_folder(E, work))
             if reach != E.LIBRARY_REACHED:
                 line = LIBRARY_NOT.get(reach, LIBRARY_NOT[None])
-        bank = E.BANK_SAY.get(mark.get("bank"))
+        bank = bank_line(E, work)
         nxt["say"] = [{"line": "%s %s" % (line, bank) if bank else line, "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
-    elif prep_mark(E, work).get("bank") in E.BANK_SAY:
+    elif bank_line(E, work):
         # after a close: the one thing of the preparation the learner is told (ADR 0044)
-        nxt["say"] = [{"line": E.BANK_SAY[prep_mark(E, work)["bank"]], "as": "word for word"}]
+        nxt["say"] = [{"line": bank_line(E, work), "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
     if flags["testing"]:
         nxt["read"] = [ref("requests.md", "testing mode: the store check, last of all", "§2")]

@@ -92,6 +92,7 @@ def environment():
         )
         if not done.stdout.strip():
             env["GIT_ASKPASS"] = "true"
+    env.setdefault("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")  # where git is set to go by ssh
     return env
 
 
@@ -125,7 +126,7 @@ def remote(args, cwd):
 
 def asked_github(repo):
     """What GitHub says of the repository, {"private": …, "permissions": …}, or None: no answer."""
-    code, out = run(["gh", "api", "repos/%s" % repo], timeout=60)
+    code, out = run(["gh", "api", "--hostname", "github.com", "repos/%s" % repo], timeout=60)
     if code:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         ask = urllib.request.Request(
@@ -301,14 +302,14 @@ def documents(work, done):
             continue
         if bank_out_problem(doc):
             damaged += 1
-        elif doc["id"] not in done:
+        elif done.get(doc["id"]) != doc["checksum"]:
             docs.append(doc)
     return docs, damaged
 
 
 def merge_all(clone, docs):
-    """({path: text}, {id: counts}) of merging every document into the files as they are now."""
-    texts, before, counts, aside = {}, {}, {}, clone.set_aside()
+    """({path: text}, {id: counts}, [id refused]) of merging every document into the files as they are now."""
+    texts, before, counts, refused, aside = {}, {}, {}, [], clone.set_aside()
     for doc in docs:
         try:
             for rel in bank_rels(doc):
@@ -317,9 +318,10 @@ def merge_all(clone, docs):
             changed, counts[doc["id"]] = bank_merge(texts, doc, aside)
         except BankFileRefused:
             counts.pop(doc["id"], None)
+            refused.append(doc["id"])
             continue
         texts.update(changed)
-    return {rel: text for rel, text in texts.items() if text != before[rel]}, counts
+    return {rel: text for rel, text in texts.items() if text != before[rel]}, counts, refused
 
 
 def said(counts):
@@ -339,7 +341,7 @@ def cmd_add(args):
         before = {}
     done = dict(before["done"]) if before.get("repo") == args.repo else {}
     docs, damaged = documents(work, done)
-    merged, state = {}, BANK_OK
+    merged, refused, state = {}, [], BANK_OK
     folder = scratch(work)
     try:
         private = is_private(args.repo) if docs else True
@@ -354,7 +356,7 @@ def cmd_add(args):
                 if clone.head == head:  # nobody pushed: it was refused for another reason
                     raise Unreachable()
                 head = clone.head
-                changed, counts = merge_all(clone, docs)
+                changed, counts, refused = merge_all(clone, docs)
                 for rel, text in changed.items():
                     clone.write(rel, text)
                 total = said(counts)
@@ -373,8 +375,8 @@ def cmd_add(args):
         state = BANK_UNREACHABLE
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    done.update(merged)
-    save_json({"repo": args.repo, "done": done, "state": state}, sent)
+    done.update({doc["id"]: doc["checksum"] for doc in docs if doc["id"] in merged})
+    save_json({"repo": args.repo, "done": done, "refused": refused, "state": state}, sent)
     left = len(docs) - len(merged) + damaged
     print(
         json.dumps(

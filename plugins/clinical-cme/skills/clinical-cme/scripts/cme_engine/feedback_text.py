@@ -22,6 +22,7 @@ FEEDBACK_HEADING_RE = re.compile(r"^#{1,4}\s+(.+?)\s*#*\s*$")
 FEEDBACK_PART_RE = re.compile(r"^[ \t>]*\*\*([^*\n]{2,200}?)\*\*")
 FEEDBACK_TABLE_RULE_RE = re.compile(r"^\s*\|[-: |]+\|\s*$")
 FEEDBACK_SOURCE_RE = re.compile(r"https?://|\bdoi\.org/|\bwww\.", re.I)
+FEEDBACK_EXPERT_RE = re.compile(r"^\W*expert opinion: ", re.I)  # the engine's mark (#794)
 STEP_ROW_RE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[\u2713\u25d0\u2717]")  # ✓ ◐ ✗: a step line
 REMEMBER_PART_RE = re.compile(r"^remember\b", re.I)
 # "Remember" opens its part however it is marked up: its lines are the message's one repeat
@@ -92,7 +93,8 @@ def _stems(text):
 def _sentences(text):
     """[(part number, sentence, its stems or None)] of a feedback as sent, the parts numbered as
     `feedback_parts` lists them. None for what is never compared: a step line or a line to
-    remember in its short form (the one repeat a message is allowed), and a source line."""
+    remember in its short form (the one repeat a message is allowed), a source line, and the mark of
+    expert opinion, which each block that rests on a review carries."""
     out, part, name = [], -1, ""
     for line in (text or "").splitlines():
         heading = part_heading(line)
@@ -109,7 +111,8 @@ def _sentences(text):
         for cell in line.split("|"):
             for s in FEEDBACK_SENTENCE_RE.split(cell):
                 if s.strip():
-                    stems = None if FEEDBACK_SOURCE_RE.search(s) else _stems(s)
+                    unread = FEEDBACK_SOURCE_RE.search(s) or FEEDBACK_EXPERT_RE.match(line)
+                    stems = None if unread else _stems(s)
                     out.append((part, s.strip(), stems))
     return out
 
