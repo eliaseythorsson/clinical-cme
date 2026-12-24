@@ -6,6 +6,7 @@
 import json
 import os
 import shlex
+import shutil
 
 from .bank_merge import (
     BANK_CANDIDATES,
@@ -56,10 +57,17 @@ BANK_READ_DIR = "read"  # there: the files brought from the page, under any name
 BANK_MERGED_DIR = "merged"  # there: the parts as merged, until `finish-prepare` publishes them
 BANK_REACH = "reach.json"  # there: what bank_repo.py found, {"state", "repo"}
 BANK_SENT = "sent.json"  # there: what bank_repo.py merged, {"repo", "done": {id: counts}, "state"}
+BANK_LARGE = "bank_large"  # work.json: this job found the page bank large, for the first time
 BANK_JOB = "bank_merged"  # work.json: {"ids", "parts"} merged by this job, not yet published
 BANK_SCRIPT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bank_repo.py"
 )
+BANK_WHOLE_DIR = "whole"  # there: every file of the bank, for a move or an export (bank_move.py)
+BANK_CALL_BYTES = 4194304  # the files one read call of the page's tool gives in all (ADR 0044)
+BANK_CALL_FILES = 32
+# A page bank this large is told of once: measured with made-up banks (ADR 0044), about where a
+# round's files no longer come in one call. It goes on working.
+BANK_LARGE_BYTES = 20000000
 BANK_OK, BANK_EMPTY = "ok", "empty"
 BANK_UNREACHABLE, BANK_PUBLIC = "unreachable", "public"
 BANK_SAY = {  # the one line the learner gets of a bank that gave this round nothing
@@ -90,7 +98,7 @@ def bank_local(work, rel):
     return bank_folder(work, *(parts[1:] if parts[0] == BANK_FOLDER else parts))
 
 
-def _json(path):
+def bank_json(path):
     try:
         doc = load_json(path) if path and os.path.isfile(path) else None
     except (CmeError, OSError):
@@ -128,7 +136,7 @@ def bank_leave(st, doc):
 
 def bank_sent(work, repo):
     """The ids that bank_repo.py merged into `repo` in this work folder."""
-    doc = _json(bank_folder(work, BANK_SENT)) or {}
+    doc = bank_json(bank_folder(work, BANK_SENT)) or {}
     done = doc.get("done") if doc.get("repo") == repo else None
     return set(done) if isinstance(done, dict) else set()
 
@@ -156,7 +164,7 @@ def bank_settle(work, st, today):
     return True
 
 
-def _script(verb, place, *args):
+def bank_script(verb, place, *args):
     return " ".join(
         ["python3", shlex.quote(BANK_SCRIPT), verb, "--repo", shlex.quote(place.repo)]
         + [shlex.quote(a) for a in args]
@@ -174,7 +182,7 @@ def _owed(work, info, st):
             continue
         rel = bank_out_path(row["id"])
         save = os.path.join(folder, row["id"] + ".json")
-        doc = _json(store_file(work, info, rel))
+        doc = bank_json(store_file(work, info, rel))
         os.makedirs(folder, exist_ok=True)
         if doc is not None:
             save_json(doc, save)
@@ -199,7 +207,7 @@ def bank_send(work, info, st):
     if not bank_unsent(work, st):
         return None
     out = {
-        "run": _script("add", place, "--work", os.path.abspath(work)),
+        "run": bank_script("add", place, "--work", os.path.abspath(work)),
         "how": "behind the scenes, once the files are published: run `run` in the shell; it merges "
         "the round's claims and readings into the learner's own claims bank, and prints counts. "
         "Say nothing of it. A failure needs nothing: they are kept in the store and sent at the "
@@ -219,16 +227,35 @@ def bank_unsent(work, st):
     return [x["id"] for x in bank_listed(st) if x["id"] not in done]
 
 
+def bank_ask_whole(work, info, st, place):
+    """What brings the whole bank, for bank_move.py: {"read", "run", "how"}."""
+    _clear(work)
+    shutil.rmtree(bank_folder(work, BANK_WHOLE_DIR), ignore_errors=True)
+    os.makedirs(bank_folder(work, BANK_READ_DIR), exist_ok=True)
+    if place.kind == BANK_GITHUB:
+        run = bank_script("whole", place, "--work", os.path.abspath(work))
+        return {"read": [], "run": run, "how": BANK_ACCESS % place.repo}
+    parts, said = bank_page_parts(work, info, st)
+    rels = [bank_part_path(p) for p in sorted(parts)] + ([] if said else [BANK_INDEX])
+    read = [
+        {"path": rel, "save": bank_folder(work, BANK_READ_DIR, rel.replace("/", "-"))}
+        for rel in rels
+        if store_file(work, info, rel) is None
+    ]
+    how = "bring each file of `read` from the store into its `save`, one read call for each `call`"
+    return {"read": bank_calls(read, parts), "run": None, "how": how if read else None}
+
+
 # ---- what a round reads
 
 
-def _page_parts(work, info, st):
+def bank_page_parts(work, info, st):
     """({part: {"claims", "bytes"}} of the page bank, whether the ledger says so): the ledger's,
     else the index file's as this session has it, else none: a bank not begun."""
     known = st.get(BANK_PAGE_KEY)
     said = isinstance(known, dict) and isinstance(known.get("parts"), dict)
     if not said:
-        found = [_json(store_file(work, info, BANK_INDEX))] + _brought(work)
+        found = [bank_json(store_file(work, info, BANK_INDEX))] + _brought(work)
         known = next((d for d in found if d and d.get("kind") == BANK_INDEX_KIND), None) or {}
     parts = known.get("parts")
     return (parts if isinstance(parts, dict) else {}), said
@@ -237,7 +264,7 @@ def _page_parts(work, info, st):
 def _brought(work):
     folder = bank_folder(work, BANK_READ_DIR)
     names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-    return [d for d in (_json(os.path.join(folder, n)) for n in names) if d]
+    return [d for d in (bank_json(os.path.join(folder, n)) for n in names) if d]
 
 
 def _clear(work):
@@ -271,14 +298,14 @@ def bank_fetch(work, info, st, sids):
         rels = [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))]
         save_json({"files": rels}, wanted)
         at = os.path.abspath(work)
-        run = _script("fetch", place, "--work", at)
+        run = bank_script("fetch", place, "--work", at)
         if bank_listed(st):
-            run = _script("add", place, "--work", at) + "; " + run
+            run = bank_script("add", place, "--work", at) + "; " + run
         how = BANK_ACCESS % place.repo
         return {"read": read, "run": run, "how": how}
     if store_kind(info) != "page":  # the store is a folder: the engine reads it where it lies
         return {"read": [], "run": None, "how": None}
-    parts, said = _page_parts(work, info, st)
+    parts, said = bank_page_parts(work, info, st)
     wanted = {bank_part(sid) for sid in sids}
     wanted |= {p for x in bank_listed(st) for p in x.get("parts") or []}
     rels = [bank_out_path(x["id"]) for x in bank_listed(st)]
@@ -289,15 +316,32 @@ def bank_fetch(work, info, st, sids):
         for rel in rels
         if store_file(work, info, rel) is None
     ]
-    return {"read": read, "run": None, "how": None}
+    return {"read": bank_calls(read, parts), "run": None, "how": None}
 
 
-def _bring_parts(work, info, wanted):
+def bank_calls(read, parts):
+    """`read` told apart by the calls it takes (`call`, from 1), when one call cannot give all of
+    it: `parts` says how large the parts are."""
+    sizes = {bank_part_path(p): (x or {}).get("bytes") or 0 for p, x in parts.items()}
+    call, held, files = 1, 0, 0
+    for f in read:
+        size = sizes.get(f["path"], 0) * 11 // 10 + 1000  # the index counts the claims' text alone
+        if files and (held + size > BANK_CALL_BYTES or files >= BANK_CALL_FILES):
+            call, held, files = call + 1, 0, 0
+        held, files = held + size, files + 1
+        f["call"] = call
+    if call == 1:
+        for f in read:
+            del f["call"]
+    return read
+
+
+def bank_bring_parts(work, info, wanted):
     """{part: its files} of the page bank's parts `wanted`, those this session has."""
     out = {}
     found = _brought(work)
     for part in wanted:
-        doc = _json(store_file(work, info, bank_part_path(part))) or next(
+        doc = bank_json(store_file(work, info, bank_part_path(part))) or next(
             (d for d in found if d.get("kind") == BANK_PART_KIND and d.get("part") == part), None
         )
         files = doc.get("files") if doc and doc.get("kind") == BANK_PART_KIND else None
@@ -333,7 +377,7 @@ def _merge_page(work, info, st, parts, held):
     ids, changed = [], set()
     brought = _brought(work)
     for row in bank_listed(st):
-        doc = _json(store_file(work, info, bank_out_path(row["id"]))) or next(
+        doc = bank_json(store_file(work, info, bank_out_path(row["id"]))) or next(
             (d for d in brought if d.get("kind") == BANK_OUT_KIND and d.get("id") == row["id"]),
             None,
         )
@@ -363,15 +407,15 @@ def bank_read(work, info, st, sids):
     saves it)."""
     place = own_bank(st)
     if place.kind == BANK_GITHUB:
-        reach = _json(bank_folder(work, BANK_REACH)) or {}
+        reach = bank_json(bank_folder(work, BANK_REACH)) or {}
         state = reach.get("state") if reach.get("repo") == place.repo else None
         return {"state": state or BANK_UNREACHABLE, "missing": 0}
     _forget_files(work, sids)
     info.pop(BANK_JOB, None)
-    parts, said = _page_parts(work, info, st)
+    parts, said = bank_page_parts(work, info, st)
     listed = bank_listed(st)
     wanted = {bank_part(sid) for sid in sids} | {p for x in listed for p in x.get("parts") or []}
-    held = _bring_parts(work, info, [p for p in sorted(wanted) if p in parts])
+    held = bank_bring_parts(work, info, [p for p in sorted(wanted) if p in parts])
     ids, changed = _merge_page(work, info, st, parts, held)
     for part in changed:
         os.makedirs(bank_folder(work, BANK_MERGED_DIR), exist_ok=True)
@@ -412,14 +456,19 @@ def bank_publish(work, info, st, today):
     job = info.get(BANK_JOB)
     if not isinstance(job, dict):
         return False
-    parts = dict(_page_parts(work, info, st)[0])
+    parts = dict(bank_page_parts(work, info, st)[0])
     for part in job["parts"]:
-        doc = _json(bank_folder(work, BANK_MERGED_DIR, part + ".json"))
+        doc = bank_json(bank_folder(work, BANK_MERGED_DIR, part + ".json"))
         if doc is None:
             return False  # nothing is taken off the list unless all of it goes
         parts[part] = bank_part_size(doc["files"])
         publish_json(work, bank_part_path(part), doc)
     index = {"parts": {p: parts[p] for p in sorted(parts)}}
+    told = (st.get(BANK_PAGE_KEY) or {}).get("told")  # the day it was said that it is large
+    if not told and sum(p.get("bytes") or 0 for p in parts.values()) >= BANK_LARGE_BYTES:
+        told = info[BANK_LARGE] = today.isoformat()
+    if told:
+        index["told"] = told
     publish_json(work, BANK_INDEX, dict({"kind": BANK_INDEX_KIND, "v": 1}, **index))
     for oid in job["ids"]:
         _filed(work, oid, today)
@@ -428,12 +477,24 @@ def bank_publish(work, info, st, today):
     return True
 
 
+def bank_large_say(info, st):
+    """The one line that tells the learner their page bank has grown large, from the job that found
+    it so; None in every other."""
+    if not info.get(BANK_LARGE):
+        return None
+    return (
+        "Your claims bank on this page now holds about %d claims, which is a lot for a page. It goes "
+        "on working; when you like, say \u201cmove my claims bank to GitHub\u201d and I will take "
+        "you through it." % bank_status(st)["claims"]
+    )
+
+
 def bank_place_asked(work, before, value):
     """Before `config.claims_bank` becomes the repository `value`: GitHub has said, in this work
     folder, that it is private. Dies with the line that asks it when nothing did."""
     if value in (None, BANK_PAGE, before):
         return
-    said = _json(bank_folder(work, BANK_PLACE_FILE)) or {}
+    said = bank_json(bank_folder(work, BANK_PLACE_FILE)) or {}
     if said.get("repo") == value and said.get("private") is True:
         return
     die(

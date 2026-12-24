@@ -2906,7 +2906,7 @@ def prep_own_bank(out):
         fix.append(
             "claims first: bring each file of `fetch.read` (`path`: in the learner's store) into its "
             "`save`, with the tool that reads the store's files into local files; one the store "
-            "lacks: repeat the read without it"
+            "lacks: repeat the read without it; with a `call`, one read call for each number"
         )
     if out["run"]:
         fetch["run"] = out["run"]
@@ -3396,6 +3396,15 @@ def sweeping(E, args):
     return {"result": trimmed(out), "publish": publish(E, work, out)}
 
 
+def bank_line(E, work):
+    """The one line on the learner's own claims bank: it gave this round nothing, or it has grown
+    large for a page; None when there is nothing to say."""
+    info = E.work_info(work)
+    return E.BANK_SAY.get(prep_mark(E, work).get("bank")) or E.bank_large_say(
+        info, E.current_ledger(work, info)[0]
+    )
+
+
 def prep_done(E, work, flags):
     """The round is ready: in prepare-only mode the one-line reply; with testing on, the store check."""
     nxt = {}
@@ -3407,12 +3416,12 @@ def prep_done(E, work, flags):
             reach = mark["library"] if "library" in mark else E.library_reach(next_folder(E, work))
             if reach != E.LIBRARY_REACHED:
                 line = LIBRARY_NOT.get(reach, LIBRARY_NOT[None])
-        bank = E.BANK_SAY.get(mark.get("bank"))
+        bank = bank_line(E, work)
         nxt["say"] = [{"line": "%s %s" % (line, bank) if bank else line, "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
-    elif prep_mark(E, work).get("bank") in E.BANK_SAY:
+    elif bank_line(E, work):
         # after a close: the one thing of the preparation the learner is told (ADR 0044)
-        nxt["say"] = [{"line": E.BANK_SAY[prep_mark(E, work)["bank"]], "as": "word for word"}]
+        nxt["say"] = [{"line": bank_line(E, work), "as": "word for word"}]
         nxt["send"] = "only the line in `say`, once the files are published"
     if flags["testing"]:
         nxt["read"] = [ref("requests.md", "testing mode: the store check, last of all", "§2")]
