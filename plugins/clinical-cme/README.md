@@ -82,14 +82,6 @@ Every answer has a sensible default, and everything can be changed later just by
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading
 and settings, and offers the first round.
 
-**Websites, once (two or three minutes, on a computer).** Claude then offers one more setting:
-a short list of medical websites it may read while it checks your answers against their
-sources. You add them yourself under **Settings → Capabilities → Allowed websites**, one at a
-time, as Claude shows them; then say **check my websites** and Claude names any you missed.
-Claude cannot remember from one chat to the next that you allowed a website, but this setting
-lasts. You can skip it: rounds work the same, and a source that cannot be read is marked "not
-verified".
-
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
@@ -98,6 +90,14 @@ topic comes back. Unless you choose another mix, two kinds of round take turns: 
 questions (about 20 minutes with feedback), then a full case on its own (about 25).
 
 **Next time** just say **quiz me** in a new chat.
+
+**Websites, once, after your first round (six or seven minutes, on a computer).** When your first
+round closes, Claude offers one optional setup: 43 medical websites that a small program in the
+plugin may open to check the facts in your feedback at their source. Say **set up my websites**,
+then or at any time. You add them yourself under **Settings → Capabilities → Allowed websites**,
+one at a time, as Claude shows them; then say **check my websites** and Claude names any you
+missed. The setting lasts. You can skip it: rounds work without it, but more facts may be marked
+"not verified".
 
 ### Full or Economy
 
@@ -124,7 +124,7 @@ mix, always take precedence.
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
 | You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved, and offers the reflection first if it was still to come. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
-| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. Then say **check my websites**: a site missing from your **Allowed websites** is named, so you can add it once and not be asked again (section 3). A link you give Claude yourself may still be asked about. |
+| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. Then say **check my websites**: a site missing from your **Allowed websites** is named, and once you have added it the plugin's own program can read it (section 3). A link you give Claude yourself may still be asked about. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches

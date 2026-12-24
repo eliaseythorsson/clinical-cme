@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-from .store import NEUTRAL, commit
+from .store import NEUTRAL, commit, step_now
 from .utilities import die, iso, load_json_arg, today_from
 from .work import current_ledger, job
 
@@ -16,11 +16,18 @@ from .work import current_ledger, job
 # The shell reads sources only from the hosts the learner's account allows ("Allowed websites",
 # ADR 0038), and a round must know, without a request, whether this learner has set them up.
 # `scripts/check_sites.py --json` asks the sites; `websites --result` stores what it found in
-# `config.websites`, and `open` and `start` print `websites` when there is something to do:
+# `config.websites`. What there is to do (websites_status):
 #
 #   never checked, or the last check found a site missing  -> {"state": "setup", ...}
 #   the last check found none missing, the list unchanged  -> nothing
 #   ... and the plugin's list has entries added since      -> {"state": "changed", "added": [...]}
+#
+# When it is said (issue #599, the owner's decision of 2026-12-24): nothing before a learner's first
+# round is closed. That close offers the setup, once (websites_offer), to whoever has not begun it;
+# a learner with rounds behind them gets the offer at their next close. WEBSITES_TOLD in the ledger
+# notes that close, and only after it do `open` and `start` print `websites` (websites_to_say: a
+# site the check left missing, or entries added since; never the offer again), and the lines that
+# name a site the account refused come (network.py, `start`'s `fetch_not_allowed`).
 #
 # Nothing is printed while the learner declined the setup (`config.websites_reminder` false), and
 # nothing where the plugin ships no list of sites for a learner to enter (`WEBSITES_LIST`, issue
@@ -30,6 +37,13 @@ from .work import current_ledger, job
 
 WEBSITES_LIST = "allowed_websites.txt"  # the entries a learner adds, beside the fetch gate (#593)
 WEBSITES_READ = "websites_setup.md"  # where the setup is (issue #599)
+# the offer, in the closing message of a round (issue #599); the words are the owner's to change
+WEBSITES_OFFER_SAY = (
+    "One optional setup, offered only this once: your Claude account can let Claude open %d medical "
+    "websites, so that more of the facts in your feedback are checked at their source. You add them "
+    "to a list in your settings, by hand, on a computer. It takes six or seven minutes, and the "
+    "setting lasts. Say \u201cset up my websites\u201d now or at any time. Rounds work without it."
+)
 WEBSITES_LIST_MAX = 256 * 1024  # bytes of the list read, as the gate's own MAX_LIST
 NO_HOST_NAME = "an entry that is no host name"  # check_sites.py's name for such an entry
 CHECK_HASH_RE = re.compile(r"^sha256:[0-9a-f]{16}$")
@@ -115,8 +129,8 @@ def listed_entry(host, entries):
 
 
 def websites_status(st, path=None):
-    """What `open` and `start` print as `websites`, or None when there is nothing to do (see the
-    section's head). `read`: the reference that holds the setup."""
+    """What is left to do about the websites, or None when there is nothing (see the section's
+    head). `read`: the reference that holds the setup."""
     cfg = st.get("config") or {}
     if cfg.get("websites_reminder") is False:
         return None
@@ -138,6 +152,40 @@ def websites_status(st, path=None):
     if added:
         return {"state": "changed", "added": added, "read": WEBSITES_READ}
     return None
+
+
+WEBSITES_TOLD = "websites_told"  # the ledger: {"on", "step", "offered"}, the close that offered it
+
+
+def websites_said(st):
+    """Whether the websites may be spoken of unasked: a round has been closed since the offer
+    exists (WEBSITES_TOLD), and the learner has not declined them."""
+    told = isinstance(st.get(WEBSITES_TOLD), dict)
+    return told and (st.get("config") or {}).get("websites_reminder") is not False
+
+
+def websites_to_say(st, path=None):
+    """What `open` and `start` print as `websites`, or None: websites_status for a learner who has
+    begun the setup (a check is stored). Never the offer, which is the close's."""
+    begun = isinstance((st.get("config") or {}).get("websites"), dict)
+    return websites_status(st, path) if begun and websites_said(st) else None
+
+
+def websites_offer(st, today, info):
+    """The close's offer of the setup ({"line"}), once, or None; notes in the ledger that this
+    close has passed (WEBSITES_TOLD). The same close run again gives the same answer, unless the
+    learner has begun or declined the setup since."""
+    step = step_now(info)
+    token = step["token"] if step else None
+    told = st.get(WEBSITES_TOLD) if isinstance(st.get(WEBSITES_TOLD), dict) else None
+    if told and not (token and told.get("step") == token and told.get("offered")):
+        return None
+    cfg = st["config"]
+    entries = websites_entries()
+    due = bool(entries) and cfg.get("websites_reminder") is not False
+    due = due and not isinstance(cfg.get("websites"), dict)
+    st[WEBSITES_TOLD] = {"on": iso(today), "step": token, "offered": due or bool(told)}
+    return {"line": WEBSITES_OFFER_SAY % len(entries)} if due else None
 
 
 def check_record(found, entries):
@@ -182,8 +230,8 @@ def check_record(found, entries):
 
 def cmd_websites(args):
     """`--result J`: store the record of `check_sites.py --json` in `config.websites` (the
-    ledger, into the publish set; the prepared round stands). Alone: print what `open` would
-    say, and what was stored, writing nothing."""
+    ledger, into the publish set; the prepared round stands). Alone: print what is
+    left to do, and what was stored, writing nothing."""
     today = today_from(args)
     work, info = job(args)
     st, _ = current_ledger(work, info)

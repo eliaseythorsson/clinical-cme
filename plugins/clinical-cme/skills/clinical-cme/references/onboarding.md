@@ -306,8 +306,6 @@ Tell the learner (show this):
   Yes: if this session can create scheduled tasks, create one matching `target_sessions_per_week`
   (days and time the learner names, their time zone) with the prompt "Run a clinical-cme round";
   confirm in one line. No scheduling here: say so, keep `reminders` true for a later session.
-- **Websites, once** (where the plugin ships its list): `websites_setup.md`. Offer it after the
-  page is made; "not now" is fine, and the first round never waits for it.
 - Offer the first round now. After its feedback, ask whether it felt too easy, about right or
   too hard. Too easy or too hard: ask what they would add to "where you are", and save their
   words with `settings --profile '{"journey": "…"}'` (`requests.md` §1). The difficulty is

@@ -147,6 +147,7 @@ from .utilities import (
     save_text,
     today_from,
 )
+from .websites import websites_offer
 from .work import (
     ANKI_DIR,
     ANKI_FILE,
@@ -1200,7 +1201,11 @@ def cmd_close(args):
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
-    net = suggest_network(st, today, info)  # sites to add to Allowed websites, at most once a week
+    offer = websites_offer(st, today, info)  # the websites' setup, offered once (#599)
+    if offer:
+        res["websites_offer"] = offer
+    # sites to add to Allowed websites, at most once a week, never beside that offer
+    net = None if offer else suggest_network(st, today, info)
     if net:
         res["network"] = net
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
