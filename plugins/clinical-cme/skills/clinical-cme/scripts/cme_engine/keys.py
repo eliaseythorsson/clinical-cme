@@ -40,6 +40,10 @@ from .utilities import die, domain_of, is_case, read_text
 # reads for it in the feedback, an action in at most RUBRIC_STEP_MAX_WORDS words. The element is
 # what the examiner marks against and is never printed; a rubric written before steps has none.
 
+# An element that a guideline and an endorsed review answer differently (issue #795) opens with the two
+# claims, `- either [qc1, b3]: the decision, reasoned from one of them`: either answer is a hit when
+# the learner reasons for it. The ids are taken off the element (`either`, the two).
+
 KEY_RE = re.compile(
     r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->",
     re.S,
@@ -79,6 +83,10 @@ RUBRIC_STAGE_RE = re.compile(
 )
 RUBRIC_STEP_SEP = " :: "  # the element, then the step the learner reads (issue #749)
 RUBRIC_STEP_MAX_WORDS = 20
+RUBRIC_EITHER_RE = re.compile(
+    r"^either[ \t]*\[[ \t]*([\w.-]+)[ \t]*,[ \t]*([\w.-]+)[ \t]*\][ \t]*:", re.I
+)
+RUBRIC_EITHER_OPEN_RE = re.compile(r"^either[ \t]*\[", re.I)
 RUBRIC_TYPES = ("focused", "case")  # an MCQ's key is its correct option: it has no rubric
 RUBRIC_MARKS = ("hit", "partial", "missed")  # ✓ ◐ ✗ in the feedback
 
@@ -384,7 +392,7 @@ def _stems_again(headers, plan):
 
 
 def parse_rubrics(text, where="sealed file"):
-    """The rubric blocks of one sealed file: ({id: [{"element", "step"?, "stage"?}]}, [problems]),
+    """The rubric blocks of one sealed file: ({id: [{"element", "step"?, "either"?, "stage"?}]}, [problems]),
     the elements in the order written. An element's step is what follows its last " :: " (issue
     #749); a line that only starts or ends with the separator is an element. The problems name
     the file, the key and an element's number, never its words."""
@@ -422,6 +430,16 @@ def parse_rubrics(text, where="sealed file"):
                         "most %d (references/standards.md rule 9)"
                         % (where, kid, len(elements) + 1, words, RUBRIC_STEP_MAX_WORDS)
                     )
+            two = RUBRIC_EITHER_RE.match(entry["element"])
+            rest = entry["element"][two.end() :].strip() if two else ""
+            if rest and two.group(1) != two.group(2):
+                entry.update(element=rest, either=[two.group(1), two.group(2)])
+            elif RUBRIC_EITHER_OPEN_RE.match(entry["element"]):
+                problems.append(
+                    "%s, key %s: rubric element %d opens with 'either [' and not with two claims and "
+                    "the decision, 'either [qc1, qc2]: …' (author_claims.md §3)"
+                    % (where, kid, len(elements) + 1)
+                )
             if stage:
                 entry["stage"] = stage
             elements.append(entry)

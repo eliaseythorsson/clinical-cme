@@ -87,7 +87,12 @@ blocks: the examiner writes those.
   decision point of the sub-topic instead.
 - **No word of rank or comparison** ("main", "best", "first-choice", "equal", "only", "superior")
   unless a cited claim holds it. Say no more than the claim says: keep its qualifiers, add none.
-- **Where sources disagree, say so** and cite both.
+- **Where sources disagree, say so** and cite both. **A guideline and an
+  `endorsed` review**: neither decides. In a focused question or the
+  case, open the rubric element with both claims, `- either [lib-1, pas-2]: <the decision,
+  reasoned from one of them> :: <step>`; the key, the `model` and its `teach` block cite both and
+  say why they differ. On a dose, threshold or figure the signed claim decides; neither signed:
+  another point.
 - A key rests on tier 1 or tier 2 claims, or on a tier 3 fact with two independent sources
   (§2.3); tier 3 may deepen the teaching.
 

@@ -2293,7 +2293,10 @@ def _claims_step(bank, action, clinicians, points):
 # (as expert opinion) only with one: another claim that a reader judged to state the same fact,
 # with the same figures, from a document shown to be independent, itself at hand and corroborated
 # or signed (`same_fact`, #796; a shared `fact` label or another title settles nothing). A second
-# source is no second reading: a tier 3 dose, threshold or figure needs both.
+# source is no second reading: a tier 3 dose, threshold or figure needs both. A tier 3 claim whose
+# document a physician chose for the library (`endorsed`, #795) needs no second source: it carries
+# a key and a card once corroborated or signed, a dose, threshold or figure of it by the rule for
+# figures and nothing more, and is not taught before that.
 # Contested: nothing until it is read again; demoted (contested after a signature): what a
 # corroborated claim may, until it is signed again. A round that read the claim again and agrees
 # (`round`) may do with it what a corroborated claim may, contested or not, but a
@@ -2344,12 +2347,17 @@ def claim_uses(bank, cid, round=None, signed_only=False):
             return out
     elif level == "checked" and mine:
         level = "corroborated"
-    twin = True
     gated = claim_needs_signature(c)
-    if gated and c["tier"] == 3:
-        twin = _claim_second_source(bank, c, round)
-        if not twin:
-            out["why"].append("a dose from a review article needs a second, independent source")
+    # a figure: signed, or two separate readings agree on it and nobody read it differently (#840)
+    agreed = level != "checked" and c["standing"] != "contested" and not signed_only
+    signed = not gated or level == "signed" or agreed
+    # a review that a physician chose for the library needs no second source (#795): its claim, read by
+    # a second reader, keys as a guideline's does, and its figure is taught once the figure may be used
+    chosen = claim_expert(c) and c.get("endorsed") is True
+    second = claim_expert(c) and _claim_second_source(bank, c, round)
+    twin = not (gated and claim_expert(c)) or second or (chosen and signed)
+    if not twin and not (chosen and level != "checked"):
+        out["why"].append("a dose from a review article needs a second, independent source")
     out["teach"] = twin
     if level == "checked":
         out["why"].insert(
@@ -2358,9 +2366,6 @@ def claim_uses(bank, cid, round=None, signed_only=False):
             "and agrees",
         )
         return out
-    # two separate readings agree on it, and nobody read it differently (#840)
-    agreed = not signed_only and c["standing"] != "contested"
-    signed = not gated or level == "signed" or agreed
     if not signed and not signed_only:
         out["why"] = [w for w in out["why"] if w != CLAIM_DEMOTED_WHY] + [CLAIM_UNSETTLED_WHY]
     elif not signed:
@@ -2370,7 +2375,7 @@ def claim_uses(bank, cid, round=None, signed_only=False):
             else "a figure in a %s claim (a possible dose or cut-off) is keyed and carded only "
             "once a physician has signed it" % c["kind"]
         )
-    expert = c["tier"] == 3 and _claim_second_source(bank, c, round)
+    expert = second or chosen
     if c["tier"] == 3 and not expert:
         out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
@@ -2401,7 +2406,9 @@ def claim_card_waits(bank, cid, round=None):
     if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
         return False
     now = claim_uses(bank, cid, round, signed_only=True)
-    if now["card"] or not now["teach"]:
+    # an endorsed review's figure is not taught before it is signed, and needs nothing else (#795)
+    alone = c.get("endorsed") is True and (c["standing"] == "corroborated" or c.get("demoted"))
+    if now["card"] or not (now["teach"] or alone):
         return False
     signed = dict(c, standing="signed", demoted=False)
     after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}

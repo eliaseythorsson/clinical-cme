@@ -61,8 +61,8 @@ One JSON object per line, one per claim of the list, in its order, into the outp
 ```
 
 `says` is required for every verdict but `confirmed`, `tried` for `unreachable`, and `reading` for
-a confirmed claim that states a figure or whose `kind` is `dose` or `threshold`: you are its second
+a confirmed claim that states a figure or whose `kind` is `dose` or `threshold`: you are the second
 reader (`figure_form.md`, read before you write; `form_id` in the list is the engine's). **You wrote
 the claim yourself** (no helper agents): no `reading`. No other field, no markup. A claim without a
-line holds up the round. Your verdict may go to the claims bank, where other
+line holds up the round. Your line may go to the bank, where other
 rounds count it: confirm only what you saw.
