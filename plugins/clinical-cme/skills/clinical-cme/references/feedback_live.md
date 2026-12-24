@@ -94,9 +94,9 @@ a section of its own: each link sits **inline, beside what it belongs to**.
   Figures, Q2 -->`): a finding with a verified link gets it; one marked "none found" gets none.
 - **Your own search**, once the part's answers are in: when an answer exposed a gap on a
   visual finding the author did not foresee (the learner misread or did not know a sign that
-  the text describes), search for a figure of it by the routes and the verification of
-  `evidence_figures.md`: kept only if its page was reached and its text or caption states the
-  finding; never a guessed link. Nothing verified → no link, and nothing said about it.
+  the text describes), search for a figure of it by the routes of `evidence_figures.md`,
+  kept only as `evidence_figures.md` step 3 says; never a guessed link. Nothing kept → no
+  link, and nothing said about it.
 - **The cap** is `figures.round` in the `start` output. Full (`round` null): the kit's prepared
   figures (up to 3), and those you find for a gap **on top**. Economy (`round` 1): **one figure
   per round in all**, prepared and found together, a card's figure included (rule 13); a gap

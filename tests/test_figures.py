@@ -420,3 +420,43 @@ def test_the_draft_carries_each_items_figures_beside_it(rnd):
         "CASE-FIG" not in text and "Figures, Q1" not in text
     )  # the case stays sealed; Q1 has none
     assert "[live: figures for Q2:" in text
+
+
+# ---- Radiopaedia and LITFL: a link shown, never a page read (ADR 0016, owner 2026-12-24) ------------
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.join(ROOT, "plugins", "clinical-cme")
+REFERENCES = os.path.join(PLUGIN, "skills", "clinical-cme", "references")
+LINK_ONLY = ("radiopaedia.org", "litfl.com")
+
+
+def reference(name):
+    path = os.path.join(REFERENCES, name)
+    with open(path, encoding="utf-8") as f:
+        return " ".join(f.read().split())
+
+
+def test_the_link_only_sites_stay_off_the_lists_of_what_is_read():
+    """They are linked, not fetched: condition 2 of the gate's list (no wiki, no blog platform)
+    stands without an exception, and a learner has no website to allow for them."""
+    for name in ("fetch_hosts.txt", "allowed_websites.txt"):
+        with open(os.path.join(PLUGIN, "hooks", name), encoding="utf-8") as f:
+            entries = [line.split("#")[0].strip().lstrip(".") for line in f]
+        assert len([e for e in entries if e]) > 20, name
+        for host in LINK_ONLY:
+            assert not [e for e in entries if e == host or e.endswith("." + host)], (name, host)
+
+
+def test_the_figures_brief_links_them_from_a_search_and_lets_them_settle_nothing():
+    brief = reference("evidence_figures.md")
+    for host in LINK_ONLY:
+        assert "`%s`" % host in brief
+    for words in (
+        "never fetched",
+        "a web search listed it",
+        "its title there names the finding",
+        "never the source of an answer, a dose, a threshold or a tier",
+    ):
+        assert words in brief, words
+    # the examiner's own search keeps the same rule, not a second one of its own
+    assert "`evidence_figures.md` step 3" in reference("feedback_live.md")

@@ -44,3 +44,45 @@ the learner reads about something they never see. Decided with the learner on 20
 - **Recorded like reading and listening.** The examiner lists the figures given in `round.json`
   as `figures`; `save` writes them into the session document (never the ledger), and the page
   lists them under "Reading, listening & figures" with a viewed toggle kept in the browser.
+
+## Radiopaedia and LITFL: linked, never read (2026-12-24)
+
+The shell reader (ADR 0038) refuses both sites: they are not on the gate's list, whose condition 2
+keeps out wikis and blog platforms. So a checker that could no longer read them gave no figure from
+them, and an ECG or imaging finding often ended as "none found". The owner trusts both, and decided
+on 2026-12-24 that they be used if they are usable and help.
+
+**Decision.** One narrow exception to the verification rule above, for `radiopaedia.org` and
+`litfl.com` only: a figure link there is kept without its page being read when a web search listed
+that address and the title the search gives names the finding. No tool fetches either site. They come
+after the pages a checker can read, and before a page behind a sign-in. They show a finding; they are
+never the source of an answer, a dose, a threshold or a claim's tier.
+
+**The gate's list is unchanged.** Nothing is fetched, so condition 2 needs no exception, and a learner
+has no website to allow. `tests/test_figures.py` pins both.
+
+**What their terms say** (read 2026-12-24 through a web tool, some of it stored copies; in our words):
+
+- Radiopaedia (terms of 20 August 2022; content CC BY-NC-SA 3.0): the site is not offered as a data
+  set for machine learning or for bulk download by a script, and it may block automated access that it
+  has not authorised. It agrees in advance to links that open the site full-screen, outside a frame,
+  and suggest no endorsement; it can withdraw that. The learner's page opens a figure link in a new
+  tab, so it is such a link.
+- LITFL (about page and disclaimer; CC BY-NC-SA 4.0): no clause on automated access, on AI or on links
+  to it was found.
+- Neither site's `robots.txt` was read: the web tool and the shell were both refused.
+
+**What was measured** (2026-12-24; ten made-up findings, five ECG and five imaging; one search each
+for open pages, and one limited to the two sites for eight of them):
+
+| | Findings with a link |
+|---|---|
+| Open articles whose text, read by the shell reader, states the finding | 8 of 10 (the other two articles were not reached: Europe PMC answered with an error) |
+| Radiopaedia or LITFL, by the title in a search | 10 of 10 |
+
+So the gain is the findings the first route misses, and a teaching page in place of one patient's case
+report. What the figure on a linked page looks like was not checked.
+
+**Considered.** Adding the hosts to the gate's list: refused, as reading them adds nothing a title does
+not already say, Radiopaedia reserves the right to block it, and each learner would have to allow two
+more websites.
