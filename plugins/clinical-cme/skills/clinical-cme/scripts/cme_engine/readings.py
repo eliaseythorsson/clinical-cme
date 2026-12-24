@@ -287,7 +287,7 @@ def _unit(s, at):
         out.append("/" + (_UNITS.get(word) or "~" + word.rstrip(".,;:)")))
         end = m.start(1) + (len(word) if word in _UNITS else len(word.rstrip(".,;:)")))
     after = s[end : end + 2]
-    if out and after and not re.match(r"[\s,;:)\]+⟨-]|\.(?![A-Za-z])", after):
+    if after and not re.match(r"[\s,;:)\]+⟨-]|\.(?![A-Za-z])", after):
         raise NotRead
     return tuple(out), end
 

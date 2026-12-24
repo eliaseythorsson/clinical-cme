@@ -234,6 +234,8 @@ SAID = [  # (the claim's words after "In adults on widgetol, ", what the reading
     ("treat below 10 × 10⁹/L", [("10", "<", "×10^6/L")], "unit"),
     ("stop when the clearance is below 30 mL/min/1.73 m²", [("30", "<", "mL/min/1.73 m2")], None),
     ("stop when the clearance is below 30 mL/min/1.73 m²", [("30", "<", "mL/min")], "unit"),
+    ("treat below 10⁹/L", [("10", "<", "")], "form"),
+    ("give 5 mg·kg⁻¹", [("5", "", "mg")], "form"),
     # the signs: minus, and comparison
     ("treat at a score of −2.5 or below", [("-2.5", "≤", "")], None),
     ("treat at a score of −2.5 or below", [("2.5", "≤", "")], "number"),
