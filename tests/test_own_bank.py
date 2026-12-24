@@ -18,7 +18,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from test_claims_out import wid
+from test_claims_out import wid as author_claim
 from test_claims_plan import claim, learner, plan_subtopics
 from test_claims_submit import ON, PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
@@ -189,6 +189,11 @@ def on_github(w, hub, day=DAY):
     return settings(w, REPO, day=day)
 
 
+def wid(cid, **fields):
+    """A claim as the bank holds it."""
+    return author_claim(cid, **dict({"standing": "checked", "checked": "2026-10-01"}, **fields))
+
+
 def bank_text(*claims):
     return "".join(json.dumps(c) + "\n" for c in claims)
 
@@ -253,7 +258,8 @@ def store_ledger(nxt):
 
 def played(tmp_path, tag="ALPHA", hub=None, config=None):
     """A round prepared with `tag`'s claims, played and saved; what the save printed."""
-    nxt = Next(tmp_path).setup(config=dict({"claims_first": True}, **(config or {})))
+    (tmp_path / "w").mkdir()
+    nxt = Next(tmp_path / "w").setup(config=dict({"claims_first": True}, **(config or {})))
     if hub:
         on_github(nxt, hub)
     write_round(nxt, tag)
@@ -273,9 +279,7 @@ READ_FILE = cme.bank_readings_path(wid("x")["point"])
 
 def bank_with_the_rounds_claims(standing="checked"):
     """The bank claims that write_round's round has read again."""
-    return bank_text(
-        *(wid("lib-1-%016x" % n, standing=standing, checked="2026-10-01") for n in (1, 2, 3))
-    )
+    return bank_text(*(wid("lib-1-%016x" % n, standing=standing) for n in (1, 2, 3)))
 
 
 def test_what_a_round_adds_reaches_the_repository_after_the_save_and_only_once(tmp_path, hub):
@@ -359,12 +363,13 @@ def test_two_sessions_that_write_at_once_lose_nothing(tmp_path, hub):
         fh.write(bank_text(wid("second", statement="BRAVO widgets are blue.")))
     hub.git("commit", "-aqm", "other", cwd=other)
     real = shutil.which("git")
-    (tmp_path / "bin" / "git").write_text(
-        '#!/bin/sh\ncase " $* " in *" push "*) if [ ! -e {0}/once ]; then touch {0}/once; '
-        "{1} -C {0}/other push -q origin HEAD:main; fi;; esac\nexec {1} \"$@\"\n".format(
-            tmp_path, real
-        )
-    )
+    lines = [
+        "#!/bin/sh",
+        f'case " $* " in *" push "*) if [ ! -e {tmp_path}/once ]; then touch {tmp_path}/once',
+        f"{real} -C {tmp_path}/other push -q origin HEAD:main; fi;; esac",
+        f'exec {real} "$@"',
+    ]
+    (tmp_path / "bin" / "git").write_text("\n".join(lines) + "\n")
     (tmp_path / "bin" / "git").chmod(0o755)
     code, said, err = hub.sh(out["bank"]["run"])
     assert code == 0 and said[0]["claims"] == 3, err
@@ -386,7 +391,8 @@ def test_a_claim_the_owner_set_aside_does_not_come_back(tmp_path, hub):
     nxt, out = played(tmp_path, hub=hub)
     doc = nxt.read_json(cme.CLAIMS_SUBMISSION_FILE)
     gone = doc["claims"][0]["id"]
-    hub.push({"quarantine/claims/CARD/x.jsonl": bank_text({"id": gone})})
+    aside = {"quarantine/claims/CARD/x.jsonl": bank_text({"id": gone})}
+    hub.push(dict(aside, **{POINT_FILE: bank_with_the_rounds_claims()}))
     nxt.publish()
     code, said, _ = hub.sh(out["bank"]["run"])
     assert code == 0 and said[0]["refused"] == 1 and said[0]["claims"] == 2
@@ -412,10 +418,10 @@ class Page:
         """A new session on the page: only what every job reads."""
         self.nxt.forget_job()
         shutil.rmtree(self.nxt.store())
-        os.makedirs(self.nxt.store())
+        os.makedirs(self.nxt.store("data"))
         for name in ("state.json", "page.json", "prepared.json"):
             if (self.folder / "data" / name).is_file():
-                self.read("data/" + name, self.nxt.store(name))
+                self.read("data/" + name, self.nxt.store("data", name))
         return self.nxt.run_json(
             *("--today", day, *(more or ("open",)), "--work", self.nxt.path),
             *("--store", self.nxt.store(), "--version", str(self.version)),
@@ -454,17 +460,20 @@ def bring(page, asked):
 def prepare_next(page, day, tag, n):
     """In the open job: the next round planned, the bank brought in, the round written, stashed."""
     nxt = page.nxt
-    nxt.run("--today", day, "prepare", "--work", nxt.path)
+    nxt.run("--today", day, "prepare", "--work", nxt.path, "--allow-unreflected")
     asked = nxt.run_json("claims", "--work", nxt.path)
     bring(page, asked["read"])
     got = nxt.run_json("claims", "--work", nxt.path, "--fetched")
     import examples
 
     current = nxt.pub("data", "state.json")
-    st = nxt.read_json(current) if os.path.isfile(current) else nxt.read_json("store", "state.json")
+    st = nxt.read_json(current) if os.path.isfile(current) else nxt.read_ledger()
     for name, text in examples.sealed_files(st, nxt.read_json("next", "plan.json")).items():
         nxt.write(os.path.join("next", name), text)
     write_round(nxt, tag, n)
+    info = nxt.read_json("work.json")
+    info.pop("engine_files", None)  # write_round has written a plan's claims of its own
+    nxt.write("work.json", info)
     _, out = nxt.finish()
     assert out["stashed"] is True
     return asked, got
@@ -519,8 +528,8 @@ def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path)
     page.open(day="2026-11-04")
     prepare_next(page, "2026-11-04", "BRAVO", 1)
     # another device saves first: it put a claim into the same part
-    part = cme.bank_part(wid("x")["point"])
-    (page.folder / "data" / "bank").mkdir()
+    part = cme.bank_part(cme.claim_subtopic(wid("x")["point"]))
+    (page.folder / "data" / "bank").mkdir(exist_ok=True)
     doc = cme.bank_part_doc(part, {POINT_FILE: bank_text(wid("other"))})
     (page.folder / "data" / "bank" / (part + ".json")).write_text(json.dumps(doc))
     st = page.json("data/state.json")

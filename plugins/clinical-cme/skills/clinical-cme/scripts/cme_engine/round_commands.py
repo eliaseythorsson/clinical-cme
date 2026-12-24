@@ -10,9 +10,9 @@ import os
 import re
 import sys
 
+from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import own_bank
-from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     anki_text,

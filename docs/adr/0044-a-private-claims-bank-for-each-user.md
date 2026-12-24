@@ -1,0 +1,39 @@
+# A private claims bank for each user
+
+Replaces ADR 0032 (one public bank that every learner's rounds add to), and parts of ADR 0033 as said below. Decided by the owner on 2026-12-24 (#821); this record is written with the first step, #837.
+
+A shared bank needed an inbox, submissions, invitations, agreement between accounts and a nightly job, and its claims were public although the terms of some of their sources do not settle that. One learner used it.
+
+## Decision
+
+- **Each user has a bank of their own, and it is private.** Nothing is contributed to anyone else's.
+- **One setting names it**, `config.claims_bank`: `"page"`, the user's own store, or `"owner/name"`, a private GitHub repository. Null, the default for now, leaves a ledger exactly as it was, with the shared bank and its inbox, until those are removed (#839). Moving an existing user is that one setting; a round prepared before it is played and saved after it.
+- **One layout.** Both places hold the same files under the same paths (`claims/`, `readings/`, `candidates/`). In the work folder they lie as they always have, so what reads claims does not know the place. `bank_place.py` reads the setting, `bank_merge.py` merges, `bank_own.py` and `scripts/bank_repo.py` know the places.
+- **A round never edits the bank: it leaves a document.** The save and the close put what the round adds (claims, readings, live findings, claims in doubt) into the user's store in the same publish as the ledger, and the ledger lists it until it has been merged. So nothing is written before the round is played, a failed write is made again at the next preparation, and a document merged twice adds nothing.
+- **A repository is written by the session**, after the publish: a sparse fetch of the few files, the merge, one commit, a push to the default branch. If somebody pushed first, it fetches and merges again.
+- **A page is written by the next preparation**, which has the files at hand, in one publish pinned to the page's version. If another device saved first, the merged files are dropped and the document stays listed.
+- **A page's files have opaque names** (64 parts by a hash of the sub-topic): a tool call shows the names of the files it reads, and a sub-topic's would tell the learner what the next round is on.
+- **Never a public repository.** It is asked of GitHub when the setting is made and before anything is sent, and only the answer "private" is a yes. A place that answers "public" is not read either. The stored setting is checked before it goes into a command.
+- **A bank that is empty or out of reach stops nothing.** The round is written from the sources, and one line says so.
+
+## What of ADR 0033 still holds
+
+Kept: a later session's reading corroborates; the draw by which a round reads claims again, and the three more that are due; contested at once when an unsigned claim is read differently; a signature is not final; editing a signed claim; comments; every amendment on figures.
+
+Gone, for a bank of one's own: the inbox and its guards (300 claims a day, 1 MB), invitations, the nightly merge, and sending as something that cannot be turned off. "Every learner" in its rules now means the user's own later rounds.
+
+Not decided here: whether a dose or threshold needs a signature (#840), and the signing page (#841). Until #840 the rule of ADR 0033 stands.
+
+## Considered
+
+- *The whole bank as one file on the page*: every round would fetch all of it.
+- *Merging into the page at the save*: the save would have to read the bank's files while the learner waits.
+- *Submissions as branches or files in the repository, merged by a job*: a second inbox, and a claim would not be there for the next round.
+- *A pull request for each round*: a private repository's checks draw on a monthly allowance (#835).
+
+## Consequences
+
+- A push goes to the default branch with the engine's own check of the files it touches, not the bank's full check. A rule on the repository that demands pull requests would stop it.
+- A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
+- Live findings and claims in doubt wait in `candidates/`. On a page nothing reads them yet (#839).
+- How much a page can hold is not measured (#838).

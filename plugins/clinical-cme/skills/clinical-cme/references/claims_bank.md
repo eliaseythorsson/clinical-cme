@@ -1,0 +1,25 @@
+# The learner's own claims bank
+
+Read this when the learner names, moves or asks about a claims bank of their own (ADR 0044). In a
+round and a preparation `turn`'s `next` says all there is to do.
+
+`config.claims_bank` names it, in force only with `claims_first` on; it leaves the prepared round
+standing:
+
+- `"page"`: their own store (the Clinical CME page, or their folder).
+- `"owner/name"`: a private GitHub repository of theirs. `settings` takes it only once GitHub has
+  said that it is private, and gives the line that asks (`scripts/bank_repo.py check`). A private
+  repository answers only a session it is attached to: add it first, for writing, where you have a
+  tool for that. It is asked again before every write; a repository made public since is neither
+  read nor written.
+- null: none named. The shared bank and its inbox are used as before.
+
+While it is set, `claims_inbox` is not used and nothing goes to anyone else.
+
+What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
+in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's
+`claims_out` lists it until it is in the bank: a repository gets it by the line in `next.bank` after the
+publish, a bank on the page at the next preparation. A failure needs nothing: it is tried again.
+
+`settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
+`claims` and `bytes` (from the ledger's `claims_page`).

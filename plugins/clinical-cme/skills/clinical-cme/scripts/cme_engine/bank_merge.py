@@ -75,10 +75,16 @@ def bank_out_problem(doc):
 
 def bank_out_subtopics(doc):
     """The sub-topics whose bank files a document needs; those of a line out of form left out."""
-    points = [x.get("point") for k in ("claims", "readings", "disputed") for x in doc[k]
-              if isinstance(x, dict)]
+    points = [
+        x.get("point")
+        for k in ("claims", "readings", "disputed")
+        for x in doc[k]
+        if isinstance(x, dict)
+    ]
     # by the format's own pattern: a sub-topic goes into a path
-    return sorted({claim_subtopic(p) for p in points if isinstance(p, str) and CLAIM_POINT_RE.match(p)})
+    return sorted(
+        {claim_subtopic(p) for p in points if isinstance(p, str) and CLAIM_POINT_RE.match(p)}
+    )
 
 
 def bank_rels(doc):

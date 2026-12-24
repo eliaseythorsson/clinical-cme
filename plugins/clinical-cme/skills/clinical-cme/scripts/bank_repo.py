@@ -66,7 +66,14 @@ TRIES = 6  # pushes, each on a fresh fetch
 STALL = ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30"]
 GH_LOGIN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 WHO = ["-c", "user.name=clinical-cme", "-c", "user.email=clinical-cme@users.noreply.github.com"]
-PLAIN = ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false"]
+PLAIN = [
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.autocrlf=false",
+]
 ASIDE_DIR = "quarantine/claims"  # lines the bank's owner set aside: their ids never come back
 ASIDE_ID_RE = re.compile(r'"id"\s*:\s*"([^"\\]+)"')
 
@@ -223,7 +230,9 @@ class Clone:
         for step in steps:
             if run(["git"] + (PLAIN if step[0] == "add" else []) + step, self.folder)[0]:
                 return False
-        return not remote(["push", "-q", "origin", "HEAD:refs/heads/" + self.branch], self.folder)[0]
+        return not remote(["push", "-q", "origin", "HEAD:refs/heads/" + self.branch], self.folder)[
+            0
+        ]
 
 
 def scratch(work):
@@ -369,7 +378,10 @@ def cmd_add(args):
     left = len(docs) - len(merged) + damaged
     print(
         json.dumps(
-            dict({"ok": not left, "state": state, "merged": len(merged), "left": left}, **said(merged))
+            dict(
+                {"ok": not left, "state": state, "merged": len(merged), "left": left},
+                **said(merged),
+            )
         )
     )
     return 1 if left else 0

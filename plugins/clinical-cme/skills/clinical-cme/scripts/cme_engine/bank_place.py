@@ -22,11 +22,15 @@ from .utilities import die
 
 BANK_PAGE = "page"
 BANK_GITHUB = "github"
-BANK_PLACE_FILE = "place.json"  # in W/claims_bank/: what GitHub said of the place, bank_repo.py check
+BANK_PLACE_FILE = (
+    "place.json"  # in W/claims_bank/: what GitHub said of the place, bank_repo.py check
+)
 Place = collections.namedtuple("Place", "kind repo")  # repo: None for the page
 
 # GitHub's own form of an owner and a repository's name: it goes into addresses and command lines
-BANK_REPO_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.{1,2}\Z)[A-Za-z0-9._-]{1,100}\Z")
+BANK_REPO_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.{1,2}\Z)[A-Za-z0-9._-]{1,100}\Z"
+)
 BANK_REFUSED = {
     x.replace("https://github.com/", "").lower() for x in (CLAIMS_BANK_REPO, SKILL_REPO)
 }
@@ -51,7 +55,9 @@ def bank_place_problem(value):
             '"owner/name", or null'
         )
     if value.lower() in BANK_REFUSED:
-        return "config.claims_bank: %s is a public repository; a claims bank of one's own is private"
+        return (
+            "config.claims_bank: %s is a public repository; a claims bank of one's own is private"
+        )
     return None
 
 

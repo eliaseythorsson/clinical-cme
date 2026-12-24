@@ -23,7 +23,7 @@ from .constants import CLAIMS_BANK_DIR
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
-# ---------------------------------------------------------------- the learner's own claims bank: a round reads it and adds to it (ADR 0044)
+# ---------------------------------------------------------------- a round and the learner's own bank (ADR 0044)
 #
 # Reading, before a round is written: bank_fetch says what to bring (the parts of a page bank, by the
 # tool that reads the page's files; the files of a repository, by scripts/bank_repo.py), and
