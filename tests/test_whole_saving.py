@@ -199,19 +199,25 @@ def with_bank(run, path):  # noqa: F811
 
 
 def test_an_input_that_is_a_worktree_is_saved_with_its_files(run, clone):  # noqa: F811
-    bank = clone.parent / "bank"
-    for place in (bank / "claims" / "trial", bank / "idx"):
-        place.mkdir(parents=True)
-    for name in ("claims/trial/a.jsonl", "idx/b.jsonl", "lock"):  # left out of a run, not of it
-        (bank / name).write_text("{}\n", encoding="utf-8")
-    (bank / ".git").write_text("gitdir: /nowhere\n", encoding="utf-8")
+    home, bank = clone.parent / "home", clone.parent / "bank"
+    git(clone.parent, "init", "-q", str(home))
+    for place in ("claims/trial", "idx"):  # left out of a run, not of its inputs
+        (home / place).mkdir(parents=True)
+    names = ["claims/trial/a.jsonl", "idx/b.jsonl", "lock"]
+    for name in names:
+        (home / name).write_text("{}\n", encoding="utf-8")
+    git(home, "add", "-A")
+    git(home, "-c", "user.name=a", "-c", "user.email=a@localhost", "commit", "-q", "-m", "a")
+    git(home, "worktree", "add", "-q", "--detach", str(bank))
     with_bank(run, bank)
     run("save")
-    git(clone, "worktree", "add", "-q", "--detach", str(clone.parent / "tree"))
-    shutil.copyfile(str(clone.parent / "tree" / ".git"), str(bank / ".git"))  # a true one
-    run("save")
     copy = afresh(clone) / "inputs" / "bank"
-    assert sorted(p.name for p in copy.rglob("*") if p.is_file()) == ["a.jsonl", "b.jsonl", "lock"]
+    found = [p.relative_to(copy).as_posix() for p in copy.rglob("*") if p.is_file()]
+    assert sorted(found) == names
+    # and a plain clone without its history
+    with_bank(run, home)
+    run("save")
+    assert not (clone / "inputs" / "bank" / ".git").exists()
 
 
 @pytest.mark.parametrize("how", ["another clone", "an older commit"])

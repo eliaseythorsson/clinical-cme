@@ -35,10 +35,8 @@ EVERY = 3600  # seconds between two savings
 LARGE = 45 * 1024 * 1024  # bytes above which a file goes in pieces: GitHub refuses 100 MB
 AT_ONCE = 400 * 1024 * 1024  # bytes of new files in one push
 INPUTS = ("index", "bank", "judged_on", "sources", "skip", "blueprint")
-NOWHERE = {
-    "__pycache__",
-    ".git",
-}  # a worktree has a file `.git`: git would take its folder for a link
+# at any depth; a worktree has a file `.git`, and git would take its folder for a link
+NOWHERE = {"__pycache__", ".git"}
 # of the run folder itself, by their paths in it
 NOT_SAVED = {"idx", "trial"}
 NOT_FILES = {"lock", "advlock", "savelock", "settlelock", "heartbeat", "saved.json", "pics/lock"}
