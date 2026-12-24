@@ -43,7 +43,6 @@ from .cards import (
     write_deck,
 )
 from .claims_checks import checks_key_claims
-from .claims_format import claim_needs_signature
 from .claims_signing import (
     SIGNING_SETUP,
     cards_unsigned_at_close,
@@ -132,7 +131,7 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .signatures import own_signing, signing_answers
+from .signatures import own_signing, signing_answers, signing_keep
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -822,34 +821,25 @@ def _save_answers(work, st):
     them after those behind a card (#841): into the ledger (in place), by id and point."""
     if not own_signing(st):
         return
-    cited = {}
+    parts, cited, figures = round_claims(work) or {}, {}, {}
     for name in SEALED_FILES:
-        path = in_work(work, name)
-        for ids in checks_key_claims(read_text(path)).values() if path else ():
-            cited.update(dict.fromkeys(ids))
+        path, part = in_work(work, name), parts.get(name)
+        ids = (part.get("ids") if isinstance(part, dict) else None) or {}  # a key cites by its own
+        keys = (
+            [cid for x in checks_key_claims(read_text(path)).values() for cid in x] if path else []
+        )
+        cited.update(dict.fromkeys(ids.get(cid, cid) for cid in keys))
+        if path and isinstance(part, dict):
+            figures.update((c["id"], c) for c in part.get("figures") or [])
     points = {c["id"]: c["point"] for c in (_round_points(work) if cited else ())}
-    figures = claims_with_figures(round_claims(work) or {})
-    signing_answers(
-        st,
-        [
-            dict({"id": i, "point": points[i]}, **({"figure": True} if i in figures else {}))
-            for i in cited
-            if i in points
-        ],
-    )
-
-
-def claims_with_figures(parts):
-    """The ids of the claims in a round's `parts` (round_claims) that need a signature and have none:
-    the round's own by their words, the bank's as the preparation noted them (#842)."""
-    out = set()
-    for part in parts.values():
-        part = part if isinstance(part, dict) else {}
-        out.update(x for x in part.get("figures") or [] if isinstance(x, str))
-        for c in part.get("claims") or []:
-            if isinstance(c, dict) and isinstance(c.get("id"), str) and claim_needs_signature(c):
-                out.add(c["id"])
-    return out
+    rows = []
+    for cid in cited:
+        if cid in points:
+            rows.append({"id": cid, "point": points[cid]})
+            if cid in figures:
+                rows[-1]["figure"] = True
+    signing_answers(st, rows)
+    signing_keep(st, [figures[x["id"]] for x in rows if x.get("figure")])
 
 
 def _round_points(work):
@@ -1257,6 +1247,10 @@ def cmd_close(args):
     bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
     signing_start(st, store_kind(info))
     moved = bank_moved_say(st, store_kind(info))
+    if moved:  # said by a close run again as well
+        info["bank_moved"] = {"session": sid, "line": moved}
+    said = info.get("bank_moved") or {}
+    moved = said.get("line") if said.get("session") == sid else None
     if moved:
         res["bank_moved"] = moved
     if (

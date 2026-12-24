@@ -23,6 +23,7 @@ from .cards import (
     deck_ledger,
 )
 from .claims_format import (
+    CLAIM_NEEDS_SIGNATURE,
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
     claim_ahead,
@@ -47,6 +48,7 @@ from .signatures import (
     signatures_checked,
     signing_merged,
     signing_state,
+    signing_texts,
 )
 from .usage import claims_first, signed_only
 from .utilities import die, now_ts
@@ -263,7 +265,15 @@ def _deck_fetch(st):
             "`read` is owner, leave `deck` out",
             "mark": "then db_get deck/signing, and before the next read db_write to it: merge "
             '{"read": "%s"} (ifVersion as read), nothing else. Refused, no such document, or `setting_up` in it: leave '
-            "`deck` out" % now,
+            "`deck` out%s"
+            % (
+                now,
+                "; when there is none, or it says `setting_up` or another `since` than %s: write "
+                '{"deck": {"since": <its since, or null>}} and nothing else, so that the page is set up '
+                "again" % led["signing"]
+                if not claims_signing(st)
+                else "",
+            ),
             "read": "then its collection `signatures`, every document (follow nextCursor; a list "
             "not read to its end: leave `deck` out), with `as_file` where offered. Never write to "
             "`signatures`. And db_get %s (none: null), read after them" % SIGNATURES_COUNT,
@@ -473,6 +483,31 @@ def signatures_to_carry(work, st):
     return {"read": read, "signatures": new} if new else None
 
 
+IN_USE_JOB = "in_use_settled"  # work.json: what finish-prepare is to do with claims in use (#842)
+
+
+def in_use_read(work, st, bank):
+    """`claims --fetched`: what it found of the claims in use, for finish-prepare: {"ids": those the bank
+    holds signed, in doubt or in other words than were read, "lost": whether the page is no longer set up
+    as the ledger says}."""
+    texts, ids = signing_texts(st), []
+    for c in bank["claims"]:
+        t = texts.get(c["id"])
+        if t and (
+            c.get("standing") not in CLAIM_UNSIGNED_STANDINGS
+            or c.get("dispute")
+            or any(c.get(k) != t.get(k) for k in ("statement", "url"))
+        ):
+            ids.append(c["id"])
+    lost, path = False, claims_signed_file(work)
+    if own_signing(st) and os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
+            deck = json.load(fh).get("deck")
+        if isinstance(deck, dict) and "since" in deck:
+            lost = deck["since"] != deck_ledger(st).get("signing") or bool(deck.get("setting_up"))
+    return {"ids": ids, "lost": lost}
+
+
 def signing_note_refused(st, refused):
     """Keep, in the ledger (in place), which entries the learner's bank did not take, and why
     ({entry id: {"why", "reason"}}): their page says it beside the claim."""
@@ -616,45 +651,53 @@ def cards_unsigned_at_close(st, sid):
 STOP_SAY = "To stop this reminder, say \u201cstop reminding me to sign\u201d."
 
 
-def to_sign_line(used, waiting, only=False):
-    """The one reminder of somebody who signs on their own page (#842): `used` doses, thresholds or
-    other figures in use, `waiting` cards. `only`: they asked for only signed doses."""
-    out = []
+def to_sign_line(used, waiting, only=False, doses=True):
+    """The one reminder of somebody who signs on their own page (#842): `used` figures in use, all of
+    them doses or thresholds with `doses`, and `waiting` cards. `only`: they asked for only signed
+    doses."""
+    out, find = [], "You find %s at the top of your Signing view."
     if used:
+        one, many = ("dose or threshold", "doses or thresholds")
+        if not doses:
+            one, many = ("dose, threshold or other figure", "doses, thresholds or other figures")
         out.append(
-            "%d dose%s, threshold%s or other figure%s in use %s not been signed by a physician"
-            % ((used, "", "", "", "has") if used == 1 else (used, "s", "s", "s", "have"))
+            "%d %s in use %s not been signed by a physician."
+            % ((1, one, "has") if used == 1 else (used, many, "have"))
         )
+        out.append(find % ("it" if used == 1 else "them"))
     if waiting:
         out.append(
-            "%d card%s for %s"
+            "%d card%s%s wait%s for %s."
             % (
                 waiting,
-                " waits" if waiting == 1 else "s wait",
-                "your signature, as you asked for only signed doses"
-                if only
-                else "a second reading or your signature",
+                "" if waiting == 1 else "s",
+                " also" if used else "",
+                "s" if waiting == 1 else "",
+                "your signature" if only else "a second reading",
             )
         )
-    one = used + waiting == 1
-    return (
-        "To sign when it suits you: %s. You find %s at the top of %s. Your rounds do not wait for it. "
-        "What you have signed since this round was prepared is not counted yet. %s"
-        % (" and ".join(out), "it" if one else "them", SIGNING_VIEW, STOP_SAY)
-    )
+        if not used:
+            out.append(
+                (
+                    find
+                    if only
+                    else "If you would rather check %s yourself: it is at the top of your "
+                    "Signing view."
+                )
+                % ("it" if waiting == 1 else "them")
+            )
+    return " ".join(out + ["Your rounds do not wait.", STOP_SAY])
 
 
 def to_sign_at_close(st):
     """What `close` prints as `to_sign` for somebody who signs on their own page, or None when there is
     nothing: `in_use`, `waiting` and `line`, the close's one line."""
-    used, waiting = len(claims_in_use(st)), len(cards_to_free(st))
+    used, waiting = claims_in_use(st), len(cards_to_free(st))
     if not used and not waiting:
         return None
-    return {
-        "in_use": used,
-        "waiting": waiting,
-        "line": to_sign_line(used, waiting, signed_only(st)),
-    }
+    doses = all(c.get("kind") in CLAIM_NEEDS_SIGNATURE for c in used)
+    line = to_sign_line(len(used), waiting, signed_only(st), doses)
+    return {"in_use": len(used), "waiting": waiting, "line": line}
 
 
 def cards_waiting_at_close(st, sid, kind="page"):

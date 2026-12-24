@@ -4,15 +4,14 @@
 // the same rules; js/cards.js changes the cards on a claim when it next reads them.
 //
 // The order gives the most for the learner's time, and only what is on the screen has been read:
-//   1 doses, thresholds and other figures in use that nobody has signed (#842)   the engine names them
-//                                    (`signing_own.use`); from the cards, or read from the bank
-//   2 claims a card waits for        cards/to_sign.json: no such card is in the database yet
+//   1 doses, thresholds and other figures in use that nobody has signed (#842)   as the engine lists
+//                                    them, in full, in cards/to_sign.json (`use`): its close counts the same
+//   2 claims a card waits for        the same file (`claims`): no such card is in the database yet
 //   3 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
 //   4 claims behind their cards      from the cards themselves (`rests_on`)
 //   5 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
 //   6 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
-// What is read from the bank needs a bank on the page (`signing_own.bank` "page"): of one in a repository
-// only what a card holds is shown. For the owner of a signing page of his own kind, group 4 is all there
+// 5 and 6 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own kind, group 4 is all there
 // is: claims in doubt, and the rest, stay on that page.
 // Folio.signing is how both scripts write entries: js/cards.js has no way of its own.
 (function(){
@@ -21,7 +20,7 @@
   const STEP = 10, SETTLE_MS = 600, PARTS = 64;
   const FIELDS = [["statement", "The claim", "area"], ["title", "Source title"], ["body", "Published by"], ["year", "Year"], ["locator", "Where in the source"], ["url", "Source address"], ["fulltext_url", "Full-text address (optional)"]];
   const GROUPS = {use: "Doses and thresholds in use, not signed", waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
-  let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, uses = [], later = [], shown = STEP, open = null, busy = false, gone = 0;
+  let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, shown = STEP, open = null, busy = false, gone = 0;
 
   // ---- the entries, for this view and for js/cards.js -------------------------------------------------------
   // One turn at a time for whatever writes an entry, or changes cards by one: an Undo never overtakes the
@@ -94,7 +93,7 @@
     for (const card of cards) if (card && !card.gone && !card.retired) for (const c of D.claimsOf(card.rests_on) || []) {
       if (!c.id) continue;
       const was = at.get(c.id);
-      if (was) { was.cards++; if (String(card.released || "") > was.on) Object.assign(was, {claim: c, on: String(card.released || "")}); } else at.set(c.id, {claim: c, cards: 1, card, on: String(card.released || ""), group: "cards"});
+      if (was) { was.cards++; was.aside = was.aside && !!card.suspended; if (String(card.released || "") > was.on) Object.assign(was, {claim: c, on: String(card.released || "")}); } else at.set(c.id, {claim: c, cards: 1, card, aside: !!card.suspended, on: String(card.released || ""), group: "cards"});
     }
     return [...at.values()].filter(e => waits(e.claim)).sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim) || b.cards - a.cards || (a.claim.id < b.claim.id ? -1 : 1));
   }
@@ -111,16 +110,14 @@
     }
     return out.sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim));
   }
-  // A dose or threshold behind a card is in use, whatever the engine named; the others it names. One in doubt is not.
-  const used = () => new Set((own && Array.isArray(own.use) ? own.use : []).map(a => a && a.id));
-  const inUse = (c, named) => !!own && !D.doubted(c) && stands(c) !== "contested" && (named.has(c.id) || gates(c) === 0);
   const claimOf = (c) => (D.claimsOf([c]) || [])[0];
-  // what cards wait for that are not here yet: they come once their claims are signed
-  async function waitedFor(){
-    if (!own || !own.waits) return [];
+  // the engine's two lists: what is in use and unsigned, and what cards wait for that are not here yet
+  async function engineLists(){
+    if (!own || !own.waits && !own.use) return {use: [], waiting: []};
     let doc = null;
     try { doc = await F.files.json("cards/to_sign.json"); } catch (e) { if (!e || !e.absent) throw e; }
-    return (doc && Array.isArray(doc.claims) ? doc.claims : []).map(c => ({claim: claimOf(c), cards: c.cards || 1, group: "waits"})).filter(e => e.claim && waits(e.claim));
+    const rows = (k, group) => (doc && Array.isArray(doc[k]) ? doc[k] : []).map(c => ({claim: claimOf(c), cards: +c.cards || 0, answer: c.answer === true, group})).filter(e => e.claim && waits(e.claim));
+    return {use: rows("use", "use"), waiting: rows("claims", "waits").map(e => Object.assign(e, {cards: e.cards || 1}))};
   }
   // signed on words that have changed since: shown as the bank has them, or they could never be signed
   const notTaken = () => sigs.filter(s => D.latest(sigs, s.claim) === s).map(s => D.refusal(s, state)).filter(r => r && r.claim)
@@ -128,15 +125,7 @@
   // reads on until `n` claims can be shown, or there are no more
   async function fill(n){
     const page = !!own && own.bank === "page";
-    while (queue.length - gone < n) {
-      if (page && uses.length) {                           // in use, and on no card here
-        const p = partOf(uses[0].point), here = new Set(uses.filter(a => partOf(a.point) === p).map(a => a.id)), found = await readPart(p);
-        add(found.filter(e => here.has(e.claim.id) && inUse(e.claim, here)).map(e => Object.assign(e, {group: "use"})));
-        uses = uses.filter(a => !here.has(a.id));
-        continue;
-      }
-      if (later.length) { add(later); later = []; continue; }
-      if (!page) return;
+    while (page && queue.length - gone < n) {
       if (answers === null) answers = (Array.isArray(own.answers) ? own.answers : []).filter(a => a && typeof a.point === "string" && !listed.has(a.id));
       if (answers.length) {
         const p = partOf(answers[0].point), here = new Set(answers.filter(a => partOf(a.point) === p).map(a => a.id)), found = await readPart(p);
@@ -155,7 +144,7 @@
       add(found.map(e => Object.assign(e, {group: "rest"})));
     }
   }
-  const more = () => queue.length - gone > shown || later.length > 0 || !!own && own.bank === "page" && uses.length > 0 || !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
+  const more = () => queue.length - gone > shown || !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
 
   async function read(){
     index = own = state = null; sigs = []; cards = [];
@@ -169,13 +158,20 @@
     const [all, deck] = await Promise.all([F.db.list("signatures", {fresh: true, ms: 60000}), F.db.list("cards", {ms: 60000})]);
     if (all.copy) throw new Error("not confirmed");
     sigs = all.filter(s => !refused(s.id)); cards = deck;
-    queue = []; listed = new Set(); parts = answers = null; uses = later = []; gone = 0; shown = STEP; open = null;
+    queue = []; listed = new Set(); parts = answers = null; gone = 0; shown = STEP; open = null;
     // the bank's present words before those on a card
-    const behind = behindCards(), waiting = await waitedFor(), named = used(), now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
+    const behind = behindCards(), {use, waiting} = await engineLists(), now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
     for (const e of behind.concat(waiting)) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
-    add(behind.filter(e => inUse(e.claim, named)).map(e => Object.assign(e, {group: "use"})));
-    uses = own && Array.isArray(own.use) ? own.use.filter(a => a && typeof a.point === "string" && !listed.has(a.id) && !settled(a)) : [];
-    later = waiting.concat(notTaken(), behind.filter(e => e.group !== "use"));
+    // The engine alone says what is in use. Not here: what was put in doubt since, or whose cards are all set aside.
+    const safe = (e) => {
+      const here = behind.find(b => b.claim.id === e.claim.id);
+      if (here) e.card = here.card;
+      return !now.has(e.claim.id) && !D.doubted(e.claim) && stands(e.claim) !== "contested" && !(here && (here.aside || D.doubted(here.claim)));
+    };
+    add(use.filter(safe));
+    add(waiting);
+    add(notTaken());
+    add(behind);
     await fill(STEP);
     F.signing.count();
     return "on";
@@ -190,7 +186,7 @@
     const now = s && s.edit && last(c) ? D.edited(c, s.edit) : c;
     const from = [now.source.title, now.source.body, now.source.year, now.locator].filter(Boolean).map(esc).join(" · ");
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
-    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.group === "use" && !e.cards ? "An answer rested on it. " : "") + (e.group === "use" && stands(c) === "checked" ? "Two helpers read it separately, in one round, and agreed." : says[stands(c)] || "");
+    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.answer ? "An answer rested on it. " : "") + (e.group === "use" ? "Two helpers read it separately and agreed." : says[stands(c)] || "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${esc(now.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>`
       + `<div class="row">${undo ? b("undo", "Undo") : made ? "" : b("sign", "Sign") + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own ? b("withdraw", "Reject") : "")}</div>`
@@ -225,10 +221,10 @@
       return;
     }
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";
-    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="status" id="sg-status" role="status"></p></div>
+    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="lead">Check that no condition is missing: who it applies to, what must be given with it, and for how long.</p><p class="status" id="sg-status" role="status"></p></div>
       <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
       <p class="lead" id="sg-end"></p></div>`;
-    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. The others lie in your repository, also a dose that decided an answer and is on no card: name one in a chat to go through it." : "";
+    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. Doses and thresholds that decided an answer are here too. The others lie in your repository: name one in a chat to go through it." : "";
     paint();
   }
   // Rows keep their numbers, also when one is done: nothing moves under the thumb.

@@ -52,6 +52,7 @@ from .claims_format import (
 )
 from .claims_offer import claims_offer, claims_plan_text
 from .claims_signing import (
+    IN_USE_JOB,
     claim_card_unsigned,
     claim_edited_since,
     claims_corrected_cards,
@@ -59,6 +60,7 @@ from .claims_signing import (
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
+    in_use_read,
     signs_claims,
 )
 from .constants import (
@@ -78,6 +80,7 @@ from .readings import (
     once_more_waits,
     waits_to_be_signed,
 )
+from .signatures import own_signing
 from .usage import claims_first, claims_reread, signed_only
 from .utilities import WORK_FILE, die, iso, load_json, save_json, save_text, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
@@ -429,6 +432,9 @@ def cmd_claims(args):
     bank, signed = claims_signed_read(work, st, bank)  # issue #427: signatures not yet merged
     if signed is not None and own:
         signed["to_bank"] = signatures_noted(work, info, st)  # #841: finish-prepare carries them
+        save_json(info, os.path.join(work, WORK_FILE))
+    if own_signing(st):  # #842: finish-prepare settles them
+        info[IN_USE_JOB] = in_use_read(work, st, bank)
         save_json(info, os.path.join(work, WORK_FILE))
     records = {r["id"]: r for r in bank["claims"]}
     private = claims_private_passages(work, st, bank)  # the owner's own verified passages

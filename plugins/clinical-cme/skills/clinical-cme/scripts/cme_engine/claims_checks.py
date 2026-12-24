@@ -990,8 +990,14 @@ def card_claim_line(fact, ids, claims, uses, waits, bank, when):
     with no id when it holds none; first the one the card cites as its source, as _card_line does. A
     standing is the bank's word (`bank`), never the author's file's. `when`: checks_read_times."""
     cited = [cid for cid in ids if (waits.get(cid) or (None, False))[1]]
+    rows = claim_rows(dict.fromkeys(cited[:1] + ids), claims, waits, bank)
+    return json.dumps({"card_claims": fact, "claims": rows, **when}, ensure_ascii=False)
+
+
+def claim_rows(ids, claims, waits, bank):
+    """The claims `ids` as a card or the Signing view shows them (card_claim_line)."""
     rows = []
-    for cid in dict.fromkeys(cited[:1] + ids):
+    for cid in ids:
         c = claims.get(cid) or {}
         to, _, point = (waits.get(cid) or ("",))[0].partition("@")
         row = {k: c[k] for k in CARD_CLAIM_FIELDS if c.get(k) is not None}
@@ -1001,7 +1007,7 @@ def card_claim_line(fact, ids, claims, uses, waits, bank, when):
             standing=(bank.get(cid) or {}).get("standing") or "checked",
         )
         rows.append(row)
-    return json.dumps({"card_claims": fact, "claims": rows, **when}, ensure_ascii=False)
+    return rows
 
 
 CLASH_WHY = "one id names two claims"
@@ -1055,6 +1061,7 @@ def checks_compose(
     helpers=True,
     forms=None,
     kept=None,
+    keyed=None,
 ):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
@@ -1064,7 +1071,7 @@ def checks_compose(
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
     checks_uses; `helpers`, `forms`: as in checks_read; `kept`: {claim id: the form two earlier
     readers gave of a bank claim} (readings.kept_readings). A claim read in both parts counts by its worse
-    verdict. Returns the counts, never content."""
+    verdict. `keyed`, a dict when given, gets {sealed file: keyed_figures}. Returns the counts, never content."""
     bank = checks_bank_claims(folder)
     parts = [
         s
@@ -1155,8 +1162,26 @@ def checks_compose(
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
+        if keyed is not None:
+            keyed[s] = keyed_figures(folder, s, claims, uses, waits, bank)
     out["send_back"] = bool(not revised and out["send_back"])
     return out
+
+
+def keyed_figures(folder, sealed, claims, uses, waits, bank):
+    """The doses, thresholds and other figures that the part's keys cite and may rest on, and that nobody
+    has signed: a key may only where two readings agree (`uses`, #840). In full under the bank's ids, as
+    card_claim_line gives them (#842)."""
+    path = os.path.join(folder, sealed)
+    cited = checks_key_claims(read_text(path) if os.path.isfile(path) else "")
+    ids = [
+        cid
+        for cid in dict.fromkeys(cid for ids in cited.values() for cid in ids)
+        if uses.get(cid, {}).get("key") is True
+        and claim_needs_signature(claims.get(cid) or {})
+        and (bank.get(cid) or {}).get("standing") != "signed"
+    ]
+    return [c for c in claim_rows(ids, claims, waits, bank) if c["id"]]
 
 
 def _sentence_key(text):

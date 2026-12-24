@@ -604,9 +604,17 @@ def bank(files, database, day):
     }
     files["cards/index.json"]["signing_own"] = {
         "bank": "page", "merged": None, "waits": True,
-        "use": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 46)], "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
+        "use": True, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
     }  # fmt: skip
-    files["cards/to_sign.json"] = {"schema": 1, "claims": [dict(claim(60), cards=1)]}
+    # as the engine lists them: the doses and thresholds on cards, one that decided an answer, and a
+    # recommendation that holds a figure
+    on_cards = [n for n in range(12) if n % 4 < 2 and n != 3]
+    files["cards/to_sign.json"] = {
+        "schema": 1,
+        "claims": [dict(claim(60), cards=1)],
+        "use": [dict(claim(n), cards=2, answer=False) for n in on_cards]
+        + [dict(claim(n), cards=0, answer=True) for n in (40, 46)],
+    }
     files["data/page.json"].update(signing_view=True, maintainer=None)
     files["data/page.json"]["bank"].update(signing="page", signing_on=True, can_sign=True)
     return files, database

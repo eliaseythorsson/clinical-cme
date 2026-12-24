@@ -33,17 +33,15 @@ SIGNING_OWED = "owed"
 SIGNING_CHOSEN = "chosen"
 SIGNING_SAY = "signing_told"  # in BANK_STARTED, false: turned on since, and not told yet
 BANK_MOVED_SAY = (
-    "New: you now have your own claims bank: the medical facts behind your rounds, each with its "
-    "source. It is private, it starts empty, and it grows with every round. Your sessions, scores, "
-    "cards and settings are as they were. If you would rather do without it, say \u201cclaims first "
-    "off\u201d."
+    "New: you now have your own claims bank, private to you: the medical facts behind your rounds, each "
+    "with its source. It starts empty and grows with every round; all you had is as it was. To do "
+    "without it, say \u201cclaims first off\u201d."
 )
 SIGNING_NEW_SAY = (
     "Your page also gets a Signing view. Two helpers read each dose and threshold separately, and one "
-    "they agree on is used at once. No physician has checked it unless you sign it. Signing is yours "
-    "to do, and your responsibility; your rounds never wait for it. A signature counts only while you do "
-    "not share the page. If you do not want the view, say "
-    "\u201cturn signing off\u201d."
+    "they agree on is used at once. No physician has checked it unless you sign it: that is yours to "
+    "do, and your responsibility. Your rounds never wait for it. Keep the page to yourself: signatures "
+    "do not count while it is shared. To do without the view, say \u201cturn signing off\u201d."
 )
 SIGNING_FOLDER_SAY = (
     "Two helpers read each dose and threshold separately, and one they agree on is used at once. No "
@@ -58,8 +56,10 @@ def bank_started(st):
 
 
 def bank_at_setup(st, changes):
-    """`init`: a new learner's bank on their own page, unless `changes` names either setting."""
-    if not any(k in changes for k in BANK_NEW):
+    """`init`: a new learner's bank on their own page, unless `changes` names either setting, or their
+    rounds are not prepared ahead: nothing would be added to it. They get it once they are."""
+    ahead = effective_config(st["config"]).get("prepare_ahead") is not False
+    if ahead and not any(k in changes for k in BANK_NEW):
         st["config"].update(BANK_NEW)
         st[BANK_STARTED] = {"told": True, "signing": SIGNING_OWED}  # setup says it
     bank_chosen(st, changes)
@@ -72,23 +72,23 @@ def bank_chosen(st, changes):
     if "claims_bank" in changes or changes.get("claims_first") is False:
         st[BANK_STARTED] = dict(bank_started(st) or {}, told=True)
     elif changes.get("claims_first") is True and not st["config"].get("claims_bank"):
-        st.pop(BANK_STARTED, None)
-    mark, named = bank_started(st), "claims_signing" in changes
-    if named and (mark or own_bank(st)):
-        st[BANK_STARTED] = dict(mark or {"told": True}, signing=SIGNING_CHOSEN)
+        st[BANK_STARTED] = {k: v for k, v in (bank_started(st) or {}).items() if k != "told"}
+    mark = bank_started(st)
+    if "claims_signing" in changes:  # also before there is a bank: the move leaves it so
+        st[BANK_STARTED] = dict(mark or {}, signing=SIGNING_CHOSEN)
     elif (
         (changes.get("claims_bank") or changes.get("claims_first"))
         and own_bank(st)
         and not st["config"].get("claims_signing")
         and (mark or {}).get("signing") is None
     ):
-        st[BANK_STARTED] = dict(mark or {"told": True}, signing=SIGNING_OWED)
+        st[BANK_STARTED] = dict(mark or {}, told=True, signing=SIGNING_OWED)
 
 
 def bank_to_move(st):
     """Whether this learner is still to be given a bank on their page (the rules above)."""
     cfg = st["config"]
-    if bank_started(st) or cfg.get("claims_bank") or cfg.get("claims_inbox"):
+    if "told" in (bank_started(st) or {}) or cfg.get("claims_bank") or cfg.get("claims_inbox"):
         return False
     if cfg.get("claims_signing") not in (None, SIGNING_OWN):  # a page of the owner's kind
         return False
@@ -102,7 +102,7 @@ def bank_move_learner(st):
     if not bank_to_move(st):
         return False
     st["config"].update(BANK_NEW)
-    st[BANK_STARTED] = {"told": False, "signing": SIGNING_OWED}
+    st[BANK_STARTED] = dict({"signing": SIGNING_OWED}, **dict(bank_started(st) or {}, told=False))
     return True
 
 
