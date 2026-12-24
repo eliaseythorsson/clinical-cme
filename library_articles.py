@@ -48,6 +48,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package
@@ -74,11 +75,72 @@ STOP_SHARE = 0.05
 PASSES = os.path.join("passes", "documents.jsonl")  # in the bank
 VERDICTS = ("confirmed", "not in source", "wrong", "kind", "point", "locator")
 FAULTS = ("not in source", "wrong")  # what the stop rule counts; the others are mended
+DOI_IN_URL_RE = re.compile(r"\b(10\.\d{4,9}/[^\s?#\"<>]+)")
+PMID_IN_URL_RE = re.compile(
+    r"pubmed\.ncbi\.nlm\.nih\.gov/(\d{1,9})|/pubmed/(\d{1,9})|europepmc\.org/article/med/(\d{1,9})",
+    re.I,
+)
+PMC_IN_URL_RE = re.compile(r"(?:ncbi\.nlm\.nih\.gov|europepmc\.org)/(?:.*/)?PMC(\d{1,9})\b", re.I)
 HEADING_WORDS = 6  # of a section's heading a locator may hold: it is the author's wording
 
 
 def tier_of(doc):
     return ei().lf.LIBRARY_TYPES.get(doc.get("type"))
+
+
+# ---------------------------------------------------------------- which paper a claim is of
+
+
+def keys_of_url(url):
+    """The paper's identifier an address holds: ["pmid:7"], ["pmc:pmc7"], ["doi:10.1/x"] or []."""
+    url = urllib.parse.unquote(str(url or ""))
+    m = PMID_IN_URL_RE.search(url)
+    if m:
+        return ["pmid:" + next(x for x in m.groups() if x)]
+    m = PMC_IN_URL_RE.search(url)
+    if m:
+        return ["pmc:pmc" + m.group(1)]
+    m = DOI_IN_URL_RE.search(url)
+    if not m:
+        return []
+    # a publisher's page adds its own ending to the DOI
+    doi = re.sub(r"(?:/(?:full|abstract|pdf|fulltext|epdf)|\.pdf)$", "", m.group(1).rstrip("/.,;)"))
+    if "academic.oup.com/" in url.lower():  # its page's number follows the DOI
+        doi = re.sub(r"^(10\.\d+/.+)/\d+$", r"\1", doi)
+    return ["doi:" + doi.lower()]
+
+
+def keys_of_claim(c):
+    return set(keys_of_url(c.get("url")) + keys_of_url(c.get("fulltext_url")))
+
+
+def keys_of_document(d):
+    out = ["pmid:" + str(d["pmid"])] if d.get("pmid") else []
+    return out + (["doi:" + str(d["doi"]).lower()] if d.get("doi") else keys_of_url(d.get("url")))
+
+
+def is_of(c, d):
+    """Whether claim `c` was read from the library document `d`. The address decides where it is
+    the document's, or where both name a paper by the same kind of identifier; else a guideline
+    is known by its tag, which no two documents share, and an article by that tag or by its title
+    with its journal and year: a title alone is often another paper's too."""
+    if d.get("url") and c.get("url") == d["url"]:
+        return True
+    ours, its = keys_of_claim(c), set(keys_of_document(d))
+    if ours & its:
+        return True
+    key, source = ei().tag_key, c.get("source") or {}
+    title = key(source.get("title"))
+    tagged = bool(title) and title in {key(t) for t in [d.get("tag"), *(d.get("also") or [])] if t}
+    if tagged and tier_of(d) in (1, None):  # a guideline is often printed in two journals
+        return True
+    if {k.split(":")[0] for k in ours} & {k.split(":")[0] for k in its}:
+        return False
+    if not (d.get("title") and d.get("journal") and d.get("year")):
+        return tagged
+    own = source_of(d)
+    same = title == key(own["title"]) and key(source.get("body")) == key(own["body"])
+    return tagged or (same and source.get("year") == own["year"])
 
 
 # ---------------------------------------------------------------- the bank
@@ -126,7 +188,7 @@ def due(lib, bank):
         if tier_of(d) is None or d.get("duplicate_of"):
             continue
         subs = set(d.get("subtopics") or []) - read[d.get("sha")]
-        if {"pmid:%s" % d.get("pmid"), "doi:%s" % str(d.get("doi")).lower()} & gone:
+        if set(keys_of_document(d) + keys_of_url(d.get("url"))) & gone:
             wait.append({"file": d["file"], "why": "retracted"})
         elif not d.get("subtopics"):
             wait.append({"file": d["file"], "why": "linked to no sub-topic"})

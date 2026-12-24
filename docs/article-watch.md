@@ -6,7 +6,7 @@ step of the monthly watch (`tasks/monthly-watch.md`). `article_watch.py` asks Pu
 interface; **none of the watch's web searches are used**.
 
 **The hard rules.** Titles, ids and counts only, never a document's wording. Claims are changed in
-the owner's private bank alone; the tool refuses the public one.
+the owner's private bank alone: the tool refuses a clone GitHub does not say is private.
 
 `X` holds `library.db`, unpacked from branch `index` of the private library; `K` is a fresh clone of
 the private bank; `T` the folder with the tools: `article_watch.py`, `library_articles.py`,
@@ -37,4 +37,4 @@ the private bank; `T` the folder with the tools: `article_watch.py`, `library_ar
 to its audit reader before the sample: the claim's page, and the notice itself (`notice`, by
 `fetch_source.py pmid:<notice>`), since the library may hold the article as it was before the
 correction. A claim the correction changes gets a reading that disagrees. An agreeing or disagreeing
-reading takes it off the list.
+reading of a later day takes it off the list; one of the same day may have been made before.

@@ -7,10 +7,11 @@ used. Nothing here ships with the plugin.
 
     python3 article_watch.py check [--index DIR] [--bank BANK] --out results.json
                                    [--today YYYY-MM-DD] [--pubmed answers.json]
-        Asks PubMed about every library document with a PubMed id or DOI (DIR: `library.db` of the
-        private index) and every paper a claim of the bank was read from (its address holds
-        one). Prints what was found; `no_answer` is what PubMed did not answer for, never "nothing
-        found", and `not_read` what this run could not reach.
+        Asks PubMed about every library document with a PubMed id, a DOI or an address at PubMed
+        Central (DIR: `library.db` of the private index) and every paper a claim of the bank was
+        read from (its address holds one of them). Prints what was found; `no_answer` is what
+        PubMed did not answer for, never "nothing found", and `not_read` what this run could not
+        reach.
 
     python3 article_watch.py file results.json --bank CLONE --date YYYY-MM-DD
         Into a clone of the private bank. A retracted paper: every live claim of it lapses, of
@@ -35,9 +36,9 @@ import argparse
 import collections
 import datetime as dt
 import glob
+import http.client
 import json
 import os
-import re
 import sqlite3
 import sys
 import time
@@ -48,8 +49,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package
     sys.path.append(HERE)
 import passage_claims as pc  # noqa: E402
-from library_articles import private_bank  # noqa: E402
-from library_records import EUTILS, PAUSE, SILENT, pubmed_type, title_words  # noqa: E402
+from library_articles import (  # noqa: E402
+    is_of,
+    keys_of_claim,
+    keys_of_document,
+    keys_of_url,
+    private_bank,
+)
+from library_records import (  # noqa: E402
+    EUTILS,
+    PAUSE,
+    SILENT,
+    pubmed_type,
+    put,
+    title_words,
+)
 from passage_common import STOP, cf, ei, read_json, write_json  # noqa: E402
 
 NOTICES = os.path.join("passes", "notices.jsonl")
@@ -59,8 +73,6 @@ OLD_YEARS, LOOK_AGAIN_DAYS = 5, 365
 AT_ONCE = 100  # articles of one request
 DOIS_AT_ONCE = 20
 FOUND = 8  # newer papers a look offers
-DOI_IN_URL_RE = re.compile(r"\b(10\.\d{4,9}/[^\s?#\"<>]+)")
-PMID_IN_URL_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d{1,9})|/pubmed/(\d{1,9})")
 KINDS = {  # PubMed's names of what refers to an article, folded
     "retractionin": "retraction",
     "partialretractionin": "correction",
@@ -74,23 +86,6 @@ KINDS = {  # PubMed's names of what refers to an article, folded
 # ---------------------------------------------------------------- what is asked about
 
 
-def keys_of_url(url):
-    url = urllib.parse.unquote(str(url or ""))
-    m = PMID_IN_URL_RE.search(url)
-    if m:
-        return ["pmid:" + (m.group(1) or m.group(2))]
-    m = DOI_IN_URL_RE.search(url)
-    if not m:
-        return []
-    # a publisher's page adds its own ending to the DOI
-    doi = re.sub(r"(?:/(?:full|abstract|pdf|fulltext|epdf)|\.pdf)$", "", m.group(1).rstrip("/.,;)"))
-    return ["doi:" + doi.lower()]
-
-
-def keys_of_claim(c):
-    return set(keys_of_url(c.get("url")) + keys_of_url(c.get("fulltext_url")))
-
-
 def documents(folder):
     """The library's documents, from the private index."""
     path = os.path.join(folder, "library.db")
@@ -101,11 +96,6 @@ def documents(folder):
         return [json.loads(j) for (j,) in db.execute("select json from documents order by id")]
     finally:
         db.close()
-
-
-def keys_of_document(d):
-    out = ["pmid:" + str(d["pmid"])] if d.get("pmid") else []
-    return out + (["doi:" + str(d["doi"]).lower()] if d.get("doi") else keys_of_url(d.get("url")))
 
 
 def live(c):
@@ -121,12 +111,19 @@ def lines_of(bank, name):
 
 
 def article_of(el):
-    """{"pmid", "doi", "types", "notices"} of a PubmedArticle element."""
-    cite = el.find("MedlineCitation")
-    pmid = (cite.findtext("PMID") or "").strip()
-    ids = el.findall("PubmedData/ArticleIdList/ArticleId")
-    doi = next((i.text for i in ids if i.get("IdType") == "doi" and i.text), None)
-    doi = doi or next(
+    """{"pmid", "doi", "pmc", "types", "notices"} of a PubmedArticle or PubmedBookArticle."""
+    book = el.tag == "PubmedBookArticle"
+    cite = el.find("BookDocument" if book else "MedlineCitation")
+    if cite is None:
+        return {"pmid": ""}
+    ids = list(cite.findall("ArticleIdList/ArticleId")) if book else []
+    ids += el.findall("PubmedData/ArticleIdList/ArticleId")
+    ids += el.findall("PubmedBookData/ArticleIdList/ArticleId")
+
+    def one(kind):
+        return next((i.text.strip() for i in ids if i.get("IdType") == kind and i.text), "")
+
+    doi = one("doi") or next(
         (i.text for i in cite.findall("Article/ELocationID") if i.get("EIdType") == "doi"), None
     )
     notices = []
@@ -134,135 +131,217 @@ def article_of(el):
         kind = KINDS.get(str(ref.get("RefType")).casefold())
         if kind:
             notices.append({"kind": kind, "notice": (ref.findtext("PMID") or "").strip() or None})
-    types = [t.text for t in cite.findall("Article/PublicationTypeList/PublicationType") if t.text]
-    return {"pmid": pmid, "doi": (doi or "").strip().lower(), "types": types, "notices": notices}
+    types = cite.findall("Article/PublicationTypeList/PublicationType")
+    return {
+        "pmid": (cite.findtext("PMID") or "").strip(),
+        "doi": (doi or "").strip().lower(),
+        "pmc": one("pmc").lower(),
+        "types": [t.text for t in types + cite.findall("PublicationType") if t.text],
+        "notices": notices,
+    }
 
 
 class Asked:
     """PubMed's answers for a set of keys: `answers` {key: article, or None where PubMed has no
-    such paper}; a key not in it had no answer."""
+    such paper}; a key not in it had no answer. An answer that may be cut short is none: what is
+    missing from it is asked for once more, beside a paper PubMed is known to have."""
 
     def __init__(self, given=None, get=None):
         self.given, self.silent, self.answers = given, 0, {}
+        self.known = None  # the id of a paper PubMed gave in this run
         self.get = get or (lambda url: ei().fetch(url, timeout=60, tries=3, wait=3.0))
 
     def call(self, tool, **params):
         if self.silent >= SILENT:
             return None
         time.sleep(PAUSE)
-        params.update(db="pubmed", tool="clinical-cme")
+        params = dict({"db": "pubmed", "tool": "clinical-cme"}, **params)
         try:
             got = self.get(EUTILS + tool + "?" + urllib.parse.urlencode(params))
             self.silent = 0
             return got
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             self.silent += 1
             return None
+
+    def told(self, tool, part, **params):
+        """The part `part` of a JSON answer, or None where it is missing or says ERROR."""
+        raw = self.call(tool, retmode="json", **params)
+        try:
+            got = json.loads(raw)[part] if raw is not None else None
+        except (ValueError, KeyError, TypeError):
+            return None
+        return got if isinstance(got, dict) and not {"ERROR", "error"} & set(got) else None
 
     def ask(self, keys):
         keys = sorted(set(keys))
         if self.given is not None:
             self.answers.update({k: self.given[k] for k in keys if k in self.given})
             return self.answers
-        self.by_id([k for k in keys if k.startswith("pmid:")])
+        self.by_pmc([k for k in keys if k.startswith("pmc:")])
         dois = [k for k in keys if k.startswith("doi:")]
         for i in range(0, len(dois), DOIS_AT_ONCE):
             some = dois[i : i + DOIS_AT_ONCE]
-            term = " OR ".join('"%s"[doi]' % k[4:] for k in some)
-            raw = self.call("esearch.fcgi", term=term, retmode="json", retmax=5 * len(some))
-            try:
-                ids = json.loads(raw)["esearchresult"]["idlist"] if raw is not None else None
-            except (ValueError, KeyError, TypeError):
-                ids = None
-            if ids is None:
-                continue
-            found = self.articles(ids) if ids else []
-            if found is None:
-                continue
-            by_doi = {a["doi"]: a for a in found}
-            self.answers.update({k: by_doi.get(k[4:]) for k in some})
+            self.by_doi(some)
+            left = [k for k in some if k not in self.answers]
+            for k in left if len(some) > 1 else []:  # one PubMed cannot read silences no other
+                self.by_doi([k])
+        got = self.by_id([k[5:] for k in keys if k.startswith("pmid:")])
+        self.answers.update({"pmid:" + i: a for i, a in got.items()})
         return self.answers
 
-    def by_id(self, keys):
+    def by_doi(self, some):
+        term = " OR ".join('"%s"[doi]' % k[4:] for k in some)
+        got = self.told("esearch.fcgi", "esearchresult", term=term, retmax=5 * len(some))
+        ids = (got or {}).get("idlist")
+        if not isinstance(ids, list):
+            return
+        found = self.by_id(ids) if ids else {}
+        whole = str(got.get("count", len(ids))) == str(len(ids)) and all(map(found.get, ids))
+        by_doi = {a["doi"]: a for a in found.values() if a}
+        self.answers.update({k: by_doi.get(k[4:]) for k in some if whole or k[4:] in by_doi})
+
+    def by_pmc(self, keys):
+        """Papers known by their number at PubMed Central, which says their PubMed ids."""
         for i in range(0, len(keys), AT_ONCE):
-            some = keys[i : i + AT_ONCE]
-            found = self.articles([k[5:] for k in some])
-            if found is not None:
-                by_id = {a["pmid"]: a for a in found}
-                self.answers.update({k: by_id.get(k[5:]) for k in some})
+            numbers = {k: k[len("pmc:pmc") :] for k in keys[i : i + AT_ONCE]}
+            ids = ",".join(numbers.values())
+            got = self.told("esummary.fcgi", "result", db="pmc", id=ids) or {}
+            pmids = {}
+            for k, n in numbers.items():
+                if not isinstance(got.get(n), dict) or not got[n].get("articleids"):
+                    continue
+                here = {x.get("idtype"): str(x.get("value")) for x in got[n]["articleids"]}
+                pmids[k] = here.get("pmid") if here.get("pmid") not in (None, "", "0") else None
+            articles = self.by_id(sorted({p for p in pmids.values() if p}))
+            for k, p in pmids.items():
+                if p is None or p in articles:
+                    self.answers[k] = articles[p] if p else None
+
+    def by_id(self, ids):
+        """{id: its article, or None where PubMed has none}, without the ids it did not answer."""
+        out = {}
+        for i in range(0, len(ids), AT_ONCE):
+            some = ids[i : i + AT_ONCE]
+            got = self.articles(some)
+            missing = [x for x in some if x not in got]
+            self.known = next(iter(got), self.known)
+            if missing and self.known:
+                # the known one last: an answer cut short would lack it
+                again = self.articles([*missing, self.known])
+                got.update(again)
+                if self.known in again:
+                    out.update({x: None for x in missing})
+            out.update({x: got[x] for x in some if x in got})
+        return out
 
     def articles(self, ids):
-        """The articles of these ids, or None without a whole answer."""
+        """{id: article} of what PubMed gave for these ids; {} without an answer."""
         raw = self.call("efetch.fcgi", id=",".join(ids), retmode="xml")
         try:
             root = ET.fromstring(raw) if raw is not None else None
         except ET.ParseError:
-            return None
-        if root is None or root.tag != "PubmedArticleSet":
-            return None
-        return [article_of(el) for el in root.findall("PubmedArticle")]
+            root = None
+        if root is None:
+            return {}
+        found = [article_of(el) for el in root if el.tag in ("PubmedArticle", "PubmedBookArticle")]
+        return {a["pmid"]: a for a in found if a["pmid"]}
 
 
 # ---------------------------------------------------------------- check
 
+DOCUMENT = ("file", "tag", "also", "url", "sha", "type", "title", "journal", "year", "doi", "pmid")
+
+
+def keys_of_article(a):
+    """Every identifier of a paper by which a claim or a document may name it."""
+    pairs = (("pmid", a.get("pmid")), ("doi", a.get("doi")), ("pmc", a.get("pmc")))
+    return {"%s:%s" % (k, str(v).lower()) for k, v in pairs if v}
+
+
+def joined(entries):
+    """Entries that share a key made one."""
+    by_key = {}
+    for e in entries:
+        same = list({id(by_key[k]): by_key[k] for k in e["keys"] if k in by_key}.values())
+        one = {k: [x for s in [*same, e] for x in s[k]] for k in ("documents", "claims")}
+        one["keys"] = set(e["keys"]).union(*(s["keys"] for s in same))
+        by_key.update((k, one) for k in one["keys"])
+    return list({id(p): p for p in by_key.values()}.values())
+
+
+class Documents:
+    """The library's documents, looked up by what a claim says of its source (`is_of`)."""
+
+    def __init__(self, docs):
+        self.by = collections.defaultdict(list)
+        for d in docs:
+            names = [d.get("tag"), d.get("title"), *(d.get("also") or [])]
+            for k in {d.get("url")} | {ei().tag_key(t) for t in names if t} - {None}:
+                self.by[k].append(d)
+
+    def of(self, c):
+        names = (c.get("url"), ei().tag_key((c.get("source") or {}).get("title")))
+        found = {id(d): d for k in names if k for d in self.by.get(k, [])}
+        return [d for d in found.values() if is_of(c, d)]
+
 
 def check(index, bank, today, given=None, get=None):
-    papers, not_read, unnamed, nameless = {}, [], 0, 0
+    entries, not_read, unnamed = [], [], 0
+    nameless, docs = collections.Counter(), []
 
-    def paper(keys, **more):
-        """The paper of these keys, joined to one that shares a key."""
-        have = next((papers[k] for k in keys if k in papers), None)
-        have = have or {"keys": [], "documents": [], "claims": []}
-        have["keys"] = sorted(set(have["keys"]) | set(keys))
-        for k in have["keys"]:
-            papers[k] = have
-        for k, v in more.items():
-            have[k].append(v)
+    def entry(keys, **more):
+        entries.append(dict({"keys": set(keys), "documents": [], "claims": []}, **more))
 
     if index:
-        for d in documents(index):
-            keys = keys_of_document(d)
+        docs = documents(index)
+        for d in docs:
+            keys = keys_of_document(d) + keys_of_url(d.get("url"))
             if keys:
-                paper(keys, documents={k: d.get(k) for k in ("file", "tag", "url", "sha")})
+                entry(keys, documents=[{k: d[k] for k in DOCUMENT if d.get(k)}])
             elif not d.get("error"):
                 unnamed += 1
     else:
         not_read.append("the library's index")
     if bank:
-        for c in pc.bank_claims(bank):
+        shelf = Documents(docs)
+        for c in filter(live, pc.bank_claims(bank)):
             keys = keys_of_claim(c)
-            if keys and live(c):
-                paper(sorted(keys), claims=c["id"])
-            elif live(c) and c.get("origin") == "round":
-                nameless += 1
+            mine = shelf.of(c) if not keys and c.get("origin") == "library" else []
+            for d in mine:  # its address holds no identifier: the document's do for it
+                keys |= set(keys_of_document(d))
+            if keys:
+                entry(keys, claims=[c["id"]])
+            elif not mine:
+                nameless[c.get("origin")] += 1
     else:
         not_read.append("the private bank")
-    asked = Asked(given, get).ask(papers)
-    out, silent = [], 0
-    for one in {id(p): p for p in papers.values()}.values():
-        got = [asked[k] for k in one["keys"] if k in asked]
-        found = [a for a in got if a]
-        # each identifier has to be answered, unless one of them has found the paper
-        if not found and len(got) < len(one["keys"]):
-            silent += 1
-            out.append(dict(one, state="no answer"))
-            continue
+    asked = Asked(given, get).ask({k for e in entries for k in e["keys"]})
+    # by the paper PubMed says each identifier is of: one with two papers belongs to both
+    papers, rest = {}, []
+    for e in entries:
+        found = {a.get("pmid") or a.get("doi"): a for a in map(asked.get, sorted(e["keys"])) if a}
+        for name, a in found.items():
+            one = papers.setdefault(name, {"keys": set(), "documents": [], "claims": [], "of": a})
+            one["keys"] |= keys_of_article(a) | {k for k in e["keys"] if asked.get(k) == a}
+            one["documents"] += e["documents"]
+            one["claims"] += e["claims"]
         if not found:
-            out.append(dict(one, state="not in PubMed"))
-            continue
-        notices = [n for a in found for n in a.get("notices") or []]
-        if any("Retracted Publication" in (a.get("types") or []) for a in found) and not any(
+            rest.append(e)
+    out = []
+    for one in papers.values():
+        a = one.pop("of")
+        notices = list(a.get("notices") or [])
+        if "Retracted Publication" in (a.get("types") or []) and not any(
             n["kind"] == "retraction" for n in notices
         ):
             notices.append({"kind": "retraction", "notice": None})
         notices = [json.loads(x) for x in sorted({json.dumps(n, sort_keys=True) for n in notices})]
-        keys = set(one["keys"])
-        for a in found:  # the paper's other identifier, by which a claim may name it
-            keys |= {"pmid:" + a["pmid"]} if a.get("pmid") else set()
-            keys |= {"doi:" + a["doi"].lower()} if a.get("doi") else set()
-        state = "noticed" if notices else "clean"
-        out.append(dict(one, keys=sorted(keys), state=state, notices=notices))
-    out.sort(key=lambda p: p["keys"])
+        out.append(dict(one, state="noticed" if notices else "clean", notices=notices))
+    for one in joined(rest):  # each of its identifiers has to be answered
+        silent = any(k not in asked for k in one["keys"])
+        out.append(dict(one, state="no answer" if silent else "not in PubMed"))
+    out = sorted((dict(p, keys=sorted(p["keys"])) for p in out), key=lambda p: p["keys"])
     states = collections.Counter(p["state"] for p in out)
 
     def named(kind):
@@ -278,10 +357,14 @@ def check(index, bank, today, given=None, get=None):
     said = {
         "ok": True,
         "papers": len(out),
-        "answered": len(out) - silent,
-        "no_answer": silent,
+        "answered": len(out) - states["no answer"],
+        "no_answer": states["no answer"],
         "not_in_pubmed": states["not in PubMed"],
-        "no_identifier": {"documents": unnamed, "claims_from_the_web": nameless},
+        "no_identifier": {
+            "documents": unnamed,
+            "claims_from_the_web": nameless["round"],
+            "claims_of_the_library": nameless["library"],
+        },
         "not_read": not_read,
         "retracted": named("retraction"),
         "corrected": named("correction"),
@@ -314,8 +397,7 @@ def rewrite(bank, change):
             d = change(c) if c else c
             new.append(line if d == c else cf().claim_line(d).rstrip("\n"))
         if new != old:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write("\n".join(new) + "\n")
+            put(path, "\n".join(new) + "\n")
 
 
 def rests_on(c):
@@ -324,23 +406,15 @@ def rests_on(c):
 
 def file_results(results, bank, date):
     before = {(n["kind"], n.get("notice"), k) for n in lines_of(bank, NOTICES) for k in n["keys"]}
-    # by the paper itself, and by the document's tag or address where the claim has no identifier
     papers = [p for p in results["papers"] if p.get("notices")]
     lapse, reread, lines, lapsed, why = {}, {}, [], [], {}
     claims = [c for c in pc.bank_claims(bank) if live(c)]
-    key = ei().tag_key
+    named = {c["id"]: keys_of_claim(c) for c in claims}
 
     def of(p):
-        keys = set(p["keys"])
-        tags = {key(d["tag"]) for d in p["documents"] if d.get("tag")}
-        urls = {d["url"] for d in p["documents"] if d.get("url")}
-        return [
-            c
-            for c in claims
-            if keys & keys_of_claim(c)
-            or c.get("url") in urls
-            or key((c.get("source") or {}).get("title")) in tags
-        ]
+        """The claims of a paper: by its identifiers, else as claims of its document."""
+        keys, docs = set(p["keys"]), p["documents"]
+        return [c for c in claims if keys & named[c["id"]] or any(is_of(c, d) for d in docs)]
 
     for p in papers:
         mine = of(p)
@@ -369,7 +443,6 @@ def file_results(results, bank, date):
         # as the format's own lapse leaves a claim: its signature's date goes
         return dict({k: v for k, v in c.items() if k != "signed"}, standing="lapsed")
 
-    rewrite(bank, change)
     due_now = [
         {
             "claim": i,
@@ -381,8 +454,10 @@ def file_results(results, bank, date):
         for i, c in sorted(reread.items())
         if i not in lapse
     ]
-    append(bank, NOTICES, lines)
+    # the notices last: a run cut off before them does all of it again
     append(bank, REREAD, due_now)
+    rewrite(bank, change)
+    append(bank, NOTICES, lines)
     return {
         "ok": True,
         "lapsed": sorted(lapsed),
@@ -392,7 +467,8 @@ def file_results(results, bank, date):
 
 
 def due(bank):
-    """The claims of `passes/reread.jsonl` with no reading of that day or later."""
+    """The claims of `passes/reread.jsonl` with no later reading. One of the same day may
+    have been made before the notice or the correction came, so it settles nothing."""
     read = collections.defaultdict(str)
     for path in glob.glob(os.path.join(glob.escape(bank), "readings", "*", "*.jsonl")):
         for r in pc.load_jsonl([path]):
@@ -400,7 +476,7 @@ def due(bank):
     claims = {c["id"]: c for c in pc.bank_claims(bank) if live(c)}
     out = {}
     for x in lines_of(bank, REREAD):
-        if x["claim"] in claims and read[x["claim"]] < x["since"]:
+        if x["claim"] in claims and read[x["claim"]] <= x["since"]:
             c = claims[x["claim"]]
             keep = {k: c.get(k) for k in ("id", "point", "kind", "source", "url", "locator")}
             out[x["claim"]] = dict(keep, why=x["why"], notice=x.get("notice"))
@@ -448,16 +524,12 @@ def newer(asked, d, year):
         d["year"] + 1,
         year,
     )
-    raw = asked.call("esearch.fcgi", term=term, retmode="json", retmax=FOUND, sort="relevance")
-    try:
-        ids = json.loads(raw)["esearchresult"]["idlist"] if raw is not None else None
-        if not ids:
-            return ids  # none, or no answer
-        raw = asked.call("esummary.fcgi", id=",".join(ids), retmode="json")
-        got = json.loads(raw)["result"] if raw is not None else None
-    except (ValueError, KeyError, TypeError):
-        return None
-    if got is None:
+    got = asked.told("esearch.fcgi", "esearchresult", term=term, retmax=FOUND, sort="relevance")
+    ids = (got or {}).get("idlist")
+    if not ids:
+        return ids  # none, or no answer
+    got = asked.told("esummary.fcgi", "result", id=",".join(ids)) or {}
+    if not all(isinstance(got.get(i), dict) for i in ids):
         return None
     return [
         {
@@ -467,7 +539,6 @@ def newer(asked, d, year):
             "type": pubmed_type(got[i].get("pubtype")),
         }
         for i in ids
-        if i in got
     ]
 
 
