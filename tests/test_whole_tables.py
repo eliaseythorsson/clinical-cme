@@ -4,6 +4,7 @@
 that belongs to it, and a misprint becomes no claim. Through the real commands on invented
 material."""
 
+import collections
 import json
 
 import pytest
@@ -12,7 +13,7 @@ from test_evidence import ei
 from test_passage_claims import filler
 from test_whole_claims import DOSE, PLAIN, batch, wc  # noqa: F401
 from test_whole_run import finish, listed, run  # noqa: F401
-from whole_pass import base, checker, pictures, units_check
+from whole_pass import base, checker, context, jobs, layout, pictures, units_check
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -238,6 +239,47 @@ def test_a_unit_of_tables_holds_the_text_beside_them(run, capsys):  # noqa: F811
     # the pages beside it are read, not cited
     run.lines("pic01/out/D000-61.jsonl", dict(PLAIN, page=3))
     assert wc.main(["check", str(run.folder / "pic01"), "D000-61"]) == 1
+
+
+def test_a_unit_of_tables_holds_what_the_rest_of_its_document_says():
+    more = ["", "- p. 7 [contraindicated] Sprocketol is contraindicated in brass levers."]
+    text = pictures.table_unit(
+        "", "D000", "T", "H", [2], {2: TABLE}, collections.defaultdict(list), ["a", "b"], more
+    )
+    assert text.index(more[1]) < text.index("Table 1. Sprocketol")
+
+
+def switched(run, **more):  # noqa: F811
+    run.write("run.json", json.dumps(dict(json.loads(run.text("run.json")), **more)))
+
+
+def test_a_batch_of_tables_takes_the_runs_words_and_never_short_rounds(run, monkeypatch):  # noqa: F811
+    finish(run, DOSE)
+    listed(run, 2)
+    run.write("pics/D000/p2.v.md", TABLE)
+    switched(run, short_rounds=True, rest_words=7)
+    rooms = []
+    monkeypatch.setattr(context, "whole_document", lambda d, nums: rooms.append(d.room) or [])
+    run("pictures-units", "pic01")
+    assert rooms == [7]
+    assert layout.short_rounds(str(run.batch.folder))
+    assert not layout.short_rounds(str(run.folder / "pic01"))
+
+
+def test_a_short_round_names_the_tables_of_the_cited_pages_alone(run):  # noqa: F811
+    run.batch.to_review(DOSE, PLAIN)
+    fix = {"n": 1, "v": "fix", "why": "unclear"}
+    fix["to"] = {"statement": DOSE["statement"].replace("once daily", "once a day")}
+    run.batch.votes(1, "A", fix, {"n": 2, "v": "ok"})
+    run.batch.votes(1, "B", fix)
+    run("advance", "--once")
+    for page in (2, 3):
+        run.write("pics/D000/p%d.v.md" % page, TABLE)
+    folder = str(run.batch.folder)
+    assert "checked: p2.v.md p3.v.md in" in jobs.assignment("A2", folder, ["D000-01"])
+    switched(run, short_rounds=True)
+    run("advance", "--once")
+    assert "checked: p2.v.md in" in jobs.assignment("A2", folder, ["D000-01"])
 
 
 # ---------------------------------------------------------------- lines that cannot be right

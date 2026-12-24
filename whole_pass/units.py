@@ -24,7 +24,7 @@ from passage_common import named_sources
 from . import context
 from .base import RULES, WORDS, ei, load, pc, read_json, rpath, save, write_json
 from .doctext import only_references
-from .layout import bank_for, batches, blueprint_for, index_for, run_of
+from .layout import bank_for, batches, blueprint_for, index_for, rest_words, run_of
 from .state import standing
 
 
@@ -189,6 +189,7 @@ def make_units(
             list(claims.values()),
             [(s,) + subs[s] for s in near],
             [n for n in notices if n["doc"] == name],
+            rest_words(folder),
         )
         out = set()
         for first, last in (skip.get(tag) or {}).get("pages") or []:

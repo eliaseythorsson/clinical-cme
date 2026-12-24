@@ -13,7 +13,7 @@ from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import make_library
 from test_whole_claims import DOSE, TAG, URL, blueprint
-from whole_pass import base, context, doctext, fixes, jobs, state
+from whole_pass import base, context, doctext, fixes, jobs, readings, review, state
 
 wc = load_script("whole_claims")
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
@@ -508,3 +508,184 @@ def test_references_with_one_page_of_text_are_no_references():
     assert doctext.only_references([CITED * 5, ""])
     assert not doctext.only_references([CITED * 5, "Give it daily. " * 20])
     assert not doctext.only_references(["", "One line."])
+
+
+# ---------------------------------------------------------------- what the trial of #833 showed
+
+
+def test_a_drug_belongs_to_the_class_that_a_page_names():
+    class_page = "An ACE inhibitor may oil the lever; so may an antibiotic. " + filler(1)
+    warned = "Ramipril is contraindicated in brass levers. Amoxicillin is contraindicated in rust."
+    d = context.Document("D000", TAG, [class_page, warned + " " + filler(2)], {}, [], [])
+    assert "ramipril" in d.drugs([1])
+    assert "amoxicillin" not in d.drugs([1])  # a wide class is no near relation
+    assert "ramipril" not in context.Document(
+        "D000", TAG, [filler(1), warned + " " + filler(2)], {}, [], []
+    ).drugs([1])
+
+
+def test_a_third_round_never_shows_a_claim_its_own_old_wording(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    assert "CLOSE TO IT" not in (doc.folder / "sheets/D000-02.2.A.txt").read_text(encoding="utf-8")
+    newer = WHOLE.replace("at first 5 mg", "at first 5 mg by mouth")
+    fix = {"n": 1, "v": "fix", "why": "unclear", "to": {"statement": newer}}
+    for which in "AB":
+        doc.votes(2, 2, which, fix)
+    doc.advance()
+    for which in "AB":
+        sheet = (doc.folder / ("sheets/D000-02.3.%s.txt" % which)).read_text(encoding="utf-8")
+        assert newer in sheet and WHOLE not in sheet and "CLOSE TO IT" not in sheet
+
+
+def test_a_third_round_shows_what_another_part_still_has_to_judge(doc):
+    first_round(doc)
+    twin = dict(COGS, statement="A brass lever is never oiled with ramipril 5 mg, dry or not.")
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"}, {"new": twin})
+    doc.advance()
+    newer = WHOLE.replace("at first 5 mg", "at first 5 mg by mouth")
+    fix = {"n": 1, "v": "fix", "why": "unclear", "to": {"statement": newer}}
+    for which in "AB":
+        doc.votes(2, 2, which, fix)
+    doc.advance()
+    sheet = (doc.folder / "sheets/D000-02.3.A.txt").read_text(encoding="utf-8")
+    assert "CLOSE TO IT (p. 3, a claim): " + twin["statement"] in sheet
+
+
+def test_a_numbered_claim_is_not_listed_as_said_elsewhere(doc):
+    again = dict(
+        RAMIPRIL, statement="Oil a dry lever with ramipril, at first 5 mg once daily, too."
+    )
+    doc.read(p2=[RAMIPRIL])
+    doc.advance()
+    sheet = review.sheet(doc.rows("r1/D000-02.jsonl"), "A", "D000-02", 1, [RAMIPRIL["statement"]])
+    assert "SAID ELSEWHERE" not in sheet
+    also = [RAMIPRIL["statement"], again["statement"], again["statement"]]
+    sheet = review.sheet(doc.rows("r1/D000-02.jsonl"), "A", "D000-02", 1, also)
+    assert sheet.count(again["statement"]) == 1 and sheet.count(RAMIPRIL["statement"]) == 1
+
+
+def short(doc):
+    settings = base.read_json(str(doc.run / "run.json"), {})
+    doc.write("run.json", json.dumps(dict(settings, short_rounds=True)))
+
+
+def test_a_short_round_holds_the_cited_page_and_the_edges_of_its_neighbours(doc, monkeypatch):
+    monkeypatch.setattr(review, "EDGE", 5)
+    short(doc)
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    first = (doc.folder / "sheets/D000-02.1.A.txt").read_text(encoding="utf-8")
+    assert review.SHEET_PAGES not in first  # the first round reads the whole part
+    sheet = (doc.folder / "sheets/D000-02.2.B.txt").read_text(encoding="utf-8")
+    held = sheet.split(review.SHEET_PAGES)[1]
+    assert PAGES[1].strip() in held
+    assert "---- PDF p. 1, its end\n... " + " ".join(PAGES[0].split()[-5:]) in held
+    assert "---- PDF p. 3, its beginning\nCog wear is common. The ..." in held
+    assert "p. 4" not in held and "SUB-TOPICS" not in held
+    meta, folder = doc.meta(), str(doc.folder)
+    assert jobs.weight(folder, meta, "B2", "D000-02") == len(sheet.split())
+    told = jobs.assignment("B2", folder, ["D000-02"])
+    assert "READ: the sheets alone" in told and "SEARCH: " in told
+    assert "READ: " not in jobs.assignment("B1", folder, ["D000-02"])
+
+
+def test_short_rounds_switched_on_in_a_run_under_way(doc):
+    """A sheet printed before the switch holds no page: until it is printed again its reviewer is
+    told to read the whole part, and one already judged stays as it was."""
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    folder = str(doc.folder)
+    a, b = [doc.folder / ("sheets/D000-02.2.%s.txt" % which) for which in "AB"]
+    old = jobs.weight(folder, doc.meta(), "B2", "D000-02")
+    short(doc)
+    assert "READ: " not in jobs.assignment("B2", folder, ["D000-02"])
+    assert jobs.weight(folder, doc.meta(), "B2", "D000-02") == old
+    doc.advance()
+    for which, path in zip("AB", (a, b)):
+        assert review.SHEET_PAGES in path.read_text(encoding="utf-8")
+        assert "READ: the sheets alone;" in jobs.assignment(which + "2", folder, ["D000-02"])
+    # of two parts, one with its pages: the other is still read whole
+    told = jobs.assignment("B2", folder, ["D000-02", "D000-03"])
+    assert "READ: the sheets alone of D000-02;" in told
+
+
+def test_a_round_judged_before_the_switch_is_settled_as_it_stands(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    path = doc.folder / "sheets/D000-02.2.A.txt"
+    before = path.read_text(encoding="utf-8")
+    for which in "AB":
+        doc.votes(2, 2, which, {"n": 1, "v": "ok"})
+    short(doc)
+    doc.advance()
+    assert path.read_text(encoding="utf-8") == before
+    assert doc.rows("log/D000-02.2.jsonl")
+
+
+def test_rounds_are_as_they_were_unless_the_run_asks_for_short_ones(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    sheet = (doc.folder / "sheets/D000-02.2.A.txt").read_text(encoding="utf-8")
+    assert review.SHEET_PAGES not in sheet
+    assert "READ: " not in jobs.assignment("A2", str(doc.folder), ["D000-02"])
+
+
+def test_a_run_may_ask_for_fewer_words_of_the_rest(doc):
+    advice = "We recommend that the clerk counts the cogs in autumn."
+    assert advice in section(doc.text(3), context.REST)
+    settings = base.read_json(str(doc.run / "run.json"), {})
+    doc.write("run.json", json.dumps(dict(settings, rest_words=0)))
+    assert doc.units() == 0
+    rest = section(doc.text(3), context.REST)
+    assert advice not in rest and "more, on p. 4" in rest
+    # what contraindicates a drug of the part has room of its own
+    assert "contraindicated in brass levers" in section(doc.text(2), context.REST)
+
+
+def test_a_notice_on_a_page_stays_on_the_short_sheet():
+    lines = review.with_pages({2: "Oil it."}, ["- p. 2: a sign may be lost"], [{"locator": "p. 2"}])
+    assert lines[-2:] == [context.NOTICES, "- p. 2: a sign may be lost"]
+
+
+def test_an_assignment_says_how_to_search_and_counts_what_came_with_a_part(doc):
+    told = jobs.assignment("A1", str(doc.folder), ["D000-02"])
+    assert "SEARCH: " in told and "search %s <UNIT> WORDS" % os.path.abspath(doc.folder) in told
+    assert "SEARCH: " not in jobs.assignment("T", str(doc.folder), ["D000"])
+    meta = doc.meta()
+    x = meta["units"]["D000-02"]
+    assert x["context_words"] > 0
+    assert jobs.weight(str(doc.folder), meta, "A1", "D000-02") == x["words"] + x["context_words"]
+
+
+def test_a_settled_round_and_a_job_long_gone_hold_no_worker_up(doc):
+    first_round(doc)
+    doc.advance()
+    assert doc.rows("log/D000-02.1.jsonl") and not doc.rows("log/D000-03.1.jsonl")
+    for part in (2, 3):  # a fix that names no page: the check refuses it
+        fix = {"n": 1, "v": "fix", "why": "condition", "to": {"statement": WHOLE}}
+        doc.votes(part, 1, "A", fix)
+    given = {"A1 D000-0%d" % part: {"w": "w1", "t": 1000} for part in (2, 3)}
+    doc.write("work/assigned.json", json.dumps(given))
+    run = str(doc.run)
+    assert jobs.not_right(run, "w1", 1000 + jobs.STALE - 1) == ["work/D000-03"]
+    assert jobs.not_right(run, "w1", 1000 + jobs.STALE) == []
+
+
+def test_an_audit_names_the_part_a_correction_moved_a_claim_to(doc):
+    first_round(doc)
+    doc.votes(3, 1, "A", {"n": 1, "v": "ok"})
+    doc.advance()
+    for which in "AB":
+        doc.votes(2, 2, which, {"n": 1, "v": "ok"})
+    doc.advance()
+    folder = str(doc.folder)
+    (moved,) = state.finals(folder, "D000-02")
+    doc.lines("amend.jsonl", [{"id": moved["id"], "to": {"locator": "p. 3"}}])
+    drawn = {c["id"]: unit for _, unit, c in readings.audit_sample(str(doc.run), ["work"], 9, 1)}
+    assert len(drawn) == 2 and drawn[moved["id"]] == "D000-03"
