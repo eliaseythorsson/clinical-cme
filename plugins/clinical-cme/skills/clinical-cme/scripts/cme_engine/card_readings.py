@@ -51,7 +51,7 @@ def card_statement(card):
     return " ".join(_BLANK_RE.sub(r"\1", str(card.get("cloze") or "")).split())
 
 
-def _year(card):
+def _card_year(card):
     year = re.match(r"(?:19|20)\d\d", str(card.get("date") or ""))
     return int(year.group(0)) if year else 0
 
@@ -60,15 +60,20 @@ def _as_claim(card):
     """The card as readings.py compares a claim, taken for a dose: its sentence, and those of its
     context that state a figure."""
     context = re.split(r"(?<=[.!?])\s+", str(card.get("context") or ""))
-    said = [card_statement(card)] + [t for t in context if text_has_figure(t, _year(card))]
-    return {"kind": "dose", "statement": " ".join(said), "source": {"year": _year(card) or None}}
+    said = [card_statement(card)] + [t for t in context if text_has_figure(t, _card_year(card))]
+    return {
+        "kind": "dose",
+        "statement": " ".join(said),
+        "source": {"year": _card_year(card) or None},
+    }
 
 
 def card_has_figure(card):
     """Whether a card states a dose, a threshold or another figure, in its sentence or its context
     (readings.text_has_figure)."""
     return any(
-        text_has_figure(t, _year(card)) for t in (card_statement(card), card.get("context") or "")
+        text_has_figure(t, _card_year(card))
+        for t in (card_statement(card), card.get("context") or "")
     )
 
 

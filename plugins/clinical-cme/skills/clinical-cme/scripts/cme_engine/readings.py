@@ -43,7 +43,7 @@ WHO_ANYONE = "anyone"
 _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
 
-def _plain(text):
+def _one_spelling(text):
     """`text` with one spelling of its spaces, minus signs, micro sign, exponents and `×`."""
     s = " ".join(str(text or "").split())
     s = re.sub(r"[−–‐‑]", "-", s).replace("μ", "µ").replace("m²", "m2")
@@ -66,7 +66,7 @@ _NUMBER_WORDS = _COUNTED.split()
 def _number(n):
     """(first, `to` or `/` or None, second) of the form's `n`, or None when it is no plain number."""
     n = str(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else n
-    m = _N_RE.match(_plain(n)) if isinstance(n, str) else None
+    m = _N_RE.match(_one_spelling(n)) if isinstance(n, str) else None
     if not m or any(x and _THOUSAND_RE.match(x) for x in m.group(1, 3)):
         return None
     rel = m.group(2) and ("/" if "/" in m.group(2) else "to")
@@ -151,7 +151,7 @@ _PER_OFTEN = {"day": ("times", "1", "day"), "week": ("times", "1", "week")}  # m
 
 def _unit(text):
     """(the unit's names, the first and each `per`, how often when the unit says it), or None."""
-    s = re.sub(r"1\.73\s+m2\b", "1.73m2", _plain(text))
+    s = re.sub(r"1\.73\s+m2\b", "1.73m2", _one_spelling(text))
     if not s:
         return (), None
     names = [_UNIT_OF.get(p.strip()) for p in re.split(r"\s*/\s*|\s+per\s+", s)]
@@ -197,7 +197,7 @@ _EVERY_RE = re.compile(r"every (\d+)(?: to (\d+)|-(\d+))? (hour|day|week|month)s
 
 def _often(text):
     """How often, as compared: None for a wording that is in no list; () for none."""
-    s = _plain(text).lower()
+    s = _one_spelling(text).lower()
     if not s:
         return ()
     m = _EVERY_RE.match(s)
@@ -258,7 +258,7 @@ def read_form(reading):
         return None
     if not isinstance(who, str) or not re.search(r"\w", who) or len(who) > READING_WHO_MAX:
         return None
-    if any(not isinstance(x, str) or not _name_ok(_plain(x)) for x in names):
+    if any(not isinstance(x, str) or not _name_ok(_one_spelling(x)) for x in names):
         return None
     out = []
     for f in figures:
@@ -274,7 +274,11 @@ def read_form(reading):
         if sign is None or unit is None or often is None or (unit[1] and often):
             return None
         out.append((n, sign, unit[0], unit[1] or often))
-    return tuple(out), tuple(_plain(x) for x in names), _plain(who).strip(" .,;:").lower()
+    return (
+        tuple(out),
+        tuple(_one_spelling(x) for x in names),
+        _one_spelling(who).strip(" .,;:").lower(),
+    )
 
 
 def _name_ok(name):
@@ -398,7 +402,7 @@ def explains(form, text):
     comment): `number` (the text does not hold one of its numbers), `who` or `form`; None when it
     is."""
     figures, names, who = form
-    s = _plain(text)
+    s = _one_spelling(text)
     if re.search(r"\d,\s?\d", s) or _MARK in s:  # 0,125 or 1,125: which is it?
         return "form"
     numerals = set(re.findall(r"\d+(?:\.\d+)*", s))
@@ -423,14 +427,14 @@ def explains(form, text):
         for m, f in zip(found, figures)
     ):
         return "form"
-    left = _marked(s, spans)
+    left = _accounted(s, spans)
     # a figure within the words for the people is a figure like any other
     if any(re.search(r"\d", left[a:b]) for a, b in people):
         return "form"
-    return "form" if _LEFT.search(_INSTRUCTS.sub(" ", _marked(left, people))) else None
+    return "form" if _LEFT.search(_INSTRUCTS.sub(" ", _accounted(left, people))) else None
 
 
-def _marked(s, spans):
+def _accounted(s, spans):
     for a, b in spans:
         s = s[:a] + _MARK * (b - a) + s[b:]
     return s
@@ -475,7 +479,7 @@ def _stands_alone(s, m, free, spans):
 def form_digest(statement, form):
     """A form as the ledger and the checker's list keep it: of the statement it was read for, so
     that an edited one has none, and unreadable, so that the second reader stays blind."""
-    said = json.dumps([_plain(statement), form[0], form[2]], ensure_ascii=False)
+    said = json.dumps([_one_spelling(statement), form[0], form[2]], ensure_ascii=False)
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
 
 
@@ -557,7 +561,7 @@ def waits_to_be_signed(st, claim):
 
 
 def said_digest(claim):
-    return hashlib.sha256(_plain(claim.get("statement")).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(_one_spelling(claim.get("statement")).encode("utf-8")).hexdigest()[:16]
 
 
 def note_figure_forms(st, sid, rows, today):
@@ -600,7 +604,7 @@ _LIMIT = re.compile(
 def text_has_figure(text, year=0):
     """Whether `text` states a dose, a limit, how often or another figure: by the screen of
     claims_format, a number with a comparison or a unit, or a figure in words."""
-    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _plain(text))
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
     return claim_figures(text, year) > 0 or bool(_FIGURE_WORDS.search(s) or _LIMIT.search(s))
 
 
@@ -616,9 +620,9 @@ def figures_stated(text, statements):
     """Whether each figure of a card's `text`, with the comparison and the unit beside it, and each word
     of how often, stands so in one of the `statements` of its claims: a card may not say another
     figure than the one two have read."""
-    s = _YEAR.sub(" ", _KNOWN_NAME.sub(" ", _plain(text)))
+    s = _YEAR.sub(" ", _KNOWN_NAME.sub(" ", _one_spelling(text)))
     said = [m.group(0) for rx in (_STATED, _FIGURE_WORDS) for m in rx.finditer(s)]
-    held = " | ".join(_plain(x) for x in statements).lower()
+    held = " | ".join(_one_spelling(x) for x in statements).lower()
     return all(
         re.search(r"(?<![\w.])%s(?![\w/^]|\.\d)" % re.escape(x.lower().rstrip(".,;:)")), held)
         for x in said

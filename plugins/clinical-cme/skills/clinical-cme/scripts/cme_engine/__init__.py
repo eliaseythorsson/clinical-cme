@@ -59,8 +59,6 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     what a round may do
 #     a bank newer than this engine
 #     reading again
-#   readings.py
-#     two readings of a figure (#840)
 #   constants.py
 #     the defaults and the constants
 #   spacing.py
@@ -74,6 +72,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   readings.py
+#     two readings of a figure (#840)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
 #   podcasts.py
