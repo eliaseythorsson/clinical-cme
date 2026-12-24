@@ -44,6 +44,18 @@ STRENGTH = re.compile(
 ANY_STRENGTH = re.compile(
     r"\bclass (I|1|2|3)|grade \w|strong|weak|conditional|good practice|\([12][A-D]\)", re.I
 )
+# the strength of a recommendation by the way it is graded, for `lacks`: a class of patients, of
+# obesity or of drugs is none
+GRADED = {
+    "class": re.compile(
+        r"(?<!nyha )(?<!functional )(?<!killip )(?<!who )\bclass (iib|iia|iii|iv|ii|i|[123][ab]?)\b"
+        r"(?![ -](?:obes|heart|hf|angina|symptom|anti-?arr|drug|agent|device|patient))",
+        re.I,
+    ),
+    "grade": re.compile(r"\bgrade (\w[+-]?)|\(([12][A-D])\)", re.I),
+    "word": re.compile(r"\b(strong|weak|conditional|good practice)", re.I),
+}
+SAME_GRADE = {"1": "i", "2": "ii", "2a": "iia", "2b": "iib", "3": "iii", "conditional": "weak"}
 # words for who is meant: of two that say the same, the one that stays must hold them
 PATIENTS = {
     "adult": "adult",
@@ -101,10 +113,22 @@ def dropped(old, new):
     return exact, turns, [w for w in gone if w not in exact and w not in turns]
 
 
+def strengths(text):
+    """{way of grading: {strengths}} that a statement names."""
+    out = {}
+    for way, pattern in GRADED.items():
+        found = {next(x for x in m.groups() if x).lower() for m in pattern.finditer(text)}
+        if found:
+            out[way] = {SAME_GRADE.get(x, x) if way != "grade" else x for x in found}
+    return out
+
+
 def lacks(kept, gone):
-    """What the claim that stays lacks of its twin's: ["strength", patients]."""
+    """What the claim that stays lacks of its twin's: ["strength", patients]. Another strength,
+    graded in the same way, is a missing one."""
     who = [{PATIENTS[w] for w in words_of(t) if w in PATIENTS} for t in (kept, gone)]
-    weak = ANY_STRENGTH.search(gone) and not ANY_STRENGTH.search(kept)
+    has, had = strengths(kept), strengths(gone)
+    weak = had and (not has or any(had[way] - has[way] for way in had if way in has))
     return (["strength"] if weak else []) + sorted(who[1] - who[0])
 
 

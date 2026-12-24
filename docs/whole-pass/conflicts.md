@@ -6,8 +6,10 @@ numbered pairs of claims of one document that say nearly the same words with ano
 found by script, each with its page. Read [rules.md](rules.md) and [second-reader.md](second-reader.md) first.
 
 For each pair open **both** pages, and the picture where one is a table or figure (a sign is easily lost in
-the text). Then one of four answers in `$RUN/conflict/<SET>/<NN>.jsonl`:
+the text). Then one of four answers in `$RUN/conflict/<SET>/<NN>.jsonl`, whose first line gives the code
+in the sheet's first line; a sheet made anew has another code, and is answered anew:
 
+    {"sheet": "<code>"}
     {"p": 1, "v": "misread"}
     {"p": 2, "v": "situations", "a": "in adults", "b": "after surgery"}
     {"p": 3, "v": "guideline"}

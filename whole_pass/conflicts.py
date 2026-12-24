@@ -5,8 +5,9 @@ a figure. Found by script, judged by an agent (docs/whole-pass/conflicts.md).
 
 `conflicts` lists the claims of a document, corrections applied, that say nearly the same words
 of the same thing but another figure: `conflict/<set>/<NN>.txt`, each pair with both pages, and
-`pairs.json`. The agent answers in `conflict/<set>/<NN>.jsonl` and writes its corrections to
-`fixes/conflict_<set>_<NN>.jsonl`.
+`pairs.json`. The sheet's first line gives a code of its pairs, and so must the answers': a sheet
+made anew after corrections has other pairs under the same numbers. The agent answers in
+`conflict/<set>/<NN>.jsonl` and writes its corrections to `fixes/conflict_<set>_<NN>.jsonl`.
 
 `conflicts-check` names what is left open: a pair without an answer; a misreading that no
 correction mends; two situations that the claims do not name; a guideline that disagrees with
@@ -14,6 +15,7 @@ itself where a claim does not say what the other place says."""
 
 import collections
 import functools
+import hashlib
 import json
 import os
 import re
@@ -21,7 +23,7 @@ import re
 from .alike import FILLER, words_of
 from .base import load, read_json
 from .context import page_of
-from .corrections import changes_of, waiting
+from .corrections import changes_of, one_of, waiting
 from .layout import put_json, write_lines
 from .readings import in_sheets
 from .safety import claims_of
@@ -102,7 +104,8 @@ def measures(statement):
 
 def differences(a, b):
     """[what two sets of measures disagree in]: one value with two signs or two units, or, in one
-    unit, no value in common."""
+    unit, a value on each side that the other lacks ("5 mg, at most 20 mg", "5 mg, at most 40
+    mg")."""
     out, by_unit = [], [collections.defaultdict(dict), collections.defaultdict(dict)]
     for side, found in zip(by_unit, (a, b)):
         for sign, value, unit in found:
@@ -111,8 +114,9 @@ def differences(a, b):
         x, y = by_unit[0][unit], by_unit[1][unit]
         common = set(x) & set(y)
         out += ["sign at %s %s" % (v, unit) for v in sorted(common) if x[v] - y[v] and y[v] - x[v]]
-        if not common:
-            out.append("value: %s and %s %s" % (", ".join(sorted(x)), ", ".join(sorted(y)), unit))
+        x, y = sorted(set(x) - common), sorted(set(y) - common)
+        if x and y:
+            out.append("value: %s and %s %s" % (", ".join(x), ", ".join(y), unit))
     units = [collections.defaultdict(set), collections.defaultdict(set)]
     for side, found in zip(units, (a, b)):
         for _, value, unit in found:
@@ -167,6 +171,12 @@ def conflicts(run, batches):
     return out
 
 
+def code_of(pairs):
+    """The code of a sheet: its pairs, their texts and their order."""
+    text = json.dumps(pairs, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def conflict_sheets(run, name, batches, size=PAIRS):
     """Writes the sheets of a set and `pairs.json`; counts."""
     found = conflicts(run, batches)
@@ -197,6 +207,7 @@ def conflict_sheets(run, name, batches, size=PAIRS):
                     row[side] = {"id": c["id"], "statement": c["statement"]}
                 mine.append(row)
         key = "%02d" % number
+        lines.insert(0, "SHEET %s | %d pairs | sheet %s" % (key, len(mine), code_of(mine)))
         write_lines(os.path.join(folder, key + ".txt"), lines)
         kept[key] = mine
     if sheets:
@@ -210,13 +221,19 @@ ANSWERS = ("misread", "situations", "guideline", "agree")
 
 
 def corrected(run):
-    """{claim: its statement as waiting corrections leave it, or None where they drop it}."""
-    out = {}
-    for _, r in waiting(run):
-        if r.get("id") and r.get("drop"):
-            out[r["id"]] = None
-        elif r.get("id") and "statement" in changes_of(r) and out.get(r["id"], "") is not None:
-            out[r["id"]] = changes_of(r)["statement"]
+    """{claim: its statement as waiting corrections leave it, or None where they drop it}. Where
+    several are not merged yet, a drop holds, else the last."""
+    by_id, out = collections.defaultdict(list), {}
+    for name, r in waiting(run):
+        if r.get("id"):
+            by_id[r["id"]].append((name, r))
+    for cid, rows in by_id.items():
+        one = one_of(rows)[0]
+        for r in [one] if one else [r for _, r in rows]:
+            if r.get("drop"):
+                out[cid] = None
+            elif "statement" in changes_of(r) and out.get(cid, "") is not None:
+                out[cid] = changes_of(r)["statement"]
     return out
 
 
@@ -253,8 +270,10 @@ def open_question(pair, answer, now):
 
 def check_conflicts(pairs, rows, now):
     """[problems] of the answers to a sheet."""
+    if rows[:1] != [{"sheet": code_of(pairs)}]:
+        return ["the first line must give the code of this sheet"]
     got, bad = {}, []
-    for at, r in enumerate(rows, 1):
+    for at, r in enumerate(rows[1:], 2):
         p = r.get("p")
         if type(p) is not int or not 1 <= p <= len(pairs) or p in got:
             bad.append("line %d: no such pair, or a second answer to it" % at)

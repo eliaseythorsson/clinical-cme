@@ -11,7 +11,7 @@ from test_evidence import ei
 from test_whole_claims import DOSE, batch, wc  # noqa: F401
 from test_whole_filing import IN_BANK, bank_file, file, in_bank, judge, made_before, settled
 from test_whole_run import finish, run  # noqa: F401
-from whole_pass import conflicts, twins
+from whole_pass import alike, conflicts, twins
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -42,6 +42,9 @@ def test_measures_are_read_whatever_way_they_are_printed(text, found):
         ("30 or more", "≥30", []),
         ("above 30%", "above 40%", ["value: 30 and 40 %"]),
         ("above 30 mg", "above 30 µg", ["unit of 30: mg and µg"]),
+        ("above 30 mg", "above 30", []),  # a unit left out is not another one
+        ("5 mg, at most 20 mg", "5 mg, at most 40 mg", ["value: 20 and 40 mg"]),
+        ("5 mg, at most 20 mg", "5 mg", []),  # one says more, not otherwise
     ],
 )
 def test_one_limit_given_in_two_ways_is_found(a, b, differ):
@@ -76,7 +79,8 @@ def pair(run, capsys):  # noqa: F811
 
 def answer(run, capsys, row, *texts):  # noqa: F811
     """The check of one answer, with new texts for the two claims."""
-    run.lines("conflict/k/01.jsonl", *([dict(row, p=1)] if row else []))
+    code = {"sheet": run.text("conflict/k/01.txt").splitlines()[0].split("sheet ")[1]}
+    run.lines("conflict/k/01.jsonl", code, *([dict(row, p=1)] if row else []))
     fixes = [
         {"batch": "work", "unit": "D000-01", "id": cid, "to": {"statement": t}}
         for cid, t in zip(run.ids, texts)
@@ -95,6 +99,44 @@ def test_a_sheet_shows_both_claims_with_their_pages(pair, capsys):
     assert "1. sign at 30" in text and "p. 2 [threshold]" in text and "p. 3 [threshold]" in text
     assert "no answer to 1" in answer(pair, capsys, None)
     assert "v must be one of" in answer(pair, capsys, {"v": "both"})
+
+
+def test_an_answer_holds_only_for_the_sheet_it_was_given_on(run, capsys):  # noqa: F811
+    lever = "Gearapril is halved when the lever score is %s."
+    texts = [LIMIT % "at least 30", LIMIT % "above 30", lever % "at least 8", lever % "above 9"]
+    run.batch.to_review(*[dict(DOSE, kind="threshold", statement=t) for t in texts])
+    for which in "AB":
+        run.batch.votes(1, which, *[{"n": n, "v": "ok"} for n in range(1, 5)])
+    run("advance", "--once")
+    run("conflicts", "work", "--set", "k")
+    first = run.text("conflict/k/01.txt")
+    assert "2. value: 8 and 9" in first
+    answers = [{"p": n, "v": "agree", "why": "one is the target"} for n in (1, 2)]
+    code = {"sheet": first.splitlines()[0].split("sheet ")[1]}
+    run.lines("conflict/k/01.jsonl", code, *answers)
+    assert run("conflicts-check", "--set", "k") == 0
+    # the first pair is mended and the set made anew: the second pair is now the first
+    ids = [c["id"] for c in run.batch.finals()]
+    run.batch.write("amend.jsonl", [{"id": ids[1], "to": {"statement": texts[0]}}])
+    run("conflicts", "work", "--set", "k")
+    assert "1. value: 8 and 9" in run.text("conflict/k/01.txt")
+    run.lines("conflict/k/01.jsonl", code, answers[0])
+    capsys.readouterr()
+    assert run("conflicts-check", "--set", "k") == 1
+    assert "the code of this sheet" in capsys.readouterr().out
+    run.lines("conflict/k/01.jsonl", answers[0])
+    assert run("conflicts-check", "--set", "k") == 1
+
+
+def test_what_a_correction_says_is_read_as_a_reader_merged_it(pair, capsys):
+    still, mended = LIMIT % "above 30 in winter", LIMIT % "30 or more"
+    told = {"batch": "work", "unit": "D000-01", "id": pair.ids[1]}
+    pair.lines("fixes/b.jsonl", dict(told, to={"statement": still}))
+    merges = ["b.jsonl", "conflict_k_01.jsonl"]
+    pair.lines("fixes/a.jsonl", dict(told, to={"statement": mended}, merges=merges))
+    assert answer(pair, capsys, {"v": "misread"}, None, still) == "0 failing\n"
+    pair.lines("fixes/a.jsonl", dict(told, drop=True))
+    assert answer(pair, capsys, {"v": "misread"}, None, still) == "0 failing\n"
 
 
 def test_a_misreading_is_mended_before_it_is_answered(pair, capsys):
@@ -133,6 +175,8 @@ ROW = "%s was commoner with widgolol, sprocketstatin and gearapril than with pla
 def test_rows_of_a_table_that_share_only_their_drugs_are_no_pair(batch):  # noqa: F811
     assert twins.only_names_shared(ROW % "Rust", ROW % "Creaking")
     assert not twins.only_names_shared(ROW % "Rust", ROW % "Rust in winter")
+    two = "%s was commoner with widgolol and sprocketstatin than with placebo."
+    assert not twins.only_names_shared(two % "Rust", two % "Creaking")  # no list yet
     settled(batch, *[dict(DOSE, statement=ROW % x) for x in ("Rust", "Creaking")])
     assert batch.run("twins", "--bank", batch.bank_dir) == 0
     # a batch finished before keeps the pairs it was judged on: none may become unfileable
@@ -160,6 +204,31 @@ def test_the_twin_that_stays_names_the_patients_and_the_strength(batch, capsys, 
     assert "the one kept lacks the other's " + why in capsys.readouterr().out
     judge(batch, {"p": 1, "v": "same", "keep": "b"})
     assert file(batch) == 0 and [c["statement"] for c in in_bank(batch)] == [gone]
+
+
+@pytest.mark.parametrize(
+    "kept, gone, less",
+    [
+        ("(class I)", "(class IIb)", ["strength"]),
+        ("(class IIb)", "(class 2b, level B)", []),
+        ("(strong recommendation)", "(class I)", []),  # graded in another way
+        ("(conditional)", "(weak)", []),
+        ("(strong)", "(weak)", ["strength"]),
+        ("(1A)", "(2C)", ["strength"]),
+        ("in class III obesity", "in class III obesity (strong)", ["strength"]),
+        ("", "in class III obesity", []),
+        ("", "in NYHA class II", []),
+    ],
+)
+def test_another_strength_is_a_missing_one(kept, gone, less):
+    assert alike.lacks("Give sprocketol %s." % kept, "Give sprocketol %s." % gone) == less
+
+
+def test_a_batch_finished_before_keeps_its_verdicts_on_pairs(batch):  # noqa: F811
+    settled(batch, dict(DOSE, statement=NOBODY), dict(DOSE, statement=STRONG))
+    made_before(batch)
+    judge(batch, {"p": 1, "v": "same", "keep": "a"})
+    assert file(batch) == 0
 
 
 def test_where_each_has_something_both_stay(batch):  # noqa: F811
