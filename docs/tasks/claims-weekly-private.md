@@ -38,13 +38,26 @@ what is committed:
 - **When the task's prompt says that you may put checked changes on the bank's `main` yourself:**
   `python3 tools/bank_push.py --main --cme $W/cme`
 - **Otherwise:** `python3 tools/bank_push.py --cme $W/cme`. It pushes the branch only. The owner lands
-  it, or says so in a chat. Open one pull request for the branch the first time (`gh api
-  repos/$BANK/pulls`): title "Claims weekly $RUN", body counts and ids.
+  it (README, "Landing a run's work"). Open one pull request for the branch the first time (`gh api
+  repos/$BANK/pulls`): title "Claims weekly $RUN", body counts and ids, and first of all the
+  sentence the README gives for landing it, filled in, with "Do not press Merge".
 
-It prints one JSON line. `"ok": true`: done. A check that failed: nothing was pushed; mend the cause
-when it is this run's own files, else take the step's commits off and name it in the report. "changed
-on both sides": a round changed the same claim meanwhile; `git fetch`, put the branch back on
-`origin/main` without this step's commits, and do the step once more. Anything else: report it.
+It prints one JSON line. `"ok": true`: done; note the commit the clone now stands on as `LAST` (at the
+start, the commit the branch was made from). A check that failed: nothing was pushed; mend the cause
+when it is this run's own files, else `git reset --hard $LAST` and name the step in the report.
+
+"cannot be brought in": a round changed a claim on `main` that this run changed too. Nothing was
+pushed. Then:
+
+1. `git reset --hard $LAST`, which holds all that was pushed, and land. `main` comes in with it. Do the
+   step again on top, and land.
+2. When that landing stops in the same way, the branch itself cannot take `main` in. Leave it, with a
+   comment on its pull request ("replaced by weekly/<RUN>b"), and make a new one:
+   `git checkout --no-track -b weekly/${RUN}b origin/main`. Do the run's steps again on it from step 3.
+   The files in `$B` and `$W` hold: no helper reads anything twice.
+3. Still stopped: leave the work where it is and report it.
+
+Anything else that stops it: report it.
 
 Never `git push` in any other way, never force, never use the merge button or its endpoint, and never
 turn on auto-merge.
@@ -67,7 +80,10 @@ one line. The fix for a repository not reached is: make the task again from a ch
 - `gh api repos/$BANK --jq .permissions.push` prints `true`;
 - `git ls-remote https://github.com/eliaseythorsson/cme-library index` prints a hash;
 - `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD` prints a hash;
-- the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) answers one `db_get`;
+- the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) answers one `db_get`. Then
+  `get_artifact`, its `read`: **only when it is `owner` may anything of the bank go there.** Anything
+  else is no stop, but the run publishes no queue and leaves out step 6, and the report's first line
+  says who can open the page;
 - `list_artifacts` answers.
 
 ### 2. Set up
@@ -84,13 +100,21 @@ one day never meets the first's (#518).
 - `cme-library`, branch `index`, `--depth 1`, into `$W/cme-library`; `gzip -dk` its
   `library.db.gz`. Call the folder `X`. Commit nothing to it.
 - **The branch.** `git -C $W/bank branch -r --no-merged origin/main --list 'origin/weekly/*'`: a run
-  before this one whose work was never landed. None: `git checkout -b weekly/$RUN`. One or more: start
-  from the newest, `git checkout --no-track -b weekly/$RUN origin/weekly/<it>`, so that nothing is
-  read twice. Its pull request is part of this one then: name it in the report, and leave it open.
-- `B=$W/_weekly`; put `passage_claims.py`, `passage_common.py`, `passage_pages.py`,
-  `passage_misfiled.py`, `passage_editions.py`, `evidence_index.py` (repository root),
+  before this one whose work was never landed. Leave out any named from an earlier time than the
+  newest file in `runs/` on `main`. None left: `git checkout --no-track -b weekly/$RUN origin/main`.
+  Else start from the newest, `git checkout --no-track -b weekly/$RUN origin/weekly/<it>`, so that
+  nothing is read twice, and land at once: that brings `main` in. When it cannot be brought in, start
+  from `origin/main` instead (`git checkout --no-track -B weekly/$RUN origin/main`) and leave the old
+  one: its signatures are read again, since the time of the last merge lies on it. Name the old pull
+  request in the report either way.
+- `B=$W/_weekly`; put `whole_claims.py`, the folder `whole_pass/`, `passage_claims.py`,
+  `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py`, `evidence_index.py` (repository root),
   `library_format.py` and `claims_format.py` (the skill's `scripts/cme_engine/`) from `$W/cme` into
   `$B/tools/`, with `blueprint.json` and `guideline_checks.json` (the skill's `templates/`).
+- **What was landed since the last run.** When `state/signatures.json` is on `origin/main`, do "Once it
+  lies on the bank's `main`" of `tools/signatures_prompt.md`, from a clean checkout of `origin/main`,
+  before anything else is read; then go back to the run's branch. It does nothing where the pages
+  are up to date.
 
 ### 3. Housekeeping
 
@@ -101,15 +125,19 @@ What the rounds added is there already: each round writes its claims and reading
    whole bank as the rounds left it, and sets aside a line that the check refuses.
 2. **Demotion:** `python3 tools/demote.py`. When `git status` shows a change, commit it: "Weekly demote,
    $TODAY: N claims".
-3. **Land.** Then, only when it lies on `main`, "Once it lies on the bank's `main`" of the same prompt,
-   its step 6.
+3. **Land.** Then, only when it lies on `main`, "Once it lies on the bank's `main`" of the same prompt.
 
-### 4. Audit: 60 bank claims read again
+### 4. No new claims in bulk
+
+This task writes none. It makes one list for the report, the library's documents that no live claim of
+the bank comes from: `python3 $B/tools/whole_claims.py unread $B --from-index $X --bank $W/bank` (tags
+only).
+
+### 5. Audit: 60 bank claims read again
 
 As step 5 of [claims-weekly.md](claims-weekly.md) says for its parts 0 to 5, in `$W/bank` on the run's
 branch, with these differences:
 
-- The sample is `--n 60`, and where that step says 50 read 60.
 - No branch, pull request or auto-merge of its own for any part. The candidates and the readings are
   one commit, "Weekly audit $TODAY: N readings"; the lapse is another, "Lapse superseded guidelines
   $TODAY". `audit.py rates`' `lines` go into the report as printed.
@@ -119,23 +147,23 @@ branch, with these differences:
 
 Then **land**.
 
-### 5. Comment review
+### 6. Comment review
 
 Follow `$W/bank/tools/comment_review_prompt.md`. Where it says to clone the bank, use `$W/bank`; where
 it says to get `cme-library`, use `$X/library.db`; the bank it speaks of is this one. It writes
 suggestions and its own state on the signing page and never the bank; an edit the owner accepts comes
 in with next week's signatures. Its report is counts.
 
-### 6. Finish
+### 7. Finish
 
 - The run record (README "Run records"): `runs/$RUN.json`, committed on the run's branch. **Land.**
-- When something was landed on `main` in this run: the signing page's queue, step 7 of
-  `signatures_prompt.md`, from `main` as it is now.
+- When something was landed on `main` in this run: "Once it lies on the bank's `main`" once more, so
+  that the queue holds what the audit changed.
 - Remove `$B`, `$W/cme-library` and `$W/bank`.
 - Reply in **5 lines or fewer**, never with guideline wording or claim text: (1) signatures read,
   merged, refused (ids); lines set aside; demoted; (2) audit: candidates (disputed read, findings
   filed, failed, no point by id), readings filed and refused, corroborated, contested (ids), the error
   rate of doses and thresholds as `rates` prints it; (3) lapsed by tag, editions to confirm (`old →
-  new`), tags the library lacks; (4) comments: read, suggestions written, notes; (5) `RUN`, landed or
-  waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
+  new`), tags the library lacks, documents with no claim in the bank; (4) comments: read, suggestions
+  written, notes; (5) `RUN`, landed or waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
   when the first check printed `true`, and anything refused or skipped.

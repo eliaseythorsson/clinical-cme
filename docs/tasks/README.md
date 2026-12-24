@@ -9,10 +9,10 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 | Task | Schedule | Model | Needs the Mac | Repos and access | Connectors | Inputs | Outputs | Budget | Last measured tokens |
 |---|---|---|---|---|---|---|---|---|---|
 | [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store; the run record, document `cme/task-run-<date>` of the store's database | the skill's own | not measured yet |
-| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 6 helpers, 3 hours | not measured yet |
+| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, one or two audit readers) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 2 helpers, 2 hours | not measured yet |
 | [claims-weekly-private](claims-weekly-private.md) | Sunday 22:41, in place of `claims-weekly` once made (below) | Opus (session, one or two audit readers) | no | the private bank (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the signing page and the owner's page "Clinical CME" | the private bank, the signing page, the `signatures` on his cards, the text in `cme-library` | the private bank, by its own `tools/bank_push.py`; suggestions and the queue on the signing page, `deck/signing` | at most 2 helpers, 2 hours | not measured yet |
 | [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
-| [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources | the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
+| [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources, PubMed | the records in the folder's `library.json`; the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
 `library-update` is not scheduled. The other three are scheduled tasks in the owner's account. A task's repositories are fixed when it is made ("Making a task", below): the
 column names what each is made with. A public repository marked "not attached" is read with plain `git`.
@@ -76,18 +76,31 @@ What each task needs, and what the owner does:
 In this order, on one day, not a Sunday night:
 
 1. The last run of the old claims weekly has ended, and its pull requests are merged.
-2. The copy is made once more and compares at 0 differences (`tools/copy_bank.py` in the public bank;
-   its `FORMAT.md`, "The copy into a private bank"), and lies on the private bank's `main`. A session
-   does this when asked.
+2. In a chat with `clinical-cme-claims` and `<private bank>` added, say: "Copy the public claims bank
+   into <private bank> again, with tools/copy_bank.py as its FORMAT.md says, and land it when the
+   comparison shows 0 differences."
 3. Pause the old claims weekly. Make the new one ("Making a task") from a chat with the repositories
    above. Decide whether its prompt gets the line that lets it land its own work (below).
-4. Fire the new one once, at a time you can watch it, and read its report. Only when it ended well,
-   delete the old one. If it did not, delete the new one and start the old one again: the public bank
-   is as it was.
-5. Set the skill's bank to the private one (`claims_bank`, #837, #846), make `overnight-prep` again,
-   and read its next report.
+4. Fire the new one once, at a time you can watch it, and read its report. Then land its work, if it
+   waits for you. Only when both ended well, delete the old task.
+5. In a chat with the skill, say: "My claims bank is <private bank>" (#837, #846). Make
+   `overnight-prep` again, and read its next report.
 
 Until step 3 nothing changes: the old task follows its own file.
+
+**Landing a run's work.** Do not press GitHub's merge button: it would take in what nobody checked
+together. In a chat with `<private bank>` added, say: "Land the branch weekly/<RUN> of <private bank>:
+clone it, check that branch out, run python3 tools/bank_push.py --main, and then do 'Once it lies on
+the bank's main' of its tools/signatures_prompt.md." The pull request then shows as merged. A run
+that is not landed is not lost: the next one goes on from it.
+
+**The way back**, before step 5: delete the new task. When none of its work was landed, start the old
+one again; it is as it was. When some was, the new run has told your card page which signatures it
+took, and the old task would pass over them. First say, in a chat with `<private bank>` added: "Put
+`merged` in `deck/signing` of my Clinical CME page back to what state/deck_before.json in <private
+bank> says." Then start the old task again. Signatures from the signing page need nothing: the old
+task goes by its own time.
+To try the move again later, first have the folder `state/` taken out of the private bank.
 
 ## Trial runs
 
@@ -157,7 +170,7 @@ echo "<part> $(date -u +%FT%TZ)" >> /tmp/task-times.txt      # each part, then "
 ```
 
 The report gives the start and end and each part's whole minutes, the gap to the next line, in
-this form: `times 22:41–01:12 UTC: preflight 2, housekeeping 34, passage 98`. A run that stops
+this form: `times 22:41–01:12 UTC: preflight 2, housekeeping 34, audit 22`. A run that stops
 early writes `end` when it stops, so its last part is timed too. A preflight failure is the
 exception: it prints its one line only, without times. Times are UTC, equal to
 Atlantic/Reykjavik.
@@ -241,5 +254,5 @@ that cannot be written stops nothing: the report ends `no run record`.
 | claims-weekly-private | the private bank: `runs/<RUN>.json`, on the run's own branch |
 | monthly-watch | `cme-library`, branch `task-reports` (never `index`): `monthly-watch/<run's date>.json` |
 
-Related: `docs/passage-claims-pass.md` (the passage pass the weekly task runs),
+Related: `docs/whole-guideline-pass.md` (how claims are written since 2026-12-23, in a chat, not by a task),
 `docs/maintaining-guidelines.md` (Part A and Part C), `docs/personal-library.md` (the library).

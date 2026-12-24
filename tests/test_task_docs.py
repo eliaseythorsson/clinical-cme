@@ -31,6 +31,17 @@ def test_the_private_weekly_lands_only_through_the_banks_own_checks():
     assert not re.search(r"^\s*(?:- )?`?git push", text, re.M)
 
 
+def test_nothing_of_the_bank_goes_to_a_page_others_can_open():
+    text = read("claims-weekly-private.md")
+    assert "only when it is `owner` may anything of the bank go there" in text
+
+
+def test_the_owner_is_told_how_to_land_a_run_and_how_to_go_back():
+    move = read("README.md").split("## The move to the private bank")[1].split("## Trial runs")[0]
+    assert "tools/bank_push.py --main" in move and "Do not press GitHub's merge button" in move
+    assert "deck_before.json" in move
+
+
 def test_the_task_that_runs_today_keeps_its_own_file_and_prompt():
     prompts = read("README.md").split("## The prompts")[1]
     today = re.search(r"claims-weekly:\n\n```\n(.*?)```", prompts, re.S).group(1)

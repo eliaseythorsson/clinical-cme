@@ -1900,7 +1900,10 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
             )
             read.append(ref("evidence_check.md", "its steps and forms", "§0, §1.1, §3, §4, §8"))
     else:
-        nxt["verify"] = "search only for what the answers raise (grading.md §1)"
+        bank = ": the claims bank first (claims_search.md), then the web"
+        nxt["verify"] = "search only for what the answers raise (grading.md §1)%s" % (
+            bank if flags["claims_first"] else ""
+        )
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = [
             "the key of %s has no rubric block: mark against the key's best answer"
@@ -2776,6 +2779,7 @@ def planning(E, args, flags):
         PREP_LINT,
         PREP_MARK,
         E.CLAIMS_PLAN_FILE,
+        E.CLAIMS_FOUND_FILE,
         E.CLAIMS_FETCH_FILE,
         E.LIBRARY_REACH,
     ):
@@ -3001,7 +3005,7 @@ def prep_claims_refuse(E, work):
             continue
         try:
             with open(path, encoding="utf-8") as fh:
-                bad = bool(E.read_bank_file(fh.read(), point=sid)[1])
+                bad = bool(E.read_bank_file(E.bank_text_known(fh.read()), point=sid)[1])
         except (OSError, UnicodeDecodeError):
             bad = True
         if bad:
