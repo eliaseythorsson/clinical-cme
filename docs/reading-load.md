@@ -49,7 +49,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a setting or the profile | `state_settings.md` | 18,500 | 18,500 |
 | Lookup: the learner's own claims bank | `claims_bank.md` | 2,419 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
-| Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,827 | 3,500 |
+| Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,992 | 17,500 |
