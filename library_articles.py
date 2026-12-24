@@ -24,11 +24,12 @@ bank and to no public one.
         eight words shared with the document. Exit 1 on a fault.
 
     python3 library_articles.py check B --bank BANK --run RUN
-        What the independent checker must still read, `B/to_read.json` (ids), and the counts. The
-        first three batches: every claim. After that a sample, and every claim of a kind with
-        more than 5% faults. The checker adds a line a claim to `B/verdicts.jsonl`: {"id",
-        "verdict": "confirmed" | "not in source" | "wrong" | "kind" | "point" | "locator"}; the last
-        line of an id holds. Also the duplicates and the claims that may be misfiled.
+        What the independent checker must still read, `B/to_read.json` ([{"id", "code"}]), and the
+        counts. The first three batches: every claim. After that a sample, and every claim of a
+        kind with more than 5% faults. The checker adds a line a claim to `B/verdicts.jsonl`:
+        {"id", "code", "verdict": "confirmed" | "not in source" | "wrong" | "kind" | "point" |
+        "locator"}. A verdict is on the line with that code: a claim changed since, in any
+        field, is unread. Also the duplicates and the claims that may be misfiled.
 
     python3 library_articles.py file B --bank CLONE --run RUN --date YYYY-MM-DD
         Writes into CLONE, a clone of the private bank: each document's first 30 claims, in the
@@ -46,15 +47,23 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package
     sys.path.append(HERE)
 import passage_claims as pc  # noqa: E402
-from library_records import Blueprint, open_text  # noqa: E402
-from passage_common import cf, ei, eight_words, grams, n_words, read_json, write_json  # noqa: E402
+from library_records import Blueprint, open_text, put  # noqa: E402
+from passage_common import (  # noqa: E402
+    cf,
+    ei,
+    eight_words,
+    grams,
+    n_words,
+    read_json,
+    why_not_private,
+    write_json,
+)
 from passage_misfiled import misfiled  # noqa: E402
 
 MOST = 30  # claims of a document the bank takes
@@ -63,7 +72,6 @@ FULL_BATCHES = 3  # batches whose every claim is read
 SAMPLE, PER_KIND = 70, 6
 STOP_SHARE = 0.05
 PASSES = os.path.join("passes", "documents.jsonl")  # in the bank
-PUBLIC_BANK = "clinical-cme-claims"
 VERDICTS = ("confirmed", "not in source", "wrong", "kind", "point", "locator")
 FAULTS = ("not in source", "wrong")  # what the stop rule counts; the others are mended
 HEADING_WORDS = 6  # of a section's heading a locator may hold: it is the author's wording
@@ -77,13 +85,13 @@ def tier_of(doc):
 
 
 def private_bank(path):
-    """Refuses the public bank: claims from the owner's articles go to his private one."""
+    """`path`, refused unless GitHub says it is private: claims from the owner's articles go to
+    his private bank and to no other place."""
     if not os.path.isdir(os.path.join(path, "claims")):
         raise ValueError("%s is no clone of a claims bank" % path)
-    done = subprocess.run(["git", "-C", path, "remote", "-v"], capture_output=True, check=False)
-    remotes = done.stdout.decode("utf-8", "replace")
-    if re.search(r"/%s(?:\.git)?/?\s" % re.escape(PUBLIC_BANK), remotes):
-        raise ValueError("this is the public bank: articles' claims go to the owner's private one")
+    why = why_not_private(path)
+    if why:
+        raise ValueError("articles' claims go to a private bank only, and %s" % why)
     return path
 
 
@@ -208,11 +216,11 @@ def gather_one(lib, n, subs, bp, claims):
 
 
 def gather(lib, chosen, out, bp, claims):
-    here = os.path.realpath(HERE)
-    if (os.path.realpath(out) + os.sep).startswith(here + os.sep) and os.path.isdir(
-        os.path.join(here, ".git")
-    ):
-        raise ValueError("--out must be outside the repository (the inputs hold articles' text)")
+    at = os.path.realpath(out)
+    while at != os.path.dirname(at):
+        if os.path.exists(os.path.join(at, ".git")):  # a file in a worktree, a folder in a clone
+            raise ValueError("--out must be outside every repository: it holds articles' text")
+        at = os.path.dirname(at)
     for sub in ("in", "out", "log", "work"):
         os.makedirs(os.path.join(out, sub), exist_ok=True)
     meta = read_json(os.path.join(out, "meta.json"), {})
@@ -258,7 +266,9 @@ def figures(text):
 def copytest(folder, m, claims, checked=None):
     """[(id, [faults], [notes])] of a document's claims."""
     body = body_of(folder, m["sha"])
-    whole, text = grams(eight_words(body)), by_locator(body)
+    text = by_locator(body)
+    # without the locators' lines, so that a run over a page's end is one run
+    whole = grams(eight_words(re.sub(r"(?m)^---- .+$", "", body)))
     out, seen = [], set()
     for c in claims:
         faults = ["the bank refuses it: " + p for p in cf().claim_problems(c, submission=True)]
@@ -310,17 +320,29 @@ def batch(folder):
 # ---------------------------------------------------------------- the checker's part
 
 
+def code_of(c):
+    """A hash of a claim's whole line: what a verdict is on."""
+    text = json.dumps(c, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def verdicts(folder):
-    """({id: the last verdict}, {ids a verdict ever found at fault})."""
-    last, faulty = {}, set()
+    """({id: the last verdict on the claim as it now stands}, {ids ever read}, {ids a verdict ever
+    found at fault})."""
+    now = {c["id"]: code_of(c) for _, cs in batch(folder).values() for c in cs or []}
+    last, read, faulty = {}, set(), set()
     path = os.path.join(folder, "verdicts.jsonl")
     for v in pc.load_jsonl([path]) if os.path.isfile(path) else []:
         if v.get("verdict") not in VERDICTS:
             raise ValueError("verdicts.jsonl: %s is no verdict" % v.get("verdict"))
-        last[v["id"]] = v["verdict"]
+        if not v.get("code"):
+            raise ValueError("verdicts.jsonl: %s without the code of to_read.json" % v.get("id"))
+        read.add(v["id"])
+        if v["code"] == now.get(v["id"]):
+            last[v["id"]] = v["verdict"]
         if v["verdict"] in FAULTS:
             faulty.add(v["id"])
-    return last, faulty
+    return last, read, faulty
 
 
 def taken(claims):
@@ -331,12 +353,15 @@ def taken(claims):
 def must_read(folder, bank, run):
     """The ids the checker must have read: every claim of the first FULL_BATCHES batches; after
     that a sample (PER_KIND of each kind, SAMPLE in all, drawn by the run's name), every claim
-    of a kind whose faults are over STOP_SHARE, and every claim written since the check began."""
-    now = {c["id"]: c.get("kind") for _, cs in batch(folder).values() for c in taken(cs)}
+    of a kind whose faults are over STOP_SHARE, and every claim written or changed since the
+    check began."""
+    mine = [c for _, cs in batch(folder).values() for c in taken(cs)]
+    now = {c["id"]: code_of(c) for c in mine}
     began = os.path.join(folder, "check_began.json")
     if not os.path.isfile(began):
-        write_json(began, {"run": run, "kinds": now})
-    first = read_json(began, {})["kinds"]
+        kinds = {c["id"]: c.get("kind") for c in mine}
+        write_json(began, {"run": run, "kinds": kinds, "codes": now})
+    first, codes = (read_json(began, {})[k] for k in ("kinds", "codes"))
     earlier = {p.get("run") for p in passes(bank)} - {run}
     if len(earlier) < FULL_BATCHES:
         return set(now), True
@@ -345,12 +370,12 @@ def must_read(folder, bank, run):
     for kind in set(first.values()):
         want |= set([i for i in rank if first[i] == kind][:PER_KIND])
     want |= set([i for i in rank if i not in want][: max(SAMPLE - len(want), 0)])
-    last, faulty = verdicts(folder)
+    _, ever, faulty = verdicts(folder)
     for kind in set(first.values()):
-        read = [i for i in first if first[i] == kind and i in last]
+        read = [i for i in first if first[i] == kind and i in ever]
         if read and len(faulty & set(read)) > STOP_SHARE * len(read):
             want |= {i for i in first if first[i] == kind}
-    return {i for i in now if i in want or i not in first}, False
+    return {i for i in now if i in want or codes.get(i) != now[i]}, False
 
 
 def may_be_misfiled(folder, bank_claims):
@@ -367,11 +392,24 @@ def may_be_misfiled(folder, bank_claims):
 
 
 def duplicates(folder, bank_claims):
-    """[(id, the other's id, where)] of the claims that must be dropped or reworded."""
+    """[(id, the other's id, where)] of the claims that must be dropped or reworded. An id is a
+    point and a statement: the bank's claim of the same id is this one, filed before, only
+    where it is live and says the same of the same page."""
     new = [c for _, cs in batch(folder).values() for c in taken(cs)]
-    ids = {c["id"] for c in new}
-    held = [c for c in bank_claims if not (c["id"] in ids and c["id"].startswith(PREFIX))]
-    return [(c["id"], o["id"], w) for _, t, c, o, w in pc.find_dups(new, held) if t == "DUP"]
+    ids, twice, out = {}, collections.Counter(c["id"] for c in new), []
+    for c in new:
+        ids[c["id"]] = c
+    out += [(i, i, "batch, two documents: drop one") for i, n in sorted(twice.items()) if n > 1]
+    held = []
+    for o in bank_claims:
+        c = ids.get(o["id"])
+        if c is None:
+            held.append(o)
+        elif o.get("standing") in ("lapsed", "withdrawn"):
+            out.append((c["id"], o["id"], "bank, %s, same id: reword" % o["standing"]))
+        elif any(c.get(k) != o.get(k) for k in ("point", "kind", "url", "locator")):
+            out.append((c["id"], o["id"], "bank, same id, not the same claim: drop or reword"))
+    return out + [(c["id"], o["id"], w) for _, t, c, o, w in pc.find_dups(new, held) if t == "DUP"]
 
 
 # ---------------------------------------------------------------- filing
@@ -381,7 +419,7 @@ def file_batch(folder, bank, run, date):
     held_claims = pc.bank_claims(bank)
     have = {c["id"] for c in held_claims}
     want, full = must_read(folder, bank, run)
-    last, _ = verdicts(folder)
+    last = verdicts(folder)[0]
     dups = {i for i, _, _ in duplicates(folder, held_claims)}
     done = {(p["sha"], tuple(p["subtopics"])) for p in passes(bank) if p.get("run") == run}
     per, lines, readings, hold = [], collections.defaultdict(list), [], []
@@ -422,11 +460,9 @@ def file_batch(folder, bank, run, date):
             record.append(json.dumps(line, ensure_ascii=False, sort_keys=True))
     for path, new in list(lines.items()) + ([(PASSES, record)] if record else []):
         full_path = os.path.join(bank, *path.replace(os.sep, "/").split("/"))
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
         old = open_text(full_path) if os.path.isfile(full_path) else ""
         old += "" if not old or old.endswith("\n") else "\n"
-        with open(full_path, "w", encoding="utf-8") as fh:
-            fh.write(old + "".join(x.rstrip("\n") + "\n" for x in new))
+        put(full_path, old + "".join(x.rstrip("\n") + "\n" for x in new))
     with open(os.path.join(folder, "readings.jsonl"), "w", encoding="utf-8") as fh:
         fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in readings))
     return {
@@ -445,8 +481,9 @@ def file_batch(folder, bank, run, date):
 def run_check(folder, bank, run):
     claims = pc.bank_claims(bank)
     want, full = must_read(folder, bank, run)
-    last, faulty = verdicts(folder)
-    unread = sorted(want - set(last))
+    last, _, faulty = verdicts(folder)
+    codes = {c["id"]: code_of(c) for _, cs in batch(folder).values() for c in cs or []}
+    unread = [{"id": i, "code": codes[i]} for i in sorted(want - set(last))]
     write_json(os.path.join(folder, "to_read.json"), unread)
     by_kind = collections.Counter(
         c.get("kind") for _, cs in batch(folder).values() for c in cs or []
