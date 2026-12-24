@@ -211,7 +211,15 @@ _COMPARES = re.compile(
 _TURNS = re.compile(
     r"\b(?:not|no|never|without|nor|neither|cannot|unless|except|n't|by|from|until|till|before|after"
     r"|about|around|approximately|approx|roughly|nearly|almost|between|minus|negative|plus|beyond"
-    r"|starting|reach\w*|towards?|factor|less|more|times)\b",
+    r"|starting|reach\w*|towards?|factor|less|more|times|equal\w*|fall\w*|fell|drop\w*|rise\w*|risen)\b",
+    re.I,
+)
+# and these just after it: a comparison said loosely, a change, a time counted from something, and what
+# a unit is of
+_TURNS_AFTER = re.compile(
+    r"\b(?:up(?!\s+to\s)|onwards?|upwards?|downwards?|before|after|ago"
+    r"|(?:lower|higher|longer|shorter|more|less|earlier|later)(?!\s+than\s)|prior|apart|extra|further"
+    r"|ideal|actual|lean|adjusted|predicted|elemental|equivalents?|base)\b",
     re.I,
 )
 # a figure in words that names no number the parser compares, and abbreviations of how often
@@ -219,10 +227,13 @@ _CHANGES = re.compile(
     r"\b(?:doubl\w+|halv\w+|half|tripl\w+|quadrupl\w+|thirds?|quarters?|\w*fold|twice|thrice"
     r"|once(?!\s+(?:the|a|an|it|they|he|she|this|these|their|his|her|there)\b)"
     r"|bd|bid|b\.i\.d|tds|tid|qid|qds|od|qd|qod|nocte|mane|fortnight\w*|couple|dozen|hundred|thousand"
+    r"|weekends?|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mornings?|evenings?"
+    r"|(?:as|if|when)\s+(?:needed|required|necessary)|prn"
     r"|million|at\s+night|at\s+bedtime|every|each|alternate)\b",
     re.I,
 )
 _NEAR = 45  # characters on either side of a figure in which a comparison must be taken up
+_AFTER_WORDS = 3  # words after a figure in which _TURNS_AFTER counts
 _TURN_WORDS = 4  # words before a figure, or its comparison, in which _TURNS counts
 
 
@@ -335,7 +346,8 @@ def figures_in(text):
         mark = _MARK_RE.match(s, at)
         if mark:
             gap = s[last:at]
-            if _TURNS.search(" ".join(gap.split()[-2:])):
+            near = " ".join(gap.split()[-2:])
+            if _TURNS.search(near) or _COMPARES.search(near):
                 raise NotRead
             out.append({"key": mark.group(0), "span": mark.span(), "sign": "", "unit": ("often",)})
             at = last = mark.end()
@@ -376,6 +388,13 @@ def figures_in(text):
         elif used:
             out[-1]["span"] = (start, end + used)
         at = last = end + skip + used
+        follows = re.split(r"[;:]|\.\s", s[last:])[0]
+        if re.match(r"\s*(?:to|or|[-–—])\s*⟨", follows):
+            raise NotRead  # 3 to 4 times a day
+        turn = _TURNS_AFTER.search(follows)
+        words = follows[: turn.start()] if turn else ""  # up to the next figure
+        if turn and not re.search(r"[\d⟨]", words) and len(words.split()) < _AFTER_WORDS:
+            raise NotRead
     if out and _COMPARES.search(s[last : last + _NEAR]):
         raise NotRead
     left = _MARK_RE.sub(" ", _blanked(s, out))
