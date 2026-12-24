@@ -145,6 +145,9 @@ branch, with these differences:
   $TODAY". `audit.py rates`' `lines` go into the report as printed.
 - A part whose command exits with an error is taken back (`git checkout -- .`, and `git clean -fdq
   claims readings candidates`) and named in the report. The other parts go on.
+- A claim the library lacks is read on its own page as part 2 there says: `fetch_source.py '<url>'`,
+  the claim's address in single quotes, and one that itself holds a single quote is not opened (no
+  reading).
 - What a lapse leaves empty is written again when its new edition is read, not by this task.
 
 Then **land**.
