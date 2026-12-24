@@ -465,12 +465,9 @@ def _judge(index, pool, work, st, rnd, today):
     that are still in use for this round, in its order."""
     chosen = {c["id"]: c for c in pool}
     for c in pool:  # what may be a second source of it (claim_uses): the whole bank is at hand
-        sound = {x["id"]: x for x in index.same_fact(c) if not claim_problems(x)}
-        for cid, twin in sound.items():
-            chosen.setdefault(cid, twin)
-        if c.get("same_fact"):  # one that is gone from the bank, or out of form, is none
-            kept = [e for e in c["same_fact"] if e["claim"] in sound]
-            chosen[c["id"]] = dict(c, same_fact=kept)
+        for twin in index.same_fact(c):
+            if not claim_problems(twin):  # one out of form, or gone from the bank, is none
+                chosen.setdefault(twin["id"], twin)
     readings = [
         r
         for cid, c in chosen.items()

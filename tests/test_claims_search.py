@@ -738,6 +738,7 @@ def test_a_drug_dose_from_a_review_needs_its_second_source_in_a_search_too(w):
     for c, x, author in ((alone, twin, "Berg A"), (twin, alone, "Dahl C")):
         c.update(
             authors=[author],
+            ids=["doi:10.1000/" + c["id"]],
             rests_on=[],
             same_fact=[{"claim": x["id"], "point": x["point"], **judged}],
         )

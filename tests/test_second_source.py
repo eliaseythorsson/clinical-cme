@@ -140,6 +140,18 @@ def test_the_round_that_wrote_a_claim_judges_nothing():
         ({"source": PAPER_B["source"]}, {}, "same document"),
         ({"url": "https://doi.org/10.1000/b"}, {}, "same document"),
         ({"ids": ["doi:10.1000/b"]}, {}, "same document"),
+        ({"ids": ["doi:10.1000/B%2Ev2"]}, {}, "same document"),  # encoded, and a later version
+        ({"url": "https://www.example.org/b/"}, {}, "same document"),
+        # one trial or guideline named in two forms, or one resting on the other
+        ({"rests_on": ["NCT01234567"]}, {}, "compared"),
+        ({"rests_on": ["WIDGET-1 trial"]}, {}, "compared"),
+        ({"rests_on": ["WS widgets 2031"]}, {"rests_on": ["Widget Society 2031"]}, "compared"),
+        ({"rests_on": ["WS widgets 2031"]}, {"rests_on": []}, "compared"),
+        ({"rests_on": ["doi:10.1000/x%28a%29"]}, {"rests_on": ["doi:10.1000/x(a)"]}, "in common"),
+        ({"rests_on": ["doi:10.1000/ws"]}, {"tier": 1, "type": None, "ids": None}, "not known"),
+        ({"ids": ["doi:10.1000/a"]}, {"ids": ["pmid:7"], "rests_on": []}, "compared"),
+        ({"rests_on": ["doi:10.1000/ws"]}, {"ids": ["pmid:7"], "rests_on": []}, "compared"),
+        ({}, {"authors": ["Widget Society"]}, "authors cannot be compared"),  # its panel: unknown
     ],
 )
 def test_sources_not_shown_to_be_independent_count_as_one(a, b, why):
@@ -155,10 +167,91 @@ def test_sources_not_shown_to_be_independent_count_as_one(a, b, why):
 @pytest.mark.parametrize(
     "a, b",
     [
+        ("Smith AB", "Smith A B"),
+        ("Smith AB", "Smith A. B."),
+        ("Smith AB", "Smith, AB"),
+        ("Smith AB", "Smith AB, MD"),
+        ("Smith AB", "Smith MD"),  # a degree, or his initials
+        ("Smith AB", "Smith AB Jr"),
+        ("Smith AB", "Dr Smith AB"),
+        ("Smith AB", "smith ab"),
+        ("Smith AB", "A. B. Smith"),
+        ("Smith AB", "Smith B"),
+        ("Smith JP", "Smith J-P"),
+        ("Smith JP", "Smith J.-P."),
+        ("Smith J", "Smith John"),
+        ("Silva A", "Silva ABCD"),
+        ("van der Berg A", "Anna van der Berg"),
+        ("van der Berg A", "Berg A"),
+        ("van der Berg A", "Vanderberg A"),
+        ("Garcia-Lopez M", "Garcia Lopez M"),
+        ("Garcia-Lopez M", "Garcia M"),
+        ("O'Brien K", "O\u2019Brien K"),
+        ("O'Brien K", "O Brien K"),
+        ("Sørensen P", "Sorensen P"),
+        ("Müller P", "Mueller P"),
+        ("Müller P", "Muller P"),
+        ("Kowalski Ł", "Kowalski L"),
+        ("Þórsson Þ", "Thorsson T"),
+        ("Ågård B", "Aagaard B"),
+        ("WHO", "World Health Organization"),
+        ("Widget Society", "The Widget Society"),
+        ("Smith AB", "Widget Society UK"),
+        ("Smith AB", "NICE UK"),
+    ],
+)
+def test_one_author_in_two_spellings_is_never_two_people(a, b):
+    bank = both(pair({"authors": [a]}, {"authors": ["Dahl CB", b]}))
+    assert uses(bank) == "A-TC B-TC"
+    assert "author" in cme.claim_not_independent(*bank["claims"])
+
+
+@pytest.mark.parametrize(
+    "a, b, same",
+    [
+        ("Give 5 mg once daily.", "Take 5.0 mg once daily.", True),
+        ("Give 5 mg once a day.", "Give 5 mg daily.", True),
+        ("Give 5 mg twice a week.", "Give 5 mg twice weekly.", True),
+        ("Give 5 mg once a day.", "Give 5 mg once a week.", False),
+        ("Give 1,500 \u00b5g.", "Give 1500 mcg.", True),
+        ("Give 5\u201310 mg.", "Give 5-10 mg.", True),
+        ("Widgets are cleared.", "They clear widgets.", True),
+        ("Give 5 mg once daily.", "Give 50 mg once daily.", False),
+        ("Give 5 mg once daily.", "Give 5 mg twice daily.", False),
+        ("Give 5 mg.", "Give 5 \u00b5g.", False),
+        ("Give 0,125 mg.", "Give 125 mg.", False),
+        ("Give 5 mg for 7 days.", "Give 7 mg for 5 days.", False),
+        ("Give 5 mg/kg.", "Give 5 mg.", False),
+        ("Give it below 1.8.", "Give it above 1.8.", False),
+        ("Give it below 1.8.", "Give it at 1.8.", False),
+        ("Give it q8h.", "Give it q12h.", False),
+        ("Above 10\u2075 units.", "Above 105 units.", False),
+        ("An excess of \u22125 units.", "An excess of 5 units.", False),
+        ("Give 5 mg.", "Give a little.", False),
+        ("Give 5 mg.", "Give 5 mg, for up to 48 hours.", False),  # one says more
+        ("Halve the amount.", "Double the amount.", False),
+    ],
+)
+def test_figures_that_differ_are_never_one_fact(a, b, same):
+    bank = both(pair({"statement": a}, {"statement": b}, kind="mechanism"))
+    assert cme.claim_figures_agree(*bank["claims"]) is same
+    assert [e["counts"] for c in bank["claims"] for e in c["same_fact"]] == [same, same]
+    dose = both(pair({"statement": a}, {"statement": b}, kind="dose"))
+    for cid in "AB":  # judged one fact by a reader or not, no dose is keyed or carded by it
+        now = cme.claim_uses(dose, cid)
+        assert not now["key"] and not now["card"]
+        assert now["teach"] is (same and a != "Widgets are cleared.")  # no figure: not comparable
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
         ({"rests_on": []}, {"rests_on": []}),
         ({"ids": None, "url": "https://doi.org/10.1000/a"}, {}),
         ({"authors": ["Berg A"]}, {"authors": ["Berg B", "Bergman A"]}),
-        ({}, {"tier": 1, "type": "guideline", "ids": None, "authors": ["Widget Society"]}),
+        ({}, {"tier": 1, "type": "guideline"}),
+        ({"authors": ["Smith AB"]}, {"authors": ["Smith CD", "Þórsson Þ"]}),
+        ({"ids": ["pmid:7"], "rests_on": ["pmid:12"]}, {"ids": ["pmid:8"], "rests_on": []}),
     ],
 )
 def test_independent_sources_are_told_from_what_the_claims_say(a, b):
@@ -202,6 +295,29 @@ def test_an_edit_ends_the_judgement_and_what_was_said_of_another_document():
     assert not {"authors", "ids", "rests_on", "endorsed"} & set(bank["claims"][1])
 
 
+def test_an_edit_ends_the_judgement_whatever_day_it_is_dated():
+    # made on the 20th, merged after the reading of the 24th: the reader read the old words
+    edit = {"type": "edit", "who": "elias", "id": "B", "at": "2026-12-20", "sign": True}
+    edit["fields"] = {"statement": "Widgets are never cleaned."}
+    bank = steps(both(pair()), edit)
+    assert not any("same_fact" in c for c in bank["claims"]) and uses(bank) == "A-TC B-TC"
+    assert set(bank["changed"]) == {"A", "B"} and "A" in bank["alike"]  # both files are written
+    # with B's file alone at hand, A keeps its note of the pair, and nothing rests on it
+    a, b = both(pair())["claims"]
+    alone = steps(cme.new_bank([b]), edit)["claims"][0]
+    late = cme.new_bank([a, alone])
+    assert uses(late) == "A-TC B-TC"
+    assert not any("same_fact" in c for c in cme.claims_same_fact(late)[0]["claims"])
+
+
+def test_a_judgement_of_words_edited_since_counts_for_nothing():
+    edit = {"type": "edit", "who": "elias", "id": "B", "at": "2026-12-24", "sign": True}
+    bank = steps(pair(), dict(edit, fields={"locator": "p. 2"}), read("A"))
+    bank = steps(bank, read("B", same_as="A@RHEUM-01b", date="2026-12-23"))
+    assert uses(bank) == "A-TC B-TC"
+    assert uses(steps(bank, read("B", OTHER, "A@RHEUM-01b", date="2026-12-25"))) == "AKTC BKTC"
+
+
 def test_a_contested_claim_stays_contested():
     bank = steps(pair(), read("A", verdict="disagree"), read("B", same_as="A@RHEUM-01b"))
     bank = steps(bank, read("A", OTHER, "B@RENAL-02c"))
@@ -229,16 +345,36 @@ def test_no_second_source_releases_a_figure_from_its_own_readings(fields):
     assert cme.claim_uses(signed, "A")["key"] is True
 
 
-def test_with_one_sub_topic_at_hand_the_banks_word_stands():
+def test_a_second_claim_that_is_not_at_hand_corroborates_nothing():
     bank = both(pair())
     a, b = bank["claims"]
-    assert cme.claim_uses(cme.new_bank([a]), "A")["key"] is True
+    alone = cme.new_bank([a])
+    assert a["same_fact"][0]["counts"] is True and uses(alone) == "A-TC"
+    assert cme.claims_same_fact(alone)[1] == []  # the bank's note is left: it decides nothing
     gone = steps(cme.new_bank([b]), review("B", agree=False))  # a job that holds B's file alone
-    assert cme.claims_same_fact(cme.new_bank([a]))[1] == []
-    # the whole bank, when it is next written, works A out again, and only once
-    whole, changed = cme.claims_same_fact(cme.new_bank([a] + gone["claims"]))
-    assert changed == ["A"] and not cme.claim_uses(whole, "A")["key"]
+    whole = cme.new_bank([a] + gone["claims"])
+    assert not cme.claim_uses(whole, "A")["key"]  # before any tool has worked it out again
+    whole, changed = cme.claims_same_fact(whole)
+    assert changed == ["A"] and whole["claims"][0]["same_fact"][0]["counts"] is False
     assert cme.claims_same_fact(whole) == (whole, [])
+    # nor is a judgement kept of a claim that nobody can look at
+    bank = steps(cme.new_bank([b]), read("B", OTHER, "A@RHEUM-01b"))
+    assert [e["claim"] for e in bank["claims"][0]["same_fact"]] == ["A"]  # the one it had
+    fresh = cme.new_bank([{k: v for k, v in b.items() if k != "same_fact"}])
+    assert "same_fact" not in steps(fresh, read("B", OTHER, "A@RHEUM-01b"))["claims"][0]
+
+
+def test_a_judgement_on_one_claim_alone_counts_for_nothing():
+    a, b = both(pair())["claims"]
+    b = {k: v for k, v in b.items() if k != "same_fact"}
+    assert uses(cme.new_bank([a, b])) == "A-TC B-TC"
+
+
+def test_this_rounds_own_different_reading_of_the_other_holds_it_back():
+    bank = steps(both(pair()), review("B"), read("B", OTHER, verdict="disagree"))
+    assert bank["claims"][1]["standing"] == "signed"  # it stays signed, and A stays corroborated
+    assert cme.claim_uses(bank, "A")["key"] is True
+    assert cme.claim_uses(bank, "A", OTHER)["key"] is False
 
 
 def test_the_new_fields_are_checked_and_same_fact_is_the_banks_own():
@@ -320,6 +456,55 @@ def test_a_rounds_key_rests_on_two_independent_reviews(tmp_path, same_as, b, mar
     assert out["keys_not_signed"] == marked
 
 
+def bank_entry(cid, paper, key, standing="corroborated", alike=None, **more):
+    may = {"key": key, "teach": True, "card": True, "why": []}
+    same = round_claim("x")["statement"]
+    c = claim(cid, standing=standing, tier=3, type="review", statement=same, **paper, **more)
+    if alike:
+        entry = {"claim": alike, "point": "RHEUM-01b", "round": READER, "date": "2026-12-20"}
+        c["same_fact"] = [dict(entry, counts=True)]
+    return dict(c, uses=dict(may), if_confirmed=dict(may), reread=True)
+
+
+@pytest.mark.parametrize("verdict", ["changed", "overstated", "confirmed", "unreachable", None])
+@pytest.mark.parametrize("standing", ["corroborated", "signed"])
+def test_a_claim_this_round_read_differently_corroborates_no_other(verdict, standing):
+    signed = {"signed": "2026-01-01"} if standing == "signed" else {}
+    said = {"b2": {"id": "b2", "verdict": verdict, "says": "other"}} if verdict else {}
+    good = verdict not in ("changed", "overstated")
+    # a new claim of the round, judged to state what the bank's claim does
+    new = round_claim("qc1", tier=3, type="review", **PAPER_A)
+    b2 = bank_entry("b2", PAPER_B, False, standing, **signed)
+    now = {"qc1": {"id": "qc1", "verdict": "confirmed", "same_as": "b2"}, **said}
+    assert cme.checks_uses({"b2": b2}, [new], now, "2026-12-24")["qc1"]["key"] is good
+    # a pair of the bank, whose uses the plan worked out before this round read
+    pool = {
+        "b1": bank_entry("b1", PAPER_A, True, alike="b2"),
+        "b2": bank_entry("b2", PAPER_B, True, standing, alike="b1", **signed),
+    }
+    for one in ({}, {"b1": {"id": "b1", "verdict": "confirmed"}}):
+        out = cme.checks_uses(pool, [], {**said, **one}, "2026-12-24")
+        assert out["b1"]["key"] is good and out["b2"]["key"] is good
+        assert good or cme.CLAIM_KEY_ONLY_WHY in out["b1"]["why"]
+
+
+def test_only_a_confirmed_claims_judgement_counts_and_earlier_pairs_stay():
+    b1 = bank_entry("b1", PAPER_A, False)
+    new = round_claim("qc1", tier=3, type="review", **PAPER_B)
+    judged = {"id": "b1", "same_as": "qc1"}
+    for verdict, key in (("confirmed", True), ("unreachable", False), ("changed", False)):
+        said = {"qc1": {"id": "qc1", "verdict": "confirmed"}, "b1": dict(judged, verdict=verdict)}
+        assert cme.checks_uses({"b1": b1}, [new], said, "2026-12-24")["qc1"]["key"] is key
+    # a third source, judged later: the pair with the first is still there
+    third = {**PAPER_A, "authors": ["Falk G"], "ids": ["doi:10.1000/c"], "rests_on": []}
+    third.update(source={**PAPER_A["source"], "title": "Third"}, url="https://example.org/c")
+    fields = {"tier": 3, "type": "review", "round": WRITER, **third}
+    bank = both(pair())
+    bank = cme.new_bank(bank["claims"] + [cme.claim_record(claim("C", "RHEUM-01b", **fields))])
+    bank = steps(bank, read("A", OTHER, "C@RHEUM-01b"))
+    assert [e["claim"] for e in bank["claims"][0]["same_fact"]] == ["B", "C"]
+
+
 def test_a_rounds_claims_keep_what_is_sound_and_never_endorse_themselves(tmp_path):
     bad = {"authors": ["Berg A", "et al."], "endorsed": True, "same_fact": [], "point": "RHEUM-01b"}
     folder, _ = played(tmp_path, None, a=bad, b={"point": "RHEUM-01b"})
@@ -381,3 +566,7 @@ def test_a_rounds_judgement_reaches_both_files_of_a_private_bank():
     assert counts(lost)["A"] == [False]
     again, _ = merged(lost, read("B", OTHER, "A@RHEUM-01b"))  # with both at hand, both are right
     assert counts(again) == {"A": [False], "B": [False]}
+    # B's sub-topic read alone, by a round that has not A's file: A's note there is not believed
+    rows = [json.loads(lost[cme.bank_path("RENAL-02c")])]
+    assert rows[0]["same_fact"][0]["counts"] is True
+    assert uses(cme.bank_from_files(rows)) == "B-TC"

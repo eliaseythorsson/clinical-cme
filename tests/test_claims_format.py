@@ -114,7 +114,7 @@ def seed():
 
 
 # N1's own source says who wrote it and what it rests on, so that N2's can be told from it (#796)
-N1_SOURCE = {"authors": ["Dahl C"], "rests_on": []}
+N1_SOURCE = {"authors": ["Dahl C"], "ids": ["doi:10.1000/n1"], "rests_on": []}
 READER = "ab" * 8
 
 
@@ -130,8 +130,9 @@ N2 = claim(
     fact="acute hypernatraemia rate",
     kind="dose",
     tier=3,
-    statement="In acute hypernatraemia a fall of about 1 mmol/L per hour is considered safe.",
+    statement="In acute hypernatraemia (under 48 hours) a fall of about 1 mmol/L per hour is considered safe.",
     authors=["Berg A"],
+    ids=["doi:10.1000/n2"],
     rests_on=[],
     source={"title": "Review article B", "body": "another publisher", "year": 2020},
 )
@@ -1462,10 +1463,11 @@ def test_a_tier_3_figure_under_another_kind_is_taught_only_with_a_second_source(
         fact="the count below which it is avoided",
         url="https://example.com/other",
         source={"title": "Another made-up text", "body": "Another body", "year": 2024},
-        authors=["Another body"],
+        authors=["Berg A"],
+        ids=["doi:10.1000/t3"],
         rests_on=[],
     )
-    bank["claims"][0].update(authors=["Dahl C"], rests_on=[])
+    bank["claims"][0].update(authors=["Dahl C"], ids=["doi:10.1000/t1"], rests_on=[])
     bank = cme.new_bank(bank["claims"] + [cme.claim_record(twin, "anna")])
     bank = cme.claims_reduce(bank, corroborate("bjorn", "T3"))
     assert cme.claim_uses(bank, "T1")["teach"] is False  # the shared label alone

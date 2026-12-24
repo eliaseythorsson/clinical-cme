@@ -13,7 +13,7 @@ import pytest
 
 from examples import cme
 from test_author_claims import cite
-from test_claims_checks import bank, claim, compose_one_card, jsonl, read, write
+from test_claims_checks import alike, bank, claim, compose_one_card, jsonl, read, write
 from test_claims_format import claim as bank_claim
 from test_evidence import ei
 from test_passage_claims import (
@@ -139,11 +139,10 @@ def test_a_card_that_waits_for_its_signature_keeps_the_mark(tmp_path):
     b1 = bank("b1", "corroborated", kind="dose", tier=3, source=REVIEW)
     unsigned = "a dose or threshold is keyed and carded only once a physician has signed it"
     b1["uses"] = {"key": False, "teach": True, "card": False, "why": [unsigned]}
-    # the second source a tier 3 dose needs, as the bank tells it (#796)
-    b1["same_fact"] = [
-        {"claim": "b2", "point": "WID-01a", "round": "ab" * 8, "date": "2026-12-20", "counts": True}
-    ]
-    text = compose_one_card(tmp_path / "a", [b1], plan_claims=[b1])
+    # the second source a tier 3 dose needs (#796)
+    b1["statement"] = "Widgets are tuned 5 times."
+    twin = bank("b2", "corroborated", kind="dose", tier=3, statement=b1["statement"])
+    text = compose_one_card(tmp_path / "a", [b1], plan_claims=alike(b1, twin))
     v = cme.card_verdict(text, "widget/tuning/0")
     assert v["verdict"] == "waiting" and v["source"].startswith("Expert opinion: ")
 

@@ -23,6 +23,7 @@ from .cards import (
     parse_cards,
 )
 from .claims_format import (
+    CLAIM_EXPERT_TIER,
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
@@ -581,6 +582,12 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
+def _read_differently(verdict):
+    """Whether this round's checker read a claim's page and found something else there. An
+    unreachable page says nothing of the claim; a verdict not known here counts as different."""
+    return bool(verdict) and verdict.get("verdict") not in ("confirmed", "unreachable")
+
+
 def _judged_alike(pool, verdicts, today):
     """The pool with the checker's judgements that two of its claims state the same fact (#796): the
     `same_as` of a claim it confirmed, naming another one in the pool. Whether they then count as two
@@ -601,7 +608,8 @@ def checks_uses(bank, new, verdicts, today, waits=None):
     """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
-    what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
+    what its `uses` says (claims_plan.json, issue #422); a claim read differently here corroborates
+    no other, whatever the bank or the plan said of the two (#796). `waits`, a dict when given, gets {claim
     id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
     signature: claim_card_waits, #711, whether the owner's deck may take the card before it comes:
     claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
@@ -614,6 +622,9 @@ def checks_uses(bank, new, verdicts, today, waits=None):
             "contested",
         ):
             rec["standing"] = "corroborated"
+            rec.pop("signed", None)
+        elif _read_differently(verdicts.get(cid)):
+            rec["standing"] = "contested"
             rec.pop("signed", None)
         records.append(claim_record(rec, None))
     for c in new:
@@ -660,7 +671,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
-        elif verdict in ("changed", "overstated"):
+        elif _read_differently(verdicts.get(cid)):
             out[cid] = {
                 "key": False,
                 "teach": False,
@@ -669,6 +680,15 @@ def checks_uses(bank, new, verdicts, today, waits=None):
             }
         elif verdict is None and isinstance(c.get("uses"), dict):
             out[cid] = c["uses"]
+        else:
+            continue
+        # the plan judged it with a second source that this round read differently
+        alike = c.get("same_fact") if isinstance(c.get("same_fact"), list) else []
+        lost = [e for e in alike if _read_differently(verdicts.get(e.get("claim")))]
+        if lost and c.get("tier") == CLAIM_EXPERT_TIER:
+            now = claim_uses(pool, cid)
+            out[cid] = {k: bool(out[cid].get(k) and now[k]) for k in ("key", "teach", "card")}
+            out[cid]["why"] = now["why"]
     return out
 
 

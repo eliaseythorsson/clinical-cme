@@ -595,7 +595,7 @@ The kind of document a claim comes from: guideline or product text (tier 1), tri
 _Avoid_: source quality, evidence level
 
 **Independent source** (of a claim):
-Another document shown to share no author with the claim's own, no study or guideline that both rest on, and neither resting on the other. What is not known on either side is not shown, so the two count as one source (ADR 0033).
+Another document shown to share no author with the claim's own, no study or guideline that both rest on, and neither resting on the other. What is not known on either side, or cannot be compared, is not shown, so the two count as one source (ADR 0033).
 _Avoid_: second source (alone: another title is not enough), different source
 
 **Endorsed**:
