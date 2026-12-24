@@ -123,8 +123,8 @@ Until step 3 nothing changes: the old task follows its own file.
 `watch/<RUN>`. Do not press GitHub's merge button: it would take in what nobody checked
 together. In a chat with `<private bank>` added, say: "Land the branch <branch> of <private bank>:
 clone it, check that branch out, run python3 tools/bank_push.py --main, and then do 'Once it lies on
-the bank's main' of its tools/signatures_prompt.md." The pull request then shows as merged. A run
-that of the weekly that is not landed is not lost: the next one goes on from it. The monthly watch finds the
+the bank's main' of its tools/signatures_prompt.md." The pull request then shows as merged. A
+weekly run that is not landed is not lost: the next one goes on from it. The monthly watch finds the
 same notices again next month, and until then a retracted article's claims stay in use.
 
 **The way back**, before step 5: delete the new claims weekly. When none of its work was landed, start the old
