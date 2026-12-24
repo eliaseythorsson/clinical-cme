@@ -80,6 +80,27 @@ or the claims bank's sources, a host's front page, or built by the reader.
   addresses of an entry, those decide, and a front page speaks only for an entry the data
   does not name.
 
+## Four UK sites asked for after a round (2026-12-24, #606)
+
+One round's checkers had been refused four UK sites (S0052, #606); the owner entered them in his
+"Allowed websites", and they were measured the same day, 10:31 to 10:33 UTC, in an agent's cloud
+session. The reader was the plugin's, on a scratch copy whose `fetch_hosts.txt` also named the four.
+**None joined either list; the survey and its 43 entries stand.**
+
+| Host asked | Addresses asked | Outcome | Terms for a program |
+|---|---|---|---|
+| `www.shotuk.org` | front page, two content pages, one PDF | `read:` all four; 3,480, 2,015 and 1,908 characters, and 54,294 (27 pages) | `robots.txt` allows all, 10 s between requests; the terms do not name automated reading, restrict copying, and want permission for commercial use and wider circulation |
+| `www.transfusionguidelines.org` | front page, `robots.txt`, a content page, one PDF | `refused: www.jpac.org.uk`, all four: the site sends every address on to a host the gate does not list | not read, for the same reason |
+| `www.sps.nhs.uk` | front page, `robots.txt`, a content page, the terms page | `not allowed: sps.nhs.uk`, all four: the site sends every address on to the name without `www.`, which the account's network refused | not read, for the same reason |
+| `bnf.nice.org.uk` | front page, `robots.txt`, two content pages | `not reached: bnf.nice.org.uk status 403`, all four: the network let the request through and the site refused it | the terms on `www.nice.org.uk` want the publishers' express permission for use with AI |
+
+- **SHOT reads, and is not listed**: it fails the fourth condition of `fetch_hosts.txt`. No source
+  of the public claims bank (6e160a1), no guideline check, no DOI landing and no helper's brief
+  names it. Whether a round's refused host is reason enough is the owner's to decide.
+- **JPAC and the Specialist Pharmacy Service** were not followed to the hosts they send the
+  reader to: those two were not in what the owner had been asked to allow.
+- **BNF stays out** on both counts, the site's refusal and its terms.
+
 ## What was measured live for `WebFetch` (2026-12-19, #600)
 
 The owner present, in a cloud session started from the Claude app on his phone, the same
