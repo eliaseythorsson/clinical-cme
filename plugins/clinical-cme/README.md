@@ -134,6 +134,12 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   sign-in; a host your account's network settings do not let through is not read either. A
   page it cannot read leaves its claim marked not verified. The helpers cannot change that
   list. Claude reads the sources it checks in your chat itself the same way.
+- **A copy of the messages while a round is open.** So that the log holds your answers and the
+  feedback exactly as they were sent, the plugin keeps each message of that chat in a temporary
+  folder where the chat runs, readable by you alone and sent nowhere, and deletes it when the round
+  is closed. If you leave a round unfinished and go on writing in the same chat, those messages are
+  kept there too, for up to six hours after the round's last step, and stay until a later round
+  starts there; they are never put in the log. In a chat with no round open nothing is kept.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round

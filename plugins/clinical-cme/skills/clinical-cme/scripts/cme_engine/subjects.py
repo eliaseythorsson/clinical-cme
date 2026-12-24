@@ -8,13 +8,14 @@ import json
 import os
 import re
 
+from .claims_format import CLAIM_SUBJECT_MAX, claim_subject_ok
 from .library_format import fold_text, fts_words
 from .utilities import die
 
 # ---------------------------------------------------------------- the subject list
 #
 # templates/subjects.json: {"v": 1, "subjects": {"<label>": {"also": [...], "broader": [...]}}}.
-# A label is lower case and in British spelling (subject_ok); `also` holds its synonyms,
+# A label is lower case and in British spelling (claim_subject_ok); `also` holds its synonyms,
 # American spellings, abbreviations and a drug's other names, in any case of letters; `broader`
 # the labels it falls under (hypokalaemia under potassium). Either may be left out. Once the list
 # nears 256 KiB (a plugin file over that is held for the directory's review) it goes on in
@@ -23,31 +24,18 @@ from .utilities import die
 #
 # subject_problems says what is wrong with a list; subject_shared names what is not wrong but worth
 # a look, a synonym of two labels (an abbreviation with two meanings), which a search reads as
-# both. A claim's own labels, and the bank's check of them, are issue #802.
+# both. The claims bank holds the labels alone, as subjects.txt, cut from these files by its
+# check.py, and refuses a claim with any other.
 
 SUBJECTS_VERSION = 1
 SUBJECTS_FOLDER = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates"
 )
 SUBJECTS_FILE_RE = re.compile(r"^subjects(?:_([2-9]))?\.json$")
-SUBJECT_MAX = 80  # characters a label
-# a subject's label as the list writes it: lower case, words one space apart (subject_ok)
-SUBJECT_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%])*\Z")
 SUBJECT_FIELDS = ("also", "broader")
 # a synonym may also hold : and * (HLA-B*57:01)
 SUBJECT_ALSO_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%:*])*\Z")
 _SUBJECTS_READ = {}
-
-
-def subject_ok(label):
-    """Whether `label` is written as a label of the subject list is: text of at most
-    SUBJECT_MAX characters, lower case, letters, digits and a few marks, one space apart."""
-    return (
-        isinstance(label, str)
-        and len(label) <= SUBJECT_MAX
-        and label == label.lower()
-        and bool(SUBJECT_RE.match(label))
-    )
 
 
 def subject_files(folder=SUBJECTS_FOLDER):
@@ -101,10 +89,10 @@ def subject_problems(subjects):
     also a synonym, two spellings of one label, a cycle of broader labels."""
     out, spelled, good = [], {}, {}
     for label, entry in subjects.items():
-        if not subject_ok(label):
+        if not claim_subject_ok(label):
             out.append(
                 "%r: a label is lower case, letters, digits and - ' + / . , ( ) & %%, one space "
-                "between words, at most %d characters" % (label, SUBJECT_MAX)
+                "between words, at most %d characters" % (label, CLAIM_SUBJECT_MAX)
             )
         else:
             other = spelled.setdefault(" ".join(fold_text(label).split()), label)
@@ -122,7 +110,9 @@ def subject_problems(subjects):
         seen = set()
         for word in entry.get("also") or []:
             if not (
-                isinstance(word, str) and len(word) <= SUBJECT_MAX and SUBJECT_ALSO_RE.match(word)
+                isinstance(word, str)
+                and len(word) <= CLAIM_SUBJECT_MAX
+                and SUBJECT_ALSO_RE.match(word)
             ):
                 out.append("%r: the synonym %r has characters a label may not" % (label, word))
                 continue
