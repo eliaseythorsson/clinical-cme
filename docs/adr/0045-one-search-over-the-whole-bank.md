@@ -55,6 +55,9 @@ for both words it found ten claims. The words are the problem, not the index.
   come from another sub-topic than the part's items, for the parts played only.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
+  Each claim comes with its source line, in which the engine writes the expert-opinion mark; the
+  examiner notes the ones used and why, and `save` keeps searches, time and use in the session
+  document (#804). The bank is fetched when the first message is filed, the learner's own too.
 
 ## The order in which it goes live
 
@@ -152,5 +155,5 @@ another question: the benchmark is to be run again once they are in.
   abbreviation that is an everyday word counts only when typed in capitals.
 - The bank holds a copy of the labels alone (`subjects.txt`), held equal to the list by its parity
   test, so a change of the list is two pull requests: here first, then there.
-- Not here yet: the labels on existing claims (#802), a count of the searches that found nothing
-  (#793, decision 10), and what a round used from a search while grading, in its record (#804).
+- Not here yet: the labels on existing claims (#802), and a count of the searches that found nothing
+  (#793, decision 10).
