@@ -42,9 +42,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   reader, which applies the same list. A host joins that list by its header's four conditions, as
   one host unless marked as a tree; `tests/test_fetch_gate.py` pins the gate, and
   `tests/fetch_gate_inversions.py` inverts each of its conditions, and the shell reader's and
-  the site check's, on a temporary copy. Until #705 is decided it also registers `hook_probe.py`
-  (`docs/hook-probe.md`): off unless switched on, it records event and key names and byte
-  counts only (`tests/test_hook_probe.py`).
+  the site check's, on a temporary copy. And the round's copies (ADR 0047): `round_copy.py`, on every
+  message of every chat, keeps each one in a temporary folder while a round is open there and nothing
+  otherwise (`tests/test_round_copy.py`; `tests/round_copy_inversions.py` inverts its conditions)
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure
@@ -53,8 +53,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `scripts/cme.py` — the engine entry point (Python 3.8+, standard library only); it only
     calls `main` of `scripts/cme_engine/`: one module per part, each importing only from modules
     above it, module map in its `__init__.py` (ADR 0024). `scripts/turn.py` — a round's steps
-    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) from beside it, so
-    the two ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
+    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) and `turn_copies.py`
+    (from the app's copies, #705) from beside it, so the three ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
     outcome line and the page's text out, under the fetch gate's list; it loads
     `hooks/fetch_gate.py` by path and imports nothing from the engine
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
@@ -98,6 +98,11 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     bank's `bundle` workflow runs it on every build
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
+  - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new
+    files, asks the session what it cannot tell, links them to points; part of "update the
+    library" (`docs/tasks/library-update.md`). It loads `passage_common.py`
+  - `library_names.py` — names those documents and sorts them into folders by specialty, with a
+    record of each run and `undo` (#798); it loads `library_records.py`
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)

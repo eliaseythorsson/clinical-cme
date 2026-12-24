@@ -41,6 +41,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #
 #   library_format.py
 #     the library's files
+#     what a document is, and its links
 #     folding text
 #     the full-text index's words
 #     a row
