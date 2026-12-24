@@ -159,8 +159,8 @@ in with next week's signatures. Its report is counts.
 
 [point-proposals.md](point-proposals.md), "Filing" and then "Proposing" (#808), when
 `$W/bank/tools/point_proposals.py` is there; without it, leave the step out. Both write in `$W/bank` on
-the run's branch only. **Land.** Filing comes earlier when the parity check of any landing says
-`decision_points.txt` is to be refreshed: the blueprint has a new point, so do "Filing" then, commit
+the run's branch only. **Land** before the report: the owner's chat finds a proposal on `main` only.
+Filing comes earlier when the parity check of any landing says `decision_points.txt` is to be refreshed: the blueprint has a new point, so do "Filing" then, commit
 it, and land again.
 
 ### 8. Finish

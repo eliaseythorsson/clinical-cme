@@ -5,27 +5,41 @@ gets the claims filed under it."""
 
 import json
 import os
+import re
 import shutil
+import subprocess
+import sys
 
 import pytest
 
-from conftest import MAINTAIN, SKILL, run_script
+from conftest import MAINTAIN, ROOT, SKILL, run_script
 from examples import cme
 
+PIN = "tests/test_default_blueprint.py"
 TEMPLATES = os.path.join(SKILL, "templates")
 LINE = "Whether a widget needs oil [ESC ACS 2023]"
 
 
 @pytest.fixture
 def folder(tmp_path):
+    """The blueprint's folder in a checkout that holds it and its tests, and nothing else."""
+    out = tmp_path / os.path.relpath(TEMPLATES, ROOT)
+    out.mkdir(parents=True)
     for name in ("blueprint.md", "blueprint.json"):
-        shutil.copy(os.path.join(TEMPLATES, name), str(tmp_path / name))
-    return tmp_path
+        shutil.copy(os.path.join(TEMPLATES, name), str(out / name))
+    (tmp_path / "tests").mkdir()
+    shutil.copy(os.path.join(ROOT, PIN), str(tmp_path / PIN))
+    return out
+
+
+def checkout(folder):
+    return folder.parents[len(os.path.relpath(TEMPLATES, ROOT).split(os.sep)) - 1]
 
 
 def add(folder, sid, line=LINE):
-    argv = ["add-point", "--templates", str(folder), "--subtopic", sid, "--point", line]
-    r = run_script(MAINTAIN, argv, cwd=str(folder))
+    root = str(checkout(folder))
+    argv = ["add-point", "--root", root, "--subtopic", sid, "--point", line]
+    r = run_script(MAINTAIN, argv, cwd=root)
     out = json.loads(r.stdout)
     assert r.returncode == (0 if out["ok"] else 2), r.stderr
     return out
@@ -62,7 +76,8 @@ def test_the_point_comes_last_and_nothing_else_changes(folder, sid):
 
 
 def test_what_is_refused_writes_nothing(folder):
-    before = [(folder / n).read_bytes() for n in ("blueprint.md", "blueprint.json")]
+    files = [folder / "blueprint.md", folder / "blueprint.json", checkout(folder) / PIN]
+    before = [p.read_bytes() for p in files]
     full = next(s for s, i in subs(read(folder)).items() if len(i["points"]) == 5)
     there = subs(read(folder))["CARD-01a"]["points"][0]
     for sid, line, says in (
@@ -72,7 +87,41 @@ def test_what_is_refused_writes_nothing(folder):
         (full, LINE, "the most"),
     ):
         assert says in add(folder, sid, line)["error"]
-    assert [(folder / n).read_bytes() for n in ("blueprint.md", "blueprint.json")] == before
+    assert [p.read_bytes() for p in files] == before
+
+
+def test_the_tests_the_procedure_names_pass_after_a_point(tmp_path):
+    """The chain of docs/tasks/point-proposals.md: `add-point` in a clone, then its pytest line."""
+    with open(os.path.join(ROOT, "docs", "tasks", "point-proposals.md"), encoding="utf-8") as fh:
+        named = re.search(r"`python3 -m pytest -q ([^`]+)`", fh.read()).group(1).split()
+    assert PIN in named
+    root = tmp_path / "clone"
+    skip = shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", ".ruff_cache")
+    shutil.copytree(ROOT, str(root), ignore=skip)
+    folder = root / os.path.relpath(TEMPLATES, ROOT)
+    tag = subs(read(folder))["CARD-01a"]["points"][0].rpartition("[")[2]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+    def run(*argv):
+        argv = [sys.executable] + list(argv)
+        return subprocess.run(argv, cwd=str(root), env=env, capture_output=True, text=True)
+
+    line = "Whether a widget needs oil [" + tag
+    done = run("maintain.py", "add-point", "--subtopic", "CARD-01a", "--point", line)
+    assert json.loads(done.stdout)["ok"], done.stdout + done.stderr
+    assert subs(read(folder))["CARD-01a"]["points"][-1] == line
+    done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", *named)
+    assert done.returncode == 0, done.stdout[-3000:]
+
+
+def test_a_total_that_is_not_the_blueprints_is_refused(folder):
+    pin = checkout(folder) / PIN
+    text = re.sub(r"(?m)^POINTS = \d+", "POINTS = 7", pin.read_text(encoding="utf-8"))
+    pin.write_text(text, encoding="utf-8")
+    before = (folder / "blueprint.md").read_bytes()
+    assert "does not hold POINTS" in add(folder, "CARD-01a")["error"]
+    assert (folder / "blueprint.md").read_bytes() == before
 
 
 def test_two_files_that_do_not_agree_are_refused(folder):

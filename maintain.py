@@ -14,8 +14,9 @@ maintainer live here, at the repo root, and import the engine by path:
   reading-load    the reference text each role reads in a round, against its ceiling
                   (docs/reading-load.md)
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
-  add-point       one decision point more at the end of a sub-topic of the default blueprint, and
-                  nothing else changed (issue #808; docs/tasks/point-proposals.md)
+  add-point       one decision point more at the end of a sub-topic of the default blueprint, the
+                  total its tests hold raised with it, and nothing else changed (issue #808;
+                  docs/tasks/point-proposals.md)
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   apply-mapping   move a ledger with history onto a two-level blueprint, once (ledger_mapping.md §9)
   monthly-papers  the monthly job's papers newer than the cited guideline (issue #278; Part C of
@@ -516,6 +517,8 @@ def cmd_blueprint_md(args):
 
 MOST_POINTS = 5  # a sub-topic's (tests/test_default_blueprint.py)
 POINT_LINE_RE = re.compile(r"\S \[[^\[\]]+\]$")
+POINTS_PIN = "tests/test_default_blueprint.py"  # holds how many points the blueprint has
+POINTS_PIN_RE = re.compile(r"^(POINTS = )(\d+)\b", re.M)
 
 
 def md_with_point(text, sid, point):
@@ -537,19 +540,24 @@ def md_with_point(text, sid, point):
 
 def cmd_add_point(args):
     """One decision point more, always the last of its sub-topic: a claim names a point by its
-    number, so none may move. Writes the Markdown and the JSON, or neither: the two must have
-    agreed, and the new blueprint less this point must be the old one, weights and aspects
-    included."""
-    md, js = (os.path.join(args.templates, "blueprint" + x) for x in (".md", ".json"))
+    number, so none may move. Writes the Markdown, the JSON and the number of points the tests hold
+    the blueprint to, or none of them: the three must have agreed, and the new blueprint less this
+    point must be the old one, weights and aspects included."""
+    js = os.path.join(args.root, os.path.relpath(cme.DEFAULT_BLUEPRINT_PATH, ROOT))
+    md = os.path.splitext(js)[0] + ".md"
+    pin = os.path.join(args.root, *POINTS_PIN.split("/"))
     try:
-        text = Path(md).read_text(encoding="utf-8")
+        text, tests = (Path(p).read_text(encoding="utf-8") for p in (md, pin))
     except (OSError, UnicodeDecodeError) as e:
-        cme.die("%s cannot be read (%s)" % (md, type(e).__name__))
+        cme.die("the blueprint or its tests cannot be read (%s)" % e)
     old = cme.blueprint_from_md(text)
     if load_object(js) != old:
         cme.die("%s and %s do not agree: mend that first" % (md, js))
     point, sid = " ".join(args.point.split()), args.subtopic
     subs = cme.bp_subtopics({"blueprint": old})
+    total = sum(len(i.get("points") or []) for i in subs.values())
+    if [int(m.group(2)) for m in POINTS_PIN_RE.finditer(tests)] != [total]:
+        cme.die("%s does not hold POINTS = %d, the blueprint's: mend that first" % (pin, total))
     if sid not in subs:
         cme.die("the blueprint has no sub-topic %s" % sid)
     if not POINT_LINE_RE.search(point):
@@ -567,6 +575,8 @@ def cmd_add_point(args):
         cme.die("the point would change more than its own line: nothing was written")
     Path(md).write_text(text, encoding="utf-8")
     cme.save_json(new, js)
+    tests = POINTS_PIN_RE.sub(lambda m: m.group(1) + str(total + 1), tests)
+    Path(pin).write_text(tests, encoding="utf-8")
     print(json.dumps({"ok": True, "point": "%s#%d" % (sid, len(points) + 1), "text": point}))
 
 
@@ -1590,7 +1600,7 @@ def build_parser():
     s = command("add-point", cmd_add_point)
     s.add_argument("--subtopic", required=True)
     s.add_argument("--point", required=True, help="the line, what it rests on in brackets")
-    s.add_argument("--templates", default=os.path.dirname(cme.DEFAULT_BLUEPRINT_PATH))
+    s.add_argument("--root", default=ROOT, help="the checkout to write in (this one)")
     s = command("central-checks", cmd_central_checks)
     s.add_argument("--file")
     s.add_argument("--blueprint")
