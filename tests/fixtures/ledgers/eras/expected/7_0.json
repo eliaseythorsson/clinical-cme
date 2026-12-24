@@ -74,10 +74,11 @@
    "focused",
    "case"
   ],
-  "claims_bank": null,
   "claims_inbox": null,
+  "claims_bank": null,
   "claims_first": false,
   "claims_reread": true,
+  "signing_reminder_days": null,
   "claims_signing": null,
   "signed_only": false,
   "unsigned_cards": false,

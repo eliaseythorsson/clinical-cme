@@ -83,7 +83,7 @@
         <p class="status" id="c-status" role="status"></p>
         <p class="line" id="c-unsaved" role="status" hidden><span id="c-unsaved-say"></span><button class="link" id="c-unsaved-try" type="button">Try now</button></p>
         <div id="c-undo-bar" hidden><button class="link" id="c-undo-delete" type="button">Undo delete</button></div>
-        <div id="c-sign-undo-bar" hidden><button class="link" id="c-sign-undo" type="button">Undo: marked wrong</button></div>
+        <div id="c-sign-undo-bar" hidden><button class="link" id="c-sign-undo" type="button">Undo what you marked</button></div>
         <p class="line" id="c-rated" role="status" hidden><span id="c-rated-say"></span><button class="link" id="c-rate-undo" type="button">Undo</button></p>
         <div id="c-bar-show" hidden><button class="go" id="c-show-answer" type="button">Show answer</button></div>
         <div class="rates" id="c-bar-rate" role="group" aria-label="How well did you know it?" tabindex="-1" hidden>
@@ -935,7 +935,7 @@
   const canSign = () => !!signing && owner;
   const setUp = (state) => !!state && !state.setting_up && state.since === signing;
   // for a bank of one's own, cards/index.json says what the bank took (#841)
-  const told = (state) => signingOwn ? Object.assign({}, state, {merged: signingOwn.merged || null, refused: signingOwn.refused || {}}) : state;
+  const told = (state) => signingOwn ? Object.assign({}, state, {own: true, merged: signingOwn.merged || null, refused: signingOwn.refused || {}}) : state;
   // Signing was taken back while the page is open: nothing here counts any more, and there are no buttons.
   function noSigning(){
     signing = ""; sigs = []; signState = null;
@@ -1022,7 +1022,7 @@
     if (!claim || !claim.id || !canSign() || busy || $("back").hidden) return;
     if (["sign", "edit"].includes(act) && DeckSigning.doubted(claim)) return;
     if (act === "undo") { const s = DeckSigning.latest(sigs, claim.id); return undoSign(s && s.id); }
-    if (!["sign", "edit", "dispute"].includes(act)) return;
+    if (!["sign", "edit", "dispute"].includes(act) && !(act === "withdraw" && signingOwn)) return;
     signOn = {act, claim, card: cur.id, typed: false};
     if (act === "edit") {
       const v = Object.assign({}, claim, claim.source, {year: claim.source.year ?? "", fulltext_url: claim.fulltext_url || ""});
@@ -1036,12 +1036,13 @@
   function stepSign(step){
     const act = signOn.act, form = act === "edit" && step === 1;
     signOn.step = step; signOn.shown = Date.now();
-    $("sign-h").textContent = act === "sign" ? "Sign this claim?" : act === "dispute" ? "Is this claim wrong?" : form ? "Edit the claim and this card" : "Sign the claim as edited?";
+    $("sign-h").textContent = act === "sign" ? "Sign this claim?" : act === "dispute" ? "Is this claim wrong?" : act === "withdraw" ? "Reject this claim?" : form ? "Edit the claim and this card" : "Sign the claim as edited?";
     $("sign-say").textContent = act === "sign" ? `“${signOn.claim.statement}” Signing says that you read it against its source and it holds.`
+      : act === "withdraw" ? "It is never used again. Every card on it leaves review and is rewritten."
       : act === "dispute" ? "It is disputed: no card or key rests on it until it is settled. Every card on it leaves review and is rewritten."
       : form ? "Correct what is wrong. Both change at once." : "Signing says that you read it against its source and it holds as below. Other cards on this claim are set aside when its words change.";
     $("sign-edit").hidden = !form; $("sign-note").hidden = act !== "dispute"; $("sign-change").hidden = act !== "edit" || form;
-    $("sign-go").textContent = act === "sign" ? "Yes, sign it" : act === "dispute" ? "Mark it wrong" : form ? "Check the edit" : "Yes, sign it as edited";
+    $("sign-go").textContent = act === "sign" ? "Yes, sign it" : act === "dispute" ? "Mark it wrong" : act === "withdraw" ? "Yes, reject it" : form ? "Check the edit" : "Yes, sign it as edited";
     $("sign-cancel").textContent = act === "edit" && !form ? "Back" : "Cancel";
     $("sign-err").textContent = "";
     $("sign-panel").hidden = false;
@@ -1129,9 +1130,9 @@
     const others = new Set(changed.filter(c => c.fact !== was.fact && c.suspended === DeckSigning.ASIDE).map(c => c.fact)).size;
     const also = others ? ` ${others} other card${others === 1 ? "" : "s"} on this claim ${others === 1 ? "is" : "are"} set aside; see Deck options.` : "";
     if (!whole) status("It is saved, but not every card on the claim could be changed. Open the deck again with a connection to finish.", true);
-    else status((act === "sign" ? "Signed." : act === "dispute" ? "Marked wrong. The card leaves review until it is rewritten." : "Signed as edited.") + also);
-    offerSignUndo(act === "dispute" ? saved.id : null);
-    refreshCards(was.id, act !== "dispute");
+    else status((act === "sign" ? "Signed." : act === "withdraw" ? "Rejected. The card leaves review until it is rewritten." : act === "dispute" ? "Marked wrong. The card leaves review until it is rewritten." : "Signed as edited.") + also);
+    offerSignUndo(DeckSigning.objects(saved) ? saved.id : null);
+    refreshCards(was.id, !DeckSigning.objects(saved));
   }
   let attempt = null;                              // an entry that was not saved: {what, entry}
   const undone = new Set();                        // claims whose entry was undone on this visit

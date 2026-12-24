@@ -371,3 +371,36 @@ def test_a_wrong_that_has_been_read_is_settled_here_by_a_new_signature(tmp_path)
         if s["action"] == "sign"
     ]
     assert new and new[0]["seen"]["standing"] == "contested" and cme.signature_settles(new[0])
+
+
+def test_a_claim_is_rejected_on_the_back_of_a_card_too_but_not_by_the_owner_of_another_page(
+    tmp_path,
+):
+    import sample
+
+    def on_a_card(own):
+        files, db = sample.sample("sign", folio.DAY)
+        if not own:
+            del files["cards/index.json"]["signing_own"]
+        keep = next(k for k, c in db.items() if k.startswith("cards/") and c.get("rests_on"))
+        for k, c in db.items():  # this one alone is due
+            if k.startswith("cards/"):
+                c.update(state="review", s=5.0, d=5.0, last="2026-12-01")
+                c.update(due=folio.DAY if k == keep else "2027-06-01", suspended=False)
+        acts = ["c-show-answer", {"wait": 500}]
+        acts += [
+            {"click": "c-claims-list", "data_id": "0", "data_act": "withdraw"},
+            {"wait": 1000},
+            "c-sign-go",
+        ]
+        out = folio.run(tmp_path, acts, extra=files, db=db, owner=True, hash="cards", strict=False)
+        return entries(out), out["db"][keep]
+
+    (s,), card = on_a_card(True)
+    assert s["action"] == "withdraw" and s["sum"] == cme.signature_sum(s) and card["suspended"]
+    assert on_a_card(False)[0] == []
+
+
+def test_what_happens_next_is_said_as_it_is_for_a_bank_of_ones_own(tmp_path):
+    seen = view(tmp_path, ["sg-sign-0", *YES]).seen("signing-root")
+    assert "your claims bank with the rounds you prepare next" in seen and "weekly" not in seen

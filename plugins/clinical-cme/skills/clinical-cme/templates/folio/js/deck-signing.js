@@ -271,7 +271,7 @@ var DeckSigning = (function(){
     if (objects(s) && at !== "new") return `${by}. ${at === "merged" ? "It is in the claims bank" : "It has been read"}: change it on your signing page.`;
     if (at === "merged") return `${by}. It is in the claims bank.`;
     if (at === "read") return `${by}. It has been read, so it cannot be undone; a new entry replaces it.`;
-    return `${by}. It goes to the claims bank at the next weekly merge.`;
+    return `${by}. ${state && state.own ? "It goes into your claims bank with the rounds you prepare next" : "It goes to the claims bank at the next weekly merge"}.`;
   }
   const link = (u, name) => /^https:\/\/[^\s<>"]+$/i.test(String(u || "")) && DeckCore.honest(String(u)) ? `<a href="${DeckCore.esc(u)}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   function claimsHTML(card, sigs, state){
@@ -279,7 +279,7 @@ var DeckSigning = (function(){
     return list.map((c, i) => {
       const s = c.id ? latest(sigs, c.id) : null, undo = s && stateOf(s, state) === "new";
       const btn = (act, label) => `<button class="mini" type="button" data-id="${i}" data-act="${act}">${label}</button>`;
-      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : objects(s) && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong");
+      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : objects(s) && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong") + (state && state.own ? btn("withdraw", "Reject") : "");
       const from = [c.source.title, c.source.body, c.source.year, c.locator].filter(Boolean).map(esc).join(" · ");
       return `<div class="claim"><p class="said">${esc(c.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
         + `<p class="links">${link(c.url, "Open the source")}${link(c.fulltext_url, "Full text")}</p>`

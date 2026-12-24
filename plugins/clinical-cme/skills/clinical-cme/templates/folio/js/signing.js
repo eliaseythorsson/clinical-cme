@@ -29,7 +29,7 @@
 
   const setUp = (s) => !!s && !s.setting_up && s.since === index.signing;
   // the bank's own word on what it took reaches the page in cards/index.json for a bank of one's own
-  const known = (s) => own ? Object.assign({}, s, {merged: own.merged || null, refused: own.refused || {}}) : s;
+  const known = (s) => own ? Object.assign({}, s, {own: true, merged: own.merged || null, refused: own.refused || {}}) : s;
   const gates = (c) => c.kind === "dose" || c.kind === "threshold" ? 0 : 1;
   const last = (c) => { const s = D.latest(sigs, c.id); return s && !D.refusal(s, state) ? s : null; };
   // his own Wrong, once it has been read, is settled here by a new entry
