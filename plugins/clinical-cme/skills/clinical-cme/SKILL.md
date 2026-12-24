@@ -57,7 +57,7 @@ as a round's start has them, and later commands take only `--work <work>`. No le
 
 | Reference | Read when |
 |---|---|
-| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/spotify.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/deck_own.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md`, `references/live_findings.md`, `references/claims_search.md`, `references/claims_bank.md` | In a round, only when `next.read` names one (`claims_search.md`: when `next.verify` sends you to the claims bank) (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
+| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/spotify.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/deck_own.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md`, `references/live_findings.md`, `references/claims_search.md`, `references/claims_bank.md`, `references/claims_bank_move.md` | In a round, only when `next.read` names one (`claims_search.md`: when `next.verify` sends you to the claims bank) (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
 | `references/disputes.md` | The learner's words: a disputed grade or teaching point, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; never the learner ending the round). Label the message; `turn` names the section |
 | `references/requests.md`, `references/phone_icon.md` | "Make a card for …" in a round (§4: label it `card-request`); any request that is not a round (§1); testing mode (§2); case first, a topic or a mix for one round (§3); `phone_icon.md` for "put it on my phone": an app, an icon or a home-screen shortcut for the page |
 | `references/store.md` | Before the first message only when a step of "Starting a round" fails or the store is not the page; setup, a failed save, recovery, export |
@@ -133,13 +133,13 @@ folder, files what you give it, takes the engine's steps and prints `phase` and 
 what `next` holds, in its order: start its `helpers`; read its `read`; open its `open`; `verify`;
 mark the form in `mark`; write the files in `write`; correct what `fix` names; send what `send`
 describes (with `say`'s lines as each `as` says, `present` exactly as printed, Stage 2 from
-`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole
-reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
-marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
-message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
---printed` (nothing on standard input: the engine files its own `present` text; only for a message
-that held `present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix`
-fires), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
+`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole reply);
+publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the marks, files or
+fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the message just sent, on
+standard input, exactly as sent, straight after sending), `turn --sent --printed` (no standard input: the
+engine files its own `present` text; only for a message that held `present` unchanged: one you changed goes,
+as sent, to plain `turn --sent`, so its `fix` fires), `turn --sent --as-sent` (no standard input: the app's
+copy is filed; refused, do as it says), `wait` (the learner's next message; `expect`: its labels) or `done`.
 `keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
 `start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
@@ -191,10 +191,10 @@ request → `requests.md`.
 
 ### Every message from the learner: label it, file it first
 
-Read each message and give it one **label**; file it with `turn --label <label>` (the message on
-standard input, exactly as written) before anything else in the turn: it times the round. An
-answer to a first message never filed with `turn --sent` files that message too, at the time it
-was printed: never file it with `turn --sent` once the answer has come.
+Give each message one **label**; file it with `turn --label <label>` (the message on standard input,
+exactly as written; or as the last `next.file` says, nothing typed) before anything else in the turn:
+it times the round. An answer to a first message never filed with `turn --sent` files that message
+too, at the time it was printed: never file it with `turn --sent` once the answer has come.
 
 | Label | The message |
 |---|---|
@@ -254,7 +254,7 @@ that fails or says "update the plugin": never report it saved or retype a ledger
 ## Boundaries
 
 - Cases are fictional. Never request or store patient-identifiable information; if the learner
-  pastes some, do not save it, and write `[removed: identifiable information]` in the log.
+  pastes some, do not save it, and write `[removed: identifiable information]` in the log (typed, never `--as-sent`).
 - Original items only: no copyrighted question banks or case records; paraphrase, quote briefly.
 - Self-directed learning, not accredited CME. Content can contain errors; cite sources.
 - Professional, collegial tone; specific and honest grading rather than flattery.

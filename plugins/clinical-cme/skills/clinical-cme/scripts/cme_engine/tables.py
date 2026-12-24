@@ -204,14 +204,12 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
-        "questions, a "
-        "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
-        "work "
+        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
+        "round's **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -243,8 +241,9 @@ COMMANDS = (
         "next `turn` "
         "starts the round with the options given, its first `say` line that the reflection is "
         "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input under "
-        "that label, refused in one line (why, and the labels the phase takes) where the phase "
+        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "or with `--sent`: the app's copy, ADR 0047) under that label, "
+        "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
         "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the "
         "learner ends the "
@@ -1043,6 +1042,20 @@ COMMANDS = (
         "a `note`, and an old `topic_cards.json` is removed. Writes nothing to the publish set.",
     ),
     (
+        "`bank --work W [--bring \\| --export FILE \\| --copy-to OWNER/NAME \\| --switch OWNER/NAME "
+        "\\| --drop-page]`",
+        "The learner's own claims bank as a whole (ADR 0044; `claims_bank_move.md`). With no option: "
+        "`claims_bank`, as `settings` prints it. `--bring`: also `read` (files of the store, each with "
+        "its `save`, and `call` when they need more than one read call) and `run` (a line of "
+        "`bank_repo.py`, for a repository). `--export`: a zip of the bank's files, `claims` and "
+        "`readings` counted; stops when a part did not come. `--copy-to`: prints `run`, which copies a "
+        "page bank into a private repository and compares the two. `--switch`: names that repository "
+        "in `config.claims_bank`, only when they were the same and the page's bank has not changed "
+        "since; the page's copy is kept. `--drop-page`: empties that copy, in two steps: "
+        "the first prints `run`, which brings the repository again, and the same line then empties the "
+        "copy if the repository still holds its claims. The last two write the ledger; a prepared round stands.",
+    ),
+    (
         "`claims --work W [--plan PLAN] [--fetched]`",
         "The claims bank's claims for each item of a plan prepared ahead (issue #401, ADR 0032; "
         "`author_claims.md` §2), only with `claims_first` on (off: `claims_first` false and a "
@@ -1648,10 +1661,9 @@ WORK_FILES = (
     ("`verify.json`", "`verify`", "`testing-note`"),
     (
         "`times.json`",
-        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round "
-        "happened"
-        " (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
-        "--label end-round`) and `load` (§1.3)",
+        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step happened "
+        "(§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
+        "--label end-round`) and `load` (§1.3), `copies`",
         "`save`, `close`, `usage-note`",
     ),
     (

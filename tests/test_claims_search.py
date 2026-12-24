@@ -108,6 +108,14 @@ def test_synonyms_spellings_drug_names_and_narrower_subjects_are_found(w):
     assert ids(out, 2) == ["a2"]  # in the other spelling; not every claim on sprockets
 
 
+def test_a_claims_own_subjects_find_it_whatever_its_words(w):
+    tagged = say("b1", "Turn it off at night.", subjects=["widget jam"])
+    bundle(w, [say("b2", "The jammed widget is freed by hand."), tagged])
+    assert set(ids(search(w, "widget jam"))) == {"b1", "b2"}
+    assert set(ids(search(w, "widget"))) == {"b1", "b2"}  # under it
+    assert ids(search(w, "night")) == ["b1"]  # words alone
+
+
 def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     bundle(w, [say("c1", "Widgets hum.", "corroborated"), say("c2", "Widgets rattle.")])
     one, two = search(w, "widget")["searches"][0]["claims"]

@@ -97,11 +97,23 @@ def bank_out_subtopics(doc):
 
 
 def bank_rels(doc):
-    """The bank files a document needs to be merged, by their paths in the bank."""
+    """The bank files a document needs to be merged, by their paths in the bank. A candidates file
+    only when the document has entries for it: the ledger's row (bank_leave) names its part only
+    then, and a file nobody brought keeps the document waiting."""
     out = []
     for sid in bank_out_subtopics(doc):
         out += [bank_path(sid), bank_readings_path(sid)]
-    return out + [BANK_FINDINGS, BANK_DISPUTED]
+    return out + [
+        rel for k, rel in (("findings", BANK_FINDINGS), ("disputed", BANK_DISPUTED)) if doc[k]
+    ]
+
+
+def bank_rel_known(rel):
+    """Whether `rel` is a path a bank's file has (what a page's part names becomes a path)."""
+    sid = rel.rsplit("/", 1)[-1][: -len(".jsonl")]
+    if CLAIM_POINT_RE.match(sid) and rel in (bank_path(sid), bank_readings_path(sid)):
+        return True
+    return rel in (BANK_FINDINGS, BANK_DISPUTED)
 
 
 def _bank_lines(rel, text, key, test):
