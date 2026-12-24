@@ -1667,6 +1667,16 @@ def closed(E, work, args):
                 "as": "one line, in your words",
             }
         )
+    offer = out.get("websites_offer") or {}
+    if offer.get("line"):  # the websites' setup, once, in the first close (#599)
+        say.append(
+            {
+                "line": offer["line"],
+                "as": "word for word, the message's last line; the next round's preparation does not "
+                "wait for the answer. Yes: `websites_setup.md`. No: `settings --config "
+                "'{\"websites_reminder\": false}'`, publish its `files`, and never ask again",
+            }
+        )
     nxt = {
         "result": trimmed(out),
         "send": "the close, in one message: what was saved (topics tested, score, session ID, the number of "
