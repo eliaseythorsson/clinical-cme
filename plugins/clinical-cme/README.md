@@ -6,7 +6,7 @@ cases, graded against current guidelines with cited sources, followed by a one-m
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 
-Current version: **8.16.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **9.0.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 This guide takes you from a Claude account to your first finished round. It needs no technical
