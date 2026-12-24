@@ -12,7 +12,7 @@ import re
 import secrets
 import shlex
 
-from .bank_own import BANK_OK, bank_fetch, bank_read
+from .bank_own import BANK_OK, bank_fetch, bank_read, signatures_noted
 from .bank_place import own_bank
 from .card_readings import card_holds
 from .cards import (
@@ -53,7 +53,7 @@ from .claims_signing import (
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
-    claims_signing,
+    signs_claims,
 )
 from .constants import (
     CLAIMS_BANK_DIR,
@@ -421,6 +421,9 @@ def cmd_claims(args):
         passed_over += skipped
     bank = bank_from_files([c for found in by_sid.values() for c in found], readings)
     bank, signed = claims_signed_read(work, st, bank)  # issue #427: signatures not yet merged
+    if signed is not None and own:
+        signed["to_bank"] = signatures_noted(work, info, st)  # #841: finish-prepare carries them
+        save_json(info, os.path.join(work, WORK_FILE))
     records = {r["id"]: r for r in bank["claims"]}
     private = claims_private_passages(work, st, bank)  # the owner's own verified passages
     had = st.get("claims_secret")
@@ -508,7 +511,7 @@ def cmd_claims(args):
         doc[CLAIMS_PLAN_ASIDE] = rest
     # #757: when the owner's deck and the bank were read, which his round's cards then say
     times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
-    times = {k: v for k, v in times.items() if v and claims_signing(st)}
+    times = {k: v for k, v in times.items() if v and signs_claims(st)}
     doc.update(times)
     save_text(claims_plan_text(doc), out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}

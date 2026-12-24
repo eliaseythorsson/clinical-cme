@@ -19,6 +19,7 @@ from .card_readings import (
     cards_reread,
     hold_unread,
     release_reread,
+    signing_frees,
     take_card_readings,
 )
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
@@ -51,6 +52,14 @@ from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
+from .signatures import (
+    SIGNING_OWN,
+    SIGNING_WAITS_FILE,
+    SIGNING_WAITS_SENT,
+    own_signing,
+    signing_for_page,
+    signing_waits_doc,
+)
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit
 from .usage import (
@@ -1262,8 +1271,10 @@ def _deck_time(x):
 
 def deck_signing(st):
     """Whether the learner's deck may sign claims (#757): a signing page is set (`claims_signing`,
-    a slug by settings.py's check), so he is the owner whose signatures count."""
-    return bool(((st or {}).get("config") or {}).get("claims_signing"))
+    a slug by settings.py's check), so he is the owner whose signatures count, or the learner's own
+    page for a bank of their own (#841)."""
+    set_to = ((st or {}).get("config") or {}).get("claims_signing")
+    return own_signing(st) if set_to == SIGNING_OWN else bool(set_to)
 
 
 def signature_claim(text):
@@ -1977,6 +1988,11 @@ def cards_still_waiting(st):
     """The waiting cards whose claims are not yet found signed, but for a fact the learner has a
     card for meanwhile (dropped from the list at the next save)."""
     return [e for e in cards_waiting(st) if not e.get("signed") and not waited_past(st, e)]
+
+
+def cards_to_free(st):
+    """Those of them that a signature can release: what the close counts and the Signing view lists."""
+    return [e for e in cards_still_waiting(st) if signing_frees(st, e)]
 
 
 def waiting_subtopics(st):
@@ -2757,6 +2773,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     unmarked = sent_suspensions(signed) != (led.get("signed_sent") or []) and known
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
     replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and known
+    # #841: the claims that cards wait for, wherever the bank lies, for the Signing view
+    waits, waits_sum = signing_waits_doc(st, cards_to_free(st))
+    asked = waits is not None and waits_sum != led.get(SIGNING_WAITS_SENT)
+    asked = asked and known and bool(led.get("signing"))
     if cards:
         rounds.append((sid, cards))
     rounds.extend(late)
@@ -2779,6 +2799,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         and not moved
         and not unmarked
         and not replied
+        and not asked
         and (deck is None or not isinstance(st.get("deck"), dict))
     ):
         if isinstance(
@@ -2812,7 +2833,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         st[CARDS_ON_PAGE].update(sent=list(led["sessions"]), page_signing=led.get("signing"))
     st["deck"] = led
     files = []
-    if rounds or moved or unmarked or replied:
+    if rounds or moved or unmarked or replied or asked:
         root = os.path.join(work, DECK_DIR)
         os.makedirs(os.path.join(root, "cards"), exist_ok=True) if own else None
 
@@ -2831,6 +2852,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
         if deck_signing(st) and led.get("signing"):
             index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
+            index.update(signing_for_page(st, cards_to_free(st)))  # #841
+            if waits_sum or asked:  # an empty list too, once it had one
+                put(SIGNING_WAITS_FILE, waits)
+                led[SIGNING_WAITS_SENT] = waits_sum
         put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             sent = [deck_card(x) for x in c]
@@ -2945,6 +2970,7 @@ DECK_FEEDBACK_KEYS = (
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
     "signing",  # #757: since when only the owner can write a signature in his deck
+    SIGNING_WAITS_SENT,  # #841
     "signing_was",  # that of the deck known before by another link
     "claims_moved",
     "signed_sent",  # #756

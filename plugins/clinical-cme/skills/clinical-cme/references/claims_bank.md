@@ -26,6 +26,12 @@ A file of the bank with a line out of form is never written to: what rounds add 
 learner is told after three tries. Asked to look: name the file and the line to them, never what it
 says, and change nothing without their yes.
 
+**Signing** (optional, #841). `settings --config '{"claims_signing": "page"}'` gives them the Signing
+view of their page; set it up once as `deck.md` §8 says. There, and on the back of a
+card, they sign, edit, mark wrong or reject a claim; those a card waits for come first. A signature means
+that they read the claim against its source. A preparation carries the entries into
+the bank. The close speaks of it at most every `signing_reminder_days` (7; 0: never).
+
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
 
 `claims-wanted` lists the subjects rounds looked for in the bank in vain, for the next article to add:

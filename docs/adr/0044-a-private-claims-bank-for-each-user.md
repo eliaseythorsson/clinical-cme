@@ -42,7 +42,7 @@ Kept: a later session's reading corroborates; the draw by which a round reads cl
 
 Gone, for a bank of one's own: the inbox and its guards (300 claims a day, 1 MB), invitations, the nightly merge, and sending as something that cannot be turned off. "Every learner" in its rules now means the user's own later rounds.
 
-Not decided here: whether a dose or threshold needs a signature (#840), and the signing page (#841). Until #840 the rule of ADR 0033 stands.
+Not decided here: whether a dose or threshold needs a signature (#840); the signing page (#841) came with the amendment below. Until #840 the rule of ADR 0033 stands.
 
 ## A claim's standings, for one user
 
@@ -68,3 +68,16 @@ A second source for the same fact is another claim, with standings of its own; A
 - A push goes to the default branch with the engine's own check of the files it touches, not the bank's full check. A rule on the repository that demands pull requests would stop it.
 - A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
 - Live findings wait in `candidates/`. On a page nothing reads them yet.
+
+## Amendment (2026-12-24, #841 with #775: a signing page for everyone)
+
+This replaces ADR 0033's rule that only the owner sees a signing page. The owner's page, its address, its rules and its signatures stay as they are, and the weekly job still merges them.
+
+- **It is a view of the learner's Clinical CME page**, not another artifact: `claims_signing` is `"page"`, in force only with a claims bank of one's own. The view and the card's back write to one collection of the page's database, behind the same rules (owner only) and the same set-up, so all of ADR 0033's guards for card signatures hold.
+- **Order**: claims that cards wait for, signatures the bank did not take (shown in the claim's present words), claims behind the learner's cards, then those that decided an answer, then the rest. The first come from a file of their own, `cards/to_sign.json`, written at a save or close when the list changes, because such a card is not in the deck yet. A card whose own text says another figure than its claims waits signed or not (#840), so neither the file nor the close names it. The third from the cards themselves; the last two from the page bank's parts, one at a time and only when asked for, so the size of the bank does not matter. A bank in a repository gives the first three only: the page cannot read a private repository.
+- **One way of writing**: the view and the cards' script take turns, so an Undo waits until the cards have been changed and nothing writes back an entry that is gone. An entry said not to be saved is taken out if it lands later. One tried again after a preparation has read the page gets a new time, or it would never be carried.
+- **Blinding, for the owner to decide**: a prepared round's own new claims enter the bank only when it is saved. Claims already in the bank that a prepared, unplayed round rests on can be seen in the view before that round is played, under "Everything else" or behind an older card. Nothing marks them, and nothing hides them. Built this way because hiding them would itself tell which claims the round uses; the alternative is to leave them out without a word until the round is played.
+- **Reject** (`withdraw`) is offered in the view and on a card. Settling a claim in doubt is offered in the view only. An entry lifts a doubt only when it says that the claim was shown as in doubt, and never one from a reading that disagrees dated after the entry's day, nor a dispute of that day or later: the engine brings the bank's list of disputes for this.
+- **The engine carries the entries**: a preparation reads them, uses them at once, and leaves them as one more document of `claims_out` (`signatures`), merged as a round's is. The key is in a document, and in its checksum, only when there is any. A document an older engine reads is refused and waits.
+- **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
+- **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.

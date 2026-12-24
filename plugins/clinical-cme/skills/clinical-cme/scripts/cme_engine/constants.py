@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.0.4"  # folio/index.html: <meta name="cme-page-version" content="6.0.4">
+PAGE_VERSION = "6.1.0"  # folio/index.html: <meta name="cme-page-version" content="6.1.0">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -36,6 +36,8 @@ DEFAULT_CONFIG = {
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
     # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
+    "signing_reminder_days": None,  # days between the close's lines on what waits for a signature
+    # (#841; null: SIGNING_REMINDER_DAYS, 0: never), through claims_signing.signing_reminder_due
     "claims_signing": None,  # the owner's signing page (its slug), whose signatures not yet
     # merged into the claims bank his own rounds read at once (issue #427); null: none
     "signed_only": False,  # the learner requires a physician's signature on a dose, threshold or
@@ -188,6 +190,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "claims_bank",
     "claims_inbox",
     "claims_signing",
+    "signing_reminder_days",
     "unsigned_cards",
     "websites",
     "websites_reminder",
@@ -341,6 +344,7 @@ SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
 # `profile.tools.tasks` (issue #439): at most this many, each field's text at most this long
 TOOLS_TASKS_MAX = 20
 TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
+SIGNING_REMINDER_DAYS = 7
 CLAIMS_BANK_DIR = "claims_bank"
 # The whole bank in one file (issue #801, ADR 0045): published to the bank's `bundle` branch each
 # time its main changes, fetched into CLAIMS_BANK_DIR by a line the engine prints, searched by

@@ -242,6 +242,7 @@ LEDGER_SHAPE = (
 # from the first save that releases a card: the author's list of facts not to write again.
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
+# `deck.waits_sent`: a checksum of cards/to_sign.json as last sent (signatures.py, #841).
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
 LEDGER_OPTIONAL = {
     "content_gen": int,
@@ -312,6 +313,7 @@ LEDGER_CARRIED = {
     PAGE_LINK: str,
     "claims_out": list,  # bank_own.BANK_OUT
     "claims_page": dict,  # bank_own.BANK_PAGE_KEY
+    "signing": dict,  # claims_signing.SIGNING_KEY
     "claims_wanted": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
@@ -320,6 +322,7 @@ CONFIG_NULLABLE = {
     "claims_bank": str,
     "claims_inbox": str,
     "claims_signing": str,
+    "signing_reminder_days": int,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,

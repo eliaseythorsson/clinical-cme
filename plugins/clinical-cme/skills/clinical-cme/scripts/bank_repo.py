@@ -52,6 +52,7 @@ if HERE not in sys.path:
 
 from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside this file
     BANK_OUT_KIND,
+    BANK_REFUSED_SIGNATURES,
     BankFileRefused,
     bank_merge,
     bank_out_problem,
@@ -478,6 +479,8 @@ def said(counts):
     total = {}
     for c in counts.values():
         for k, n in c.items():
+            if k == BANK_REFUSED_SIGNATURES:  # which they are goes into sent.json
+                continue
             total[k] = total.get(k, 0) + n
     return total
 
@@ -512,7 +515,7 @@ def cmd_add(args):
                 total = said(counts)
                 line = "Round: " + ", ".join(
                     "%d %s" % (total[k], k)
-                    for k in ("claims", "readings", "findings", "disputed")
+                    for k in ("claims", "readings", "findings", "disputed", "signatures")
                     if total.get(k)
                 )
                 if not changed or clone.push(sorted(changed), line):
@@ -526,7 +529,11 @@ def cmd_add(args):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     done.update({doc["id"]: doc["checksum"] for doc in docs if doc["id"] in merged})
-    save_json({"repo": args.repo, "done": done, "refused": refused, "state": state}, sent)
+    not_signed = dict(before.get("not_signed") or {}) if before.get("repo") == args.repo else {}
+    for counts in merged.values() if isinstance(merged, dict) else ():
+        not_signed.update(counts.get(BANK_REFUSED_SIGNATURES) or {})
+    out = {"repo": args.repo, "done": done, "refused": refused, "state": state}
+    save_json(dict(out, **({"not_signed": not_signed} if not_signed else {})), sent)
     left = len(docs) - len(merged) + damaged
     print(
         json.dumps(

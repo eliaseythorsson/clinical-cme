@@ -5,6 +5,13 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.1.0
+
+- **Signing** (#841): a view where you sign, correct, mark wrong or reject the claims of your own claims bank, those
+  that cards wait for first, then those behind your cards. It is optional; ask "set up signing on my page" to begin. In Deck options,
+  **Sign claims** opens it.
+- What you sign is counted and summed on the page, so that a slip when it is read is noticed (#775).
+
 ## Page update 6.0.4
 
 - The Anki file says beside each card's source whether a physician has signed the fact, as the page does (#840).

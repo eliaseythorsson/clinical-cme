@@ -265,7 +265,9 @@ takes an UNSIGNED card's place (`save` warns).
 ## 8. Signing a claim on its card (#757, ADR 0033)
 
 Only in the deck of an owner with a signing page (`claims_signing`; the round files' index then says
-`signing`), and only for the person the runtime says owns the artifact. A card released from a round
+`signing`), or of a learner who signs for a bank of their own (`claims_signing` `"page"`, `claims_bank.md`:
+the page's Signing view then stands for "the signing page" below, a claim in doubt is settled there, and the engine
+carries the entries, not the weekly merge); and only for the person the runtime says owns the artifact. A card released from a round
 prepared claims first carries the claims it rests on (`rests_on`); its back shows each with its source
 and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
 by its text.

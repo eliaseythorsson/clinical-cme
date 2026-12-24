@@ -6,9 +6,10 @@ drawings (three facts) or plainly invented ("examplol", widgets), so no text of 
 
 Variants: rich (default) | setup (no page file yet) | first (set up, no round played) | nodeck (rounds, no
 cards) | own (the cards live on the older deck page) | done (nothing due today) | broke (three days missed)
-| legacy (a store from before the page file)."""
+| legacy (a store from before the page file) | sign (signs claims on this page, for a bank of 1,900)."""
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -16,7 +17,7 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
-VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy")
+VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy", "sign")
 MARK = "[UNSIGNED: no physician has signed this figure] "
 SIGNING = "2026-11-01T08:00:00Z"
 CLINICAL = [
@@ -364,7 +365,7 @@ def page(day, variant, owner, areas):
     subs = {s["id"]: s["label"] for a in areas for t in a["topics"] for s in t["subtopics"]}
     base = {
         "schema": 1,
-        "page_version": "6.0.4",
+        "page_version": "6.1.0",
         "gen": 14,
         "updated": day,
         "who": {
@@ -537,6 +538,73 @@ def page(day, variant, owner, areas):
     return base
 
 
+def bank(files, database, day):
+    """A claims bank of the learner's own on the page (#841): cards that rest on its claims, one that decided an
+    answer, and 1,900 others in 64 parts."""
+    kinds = ("dose", "threshold", "recommendation", "epidemiology")
+
+    def claim(n, standing="checked"):
+        point = "WID-%02d%s#%d" % (n % 90 + 1, "abc"[n % 3], n % 5 + 1)
+        text = (
+            "Examplol for a wobbly widget is started at %d mg once a day." % (n % 40 * 5 + 5),
+            "A widget is taken out of use when its wobble is above %d mm on two readings."
+            % (n % 9 + 2),
+            "Offer a new spring before a new widget when the case is sound (made-up claim %d)." % n,
+            "About one widget in %d stops within a year of being oiled." % (n % 12 + 3),
+        )[n % 4]
+        out = {
+            "id": "rnd-%016x" % n,
+            "point": point,
+            "statement": text,
+            "kind": kinds[n % 4],
+            "tier": 1,
+            "source": {"title": "Handbook of widgets", "body": "Sample guild", "year": 2024},
+            "locator": "p. %d, Table %d" % (n % 200 + 1, n % 9 + 1),
+            "url": "https://example.org/handbook#%d" % n,
+            "anchor": "wobble",
+            "standing": standing,
+        }
+        if n % 7 == 0:
+            out["fulltext_url"] = "https://example.org/full/%d.pdf" % n
+        return out
+
+    cards = [c for k, c in sorted(database.items()) if k.startswith("cards/")]
+    for n, c in enumerate(cards[:24]):
+        c["rests_on"] = [
+            claim(n // 2, "contested" if n == 6 else ("checked", "corroborated")[n % 2])
+        ]
+    packed = {}
+    for n in range(1900):
+        c = claim(
+            n,
+            "contested"
+            if n % 97 == 0
+            else "signed"
+            if n % 5 == 4
+            else ("checked", "corroborated")[n % 2],
+        )
+        sub = c["point"].split("#")[0]
+        part = "%02x" % (int(hashlib.sha256(sub.encode()).hexdigest(), 16) % 64)
+        packed.setdefault(part, {}).setdefault("claims/WID/%s.jsonl" % sub, []).append(
+            json.dumps(c)
+        )
+    for part, held in packed.items():
+        files["data/bank/%s.json" % part] = {
+            "kind": "claims_bank_part", "v": 1, "part": part,
+            "files": {rel: "\n".join(lines) + "\n" for rel, lines in held.items()},
+        }  # fmt: skip
+    files["data/bank/bank.json"] = {
+        "kind": "claims_bank_index",
+        "v": 1,
+        "parts": {p: {} for p in packed},
+    }
+    files["cards/index.json"]["signing_own"] = {
+        "bank": "page", "merged": None, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
+    }  # fmt: skip
+    files["data/page.json"].update(signing_view=True, maintainer=None)
+    return files, database
+
+
 def sample(variant="rich", day="2026-12-22", owner=True):
     """({path: document} of the store, {path: document} of the database)."""
     assert variant in VARIANTS, "variant: one of " + ", ".join(VARIANTS)
@@ -562,4 +630,5 @@ def sample(variant="rich", day="2026-12-22", owner=True):
         files["cards/index.json"] = {"schema": 1, "sessions": ["S0040", "S0041", "S0042", "S0043"]}
         if owner:
             files["cards/index.json"]["signing"] = SIGNING
-    return files, database(day, variant, owner)
+    held = database(day, variant, owner)
+    return bank(files, held, day) if variant == "sign" else (files, held)

@@ -39,7 +39,14 @@ from .cards import (
     waiting_at_save,
     write_deck,
 )
-from .claims_signing import cards_unsigned_at_close, cards_waiting_at_close, unsigned_cards
+from .claims_checks import checks_key_claims
+from .claims_signing import (
+    cards_unsigned_at_close,
+    cards_waiting_at_close,
+    signing_reminded,
+    signing_reminder_due,
+    unsigned_cards,
+)
 from .claims_used import live_claims, unnamed_sources
 from .claims_wanted import count_wanted, vain_subjects
 from .clock import (
@@ -102,6 +109,7 @@ from .listen import note_cases
 from .network import suggest_network, take_network
 from .prepared import (
     close_submission,
+    round_claims,
     round_claims_used,
     round_paper_notes,
     round_submission,
@@ -117,6 +125,7 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
+from .signatures import own_signing, signing_answers
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -749,6 +758,7 @@ def cmd_save(args):
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
     left = _save_bank(work, st, rnd, saved_at, warnings)
+    _save_answers(work, st)
     commit(
         work,
         info,
@@ -789,6 +799,36 @@ def _save_bank(work, st, rnd, created, warnings):
         )
         return []
     return [(rel, doc)]
+
+
+def _save_answers(work, st):
+    """The claims the round's keys rest on, for a signing page of the learner's own, which shows
+    them after those behind a card (#841): into the ledger (in place), by id and point."""
+    if not own_signing(st):
+        return
+    cited = {}
+    for name in SEALED_FILES:
+        path = in_work(work, name)
+        for ids in checks_key_claims(read_text(path)).values() if path else ():
+            cited.update(dict.fromkeys(ids))
+    points = {c["id"]: c["point"] for c in (_round_points(work) if cited else ())}
+    signing_answers(st, [{"id": i, "point": points[i]} for i in cited if i in points])
+
+
+def _round_points(work):
+    """The round's own claims, and the bank's that it read again or only cited, as {"id", "point"}."""
+    parts = round_claims(work) or {}
+    for part in parts.values():
+        for kind, key in (("claims", "id"), ("readings", "claim")):
+            for line in (part.get(kind) if isinstance(part, dict) else None) or []:
+                if isinstance(line, dict) and all(
+                    isinstance(line.get(k), str) for k in (key, "point")
+                ):
+                    yield {"id": line[key], "point": line["point"]}
+        held = part.get("held") if isinstance(part, dict) else None
+        for cid, point in (held if isinstance(held, dict) else {}).items():
+            if isinstance(point, str):
+                yield {"id": cid, "point": point}
 
 
 def _for_bank(doc):
@@ -1128,12 +1168,15 @@ def cmd_close(args):
     papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
     if papers:
         res["papers"] = papers
-    waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
-    if waiting_cards:
-        res["cards_waiting"] = waiting_cards
-    marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
-    if marked_cards:
-        res["cards_unsigned"] = marked_cards
+    if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
+        waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
+        if waiting_cards:
+            res["cards_waiting"] = waiting_cards
+        marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
+        if marked_cards:
+            res["cards_unsigned"] = marked_cards
+        if waiting_cards or marked_cards:
+            signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
