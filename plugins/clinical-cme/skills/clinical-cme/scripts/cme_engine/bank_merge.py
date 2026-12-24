@@ -55,8 +55,19 @@ BANK_REFUSED_SIGNATURES = (
     "refused_signatures"  # beside the counts: {entry id: {"why", "reason", "claim"}}
 )
 # the claim as it stands, for the view: the card it was signed on still says the old words
-BANK_REFUSED_CLAIM = ("id", "point", "kind", "tier", "standing", "statement", "source", "locator")
-BANK_REFUSED_CLAIM += ("url", "fulltext_url", "anchor")
+BANK_REFUSED_CLAIM = (
+    "id",
+    "point",
+    "kind",
+    "tier",
+    "standing",
+    "statement",
+    "source",
+    "locator",
+    "url",
+    "fulltext_url",
+    "anchor",
+)
 BANK_SIGNATURE_WHY = {
     "changed": "the claim has changed since you signed it: look at it again",
     "doubt": "the claim was in doubt by then: settle it here",

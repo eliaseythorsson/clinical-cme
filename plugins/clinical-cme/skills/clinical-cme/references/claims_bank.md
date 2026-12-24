@@ -26,11 +26,12 @@ learner is told after three tries. Asked to look: name the file and the line to 
 says, and change nothing without their yes.
 
 **Signing** (optional, #841). `settings --config '{"claims_signing": "page"}'` gives them the Signing
-view of their page, for this bank only; then set it up once as `deck.md` §8 says. There, and on the
-back of a card, they sign, edit, mark wrong or reject a claim: those a card waits for first, those
-behind their cards, then those that decided an answer and the others (not for a bank in a repository). A signature means that they read the claim against its source; nothing waits for it. A preparation reads
-the entries and carries them into the bank by itself. The close's line on what waits comes at most
-every `signing_reminder_days` (7; 0: never): set it as they ask, off with `claims_signing` null.
+view of their page, for this bank only; then set it up once as `deck.md` §8 says. There, and on the back
+of a card, they sign, edit, mark wrong or reject a claim: those a card waits for first, those behind
+their cards, then those that decided an answer and the others (not for a bank in a repository). A
+signature means that they read the claim against its source; nothing waits for it. A preparation reads
+the entries and carries them into the bank by itself. The close's line on what waits comes at most every
+`signing_reminder_days` (7; 0: never): set it as they ask, off with `claims_signing` null.
 
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).
