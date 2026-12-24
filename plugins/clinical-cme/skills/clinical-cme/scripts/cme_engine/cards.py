@@ -61,6 +61,7 @@ from .signatures import (
     own_signing,
     signing_figures,
     signing_for_page,
+    signing_here,
     signing_waits_doc,
 )
 from .spacing import spacing_policy
@@ -2836,7 +2837,7 @@ def signing_index(st, led):
     index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
     if deck_signing(st) and led.get("signing"):
         index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
-        used = claims_in_use(st) if own_signing(st) else []
+        used = claims_in_use(st) if signing_here(st) else []
         index.update(signing_for_page(st, cards_to_free(st), used))  # #841, #842
         led[SIGNING_USE_SENT] = _use_sum(used)
     return json.dumps(index, ensure_ascii=False, indent=1) + "\n"
@@ -3043,7 +3044,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         # #137: a deck page already current is left alone
         if own and not deck_page_current((deck or {}).get("summary")):
             put("index.html", deck_page())
-        if own_signing(st) and led.get("signing") and (waits_sum or asked):
+        if signing_here(st) and led.get("signing") and (waits_sum or asked):
             put(SIGNING_WAITS_FILE, waits)  # an empty list too, once it had one
             led[SIGNING_WAITS_SENT] = waits_sum
         put("cards/index.json", signing_index(st, led))

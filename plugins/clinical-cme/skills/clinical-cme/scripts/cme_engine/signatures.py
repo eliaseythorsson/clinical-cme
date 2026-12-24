@@ -12,6 +12,7 @@ from .claims_format import (
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
     claim_at_ok,
+    claim_exact,
     claim_signature_key,
     claims_reduce,
 )
@@ -110,8 +111,18 @@ def claims_signature_problem(sig):
     return None
 
 
+def signature_digest(sig):
+    """The digest of the wording that an entry of the Signing view was made on (`seen.digest`: all of
+    claim_exact, #775), or None: an entry made on a card, or before there were digests."""
+    seen = sig.get("seen")
+    return seen.get("digest") if isinstance(seen, dict) else None
+
+
 def claim_seen(claim, sig):
-    """Whether `claim` still says what was shown when the owner signed it there (#757)."""
+    """Whether `claim` still says what was shown when the owner signed it there (#757): the whole
+    wording by its digest where the entry has one (#775), else statement, place and address."""
+    if signature_digest(sig) is not None and signature_digest(sig) != claim_exact(claim):
+        return False
 
     def flat(v):
         return " ".join(str(v or "").split())
@@ -189,6 +200,12 @@ def own_signing(st):
     ) is not None
 
 
+def signing_here(st):
+    """Whether the Signing view of the learner's page shows a bank of their own: signing is theirs there
+    (own_signing), or they still have a signing page of the owner's kind beside it (#775)."""
+    return own_bank(st) is not None and bool((st.get("config") or {}).get("claims_signing"))
+
+
 def signing_state(st):
     got = st.get(SIGNING_KEY)
     return got if isinstance(got, dict) else {}
@@ -256,7 +273,7 @@ def signing_waits(waiting):
 
 def signing_waits_doc(st, waiting):
     """(SIGNING_WAITS_FILE's text, its checksum) for a page of one's own, (None, None) without."""
-    if not own_signing(st):
+    if not signing_here(st):
         return None, None
     doc = {"schema": 1, "claims": signing_waits(waiting)[0]}
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
@@ -267,12 +284,16 @@ def signing_for_page(st, waiting=(), used=()):
     """What cards/index.json says of a page of one's own (#841), {} for any other learner:
     `signing_own` {"bank": where the bank lies, "merged", "refused", "answers", "waits": whether
     SIGNING_WAITS_FILE names claims that cards wait for, "use": the claims in use and unsigned that need
-    a signature (cards.claims_in_use), which the view shows first (#842)}."""
-    if not own_signing(st):
+    a signature (cards.claims_in_use), which the view shows first (#842)}. For the owner of a signing page
+    beside it `signing_list` holds `bank`, `waits`, `use` and `answers` alone: the weekly merge carries his
+    signatures, and `deck/signing` says how far (#775)."""
+    if not signing_here(st):
         return {}
     refused = signing_state(st).get("refused")
-    out = {"bank": own_bank(st).kind, "merged": signing_merged(st)}
-    if isinstance(refused, dict) and refused:
+    own, out = own_signing(st), {"bank": own_bank(st).kind}
+    if own:
+        out["merged"] = signing_merged(st)
+    if own and isinstance(refused, dict) and refused:
         out["refused"] = refused
     rows, without = signing_waits(waiting)
     if rows:
@@ -287,4 +308,4 @@ def signing_for_page(st, waiting=(), used=()):
     ]
     if answers:
         out["answers"] = answers
-    return {"signing_own": out}
+    return {"signing_own" if own else "signing_list": out}

@@ -263,7 +263,10 @@ def test_a_page_of_ones_own_needs_a_bank_of_ones_own_and_the_owners_page_is_as_i
     assert not cme.deck_signing(st(claims_signing="page", claims_bank=None))
     slug = st(claims_signing=SLUG)
     assert cme.claims_signing(slug) == SLUG and not cme.own_signing(slug)
-    assert cme.signing_for_page(slug) == {}
+    # beside a bank of his own his page is told what to show first, and carries nothing itself (#775)
+    assert cme.signing_for_page(slug) == {"signing_list": {"bank": "page"}}
+    shared = st(claims_signing=SLUG, claims_bank=None)
+    assert cme.deck_signing(shared) and cme.signing_for_page(shared) == {}
 
 
 def test_the_close_speaks_of_signing_no_oftener_than_the_setting(tmp_path):
@@ -552,11 +555,21 @@ def test_the_claims_cards_wait_for_are_sent_to_the_page_wherever_the_bank_lies(t
     assert sent["to_sign.json"]["claims"] == [] and "waits" not in sent["index.json"]["signing_own"]
 
 
-def test_the_owner_of_another_page_gets_no_list_of_them(tmp_path):
+def test_the_owner_of_another_page_gets_a_list_of_them_only_with_a_bank_of_his_own(tmp_path):
     st, day = waiting_ledger()
     st["config"].update(claims_signing=SLUG)
-    cme.write_deck(str(tmp_path), {}, st, "S0001", [], {"summary": None}, day)
-    assert not (tmp_path / "publish" / "cards" / "to_sign.json").exists()
+    his = json.loads(json.dumps(st))
+    his["config"].update(claims_bank=None)  # the shared bank
+    os.makedirs(tmp_path / "a")
+    cme.write_deck(str(tmp_path / "a"), {}, his, "S0001", [], {"summary": None}, day)
+    assert not (tmp_path / "a" / "publish" / "cards" / "to_sign.json").exists()
+    # with a bank of his own the view beside his page shows them, and the weekly merge carries (#775)
+    os.makedirs(tmp_path / "b")
+    cme.write_deck(str(tmp_path / "b"), {}, st, "S0001", [], {"summary": None}, day)
+    cards = tmp_path / "b" / "publish" / "cards"
+    assert json.loads((cards / "to_sign.json").read_text())["claims"][0]["id"] == "w1"
+    index = json.loads((cards / "index.json").read_text())
+    assert index["signing_list"]["waits"] is True and "signing_own" not in index
 
 
 @pytest.mark.parametrize("bank", ["page", "github"])

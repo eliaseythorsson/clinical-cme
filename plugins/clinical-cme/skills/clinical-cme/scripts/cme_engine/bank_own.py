@@ -47,7 +47,7 @@ from .claims_signing import (
     signing_note_refused,
 )
 from .constants import CLAIMS_BANK_DIR, CLAIMS_INDEX_FILE
-from .signatures import SIGNING_DOC, SIGNING_KEY, own_signing, signing_settled
+from .signatures import SIGNING_DOC, SIGNING_KEY, signing_here, signing_settled
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -389,7 +389,7 @@ def _parts_owed(st, parts):
     claim is held against the disputes merged before it, whatever its row names."""
     listed = bank_listed(st)
     out = {p for x in listed for p in x.get("parts") or []}
-    needed = listed or own_signing(st)  # a signature too: it settles no dispute made since
+    needed = listed or signing_here(st)  # a signature too: it settles no dispute made since
     return out | {bank_part(BANK_CANDIDATES)} if needed and not _disputes_none(parts) else out
 
 
@@ -432,7 +432,7 @@ def bank_fetch(work, info, st, sids):
         read = _owed(work, info, st)
         wanted = bank_folder(work, "wanted.json")
         rels = [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))]
-        rels += [BANK_DISPUTED] if own_signing(st) else []
+        rels += [BANK_DISPUTED] if signing_here(st) else []
         save_json({"files": rels}, wanted)
         at = os.path.abspath(work)
         run = bank_script("fetch", place, "--work", at)
@@ -598,7 +598,7 @@ def bank_read(work, info, st, sids):
                 with open(bank_local(work, rel), "w", encoding="utf-8") as fh:
                     fh.write(text)
     disputes = (held.get(bank_part(BANK_CANDIDATES)) or {}).get(BANK_DISPUTED)
-    if disputes and own_signing(st):
+    if disputes and signing_here(st):
         os.makedirs(os.path.dirname(bank_local(work, BANK_DISPUTED)), exist_ok=True)
         with open(bank_local(work, BANK_DISPUTED), "w", encoding="utf-8") as fh:
             fh.write(disputes)

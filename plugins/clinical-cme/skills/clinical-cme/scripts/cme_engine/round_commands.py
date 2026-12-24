@@ -132,7 +132,7 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .signatures import own_signing, signing_answers
+from .signatures import own_signing, signing_answers, signing_here
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -820,7 +820,7 @@ def _save_bank(work, st, rnd, created, warnings):
 def _save_answers(work, st):
     """The claims the round's keys rest on, for a signing page of the learner's own, which shows
     them after those behind a card (#841): into the ledger (in place), by id and point."""
-    if not own_signing(st):
+    if not signing_here(st):
         return
     cited = {}
     for name in SEALED_FILES:

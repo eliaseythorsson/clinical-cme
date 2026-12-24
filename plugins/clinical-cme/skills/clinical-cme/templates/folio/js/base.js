@@ -274,23 +274,24 @@ window.Folio = (function(){
     // for showing only, never for writing from: {data, copy}
     async peek(path){ const d = await db.open(), s = await inTime(d.doc(path).get()); return {data: s && s.exists ? s.data() : null, copy: isCopy(s)}; },
     // All documents of a collection, in the order of their `id` field, in pages (a query gives at most
-    // 1000). The array's `copy` says that some of it came from the copy this device kept.
+    // 1000). The array's `copy` says that some of it came from the copy this device kept. {key: another field
+    // that every document has}; {ids: true}: each with the name it is stored under, as `_id`.
     async list(name, opts){
-      const o = opts || {}, out = [], PAGE = 500, d = await db.open();
+      const o = opts || {}, out = [], PAGE = 500, key = o.key || "id", d = await db.open();
       let after = null;
       out.copy = false;
       for (;;) {
-        let q = d.collection(name).orderBy("id");
-        if (after !== null) q = q.where("id", ">", after);
+        let q = d.collection(name).orderBy(key);
+        if (after !== null) q = q.where(key, ">", after);
         const ask = () => q.limit(PAGE).get();
         const snap = o.fresh ? await db.fresh(ask, o.ms) : await inTime(ask(), o.ms);
         if (!isSure(snap)) out.copy = true;
         const docs = snap && snap.docs ? snap.docs : [];
-        for (const x of docs) { const v = x.data(); if (v && typeof v === "object") out.push(v); }
+        for (const x of docs) { const v = x.data(); if (v && typeof v === "object") out.push(o.ids ? Object.assign({}, v, {_id: x.id}) : v); }
         if (docs.length < PAGE) return out;
         const last = docs[docs.length - 1].data();
-        if (!last || typeof last.id !== "string" || last.id === after) return out;
-        after = last.id;
+        if (!last || typeof last[key] !== "string" || last[key] === after) return out;
+        after = last[key];
       }
     },
     set: (path, data, o) => inTurn(path, () => write(path, data, o)),
