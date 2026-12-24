@@ -14,7 +14,7 @@ from .lint import CLAIMS_FOUND_FILE
 from .utilities import load_json, read_text
 from .work import PLAN_FILE
 
-# ---- what a round took from the whole bank (issue #803)
+# ---------------------------------------------------------------- what a round took from the whole bank (issue #803)
 #
 # The author searches the bank for each side problem of the case and of the questions. Those
 # searches name what the round is about, so they are sealed with it: `finish-prepare` packs them by
