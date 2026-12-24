@@ -11,7 +11,8 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   library, its rows, paraphrase files, the tester export and the passage-claims inputs: none is
   ever committed here.
 - Never commit learner data (`data/`, `state.json`, session logs) or run folders (`sim/runs/`).
-- Related repos: `clinical-cme-claims` (public claims bank) and `cme-library` (private: the
+- Related repos: `clinical-cme-stable` (public: the version colleagues install),
+  `clinical-cme-claims` (public claims bank) and `cme-library` (private: the
   library's text, branch `index`). `clinical-modules`, `fallaskoli` and `phd_thesis` have
   nothing to do with this project: never list, query or attach them.
 - Changes reach `main` only by pull request. No release action (release tags, catalog
@@ -135,6 +136,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `move_deck.py` — `maintain.py move-deck` (#791): a learner's cards from the old deck's artifact
     into the main page's, on saved lists only, proved with the deck's own scripts in node; it
     prints counts and ids, never a card's text (`docs/moving-the-deck.md`)
+  - `stable_copy.py` — `maintain.py stable-copy` (#168): the plugin of one commit into a clone of
+    `clinical-cme-stable`, with the manifest and README of `stable/`; it neither commits nor pushes
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
   synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change).
   Folio: `test_folio_*.py` open it in node through `folio.py` (`folio_harness.js`, whose top lists
@@ -153,6 +156,10 @@ The repo root is a single-plugin marketplace (`.claude-plugin/marketplace.json`,
 "./plugins/clinical-cme"`). Plugin and skill are both named `clinical-cme`, so old installs
 update in place (#56). `plugin.json` deliberately has **no `version`**: every commit on `main`
 is a new plugin version — do not add one.
+
+From 9.0.0 colleagues install from `clinical-cme-stable`, a public repository that holds a copy of one
+tried version; the owner's install follows `main` here. That copy moves only on the owner's word
+(by him, or by a session he tells to), as `docs/stable-version.md` says.
 
 ## Working rules
 

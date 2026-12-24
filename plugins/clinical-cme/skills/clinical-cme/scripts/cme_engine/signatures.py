@@ -45,6 +45,7 @@ SIGNING_ANSWERS_MAX = 200
 SIGNING_WAITS_FILE = "cards/to_sign.json"  # the claims cards still wait for, for the Signing view
 SIGNING_WAITS_SENT = "waits_sent"  # the ledger's `deck`: a checksum of that file as last sent
 SIGNING_TEXTS = "texts"  # in SIGNING_KEY: signing_texts
+SIGNING_SETTLED = "settled"  # in SIGNING_KEY: the ids signing_settled took off, never kept anew
 SIGNING_TEXTS_MAX = 300
 SIGNATURES_COUNT = "deck/signatures"  # the page's own document of the count and the sum
 
@@ -248,7 +249,8 @@ def signing_texts(st):
 
 def signing_keep(st, claims):
     """Keep `claims` (cards.CARD_CLAIM_FIELDS), figures two readings agree on, in use from now on."""
-    new = {c["id"]: c for c in claims if c.get("id") and c.get("statement")}
+    done = signing_state(st).get(SIGNING_SETTLED) or []  # a round prepared before that knew it not
+    new = {c["id"]: c for c in claims if c.get("id") and c.get("statement") and c["id"] not in done}
     if new:
         old = {k: v for k, v in signing_texts(st).items() if k not in new}
         rows = list(dict(old, **new).items())[-SIGNING_TEXTS_MAX:]
@@ -259,11 +261,13 @@ def signing_settled(st, ids):
     """These claims are not in use and unsigned any more (in place): the learner has had their word
     on them, or the bank holds them signed, in doubt or in other words. One the learner's bank does
     not take is shown by the page as refused."""
-    state, ids = signing_state(st), set(ids)
-    if not ids & (set(signing_texts(st)) | set(signing_figures(st))):
+    state, ids = signing_state(st), {x for x in ids if isinstance(x, str)}
+    done = state.get(SIGNING_SETTLED) or []
+    if not signing_here(st) or not ids - set(done):
         return False
     st[SIGNING_KEY] = dict(
         state,
+        settled=([x for x in done if x not in ids] + sorted(ids))[-SIGNING_TEXTS_MAX:],
         answers=[
             {k: v for k, v in x.items() if k != "figure"} if x.get("id") in ids else x
             for x in state.get("answers") or []
@@ -271,6 +275,23 @@ def signing_settled(st, ids):
         **{SIGNING_TEXTS: {k: v for k, v in signing_texts(st).items() if k not in ids}},
     )
     return True
+
+
+def signing_again(st, ids):
+    """These may be taken into use anew (in place): the bank holds them sound and unsigned."""
+    done = signing_state(st).get(SIGNING_SETTLED) or []
+    st[SIGNING_KEY] = dict(signing_state(st), settled=[x for x in done if x not in ids])
+
+
+def signing_doubted(doc):
+    """The claims that a document for the learner's bank puts in doubt: disputed with success, or read
+    differently. The bank holds each contested once it is merged, whatever a preparation reads (#842)."""
+    out = [x.get("claim") for x in doc.get("disputed") or [] if isinstance(x, dict)]
+    return out + [
+        x.get("claim")
+        for x in doc.get("readings") or []
+        if isinstance(x, dict) and x.get("verdict") == "disagree"
+    ]
 
 
 def signing_waits(waiting):

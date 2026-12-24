@@ -62,6 +62,7 @@ plugins/clinical-cme/          the plugin (the only part that ships)
                                pdf_text.py and check_sites.py), references/,
                                templates/, blueprints/
 .claude-plugin/                marketplace manifest
+stable/                        manifest and README of the repository colleagues install from
 docs/                          maintenance procedure, design notes, decision records (docs/README.md)
 tests/                         pytest suite for the engine, the page and the simulation harness
 sim/                           simulated rounds: an examiner agent and a learner persona

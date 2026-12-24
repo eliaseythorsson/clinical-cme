@@ -13,7 +13,15 @@ from .bank_place import bank_place_value, bank_status
 from .bank_start import bank_chosen
 from .blueprint import migrate_domains, read_blueprint
 from .cards import seed_cards_to_sign, set_deck_home, set_signing, signing_time
-from .claims_signing import CLAIMS_SIGNING_RE, SIGNING_REFUSED, SIGNING_SETUP, signing_not_yet
+from .claims_signing import (
+    CLAIMS_SIGNING_RE,
+    SIGNING_ENTRIES,
+    SIGNING_ENTRIES_SAY,
+    SIGNING_REFUSED,
+    SIGNING_SETUP,
+    signing_blocked,
+    signing_not_yet,
+)
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
     CLAIMS_INBOX_RE,
@@ -526,9 +534,14 @@ def _change_signing(work, info, st, was, changes, since, today):
         die(
             '--signing goes with config.claims_signing "page" and a claims bank of the learner\'s own'
         )
+    if since == SIGNING_ENTRIES:
+        signing_blocked(st, True)
+        return {"on": False, "say": SIGNING_ENTRIES_SAY}
     if since == SIGNING_REFUSED:
         say = signing_not_yet(st, today)
         return dict({"on": False}, **({"say": say} if say else {}))
+    if since or named:
+        signing_blocked(st, False)
     changed = was.get("claims_signing") != st["config"].get("claims_signing")
     if not since and not (
         changed and SIGNING_OWN in (was.get("claims_signing"), st["config"].get("claims_signing"))

@@ -110,7 +110,7 @@ from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
-from .signatures import signing_settled
+from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
@@ -1067,6 +1067,9 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
     found = info.pop(IN_USE_JOB, None) or {}
     banked = signing_settled(st, found.get("ids") or []) or banked  # #842
+    if found.get("again"):
+        signing_again(st, found["again"])
+        banked = True
     if found.get("lost"):
         signing_lost(st)
         banked = True

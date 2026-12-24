@@ -54,7 +54,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
 | `misconceptions --work W --list FILE \| --notes FILE` |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--signing SINCE\|refused] [--link URL] [--republish-page]` |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--signing SINCE\|refused\|entries] [--link URL] [--republish-page]` |
 | `theme --work W [--set DOMAIN \| --another]` |
 | `blueprint-export --work W --out DIR` |
 | `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] [--signing SINCE] [--link URL]` |

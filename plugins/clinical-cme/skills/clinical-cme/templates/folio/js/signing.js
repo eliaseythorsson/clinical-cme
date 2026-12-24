@@ -354,7 +354,8 @@
   function draw(how){
     const root = $("signing-root");
     if (how === "off" || how === "guest") {
-      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : F.state.page && F.state.page.signing_view === true ? "Signing is not on yet. It is set up by itself after a round, or at once if you ask for it in a chat. Your rounds work the same without it." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat("Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
+      const old = !!(F.state.page && F.state.page.bank && F.state.page.bank.signing_old === true);
+      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : old ? "Signing is off: this page holds signatures from an earlier set-up, and nobody can tell that they are yours. Your rounds work the same. To begin afresh, ask in a chat." : F.state.page && F.state.page.signing_view === true ? "Signing is not on yet. It is set up by itself after a round, or at once if you ask for it in a chat. Your rounds work the same without it." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat(old ? "Delete my old signatures and set up signing" : "Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
       return;
     }
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";

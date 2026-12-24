@@ -22,9 +22,10 @@ is published over it and the round the learner would have played next is gone. T
 `preflight` (the first, which starts the file) and `prepare`, and `end` just before the report.
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
-   run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`. On `true` do not stop
+   run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`, and the same for
+   `eliaseythorsson/clinical-cme-stable`. On `true` do not stop
    (#589): note it for the report (step 3) and go on; never push or commit to
-   `clinical-cme` in this run. Then the store, the private artifact page
+   either in this run. Then the store, the private artifact page
    "Clinical CME": its preflight read **is** the preparation's read, made once (#521). Find the
    page in the list of artifacts, then read in one parallel batch, with the artifact tools'
    `read_file` and its `paths`, as saved local files (never into the conversation):

@@ -36,6 +36,7 @@ from .cards import (
     note_cards_to_sign,
     note_deck_deleted,
     note_reworded,
+    refresh_signing,
     release_cards,
     requested_at_close,
     signing_lacks,
@@ -43,11 +44,13 @@ from .cards import (
     write_deck,
 )
 from .claims_checks import checks_key_claims
+from .claims_format import CLAIM_DISPUTED_OUTCOMES
 from .claims_signing import (
     SIGNING_SETUP,
     cards_unsigned_at_close,
     cards_waiting_at_close,
     cards_wording_at_close,
+    signing_blocked,
     signing_reminded,
     signing_reminder_due,
     to_sign_at_close,
@@ -131,7 +134,15 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .signatures import own_signing, signing_answers, signing_here, signing_keep
+from .signatures import (
+    SIGNING_SETTLED,
+    own_signing,
+    signing_answers,
+    signing_here,
+    signing_keep,
+    signing_settled,
+    signing_state,
+)
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -773,8 +784,11 @@ def cmd_save(args):
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
     if claims_first(st):  # before what the round adds is filed (#842)
         bank_move_learner(st)
+    settled = signing_state(st).get(SIGNING_SETTLED)
     left = _save_bank(work, st, rnd, saved_at, warnings)
     _save_answers(work, st)
+    if store_kind(info) == "page" and signing_state(st).get(SIGNING_SETTLED) != settled:
+        refresh_signing(work, st)  # what this round read differently is not in use any more (#842)
     commit(
         work,
         info,
@@ -1197,6 +1211,11 @@ def cmd_close(args):
     papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
     if papers:
         res["papers"] = papers
+    # before the reminder counts and the deck's files are written: a dispute won takes its claim out of
+    # use at once (#842)
+    left = _close_submit(work, st, info, sid, refl, times, today, res)
+    if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
+        signing_settled(st, _claims_lost(work, refl))
     if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
         # signing on their own page: one line for what is in use and what waits (#842)
         set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")
@@ -1241,7 +1260,6 @@ def cmd_close(args):
     episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
     if episodes_check is not None:
         res["testing_listening"] = episodes_check
-    left = _close_submit(work, st, info, sid, refl, times, today, res)
     bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
     signing_start(st, store_kind(info))
     moved = bank_moved_say(st, store_kind(info))
@@ -1260,7 +1278,7 @@ def cmd_close(args):
     if net:
         res["network"] = net
     if (
-        signing_lacks(st) and store_kind(info) == "page"
+        signing_lacks(st) and store_kind(info) == "page" and not signing_blocked(st)
     ):  # tried after every round until it is (#842)
         res["signing_setup"] = SIGNING_SETUP
 
@@ -1324,6 +1342,17 @@ def _item_keys(work, sid):
     if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
         return []
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
+
+
+def _claims_lost(work, refl):
+    """The claims that a dispute the learner won, or that left both views standing, rests on, as the bank
+    knows them: the bank's, and the round's own, which the bank does not list as disputed."""
+    ids = {}
+    for part in (round_claims(work) or {}).values():
+        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
+    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
+    named = [g.get("claim") for g in changes if g.get("outcome") in CLAIM_DISPUTED_OUTCOMES]
+    return [ids.get(cid, cid) for cid in named if isinstance(cid, str)]
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):

@@ -38,11 +38,11 @@ def new_learner(tmp_path, *more, config=None, page=True):
     return w, out
 
 
-def close_page(w, *more):
+def close_page(w, *more, changes=()):
     w.write("B.md", "## Reflection\n\nSolid.\n")
     return w.run_json(
         *("--today", PLAYED_DAY, "close", "--work", w.path, "--at", "2026-11-03T08:40:00Z"),
-        *("--reflection", '{"comfort": 4, "grade_changes": []}', *more),
+        *("--reflection", json.dumps({"comfort": 4, "grade_changes": list(changes)}), *more),
     )
 
 
@@ -215,7 +215,7 @@ def test_signing_turned_off_stays_off_and_comes_back_on_a_word(tmp_path):
 # ---------------------------------------------------------------- what is in use and unsigned
 
 
-def with_a_dose(monkeypatch, tmp_path, twice=True):
+def with_a_dose(monkeypatch, tmp_path, twice=True, changes=()):
     """A new learner's first round, with a dose on a card, saved and closed."""
     keyed(monkeypatch)
     w, _ = new_learner(tmp_path, "--signing", SINCE)
@@ -232,7 +232,7 @@ def with_a_dose(monkeypatch, tmp_path, twice=True):
     page.open("start", day=PLAYED_DAY)
     _, saved = save(w)
     page.publish()
-    closed = close_page(w, "--deck", '{"summary": null}')
+    closed = close_page(w, "--deck", '{"summary": null}', changes=changes)
     page.publish()
     return w, page, saved, closed
 
@@ -370,6 +370,11 @@ def test_a_signature_carried_takes_the_dose_off_the_list():
     st = state(signing={"answers": [answer("d")], "texts": texts("d")})
     assert cme.signing_settled(st, ["d"]) and not cme.signing_settled(st, ["d"])
     assert cme.claims_in_use(st) == [] and st["signing"]["answers"] == [{"id": "d", "point": POINT}]
+    cme.signing_keep(st, list(texts("d").values()))  # by a round prepared before that
+    assert cme.claims_in_use(st) == []
+    cme.signing_again(st, ["d"])
+    cme.signing_keep(st, list(texts("d").values()))
+    assert cme.signing_texts(st)
 
 
 @pytest.mark.parametrize(
@@ -391,6 +396,7 @@ def test_what_the_bank_doubts_or_changed_is_no_longer_called_in_use(tmp_path, no
     assert found == {"ids": [] if stays else ["d"], "lost": False}
 
 
+WHEN = " (counted when this round was prepared)"
 STOP = "Your rounds do not wait. To stop this reminder, say \u201cstop reminding me to sign\u201d."
 
 
@@ -399,22 +405,30 @@ STOP = "Your rounds do not wait. To stop this reminder, say \u201cstop reminding
     [
         (
             (12, 0),
-            "12 doses or thresholds in use have not been signed by a physician. You find them at the "
+            "12 doses or thresholds in use have not been signed by a physician"
+            + WHEN
+            + ". You find them at the "
             "top of your Signing view. ",
         ),
         (
             (1, 2),
-            "1 dose or threshold in use has not been signed by a physician. You find it at the top of "
+            "1 dose or threshold in use has not been signed by a physician"
+            + WHEN
+            + ". You find it at the top of "
             "your Signing view. 2 cards also wait for a second reading. ",
         ),
         (
             (3, 1, True, False),
-            "3 doses, thresholds or other figures in use have not been signed by a physician. You find "
+            "3 doses, thresholds or other figures in use have not been signed by a physician"
+            + WHEN
+            + ". You find "
             "them at the top of your Signing view. 1 card also waits for your signature. ",
         ),
         (
             (0, 1, True),
-            "1 card waits for your signature. You find it at the top of your Signing view. ",
+            "1 card waits for your signature"
+            + WHEN
+            + ". You find it at the top of your Signing view. ",
         ),
     ],
 )
@@ -665,3 +679,98 @@ def test_the_banks_message_and_the_websites_offer_never_come_at_one_close(tmp_pa
         assert told == [k for k in ("bank_moved", "websites_offer") if k in again]
         said.append(told)
     assert said == [["bank_moved"], ["websites_offer"], []]
+
+
+def many(n=41):
+    """A ledger with a dose in use in each of `n` sub-topics."""
+    ids = ["rnd-%016x" % i for i in range(1, n + 1)]
+    points = {c: "CARD-%02da#1" % (i + 1) for i, c in enumerate(ids)}
+    return ids, state(
+        cards_unsigned=[
+            dict(used(c, "w/%s/x" % c, plain=True), claims=["%s@%s" % (c, points[c])]) for c in ids
+        ],
+        signing={"texts": {c: dict(texts(c)[c], point=points[c], url="u") for c in ids}},
+    )
+
+
+@pytest.mark.parametrize("bank", ["page", "ann/widget-bank"])
+@pytest.mark.parametrize("how", ["disputed", "readings"])
+def test_a_dose_put_in_doubt_leaves_the_list_at_once_whatever_is_read_later(bank, how):
+    ids, st = many()
+    st["config"]["claims_bank"] = bank
+    bad = ids[30]
+    line = {"claim": bad, "point": "CARD-31a#1", "date": "2026-11-03"}
+    line.update({"verdict": "disagree", "says": "7 mg."} if how == "readings" else {"why": "won"})
+    other = {"claim": ids[3], "point": "CARD-04a#1", "date": "2026-11-03", "verdict": "agree"}
+    doc = {"id": "x", "created": "2026-11-03T08:00:00Z", "round": None, "engine": "8.16.0"}
+    doc["readings"] = [other]
+    doc[how] = doc.get(how, []) + [line]
+    assert len(cme.claims_in_use(st)) == 41 > len(cme.waiting_subtopics(st))
+    cme.bank_leave(st, doc)
+    left = [c["id"] for c in cme.claims_in_use(st)]
+    assert bad not in left and len(left) == 40
+
+
+def test_a_dispute_the_bank_lists_and_a_part_only_merged_settle_too(tmp_path):
+    ids, st = many()
+    folder = os.path.join(str(tmp_path), "claims_bank", "candidates")
+    os.makedirs(folder)
+    path = os.path.join(str(tmp_path), "claims_bank", *cme.BANK_DISPUTED.split("/"))
+    entry = {
+        "claim": ids[20],
+        "point": "CARD-21a#1",
+        "outcome": "learner_right",
+        "date": "2026-11-03",
+    }
+    entry["round"] = "0" * 16
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry) + "\n")
+    if not cme.disputes_before(json.dumps(entry)):
+        pytest.fail(str(cme.claim_disputed_problems(entry)))
+    got = cme.in_use_read(str(tmp_path), st, {"claims": []}, [ids[9]])
+    assert set(got["ids"]) == {ids[9], ids[20]}
+
+
+def test_entries_of_an_earlier_set_up_stop_the_asking_and_are_told_of(tmp_path):
+    w, _ = new_learner(tmp_path)
+    page = Page(tmp_path, w)
+    page.open(day=PLAYED_DAY)
+    out = w.run_json("settings", "--work", w.path, "--signing", "entries")
+    assert out["signing"]["on"] is False
+    assert "delete my old signatures and set up signing" in out["signing"]["say"]
+    page.publish()
+    assert page.json("data/page.json")["bank"]["signing_old"] is True
+    page.open(day=PLAYED_DAY)
+    w.save_round(PLAYED_DAY)
+    assert "signing_setup" not in w.close_round(PLAYED_DAY)
+    page.publish()
+    page.open(day=PLAYED_DAY)
+    out = w.run_json("settings", "--work", w.path, "--signing", SINCE)
+    assert out["signing"] == {"on": True}
+    page.publish()
+    assert page.json("data/page.json")["bank"]["signing_old"] is False
+
+
+def test_the_view_says_why_signing_is_off_when_old_entries_stand_there(tmp_path):
+    def old(files, db):
+        files["cards/index.json"].pop("signing")
+        files["data/page.json"]["bank"]["signing_old"] = True
+
+    seen = view(tmp_path, change=old).seen("signing-root")
+    assert "earlier set-up" in seen and "by itself" not in seen
+
+
+def test_a_dispute_won_on_the_rounds_own_dose_takes_it_out_of_use_at_that_close(
+    tmp_path, monkeypatch
+):
+    won = {
+        "item": 1,
+        "from": 3,
+        "to": 4,
+        "why": "widgets",
+        "claim": "qc2",
+        "outcome": "learner_right",
+    }
+    _, page, _, closed = with_a_dose(monkeypatch, tmp_path, changes=[won])
+    assert "to_sign" not in closed
+    assert USE not in shown(tmp_path, page)

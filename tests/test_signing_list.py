@@ -467,3 +467,9 @@ def test_the_engine_names_what_is_in_use_for_him_too_but_not_on_the_shared_bank(
         st = {"config": dict(OWN, claims_signing=SLUG, claims_bank=bank)}
         cme.keep_in_use(st, card, ["a@" + POINT])
         assert list(cme.signing_texts(st)) == kept
+
+
+def test_a_claim_he_signed_or_found_wrong_leaves_his_list_of_what_is_in_use():
+    st = {"config": dict(OWN, claims_signing=SLUG, claims_bank="made-up/bank")}
+    cme.keep_in_use(st, {"rests_on": [wid("a"), wid("b")]}, ["a@" + POINT, "b@" + POINT])
+    assert cme.signing_settled(st, ["a"]) and list(cme.signing_texts(st)) == ["b"]
