@@ -339,14 +339,14 @@ _PEOPLE = (
 _TIME = (
     r"\w*(?:hour|dai|day|night|week|month|year|annual|minute)\w*|seconds|quarterly|mornings?|evenings?"
     r"|noon|bedtime|meals?|bd|bid|tds|tid|qid|qds|od|qd|qod|qhs|qw|biw|tiw|om|prn|nocte|mane|per|each"
-    r"|every|alternate|times|intervals?|apart|prior|ago"
+    r"|needed|required|necessary|food|every|alternate|times|intervals?|apart|prior|ago"
 )
 _COMPARES = (
     r"above|below|over|under|exceed\w*|than|least|most|max\w*|min(?:imum|imal)?|more|less|higher|lower"
     r"|greater|fewer|older|younger|longer|shorter|up|upwards?|onwards?|downwards?|beyond|beneath|about"
     r"|around|approx\w*|roughly|nearly|almost|circa|ca|between|within|plus|minus|equal\w*|ceiling|cap"
     r"|limit\w*|surpass\w*|short|past|tops|outside|inside|north|delta|reach\w*|cross\w*|excess|much"
-    r"|little|some|close|near|extra|further|additional"
+    r"|weight|bodyweight|surface|total|little|some|close|near|extra|further|additional"
 )
 _COUNTS = (
     "|".join(_NUMBER_WORDS)

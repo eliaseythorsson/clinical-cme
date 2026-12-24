@@ -291,6 +291,8 @@ SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH fo
      [("5", "", "mg"), ("3", "", ""), ("", "", "4 times daily")], "form"),
     ("give 5 mg/kg ideal body weight", [("5", "", "mg/kg")], "form"),
     ("give 5 mg at weekends", [("5", "", "mg")], "form"),
+    ("give 5 mg as needed", [("5", "", "mg")], "form"),
+    ("give 5 mg by body weight", [("5", "", "mg")], "form"),
     ("give 5 mg after a stroke", [("5", "", "mg")], "form"),
     ("give 5 mg if needed", [("5", "", "mg")], "form"),
     ("dilute it 1:1000", [("1", "", "")], "form"),
