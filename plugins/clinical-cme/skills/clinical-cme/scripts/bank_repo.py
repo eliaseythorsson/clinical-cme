@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The learner's own claims bank in a private GitHub repository (ADR 0044): the one program that
+reaches it. The engine writes the lines that run it; it prints counts, never a claim.
+
+    python3 bank_repo.py check --repo OWNER/NAME --work W     may it be the bank? (before the setting)
+    python3 bank_repo.py fetch --repo OWNER/NAME --work W     the files W/claims_bank/wanted.json names
+    python3 bank_repo.py add   --repo OWNER/NAME --work W     merge the documents in W/claims_bank/out/
+
+- `check` writes W/claims_bank/place.json, {"repo", "private", "writable"}; `settings` takes a
+  repository as the bank only with it. Exit 1 when it is not private or cannot be reached.
+- `fetch` lays the files out in W/claims_bank/ and writes reach.json there: {"repo", "state"}, state
+  ok, empty (the repository holds no claim at all), unreachable or public. A file the bank lacks is
+  no error. It always exits 0: a round goes on without a bank.
+- `add` merges as cme_engine/bank_merge.py does, one commit for all documents, and notes each one
+  merged in sent.json. Only the files a document needs are brought. When another session pushed
+  first the push is refused, and it fetches and merges again on what is there now: nothing of
+  either is lost. A document that was merged before adds nothing. Exit 1 when some are left.
+
+Nothing is written to a repository unless GitHub answers that it is private, asked before
+anything is sent; no answer is not a yes. Nothing is read from one that is public either. git never asks for a
+password. Standard library, Python 3.8+."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside this file
+    BANK_OUT_KIND,
+    BankFileRefused,
+    bank_merge,
+    bank_out_problem,
+    bank_rels,
+)
+from cme_engine.bank_own import (  # noqa: E402
+    BANK_EMPTY,
+    BANK_OK,
+    BANK_OUT_DIR,
+    BANK_PUBLIC,
+    BANK_REACH,
+    BANK_SENT,
+    BANK_UNREACHABLE,
+    bank_folder,
+    bank_local,
+)
+from cme_engine.bank_place import BANK_PAGE, BANK_PLACE_FILE, bank_place_problem  # noqa: E402
+from cme_engine.claims_format import BANK_FOLDER  # noqa: E402
+from cme_engine.utilities import save_json  # noqa: E402
+
+TRIES = 6  # pushes, each on a fresh fetch
+STALL = ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30"]
+GH_LOGIN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
+WHO = ["-c", "user.name=clinical-cme", "-c", "user.email=clinical-cme@users.noreply.github.com"]
+PLAIN = ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false"]
+ASIDE_DIR = "quarantine/claims"  # lines the bank's owner set aside: their ids never come back
+ASIDE_ID_RE = re.compile(r'"id"\s*:\s*"([^"\\]+)"')
+
+
+class Unreachable(Exception):
+    pass
+
+
+def environment():
+    """git never waits for a password. An askpass that the session was given stays: it may be how
+    a cloud session signs in; with none, git's own search for a graphical one is stopped."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", LC_ALL="C")
+    if not (env.get("GIT_ASKPASS") or env.get("SSH_ASKPASS")):
+        done = subprocess.run(
+            ["git", "config", "core.askPass"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
+        if not done.stdout.strip():
+            env["GIT_ASKPASS"] = "true"
+    return env
+
+
+def run(argv, cwd=None, timeout=300, text=None):
+    """(exit code, output) of a command; never its error text, which may name an address."""
+    try:
+        done = subprocess.run(
+            argv,
+            cwd=cwd,
+            env=environment(),
+            input=text,
+            stdin=None if text is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+    return done.returncode, done.stdout
+
+
+def remote(args, cwd):
+    """A git command that reaches the repository: as git stands, then with gh's sign-in."""
+    code, out = run(["git"] + STALL + args, cwd)
+    if code and shutil.which("gh"):
+        code, out = run(["git"] + STALL + GH_LOGIN + args, cwd)
+    return code, out
+
+
+def asked_github(repo):
+    """What GitHub says of the repository, {"private": …, "permissions": …}, or None: no answer."""
+    code, out = run(["gh", "api", "repos/%s" % repo], timeout=60)
+    if code:
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        ask = urllib.request.Request(
+            "https://api.github.com/repos/%s" % repo,
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "clinical-cme"},
+        )
+        if token:
+            ask.add_unredirected_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.urlopen(ask, timeout=30) as answer:
+                out = answer.read(1000000).decode("utf-8", "replace")
+        except (OSError, ValueError, urllib.error.URLError):
+            return None
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        return None
+    return doc if isinstance(doc, dict) and isinstance(doc.get("private"), bool) else None
+
+
+def is_private(repo):
+    """True, False, or None when GitHub gave no answer."""
+    said = asked_github(repo)
+    return said["private"] if said else None
+
+
+class Clone:
+    """The few files of the repository that a merge or a round needs, in a folder of its own that
+    is removed afterwards."""
+
+    def __init__(self, repo, folder):
+        self.folder = folder
+        self.empty = False
+        run(["git", "init", "-q", folder])
+        run(["git", "config", "core.symlinks", "false"], folder)  # a link is read as text
+        run(["git", "remote", "add", "origin", "https://github.com/%s" % repo], folder)
+        code, out = remote(["ls-remote", "--symref", "origin", "HEAD"], folder)
+        if code:
+            raise Unreachable()
+        found = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", out, re.M)
+        self.branch = found.group(1) if found else "main"
+        self.empty = not re.search(r"^[0-9a-f]{40,64}\s+HEAD$", out, re.M)
+        self.head = None
+
+    def update(self, wanted):
+        """The files and folders `wanted` as the repository has them now."""
+        if self.empty:  # a repository with no commit yet: is it still so?
+            code, out = remote(["ls-remote", "origin", "refs/heads/" + self.branch], self.folder)
+            if code:
+                raise Unreachable()
+            self.empty = not out.strip()
+        if self.empty:
+            run(["git", "checkout", "-q", "--orphan", self.branch], self.folder)
+            return
+        paths = "".join("/%s\n" % x for x in wanted)
+        code, _ = run(
+            ["git", "sparse-checkout", "set", "--no-cone", "--stdin"], self.folder, text=paths
+        )
+        ref = "+refs/heads/%s:refs/remotes/origin/bank" % self.branch
+        fetch = ["fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref]
+        if code or remote(fetch, self.folder)[0]:
+            raise Unreachable()
+        # the checkout brings the wanted files' contents: it reaches the repository too
+        if remote(PLAIN + ["checkout", "-q", "-f", "--detach", "origin/bank"], self.folder)[0]:
+            raise Unreachable()
+        self.head = run(["git", "rev-parse", "HEAD"], self.folder)[1].strip()
+
+    def read(self, rel):
+        path = os.path.join(self.folder, *rel.split("/"))
+        try:
+            with open(path, encoding="utf-8", newline="") as fh:
+                return fh.read()
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError):
+            raise BankFileRefused("%s: not UTF-8 text" % rel) from None
+
+    def write(self, rel, text):
+        path = os.path.join(self.folder, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def has_claims(self):
+        out = run(["git", "ls-tree", "--name-only", "HEAD", BANK_FOLDER + "/"], self.folder)[1]
+        return bool(out.strip())
+
+    def set_aside(self):
+        ids = set()
+        for folder, _, names in os.walk(os.path.join(self.folder, *ASIDE_DIR.split("/"))):
+            for name in names:
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
+                    ids.update(ASIDE_ID_RE.findall(fh.read()))
+        return ids
+
+    def push(self, rels, message):
+        """Commit the files `rels` and push them; whether the repository took it."""
+        steps = (
+            ["add", "--"] + rels,
+            WHO + PLAIN + ["commit", "-q", "-m", message],
+        )
+        for step in steps:
+            if run(["git"] + (PLAIN if step[0] == "add" else []) + step, self.folder)[0]:
+                return False
+        return not remote(["push", "-q", "origin", "HEAD:refs/heads/" + self.branch], self.folder)[0]
+
+
+def scratch(work):
+    os.makedirs(bank_folder(work), exist_ok=True)
+    return tempfile.mkdtemp(prefix=".repo-", dir=bank_folder(work))
+
+
+def cmd_check(args):
+    said = asked_github(args.repo) or {}
+    private = said.get("private")
+    rights = said.get("permissions")
+    writable = bool(rights.get("push")) if isinstance(rights, dict) else None
+    os.makedirs(bank_folder(args.work), exist_ok=True)
+    doc = {"repo": args.repo, "private": private, "writable": writable}
+    save_json(doc, bank_folder(args.work, BANK_PLACE_FILE))
+    why = None
+    if private is None:
+        why = "GitHub did not say that %s is private: no such repository, or this session has no access to it"
+    elif not private:
+        why = "%s is public: a claims bank is private. Make it private on GitHub, or name another"
+    elif writable is False:
+        why = "this session may read %s but not write to it"
+    print(json.dumps(dict(doc, ok=why is None, **({"error": why % args.repo} if why else {}))))
+    return 1 if why else 0
+
+
+def cmd_fetch(args):
+    work, state, files = args.work, BANK_UNREACHABLE, 0
+    with open(bank_folder(work, "wanted.json"), encoding="utf-8") as fh:
+        wanted = json.load(fh)["files"]
+    folder = scratch(work)
+    try:
+        if is_private(args.repo) is False:
+            state = BANK_PUBLIC
+        else:
+            clone = Clone(args.repo, os.path.join(folder, "bank"))
+            clone.update(wanted)
+            for rel in [] if clone.empty else wanted:
+                source = os.path.join(clone.folder, *rel.split("/"))
+                if os.path.isfile(source) and not os.path.islink(source):
+                    os.makedirs(os.path.dirname(bank_local(work, rel)), exist_ok=True)
+                    shutil.copyfile(source, bank_local(work, rel))
+                    files += 1
+            state = BANK_OK if not clone.empty and clone.has_claims() else BANK_EMPTY
+    except (Unreachable, OSError):
+        pass
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    save_json({"repo": args.repo, "state": state}, bank_folder(work, BANK_REACH))
+    print(json.dumps({"ok": True, "state": state, "files": files}))
+    return 0
+
+
+def documents(work, done):
+    """The documents waiting in W/claims_bank/out/, whatever their files are called; those that are
+    not as they were written are counted."""
+    folder, docs, damaged = bank_folder(work, BANK_OUT_DIR), [], 0
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            damaged += 1
+            continue
+        if not isinstance(doc, dict) or doc.get("kind") != BANK_OUT_KIND:
+            continue
+        if bank_out_problem(doc):
+            damaged += 1
+        elif doc["id"] not in done:
+            docs.append(doc)
+    return docs, damaged
+
+
+def merge_all(clone, docs):
+    """({path: text}, {id: counts}) of merging every document into the files as they are now."""
+    texts, before, counts, aside = {}, {}, {}, clone.set_aside()
+    for doc in docs:
+        try:
+            for rel in bank_rels(doc):
+                if rel not in texts:
+                    texts[rel] = before[rel] = clone.read(rel) or ""
+            changed, counts[doc["id"]] = bank_merge(texts, doc, aside)
+        except BankFileRefused:
+            counts.pop(doc["id"], None)
+            continue
+        texts.update(changed)
+    return {rel: text for rel, text in texts.items() if text != before[rel]}, counts
+
+
+def said(counts):
+    total = {}
+    for c in counts.values():
+        for k, n in c.items():
+            total[k] = total.get(k, 0) + n
+    return total
+
+
+def cmd_add(args):
+    work, sent = args.work, bank_folder(args.work, BANK_SENT)
+    try:
+        with open(sent, encoding="utf-8") as fh:
+            before = json.load(fh)
+    except (OSError, ValueError):
+        before = {}
+    done = dict(before["done"]) if before.get("repo") == args.repo else {}
+    docs, damaged = documents(work, done)
+    merged, state = {}, BANK_OK
+    folder = scratch(work)
+    try:
+        private = is_private(args.repo) if docs else True
+        if private is not True:
+            state = BANK_PUBLIC if private is False else BANK_UNREACHABLE
+        elif docs:
+            clone = Clone(args.repo, os.path.join(folder, "bank"))
+            wanted = sorted({rel for doc in docs for rel in bank_rels(doc)}) + [ASIDE_DIR + "/"]
+            head = False
+            for n in range(TRIES):
+                clone.update(wanted)
+                if clone.head == head:  # nobody pushed: it was refused for another reason
+                    raise Unreachable()
+                head = clone.head
+                changed, counts = merge_all(clone, docs)
+                for rel, text in changed.items():
+                    clone.write(rel, text)
+                total = said(counts)
+                line = "Round: " + ", ".join(
+                    "%d %s" % (total[k], k)
+                    for k in ("claims", "readings", "findings", "disputed")
+                    if total.get(k)
+                )
+                if not changed or clone.push(sorted(changed), line):
+                    merged = counts
+                    break
+                time.sleep(n)
+            else:
+                raise Unreachable()
+    except (Unreachable, OSError):
+        state = BANK_UNREACHABLE
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    done.update(merged)
+    save_json({"repo": args.repo, "done": done, "state": state}, sent)
+    left = len(docs) - len(merged) + damaged
+    print(
+        json.dumps(
+            dict({"ok": not left, "state": state, "merged": len(merged), "left": left}, **said(merged))
+        )
+    )
+    return 1 if left else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="A claims bank in a private GitHub repository.")
+    parser.add_argument("verb", choices=("check", "fetch", "add"))
+    parser.add_argument("--repo", required=True, help="OWNER/NAME")
+    parser.add_argument("--work", required=True, help="the job's work folder")
+    args = parser.parse_args(argv)
+    problem = bank_place_problem(args.repo)
+    if problem or args.repo == BANK_PAGE:
+        parser.error("--repo: a private GitHub repository of your own, OWNER/NAME")
+    return {"check": cmd_check, "fetch": cmd_fetch, "add": cmd_add}[args.verb](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

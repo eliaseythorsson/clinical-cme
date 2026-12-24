@@ -10,6 +10,8 @@ import os
 import re
 import sys
 
+from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_place import own_bank
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics, topic_domain
 from .cards import (
@@ -680,9 +682,8 @@ def cmd_save(args):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
         # the round's claims go to the inbox now that its answers are in (issue #498): the first
         # save's time, so that a save run again writes the same document
-        first_save = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
         try:
-            submit = round_submission(work, st, rnd, first_save, warnings)
+            submit = None if own_bank(st) else round_submission(work, st, rnd, saved_at, warnings)
         except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
             submit = None
             left = os.path.join(work, CLAIMS_SUBMISSION_FILE)
@@ -695,15 +696,57 @@ def cmd_save(args):
             )
         if submit:
             rec["submit"] = submit
+        bank = bank_send(work, info, st)  # a bank of the learner's own, in a repository
+        if bank:
+            rec["bank"] = bank
         rec["warnings"] = list(rec.get("warnings") or []) + warnings
         rec["transcript_chars"] = len(md)
         return rec
 
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
-    commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
+    saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+    left = _save_bank(work, st, rnd, saved_at, warnings)
+    commit(
+        work,
+        info,
+        {},
+        st,
+        today,
+        ROUND,
+        counted=True,
+        session=doc,
+        files=left,
+        then=then,
+        indent=1,
+    )
 
 
 # ---- cmd_save's steps
+
+
+def _save_bank(work, st, rnd, created, warnings):
+    """What the round adds to the learner's own claims bank (ADR 0044), as the files to publish
+    with the ledger, which lists it: [(store path, document)], [] without such a bank or with
+    nothing to add. The round is saved whatever happens here."""
+    if not own_bank(st):
+        return []
+    try:
+        doc = round_submission(work, st, rnd, created, warnings)
+        if not doc:
+            return []
+        rel, doc = bank_leave(st, _for_bank(doc))
+        save_json(doc, os.path.join(work, CLAIMS_SUBMISSION_FILE))  # the close reads it
+    except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#612)
+        warnings.append(
+            "the round's claims were not kept for the claims bank (%s): the round is saved; "
+            "nothing else depends on it" % type(exc).__name__
+        )
+        return []
+    return [(rel, doc)]
+
+
+def _for_bank(doc):
+    return {k: v for k, v in doc.items() if k != "checksum"}  # bank_leave sums it its own way
 
 
 def _save_target(work, info, cur, rnd):
@@ -1014,12 +1057,15 @@ def cmd_close(args):
     episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
     if episodes_check is not None:
         res["testing_listening"] = episodes_check
-    _close_submit(work, st, info, sid, refl, times, today, res)
+    left = _close_submit(work, st, info, sid, refl, times, today, res)
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
         ref = report(path, os.path.getsize(path), dict(res, **ref))
         ref["warnings"] = list(ref.get("warnings") or []) + page_warn
+        bank = bank_send(work, info, st)  # a bank of the learner's own, in a repository
+        if bank:
+            ref["bank"] = bank
         save_json(
             {
                 "session": sid,
@@ -1053,6 +1099,7 @@ def cmd_close(args):
         counted=True,
         session=doc,
         keep_prepared=True,
+        files=left,
         then=then,
         indent=1,
     )
@@ -1076,9 +1123,12 @@ def _item_keys(work, sid):
 
 def _close_submit(work, st, info, sid, refl, times, today, res):
     """The close's submission to the claims inbox (issues #713, #719): the live findings and the
-    disputed claims, written before the ledger (it may add the claims secret), as `submit`."""
+    disputed claims, written before the ledger (it may add the claims secret), as `submit`; for a
+    bank of the learner's own (ADR 0044) as the files to publish with the ledger, returned."""
+    files = []
+    bank_settle(work, st, today)  # what the save's document added to a repository by now
     if (info.get("saved") or {}).get("session") != sid:
-        return  # a late reflection: this work folder holds no live findings of that round
+        return []  # a late reflection: this work folder holds no live findings of that round
     first = next((e["at"] for e in times["stamps"] if e.get("what") == "close"), None)
     warnings = res.setdefault("warnings", [])
     try:
@@ -1093,8 +1143,15 @@ def _close_submit(work, st, info, sid, refl, times, today, res):
         )
     if not warnings:
         res.pop("warnings")
-    if submit:
+    if submit and own_bank(st):
+        doc, left = submit
+        files.append(bank_leave(st, _for_bank(doc)))
+        res["for_bank"] = {k: len(doc.get(k) or []) for k in ("readings", "findings", "disputed")}
+        if left:
+            res["for_bank"]["left_out"] = left
+    elif submit:
         res["submit"] = submit
+    return files
 
 
 def _papers_at_close(work, info, st, sid, today):
