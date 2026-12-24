@@ -36,10 +36,10 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,496 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,474 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,378 | 4,500 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,390 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,997 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,993 | 12,000 |
-| Lookup: the round's clock | `round_clock.md` | 3,996 | 4,000 |
+| Lookup: the work folder | `work_folder.md` | 11,990 | 12,000 |
+| Lookup: the round's clock | `round_clock.md` | 3,992 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
