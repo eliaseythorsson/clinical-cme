@@ -261,8 +261,8 @@ def test_the_claim_that_stays_takes_over_the_strength_of_its_twin(batch):  # noq
     text = (batch.folder / "sheets" / "D000.T.txt").read_text(encoding="utf-8")
     code = text.split("sheet ")[1].split()[0]
     batch.write("rev/D000.T.jsonl", [{"sheet": code}, {"p": 1, "v": "same", "keep": "a"}])
-    assert fix(batch, "--write") == 1  # nobody has compared it yet
-    compare(batch)
+    assert fix(batch, "--write") == 0 and not batch.rows("amend.jsonl")  # the judge sees to it
+    made_before(batch)
     assert fix(batch, "--write") == 0
     (row,) = batch.rows("amend.jsonl")
     assert row["to"]["statement"] == DOSE["statement"][:-1] + " (class I)."

@@ -15,7 +15,8 @@ names, so a later one wins, but a claim once dropped stays dropped. A `TWIN GONE
 dropped claim for which another was left out: nothing then says the fact. If it is true, bring the
 other back with {"batch", "unit", "id", "keep": true}; if it was wrong too, drop it. Each changed or
 new claim goes through the reader's full check, and a changed page changes the address with it. The
-claim that stays of two judged the same takes over the strength that only the other names. Printed:
+claim that stays of two judged the same takes over the strength that only the other names (batches
+made before #829; since then the one that stays has it). Printed:
 ids, pages, figures and counts, never a guideline's words: a claim refused goes with its reasons,
 and the words it copied, to `todo/refused_<batch>.jsonl`, and nothing is written while one is
 refused. An `OVERWRITTEN` line names a claim that two files give a new wording: read both. Without
@@ -31,9 +32,9 @@ import collections
 import glob
 import json
 import os
-import re
 import sys
 
+from .alike import ANY_STRENGTH, STRENGTH
 from .base import (
     ROUNDS,
     as_line,
@@ -72,14 +73,6 @@ from .state import finals
 from .twins import code_of, twins, verdicts_of
 from .units import page_url
 
-STRENGTH = re.compile(
-    r"\s*\((class (?:I{1,3}|IV|IIa|IIb|1|2a|2b|3)(?:[ :,][^()]{0,40})?|grade [^()]{1,30}"
-    r"|(?:strong|weak|conditional|good practice)[^()]{0,40})\)",
-    re.I,
-)
-ANY_STRENGTH = re.compile(
-    r"\bclass (I|1|2|3)|grade \w|strong|weak|conditional|good practice|\([12][A-D]\)", re.I
-)
 ROOM = 440  # a claim longer than this takes no bracket over
 
 
@@ -128,7 +121,6 @@ class Fixes:
         self.said, self.refused = [], []
         self.owner = []  # corrections of signed claims, which nobody but the owner changes
         self.comparison = Comparison(folder)
-        self.scripted = set()  # claims that `copy_strength` gave another wording
         self._worded = {}
 
     def to(self, cid):
@@ -209,7 +201,8 @@ class Fixes:
                 found = STRENGTH.findall(gone["statement"])
                 st = claim["statement"].rstrip()
                 if (
-                    len(found) == 1
+                    not strict(self.meta)  # there the one that stays has it already: `votes`
+                    and len(found) == 1
                     and not ANY_STRENGTH.search(st)
                     and claim["kind"] == gone["kind"]
                     and len(st) < ROOM
@@ -218,7 +211,6 @@ class Fixes:
                 ):
                     claim["statement"] = "%s (%s)." % (st[:-1] if st[-1:] == "." else st, found[0])
                     self.to(keep["id"])["statement"] = claim["statement"]
-                    self.scripted.add(keep["id"])
                     self.n["strength copied"] += 1
 
     def check(self):
@@ -252,8 +244,6 @@ class Fixes:
             for r in wrote.get(cid, ()):
                 gives = None if r.get("drop") else dict(first[cid], **changes_of(r))
                 lines.append((r, gives))
-            if cid in self.scripted:
-                lines.append(({"by": "the script: the strength of its twin"}, None))
             why = "; ".join(dict.fromkeys(squeezed(r["why"]) for r, _ in lines if r.get("why")))
             agreed, bad = self.comparison.add(cid, unit, old, now, lines, why)
             if agreed and now:
