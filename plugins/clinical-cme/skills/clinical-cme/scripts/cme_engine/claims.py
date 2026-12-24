@@ -16,15 +16,15 @@ from .bank_own import BANK_OK, bank_fetch, bank_read, signatures_noted
 from .bank_place import own_bank
 from .card_readings import UNLIKE, card_holds
 from .cards import (
-    CARDS_REWRITE_MAX,
+    CARDS_REWORD_MAX,
     CARDS_SIGNED_FILE,
-    REWORDED,
     WORDING,
     caps_off,
     card_caps,
     cards_still_waiting,
     cards_to_sign,
     cards_unsigned,
+    reword_done,
     signature_claim,
     waiting_all,
     waiting_subtopics,
@@ -599,14 +599,14 @@ def cmd_claims(args):
 
 def _ask_rewording(st, plan, plan_path, signed_path):
     """The waiting cards that `claims --fetched` found worded unlike their claims (`reword` in
-    CARDS_SIGNED_FILE), on the plan's `cards_rewrite`, as many as it has room for; written anew at each
+    CARDS_SIGNED_FILE), on the plan's `cards_rewrite`, CARDS_REWORD_MAX beside the suspended ones; written anew at each
     fetch. Returns their entries."""
     before = [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
     rest = [e for e in before if e.get("reason") != WORDING]
     found = (load_json(signed_path) or {}).get("reword") if os.path.isfile(signed_path) else None
     ask = [] if caps_off(card_caps(st)) else wording_rewrites(st, set(found or []))
     have = {e.get("fact") for e in rest}
-    ask = [e for e in ask if e["fact"] not in have][: max(CARDS_REWRITE_MAX - len(rest), 0)]
+    ask = [e for e in ask if e["fact"] not in have][:CARDS_REWORD_MAX]
     if rest + ask != before:
         plan.pop("cards_rewrite", None)
         if rest + ask:
@@ -750,7 +750,7 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             sound = all(
                 carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
             )
-            if sound and not e.get(REWORDED) and not (frees and (not ready or holds(e, ids))):
+            if sound and not reword_done(e) and not (frees and (not ready or holds(e, ids))):
                 reword.append(e["card"]["fact"])
         if not ready:
             continue

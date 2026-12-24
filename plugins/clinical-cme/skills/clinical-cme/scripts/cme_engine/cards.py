@@ -2022,9 +2022,30 @@ def cards_to_free(st):
 # one is read by its writer and the checker in that very preparation. The round's checks judge
 # the new text as any card's: it is released with the round's rewrites, or takes the old one's place in
 # the list when it lacks only a signature. Either way, and when nothing came of it, the entry is marked
-# REWORDED (the round), and is not worded a second time.
+# REWORDED (the round) and its turn counted (REWORD_TURNS). A turn that failed or was skipped is given back
+# until CARDS_REWORD_TURNS are used; those with the fewest go first, on CARDS_REWORD_MAX places of their
+# own beside the suspended cards' (CARDS_REWRITE_MAX), so that neither waits for the other.
 WORDING = "wording"
 REWORDED = "reworded"
+REWORD_TURNS = "reword_turns"
+CARDS_REWORD_TURNS = 3
+CARDS_REWORD_MAX = 6  # waiting cards one plan has worded anew; the rest next round
+
+
+def reword_turns(e):
+    """How many turns the waiting card `e` has had; a mark from before they were counted is one."""
+    n = e.get(REWORD_TURNS)
+    return n if type(n) is int and n > 0 else int(bool(e.get(REWORDED)))
+
+
+def reword_done(e):
+    return reword_turns(e) >= CARDS_REWORD_TURNS
+
+
+def _turn_taken(e, sid):
+    """The marks of the waiting card `e` once round `sid` has had its turn: counted once a round, a save
+    run again included."""
+    return {REWORDED: sid, REWORD_TURNS: reword_turns(e) + (e.get(REWORDED) != sid)}
 
 
 def cards_off_wording(st):
@@ -2038,11 +2059,11 @@ def cards_off_wording(st):
 
 
 def wording_rewrites(st, facts):
-    """The entries of `cards_rewrite` for the waiting cards on `facts`."""
+    """The entries of `cards_rewrite` for the waiting cards on `facts`, those with the fewest turns first."""
     out, known = [], card_fact_keys(st)
-    for e in cards_still_waiting(st):
+    for e in sorted(cards_still_waiting(st), key=reword_turns):
         c = e["card"]
-        if c["fact"] not in facts or e.get(REWORDED) or c["fact"] in deck_deleted(st):
+        if c["fact"] not in facts or reword_done(e) or c["fact"] in deck_deleted(st):
             continue
         entry = {"fact": c["fact"], "reason": WORDING}
         entry.update({k: c[k] for k in ("tags", "topic", "subtopic") if c.get(k)})
@@ -2051,9 +2072,10 @@ def wording_rewrites(st, facts):
         entry["how"] = (
             "never released: its text did not say what its claims do. Read the page of `claims` (in "
             "claims_plan.json, under `for`: cards_rewrite) again and write a new claim, with its `reading`, "
-            "of this card's one figure with its patients and limits; then the card in that claim's words "
-            "and order, citing it alone. The page did not open: write it from `claims` and cite them, every "
-            "figure and patient of one"
+            "of this card's one figure with its patients and what the page ties to it (maximum, adjustment, "
+            "route, companion drug, duration); then the card in that claim's words and order, citing it, and "
+            "beside it any claim that a warning in its `context` rests on. The page did not open: write it "
+            "from `claims` and cite them, every figure and patient of one"
         )
         if c["fact"] not in known:
             entry["new"] = True  # no deck has a card on it: the rewrite is no update there
@@ -2087,7 +2109,9 @@ def _reworded_waits(c, evidence, sid, today, st, plan):
         claims=v["claims"],
         all=v["all"],
         may_go_unsigned=ok,
-        **{REWORDED: sid},
+        **_turn_taken(
+            next((e for e in cards_waiting(st) if e["card"]["fact"] == c["fact"]), {}), sid
+        ),
         **_worded_unlike(c, plan),
     )
 
@@ -2101,9 +2125,9 @@ def note_reworded(st, sid, plan):
     """Round `sid`, whose rewrites are settled now: the waiting cards its plan had worded anew have had
     their turn, whatever came of it."""
     entries = cards_waiting(st)
-    mine = [e for e in entries if _wording_entry(plan, e["card"]["fact"]) and not e.get(REWORDED)]
+    mine = [e for e in entries if _wording_entry(plan, e["card"]["fact"])]
     for e in mine:
-        e[REWORDED] = sid
+        e.update(_turn_taken(e, sid))
     if mine:
         st[CARDS_WAITING_KEY] = entries
 
@@ -2175,7 +2199,7 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
             "made": iso(min(made or today, today)),
         }
         if c.get(REWORDED):
-            entry[REWORDED] = c[REWORDED]
+            entry.update({k: c[k] for k in (REWORDED, REWORD_TURNS) if c.get(k)})
         if c.get(UNLIKE):
             entry[UNLIKE] = entry["made"]
         if not c.get("may_go_unsigned"):

@@ -747,9 +747,30 @@ def text_holds(text, held, year=0, context=""):
             )
         elif figures:
             front = True
-        if front and not any(_adds(_statement(one), s) for s in plain):
+        if front and not any(_adds(_statement(one), s) and not _warns(one, s, held) for s in plain):
             return True
     return False
+
+
+def _warns(one, sentence, held):
+    """Whether a claim the card cites says a context sentence that `one`, which holds its front, does not:
+    `reduce the dose in kidney impairment`, `never give it in pregnancy`. A card with its warning is safer
+    than the same card without. In that claim's words and turns, and what the sentence leaves out of it is
+    `one`'s: a warning on another drug is never read as on this one."""
+    sentence, known = _no_edition(sentence), set(_words_said(_no_edition(_statement(one)))[0])
+    said, turns = _words_said(sentence)
+    shared = known - set(said) - _TURNS - _STOPS  # what the front says: the drug, its patients
+
+    def rest(m):  # a claim's words without those
+        word = m.group("word")
+        return " " if word and _base(word) in shared else m.group(0)
+
+    return any(
+        _words_said(x)[1] == turns
+        and set(_words_said(x)[0]) <= shared | set(said)
+        and not _brings(_TOKEN.sub(rest, x), sentence)
+        for x in (_no_edition(_statement(h)) for h in held)
+    )
 
 
 def _statement(one):
