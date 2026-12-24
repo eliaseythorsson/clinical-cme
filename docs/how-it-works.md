@@ -281,6 +281,8 @@ for: the model downloads the episode index, one file built weekly from the liste
 (`episode_index.py`, published on the repository's `episode-index` branch), the engine lists
 the best few episodes for each point that mattered, and the examiner chooses among them (issues
 #238, #751). What the learner says of an episode is kept in the ledger and moves the ranking.
+With claims first on, the whole claims bank is downloaded as one file and searched on the spot, so
+what is searched for in it goes nowhere ([ADR 0045](adr/0045-one-search-over-the-whole-bank.md)).
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer
 unless the learner was invited earlier to the shared claims bank, which takes nobody new, and has named no

@@ -38,6 +38,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `bank --work W [--bring \| --export FILE \| --copy-to OWNER/NAME \| --switch OWNER/NAME \| --drop-page]` |
 | `claims --work W [--plan PLAN] [--fetched]` |
+| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index` |
 | `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
@@ -66,11 +67,9 @@ Maintenance tools, outside the protocol; they take their own files and folders:
 | `validate STATE` (or `validate --work W`) |
 <!-- /command-table -->
 
-The maintainer's tools (the tables pasted here and into `standards.md` rule 9, converting a
-Markdown blueprint, the central guideline checks) are not the engine's: they are `maintain.py` at
-the root of the plugin's repo, which does not ship.
+The maintainer's tools (these tables, converting a Markdown blueprint, the central guideline
+checks) are `maintain.py` at the root of the plugin's repo, which does not ship.
 
-Add `--today YYYY-MM-DD` (before the command) to `open`, `start` and `init` to set the job's
-date, the learner's local date (`state_layout.md` §1, the learner's date); later commands of the job read it from
-`work.json` (a `--today` given to one of them still wins). No command writes over a file
-it read: the store copy stays as it was read, so a failed step can be run again.
+Put `--today YYYY-MM-DD` (the learner's local date, `state_layout.md` §1) before `open`, `start` or
+`init`: it dates the job, and later commands read it from `work.json`. No command writes over a file
+it read, so a failed step can be run again.

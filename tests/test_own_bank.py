@@ -720,6 +720,17 @@ def test_a_save_run_again_lists_its_document_once(tmp_path):
     assert nxt.read_json("publish", "data", "state.json")["claims_out"] == first
 
 
+def test_a_document_that_cannot_be_written_is_not_listed_and_the_round_is_saved(tmp_path):
+    nxt = Next(tmp_path).setup(config={"claims_first": True, "claims_bank": "page"})
+    write_round(nxt, "ALPHA")
+    nxt.finish()
+    new_session(nxt)
+    os.mkdir(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    out = save(nxt)[1]
+    assert any("claims bank" in w for w in out["warnings"])
+    assert not nxt.read_json("publish", "data", "state.json").get("claims_out")
+
+
 # ---------------------------------------------------------------- the merge
 
 
