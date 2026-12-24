@@ -33,7 +33,7 @@ from .bank_place import (
     bank_status,
     own_bank,
 )
-from .claims_bundle import claims_bundle_path
+from .claims_bundle import bundle_lines, bundle_row, claims_bundle_path
 from .claims_format import (
     BANK_FOLDER,
     bank_path,
@@ -635,6 +635,34 @@ def bank_unmerged(work, info, st):
         return bank_unsent(work, st)
     merged = (info.get(BANK_JOB) or {}).get("ids") or []
     return [x["id"] for x in bank_listed(st) if x["id"] not in merged]
+
+
+def bank_ids_elsewhere(work, info, st, own, ids):
+    """Which of the claim ids `ids`, none of them in the files `bank_read` laid out (`own`: what it
+    said), the bank holds all the same; None when the bank was not read whole, so that nobody can say.
+    A repository's are looked for in its bundle, which holds every id: a claim may have been filed
+    anew under another sub-topic. A file that came and is gone since (one of its lines refused, and
+    `turn` went on without it) is not one the bank lacks. On a page bank only the files asked for are
+    looked in: nothing files a claim anew there."""
+    if own["state"] not in (BANK_OK, BANK_EMPTY) or own.get("refused"):
+        return None
+    if bank_unmerged(work, info, st):  # what lacks may be on its way
+        return None
+    place = own_bank(st)
+    if place.kind != BANK_GITHUB:
+        return set()
+    came = (bank_json(bank_folder(work, BANK_REACH)) or {}).get("files")
+    if not isinstance(came, list) or any(not os.path.isfile(bank_local(work, r)) for r in came):
+        return None
+    if not ids or own["state"] == BANK_EMPTY:  # an empty bank has no bundle
+        return set()
+    try:
+        header, lines, _ = bundle_lines(claims_bundle_path(work))
+        if header.get("place") != place.repo or header.get("left_out"):
+            return None
+        return ids & {bundle_row(x).get("id") for x in lines}
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def bank_publish(work, info, st, today):

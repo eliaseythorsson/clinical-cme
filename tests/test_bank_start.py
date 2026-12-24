@@ -249,14 +249,15 @@ def test_a_card_is_judged_anew_and_only_by_a_bank_read_whole(tmp_path):
     lib = one["claims"][0].partition("@")[0]
     path = tmp_path / "cards_signed.json"
     empty, held = {"claims": []}, {"claims": [dict(wid(lib), standing="checked", readings=[])]}
-    for bank, whole, waits in (
-        (empty, False, 2),
-        (empty, True, 0),
-        (held, False, 0),
-        (held, True, 1),
-        (empty, True, 0),
+    for bank, others, waits in (
+        (empty, None, 2),
+        (empty, set(), 0),
+        (held, None, 0),
+        (held, set(), 1),
+        (empty, {lib}, 1),  # in another sub-topic's file
+        (empty, set(), 0),
     ):
-        cme.claims_cards_signed(bank, st, str(path), whole=whole)
+        cme.claims_cards_signed(bank, st, str(path), others=others)
         cme.settle_unsigned_cards(st, json.loads(path.read_text()), day)
         assert len(cme.cards_to_free(st)) == waits
         assert bool(cme.cards_waiting_at_close(st, "S0009")) == bool(waits)

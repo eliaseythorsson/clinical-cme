@@ -20,7 +20,7 @@ import pytest
 from conftest import SKILL
 from examples import cme
 from test_claims_out import wid as author_claim
-from test_claims_plan import claim, learner, plan_subtopics
+from test_claims_plan import bank_file, claim, learner, plan_subtopics
 from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close, finding
@@ -1207,6 +1207,94 @@ def test_a_repository_is_searched_whole_from_any_branch_and_named_by_nothing_sai
     code, said, _ = hub.sh(out["run"])
     assert (code, said) == (0, [])
     assert sorted(found(find(w, "potassium"))) == ["k1", "k2"]
+
+
+def fetched_with_a_waiting_card(tmp_path, hub, files, between=None):
+    """What a preparation says of a card that waits for claim `lib-9` of GI-01a, with `files` in the
+    repository; `between`: what is done to the work folder once they have come."""
+    w = learner(tmp_path)
+    st = w.read_ledger()
+    st["cards_waiting"] = [waiting("widgetol/clearance", card={}, claims=["lib-9@GI-01a"])]
+    w.write_ledger(st)
+    w.forget_job()
+    w.open(today=DAY)
+    w.run("--today", DAY, "prepare", "--work", w.path, "--allow-unreflected")
+    hub.push(files)
+    on_github(w, hub)
+    asked = json.loads(w.run("claims", "--work", w.path).stdout)
+    assert hub.sh(asked["run"])[0] == 0
+    if between:
+        between(w)
+    r = w.run("claims", "--work", w.path, "--fetched", ok=False)
+    if r.returncode:  # as `turn` does: the file refused goes, and the round goes on without it
+        assert "refused" in r.stdout + r.stderr
+        os.remove(cme.claims_bank_file(w.path, "GI-01a"))
+        w.run("claims", "--work", w.path, "--fetched")
+    return w.read_json("next", cme.CARDS_SIGNED_FILE).get("not_held")
+
+
+def waiting(fact, card, claims):
+    from test_cards_waiting import entry
+
+    return dict(entry(fact, **card), claims=claims, all=claims)
+
+
+NEAR, AWAY = cme.bank_path("GI-01a"), cme.bank_path("RHEUM-01b")
+
+
+@pytest.mark.parametrize(
+    "files, found",
+    [
+        ({NEAR: bank_text(claim("k1", "GI-01a", "checked"))}, True),
+        ({AWAY: bank_text(claim("k1", "RHEUM-01b", "checked"))}, True),  # no file at all
+        ({NEAR: bank_text(claim("lib-9", "GI-01a", "checked"))}, False),
+        ({AWAY: bank_text(claim("lib-9", "RHEUM-01b", "checked"))}, False),  # filed anew elsewhere
+    ],
+)
+def test_a_card_is_in_vain_only_when_the_whole_repository_lacks_its_claim(
+    tmp_path, hub, files, found
+):
+    want = {"widgetol/clearance": "S0000"} if found else {}
+    assert fetched_with_a_waiting_card(tmp_path, hub, files) == want
+
+
+@pytest.mark.parametrize("how", ["one bad line", "removed", "no bundle", "an older script"])
+def test_a_repository_not_read_whole_marks_no_card(tmp_path, hub, how):
+    text = bank_text(claim("k1", "GI-01a", "checked"))
+    if how == "one bad line":
+        text += '{"id": "lib-9", "point": "GI-01a"}\n'
+
+    def between(w):
+        if how == "removed":
+            os.remove(cme.claims_bank_file(w.path, "GI-01a"))
+        elif how == "no bundle":
+            os.remove(cme.claims_bundle_path(w.path))
+        elif how == "an older script":
+            reach = w.read_json("claims_bank", "reach.json")
+            reach.pop("files", None)
+            w.write(os.path.join("claims_bank", "reach.json"), reach)
+
+    assert fetched_with_a_waiting_card(tmp_path, hub, {NEAR: text}, between) is None
+
+
+def test_a_page_bank_with_a_damaged_file_marks_no_card(tmp_path):
+    w = learner(tmp_path)
+    st = w.read_ledger()
+    st["cards_waiting"] = [waiting("widgetol/clearance", card={}, claims=["lib-9@GI-01a"])]
+    w.write_ledger(st)
+    w.forget_job()
+    w.open(today=DAY)
+    w.run("--today", DAY, "prepare", "--work", w.path, "--allow-unreflected")
+    for rows, want in (
+        ([claim("k1", "GI-01a", "checked"), '{"id": "lib-9"}'], None),
+        ([claim("k1", "GI-01a", "checked")], {"widgetol/clearance": "S0000"}),
+    ):
+        bank_file(w, "GI-01a", rows)
+        for _ in range(2):  # a second run finds the same damage
+            w.run("claims", "--work", w.path)
+            w.run("claims", "--work", w.path, "--fetched")
+            w.run("claims", "--work", w.path, "--fetched")
+            assert w.read_json("next", cme.CARDS_SIGNED_FILE).get("not_held") == want
 
 
 @pytest.mark.parametrize("private", ["false", None])

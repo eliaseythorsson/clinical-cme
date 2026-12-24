@@ -12,11 +12,10 @@ import re
 import secrets
 
 from .bank_own import (
-    BANK_EMPTY,
     BANK_OK,
     bank_fetch,
+    bank_ids_elsewhere,
     bank_read,
-    bank_unmerged,
     signatures_noted,
 )
 from .bank_place import own_bank
@@ -468,10 +467,10 @@ def cmd_claims(args):
     times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
     times = {k: v for k, v in times.items() if v and signs_claims(st)}
     doc.update(times)
-    whole = own["state"] in (BANK_OK, BANK_EMPTY) and not own.get("refused")
-    whole = whole and not bank_unmerged(work, info, st)  # else what lacks may be on its way
+    wanted = {signature_claim(x)[0] for e in cards_still_waiting(st) for x in waiting_all(e)}
+    others = bank_ids_elsewhere(work, info, st, own, wanted - set(records))
     corrected = claims_corrected_cards(work, st)
-    cards = claims_cards_signed(bank, st, signed_path, corrected, times, whole)
+    cards = claims_cards_signed(bank, st, signed_path, corrected, times, others)
     ask = _ask_rewording(st, plan, plan_path, signed_path)
     given = {c["id"]: c for i in out_items for c in i["claims"]}
     entries = []
@@ -577,7 +576,7 @@ def claims_ask_own(work, info, st, plan_path, sids):
     print(json.dumps(out, ensure_ascii=False))
 
 
-def claims_cards_signed(bank, st, path, corrected=None, times=None, whole=False):
+def claims_cards_signed(bank, st, path, corrected=None, times=None, others=None):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
@@ -595,7 +594,8 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None, whole=False)
     lapsed or edited), or neither (`open`); one whose claims the bank does not hold is not named.
     `corrected` (claims_corrected_cards, #757): a card the owner corrected with its claim is judged by
     what it says now, not by the day it was written.
-    Each is written and counted only when there is any. `whole`: the bank was read whole for them; then
+    Each is written and counted only when there is any. `others`: ids the bank
+    holds outside `bank`, or None when it was not read whole (bank_ids_elsewhere); unless None,
     `not_held` in the file names those one of whose claims it does not hold (cards.py)."""
     pending = cards_still_waiting(st)
     released = [e for e in cards_unsigned(st) if not e.get("signed")]
@@ -717,8 +717,8 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None, whole=False)
                 on[e["fact"]] = signed_on(ids)
     doc = dict(times or {}, facts=facts)
     out = {"waiting": len(pending), "signed": len(facts)}
-    if whole:
-        doc[NOT_HELD] = cards_without_claims(st, have)
+    if others is not None:
+        doc[NOT_HELD] = cards_without_claims(st, others.union(have))
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)
     if unlike:  # ready but for their own text, which says a figure or patients its claims do not
