@@ -2999,8 +2999,8 @@ def summary(header, lines, out, data):
 
 def text_summary(header):
     """Issue #823: `text`, what was done to make the documents' text whole: the signs (`mended`,
-    already `right`, `marked` in place or `noted` on their page as doubtful, `left`, `rows`
-    changed), the corrections shown with the page they change (`corrections`: per document the
+    already `right`, `marked` in place or `noted` on their page as doubtful, `left`, `overlapped`,
+    `clashed`, `rows` changed), the corrections shown with the page they change (`corrections`: per document the
     pages, [page, printed on]; `unplaced`: pages of a notice that names no page the build could
     find, to read and add to `_rows/_corrections.jsonl`), the pages where running text of the
     PDF is in no passage (`missing`: per document [page, words]), the PDFs not yet looked at for

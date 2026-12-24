@@ -93,10 +93,10 @@ def _good_correction(r):
 
 # how much of `before` and `after` is looked for, in turn: a page read again may have lost or
 # gained a paragraph beside the place
-CONTEXTS = ((99, 99), (12, 12), (8, 8), (16, 3), (3, 16), (12, 3), (3, 12))
+CONTEXTS = ((99, 99), (12, 12), (8, 8), (16, 3), (3, 16), (12, 1), (1, 12))
 LEAST = 12  # characters of the page a shortened context holds at least
 LEAST_WHOLE = 5  # and a whole one
-BEYOND = 3  # and a shortened one beyond the figure beside the sign, on each side
+BEYOND = 3  # and a shortened one beyond the figure beside the sign, on each side (`_misread`: 1)
 FIGURE = r"\d+(?:[.,:/\u00b7]\d+)*"
 FIGURE_BEFORE_RE = re.compile(FIGURE + "$")
 FIGURE_AFTER_RE = re.compile("^" + FIGURE)
@@ -119,11 +119,17 @@ def _all(text, part):
     return out
 
 
-def _side(part, size, figure_re, before):
+def _misread(line):
+    """Whether the text has a mark of its own at the line's place that is no figure, no dash and no
+    lost character (">_" for a sign): what stands there is then known to be misread."""
+    return bool(re.fullmatch(r"[^\d\s%s\u2010-\u2015-]+" % LOST, line["reads"]))
+
+
+def _side(part, size, figure_re, before, beyond):
     """(what of a line's `before` or `after` is looked for, whether that is all there is of it):
-    `size` characters, and always the whole figure beside the sign and BEYOND characters more."""
+    `size` characters, and always the whole figure beside the sign and `beyond` characters more."""
     m = figure_re.search(part)
-    size = max(size, len(m.group(0)) + BEYOND if m else BEYOND)
+    size = max(size, len(m.group(0)) + beyond if m else beyond)
     return (part[-size:] if before else part[:size]), len(part) <= size
 
 
@@ -145,9 +151,10 @@ def places(text, line, least=LEAST, repeats=False, shorter=True):
     more characters on a side was at the page's edge: there a shorter context must be too.
     `repeats`: the whole context any number of times (a row prints its page's words again)."""
     before, reads, after = line["before"], line["reads"], line["after"]
+    beyond = 1 if _misread(line) else BEYOND
     for n, (kb, ka) in enumerate(CONTEXTS if shorter else CONTEXTS[:1]):
-        b, all_b = (before, False) if not n else _side(before, kb, FIGURE_BEFORE_RE, True)
-        a, all_a = (after, False) if not n else _side(after, ka, FIGURE_AFTER_RE, False)
+        b, all_b = (before, False) if not n else _side(before, kb, FIGURE_BEFORE_RE, True, beyond)
+        a, all_a = (after, False) if not n else _side(after, ka, FIGURE_AFTER_RE, False, beyond)
         key = b + reads + a
         if len(key) < (LEAST_WHOLE if not n and not repeats else least):
             continue
@@ -156,9 +163,9 @@ def places(text, line, least=LEAST, repeats=False, shorter=True):
             fits = repeats or len(found) == line.get("times", 1)
         else:
             fits = len(found) == 1
-            if all_b and len(b) < BEYOND:
+            if all_b and len(b) < beyond:
                 fits = fits and found[0] == 0
-            if all_a and len(a) < BEYOND:
+            if all_a and len(a) < beyond:
                 fits = fits and found[0] + len(key) == len(text)
         if found and fits:
             at = [(p + len(b), p + len(b) + len(reads)) for p in found]
@@ -361,8 +368,7 @@ def _mend_row_text(text, own, beside=(), every=()):
         # the nearest page's lines first: another page's say nothing against them
         taken = {where for where, _, _ in wanted}
         for r in lines:
-            misread = bool(r["reads"]) and not r["reads"].isdigit()
-            short = shorter or (lines is beside and misread)
+            short = shorter or (lines is beside and _misread(r))
             for start, end in places(bare, r, repeats=True, shorter=short):
                 if r["sure"] and (start, end) not in taken:
                     wanted.append(((start, end), r["sign"], r))

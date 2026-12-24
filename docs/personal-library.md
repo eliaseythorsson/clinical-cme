@@ -114,13 +114,16 @@ and the summary says so (`text_note`). The summary's `text` holds counts, file n
   `pip install pymupdf fonttools`; a few hundred guidelines take about two minutes) reads the glyphs and drawings of the
   PDFs it has not seen and writes one line for each place to `_rows/_signs.jsonl`: the file's hash,
   the page, the characters around the place, what the text reads and the sign. The next build puts
-  a sure sign where those characters stand. A sign that is not sure changes nothing: its place gets
+  a sure sign where those characters stand, or fewer of them with the whole figure beside the sign:
+  never beside another figure. A sign that is not sure changes nothing: its place gets
   the mark U+FFFD, or the page a note ("Signs to read on the page itself"), and no claim's cut-off
   may stand on it (`passage_claims.py copytest` and `whole_claims.py check` refuse it). A
-  recommendation row gets the sure signs too and keeps its id; a topic card's answer on such a row
+  recommendation row gets the same signs and marks and keeps its id; a topic card's answer on such a row
   is asked for again by the card pass, since the wording it answered to has changed. `text.signs`
   counts `mended`, `right` (read well already), `marked`, `noted` and `left` (a sure line whose
-  place is no longer told by its text: noted on its page), `text.unsurveyed` the PDFs not looked at.
+  place is no longer told by its text: noted on its page), `overlapped` (another line changes the same
+  characters: nothing done) and `clashed` (lines that disagree on one place: no sign put, the page
+  notes them), `text.unsurveyed` the PDFs not looked at.
 - **Corrections.** An erratum printed at the end of a PDF changes an earlier page. The build finds
   the notices, and each page they name (by page, table, figure or recommendation) gets a passage
   "p. 14 · Correction printed on p. 39". `text.unplaced` lists notices that name no page it could

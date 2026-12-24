@@ -164,6 +164,14 @@ def test_a_row_gets_the_sign_only_where_its_own_figure_stands():
     assert row[2] == "Widgets that are aged \u2265 65 years."
 
 
+def test_a_misread_mark_is_mended_by_a_shorter_context_with_its_whole_figure():
+    line = sign("getsthatareaged", ">_", "\u2265", "65b.p.m.")
+    done, counts, _ = mend("Hubs that are aged > _ 65 beats.", line)
+    assert "aged \u2265 65 beats" in done and counts == {"mended": 1}
+    for text in ("Hubs that are aged > _ 60 beats.", "Hubs that are aged 65 beats."):
+        assert mend(text, line)[0] == text
+
+
 def test_a_removed_mark_alone_in_its_paragraph_moves_no_other():
     blocks = [
         (1, "H1", "Cogs are oiled weekly."),
