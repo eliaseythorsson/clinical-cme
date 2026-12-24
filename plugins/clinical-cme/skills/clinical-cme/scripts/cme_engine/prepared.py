@@ -20,6 +20,7 @@ from .cards import (
     CARDS_REWRITE_MAX,
     CARDS_SIGNATURES_KEY,
     CARDS_SIGNED_FILE,
+    CARDS_TWICE_KEY,
     NOT_VERIFIED_MAX,
     card_checks,
     cards_line,
@@ -106,6 +107,7 @@ from .usage import (
     card_caps,
     claims_first,
     claims_inbox,
+    helpers_on,
     signed_only,
     speed_settings,
 )
@@ -605,7 +607,7 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
-    for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY):
+    for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY, CARDS_TWICE_KEY):
         plan.pop(key, None)  # written below by the claims check, never handed in (#756)
     if plan.get("claims_first") is True and engine_file_changed(info, folder, CLAIMS_PLAN_FILE):
         die(
@@ -622,6 +624,7 @@ def cmd_finish_prepare(args):
             revised=args.revised,
             signing=claims_signing(st) is not None,
             signed_only=signed_only(st),
+            helpers=helpers_on(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -1151,7 +1154,7 @@ def _write_claims_out(work, info, st, today):
         carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
         publish_text(work, rel, carry["claims"])
         out["file"] = rel
-    readings, read = checks_readings(folder, today, rnd, parts=of_readings)
+    readings, read = checks_readings(folder, today, rnd, parts=of_readings, helpers=helpers_on(st))
     rel = readings_path(sid)
     kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
     read.update(file=None, kept=len(kept))

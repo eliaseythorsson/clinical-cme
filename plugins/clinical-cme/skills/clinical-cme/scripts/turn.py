@@ -1753,6 +1753,7 @@ def ledger_flags(E, work):
     page = E.store_kind(info) == "page"
     return {
         "helpers": E.speed_settings(st)["helpers"],
+        "signed_only": E.signed_only(st),
         "testing": E.speed_settings(st)["testing"],
         "listening": E.listening_status(st)["on"],
         "spotify": bool(st["config"]["spotify"]),
@@ -1919,12 +1920,6 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
                 ref("evidence_self_check.md", "no checker ran: you check the evidence yourself")
             )
             read.append(ref("evidence_check.md", "its steps and forms", "§0, §1.1, §3, §4, §8"))
-            cards = card_readings(E, work, folder)
-            if cards:
-                nxt["verify"] += "; then the cards of earlier rounds: %s -> %s" % cards
-                read.append(
-                    ref("figure_readings.md", "cards of earlier rounds to read once more", "§2")
-                )
     else:
         nxt["verify"] = "search only for what the answers raise (grading.md §1)"
     once = sorted({k for name in sealed for k in E.keys_read_once(work, name)})
@@ -1935,7 +1930,7 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         ) + (
             "before you mark, open the source its evidence names and read the figure yourself, all in one batch "
             "(grading.md §1, Figures)"
-            if flags["helpers"]
+            if flags["helpers"] and not flags.get("signed_only") and not unchecked
             else "mark no answer down for that figure alone (grading.md §1, Figures)"
         )
     if (out.get("form") or {}).get("rubric_missing"):

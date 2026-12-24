@@ -15,6 +15,7 @@ from .cards import (
     CARDS_CLAIMS_KEY,
     CARDS_GATED_KEY,
     CARDS_SIGNATURES_KEY,
+    CARDS_TWICE_KEY,
     CLOZE_RE,
     UNSIGNED_OK,
     card_digest,
@@ -32,6 +33,7 @@ from .claims_format import (
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
+    claim_expert,
     claim_figures,
     claim_line,
     claim_needs_signature,
@@ -134,6 +136,7 @@ FIRST = ".first"  # a first pass's file set aside for the re-check: item_check_q
 # wrong), a reveal, the Under the hood note or a rubric line
 TEACH_KINDS = ("hit", "partial", "missed", "teach", "decisive", "differential", "pearls", "deeper")
 CHECK_VERDICTS = ("confirmed", "changed", "overstated", "unreachable")
+NOT_AGREED = "not agreed"  # the engine's own, within checks_uses
 UNSETTLED = "unsettled"  # the engine's own (#840): confirmed, by a reading that says otherwise
 CHECK_STATUS = {
     "confirmed": "confirmed",
@@ -175,6 +178,12 @@ def kind_name(kind):
 
 ADD_IF_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**add if not ordered\b.*\n?", re.I | re.M)
 CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence file and the draft
+# a claim of tier 3 is expert opinion, signed or not (#794). The engine says so, never the author: the
+# evidence file names the source under the claim (EXPERT_FIELD), the draft ends each block the claim is
+# cited in with it (checks_experts), and a card's source line opens with it (_card_source)
+EXPERT_MARK = "Expert opinion"
+EXPERT_FIELD = "Rests on"
+EXPERT_NAME_MAX = 160  # characters of a source's name in the mark
 CHECKS_HEADER = (
     "# Evidence, claims first: written by cme.py finish-prepare from the claims check, the "
     "item check and the solver (issue #404)"
@@ -423,12 +432,24 @@ def _checked_as(claim):
     ]
 
 
-def checks_read(folder, sealed, used):
+def _worse(a, b):
+    """Of two verdicts on one claim, the one that lets a round do less with it."""
+
+    def rank(v):
+        if v["verdict"] != "confirmed":
+            return ("unreachable", UNSETTLED, "overstated", "changed").index(v["verdict"]) + 3
+        return 0 if not v.get("one_reading") else 1 if v["one_reading"] == "reading" else 2
+
+    return a if rank(a) >= rank(b) else b
+
+
+def checks_read(folder, sealed, used, helpers=True):
     """{claim id: verdict line} of the verdicts of a part that count for the claims in use (`used`,
     {id: claim}: checks_used): given for the very claim, as the list of that pass gave it to the
     checker, the re-check's over the first pass's. A verdict on another text under the id (changed
     since, two texts given, an id the author took back) is none: the claim is unread. Without a list
-    a pass's verdicts count by their ids, as they did before."""
+    a pass's verdicts count by their ids, as they did before. Without `helpers` one assistant writes
+    and checks, so no figure has a second reading (#840)."""
     out = {}
     for first in (True, False):
         given = _checks_given(folder, sealed, first)
@@ -440,7 +461,10 @@ def checks_read(folder, sealed, used):
                 given.get(cid) and cid in used and _checked_as(given[cid]) == _checked_as(used[cid])
             ):
                 continue
-            out[cid] = _second_reading(x, used.get(cid) or (given or {}).get(cid))
+            out[cid] = _second_reading(
+                x if helpers else {k: v for k, v in x.items() if k != "reading"},
+                used.get(cid) or (given or {}).get(cid),
+            )
     return out
 
 
@@ -627,21 +651,22 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
                     # one the bank holds contested (demoted included) is never released unsigned,
                     # whatever this round read
                     sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
-                    if cid in once and cid not in bank:
-                        sound = (
-                            False  # one reading alone (#840): it waits for another, or a signature
-                        )
+                    # one reading alone (#840): it waits for another, or a signature
+                    sound = sound and (cid not in once or cid in bank)
                     waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and cid in once:
-            verdict = None  # it adds no reading: the claim stands as the bank holds it
+            # none written adds no reading, and the claim stands as the bank holds it; one that does
+            # not agree, on the patients too, is no second reading that a card or key may rest on
+            verdict = None if verdicts[cid]["one_reading"] == "reading" else NOT_AGREED
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
-        elif verdict == UNSETTLED:
-            out[cid] = {"key": False, "teach": False, "card": False, "why": [ONE_READING_WHY]}
+        elif verdict in (UNSETTLED, NOT_AGREED):
+            teach = verdict == NOT_AGREED
+            out[cid] = {"key": False, "teach": teach, "card": False, "why": [ONE_READING_WHY]}
             if waits is not None:
                 waits.pop(cid, None)
         elif verdict in ("changed", "overstated"):
@@ -676,6 +701,35 @@ def checks_status(cid, bank, verdicts, revised):
         "not settled",
         ("not read against its page: written in the revision" if revised else "no verdict"),
     )
+
+
+def expert_name(claim):
+    """The source of an expert-opinion claim as its mark names it: body, title, year."""
+    src = claim.get("source") if isinstance(claim.get("source"), dict) else {}
+    name = checks_text(
+        ", ".join(str(x) for x in (src.get("body"), src.get("title"), src.get("year")) if x)
+    )
+    return (name or "source not named").replace("*", "")[:EXPERT_NAME_MAX].rstrip()
+
+
+def _card_source(cited, others):
+    """The source line of a card: the claim it cites first (`cited`), its place and address; opened
+    by EXPERT_MARK when that claim, or another the card rests on (`others`), is expert opinion."""
+    src = cited.get("source") if isinstance(cited.get("source"), dict) else {}
+    where = ", ".join(
+        str(x) for x in (src.get("body"), src.get("title"), cited.get("locator")) if x
+    )
+    if claim_expert(cited):
+        where = "%s: %s" % (EXPERT_MARK, where or "source not named")
+    else:
+        names = list(dict.fromkeys(expert_name(c) for c in others if claim_expert(c)))
+        if names:
+            where = "%s in part (%s); %s" % (EXPERT_MARK, "; ".join(names), where or "source")
+    # the address stays whole, whatever the names before it: the card links to it
+    url = "".join(str(cited.get("url") or "").split())
+    url = url.replace("<!--", "").replace("-->", "").replace("|", "%7C")
+    where, room = checks_text(where or "source"), max(CHECKS_NOTE_MAX - len(url) - 3, 100)
+    return "%s — %s" % (where if len(where) <= room else where[: room - 1] + "…", url)
 
 
 def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
@@ -716,9 +770,8 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
         )
     c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
-    where = ", ".join(str(x) for x in (src.get("body"), src.get("title"), c.get("locator")) if x)
     year = src.get("year")
-    source = checks_text("%s — %s" % (where or "source", c.get("url") or ""))
+    source = _card_source(c, [claims.get(cid) or {} for cid in ids])
     line = "- %s | %s | %s | %s" % (
         fact,
         "waiting" if unsigned else "verified",
@@ -796,15 +849,17 @@ def _card_replaces_mark(card, ids, claims, signed_ids):
     return bool(ids) and (bool(stated) or not figures(text))
 
 
-def checks_compose(folder, plan, today, revised=False, signing=False, signed_only=False):
+def checks_compose(
+    folder, plan, today, revised=False, signing=False, signed_only=False, helpers=True
+):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment). Stops (STOP_CHECKS) on a file not whole; after the one revision
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
-    checks_uses. Returns the counts, never
-    content."""
+    checks_uses; `helpers`: as in checks_read. A claim read in both parts counts by its worse
+    verdict. Returns the counts, never content."""
     bank = checks_bank_claims(folder)
     parts = [
         s
@@ -832,11 +887,13 @@ def checks_compose(folder, plan, today, revised=False, signing=False, signed_onl
     new = {s: checks_new_claims(folder, s) for s in parts}
     verdicts, used = {}, checks_used(folder)
     for s in parts:
-        verdicts.update(checks_read(folder, s, used))
+        for cid, v in checks_read(folder, s, used, helpers).items():
+            verdicts[cid] = _worse(verdicts[cid], v) if cid in verdicts else v
     plan.pop(CARDS_CLAIMS_KEY, None)
     plan[CARDS_SIGNATURES_KEY] = {}
     if signing:
         plan[CARDS_CLAIMS_KEY] = {}
+    plan[CARDS_TWICE_KEY] = True  # a figure's second reading was compared (#840)
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
@@ -1052,6 +1109,8 @@ def _compose_part(
                 c.get("url") or "",
             ),
         ]
+        if claim_expert(c):
+            lines.append("**%s:** %s: %s" % (EXPERT_FIELD, EXPERT_MARK, expert_name(c)))
         if st == "not verified":
             lines.append(
                 "**Tried:** %s"
@@ -1265,23 +1324,45 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
 CHECKS_BLOCK_RE = re.compile(r"^###[ \t]+\d+\.[^\n]*$", re.M)
 
 
-def checks_flags(text):
-    """{block id: [comment line]} for the draft: each claim of an evidence file written claims
-    first that is not confirmed, and each finding, above every prepared block it names."""
-    flags = {}
+def _evidence_fields(text):
+    """[(heading line, {field in lower case: value})] of an evidence file's numbered blocks."""
+    out = []
     text = text or ""
     starts = list(CHECKS_BLOCK_RE.finditer(text))
     for i, m in enumerate(starts):
         body = text[m.start() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
         body = body.split("\n## ", 1)[0]
-        field = {
-            k.lower(): v.strip()
-            for k, v in re.findall(r"^\*\*([A-Za-z ]+):\*\*[ \t]*(.*)$", body, re.M)
-        }
+        fields = re.findall(r"^\*\*([A-Za-z ]+):\*\*[ \t]*(.*)$", body, re.M)
+        out.append((m.group(0), {k.lower(): v.strip() for k, v in fields}))
+    return out
+
+
+def checks_experts(text):
+    """{block id: "Expert opinion: <source>; <source>"} for every prepared block that a claim of an
+    evidence file written claims first is cited in, when that claim is expert opinion."""
+    named = {}
+    for _, field in _evidence_fields(text):
+        said = field.get(EXPERT_FIELD.lower(), "")
+        if not said.startswith(EXPERT_MARK + ": "):
+            continue
+        for bid in (b.strip() for b in field.get("blocks", "").split(",")):
+            if bid:
+                named.setdefault(bid, []).append(said[len(EXPERT_MARK) + 2 :])
+    return {
+        bid: "%s: %s" % (EXPERT_MARK, "; ".join(dict.fromkeys(names)))
+        for bid, names in named.items()
+    }
+
+
+def checks_flags(text):
+    """{block id: [comment line]} for the draft: each claim of an evidence file written claims
+    first that is not confirmed, and each finding, above every prepared block it names."""
+    flags = {}
+    for heading, field in _evidence_fields(text):
         status, blocks = field.get("status", ""), field.get("blocks", "")
         if not blocks or status == "confirmed":
             continue
-        head = checks_text(m.group(0).lstrip("# "))
+        head = checks_text(heading.lstrip("# "))
         said = field.get("note") or field.get("what the source says") or ""
         line = "<!-- check: %s (%s): %s — correct or qualify it here -->" % (
             checks_text(status),
@@ -1397,7 +1478,7 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
 # round that wrote the claim) is left out and counted.
 
 
-def checks_readings(folder, today, rnd, parts, points=None):
+def checks_readings(folder, today, rnd, parts, points=None, helpers=True):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
     format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
@@ -1409,7 +1490,7 @@ def checks_readings(folder, today, rnd, parts, points=None):
     counts = {"written": 0, "agree": 0, "disagree": 0, "unreachable": 0, "out_of_form": 0}
     for sealed in SEALED_FILES:
         new = {c["id"] for c in checks_new_claims(folder, sealed)}
-        verdicts = checks_read(folder, sealed, bank)
+        verdicts = checks_read(folder, sealed, bank, helpers)
         for cid in checks_listed(folder, sealed):
             if cid in new or cid not in bank:
                 continue

@@ -27,7 +27,10 @@ FACT = "ferritin/iron-deficiency/threshold"
 CUT = "Stop widgetol in adults when the torque is above {{c1::5.5 mmol/L}}."
 CONTEXT = "When a widget hums."
 EARLIER = "widget/humming/torque"
-AGREES = {"figures": [{"n": "5.5", "sign": ">", "unit": "mmol/L"}], "who": "adults on widgetol"}
+AGREES = {
+    "figures": [{"n": "5.5", "sign": ">", "unit": "mmol/L"}],
+    "who": "adults on widgetol",
+}
 
 
 def held(fact=EARLIER, rnd="S0000", **more):
@@ -59,6 +62,8 @@ def seeded(rnd, *entries, **config):
 
 def answered(rnd, **line):
     """What the round's checker wrote of the one earlier card it was handed."""
+    st = json.loads(Path(rnd.store("data", "state.json")).read_text(encoding="utf-8"))
+    assert cme.write_cards_to_read(rnd.path, st, "S0001")
     row = dict({"id": "card-S0000-widget-humming-torque"}, **line)
     rnd.write(cme.CARDS_READ, json.dumps(row) + "\n")
     return rnd
@@ -150,10 +155,52 @@ def test_a_second_reading_that_does_not_agree_releases_nothing(tmp_path, line, l
 def test_a_source_nobody_can_open_is_tried_three_times_and_the_card_dropped(tmp_path):
     st, seen = {"cards_reread": [held()], "config": {}}, []
     for n in range(1, 5):
+        cme.write_cards_to_read(str(tmp_path), st, "S%04d" % n)
         (tmp_path / cme.CARDS_READ).write_text("", encoding="utf-8")
         cme.take_card_readings(str(tmp_path), st, "S%04d" % n, DAY)
         seen.append(len(st["cards_reread"]))
     assert seen == [1, 1, 0, 0]
+
+
+def test_an_answer_counts_only_for_the_card_as_it_was_handed_out(tmp_path):
+    st = {"cards_reread": [held()], "config": {}}
+    row = {"id": "card-S0000-widget-humming-torque", "verdict": "confirmed", "reading": AGREES}
+    for name, change in (("other text", "Start"), ("never handed", None)):
+        folder = tmp_path / name
+        folder.mkdir()
+        if change:
+            cme.write_cards_to_read(str(folder), st, "S0002")
+            st["cards_reread"][0]["card"]["cloze"] = CUT.replace("Stop", change)
+        (folder / cme.CARDS_READ).write_text(json.dumps(row), encoding="utf-8")
+        cme.take_card_readings(str(folder), st, "S0002", DAY)
+        (e,) = st["cards_reread"]
+        assert "read" not in e and e["tries"] == 0, name
+
+
+def test_a_rewrite_sent_by_a_preparation_is_that_rounds_own():
+    st = {"cards_reread": [held(rnd="S0005-rw1a2b")], "config": {}}
+    assert cme.cards_to_read(st, "S0005") == [] and len(cme.cards_to_read(st, "S0006")) == 1
+
+
+def test_without_helpers_nobody_reads_a_card_a_second_time(tmp_path):
+    off = {"cards_reread": [held()], "config": {"helpers": False}}
+    assert cme.write_cards_to_read(str(tmp_path), off, "S0002") is None
+    cme.write_cards_to_read(str(tmp_path), dict(off, config={}), "S0002")
+    row = {"id": "card-S0000-widget-humming-torque", "verdict": "confirmed", "reading": AGREES}
+    (tmp_path / cme.CARDS_READ).write_text(json.dumps(row), encoding="utf-8")
+    cme.take_card_readings(str(tmp_path), off, "S0002", DAY)
+    assert off["cards_reread"] == [held()]
+    (tmp_path / "r").mkdir()
+    rnd = Round(tmp_path / "r").setup(config={"helpers": False})
+    out = with_figure(rnd).save()
+    assert FACT not in facts(rnd) and any("helper agents are off" in w for w in out["warnings"])
+
+
+def test_cards_from_past_rounds_are_kept_beside_each_other():
+    st, cards = {"config": {}}, [held(fact="w/x/%s" % f)["card"] for f in "ab"]
+    for c in cards:
+        cme.hold_unread(st, "backfill", [c], lambda c: False, DAY, again=False)
+    assert [e["card"]["fact"] for e in st["cards_reread"]] == ["w/x/a", "w/x/b"]
 
 
 def test_a_learner_who_requires_signatures_gets_no_such_card(tmp_path):
@@ -251,7 +298,9 @@ def test_a_key_on_a_figure_is_read_again_before_it_is_marked(tmp_path):
     )
     assert cme.keys_read_once(t.path, "sealed_questions.md") == ["Q1"]
     out = t.turn("--label", "answer", "--at", clock("08:10"), input="Q1 a, Q2 b, Q3 c")
-    assert "The key of Q1 rests on a dose" in out["next"]["verify"]
+    said = out["next"]["verify"]
+    assert "The key of Q1 rests on a dose" in said
+    assert "mark no answer down" in said  # no evidence file: the examiner is its first reader
     # a round checked claims first says so itself
     t.write("evidence_questions.md", cme.CHECKS_HEADER + "\n")
     assert cme.keys_read_once(t.path, "sealed_questions.md") == []

@@ -400,6 +400,12 @@ def claims_inbox(st):
     return inbox if isinstance(inbox, str) and inbox and claims_first(st) else None
 
 
+def helpers_on(st):
+    """Whether helper agents are on (`config.helpers`, on by default). Off, one assistant writes, checks
+    and grades, and nothing it reads twice is two readings (#840)."""
+    return bool(((st or {}).get("config") or {}).get("helpers", True))
+
+
 def signed_only(st):
     """Whether the learner requires a physician's signature on a dose, a threshold or another gated
     figure before it is a card or decides an answer (#840): `config.signed_only`, only when set to

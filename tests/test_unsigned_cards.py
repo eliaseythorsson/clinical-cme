@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from examples import cme
+from second_reading import vouched
 from test_cards import (
     C_CARDS,
     CHECKED_SOURCE,
@@ -75,6 +76,8 @@ def written(rnd, line):
     rest = verdicts(OTHER, CASE)
     rnd.write("evidence_questions.md", rest + line)
     rnd.write("evidence_case.md", rest)
+    if line:
+        vouched(rnd, FACT)
     return rnd
 
 
@@ -923,7 +926,7 @@ def test_a_later_save_of_the_round_keeps_the_card_it_released(tmp_path):
     early = "widget/humming/interval"
     seed(rnd.store("data", "state.json"), [dict(entry(early), unsigned_ok="2026-10-30")])
     written(rnd, waiting_line(FACT))
-    rnd.write("plan.json", json.dumps({"prepared": {"made": "2026-10-28"}}))
+    rnd.write("plan.json", dict(rnd.read_json("plan.json"), prepared={"made": "2026-10-28"}))
     for day in ("2026-11-01", "2026-11-20"):
         out = rnd.run_json("--today", day, "save", "--work", rnd.path)
         assert (out["cards"]["released"], out["cards"]["unsigned"]) == (4, 2), day
@@ -933,7 +936,7 @@ def test_a_later_save_of_the_round_keeps_the_card_it_released(tmp_path):
     (tmp_path / "late").mkdir()
     other = Round(tmp_path / "late").setup(config=ON)
     written(other, waiting_line(FACT))
-    other.write("plan.json", json.dumps({"prepared": {"made": "2026-10-28"}}))
+    other.write("plan.json", dict(other.read_json("plan.json"), prepared={"made": "2026-10-28"}))
     out = other.run_json("--today", "2026-11-20", "save", "--work", other.path)
     assert "unsigned" not in out["cards"] and out["cards"]["waiting"] == 1
 

@@ -7,9 +7,8 @@ import json
 import os
 import re
 
-from .claims_format import claim_figures
-from .readings import reading_numbers, reading_problem
-from .usage import signed_only
+from .readings import reading_problem, text_has_figure
+from .usage import helpers_on, signed_only
 from .utilities import iso, parse_date, read_text
 
 # ---------------------------------------------------------------- a card's second reading (#773)
@@ -61,11 +60,8 @@ def _as_claim(card, text=None):
 def card_has_figure(card):
     """Whether a card states a dose, a threshold or another figure: in its sentence or its context, as
     the screen of claims_format reads one (#513), or a share that is a limit (`below 40%`)."""
-    text = "%s %s" % (card_statement(card), card.get("context") or "")
-    year = _as_claim(card)["source"]["year"]
-    return claim_figures(text, year or 0) > 0 or any(
-        x["unit"] == ("%",) and x["sign"] for x in reading_numbers(text)
-    )
+    year = _as_claim(card)["source"]["year"] or 0
+    return any(text_has_figure(t, year) for t in (card_statement(card), card.get("context") or ""))
 
 
 def cards_reread(st):
@@ -86,10 +82,19 @@ def _put(st, entries):
         st[CARDS_REREAD_KEY] = entries[-CARDS_REREAD_KEPT:]
 
 
-def hold_unread(st, sid, released, known, today):
+def _round(rid):
+    """The round an entry's round belongs to: the rewrites a preparation sent (`S0005-rw…`) were
+    checked by the checker of that round."""
+    m = re.match(r"S\d+", str(rid))
+    return m.group(0) if m else str(rid)
+
+
+def hold_unread(st, sid, released, known, today, again=True):
     """(the cards of `released` that may go, how many are held back): a card of round `sid` on a
     figure that only this round's checker has read (`known(card)`: the claims check vouches for it)
-    is kept for the next round's checker, or, where signatures are required, not kept."""
+    is kept for the next round's checker, or, where signatures are required, not kept. `again`: a save
+    run again writes the round's own entries anew (cards from past rounds share one id: only those on
+    the same facts)."""
     go, held = [], []
     for c in released or []:
         (go if known(c) or not card_has_figure(c) else held).append(c)
@@ -100,8 +105,8 @@ def hold_unread(st, sid, released, known, today):
     keep = [
         e
         for e in cards_reread(st)
-        # a save run again writes its own anew; a newer card on the fact takes an older one's place
-        if e["round"] != sid and e["card"]["fact"] not in facts
+        # a newer card on the fact takes an older one's place
+        if not (again and e["round"] == sid) and e["card"]["fact"] not in facts
     ]
     if not signed_only(st):
         keep += [{"card": c, "round": sid, "since": iso(today), "tries": 0} for c in held]
@@ -114,7 +119,7 @@ def cards_to_read(st, sid):
     return [
         e
         for e in cards_reread(st)
-        if e["round"] != sid and not e.get("read") and not e.get("released")
+        if _round(e["round"]) != _round(sid) and not e.get("read") and not e.get("released")
     ][:CARDS_REREAD_MAX]
 
 
@@ -122,37 +127,44 @@ def _entry_id(e):
     return "card-%s-%s" % (e["round"], re.sub(r"[^a-z0-9]+", "-", e["card"]["fact"]))
 
 
+def _handed(e):
+    """The entry `e` as a checker is given it."""
+    return {
+        "id": _entry_id(e),
+        "statement": card_statement(e["card"]),
+        "context": e["card"].get("context") or "",
+        "source": e["card"].get("source") or "",
+        "date": e["card"].get("date") or "",
+    }
+
+
 def write_cards_to_read(folder, st, sid):
     """Write CARDS_TO_READ into `folder` for the checker started there; (its path, CARDS_READ's), or
-    None when no card is to be read, or the answer is there."""
-    entries = [] if signed_only(st) else cards_to_read(st, sid)
+    None when no card is to be read, or the answer is there, or helpers are off: the assistant that
+    wrote and checked the earlier round is then no second reader (#840)."""
+    off = signed_only(st) or not helpers_on(st)
+    entries = [] if off else cards_to_read(st, sid)
     path, answer = (os.path.join(folder, n) for n in (CARDS_TO_READ, CARDS_READ))
     if not entries or os.path.isfile(answer):
         return None
-    rows = [
-        {
-            "id": _entry_id(e),
-            "statement": card_statement(e["card"]),
-            "context": e["card"].get("context") or "",
-            "source": e["card"].get("source") or "",
-            "date": e["card"].get("date") or "",
-        }
-        for e in entries
-    ]
+    rows = [_handed(e) for e in entries]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     return path, answer
 
 
 def _answers(path):
+    """{id: line} of a JSON-lines file; an id given twice counts for nothing."""
     out = {}
+    if not os.path.isfile(path):
+        return out
     for line in read_text(path).splitlines():
         try:
             x = json.loads(line)
         except ValueError:
             continue
         if isinstance(x, dict) and isinstance(x.get("id"), str):
-            out[x["id"]] = x
+            out[x["id"]] = x if out.setdefault(x["id"], x) == x else {}
     return out
 
 
@@ -165,18 +177,23 @@ def _second_verdict(e, x):
     card = e["card"]
     text = "%s %s" % (card_statement(card), card.get("context") or "")
     why = reading_problem(_as_claim(card, text), x.get("reading"))
-    return "read" if why is None else None if why == "reading" else "gone"
+    return "read" if why is None else None if why in ("reading", "form") else "gone"
 
 
 def take_card_readings(folder, st, sid, today):
     """What the checker of round `sid` wrote of the cards it was handed (CARDS_READ in `folder`),
-    into the ledger; the file is taken once. Returns {"agreed", "dropped", "again"}, or None."""
+    into the ledger; the file is taken once. An answer counts for the card as it was handed out
+    (CARDS_TO_READ), and only a card handed out uses up a try. Returns {"agreed", "dropped",
+    "again"}, or None."""
     path = os.path.join(folder, CARDS_READ)
     if not os.path.isfile(path):
         return None
     got, keep = _answers(path), []
     n = {"agreed": 0, "dropped": 0, "again": 0}
-    asked = {_entry_id(e) for e in cards_to_read(st, sid)}
+    given = _answers(os.path.join(folder, CARDS_TO_READ))
+    asked = {_entry_id(e) for e in cards_to_read(st, sid) if given.get(_entry_id(e)) == _handed(e)}
+    if not helpers_on(st):
+        asked = set()
     for e in cards_reread(st):
         if _entry_id(e) not in asked:
             keep.append(e)
@@ -201,7 +218,7 @@ def release_reread(st, sid, today, past):
     whose fact the learner has a card for by now (`past(entry)`) leaves the list."""
     out, keep = [], []
     for e in cards_reread(st):
-        if signed_only(st) or not parse_date(e.get("read")) or e["round"] == sid:
+        if signed_only(st) or not parse_date(e.get("read")) or _round(e["round"]) == _round(sid):
             keep.append(e)
             continue
         if e.get("released") not in (None, sid) or past(e):

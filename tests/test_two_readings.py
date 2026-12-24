@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from examples import cme
-from second_reading import reading_of
+from second_reading import reading_of, vouched
 from test_cards_waiting import bank_of, entry, seed
 from test_claims_checks import bank as plan_claim
 from test_claims_checks import claim as new_claim
@@ -71,12 +71,10 @@ def test_a_second_reading_that_agrees_releases_the_card_and_the_key(tmp_path):
         dict(AGREES, figures=figures(("55", ">", "mmol/L"))),  # the number
         dict(AGREES, figures=figures(("5.5", "<", "mmol/L"))),  # the sign turned round
         dict(AGREES, figures=figures(("5.5", "≥", "mmol/L"))),  # at the limit itself
-        dict(AGREES, figures=figures(("5.5", "", "mmol/L"))),  # a sign left out
         dict(AGREES, figures=figures(("5.5", ">", "mg/dL"))),  # the unit
         dict(AGREES, figures=figures(("5.5", ">", "mmol"))),  # part of the unit
-        dict(AGREES, figures=figures(("5.5", ">", "mmol/L"), ("7", ">", "mmol/L"))),  # one more
     ],
-    ids=["number", "turned", "at-the-limit", "no-sign", "unit", "half-a-unit", "one-more"],
+    ids=["number", "turned", "at-the-limit", "unit", "half-a-unit"],
 )
 def test_a_reading_of_another_figure_releases_nothing_and_is_shown(tmp_path, reading):
     """The checker wrote `confirmed`, and its own reading says otherwise: neither card nor key, no
@@ -95,6 +93,8 @@ def test_a_reading_of_another_figure_releases_nothing_and_is_shown(tmp_path, rea
         "5.5",
         dict(AGREES, figures=[]),
         dict(AGREES, figures="5.5"),
+        dict(AGREES, figures=figures(("5.5", "", "mmol/L"))),  # a sign left out
+        dict(AGREES, figures=figures(("5.5", ">", "mmol/L"), ("7", ">", "mmol/L"))),  # one more
         dict(AGREES, figures=[{"n": None}]),
         {"figures": AGREES["figures"]},
         dict(AGREES, who=""),
@@ -186,46 +186,157 @@ def test_a_confirmed_figure_without_its_reading_is_no_reading_for_the_bank(tmp_p
 # ---- how a figure is compared ------------------------------------------------------------------------
 
 
-SAID = [  # (the claim, what the reading gives, whether they agree)
-    ("Give 5 mg/kg per day, up to 400 mg a day.", [("5", "", "mg/kg/day"), ("400", "≤", "mg/day")], None),
-    ("Give 5 mg/kg per day, up to 400 mg a day.", [("5", "", "mg/day"), ("400", "≤", "mg/day")], "unit"),
-    ("Give 5 mg/kg per day, up to 400 mg a day.", [("5", "", "mg/kg/day")], "number"),
-    ("Give 5 to 10 mg twice daily.", [("5", "", "mg"), ("10", "", "mg"), ("2", "", "daily")], None),
-    ("Give 5 to 10 mg twice daily.", [("5", "", "mg"), ("10", "", "mg")], "number"),
-    ("Give 5 micrograms.", [("5", "", "mcg")], None),
-    ("Give 5 micrograms.", [("5", "", "mg")], "unit"),
-    ("Give 1,000 units.", [("1000", "", "units")], None),
-    ("Give 1,000 units.", [("1", "", "units")], "number"),
-    ("Give 2.5 mg.", [("25", "", "mg")], "number"),
-    ("Give one tablet.", [("1", "", "tablet")], None),
-    ("Give 2 tablets.", [("2", "", "puffs")], "unit"),
-    ("Do not exceed 3 g a day.", [("3", "≤", "g/day")], None),
-    ("Do not exceed 3 g a day.", [("3", ">", "g/day")], "sign"),
-    ("Start when the score is 4 or more.", [("4", "≥", "")], None),
-    ("Start when the score is 4 or more.", [("4", ">", "")], "sign"),
-    ("Start when the score is no less than 4.", [("4", "at least", "")], None),
-    ("Start when the share is below 40%.", [("40", "<", "%")], None),
-    ("Start when the share is below 40%.", [], "number"),
-    ("Aim for less than 140/90 mmHg.", [("140", "<", "mmHg"), ("90", "", "mmHg")], None),
-    ("Treat below 10 × 10⁹/L.", [("10", "<", "×10^9/L")], None),
-    ("Treat below 10 × 10⁹/L.", [("10", "<", "×10^6/L")], "unit"),
-    ("Never give widgetol with a sprocket.", [], None),  # no figure: only who it applies to
+NB = "adults on widgetol"
+SAID = [  # (the claim's words after "In adults on widgetol, ", what the reading gives, why not)
+    ("give 5 mg/kg per day, up to 400 mg a day", [("5", "", "mg/kg/day"), ("400", "≤", "mg/day")], None),
+    ("give 5 mg/kg per day, up to 400 mg a day", [("5", "", "mg/kg/day")], "form"),
+    ("give 5 mg/kg per day", [("5", "", "mg/day")], "unit"),
+    ("give 5 mg once daily", [("5", "", "mg/day")], None),  # the table of equivalents
+    ("give 5 mg every day", [("5", "", "mg a day")], None),
+    ("give 5 mg twice daily", [("5", "", "mg two times a day")], None),
+    ("give 5 mg twice daily", [("5", "", "mg/day")], "form"),
+    ("give 5 mg twice daily", [("5", "", "mg every 12 hours")], "form"),  # not one of them
+    ("give 5 mg every 8 hours", [("5", "", "mg every 8 hours")], None),
+    ("give 5 mg every 8 hours", [("5", "", "mg every 6 hours")], "form"),
+    ("give 5 mg every week", [("5", "", "mg")], "form"),
+    ("give 5 mg every week", [("5", "", "mg/day")], "form"),
+    ("give 5 mg nightly", [("5", "", "mg")], "form"),
+    ("give 5 mg every other day", [("5", "", "mg")], "form"),
+    ("give 5 mg on alternate days", [("5", "", "mg")], "form"),
+    ("give 5 mg on alternate days", [("5", "", "mg every other day")], None),
+    ("give 5 mg for 7 days", [("5", "", "mg")], "form"),
+    ("give 5 mg for 7 days", [("5", "", "mg"), ("7", "", "days")], None),
+    ("give 5 to 10 mg", [("5 to 10", "", "mg")], None),
+    ("give 5–10 mg", [("5-10", "", "mg")], None),
+    ("give 5 to 10 mg", [("5", "", "mg")], "number"),
+    ("give 5 to 10 mg", [("5", "", "mg"), ("10", "", "mg")], "form"),
+    ("give 5 micrograms", [("5", "", "mcg")], None),
+    ("give 5 micrograms", [("5", "", "mg")], "unit"),
+    ("give 1,000 units", [("1000", "", "units")], None),
+    ("give 1,000 units", [("1", "", "units")], "number"),
+    ("give 1.000 mg", [("1", "", "mg")], "number"),  # a thousand, or one
+    ("give 2.5 mg", [("25", "", "mg")], "number"),
+    ("give .5 mg", [("5", "", "mg")], "number"),
+    ("give 2 tablets", [("2", "", "tablets")], None),
+    ("give 2 tablets", [("2", "", "puffs")], "form"),
+    ("give 2 tablets", [("2", "", "")], "form"),
+    ("give 5 mg", [("5", "", "mg IV")], "form"),
+    ("give 10 mg/kg", [("10", "", "mg/kg/dose")], "form"),
+    ("give 10 mg/lb", [("10", "", "mg")], "form"),
+    ("give 5 mM", [("5", "", "mm")], "form"),
+    ("give 2 mU/min", [("2", "", "mU/kg/min")], "unit"),
+    ("give 25 kcal/kg/day", [("25", "", "kcal/day")], "unit"),
+    ("stop above 1500 mIU/mL", [("1500", ">", "mIU/L")], "unit"),
+    ("stop above 320 mOsm/kg", [("320", ">", "mOsm/L")], "unit"),
+    ("treat above 38 °C", [("38", ">", "°F")], "unit"),
+    ("treat below 8 kPa", [("8", "<", "")], "form"),
+    ("treat below 10 × 10⁹/L", [("10", "<", "×10^9/L")], None),
+    ("treat below 10 × 10⁹/L", [("10", "<", "×10^6/L")], "unit"),
+    ("stop when the clearance is below 30 mL/min/1.73 m²", [("30", "<", "mL/min/1.73 m2")], None),
+    ("stop when the clearance is below 30 mL/min/1.73 m²", [("30", "<", "mL/min")], "unit"),
+    # the signs: minus, and comparison
+    ("treat at a score of −2.5 or below", [("-2.5", "≤", "")], None),
+    ("treat at a score of −2.5 or below", [("2.5", "≤", "")], "number"),
+    ("treat at a score of 2.5 or below", [("-2.5", "≤", "")], "number"),
+    ("act below -10 mmol/L", [("10", "<", "mmol/L")], "number"),
+    ("give no more than 3 g a day", [("3", "≤", "g/day")], None),
+    ("do not exceed 3 g a day", [("3", ">", "g/day")], "sign"),
+    ("start when the score is 4 or more", [("4", "≥", "")], None),
+    ("start when the score is 4 or more", [("4", ">", "")], "sign"),
+    ("start when the score is no less than 4", [("4", "≥", "")], None),
+    ("start when the share is below 40%", [("40", "<", "%")], None),
+    ("start when the share is below 40%", [], "form"),
+    ("aim for less than 140/90 mmHg", [("140/90", "<", "mmHg")], None),
+    # what the parser does not know is not agreed, whatever the reading says
+    ("start at a torque from 5.5 mmol/L", [("5.5", "", "mmol/L")], "form"),
+    ("start at a torque of about 5.5 mmol/L", [("5.5", "", "mmol/L")], "form"),
+    ("start at a torque ⩾5.5 mmol/L", [("5.5", "≥", "mmol/L")], "form"),
+    ("start when the torque is above a level near 5.5 mmol/L", [("5.5", ">", "mmol/L")], "form"),
+    ("raise the dose by 5 mg", [("5", "", "mg")], "form"),
+    ("give not 5 mg", [("5", "", "mg")], "form"),
+    ("the dose is doubled", [], "form"),
+    ("halve the dose", [], "form"),
+    ("give 5 mg bid", [("5", "", "mg")], "form"),
+    ("dilute it 1:1000", [("1", "", "")], "form"),
+    # no two figures change places
+    ("give 5 mg below 50 kg and 10 mg above 50 kg",
+     [("5", "", "mg"), ("50", "<", "kg"), ("10", "", "mg"), ("50", ">", "kg")], None),
+    ("give 5 mg below 50 kg and 10 mg above 50 kg",
+     [("10", "", "mg"), ("50", "<", "kg"), ("5", "", "mg"), ("50", ">", "kg")], "number"),
+    ("never give it with a sprocket", [], "who"),  # no figure; the words for the patients
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize("statement, rows, why", SAID, ids=["%s %s" % (s, r) for s, r, _ in SAID])
-def test_the_comparison(statement, rows, why):
-    c = new_claim("qc1", kind="dose", statement=statement)
-    assert cme.reading_problem(c, {"figures": figures(*rows), "who": "adults"}) == why
+@pytest.mark.parametrize("said, rows, why", SAID, ids=["%s %s" % (s, r) for s, r, _ in SAID])
+def test_the_comparison(said, rows, why):
+    c = new_claim("qc1", kind="dose", statement="In adults on widgetol, %s." % said)
+    assert cme.reading_problem(c, {"figures": figures(*rows), "who": NB}) == why
 
 
-def test_a_figure_of_the_patients_is_read_with_them():
-    c = new_claim("qc1", kind="dose", statement="Give 5 mg to people aged 65 years or older.")
-    said = {"figures": figures(("5", "", "mg"))}
-    assert cme.reading_problem(c, dict(said, who="people aged 65 years or older")) is None
-    assert cme.reading_problem(c, dict(said, who="people over 65 years")) == "sign"
-    assert cme.reading_problem(c, dict(said, who="people aged 75 years or older")) == "who"
-    assert cme.reading_problem(c, dict(said, who="people")) == "number"
+@pytest.mark.parametrize(
+    "claim_who, reading_who, why",
+    [
+        ("adults on widgetol", "adults on widgetol", None),
+        ("adults on widgetol", "patients on widgetol", "who"),  # a group left out
+        ("patients on widgetol", "adults on widgetol", "who"),  # one the claim left out
+        ("children", "adults, not children", "who"),
+        ("children", "pregnant women", "who"),
+        ("patients not on dialysis", "adults on dialysis", "who"),
+        ("patients not on dialysis", "patients on dialysis", "who"),
+        ("patients not on dialysis", "patients not on dialysis", None),
+        ("women who are breastfeeding", "women not breastfeeding", "who"),
+        ("adults without fever", "adults with fever", "who"),
+        ("adults with fever", "adults", "who"),
+        ("adults with fever", "adults with fever and a sprocket", "who"),
+        ("adults with fever", "unknown", "who"),
+        ("people aged 65 years or older", "people aged 65 years or older", None),
+        ("people aged 65 years or older", "people over 65 years", "who"),
+        ("people aged 65 years or older", "people", "form"),
+        ("people over 75 years", "people under 75 years", "who"),
+    ],
+)
+def test_who_it_applies_to(claim_who, reading_who, why):
+    c = new_claim("qc1", kind="dose", statement="Give 5 mg to %s." % claim_who)
+    got = cme.reading_problem(c, {"figures": figures(("5", "", "mg")), "who": reading_who})
+    assert (got is None) is (why is None), got
+
+
+def test_a_reading_that_disagrees_on_the_patients_stops_a_claim_the_bank_holds_as_read_twice(
+    tmp_path,
+):
+    may = {"key": True, "teach": True, "card": True, "why": []}
+    for standing in ("corroborated", "signed"):
+        c = plan_claim("b1", standing, kind="dose", statement="Give 5 mg to children.")
+        c.update(reread=True, uses=may, if_confirmed=may)
+        text = compose_one_card(
+            tmp_path / standing,
+            [c],
+            plan_claims=[c],
+            verdicts={"b1": "confirmed"},
+            readings={"b1": {"reading": {"figures": figures(("5", "", "mg")), "who": "adults"}}},
+        )
+        assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped", standing
+        assert KEY_REFUSED in text, standing
+
+
+def test_one_assistant_without_helpers_is_never_two_readers(tmp_path):
+    c = [new_claim("qc1", kind="dose", statement="Give 5 mg to adults.")]
+    text = compose_one_card(tmp_path / "on", c)
+    assert cme.card_verdict(text, "widget/tuning/0")["unsigned"] and KEY_REFUSED not in text
+    text = compose_one_card(tmp_path / "off", c, helpers=False)
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "waiting" and "unsigned" not in v and KEY_REFUSED in text
+
+
+def test_of_two_verdicts_on_one_claim_the_worse_counts():
+    good = {"verdict": "confirmed"}
+    once, other = dict(good, one_reading="who"), dict(good, one_reading="reading")
+    order = [good, other, once] + [
+        {"verdict": v} for v in ("unreachable", cme.UNSETTLED, "overstated", "changed")
+    ]
+    for i, a in enumerate(order):
+        for b in order[i:]:
+            assert cme._worse(a, b) == cme._worse(b, a) == b
 
 
 # ---- the release -------------------------------------------------------------------------------------
@@ -248,6 +359,24 @@ def test_the_card_goes_out_with_its_round_and_says_that_nobody_signed_it(tmp_pat
     assert not st.get("cards_waiting") and not st.get("cards_to_sign")
     again = rnd.save()
     assert again["cards"] == out["cards"] and ledger(rnd)["cards_unsigned"] == [held]
+
+
+@pytest.mark.parametrize("plan", ["none", "an older engine's"])
+def test_the_evidence_files_own_word_releases_nothing(tmp_path, plan):
+    """A checker and the examiner write in that file: `unsigned: ok` counts only for a card that the
+    claims check of this engine judged, as the plan records it."""
+    rnd = Round(tmp_path).setup()
+    line = waiting_line(FACT)
+    written(rnd, line)
+    if plan == "none":
+        rnd.write("plan.json", {k: v for k, v in rnd.read_json("plan.json").items() if k not in (
+            "cards_signatures", "figures_read_twice")})  # fmt: skip
+    else:
+        vouched(rnd, FACT, twice=False)
+        rnd.write("plan.json", dict(rnd.read_json("plan.json"), figures_read_twice=None))
+    assert rnd.save()["cards"]["waiting"] == 1 and released(rnd) == []
+    (e,) = ledger(rnd)["cards_waiting"]
+    assert e["reread"] is True
 
 
 def test_a_learner_who_requires_signatures_gets_none_whenever_the_setting_came(tmp_path):

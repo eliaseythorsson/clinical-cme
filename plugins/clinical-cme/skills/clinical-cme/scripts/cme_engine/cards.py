@@ -59,6 +59,7 @@ from .usage import (
     card_figure_room,
     cards_per_round,
     flashcards_on,
+    helpers_on,
     signed_only,
 )
 from .utilities import (
@@ -211,6 +212,9 @@ CARDS_CLAIMS_KEY = "cards_claims"  # the plan's {card_digest: line_digest of its
 # never replaces it.
 CARD_SIGNED = "signed"
 CARDS_SIGNATURES_KEY = "cards_signatures"
+CARDS_TWICE_KEY = (
+    "figures_read_twice"  # the plan's: its claims check compared second readings (#840)
+)
 CARDS_TO_SIGN_KEY = "cards_to_sign"
 CARDS_TO_SIGN_MAX = 300  # beyond it the oldest go: their cards go on saying that nobody signed
 SIGNED_SENT_DAYS = 90
@@ -1067,12 +1071,21 @@ def unsigned_plain(st, plan, today):
     return unsigned_ok_stands({"unsigned_ok": iso(made or today)}, today)
 
 
-def card_released_as(v, plain):
+def card_released_as(v, plain, card, plan):
     """The verdict `v` (card_verdict) of a card `save` may release: a verified one, or, with `plain`
-    (unsigned_plain), one that lacks only the signature; None for any other."""
-    if v["verdict"] == "verified" or (plain and v["verdict"] == "waiting" and v.get("unsigned")):
+    (unsigned_plain), one that lacks only the signature, by the claims check of this very round
+    (read_twice); None for any other."""
+    if v["verdict"] == "verified":
         return v
-    return None
+    lacks = v["verdict"] == "waiting" and v.get("unsigned") and read_twice(card, plan)
+    return v if plain and lacks else None
+
+
+def read_twice(card, plan):
+    """Whether the claims check of a round prepared claims first judged `card` as it stands and compared
+    its figures' second readings (#840). An evidence file says it too, but a checker and the examiner
+    write there, and an older engine compared nothing."""
+    return card_vouched(card, plan) and plan.get(CARDS_TWICE_KEY) is True
 
 
 def line_digest(line):
@@ -1412,7 +1425,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         # a round written live reaches `save` unchecked); counted in `repeated`
         twin = not c["_flaws"] and c.get("fact") in facts_out
         if c["item"] == REWRITE_ITEM:
-            out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated, plain)
+            out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated, plain, plan)
             if out is not None:
                 out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
                 if claims_moved(st, out):
@@ -1427,7 +1440,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
             continue
-        goes = card_released_as(verdict, plain) and not c.get("requested")
+        goes = card_released_as(verdict, plain, c, plan) and not c.get("requested")
         if verdict["verdict"] == "waiting" and not c.get("requested") and not goes:
             n["waiting"] += 1
             unsigned.add(c["fact"])
@@ -1441,7 +1454,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                         held,
                         claims=verdict["claims"],
                         all=verdict["all"],
-                        may_go_unsigned=bool(verdict.get("unsigned")),
+                        may_go_unsigned=bool(verdict.get("unsigned")) and read_twice(c, plan),
                     )
                 )
             continue
@@ -1538,6 +1551,13 @@ def _cards_held_off(files, warnings):
         )
 
 
+# without helpers one assistant writes, checks and would read again: never two readings (#840)
+WAITS_FOR_HELPER = (
+    "are kept back: helper agents are off, and it takes a second helper to read it in its source. "
+    "They come once a round has run with helpers on"
+)
+
+
 def cards_second_reading(work, st, sid, today, cards, plan, warnings):
     """`save` (#773): of the cards `release_cards` gave (`cards`, or None), those on a figure that
     this round's checker alone has read wait for the next round's (card_readings.py); what this
@@ -1554,6 +1574,8 @@ def cards_second_reading(work, st, sid, today, cards, plan, warnings):
             "were not released: the learner requires a physician's signature on one, and it rests on "
             "no claim that could be signed"
             if signed_only(st)
+            else WAITS_FOR_HELPER
+            if not helpers_on(st)
             else "wait for a second helper to read it in its source, with the next round"
         )
         warnings.append("%d card(s) on a dose, a threshold or another figure %s" % (held, why))
@@ -1588,7 +1610,9 @@ def held_claims(out, verdict, plan):
     return out
 
 
-def _released_rewrite(c, twin, evidence, sid, today, n, marked=(), gated=(), plain=False):
+def _released_rewrite(
+    c, twin, evidence, sid, today, n, marked=(), gated=(), plain=False, plan=None
+):
     """A suspended card rewritten (#106): released with the round, as an update, when verified or
     (`plain`, card_released_as) lacking only a signature; one
     in place of a card marked UNSIGNED (`marked`) only when it passed the claims gate (keeps_mark).
@@ -1601,7 +1625,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n, marked=(), gated=(), pla
         if not c["_flaws"]
         else {"verdict": None}
     )
-    goes = card_released_as(v, plain)
+    goes = card_released_as(v, plain, c, plan)
     if goes and keeps_mark(c, marked, gated):
         n["mark_kept"] += 1
         return None
@@ -3528,7 +3552,9 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             n["deleted"] += 1
             continue
         twin = not c["_flaws"] and c.get("fact") in facts
-        out = _released_rewrite(c, twin, evidence, rid, today, n, marked, cards_gated(plan), plain)
+        out = _released_rewrite(
+            c, twin, evidence, rid, today, n, marked, cards_gated(plan), plain, plan
+        )
         if out is not None:
             out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
             held_claims(out, card_verdict(evidence.get(c["kit"]), c["fact"], c), plan)

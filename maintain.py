@@ -376,13 +376,13 @@ READING_LOAD = (
     (
         "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        65000,  # +2,500 (#773): the second reading of a figure
+        65500,  # +3,000 (#773): the second reading of a figure
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 27250),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 28000),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        34250,
+        35000,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says

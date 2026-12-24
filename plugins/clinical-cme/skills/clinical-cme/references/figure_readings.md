@@ -11,15 +11,19 @@ card says.
 On every `confirmed` line whose statement holds a figure or is a `dose` or `threshold`:
 
 ```
-"reading": {"figures": [{"n": "5", "sign": "", "unit": "mg/kg/day"}, {"n": "400", "sign": "≤", "unit": "mg/day"}], "who": "adults on widgetol"}
+"reading": {"figures": [{"n": "5", "sign": "", "unit": "mg/kg once daily"}, {"n": "400", "sign": "≤", "unit": "mg"}], "who": "adults on widgetol"}
 ```
 
-- `figures`: one entry for each figure of the statement (amount, interval, duration, limit, "twice"
-  as `2`), none that it does not state: `n` in digits, `sign` one of `>` `≥` `<` `≤` or empty, exactly
-  as the page has it (at 5 or above is `≥`), `unit` whole, with every "per" (`mg/kg/day` is not
-  `mg/day`), as a plain word where it is one (`tablets`). A statement with no figure: `[]`.
-- `who`: who the page says it applies to, in your own words, with each limit of age, kidney function
-  or pregnancy and its figure.
+- `figures`: one entry for each figure of the statement, **in the statement's order**, none that it
+  does not state, no year or name. `n`: the number in digits with its minus sign, or a range as one
+  (`5 to 10`, `140/90`). `sign`: `>` `≥` `<` `≤` or empty, exactly as the page has it (5 or above is `≥`).
+  `unit`: the whole unit, with every "per" (`mg/kg` is not `mg`), as a plain word where it is one
+  (`tablets`), and how often with it (`mg twice daily`, `mg every 8 hours`; `mg/day` and `mg once daily`
+  are the same). How often without a number: `n` empty, `unit` `weekly`. No figure: `[]`.
+- `who`: who the page says it applies to: the statement's own words for the patients where the page
+  means the same, and every limit the page adds (age, kidney function, pregnancy, "not on dialysis").
+- **You wrote the claim, or checked the card in its own round** (no helper agents): write no
+  `reading`. One reader is one reading, however often.
 - Where the page and the statement differ in any of the four, the verdict is not `confirmed`.
 
 ## 2. Cards of earlier rounds

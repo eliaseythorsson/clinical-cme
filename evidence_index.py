@@ -2135,6 +2135,8 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             "file": rel,
             "passages": 0,
         }
+        if told.get("type"):  # the kind of document (#794): only a guideline gives tier 1 claims
+            doc["type"] = told["type"]
         try:
             with open(os.path.join(folder, rel), "rb") as f:
                 doc["sha"] = hashlib.sha256(f.read()).hexdigest()[:16]

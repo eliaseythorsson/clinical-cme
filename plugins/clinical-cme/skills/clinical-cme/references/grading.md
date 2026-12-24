@@ -49,7 +49,7 @@ confirm that a prepared block states is flagged in the draft (§2.2): correct it
 **Figures.** A dose, a threshold or another figure decides an answer only when two helpers have read
 it alike in its source. When `next.verify` names a key whose figure was read once, open the source its
 evidence gives and read the figure yourself before you mark: number, sign, unit and patients. If
-they differ, or the page does not open, teach the point with its source and mark no answer down
+they differ, the page does not open, or `next.verify` says so, teach the point with its source and mark no answer down
 for that figure alone.
 
 ## 2. Prepared text and live text

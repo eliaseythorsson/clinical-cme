@@ -581,7 +581,7 @@ def _release_warnings(problems, counts, twice):
 
 def _read_twice(st, sid, released, counts, today):
     """(the cards that may go, the counts): one on a figure waits for a second reader (#773)."""
-    released, held = hold_unread(st, sid, released, lambda c: False, today)
+    released, held = hold_unread(st, sid, released, lambda c: False, today, again=False)
     return released, dict(counts, second_reading=held, released=len(released)) if held else counts
 
 
