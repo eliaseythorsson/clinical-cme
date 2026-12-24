@@ -33,7 +33,7 @@ claim the folder already holds.
    a society page). A search snippet is not a fetched page; a page that did not load
    (sign-in, error, browser check) or was refused gives no claim. **Fetch** means the reader
    your brief names, no other command that reaches the network; never go round a refusal (mirror,
-   cached copy, another command): log it as `refused: <host>`.
+   cached copy, other shell command): log it as `refused: <host>`.
 3. **Write each new claim** as one JSON line into `claims_<part>.jsonl` in the
    output folder: `claims_questions.jsonl` for the short questions (ids `qc1`, `qc2` …),
    `claims_case.jsonl` for the case (`cc1`, `cc2` …). The fields:
