@@ -5,6 +5,10 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.2.1
+
+- The link to the inbox of the shared claims bank is gone, as that bank is (#839). It was only ever shown to its owner.
+
 ## Page update 6.2.0
 
 - **The whole claims bank in the Signing view when it lies in a private repository** (#775, #841), for a bank

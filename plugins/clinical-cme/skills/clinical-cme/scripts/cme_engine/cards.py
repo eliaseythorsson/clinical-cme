@@ -2011,7 +2011,70 @@ def cards_still_waiting(st):
 
 def cards_to_free(st):
     """Those of them that a signature can release: what the close counts and the Signing view lists."""
-    return [e for e in cards_still_waiting(st) if signing_frees(st, e)]
+    return [e for e in cards_still_waiting(st) if not e.get(NOT_HELD) and signing_frees(st, e)]
+
+
+# A waiting card one of whose claims the learner's bank does not hold: it was in the shared bank (#839).
+# No reading and no signature reaches such a claim, so the card never comes by itself. It is kept, with
+# NOT_HELD, the day this was found, and the close says so once (NOT_HELD_TOLD: that round). Judged anew by
+# each preparation that has read the bank whole for it.
+NOT_HELD = "not_held"
+NOT_HELD_TOLD = "not_held_told"
+
+
+def cards_without_claims(st, have):
+    """{fact: round} of the waiting cards one of whose claims is not among the ids `have`. Not one worded
+    anew for the round that is still to be played (REWRITES_ID): its new claim reaches the bank with that
+    round's save."""
+    nxt = st.get("next_id")
+    return {
+        e["card"]["fact"]: e["round"]
+        for e in cards_still_waiting(st)
+        if e["round"].split("-")[0] != nxt
+        and any(signature_claim(x)[0] not in have for x in waiting_all(e))
+    }
+
+
+def note_not_held(st, found, today):
+    """Mark the waiting cards of `found` (cards_without_claims) and no others (in place); how many
+    entries changed."""
+    n, entries = 0, cards_waiting(st)
+    for e in entries:
+        lacks = found.get(e["card"]["fact"]) == e["round"]
+        if e.get("signed") or lacks == bool(e.get(NOT_HELD)):
+            continue
+        n += 1
+        if lacks:
+            e[NOT_HELD] = iso(today)
+        else:
+            e.pop(NOT_HELD), e.pop(NOT_HELD_TOLD, None)
+    if n:
+        st[CARDS_WAITING_KEY] = entries
+    return n
+
+
+def not_held_at_close(st, sid):
+    """What the close of round `sid` prints as `cards_not_held` (in place: told once), or None."""
+    entries, n = cards_waiting(st), 0
+    for e in entries:
+        if e.get(NOT_HELD) and not e.get("signed") and e.get(NOT_HELD_TOLD) in (None, sid):
+            e[NOT_HELD_TOLD] = sid
+            n += not waited_past(st, e)
+    if not n:
+        return None
+    st[CARDS_WAITING_KEY] = entries
+    if n == 1:
+        line = (
+            "1 card that waited rests on a fact your claims bank does not hold, so it will not come by "
+            "itself. It is kept in your record."
+        )
+    else:
+        line = (
+            "%d cards that waited rest on facts your claims bank does not hold, so they will not come by "
+            "themselves. They are kept in your record." % n
+        )
+    line += " When a later round writes a card on the same fact, that one comes instead."
+    return {"count": n, "line": line}
 
 
 # A waiting card that no signature releases, as its own text does not say what its claims do, goes
@@ -2029,7 +2092,9 @@ WORDING = "wording"
 REWORDED = "reworded"
 REWORD_TURNS = "reword_turns"
 CARDS_REWORD_TURNS = 3
-CARDS_REWORD_MAX = 6  # waiting cards one plan has worded anew; the rest next round
+CARDS_REWORD_MAX = (
+    12  # waiting cards one plan has worded anew; the rest next round (owner, 2026-12-24)
+)
 
 
 def reword_turns(e):
@@ -2054,7 +2119,7 @@ def cards_off_wording(st):
     return [
         e
         for e in cards_still_waiting(st)
-        if e["card"]["fact"] not in gone and not signing_frees(st, e)
+        if e["card"]["fact"] not in gone and not e.get(NOT_HELD) and not signing_frees(st, e)
     ]
 
 
@@ -2074,7 +2139,8 @@ def wording_rewrites(st, facts):
             "claims_plan.json, under `for`: cards_rewrite) again and write a new claim, with its `reading`, "
             "of this card's one figure with its patients and what the page ties to it (maximum, adjustment, "
             "route, companion drug, duration); then the card in that claim's words and order, citing it, and "
-            "beside it any claim that a warning in its `context` rests on. The page did not open: write it "
+            "beside it any claim that a warning in its `context` rests on, the warning in that claim's words, "
+            "its drug named. The page did not open: write it "
             "from `claims` and cite them, every figure and patient of one"
         )
         if c["fact"] not in known:
@@ -2478,6 +2544,8 @@ def settle_unsigned_cards(st, doc, today):
         return {f for f in got if isinstance(f, str)} if isinstance(got, list) else set()
 
     n, ok, stale, keep = 0, facts("unsigned"), facts("edited"), []
+    if isinstance(doc.get(NOT_HELD), dict):  # only when the bank was read whole for them
+        n += note_not_held(st, doc[NOT_HELD], today)
     off, like = (doc[k] if isinstance(doc.get(k), dict) else {} for k in (UNLIKE, "like"))
     for e in cards_waiting(st):
         if not e.get("signed") and not e.get("released"):

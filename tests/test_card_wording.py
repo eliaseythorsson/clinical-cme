@@ -189,7 +189,7 @@ def test_the_close_asks_nobody_to_sign_a_claim_he_has_signed(tmp_path):
     said = cme.cards_wording_at_close(st)
     assert (said["count"], said["again"]) == (1, 1)
     assert "its wording does not match the claim" in said["line"]
-    assert "words it anew from it, at most 6 in one round" in said["line"]
+    assert "words it anew from it, at most 12 in one round" in said["line"]
     st["cards_waiting"][0].update(reworded="S0001", reword_turns=3)
     said = cme.cards_wording_at_close(st)
     assert said["again"] == 0 and "still does not match" in said["line"]
@@ -406,23 +406,62 @@ def test_a_failed_or_skipped_turn_is_given_back_twice():
     assert len(cme.wording_rewrites(st, {FACT})) == 1
 
 
-def test_held_cards_have_places_of_their_own_and_those_with_fewest_turns_go_first(tmp_path):
-    cards = []
-    for n in range(9):
+def test_seventeen_held_cards_take_two_preparations_beside_the_suspended_ones(tmp_path):
+    st, facts = {"cards_waiting": [], "config": {}}, []
+    for n in range(17):
         e = waiting(OFF)
         e["card"] = dict(e["card"], fact="widgetol/adults/dose-%d" % n)
-        cards.append(dict(e, reworded="S0001", reword_turns=1) if n < 4 else e)
-    facts = [e["card"]["fact"] for e in cards]
+        st["cards_waiting"].append(e)
+        facts.append(e["card"]["fact"])
     signed, plan_path = tmp_path / "signed.json", tmp_path / "plan.json"
     signed.write_text(json.dumps({"reword": facts}))
     suspended = [{"fact": "a/b/%d" % n, "reason": "flagged"} for n in range(cme.CARDS_REWRITE_MAX)]
-    plan = {"cards_rewrite": list(suspended)}
-    ask = cme._ask_rewording(
-        {"cards_waiting": cards, "config": {}}, plan, str(plan_path), str(signed)
-    )
-    assert len(ask) == cme.CARDS_REWORD_MAX == 6
-    assert [e["fact"] for e in ask] == facts[4:] + facts[:1]
-    assert plan["cards_rewrite"] == suspended + ask
+    assert (cme.CARDS_REWRITE_MAX, cme.CARDS_REWORD_MAX) == (6, 12)
+    given = []
+    for sid in ("S0001", "S0002"):
+        plan = {"cards_rewrite": list(suspended)}
+        ask = cme._ask_rewording(st, plan, str(plan_path), str(signed))
+        assert plan["cards_rewrite"] == suspended + ask
+        given.append([e["fact"] for e in ask])
+        cme.note_reworded(st, sid, plan)
+    # every card once, and only then one that failed again
+    assert given[0] == facts[:12] and given[1] == facts[12:] + facts[:7]
+
+
+def test_cards_the_bank_cannot_serve_take_no_place_from_those_worded_anew(tmp_path):
+    """#839 beside #908: fourteen held cards whose claim the bank holds, five whose claim it lacks (once
+    in the shared bank), and one worded anew for the round still to be played, whose new claim only that
+    round's save brings."""
+    st = {"cards_waiting": [], "config": {}, "next_id": "S0007"}
+    cid, point = waiting(OFF)["claims"][0].split("@")
+
+    def put(name, claims=None, rnd=None):
+        e = json.loads(json.dumps(waiting(OFF)))
+        e["card"]["fact"] = name
+        if claims:
+            e.update(claims=[claims], all=[claims])
+        st["cards_waiting"].append(dict(e, round=rnd or e["round"]))
+
+    for n in range(5):
+        put("lost/%d" % n, "lib-lost@" + point)
+    for n in range(14):
+        put("held/%d" % n)
+    put("anew/0", "rnd-new@" + point, "S0007-rw")
+    bank = {"claims": [wid(cid, point=point, kind="dose", standing="checked", readings=[])]}
+    bank["claims"][0]["statement"] = "Give widgetol 5 mg once daily to adults."
+    signed, plan_path, plan = tmp_path / "signed.json", tmp_path / "plan.json", {}
+    cme.claims_cards_signed(bank, st, str(signed), others=set())
+    doc = json.loads(signed.read_text())
+    assert sorted(doc["not_held"]) == ["lost/%d" % n for n in range(5)]
+    assert sorted(doc["reword"]) == sorted("held/%d" % n for n in range(14))
+    cme.settle_unsigned_cards(st, doc, cme.parse_date(DAY2))
+    marked = [e["card"]["fact"] for e in st["cards_waiting"] if e.get("not_held")]
+    assert marked == ["lost/%d" % n for n in range(5)]
+    ask = cme._ask_rewording(st, plan, str(plan_path), str(signed))
+    assert len(ask) == 12 and all(e["fact"].startswith("held/") for e in ask)
+    assert cme.cards_wording_at_close(st)["count"] == 14  # what the close says of rewording
+    # the round is played, and its claim is not in the bank after all
+    assert "anew/0" in cme.cards_without_claims(dict(st, next_id="S0008"), {cid})
 
 
 HELD = waiting(FITS)["claims"][0]
@@ -552,7 +591,10 @@ def test_the_author_and_the_checker_keep_what_the_page_ties_to_a_figure():
     assert "or leaves out what the page ties to its figure %s" % tied in line
     (new,) = cme.wording_rewrites({"cards_waiting": [waiting(OFF)]}, {FACT})
     assert "what the page ties to it %s" % tied in new["how"]
-    assert "beside it any claim that a warning in its `context` rests on" in new["how"]
+    assert (
+        "any claim that a warning in its `context` rests on, the warning in that claim's words, its drug "
+        "named"
+    ) in new["how"]
 
 
 ADJUST = "Reduce the widgetol dose in kidney impairment."
@@ -562,9 +604,12 @@ NEVER = "Never give widgetol in pregnancy."
 @pytest.mark.parametrize(
     "warned, context, goes",
     [
-        (ADJUST, "Reduce the dose in kidney impairment.", True),
         (ADJUST, ADJUST, True),
-        (NEVER, "Never give it in pregnancy.", True),
+        (ADJUST, "In kidney impairment, reduce the widgetol dose.", True),
+        (NEVER, NEVER, True),
+        # the drug left out: `the dose` and `it` are read as the front's, whoever's they are
+        (ADJUST, "Reduce the dose in kidney impairment.", False),
+        (NEVER, "Never give it in pregnancy.", False),
         # nothing cited says it, or it says something else
         (None, "Reduce the dose in kidney impairment.", False),
         (ADJUST, "Increase the dose in kidney impairment.", False),
@@ -583,6 +628,32 @@ def test_a_warning_that_a_cited_claim_carries_does_not_hold_the_card(warned, con
     on = {"cloze": FITS, "context": context, "date": "2026"}
     assert cme.card_holds(on, dosed + more) is goes
     assert not cme.card_holds(dict(on, cloze=OFF), dosed + more)  # its front is held all the same
+
+
+TWO_DRUGS = "Adults are given widgetol 5 mg twice daily with sprocketol."
+IN_ASTHMA = "In acute asthma, adults are given widgetol 5 mg twice daily."
+MORE = "Increase the sprocketol dose in kidney impairment."
+
+
+@pytest.mark.parametrize(
+    "front, warned, context",
+    [
+        # a word that the front's claim has too is a second drug, or a condition: never left out
+        (TWO_DRUGS, MORE, "Increase the dose in kidney impairment."),
+        (TWO_DRUGS, "Never give sprocketol in pregnancy.", "Never give it in pregnancy."),
+        (IN_ASTHMA, "Increase the dose in acute infection.", "Increase the dose in infection."),
+        (TWO_DRUGS, "Reduce the dose in adults with croup.", "Reduce the dose in croup."),
+        (TWO_DRUGS, "Reduce the dose twice daily in croup.", "Reduce the dose in croup."),
+        (TWO_DRUGS, "Avoid sprocketol with widgetol in croup.", "Avoid widgetol in croup."),
+    ],
+)
+def test_a_warning_leaves_out_no_word_that_the_front_has_too(front, warned, context):
+    claims = held(front, "adults", ("5", "", "mg", "twice daily"))
+    card_on = {"cloze": front.replace("5 mg", "{{c1::5 mg}}"), "date": "2026"}
+    said = claims + [("said", warned)]
+    assert cme.card_holds(dict(card_on, context=""), said)
+    assert cme.card_holds(dict(card_on, context=warned), said)
+    assert not cme.card_holds(dict(card_on, context=context), said)
 
 
 # ---------------------------------------------------------------- a front keeps its claim's conditions

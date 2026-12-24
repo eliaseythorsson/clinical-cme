@@ -8,6 +8,7 @@ import json
 import re
 
 from .constants import (
+    BANK_SHARED,
     CAP_ERRATA,
     CAP_HISTORY,
     CAP_PREVIOUS,
@@ -322,7 +323,6 @@ LEDGER_CARRIED = {
 # the type the value has once set.
 CONFIG_NULLABLE = {
     "claims_bank": str,
-    "claims_inbox": str,
     "claims_signing": str,
     "signing_reminder_days": int,
     "round_set_at": str,
@@ -481,6 +481,10 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
+        # the shared bank's inbox (ADR 0032) is gone (#839); one who sent to it is told so at the move
+        cfg = st["config"]
+        if cfg.pop("claims_inbox", None) and cfg["claims_first"] and not cfg["claims_bank"]:
+            st["bank_started"] = dict(st.get("bank_started") or {}, **{BANK_SHARED: True})
         reclaim_cards(st)
         stamp_ledger(st)
     return st

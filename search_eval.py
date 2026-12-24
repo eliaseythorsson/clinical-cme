@@ -9,7 +9,7 @@ and prints one JSON line: `cases`, `first` (the cases whose first claim is one w
 `listed` (those with one among the eight), `good` (how many of all the claims given are), the ids
 of the cases that are `not_first` and `not_listed`, and `none_held`, the cases of which the bank
 holds no claim worth finding, which count as neither. It exits 1 when `first` or `listed` is
-under the list's `floor`. The floor holds for the public bank and the shipped subject list
+under the list's `floor`. The floor holds for the owner's bank and the shipped subject list
 (`--subjects` for another).
 
 Python 3.8+, standard library only. It goes to the network for nothing.

@@ -13,13 +13,14 @@ import sys
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import BANK_OUT, own_bank
-from .bank_start import bank_move_learner, bank_moved_say, signing_start
+from .bank_start import bank_move_learner, bank_moved_say, bank_new, signing_start
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     CARD_RE,
     anki_text,
     card_files,
     cards_second_reading,
+    cards_without_claims,
     deck_feedback,
     deck_hold_pulls,
     deck_input,
@@ -31,10 +32,12 @@ from .cards import (
     deck_parts_cards,
     deck_rewritten,
     deck_suspend_owed,
+    not_held_at_close,
     note_card_facts,
     note_card_sources,
     note_cards_to_sign,
     note_deck_deleted,
+    note_not_held,
     note_reworded,
     refresh_signing,
     release_cards,
@@ -71,7 +74,6 @@ from .clock import (
     stamped,
 )
 from .constants import (
-    CLAIMS_CLOSE_FILE,
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
@@ -757,22 +759,9 @@ def cmd_save(args):
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
-        # the round's claims go to the inbox now that its answers are in (issue #498): the first
-        # save's time, so that a save run again writes the same document
-        try:
-            submit = None if own_bank(st) else round_submission(work, st, rnd, saved_at, warnings)
-        except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
-            submit = None
-            left = os.path.join(work, CLAIMS_SUBMISSION_FILE)
-            with contextlib.suppress(OSError):  # a partly written file goes; the save goes on
-                if os.path.isfile(left):
-                    os.remove(left)
-            warnings.append(
-                "the claims submission was not written (%s): the round is saved; nothing "
-                "else depends on it (claims_submit.md)" % type(exc).__name__
-            )
-        if submit:
-            rec["submit"] = submit
+        if left:  # counts only
+            doc = left[0][1]
+            rec["for_bank"] = {k: len(doc[k]) for k in ("claims", "readings")}
         bank = bank_send(work, info, st)  # a bank of the learner's own, in a repository
         if bank:
             rec["bank"] = bank
@@ -784,8 +773,14 @@ def cmd_save(args):
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
     if claims_first(st):  # before what the round adds is filed (#842)
         bank_move_learner(st)
-    settled = signing_state(st).get(SIGNING_SETTLED)
+    settled, new = signing_state(st).get(SIGNING_SETTLED), bank_new(st)
     left = _save_bank(work, st, rnd, saved_at, warnings)
+    if (
+        new
+    ):  # what the round adds is all it holds: a card on a claim of the shared bank waits in vain
+        note_not_held(
+            st, cards_without_claims(st, {c["id"] for _, d in left for c in d["claims"]}), today
+        )
     _save_answers(work, st)
     if store_kind(info) == "page" and signing_state(st).get(SIGNING_SETTLED) != settled:
         refresh_signing(work, st)  # what this round read differently is not in use any more (#842)
@@ -1216,6 +1211,9 @@ def cmd_close(args):
     left = _close_submit(work, st, info, sid, refl, times, today, res)
     if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
         signing_settled(st, _claims_lost(work, refl))
+    lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
+    if lost:
+        res["cards_not_held"] = lost
     if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
         # signing on their own page: one line for what is in use and what waits (#842)
         set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")
@@ -1356,9 +1354,9 @@ def _claims_lost(work, refl):
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):
-    """The close's submission to the claims inbox (issues #713, #719): the live findings and the
-    disputed claims, written before the ledger (it may add the claims secret), as `submit`; for a
-    bank of the learner's own (ADR 0044) as the files to publish with the ledger, returned."""
+    """What the close adds to the learner's claims bank (issues #713, #719, ADR 0044): the live
+    findings and the disputed claims, made before the ledger is written (it may add the claims
+    secret), returned as the files to publish with it."""
     files = []
     bank_settle(work, st, today)  # what the save's document added to a repository by now
     if (info.get("saved") or {}).get("session") != sid:
@@ -1369,22 +1367,18 @@ def _close_submit(work, st, info, sid, refl, times, today, res):
         submit = close_submission(work, st, info, sid, refl, first, today, warnings)
     except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
         submit = None
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(work, CLAIMS_CLOSE_FILE))
         warnings.append(
-            "the close's claims submission was not written (%s): the round is closed; nothing "
-            "else depends on it (claims_submit.md)" % type(exc).__name__
+            "what the close adds to the claims bank was not written (%s): the round is closed; "
+            "nothing else depends on it" % type(exc).__name__
         )
     if not warnings:
         res.pop("warnings")
-    if submit and own_bank(st):
+    if submit:
         doc, left = submit
         files.append(bank_leave(st, _for_bank(doc)))
         res["for_bank"] = {k: len(doc.get(k) or []) for k in ("readings", "findings", "disputed")}
         if left:
             res["for_bank"]["left_out"] = left
-    elif submit:
-        res["submit"] = submit
     return files
 
 

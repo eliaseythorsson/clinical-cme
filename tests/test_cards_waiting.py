@@ -250,9 +250,7 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
     )
     w.open(today=DAY)
     w.run_json("--today", DAY, "prepare", "--work", w.path)
-    out = claims(w)
-    urls = [f["url"] for f in out["fetch"]]
-    assert any(u.endswith("/claims/ZZZ/ZZZ-09a.jsonl") for u in urls)
+    claims(w)  # that the bank files of the waiting cards' claims are read too shows below
     bank_file(
         w,
         "ZZZ-09a",
@@ -273,6 +271,7 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
         "facts",
         "bank_read",
         "on",
+        "not_held",
     }
     claims(w)  # a new fetch: the earlier fetch's list is gone
     assert not os.path.exists(w.p("next", cme.CARDS_SIGNED_FILE))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson.
-"""The passage-claims pass (issue #442): claims for the public claims bank written from the
+"""The passage-claims pass (issue #442): claims for the claims bank written from the
 explanatory text of the owner's guideline library, one batch of decision points at a time. The
 procedure, the reader and checker briefs and the faults this tool prevents are in
 `docs/passage-claims-pass.md`. Nothing here ships with the plugin, and nothing it reads or writes

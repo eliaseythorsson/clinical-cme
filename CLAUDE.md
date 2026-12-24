@@ -12,8 +12,9 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   ever committed here.
 - Never commit learner data (`data/`, `state.json`, session logs) or run folders (`sim/runs/`).
 - Related repos: `clinical-cme-stable` (public: the version colleagues install),
-  `clinical-cme-claims` (public claims bank) and `cme-library` (private: the
-  library's text, branch `index`). `clinical-modules`, `fallaskoli` and `phd_thesis` have
+  `cme-library` (private: the library's text, branch `index`) and the owner's private claims bank,
+  whose name is written in no public file. `clinical-cme-claims`, the public bank before it, is
+  retired: nothing reads or writes it (#846). `clinical-modules`, `fallaskoli` and `phd_thesis` have
   nothing to do with this project: never list, query or attach them.
 - Changes reach `main` only by pull request. No release action (release tags, catalog
   submissions) from an agent session: releasing is the owner's. A session moves no
@@ -95,8 +96,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     job runs it on every build. With `--ledger`, what the matching learnt from a learner's
     verdicts
   - `search_eval.py` — the benchmark of the search over the claims bank (#801, ADR 0045):
-    `search_cases.json`, side problems with what a claim worth finding says, and the floor; the
-    bank's `bundle` workflow runs it on every build
+    `search_cases.json`, side problems with what a claim worth finding says, and the floor; run by
+    hand on a bundle of the private bank (ADR 0045)
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
   - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new

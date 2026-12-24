@@ -24,7 +24,6 @@ from .claims_signing import (
 )
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
-    CLAIMS_INBOX_RE,
     CONTENT_NEUTRAL_CONFIG,
     CONTENT_NEUTRAL_PROFILE,
     EXTRAS,
@@ -404,9 +403,7 @@ def check_setting_changes(changes):
             die("config.%s must be true or false" % k)
     if "websites" in changes:  # only the site check's record, through `websites --result`
         die("config.websites is written by `websites --result` alone")
-    inbox = changes.get("claims_inbox")
-    if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
-        die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")
+    changes.pop("claims_inbox", None)  # the shared bank's: gone (#839), whatever an old hint says
     if "claims_bank" in changes:
         changes["claims_bank"] = bank_place_value(changes["claims_bank"])
     v = changes.get("claims_signing")

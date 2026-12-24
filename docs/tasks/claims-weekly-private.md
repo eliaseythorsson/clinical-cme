@@ -1,8 +1,7 @@
 # Task: claims weekly, on the private bank
 
-Sunday about 22:41 (Atlantic/Reykjavik). One session, one report. It takes the place of
-[claims-weekly.md](claims-weekly.md) once the owner has made the task again ("The move to the private
-bank" in the README, #843); until then that file is the one that runs. It keeps the owner's private
+Sunday about 22:41 (Atlantic/Reykjavik). One session, one report (#843). Its audit is
+[claims-weekly.md](claims-weekly.md), read at step 5. It keeps the owner's private
 claims bank true: his signatures, what his rounds left to be read, about 60 claims read again, claims
 of replaced guidelines, and his comments on the signing page. It finishes the articles that a library
 update left unread (#800), and writes no other claims. No Mac:
@@ -100,7 +99,7 @@ one day never meets the first's (#518).
 
 - `git clone https://github.com/$BANK $W/bank`. It must hold `COPIED_FROM.json`,
   `tools/bank_push.py` and `tools/signatures_prompt.md`: else stop, "the bank has not been copied, or
-  its tools are old: tools/copy_bank.py".
+  its tools are old".
 - `git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme $W/cme`. Do not attach it.
 - `cme-library`, branch `index`, `--depth 1`, into `$W/cme-library`; `gzip -dk` its
   `library.db.gz`. Call the folder `X`. Commit nothing to it.

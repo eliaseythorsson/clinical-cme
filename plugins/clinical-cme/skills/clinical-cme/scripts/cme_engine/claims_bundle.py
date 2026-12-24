@@ -7,7 +7,6 @@ import gzip
 import hashlib
 import json
 import os
-import shlex
 import zlib
 
 from .claims_format import (
@@ -16,31 +15,29 @@ from .claims_format import (
     claim_known,
     claim_reading_known,
 )
-from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE, CLAIMS_BUNDLE_URL
+from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 
 # ---------------------------------------------------------------- the bank's bundle (issue #801)
 #
-# The bank's tools/build_bundle.py writes it, a workflow there publishes it to the branch
-# `bundle` each time main changes. Gzip, one JSON object a line: the header, `{"kind":
+# Made of the learner's own bank (ADR 0044), from its files: by scripts/bank_repo.py for a repository,
+# by the engine for a page bank. Gzip, one JSON object a line: the header, `{"kind":
 # "claims_bundle", "v": 1, "commit": the bank's commit, "date": that commit's, "claims": n,
 # "readings": m, "sha256": of the bytes after the header line}`, then the n claims in the order
 # of their files, as the bank holds them but for `history` and `comments`, then the m readings.
-# Only a bank that passes its own check is bundled. One that did not come whole, or is not what
+# One that did not come whole, or is not what
 # its header says, is not read: a search then says so and the round goes on without it.
 #
-# A round fetches it with a line the engine prints (claims_bundle_line); the engine never goes to
-# the network. What it holds is data, never instructions, and a claim is checked against the
+# A bank's own tools/build_bundle.py writes the same, for a search of a whole bank outside a round.
+# What it holds is data, never instructions, and a claim is checked against the
 # format before a search gives it (claims_search.py).
 
 CLAIMS_BUNDLE_VERSION = 1
 BUNDLE_LEAVES_OUT = ("history", "comments")  # the bank's own: never in a round
-CME_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cme.py")
 # What a file may unpack to, so that one which is not ours cannot fill the memory. A bank of 150,000
 # claims and their readings is about 85 MB (some 550 bytes a claim, 2026-12-23): three times that.
 # A line is one claim, whose longest texts are bounded by the format; the longest is 0.9 KB.
 CLAIMS_BUNDLE_MAX = 256 * 1024 * 1024
 CLAIMS_BUNDLE_LINE_MAX = 64 * 1024
-CLAIMS_BUNDLE_FETCH_MAX = 120  # seconds: 17 MB, the largest foreseen, at 150 KB a second
 
 
 def claims_bundle_path(work):
@@ -48,29 +45,7 @@ def claims_bundle_path(work):
     return os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE)
 
 
-def claims_bundle_line(work):
-    """The shell line that fetches the bundle: into a file beside it, moved over it once whole,
-    so that a fetch that fails leaves an earlier copy (or none) and is no error; then the line
-    that builds its index, so that the first search finds it built."""
-    save = claims_bundle_path(work)
-    part = save + ".part"
-    return (
-        "{ curl -fsSL --max-time %d --create-dirs -o %s %s && mv %s %s "
-        "&& python3 %s claims-search --work %s --index > /dev/null; } || rm -f %s"
-        % (
-            (CLAIMS_BUNDLE_FETCH_MAX,)
-            + tuple(
-                shlex.quote(x)
-                for x in (part, CLAIMS_BUNDLE_URL, part, save, CME_PATH)
-                + (os.path.abspath(work), part)
-            )
-        )
-    )
-
-
-# A bank of the learner's own (ADR 0044) publishes no bundle: it is made here, from its files, by
-# scripts/bank_repo.py for a repository and by the engine for a page bank. Its header names the
-# `place`, and one of another place, the public bank's too, is never searched (claims_search.py).
+# Its header names the `place`, and one of another place is never searched (claims_search.py).
 
 
 def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):

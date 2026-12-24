@@ -73,10 +73,9 @@ def test_the_briefs_name_only_commands_that_exist():
 
 
 def test_the_tool_runs_from_a_copy_of_its_files_alone(tmp_path):
-    # as docs/tasks/claims-weekly.md copies them
-    line = next(
-        x for x in read("docs", "tasks", "claims-weekly.md").splitlines() if "$B/tools/" in x
-    )
+    # as docs/tasks/claims-weekly-private.md copies them
+    text = read("docs", "tasks", "claims-weekly-private.md")
+    line = next(x for x in text.split("\n- ") if x.startswith("`B=$W/_weekly`"))
     names = re.findall(r"`(\w+\.py|whole_pass/)`", line)
     assert "whole_claims.py" in names and "whole_pass/" in names
     engine = os.path.join(

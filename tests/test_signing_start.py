@@ -174,9 +174,7 @@ SLUG = "0b4e1a2c-1111-2222-3333-444455556666"
 @pytest.mark.parametrize(
     "config",
     [
-        {"claims_first": True, "claims_inbox": SLUG, "claims_signing": SLUG},
-        {"claims_first": True, "claims_signing": SLUG},
-        {"claims_first": True, "claims_inbox": SLUG},
+        {"claims_first": True, "claims_bank": "ann/widget-bank", "claims_signing": SLUG},
         {"claims_first": True, "claims_bank": "ann/widget-bank"},
     ],
 )

@@ -11,19 +11,17 @@ The hard rule: guideline wording and PDFs live only on the owner's Mac and in th
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The report below
 holds file names, types, counts and tags only.
 
-**Which bank** (#843). This file names the public bank, `clinical-cme-claims`. When the bank in use is
-the owner's private one (README, "The move to the private bank"; his scheduled claims weekly's prompt
-names it, and he can say), read that repository for it in every step: it must be added to this chat for
-push, `gh api repos/<private bank> --jq .private` must print `true`, else stop. An edition he confirms
-(step 8) is then committed on a branch there and pushed with the bank's own `python3
-tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
+**The bank** is the owner's private repository, `<private bank>` below (README, "The private bank"); his
+setting `claims_bank` and his claims weekly's prompt name it. It is added to this chat for push, and
+`gh api repos/<private bank> --jq .private` must print `true`, else stop. What this file changes there is
+committed on a branch and pushed with the bank's own `python3 tools/bank_push.py`, with `--main` when he
+says so in this chat; no auto-merge.
 
 ## Steps
 
 1. **Preflight.** The library folder is added (`ls` it; it holds the documents). `gh api
    repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `git ls-remote
-   https://github.com/eliaseythorsson/clinical-cme-claims HEAD` prints a hash (the bank, read:
-   step 2 clones it; for a private bank in use, its own two checks above instead). `pdftotext` exists.
+   https://github.com/<private bank> HEAD` prints a hash (step 2 clones it). `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
    **Say before starting** which step needs which access and whether it is there: steps 2a and 2b the
    library folder, and 2a PubMed (`eutils.ncbi.nlm.nih.gov`); step 6 a push to `cme-library`; step 6a
@@ -38,12 +36,10 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`), `blueprint.json` and
    `guideline_checks.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`; without the
    blueprint beside the script the build makes no topic cards). Clone the bank outside the
-   library folder (`git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme-claims
-   $T/bank`): the build reads the owner's confirmed editions from its `successors.json` (#548).
+   library folder (`git clone --depth 1 https://github.com/<private bank> $T/bank`): the build reads the owner's confirmed editions from its `successors.json` (#548).
    **2a. Recognise the documents** (#797, ADR 0046), before the build, which reads the records:
    `python3 $T/library_records.py update <library folder>`. It prints counts, writes a record for
-   each document into the folder's `library.json`, and moves no file. With `--bank` a clone of the
-   private bank it also takes in what the owner has corrected in other chats since (#800). Run it again, doing what it
+   each document into the folder's `library.json`, and moves no file. With `--bank $T/bank` it also takes in what the owner has corrected in other chats since (#800). Run it again, doing what it
    asks between the runs, until `to_read` and `left` are both 0:
    - `left` above 0: its two minutes were up. Run it again; it goes on from there.
    - `to_read` above 0: read `<library folder>/_records/ask.jsonl` a few lines at a time (a
@@ -91,7 +87,7 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    **5a. Compare with the index it replaces** (#823). `git clone --depth 1 --branch index
    https://github.com/eliaseythorsson/cme-library $T/old` (no such branch: a first push, nothing to
    compare), then `python3 $T/evidence_changes.py $T/old $T --bank $T/bank --out $T/changed.json`
-   (`--bank` again for a private bank whose clone is there). Where `why.lost`, `rows_gone` or
+   Where `why.lost`, `rows_gone` or
    `documents_gone` is not 0, look at those pages in `changed.json` and say what each is; text that
    is truly gone stops the push.
 6. **Push to `index`**, keeping the way back. The branch holds one commit with those four
@@ -118,7 +114,7 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    `select` prints are those a new guideline was linked to: they go through
    `docs/passage-claims-pass.md` (its steps 3 to 8, tier 1), into the same clone and the same push.
    Without the private bank, or for the documents after the tenth: nothing is written and nothing is
-   lost, as `select` lists them again for the weekly task. Never the public bank.
+   lost, as `select` lists them again for the weekly task.
 7. **Report** (counts and names, never wording): each new document of step 2a in a line: file,
    type, specialty, where it is linked, its new name and folder, and its claims (step 6a: filed,
    dropped, left out, or held or waiting and why); the `duplicates` and `same_article_as` pairs, neither
@@ -154,8 +150,8 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
 8. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms
    it, and a confirmation is recorded in one place, the bank's `successors.json` (#517): for
    each pair he confirms, follow the bank's `FORMAT.md`, "Confirming an edition" (a row with
-   today's date, the bank's tests, a pull request with auto-merge on). It needs push access to
-   the bank (`gh api repos/eliaseythorsson/clinical-cme-claims --jq .permissions.push`); without
+   today's date and the bank's tests, pushed as "The bank" above says). It needs push access to
+   the bank (`gh api repos/<private bank> --jq .permissions.push`); without
    it, say the pairs wait and that he can confirm them in any chat with the bank attached. The
    next claims weekly lapses the claims; the new edition is then read whole when the owner says so
    (`docs/whole-guideline-pass.md`). Pairs he does not confirm are listed again each Sunday.

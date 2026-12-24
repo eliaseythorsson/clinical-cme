@@ -176,12 +176,6 @@ The plugin holds no personal data and sends nothing about you to its author. It 
 - **Your own claims bank**: the medical facts behind your rounds, each with its source, are kept on
   your Clinical CME page, or in a private GitHub repository of yours if you move them there. Nothing
   of it is sent to the author or to other users. Say **claims first off** to do without it.
-- **The older shared claims bank**, only if you were invited to it earlier and have not named a bank of
-  your own (nobody is invited any more):
-  the medical facts behind your rounds and those read while grading, each with its source, what
-  reading the bank's facts again found, and which of them a dispute of yours put in doubt (you
-  were right, or both views hold), go to a page he reads. He sees that they came from you, never
-  your answers, scores or profile.
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with

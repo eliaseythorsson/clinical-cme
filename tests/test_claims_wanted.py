@@ -10,7 +10,7 @@ import pytest
 
 from test_claims_checks import checks, cited_round, read
 from test_claims_plan import claims, learner
-from test_claims_search import bundle, say, search
+from test_claims_search import OWN, bundle, in_a_repository, say, search
 from test_claims_submit import new_session, save
 from test_claims_used import session
 from test_finish_prepare import Next
@@ -25,7 +25,8 @@ def ledger(w):
 
 
 def wanted(w, *extra, ok=True):
-    return json.loads(w.run("claims-wanted", "--work", w.path, *extra, ok=ok).stdout)
+    with in_a_repository(w):
+        return json.loads(w.run("claims-wanted", "--work", w.path, *extra, ok=ok).stdout)
 
 
 def listed(out):
@@ -139,7 +140,7 @@ def test_without_the_bank_the_list_says_so_and_how_to_bring_it(tmp_path):
     w = with_counts(tmp_path, apixaban=2)
     out = wanted(w)
     assert out["asked"] is False and listed(out) == [("apixaban", 2)]
-    assert "claims.jsonl.gz" in out["run"] and "could not be asked" in out["say"]
+    assert OWN in out["run"] and "could not be asked" in out["say"]
 
 
 def test_with_nothing_looked_for_in_vain_the_list_is_empty(tmp_path):

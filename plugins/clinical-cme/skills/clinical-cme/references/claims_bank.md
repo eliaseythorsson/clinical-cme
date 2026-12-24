@@ -10,13 +10,13 @@ standing:
 - `"owner/name"`: a private GitHub repository of theirs. `settings` takes it only once GitHub has
   said that it is private, and gives the line that asks. Add it to the session first, for writing, where
   you can. One made public since is neither read nor written.
-- null: none named. A ledger with an inbox or a separate signing page goes on with the shared bank.
+- null: not chosen, which reads as the page.
 
-While it is set, nothing goes to anyone else. Nobody is invited to the shared bank any more.
+Nothing of it goes to anyone else.
 
 **Who has one.** `init` makes one. A learner set up before gets it at their next save or
-close, told once (`bank_moved`); not one with a bank, an inbox or a separate signing page, with
-claims first off, or without rounds prepared ahead. Never move them by hand (`bank_started`: done).
+close, told once (`bank_moved`), one who used the
+older shared bank too; not one with a bank, with claims first off, or without rounds prepared ahead. Never move them by hand (`bank_started`: done).
 
 What a round adds is one document in the store, `data/claims/<id>.out.json`, published with the save or
 the close and listed in the ledger's `claims_out` until it is in the bank: a repository gets it by the

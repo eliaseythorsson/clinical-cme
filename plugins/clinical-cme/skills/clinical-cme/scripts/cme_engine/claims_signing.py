@@ -134,13 +134,10 @@ CLAIMS_PRIVATE_FILE = "private.json"
 CLAIMS_PASSAGE_MAX = 8000  # characters of a private passage
 CLAIMS_SIGNING_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # The owner's private comment review (issue #436): his comments on the page turned into suggested
-# edits there, which he accepts (an `edit` signature, signed) or rejects. The procedure is the
-# bank's, run as the owner on request ("process my comments") and as his scheduled task; `open`
-# names it with the page's slug, only with a signing page.
-CLAIMS_COMMENT_REVIEW = (
-    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/tools/"
-    "comment_review_prompt.md"
-)
+# edits there, which he accepts (an `edit` signature, signed) or rejects. The procedure lies with the
+# bank's tools in his repository, run as the owner on request ("process my comments") and as his
+# scheduled task; `open` names it with the page's slug, only with a signing page.
+CLAIMS_COMMENT_REVIEW = "tools/comment_review_prompt.md"
 
 
 def claims_signing(st):
@@ -202,7 +199,11 @@ def claims_signing_status(st):
     """What `open` prints as `claims_signing` (None without a signing page): the page's slug and
     the procedure that turns the owner's private comments into suggested edits (issue #436)."""
     slug = claims_signing(st)
-    return {"page": slug, "comment_review": CLAIMS_COMMENT_REVIEW} if slug else None
+    if not slug:
+        return None
+    place = own_bank(st)
+    where = "%s in %s" % (CLAIMS_COMMENT_REVIEW, place.repo) if place and place.repo else None
+    return {"page": slug, "comment_review": where}
 
 
 def claims_signed_file(work):

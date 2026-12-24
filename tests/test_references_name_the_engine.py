@@ -30,6 +30,7 @@ ELSEWHERE = {
     "errors_per_session",
     "claims_questions",  # claims_<part>.jsonl, a name the code makes from the part
     "claims_case",
+    "--max-time",  # curl's
     "save_to_library",  # the Spotify connector's tool (#817)
 }
 

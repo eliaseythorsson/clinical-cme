@@ -627,10 +627,10 @@ def test_source_texts_are_asked_for_when_there_are_any_and_reach_the_round(tmp_p
     assert cme.claims_private_passages(str(tmp_path), st, bank) == {"a": "Made up."}
 
 
-def test_the_engine_names_what_is_in_use_for_him_too_but_not_on_the_shared_bank():
+def test_the_engine_names_what_is_in_use_for_him_too_but_not_without_a_bank():
     card = {"rests_on": [dict(wid("a"), kind="dose")]}
-    for bank, kept in (("made-up/bank", ["a"]), (None, [])):
-        st = {"config": dict(OWN, claims_signing=SLUG, claims_bank=bank)}
+    for first, kept in ((True, ["a"]), (False, [])):
+        st = {"config": dict(OWN, claims_signing=SLUG, claims_first=first)}
         cme.keep_in_use(st, card, ["a@" + POINT])
         assert list(cme.signing_texts(st)) == kept
 

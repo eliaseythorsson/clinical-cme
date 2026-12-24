@@ -1303,7 +1303,9 @@ def test_the_bank_was_read_when_its_oldest_file_was_fetched(tmp_path):
 
     assert cme.claims_fetched_at(W.path, ["WID-01a"]) is None
     for sid, at in (("WID-01a", 1_800_000_000), ("WID-02a", 1_800_003_600)):
-        bank_file(W, sid, [])
+        path = cme.claims_bank_file(W.path, sid)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
         os.utime(cme.claims_bank_file(W.path, sid), (at, at))
     assert (
         cme.claims_fetched_at(W.path, ["WID-02a", "WID-01a", "WID-03a"]) == "2027-01-15T08:00:00Z"

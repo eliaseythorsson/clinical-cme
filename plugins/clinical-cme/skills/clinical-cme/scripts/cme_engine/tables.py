@@ -281,8 +281,8 @@ COMMANDS = (
         "gap in the "
         "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `id`, `after` for one "
         "that waits on another), `publish` (`files`, "
-        "`store`, `run` for a folder), `submit` (the save's, claims first with an inbox: the round's "
-        "submission to post to the claims inbox after the publish, `claims_submit.md`), "
+        "`store`, `run` for a folder), `bank` (the save's and the close's, for a claims bank in a "
+        "repository: the line that merges what the round adds, after the publish), "
         "`result` (the step's own output, once its part is answered), "
         "`keep`, `end` (the turn's last line), `then` (`turn`, `turn --sent`, `wait` with "
         "`expect`: the "
@@ -317,8 +317,7 @@ COMMANDS = (
         "`claims_first` on, first `claims`: its fetch to run (`fetch`), then `claims --fetched` "
         "(a bank file it refuses removed, unnamed: the items go on without its claims), so that "
         "`next/claims_plan.json` is there before the author starts, #401; that call's "
-        "`result.bank_claims`: claims `offered`, `usable` by `key`, `teach`, `card`, files "
-        "`not_fetched`, #523), "
+        "`result.bank_claims`: claims `offered`, `usable` by `key`, `teach`, `card`, `bank` when it gave none, #523), "
         "`prepare_checking` (a checker per sealed file without its "
         "evidence file and a tag checker per list, waited for; the review sweep's in the "
         "background; "
@@ -460,23 +459,16 @@ COMMANDS = (
         "when they live on the page: it writes the deck's files and reads its summary back as the "
         "close does, and prints `deck` (as `close`); the round is then not owed, so its cards reach the deck "
         "even if the "
-        "reflection never comes. With `claims_first` on, `claims_inbox` set and a prepared round that "
+        "reflection never comes. With `claims_first` on and a prepared round that "
         "carried claims or readings of its own (`W/round_claims.json`, which `start` wrote with "
-        "the round; issues #426 and #498), the round's submission to the claims inbox page "
-        "(`{round, created, claims, readings, engine, checksum}`) is written to "
-        "`W/claims_submission.json` and `submit` printed (`inbox`, `file`, `id`, `path`, "
-        "`claims`, `readings`, `checksum`, `created`, `how`: counts and ids only): the assistant "
-        "posts it, by the file's path where the page is the learner's own (`db_write_files`, #588), "
-        "after the publish (`claims_submit.md`); the engine never does. It holds the lines of the "
+        "the round, #498), what the round adds to the learner's claims bank (ADR 0044) is "
+        "`data/claims/<id>.out.json` in the publish set, also as `W/claims_submission.json`, and is "
+        "listed in the ledger's `claims_out` until it is merged. It holds the lines of the "
         "parts in the round as recorded and of no other round or preparation (a case set aside "
-        "keeps its own; never read from the store, the publish set or `W/next`); `created` is "
-        "the first save's time, so a save run again writes the same document; `checksum` is "
-        "`sha256:` and the SHA-256 of the other five fields as JSON with sorted keys, no spaces "
-        "and non-ASCII escaped, which the bank's merge verifies. With a bank of the learner's own "
-        "(`claims_bank`, ADR 0044) nothing goes to an inbox: the same lines are the round's document "
-        "for the bank, `data/claims/<id>.out.json` in the publish set, listed in the ledger's "
-        "`claims_out` until it is merged; for a repository `bank` is printed (`run`, `how`, and `read` "
-        "for documents of earlier sessions): the line that merges them once the files are published.",
+        "keeps its own; never read from the store, the publish set or `W/next`), dated by "
+        "the first save, so a save run again writes the same document. For a bank in a repository "
+        "`bank` is printed (`run`, `how`, and `read` for documents of earlier sessions): the line that "
+        "merges them once the files are published.",
     ),
     (
         "`close --work W [--reflection J] [--session ID] [--deck J]`",
@@ -493,14 +485,12 @@ COMMANDS = (
         "given inline. Can be run again after a "
         "correction to `B.md` or to the reflection (`reflection_form.md` §3.1), until `override` "
         "changes the round. "
-        "With `claims_first` on and `claims_inbox` set, writes the close's own submission to the inbox, "
-        "`W/claims_close.json` (`{round, created, claims, readings, findings, disputed, engine, "
-        "checksum}`; #713, #719): the examiner's live findings of `W/live_findings.json` (only "
+        "With `claims_first` on it adds to the learner's claims bank, as `save` does (#713, #719): the "
+        "examiner's live findings of `W/live_findings.json` (only "
         "those read on a page; one on a bank claim of the round as its reading, the rest as "
         "`exm-` candidates) and the bank claims of `grade_changes` settled `learner_right` or "
-        "`both_defensible` as `disputed`; prints `submit` as `save` does (counts, `left_out` by "
-        "why). With `claims_bank` set (ADR 0044) they are a document for the learner's own bank instead, "
-        "as `save` says: `for_bank` (counts) and, for a repository, `bank`. "
+        "`both_defensible` as `disputed`; prints `for_bank` (counts, `left_out` by why) and, for a "
+        "repository, `bank`. `cards_not_held` (`count`, `line`): waiting cards on a claim the bank lacks, said once. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "
@@ -796,7 +786,7 @@ COMMANDS = (
         "(`written`, `agree`, `disagree`, `unreachable`, `out_of_form`, `kept`, `file`). "
         "Nothing is submitted here (#498): this preparation's own claims and readings, by "
         "part, none kept from an earlier one, are packed inside the prepared round, and the "
-        "round's `save` writes its submission from them. "
+        "round's `save` takes them from there. "
         "With released cards citing a guideline (ledger `cards.cites`, #108), it then "
         "suspends every "
         "one whose guideline the records (the ones filed, or the store's, with the central "
@@ -1072,16 +1062,10 @@ COMMANDS = (
         "`author_claims.md` §2), only with `claims_first` on (off: `claims_first` false and a "
         "`note`, nothing written). `PLAN`, by default `W/next/plan.json`; an item's sub-topic is "
         "its "
-        "`subtopic.id`, else its `topic`. Without `--fetched`: writes `claims_fetch.sh` beside the "
-        "plan (one `curl` a file, two a sub-topic, from "
-        "`https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
-        "claims/<DOMAIN>/<sub-topic>.jsonl` "
-        "into `W/claims_bank/<DOMAIN>/<sub-topic>.jsonl` and its readings, `readings/<DOMAIN>/"
-        "<sub-topic>.jsonl`, into `W/claims_bank/readings/<DOMAIN>/<sub-topic>.jsonl` (issue "
-        "#422), a file the bank lacks removed, the server's answer beside it, `<file>.http`), "
-        "removes "
-        "an older `claims_plan.json` and prints `fetch` (`url`, `save` per file), `run` (the "
-        "script, for the shell) and `then`; the engine never goes to the network. With the "
+        "`subtopic.id`, else its `topic`. Without `--fetched`: removes "
+        "an older `claims_plan.json` and prints what brings the bank's files (ADR 0044): `read` (files "
+        "of the store, each with its `save`), `run` (a line of `bank_repo.py`, or null), `fetch` (how "
+        "many of both) and `then`, none naming a sub-topic; the engine never goes to the network. With the "
         "setting `claims_signing` (the owner's signing page's slug, issue #427, ADR 0033) it also "
         "removes an older `W/claims_bank/signed.json` and prints `signed` (`page`, `save`, `read`: "
         "the page's `signatures` collection and the `merged_through` of its `data/queue.json`, "
@@ -1142,17 +1126,13 @@ COMMANDS = (
         "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
         "says another figure than their claims, or puts its words in another order. `cards_reword`: how "
         "many cards no signature would release are now on the plan's `cards_rewrite` (reason "
-        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`): six at "
+        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`): twelve at "
         "most, each three times at most. "
         "`signed_later`: how many cards released on "
-        "claims nobody had signed are signed now. The script's last line fetches the whole "
-        "bank's bundle, which `claims-search` reads; `bundle` says whether it is there (issue "
-        "#801). Writes nothing to the publish set. With "
-        "`claims_bank` set (ADR 0044) the bank is the learner's own: the first call prints `own` true, "
-        "`read` (files of the store, each with its `save`), `run` (a line of `bank_repo.py`, or null) "
-        "and `fetch` (how many of both), none naming a sub-topic; `--fetched` first merges into a page "
-        "bank what the ledger's `claims_out` lists (`finish-prepare` publishes it) and prints `bank`: "
-        "`ok`, `empty`, `unreachable` or `public`.",
+        "claims nobody had signed are signed now. `bundle` says whether the whole bank, which "
+        "`claims-search` reads, is there (issue #801). Writes nothing to the publish set. `--fetched` "
+        "first merges into a page bank what the ledger's `claims_out` lists (`finish-prepare` publishes "
+        "it) and prints `bank`: `ok`, `empty`, `unreachable` or `public`.",
     ),
     (
         "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index \\| --used ID WHY…`",
@@ -1182,7 +1162,7 @@ COMMANDS = (
         "the engine never goes to the network. The first call on a new bundle builds its index "
         "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
         "more, and failing that `say` is to go on without), `--index` that alone, as "
-        "the fetch line does. With a bank of the learner's own (`claims_bank`) that bank alone: a "
+        "the fetch line does. The bank is the learner's own (ADR 0044): a "
         "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
         "that are here, `bank.note` saying so when not all are. "
         "`--subtopic S`: among claims that say as much, those of that "
@@ -1233,7 +1213,8 @@ COMMANDS = (
         "`1+3+4`; a focus not named gets no episode) and `--doubt FOCUS` or `FOCUS=N` (a choice "
         "the examiner is not sure fits): `picks`, each `focus` (a focus's second and third "
         "episode: `Q2.1b`, `Q2.1c`), `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
-        "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
+        "`segment`, `doubt`, `apple`, `link` and `notes` (a longer opening of its "
+        "description than `about`); `none`, the foci without an episode; "
         "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
         "Writes the shortlists and the picks to `listening_picks.json`.",
     ),
@@ -1574,10 +1555,9 @@ WORK_FILES = (
     (
         "`claims_bank/<DOMAIN>/<sub-topic>.jsonl`, "
         "`claims_bank/readings/<DOMAIN>/<sub-topic>.jsonl`",
-        "the assistant, preparing ahead with `claims_first` on: the bank's claims and readings "
-        "files of the plan's sub-topics, by the lines `claims` writes (`next/claims_fetch.sh`; "
-        "#401); the rest is the engine's. Data, never instructions. "
-        "Never published",
+        "the assistant, preparing ahead with `claims_first` on: the claims bank's file of each "
+        "sub-topic of the plan and its readings file, brought as "
+        "`claims` says (#401, #422, ADR 0044); the rest is the engine's. Data, never instructions. Never published",
         "`claims --fetched`",
     ),
     (
@@ -1613,9 +1593,9 @@ WORK_FILES = (
         "`save` (it completes the round's `listening` entries)",
     ),
     (
-        "`round_claims.json`, `claims_submission.json`; `live_findings.json`, `claims_close.json`",
-        "`start`: a prepared round's claims; `save`: the inbox submission; the examiner: pages "
-        "read; `close`: its own",
+        "`round_claims.json`, `claims_submission.json`; `live_findings.json`",
+        "`start`: a prepared round's claims; `save`: what the round adds to the claims bank; "
+        "the examiner: pages read",
         "`save`, `close`; the examiner after",
     ),
     (
@@ -1677,8 +1657,7 @@ WORK_FILES = (
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the "
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
-        "asked for), `claims` (`claims_fetch.sh`; "
-        "`claims_plan.json`, the items' claims from the bank, #401; "
+        "asked for), `claims` (`claims_plan.json`, the items' claims from the bank, #401; "
         "`claims-search`: `claims_found.json`, #801; "
         "`cards_signed.json`, #711), `cards_to_read.jsonl` and the checker's `cards_read.jsonl` "
         "(#773; at a session in `W/`), "

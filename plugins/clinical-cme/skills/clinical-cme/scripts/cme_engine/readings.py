@@ -752,7 +752,7 @@ def text_holds(text, held, year=0, context="", card=False):
             )
         elif figures:
             front = True
-        if front and not any(_adds(_statement(one), s) and not _warns(one, s, held) for s in plain):
+        if front and not any(_adds(_statement(one), s) and not _warns(s, held) for s in plain):
             return True
     return False
 
@@ -780,23 +780,16 @@ def _keeps(statement, text):
     return all(_base(w) in said for w in _ROUTE_WORDS.findall(statement))
 
 
-def _warns(one, sentence, held):
-    """Whether a claim the card cites says a context sentence that `one`, which holds its front, does not:
-    `reduce the dose in kidney impairment`, `never give it in pregnancy`. A card with its warning is safer
-    than the same card without. In that claim's words and turns, and what the sentence leaves out of it is
-    `one`'s: a warning on another drug is never read as on this one."""
-    sentence, known = _no_edition(sentence), set(_words_said(_no_edition(_statement(one)))[0])
-    said, turns = _words_said(sentence)
-    shared = known - set(said) - _TURNS - _STOPS  # what the front says: the drug, its patients
-
-    def rest(m):  # a claim's words without those
-        word = m.group("word")
-        return " " if word and _base(word) in shared else m.group(0)
-
+def _warns(sentence, held):
+    """Whether a claim the card cites says a context sentence that the front's claim does not: `reduce the
+    widgetol dose in kidney impairment`. A card with its warning is safer than the same card without. The
+    sentence says every word of that claim, in its order and turns, the drug's name too: `the dose` or `it`
+    would be read as the front's drug, and a word both claims have may be a second drug or a condition."""
+    said, turns = _words_said(_no_edition(sentence))
     return any(
         _words_said(x)[1] == turns
-        and set(_words_said(x)[0]) <= shared | set(said)
-        and not _brings(_TOKEN.sub(rest, x), sentence)
+        and set(_words_said(x)[0]) <= set(said)
+        and not _brings(x, _no_edition(sentence))
         for x in (_no_edition(_statement(h)) for h in held)
     )
 

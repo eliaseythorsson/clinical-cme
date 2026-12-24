@@ -83,9 +83,6 @@ answer: never a text in the bank, a page or a report.
 2. `git status` shows a change: commit "Points filed: N", and push with `tools/bank_push.py` as the
    session may. From the merge until this is done, no other push to the bank passes its parity check,
    so do it soon after the merge.
-3. While the public bank exists, its own list must follow too, or its checks fail: a pull request there
-   with `python3 check.py --cut-points <clinical-cme>/plugins/clinical-cme/skills/clinical-cme/templates/blueprint.json
-   --commit <sha>` and no other change.
 
 **His own rounds** ask about the new point only when his ledger has it: a ledger keeps its own copy of
 the blueprint. In a chat with the skill he says "use the new default blueprint" (`settings

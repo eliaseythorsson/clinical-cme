@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """Issues #713 and #719: what the examiner read on a page while grading, and the claims a dispute
-put in doubt, reach the claims bank through the close's own submission. Only a fact from a page
+put in doubt, reach the claims bank through the close's own document. Only a fact from a page
 actually read goes in; a finding on a bank claim the round held is a reading of it; every other
 finding is an `exm-` candidate, which the bank checks before it becomes a claim; a dispute
 settled learner_right or both_defensible on a bank claim lists the claim as `disputed` (its id
@@ -18,7 +18,6 @@ from test_claims_submit import (
     BANK_C,
     BANK_Q,
     BANK_Q2,
-    INBOX,
     PLAYED_DAY,
     new_session,
     prepared,
@@ -52,7 +51,7 @@ def finding(n, **fields):
 
 
 def played(tmp_path, **config):
-    """A claims-first round prepared, played and saved, with the inbox set."""
+    """A claims-first round prepared, played and saved, with a bank on the page."""
     (tmp_path / "w").mkdir()
     nxt, _ = prepared(tmp_path / "w", **config)
     new_session(nxt)
@@ -81,12 +80,15 @@ def close(nxt, findings=None, grade_changes=(), ok=True):
 
 
 def close_doc(nxt):
-    path = nxt.p(cme.CLAIMS_CLOSE_FILE)
-    if not os.path.isfile(path):
-        return None, ""
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    return json.loads(text), text
+    """The close's document as the store is given it: the one of the two that is not the save's."""
+    saved = save_submission(nxt)[0] or {}
+    folder = nxt.pub("data", "claims")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            text = fh.read()
+        if name.endswith(".out.json") and json.loads(text)["id"] != saved.get("id"):
+            return json.loads(text), text
+    return None, ""
 
 
 # ---------------------------------------------------------------- the close's submission
@@ -135,7 +137,7 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
     assert doc is not None, out
     rnd = saved["round"]
     assert doc["round"] == rnd and doc["claims"] == []
-    assert doc["checksum"] == cme.submission_checksum(doc)
+    assert doc["checksum"] == cme.bank_out_checksum(doc)
     assert [f["id"] for f in doc["findings"]] == [doc["findings"][0]["id"]]
     f = doc["findings"][0]
     assert f["id"].startswith("exm-") and f["round"] == rnd and f["date"] == PLAYED_DAY
@@ -153,8 +155,7 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
     # the learner's words and what prompted a finding never leave the work folder
     assert LEARNER not in text and "prompted" not in text and "read" not in doc["findings"][0]
     assert "anchor" not in doc["findings"][0] and finding(1)["anchor"] not in text  # never sent
-    sub = out["submit"]
-    assert sub["file"] == nxt.p(cme.CLAIMS_CLOSE_FILE) and sub["inbox"] == INBOX
+    sub = out["for_bank"]
     assert (sub["findings"], sub["readings"], sub["disputed"]) == (1, 1, 1)
     assert sub["left_out"] == {
         "not_read": 1,
@@ -163,7 +164,7 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
         "out_of_form": 1,
     }
     assert "oiled" not in stdout  # counts and ids only
-    assert sub["path"].endswith("/" + sub["id"])  # its own document, beside the save's
+    assert doc["id"] != saved["id"]  # its own document, beside the save's
     assert doc["created"] != saved["created"]
 
 
@@ -185,7 +186,7 @@ def test_a_disagreeing_finding_says_what_was_read_and_a_rounds_own_claim_is_no_r
     doc, _ = close_doc(nxt)
     (reading,) = doc["readings"]
     assert reading["verdict"] == "disagree" and reading["says"] == finding(3)["statement"]
-    assert out["submit"]["left_out"] == {"not_this_rounds": 1}
+    assert out["for_bank"]["left_out"] == {"not_this_rounds": 1}
 
 
 def test_a_close_run_again_writes_the_same_document(tmp_path):
@@ -203,17 +204,7 @@ def test_a_late_reflection_sends_nothing_from_this_folder(tmp_path):
     info["saved"]["session"] = "S9999"  # the folder's saved round is another session's
     nxt.write("work.json", info)
     out, _ = close(nxt, [finding(1)], ok=False)
-    assert "submit" not in out and close_doc(nxt)[0] is None
-
-
-@pytest.mark.parametrize("inbox", [None, ""])
-def test_without_an_inbox_the_close_sends_nothing(tmp_path, inbox):
-    nxt = played(tmp_path)
-    st = nxt.read_json("publish", "data", "state.json")
-    st["config"]["claims_inbox"] = inbox
-    nxt.write(os.path.join("publish", "data", "state.json"), st)
-    out, _ = close(nxt, [finding(1)])
-    assert "submit" not in out and close_doc(nxt)[0] is None
+    assert "for_bank" not in out and close_doc(nxt)[0] is None
 
 
 def test_nothing_read_and_no_disputed_claim_sends_nothing(tmp_path):
@@ -232,7 +223,7 @@ def test_nothing_read_and_no_disputed_claim_sends_nothing(tmp_path):
             }
         ],
     )
-    assert "submit" not in out and close_doc(nxt)[0] is None
+    assert "for_bank" not in out and close_doc(nxt)[0] is None
 
 
 def test_a_damaged_findings_file_never_stops_the_close(tmp_path):
@@ -240,15 +231,14 @@ def test_a_damaged_findings_file_never_stops_the_close(tmp_path):
     with open(nxt.p(cme.LIVE_FINDINGS_FILE), "w", encoding="utf-8") as fh:
         fh.write("{not json")
     out, _ = close(nxt)
-    assert out.get("ok") is not False and "submit" not in out
+    assert out.get("ok") is not False and "for_bank" not in out
 
 
 def test_a_new_round_drops_the_last_rounds_findings(tmp_path):
     nxt = played(tmp_path)
     close(nxt, [finding(1)])
-    assert os.path.isfile(nxt.p(cme.CLAIMS_CLOSE_FILE))
     cme.drop_round_claims(nxt.path)
-    assert not os.path.exists(nxt.p(cme.CLAIMS_CLOSE_FILE))
+    assert not os.path.exists(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
     assert not os.path.exists(nxt.p(cme.LIVE_FINDINGS_FILE))
 
 
@@ -300,21 +290,21 @@ def test_a_disputed_entry_names_a_claim_and_an_outcome_only():
     assert cme.claim_disputed_problems({k: v for k, v in e.items() if k != "round"})
 
 
-def test_the_checksum_sums_findings_and_disputed_only_when_held():
+def test_the_checksum_sums_findings_and_disputed():
     base = {"round": "ab" * 8, "created": "2026-11-03T08:40:00Z", "claims": [], "readings": []}
-    plain = cme.submission_checksum(base)
-    assert cme.submission_checksum(dict(base, findings=[{"id": "exm-1"}])) != plain
-    assert cme.submission_checksum(dict(base, disputed=[{"claim": "x"}])) != plain
-    a = cme.submission_checksum(dict(base, findings=[{"id": "exm-1"}]))
-    b = cme.submission_checksum(dict(base, findings=[{"id": "exm-2"}]))
+    plain = cme.bank_out_checksum(base)
+    assert cme.bank_out_checksum(dict(base, findings=[{"id": "exm-1"}])) != plain
+    assert cme.bank_out_checksum(dict(base, disputed=[{"claim": "x"}])) != plain
+    a = cme.bank_out_checksum(dict(base, findings=[{"id": "exm-1"}]))
+    b = cme.bank_out_checksum(dict(base, findings=[{"id": "exm-2"}]))
     assert a != b
 
 
 # ---------------------------------------------------------------- through `turn`
 
 
-def test_turn_names_the_findings_after_the_save_and_posts_the_close(tmp_path):
-    t = Turns(tmp_path).setup(config={"claims_inbox": INBOX})
+def test_turn_names_the_findings_after_the_save_and_counts_them_at_the_close(tmp_path):
+    t = Turns(tmp_path).setup(config={"claims_bank": "page"})
     prepared_store(t)
     with_claims(t)
     out = t.begin("--at", at("08:00"))
@@ -333,19 +323,18 @@ def test_turn_names_the_findings_after_the_save_and_posts_the_close(tmp_path):
     closed = None
     for _ in range(3):
         nxt = t.turn("--at", at("08:31"))["next"]
-        if "submit" in nxt or "send" in nxt:
+        if "send" in nxt:
             closed = nxt
             break
         if "mark" in nxt:
             form = t.read_json("reflection.json")
             form.update(comfort=form.get("comfort") or 4)
             t.write("reflection.json", form)
-    assert closed is not None and closed["submit"]["findings"] == 1, closed
-    assert "claims_submit.md" in [os.path.basename(x["file"]) for x in closed["read"]]
+    assert closed is not None and closed["result"]["for_bank"]["findings"] == 1, closed
     assert "oiled" not in json.dumps(closed)
 
 
-def test_turn_does_not_name_the_findings_without_an_inbox(tmp_path):
+def test_turn_does_not_name_the_findings_without_claims_first(tmp_path):
     t = Turns(tmp_path).setup()
     prepared_store(t)
     out = t.begin("--at", at("08:00"))
@@ -438,12 +427,12 @@ def switch(t, on):
 
 
 def test_claims_first_turned_off_after_the_save_sends_nothing_at_the_close(tmp_path):
-    """The inbox setting stayed when claims first was turned off, and the close went on sending."""
+    """Nothing is added to a bank by a round whose learner has turned claims first off."""
     nxt = played(tmp_path)
     switch(nxt, False)
     dispute = {"item": "Q1", "topic": "RHEUM-01", "from": 3, "to": 3, "outcome": "learner_right"}
     out, _ = close(nxt, [finding(1)], grade_changes=[dict(dispute, claim=BANK_C)])
-    assert "submit" not in out and close_doc(nxt) == (None, "")
+    assert "for_bank" not in out and close_doc(nxt) == (None, "")
 
 
 def test_claims_of_a_round_saved_with_claims_first_off_are_not_sent_then_or_later(tmp_path):
@@ -453,7 +442,7 @@ def test_claims_of_a_round_saved_with_claims_first_off_are_not_sent_then_or_late
     nxt, _ = prepared(tmp_path / "w")
     new_session(nxt)
     switch(nxt, False)
-    assert "submit" not in save(nxt)[1]
+    assert "for_bank" not in save(nxt)[1]
     assert not os.path.isfile(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
     close(nxt, [finding(1)])
     nxt.publish()
@@ -461,20 +450,5 @@ def test_claims_of_a_round_saved_with_claims_first_off_are_not_sent_then_or_late
     nxt.open(today=PLAYED_DAY)
     switch(nxt, True)
     nxt.run("--today", PLAYED_DAY, "start", "--work", nxt.path)
-    for name in (cme.LIVE_FINDINGS_FILE, cme.ROUND_CLAIMS_FILE, cme.CLAIMS_CLOSE_FILE):
+    for name in (cme.LIVE_FINDINGS_FILE, cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE):
         assert not os.path.isfile(nxt.p(name))
-
-
-@pytest.mark.parametrize(
-    "config, sends",
-    [
-        ({"claims_first": True, "claims_inbox": "box"}, "box"),
-        ({"claims_first": False, "claims_inbox": "box"}, None),
-        ({"claims_inbox": "box"}, None),
-        ({"claims_first": True, "claims_inbox": None}, None),
-        ({"claims_first": True, "claims_inbox": ""}, None),
-    ],
-)
-def test_the_inbox_is_posted_to_only_while_claims_first_is_on(config, sends):
-    st = {"config": dict(config)}
-    assert cme.claims_inbox(st) == sends
