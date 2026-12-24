@@ -130,11 +130,12 @@ bank or a waiting correction. The finished batches keep the rules they were corr
 
 ### Measured for conflicts and twins (#829)
 
-`conflicts` names 1,274 pairs in 119 of 208 guidelines. Of 14 pairs that the twin judges had noted as
+`conflicts` names 1,371 pairs in 120 of 208 guidelines, about 100 of them two claims that share one
+value and differ in another (a maximum dose). Of 14 pairs that the twin judges had noted as
 giving a figure or sign in two ways, it finds 13 (the last says "threefold" in a word). Of the 5,779
 judged pairs, the rule on lists of drugs takes away 152: 115 judged two facts, 37 judged one (those stay in
-the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 306 kept the claim without
-the other's class, grade or patient group: the check now refuses that. The finished batches keep their pairs:
+the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 320 kept the claim without
+the other's class, grade or patient group, or with another strength: the check now refuses that. The finished batches keep their pairs:
 every judged document still answers to its sheet.
 
 ### Left in the run on purpose
