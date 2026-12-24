@@ -160,17 +160,20 @@ def signature_settles(sig, claim, disputed=None):
 LIST_SEEN_AFTER = datetime.timedelta(hours=1)
 
 
-def signed_on_old_words(claim, sig, lists):
+def signed_on_old_words(claim, sig, lists, own=()):
     """Whether a sign or an edit made on the owner's older page, which says nothing of the words it was
     made on, was made on others than the bank holds (#775), as the bank's own merge judges it: the
     claim was changed since the list it was made on, the last of `lists` (the times of those the page
     has had) by the entry's time; or the entry is older than every list known. `lists` None: nothing is
     known of them, and only a change since the entry itself counts. A change dated by its day alone
-    may have been made at any time of it."""
+    may have been made at any time of it. An earlier edit of the owner's own, on either page (`own`: their
+    moments, claim_at_key), is no change he does not know of: his later word stands."""
     if sig["action"] not in ("sign", "edit") or signature_taken(claim, sig):
         return False
     at = claim_at_key(sig["at"])[:19]
+    his = {t for t in own if t < claim_at_key(sig["at"])}
     changed = [str(h.get("at")) for h in claim.get("history") or [] if isinstance(h, dict)]
+    changed = [t for t in changed if claim_at_key(t) not in his]
     since = at
     if lists is not None:
         shown = [claim_at_key(x)[:19] for x in lists if claim_at_ok(x)]

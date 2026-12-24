@@ -124,7 +124,8 @@ Approved by the owner on 2026-12-24. The older page stays as it is until he says
 - **The older page's entries have none.** A sign or an edit there is held to the list it was made on: its queue keeps the times of
   the lists before it (`earlier`), so that a list published before the merge hides nothing, and a list counts as seen an
   hour after its time. When the claim was changed since that list, the entry is older than every list known, or the claim was withdrawn or lapsed
-  before the run, it does not count and he is asked again. The bank's merge and his own rounds judge alike.
+  before the run, it does not count and he is asked again. An earlier edit of his own, on either page, is no such change: his later word
+  stands. The bank's merge and his own rounds judge alike.
 - **A signed claim is corrected by the physician alone**: found in the view, then "Edit and sign".
 - **Who carries it**: while `claims_signing` names the older page, the weekly merge carries the entries of both
   pages, and his rounds read both at once. With `"page"` the engine carries them after each preparation.

@@ -412,6 +412,10 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
             todo.append(dict(sig, on_deck=False))
     lists = doc.get("lists") if isinstance(doc, dict) else None
     lists = lists if isinstance(lists, list) else None
+    own_edits = {}  # of either page, merged or not
+    for sig in on_deck + (sigs if isinstance(sigs, list) else []):
+        if not claims_signature_problem(sig) and sig["action"] == "edit":
+            own_edits.setdefault(sig["claim"], set()).add(claim_at_key(sig["at"]))
     gone = {x["id"] for x in bank["claims"] if x.get("standing") in ("withdrawn", "lapsed")}
     for sig in sorted(todo, key=lambda s: claim_signature_key(s["action"], s["at"])):
         c = next((x for x in bank["claims"] if x["id"] == sig["claim"]), None)
@@ -426,7 +430,7 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
             if why:
                 counts[why] = counts.get(why, 0) + 1
                 continue
-        elif signed_on_old_words(c, sig, lists) or (
+        elif signed_on_old_words(c, sig, lists, own_edits.get(c["id"], ())) or (
             lists is not None and c["id"] in gone and sig["action"] in ("sign", "edit")
         ):
             counts["changed"] = counts.get("changed", 0) + 1

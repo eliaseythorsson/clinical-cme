@@ -143,7 +143,8 @@ is and goes on working all the time. About 15 minutes, and one run of the weekly
 
 1. **The bank's tools.** In a chat with `<private bank>` (push) added, say: "Land the branch
    tools/signing-view-775 of <private bank> with its tools/bank_push.py --main." Not before the last copy
-   of the public bank is done: a copy stops when it finds the tools changed.
+   of the public bank is done: a copy stops when it finds the tools changed. Do it
+   straight after #904 is merged, with no weekly run between: the task's new steps need these tools.
 2. **The list.** Start claims weekly by hand, or wait for Sunday. Its report says that the list was published. Nobody but
    you may be able to open your Clinical CME page: **the list is your whole claims bank, and whoever can open
    the page can read all of it.** See "Before you share the page" below.
@@ -154,8 +155,10 @@ is and goes on working all the time. About 15 minutes, and one run of the weekly
    page to my Clinical CME page, as 'Bringing his notes over' in tools/signatures_prompt.md of <private bank>
    says." They are copied; the older page keeps its own.
 5. **Try it.** Sign, correct and reject a few claims there. After the next weekly run each is in the bank, or
-   stands under "Not taken by your bank" with the reason. You can use both pages meanwhile: the later of two entries on a
-   claim stands.
+   stands under "Not taken by your bank" with the reason. You can use both pages meanwhile. When you
+   correct a claim here and later on the older page, the later one stands. When you correct it on the older page first and then
+   here, before the list here has been made anew, the one here is not taken: it was made on words you had changed
+   yourself. The claim then stands under "Not taken by your bank" as it is now, and you can correct it again there.
 6. **When you are content**, say in a chat with the skill and `<private bank>` added: "Set up signing on my page: it takes
    the place of my signing page." From then on what you sign goes into the bank after each prepared round. Your
    last entries on the older page are still taken by the next weekly run, so leave that page until then. Whether and

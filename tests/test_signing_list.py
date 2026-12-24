@@ -662,3 +662,38 @@ def test_no_document_is_lost_where_two_pages_of_a_list_meet(view):
 def test_the_view_says_what_sharing_the_page_would_show(view):
     seen = view().seen("signing-root")
     assert "whoever can open the page can read it" in seen and "earlier versions" in seen
+
+
+@pytest.mark.parametrize("first_in", ["the older page", "the view"])
+@pytest.mark.parametrize("merged", [False, True])
+def test_his_later_edit_stands_over_his_own_and_not_over_one_he_has_not_seen(first_in, merged):
+    """The second review of #904: "50 mg", then ten minutes later "5 mg" on the older page."""
+    t1, t2 = "2026-11-04T09:00:00.250Z", "2026-11-04T09:10:00Z"
+    says = {n: {"statement": "Widgets take %d mg." % n} for n in (50, 5)}
+    was = {k: wid("a")[k] for k in ("statement", "source", "locator", "url")}
+    old = {"point": POINT, "claim": "a", "action": "edit", "note": None, "sign": True}
+    pages, deck = [dict(old, at=t2, edit=says[5])], []
+    if first_in == "the view":
+        deck = [viewed("a", "edit", at=t1, edit=says[50])]
+    else:
+        pages.insert(0, dict(old, at=t1, edit=says[50]))
+
+    def after(claim):
+        st = {"config": dict(OWN, claims_signing=SLUG, claims_bank="made-up/bank")}
+        st["deck"] = {"signing": SINCE, "home": "page"}
+        rows = [{"updatedAt": "2026-11-04T10:00:00Z", "data": s} for s in deck]
+        read = {"audience": "owner", "rules": RULES, "since": SINCE, "read": "2026-11-05T00:00:00Z"}
+        read.update(merged="2026-11-04T09:05:00Z" if merged else None, signatures=rows)
+        read["count"] = cme.signatures_count(deck)
+        doc = {"merged_through": read["merged"], "lists": ["2026-11-01T22:41:00Z"]}
+        doc.update(signatures=pages, deck=read)
+        bank = cme.bank_from_files([claim], [])
+        bank, _ = cme.claims_signed_apply(bank, doc, st, "2026-11-05T01:00:00Z")
+        return bank["claims"][0]["statement"]
+
+    now = wid("a", standing="signed", signed="2026-11-04", history=[dict(was, at=t1)], **says[50])
+    assert after(now if merged else wid("a")) == says[5]["statement"]
+    agents = dict(was, at="2026-11-04T09:05:00Z")
+    now = wid("a", history=[dict(was, at=t1), agents], statement="Widgets take 7 mg.")
+    if merged:
+        assert after(now) == "Widgets take 7 mg."
