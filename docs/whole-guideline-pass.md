@@ -102,6 +102,10 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
     they were judged against; `close` keeps what is needed of it in `<batch>/judged/`. For a batch
     judged earlier, `judged_on` in `run.json` (or `--judged-on`) names a clone of the bank as it was.
     With each dose, threshold or other claim that needs a signature go its reviewers' agreeing
-    readings, under anonymous hashes, so that the bank holds it as `corroborated`.
+    readings, under anonymous hashes, so that the bank holds it as `corroborated`. Where both
+    reviewers of a part called it right exactly as it is filed, the two are marked (`exact`), and a
+    round may then key and card it unsigned (ADR 0033; `read by both` in the counts). A dose worded
+    anew afterwards has no mark, whoever agreed with it. The bank's `check.py` must be one that
+    knows the mark: bring it up to date first, or the trial of `close` finds a problem in each.
 
 A document is filed only when every unit is settled and every close pair judged.

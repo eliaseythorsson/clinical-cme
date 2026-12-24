@@ -34,6 +34,7 @@ from .claims_format import (
     bank_readings_path,
     bank_text_known,
     claim_needs_signature,
+    claim_read_in_run,
     claim_reading_known,
     claim_reread,
     claim_reread_draw,
@@ -612,7 +613,9 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             x
             for cid in ids
             if cid in have
-            for x in claim_holds(have[cid], kept_reading(st, have[cid]))
+            for x in claim_holds(
+                have[cid], kept_reading(st, have[cid]), claim_read_in_run(have[cid])
+            )
         ]
         return card_holds(e["card"], held)
 

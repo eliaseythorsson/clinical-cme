@@ -672,14 +672,15 @@ def text_has_figure(text, year=0):
 # A claim with neither a form nor a signature holds no text that states a figure.
 
 
-def claim_holds(claim, reading):
+def claim_holds(claim, reading, exact=False):
     """What a text on `claim` is held to: [(`form`, a form) or (`signed` or `said`, its statement)].
-    `reading`: the form two readers gave of it as it stands, or None."""
+    `reading`: the form two readers gave of it as it stands, or None; `exact`: two reviewers of the
+    whole-library run called exactly this statement right (claim_read_in_run), as a signature does."""
     statement, form = str(claim.get("statement") or ""), read_form(reading)
     if not claim_needs_signature(claim):
         return [("said", statement)]
     out = [("form", form)] if form and explains(form, statement) is None else []
-    return out + ([("signed", statement)] if claim.get("standing") == "signed" else [])
+    return out + ([("signed", statement)] if exact or claim.get("standing") == "signed" else [])
 
 
 _EDITION = re.compile(  # the year of a text, not a number of the patient's
