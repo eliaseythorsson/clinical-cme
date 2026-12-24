@@ -28,6 +28,7 @@ of it. None of it ships."""
 #   readings.py  sheets of the readings after a batch -> place-sheets, place-apply, audit-sample
 #   safety.py    all claims on one drug beside every warning on it, no sister left out
 #                -> safety-drugs, safety-check, safety-sheets, sisters
+#   conflicts.py one limit given with two signs, values or units -> conflicts, conflicts-check
 #   pictures.py  tables and figures from the page's picture -> pictures-captions, pictures-next,
 #                pictures-check, pictures-units, pictures-figures, pictures-left
 #   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
@@ -53,6 +54,7 @@ MODULES = (
     "fixes",
     "readings",
     "safety",
+    "conflicts",
     "pictures",
     "jobs",
     "report",

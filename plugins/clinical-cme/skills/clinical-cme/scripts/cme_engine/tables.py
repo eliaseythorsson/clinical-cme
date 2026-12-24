@@ -1137,7 +1137,7 @@ COMMANDS = (
         "`ok`, `empty`, `unreachable` or `public`.",
     ),
     (
-        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index`",
+        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index \\| --used ID WHY…`",
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
         "ADR 0045; `claims_search.md`). The subject list (`templates/subjects.json`) gives each "
@@ -1155,8 +1155,11 @@ COMMANDS = (
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
         "`claims` gives them, and what was found is kept in `next/claims_found.json`, from which "
-        "the round's checks take each claim it cites; sealed with the round. Without it: noted in "
-        "`claims_searches.jsonl`. Reads `W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
+        "the round's checks take each claim it cites; sealed with the round. Without it, while "
+        "grading: each claim has its `source_line` for the feedback, and the search is noted in "
+        "`claims_searches.jsonl`, as is, with `--used ID WHY`, each claim that the feedback rests "
+        "on; `save` keeps both in the session document (#804). Reads "
+        "`W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
         "that did not come whole, `bank` null, `say`, and `run`, the shell line that brings it: "
         "the engine never goes to the network. The first call on a new bundle builds its index "
         "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
@@ -1167,6 +1170,18 @@ COMMANDS = (
         "`--subtopic S`: among claims that say as much, those of that "
         "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
+    ),
+    (
+        "`claims-wanted --work W [--dismiss SUBJECT]…`",
+        "The subjects that rounds looked for in the claims bank (`claims-search`) and found nothing on "
+        "(issue #805): `subjects`, the five most frequent that the bank still has nothing on, each "
+        "`subject` and `rounds` (how many looked for it), and `answered`, how many others it has "
+        "claims on by now. It asks the bank's bundle in the work folder; without one `asked` is "
+        "false, the five are given as counted, and `run`, when it is there, is the line that brings "
+        "the bank. `--dismiss`: the subject leaves the list for good (`dismissed`), and the ledger "
+        "goes into the publish set. `save` and `close` count the subjects in the ledger's "
+        "`claims_wanted`, one a round at most, only labels of the subject list and never the words "
+        "of a search; they stay in the learner's own store, and no submission holds them.",
     ),
     (
         "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
@@ -1544,7 +1559,7 @@ WORK_FILES = (
     (
         "`claims_bank/bundle.jsonl.gz`, `.db`; `claims_searches.jsonl`",
         "a printed line: the whole bank (#801); `claims-search`: those while grading",
-        "`claims-search`; no command",
+        "`claims-search`; `save`",
     ),
     (
         "`claims_bank/signed.json`",

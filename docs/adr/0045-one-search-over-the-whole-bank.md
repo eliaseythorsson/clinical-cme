@@ -55,6 +55,9 @@ for both words it found ten claims. The words are the problem, not the index.
   come from another sub-topic than the part's items, for the parts played only.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
+  Each claim comes with its source line, in which the engine writes the expert-opinion mark; the
+  examiner notes the ones used and why, and `save` keeps searches, time and use in the session
+  document (#804). The bank is fetched when the first message is filed, the learner's own too.
 
 ## The order in which it goes live
 
@@ -152,5 +155,12 @@ another question: the benchmark is to be run again once they are in.
   abbreviation that is an everyday word counts only when typed in capitals.
 - The bank holds a copy of the labels alone (`subjects.txt`), held equal to the list by its parity
   test, so a change of the list is two pull requests: here first, then there.
-- Not here yet: the labels on existing claims (#802), a count of the searches that found nothing
-  (#793, decision 10), and what a round used from a search while grading, in its record (#804).
+- Not here yet: the labels on existing claims (#802).
+- **What was looked for in vain is counted** (#805; #793, decision 10). A round's searches that found
+  nothing are kept in its session document, sealed until the save; the save then counts their
+  subjects in the ledger, one a round. Only labels of the subject list are kept, since an
+  examiner's own words come from an answer: a search that names no subject of the list is not
+  counted. `claims-wanted` lists the five most frequent that the bank, asked again, still has
+  nothing on, and dismisses one for good. The counts stay in the learner's store: no submission to
+  a bank holds them, so another learner's reach nobody. The library update, a chat with the owner,
+  names the five. The claims weekly does not: it reads no learner's ledger.

@@ -53,7 +53,7 @@ from .corrections import not_applied
 from .layout import bank_for, batches, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled, standing
-from .twins import same_pairs, twins, verdicts_of, votes
+from .twins import same_pairs, set_aside_for, twins, verdicts_of, votes
 
 CLOSED = "CLOSED.json"  # what `close` writes when a trial filing found nothing
 ON_GITHUB = re.compile(
@@ -278,7 +278,7 @@ def plan(folder, doc, meta, held, then, useful_first):
         return None, open_units
     claims = [c for u in d["units"] for c in finals(folder, u)]
     pairs = twins(folder, doc, meta, then)
-    out, bad = votes(verdicts_of(folder, doc), pairs)
+    out, bad = votes(verdicts_of(folder, doc), pairs, strict(meta))
     if bad:
         return None, ["pairs: " + b for b in bad]
     hold = set()
@@ -343,10 +343,13 @@ def text_waits(folder, tags, bank, held, judged_on, useful_first):
 def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, copy_of=None):
     """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused).
     `filed/<doc>.jsonl` lists the claims not written because the bank or the batch says the
-    same. `copy_of`: `bank` is a throwaway copy of this one, and the batch is left as it is."""
+    same; `"nowhere": true`: set aside before the review for a claim of the bank that the bank
+    filed into does not hold. `copy_of`: `bank` is a throwaway copy of this one, and the batch is
+    left as it is."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     held = pc.bank_claims(bank)
-    ids = {c["id"] for c in held}
+    in_bank = {c["id"] for c in held}
+    ids = set(in_bank)
     tags = [meta["docs"][d]["tag"] for d in names]
     text = text_waits(folder, tags, copy_of or bank, held, judged_on, useful_first)
     judged_on = judged_bank(folder, copy_of or bank, judged_on)
@@ -369,10 +372,14 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, c
         n["twin not in the bank"] += len(got["lost"])
         n["twins"] += len(got["out"])
         n["twice"] += len(got["twice"])
+        nowhere = set_aside_for(folder, doc, in_bank)
+        if nowhere:
+            n["set aside for a claim not in the bank"] += len(nowhere)
         if not copy_of:
             later = [c for c in got["kept"] if c["id"] in got["hold"]]
             save(os.path.join(folder, "filed", doc + ".held.jsonl"), later)
             said = [{"id": c["id"], "twin": k["id"]} for c, k in got["twice"]]
+            said += [dict(r, nowhere=True) for r in nowhere]
             save(os.path.join(folder, "filed", doc + ".jsonl"), said)
             # the checks by script once more, on the wording that is filed: notes, for a reader
             odd = [c for c in got["kept"] if c["id"] not in ids | got["hold"]]
