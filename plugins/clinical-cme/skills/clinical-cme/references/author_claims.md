@@ -43,8 +43,8 @@ claim the folder already holds. Memory only tells you where to look.
    text), then tier 2 (a trial, a systematic review), then tier 3 (a review, an open textbook,
    a society page). A search snippet is not a fetched page; a page that did not load
    (sign-in, error, browser check) or was refused gives no claim. **Fetch** means the reader
-   your brief names, no other command that reaches the network; never go round a refusal (a
-   mirror, a cached copy): log it as `refused: <host>`.
+   your brief names, no other command that reaches the network; never go round a refusal by a
+   mirror, a cached copy or another shell command: log it as `refused: <host>`.
 3. **Write each new claim** as one JSON object per line into `claims_<part>.jsonl` in the
    output folder: `claims_questions.jsonl` for the short questions, `claims_case.jsonl` for the
    case (`Parts: all` writes both). Ids are `qc1`, `qc2` … in the first, `cc1`, `cc2` … in the
@@ -101,7 +101,7 @@ possible (the rule, why, the evidence, the source line); you need not write its 
   "only", "superior", "pivotal") unless a cited claim holds it. Say no more than the claim says:
   keep its qualifiers, add none.
 - **Where sources disagree, say so** and cite both; never pick one silently. **A guideline and an
-  `endorsed` review** (a physician's own choice): neither decides. In a focused question or the
+  `endorsed` review**: neither decides. In a focused question or the
   case, open the rubric element with both claims, `- either [lib-1, pas-2]: <the decision,
   reasoned from one of them> :: <step>`; the key, the `model` and its `teach` block cite both and
   say why they differ. On a dose, threshold or figure the signed claim decides; neither signed:
