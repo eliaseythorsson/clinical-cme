@@ -124,9 +124,13 @@ def test_the_page_and_the_engine_sum_alike(tmp_path):
 # ---------------------------------------------------------------- into the learner's own bank
 
 
-def entry(cid, action="sign", at="2026-11-04T09:00:00.000Z", standing="checked", **more):
+def entry(
+    cid, action="sign", at="2026-11-04T09:00:00.000Z", standing="checked", shown=((), ()), **more
+):
+    """`shown`: the readings that disagree and the days of the disputes that were on the screen."""
     base = wid(cid)
     seen = dict({k: base[k] for k in cme.CLAIMS_SEEN}, standing=standing)
+    seen["doubt"] = cme.claim_doubt(*shown)
     out = {
         "id": "sg-%s-%s" % (cid, action),
         "point": POINT,
@@ -263,7 +267,10 @@ def test_a_page_of_ones_own_needs_a_bank_of_ones_own_and_the_owners_page_is_as_i
     assert not cme.deck_signing(st(claims_signing="page", claims_bank=None))
     slug = st(claims_signing=SLUG)
     assert cme.claims_signing(slug) == SLUG and not cme.own_signing(slug)
-    assert cme.signing_for_page(slug) == {}
+    # beside a bank of his own his page is told what to show first, and carries nothing itself (#775)
+    assert cme.signing_for_page(slug) == {"signing_list": {"bank": "page"}}
+    shared = st(claims_signing=SLUG, claims_bank=None)
+    assert cme.deck_signing(shared) and cme.signing_for_page(shared) == {}
 
 
 def test_the_close_speaks_of_signing_no_oftener_than_the_setting(tmp_path):
@@ -552,11 +559,21 @@ def test_the_claims_cards_wait_for_are_sent_to_the_page_wherever_the_bank_lies(t
     assert sent["to_sign.json"]["claims"] == [] and "waits" not in sent["index.json"]["signing_own"]
 
 
-def test_the_owner_of_another_page_gets_no_list_of_them(tmp_path):
+def test_the_owner_of_another_page_gets_a_list_of_them_only_with_a_bank_of_his_own(tmp_path):
     st, day = waiting_ledger()
     st["config"].update(claims_signing=SLUG)
-    cme.write_deck(str(tmp_path), {}, st, "S0001", [], {"summary": None}, day)
-    assert not (tmp_path / "publish" / "cards" / "to_sign.json").exists()
+    his = json.loads(json.dumps(st))
+    his["config"].update(claims_bank=None)  # the shared bank
+    os.makedirs(tmp_path / "a")
+    cme.write_deck(str(tmp_path / "a"), {}, his, "S0001", [], {"summary": None}, day)
+    assert not (tmp_path / "a" / "publish" / "cards" / "to_sign.json").exists()
+    # with a bank of his own the view beside his page shows them, and the weekly merge carries (#775)
+    os.makedirs(tmp_path / "b")
+    cme.write_deck(str(tmp_path / "b"), {}, st, "S0001", [], {"summary": None}, day)
+    cards = tmp_path / "b" / "publish" / "cards"
+    assert json.loads((cards / "to_sign.json").read_text())["claims"][0]["id"] == "w1"
+    index = json.loads((cards / "index.json").read_text())
+    assert index["signing_list"]["waits"] is True and "signing_own" not in index
 
 
 @pytest.mark.parametrize("bank", ["page", "github"])
@@ -614,12 +631,14 @@ def test_an_edit_is_taken_once_and_not_reported_the_second_time():
 
 
 def test_a_signature_never_settles_a_reading_its_signer_had_not_seen():
-    c = dict(
-        wid("a", standing="contested"), readings=[{"verdict": "disagree", "date": "2026-11-03"}]
-    )
-    s = entry("a", standing="contested")
+    rows = [{"verdict": "disagree", "date": "2026-11-03", "says": "7 mg."}]
+    c = dict(wid("a", standing="contested"), readings=list(rows))
+    s = entry("a", standing="contested", shown=(rows, []))
     assert cme.signature_holds(c, s) is None
-    c["readings"].append({"verdict": "disagree", "date": "2026-11-05"})
+    for day in ("2026-11-01", "2026-11-04", "2026-11-05"):  # whatever its day (#775)
+        more = dict(rows[0], date=day)
+        assert cme.signature_holds(dict(c, readings=[*rows, more]), s) == "doubt"
+    del s["seen"]["doubt"]  # a page of before that does not say what it showed
     assert cme.signature_holds(c, s) == "doubt"
     assert cme.signature_holds(c, entry("a", "withdraw")) is None
 
@@ -833,16 +852,18 @@ def test_a_dose_card_waits_is_signed_in_the_view_and_goes_out_with_the_next_roun
 # ---------------------------------------------------------------- a dispute, and a move, meanwhile
 
 
-@pytest.mark.parametrize("day, after", [("2026-11-03", "signed"), ("2026-11-04", "contested")])
-def test_a_signature_settles_no_dispute_of_its_day_or_later(tmp_path, day, after):
-    """A dose shown to be wrong is never keyed or carded on an earlier word (#839): not when the
+@pytest.mark.parametrize("day", ["2026-11-03", "2026-11-04"])
+@pytest.mark.parametrize("shown, after", [(True, "signed"), (False, "contested")])
+def test_a_signature_settles_no_dispute_that_was_not_shown(tmp_path, day, shown, after):
+    """A dose shown to be wrong is never keyed or carded on an earlier word (#839, #775): not when the
     entry is used at once, nor when it is merged."""
     dispute = {"claim": "a", "point": POINT, "round": "0123456789abcdef", "date": day}
     dispute["outcome"] = "learner_right"
     text = bank_text(wid("a", kind="dose", statement=DOSE))
     files, _ = cme.bank_merge({POINT_FILE: text}, out_doc(disputed=[dispute]))
     assert json.loads(files[POINT_FILE])["standing"] == "contested"
-    sig = entry("a", at="2026-11-04T09:00:00.000Z", standing="contested")
+    days = ((), [day] if shown else [])
+    sig = entry("a", at="2026-11-04T09:00:00.000Z", standing="contested", shown=days)
     sig = summed(dict(sig, seen=dict(sig["seen"], statement=DOSE)))
     doc = out_doc(signatures=[sig])
     assert cme.BANK_DISPUTED in cme.bank_rels(doc)
@@ -928,8 +949,9 @@ def test_the_disputes_come_with_the_bank_whenever_its_claims_are_signed(tmp_path
         assert hub.sh(asked["run"])[0] == 0
     assert cme.bank_read(nxt.path, info, st, [point])["state"] == "ok"
     seen = dict({k: row[k] for k in cme.CLAIMS_SEEN}, standing="contested")
-    for day, counts in (("04", {"doubt": 1, "applied": 0}), ("05", {"applied": 1})):
-        sig = summed(entry(cid), point=row["point"], seen=seen, at="2026-11-%sT09:00:00.000Z" % day)
+    for days, counts in (([], {"doubt": 1, "applied": 0}), (["2026-11-04"], {"applied": 1})):
+        seen["doubt"] = cme.claim_doubt([], days)
+        sig = summed(entry(cid), point=row["point"], seen=dict(seen), at="2026-11-05T09:00:00.000Z")
         deck_file(nxt, [sig], read="2026-11-06T10:00:00Z")
         with open(cme.claims_bank_file(nxt.path, point), encoding="utf-8") as fh:
             rows, _ = cme.read_bank_file(fh.read(), point=point)
@@ -1029,3 +1051,40 @@ def test_a_card_held_for_its_own_text_is_nobodys_to_sign(context, asked):
     e = {"card": said, "claims": names[:1], "all": names}
     assert cme.signing_frees({}, e) is asked
     assert cme.signing_frees({}, dict(e, claims=names)) is True  # both signed: the context is free
+
+
+def test_a_bank_on_the_page_shows_what_puts_a_claim_in_doubt_and_the_entry_says_so(tmp_path):
+    """Both in the claims of the bank's parts and in one behind a card, which does not hold them (#775)."""
+
+    def doubt(files, db):
+        rests = {
+            r["id"]: r
+            for k, c in db.items()
+            if k.startswith("cards/")
+            for r in c.get("rests_on") or []
+            if r["standing"] == "contested"
+        }
+        (cid,) = rests
+        for c in db.values():  # on both its cards
+            for r in c.get("rests_on") or []:
+                r["standing"] = "contested" if r["id"] == cid else r["standing"]
+        sub = rests[cid]["point"].split("#")[0]
+        part = files["data/bank/%s.json" % cme.bank_part(sub)]["files"]
+        rows = [
+            {"claim": cid, "date": "2026-12-0%d" % n, "verdict": v, "says": "It says %d mg." % n}
+            for n, v in ((1, "agree"), (2, "disagree"))
+        ]
+        lines = [json.loads(x) for x in part["claims/WID/%s.jsonl" % sub].splitlines()]
+        lines = [dict(c, standing="contested") if c["id"] == cid else c for c in lines]
+        part["claims/WID/%s.jsonl" % sub] = "".join(json.dumps(c) + "\n" for c in lines)
+        part["readings/WID/%s.jsonl" % sub] = "".join(json.dumps(r) + "\n" for r in rows)
+        at = "data/bank/%s.json" % cme.bank_part(cme.BANK_CANDIDATES)
+        held = files.setdefault(at, {"files": {}})["files"]
+        held[cme.BANK_DISPUTED] = json.dumps({"claim": cid, "date": "2026-12-03"}) + "\n"
+        doubt.said = cme.claim_doubt(rows, ["2026-12-03"])
+
+    out = view(tmp_path, ["sg-more"], change=doubt)
+    n = row_of(out, "It says 2 mg.")
+    assert "by your dispute" in out.seen("sg-row-" + n)
+    (s,) = entries(view(tmp_path, ["sg-more", "sg-sign-" + n, *YES], change=doubt))
+    assert s["seen"]["standing"] == "contested" and s["seen"]["doubt"] == doubt.said

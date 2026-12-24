@@ -138,6 +138,7 @@ from .signatures import (
     SIGNING_SETTLED,
     own_signing,
     signing_answers,
+    signing_here,
     signing_keep,
     signing_settled,
     signing_state,
@@ -833,7 +834,7 @@ def _save_bank(work, st, rnd, created, warnings):
 def _save_answers(work, st):
     """The claims the round's keys rest on, for a signing page of the learner's own, which shows
     them after those behind a card (#841): into the ledger (in place), by id and point."""
-    if not own_signing(st):
+    if not signing_here(st):
         return
     parts, cited, figures = round_claims(work) or {}, {}, {}
     for name in SEALED_FILES:

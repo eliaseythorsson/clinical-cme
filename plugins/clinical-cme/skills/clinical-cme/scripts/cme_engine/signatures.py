@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """One physician's entry on a claim: its form, its sum, what it does to a bank (ADR 0033, 0044)."""
 
+import datetime
 import hashlib
 import json
 
@@ -11,7 +12,10 @@ from .claims_format import (
     CLAIM_ID_RE,
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
+    claim_at_key,
     claim_at_ok,
+    claim_doubt,
+    claim_exact,
     claim_signature_key,
     claims_reduce,
 )
@@ -112,8 +116,18 @@ def claims_signature_problem(sig):
     return None
 
 
+def signature_digest(sig):
+    """The digest of the wording that an entry of the Signing view was made on (`seen.digest`: all of
+    claim_exact, #775), or None: an entry made on a card, or before there were digests."""
+    seen = sig.get("seen")
+    return seen.get("digest") if isinstance(seen, dict) else None
+
+
 def claim_seen(claim, sig):
-    """Whether `claim` still says what was shown when the owner signed it there (#757)."""
+    """Whether `claim` still says what was shown when the owner signed it there (#757): the whole
+    wording by its digest where the entry has one (#775), else statement, place and address."""
+    if signature_digest(sig) is not None and signature_digest(sig) != claim_exact(claim):
+        return False
 
     def flat(v):
         return " ".join(str(v or "").split())
@@ -128,19 +142,57 @@ def claim_in_doubt(claim):
 
 
 def signature_settles(sig, claim, disputed=None):
-    """Whether the entry was made where `claim` was shown as being in doubt: only then may a
-    signature lift it (the signing page; a card never offers it). A reading that disagrees, dated
-    after the day of the entry, is one the signer never saw: it does not; nor does an entry made on or
-    before `disputed`, the day of the last dispute on the claim (ADR 0044)."""
-    if disputed and sig["at"][:10] <= disputed:
-        return False
+    """Whether the entry was made where `claim` was shown as being in doubt, with every reading that
+    disagrees and every dispute that is on it now (`disputed`: their days) on the screen (`seen.doubt`,
+    #775): only then may a signature lift it (the Signing view; a card never offers it). One that came
+    after what the signer saw, whatever its day, he settles by a new entry (ADR 0044)."""
     seen = sig.get("seen")
-    later = any(
-        r.get("verdict") == "disagree" and str(r.get("date") or "") > sig["at"][:10]
-        for r in claim.get("readings") or []
-        if isinstance(r, dict)
+    return (
+        isinstance(seen, dict)
+        and seen.get("standing") in CLAIMS_DOUBT
+        and claim.get("standing") not in ("withdrawn", "lapsed")
+        and seen.get("doubt") == claim_doubt(claim.get("readings"), disputed)
     )
-    return isinstance(seen, dict) and seen.get("standing") in CLAIMS_DOUBT and not later
+
+
+# A list is published some minutes after it was made, and a page that stands open shows the one before
+# until then: it is taken for seen an hour after its time.
+LIST_SEEN_AFTER = datetime.timedelta(hours=1)
+
+
+def signed_on_old_words(claim, sig, lists, own=()):
+    """Whether a sign or an edit made on the owner's older page, which says nothing of the words it was
+    made on, was made on others than the bank holds (#775), as the bank's own merge judges it: the
+    claim was changed since the list it was made on, the last of `lists` (the times of those the page
+    has had) by the entry's time; or the entry is older than every list known. `lists` None: nothing is
+    known of them, and only a change since the entry itself counts. A change dated by its day alone
+    may have been made at any time of it. An earlier edit of the owner's own, on either page (`own`: their
+    moments, claim_at_key), is no change he does not know of: his later word stands."""
+    if sig["action"] not in ("sign", "edit") or signature_taken(claim, sig):
+        return False
+    at = claim_at_key(sig["at"])[:19]
+    his = {t for t in own if t < claim_at_key(sig["at"])}
+    changed = [str(h.get("at")) for h in claim.get("history") or [] if isinstance(h, dict)]
+    changed = [t for t in changed if claim_at_key(t) not in his]
+    since = at
+    if lists is not None:
+        shown = [claim_at_key(x)[:19] for x in lists if claim_at_ok(x)]
+        shown = [x for x in shown if _moment(x) + LIST_SEEN_AFTER <= _moment(at)]
+        if not shown:
+            return True
+        since = max(shown)
+    for t in changed:
+        if len(t) == 10 and t >= since[:10]:
+            return True
+        if len(t) > 10 and claim_at_ok(t):
+            t = claim_at_key(t)[:19]
+            if t > since or (t == since and lists is not None):
+                return True
+    return False
+
+
+def _moment(at):
+    return datetime.datetime.strptime(at, "%Y-%m-%dT%H:%M:%S")
 
 
 def signature_taken(claim, sig):
@@ -189,6 +241,12 @@ def own_signing(st):
     return (st.get("config") or {}).get("claims_signing") == SIGNING_OWN and own_bank(
         st
     ) is not None
+
+
+def signing_here(st):
+    """Whether the Signing view of the learner's page shows a bank of their own: signing is theirs there
+    (own_signing), or they still have a signing page of the owner's kind beside it (#775)."""
+    return own_bank(st) is not None and bool((st.get("config") or {}).get("claims_signing"))
 
 
 def signing_state(st):
@@ -246,7 +304,7 @@ def signing_settled(st, ids):
     not take is shown by the page as refused."""
     state, ids = signing_state(st), {x for x in ids if isinstance(x, str)}
     done = state.get(SIGNING_SETTLED) or []
-    if not own_signing(st) or not ids - set(done):
+    if not signing_here(st) or not ids - set(done):
         return False
     st[SIGNING_KEY] = dict(
         state,
@@ -298,7 +356,7 @@ def signing_waits(waiting):
 def signing_waits_doc(st, waiting, used=()):
     """(SIGNING_WAITS_FILE's text, its checksum) for a page of one's own, (None, None) without:
     `claims` that cards wait for and, first in the view, `use`: `used` (cards.claims_in_use)."""
-    if not own_signing(st):
+    if not signing_here(st):
         return None, None
     doc = {"schema": 1, "claims": signing_waits(waiting)[0], "use": list(used)}
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
@@ -309,12 +367,16 @@ def signing_waits_doc(st, waiting, used=()):
 def signing_for_page(st, waiting=(), used=()):
     """What cards/index.json says of a page of one's own (#841), {} for any other learner:
     `signing_own` {"bank": where the bank lies, "merged", "refused", "answers", "waits": whether
-    SIGNING_WAITS_FILE names claims that cards wait for, "use": whether it names claims in use (#842)}."""
-    if not own_signing(st):
+    SIGNING_WAITS_FILE names claims that cards wait for, "use": whether it names claims in use (#842)}.
+    For the owner of a signing page beside it `signing_list` holds `bank`, `waits`, `use` and `answers`
+    alone: the weekly merge carries his signatures, and `deck/signing` says how far (#775)."""
+    if not signing_here(st):
         return {}
     refused = signing_state(st).get("refused")
-    out = {"bank": own_bank(st).kind, "merged": signing_merged(st)}
-    if isinstance(refused, dict) and refused:
+    own, out = own_signing(st), {"bank": own_bank(st).kind}
+    if own:
+        out["merged"] = signing_merged(st)
+    if own and isinstance(refused, dict) and refused:
         out["refused"] = refused
     rows, without = signing_waits(waiting)
     if rows:
@@ -329,4 +391,4 @@ def signing_for_page(st, waiting=(), used=()):
     ]
     if answers:
         out["answers"] = answers
-    return {"signing_own": out}
+    return {"signing_own" if own else "signing_list": out}

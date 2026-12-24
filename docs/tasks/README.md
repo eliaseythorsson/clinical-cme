@@ -135,6 +135,58 @@ bank> says." Then start the old task again. Signatures from the signing page nee
 task goes by its own time.
 To try the move again later, first have the folder `state/` taken out of the private bank.
 
+## From the older signing page to the Signing view
+
+The Signing view of your Clinical CME page now does what the older page "Clinical CME signing" does, for the
+whole bank (#775, #841). Do this after "The move to the private bank", steps 1 to 5. Your older page stays as it
+is and goes on working all the time. About 15 minutes, and one run of the weekly task.
+
+1. **The bank's tools.** In a chat with `<private bank>` (push) added, say: "Land the branch
+   tools/signing-view-775 of <private bank> with its tools/bank_push.py --main." Not before the last copy
+   of the public bank is done: a copy stops when it finds the tools changed. Do it
+   straight after #904 is merged, with no weekly run between: the task's new steps need these tools.
+2. **The list.** Start claims weekly by hand, or wait for Sunday. Its report says that the list was published. Nobody but
+   you may be able to open your Clinical CME page: **the list is your whole claims bank, and whoever can open
+   the page can read all of it.** See "Before you share the page" below.
+3. **The page.** Update the plugin and play your next round; the page renews itself at the end of it. Then
+   open **Signing**: doses in use stand first, then claims in doubt. Everything you have signed is there, under
+   **Filter**, Standing "Signed".
+4. **Your comments and source texts.** In a chat, say: "Bring my comments and source texts from my older signing
+   page to my Clinical CME page, as 'Bringing his notes over' in tools/signatures_prompt.md of <private bank>
+   says." They are copied; the older page keeps its own.
+5. **Try it.** Sign, correct and reject a few claims there. After the next weekly run each is in the bank, or
+   stands under "Not taken by your bank" with the reason. You can use both pages meanwhile. When you
+   correct a claim here and later on the older page, the later one stands. When you correct it on the older page first and then
+   here, before the list here has been made anew, the one here is not taken: it was made on words you had changed
+   yourself. The claim then stands under "Not taken by your bank" as it is now, and you can correct it again there.
+6. **When you are content**, say in a chat with the skill and `<private bank>` added: "Set up signing on my page: it takes
+   the place of my signing page." From then on what you sign goes into the bank after each prepared round. Your
+   last entries on the older page are still taken by the next weekly run, so leave that page until then. Whether and
+   when it is deleted is yours to say.
+
+**Before you share the page**, with one person or with many, say in a chat: "Take my claims bank off my page",
+and wait until it is done. Do the same with the older signing page: "Take the queue off my older signing page." In that chat Claude
+takes away every file under `data/signing` (`signing_list.py --take-off`), or `data/queue.json`.
+What this does, and what it does not:
+
+- The version of the page made then no longer holds the list, nor do those after it.
+- The versions made before still hold it. Nothing removes a file from them. If the page is shared at an earlier
+  version, those people go on seeing that one, list and all, until you move the shared version forward in the
+  page's share menu. Whether people you share the page with can open other earlier versions is not known to us: take it that
+  they can. The sure way is never to share this page, and to give others a page of their own.
+- What somebody has read or saved is not undone.
+- If you have shared it first, stop sharing it at once, then have the list taken off. The weekly task looks too: it takes the
+  list off a page that others can open and says so first in its report, but that may be up to a week later.
+
+A signature counts only while nobody else can open the page, whether the list is there or not.
+
+**The older page and your rounds.** Until the weekly task has merged what you sign there, your rounds use it at once. They hold it
+to the same check as the task: a signature made on words that have changed since is not used, and you are asked again.
+
+**The way back.** Until step 6 there is nothing to undo: use the older page. To have the list taken away, say: "Take
+my claims bank off my page." After step 6, say: "Set claims_signing back to my older
+signing page", with its link. No signature is lost either way.
+
 ## Trial runs
 
 A trial (a smaller run, or one that measures) is a **one-off task of its own** whose prompt holds

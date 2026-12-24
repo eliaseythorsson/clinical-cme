@@ -8,6 +8,13 @@ var DeckCount = (function(){
   const canon = (v) => v === undefined || v === null ? "null" : Array.isArray(v) ? "[" + v.map(canon).join(",") + "]"
     : typeof v === "object" ? "{" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => canon(k) + ":" + canon(v[k])).join(",") + "}"
     : JSON.stringify(v).replace(/[\x7f-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  // what a signature is made on, letter for letter: the engine's claim_exact, and the bank's own (`seen.digest`, #775)
+  const EXACT = ["kind", "statement", "source", "locator", "url", "fulltext_url"];
+  const exactOf = (c) => sha256("[" + EXACT.map(k => spaced(c[k])).join(", ") + "]").slice(7, 39);
+  const spaced = (v) => v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => canon(k) + ": " + spaced(v[k])).join(", ") + "}" : canon(v);
+  // every reading that disagrees ({date, says}) and the days of the disputes, as they stood on the screen: the
+  // engine's claim_doubt (`seen.doubt`)
+  const doubtOf = (differ, days) => sha256(canon([differ.map(r => canon([r.date, r.says])).sort(), days.slice().sort()])).slice(7, 39);
   function sha256(text){                                 // of ASCII text: canon leaves nothing else
     const rot = (x, n) => x >>> n | x << 32 - n, K = [], H = [];
     for (let n = 2; K.length < 64; n++) {
@@ -40,5 +47,5 @@ var DeckCount = (function(){
   }
   const sumOf = (s) => sha256(canon(Object.fromEntries(SUMMED.map(k => [k, s[k] ?? null]))));
   function countOf(sigs){ const sums = sigs.map(s => String(s.sum || "")).sort(); return {count: sums.length, sum: sha256(sums.join("\n"))}; }
-  return {COUNT, sha256, canon, sumOf, countOf};
+  return {COUNT, exactOf, doubtOf, sha256, canon, sumOf, countOf};
 })();

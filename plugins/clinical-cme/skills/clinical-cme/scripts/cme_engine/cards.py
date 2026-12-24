@@ -60,6 +60,7 @@ from .signatures import (
     own_signing,
     signing_figures,
     signing_for_page,
+    signing_here,
     signing_keep,
     signing_texts,
     signing_waits_doc,
@@ -2331,7 +2332,7 @@ def keep_in_use(st, card, claims):
     """A card released on `claims` (`<id>@<point>`), figures that two readings agree on: kept in full
     for signing, when the learner signs on their own page."""
     ids = {signature_claim(x)[0] for x in claims}
-    if own_signing(st):
+    if signing_here(st):
         signing_keep(st, [c for c in card.get(CARD_CLAIMS) or [] if c.get("id") in ids])
 
 
@@ -2863,7 +2864,7 @@ def signing_index(st, led):
     index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
     if deck_signing(st) and led.get("signing"):
         index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
-        used = claims_in_use(st) if own_signing(st) else []
+        used = claims_in_use(st) if signing_here(st) else []
         index.update(signing_for_page(st, cards_to_free(st), used))  # #841, #842
     return json.dumps(index, ensure_ascii=False, indent=1) + "\n"
 
@@ -2906,9 +2907,9 @@ def refresh_signing(work, st):
     Whether they did."""
     asked = signing_waits_doc(st, cards_to_free(st), claims_in_use(st))[1]
     led = deck_ledger(st)
-    if not own_signing(st) or not led.get("signing") or asked == led.get(SIGNING_WAITS_SENT):
+    if not signing_here(st) or not led.get("signing") or asked == led.get(SIGNING_WAITS_SENT):
         return False
-    return set_signing(work, st)
+    return set_signing(work, st) or deck_home(st) == "page"
 
 
 def signing_lost(st):
@@ -3088,7 +3089,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         # #137: a deck page already current is left alone
         if own and not deck_page_current((deck or {}).get("summary")):
             put("index.html", deck_page())
-        if own_signing(st) and led.get("signing") and (waits_sum or asked):
+        if signing_here(st) and led.get("signing") and (waits_sum or asked):
             put(SIGNING_WAITS_FILE, waits)  # an empty list too, once it had one
             led[SIGNING_WAITS_SENT] = waits_sum
         put("cards/index.json", signing_index(st, led))

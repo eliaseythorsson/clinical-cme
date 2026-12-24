@@ -293,5 +293,7 @@ the page: while it is shared nothing on it counts, and an editor could change it
 - **Read** when a round is prepared: `claims` prints how (`signed.deck`, `preparing.md`), and by the
   weekly merge (`claims-weekly`), which carries it into the bank as it does the signing page's. Only a
   deck that nobody else may open or write is read. An entry the bank did not take is said on the card.
+- **For the exact words**: an entry of the view holds a digest of them (`seen.digest`); one made on other
+  words, or on a doubt it did not show, does not count, and the claim is shown again (#775).
 - **On both pages**: the later entry stands. The signing page shows nothing of the deck's until the
   weekly merge, after which the claim no longer waits there.
