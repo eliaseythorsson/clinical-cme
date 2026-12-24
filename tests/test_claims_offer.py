@@ -186,10 +186,11 @@ def test_a_claim_both_contested_and_under_dispute_is_named_past_the_likest_conte
 
 
 def test_a_signed_statement_without_a_dose_or_figure_is_named_too():
-    rows = [made(n, "CARD-01a#1", "Sprockets need grease on day %d.") for n in range(300)]
-    rows += [made(400, "CARD-01a#1", "Kettles sing, %d.", tier=3, standing="signed")]
+    text = "Whether sprockets need grease on day %d."
+    rows = [made(n, "CARD-01a#1", text) for n in range(40)] + [made(100 + n) for n in range(300)]
+    rows += [dict(made(500, "CARD-01a#1", standing="signed"), statement="Kettles sing.")]
     got, more = offer(rows)
-    assert "c0400" not in ids(got) and named(more, "signed") == ["c0400"]
+    assert "c0500" not in ids(got) and named(more, "signed") == ["c0500"]
 
 
 def test_the_doses_thresholds_and_contraindications_left_out_are_counted():
