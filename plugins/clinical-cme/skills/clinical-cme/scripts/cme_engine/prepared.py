@@ -62,10 +62,11 @@ from .claims_format import (
 )
 from .claims_search import claims_found_ok
 from .claims_signing import claims_signing
-from .claims_used import SIDE_KEY, claims_used, side_searches
+from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
+    CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
     LADDER_STEPS,
     LIVE_FINDINGS_FILE,
@@ -1261,7 +1262,13 @@ def _round_claims(work):
 
 def drop_round_claims(work):
     """A round begins: nothing of an earlier round's claims or submission stays in the folder."""
-    for name in (ROUND_CLAIMS_FILE, CLAIMS_SUBMISSION_FILE, LIVE_FINDINGS_FILE, CLAIMS_CLOSE_FILE):
+    for name in (
+        ROUND_CLAIMS_FILE,
+        CLAIMS_SUBMISSION_FILE,
+        LIVE_FINDINGS_FILE,
+        CLAIMS_CLOSE_FILE,
+        CLAIMS_SEARCHES_FILE,
+    ):
         path = os.path.join(work, name)
         if os.path.isfile(path):
             os.remove(path)
@@ -1281,7 +1288,7 @@ def _graded_parts(rnd):
 
 def round_claims_used(work, rnd):
     """The session document's `claims_used` (claims_used.py), None with nothing to say."""
-    return claims_used(_round_claims(work), _graded_parts(rnd))
+    return claims_used(_round_claims(work), _graded_parts(rnd), live_claims(work))
 
 
 def round_submission(work, st, rnd, created, warnings=None):

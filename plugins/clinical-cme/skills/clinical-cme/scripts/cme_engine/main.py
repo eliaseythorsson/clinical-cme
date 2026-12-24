@@ -676,6 +676,7 @@ def build_parser():
     s.add_argument("--subjects")
     s.add_argument("--subtopic")
     s.add_argument("--index", action="store_true")
+    s.add_argument("--used", action="append", nargs=2, metavar=("ID", "WHY"))
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")
