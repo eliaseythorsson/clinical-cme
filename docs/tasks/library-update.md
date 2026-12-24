@@ -11,12 +11,19 @@ The hard rule: guideline wording and PDFs live only on the owner's Mac and in th
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The report below
 holds file names, types, counts and tags only.
 
+**Which bank** (#843). This file names the public bank, `clinical-cme-claims`. When the bank in use is
+the owner's private one (README, "The move to the private bank"; his scheduled claims weekly's prompt
+names it, and he can say), read that repository for it in every step: it must be added to this chat for
+push, `gh api repos/<private bank> --jq .private` must print `true`, else stop. An edition he confirms
+(step 8) is then committed on a branch there and pushed with the bank's own `python3
+tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
+
 ## Steps
 
 1. **Preflight.** The library folder is added (`ls` it; it holds the documents). `gh api
    repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `git ls-remote
    https://github.com/eliaseythorsson/clinical-cme-claims HEAD` prints a hash (the bank, read:
-   step 2 clones it). `pdftotext` exists.
+   step 2 clones it; for a private bank in use, its own two checks above instead). `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
    the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,
