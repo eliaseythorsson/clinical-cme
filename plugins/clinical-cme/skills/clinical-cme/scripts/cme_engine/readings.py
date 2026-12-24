@@ -41,9 +41,21 @@ _NUMBER_WORDS = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
     "sixteen seventeen eighteen nineteen twenty"
 )
-_WORDS = {w: str(n) for n, w in enumerate(_NUMBER_WORDS.split())}
-_WORDS.update(thirty="30", forty="40", fifty="50", sixty="60", seventy="70", eighty="80")
-_WORDS.update(ninety="90", once="1", twice="2", thrice="3", half="0.5", quarter="0.25")
+_WORDS = dict(
+    {w: str(n) for n, w in enumerate(_NUMBER_WORDS.split())},
+    thirty="30",
+    forty="40",
+    fifty="50",
+    sixty="60",
+    seventy="70",
+    eighty="80",
+    ninety="90",
+    once="1",
+    twice="2",
+    thrice="3",
+    half="0.5",
+    quarter="0.25",
+)
 _WORD_RE = re.compile(r"\b(?:%s)\b" % "|".join(_WORDS), re.I)
 
 _UNIT_FORMS = (

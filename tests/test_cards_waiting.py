@@ -232,7 +232,7 @@ def test_the_list_is_capped_oldest_first():
 
 
 def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(tmp_path):
-    config = {"claims_first": True, "claims_signing": SLUG}
+    config = {"claims_first": True, "claims_signing": SLUG, "signed_only": True}
     w = Learner(tmp_path / "w").setup(tmp_path, config=dict({"mcqs": 1}, **config))
     seed(
         w.store("data", "state.json"),
@@ -357,12 +357,14 @@ def test_a_card_on_a_dose_and_another_round_claim_is_released_when_the_dose_is_s
 
     st = {"cards_waiting": [e]}
     assert cme.claims_cards_signed(bank(), st, path) == {"waiting": 1, "signed": 1}
-    # the dose not signed yet: it keeps waiting
+    # the dose not signed yet: it keeps waiting where signatures are required (#840)
+    strict = dict(st, config={"signed_only": True})
     unsigned = bank_of(
         claim(dose, "WID-01a", "corroborated", kind="dose"),
         claim(plain, "WID-01a", "checked", kind="recommendation"),
     )
-    assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0}
+    assert cme.claims_cards_signed(unsigned, strict, path) == {"waiting": 1, "signed": 0}
+    assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0, "unsigned": 1}
     # the other claim withdrawn, lapsed, contested, disputed or missing: it is not released
     for standing in ("withdrawn", "lapsed", "contested"):
         assert cme.claims_cards_signed(bank(standing), st, path)["signed"] == 0, standing

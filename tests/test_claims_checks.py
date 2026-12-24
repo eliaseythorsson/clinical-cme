@@ -15,6 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from second_reading import verdict_line
 from test_author_claims import cite
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
@@ -1038,9 +1039,10 @@ def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path
     assert verified["date"] == "2025"
 
 
-def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=()):
+def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=None, **how):
     """A part whose first card rests on the first of `claims` (qc2, a plain one, carries the
-    second card), every claim confirmed unless `verdicts` says otherwise: the evidence text."""
+    second card), every claim confirmed unless `verdicts` says otherwise, by a second reading that
+    agrees unless `readings` ({id: fields of its verdict line}) says otherwise: the evidence text."""
     tmp_path.mkdir()
     folder = folder_with(
         tmp_path,
@@ -1050,14 +1052,17 @@ def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=()):
     )
     new = [c for c in claims + [claim("qc2")] if c["id"].startswith("qc")]
     verdicts = dict({c["id"]: "confirmed" for c in new}, **(verdicts or {}))
-    rows = [{"id": i, "verdict": v} for i, v in verdicts.items()]
+    by_id = {c["id"]: c for c in new + list(claims) + list(plan_claims)}
+    rows = [
+        dict(verdict_line(by_id[i], v), **(readings or {}).get(i, {})) for i, v in verdicts.items()
+    ]
     for r in rows:
         if r["verdict"] != "confirmed":
             r["says"] = "the page says widgets are tuned once a month"
     write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
-    cme.checks_compose(folder, {}, "2026-12-13")
+    cme.checks_compose(folder, {}, "2026-12-13", **how)
     return read(folder, "evidence_questions.md")
 
 
@@ -1069,8 +1074,14 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     text = compose_one_card(tmp_path / "a", [claim("qc1", kind="dose", tier=3)])
     v = cme.card_verdict(text, "widget/tuning/0")
     assert v["verdict"] == "dropped" and "second, independent source" in v["reason"]
-    text = compose_one_card(tmp_path / "b", [claim("qc1", kind="dose", origin="library")])
+    own = [claim("qc1", kind="dose", origin="library")]
+    text = compose_one_card(tmp_path / "b", own, signed_only=True)
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    text = compose_one_card(tmp_path / "b2", own)  # no signature required, two readings (#840)
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "verified"
+    text = compose_one_card(tmp_path / "b3", own, readings={"qc1": {"reading": None}})
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "dropped" and "second reading" in v["reason"]
     unsigned = "a dose or threshold is keyed and carded only once a physician has signed it"
     b1 = bank("b1", "corroborated", kind="dose")
     b1["uses"] = {"key": False, "teach": True, "card": False, "why": [unsigned]}

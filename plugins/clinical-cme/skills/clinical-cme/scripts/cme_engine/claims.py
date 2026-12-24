@@ -540,13 +540,14 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             for cid in ids
         )
 
-    def agreed(e, cid):
+    def agreed(e, cid, waited):
         """Whether a waiting card's claim holds without a signature (#840): sound, and read alike by
-        two helpers; one whose second reading did not agree (`reread`) only once a later round has
-        read it and does."""
+        two helpers, as the round that wrote the card found of a claim the card waits for. One it did
+        not (`reread`, or a claim the card did not wait for) only once a later round has read it and
+        agrees."""
         if not claim_card_unsigned(bank, cid):
             return False
-        return e.get("reread") is not True or have[cid]["standing"] == "corroborated"
+        return waited and e.get("reread") is not True or have[cid]["standing"] == "corroborated"
 
     def claims_of(e):
         return (
@@ -576,7 +577,7 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             facts.append(e["card"]["fact"])
             on[e["card"]["fact"]] = signed_on(ids)
         elif not signed_only(st) and all(
-            carries(cid, cid in waited) or agreed(e, cid) for cid in ids
+            carries(cid, cid in waited) or agreed(e, cid, cid in waited) for cid in ids
         ):
             unsigned.append(e["card"]["fact"])
     for e in released:

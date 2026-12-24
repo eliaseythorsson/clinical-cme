@@ -179,7 +179,7 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
         "c2": (True, True, True),  # corroborated, tier 1 mechanism
         "c3": (True, True, True),  # a signed dose
         "c4": (False, False, False),  # contested: nothing until read again
-        "c7": (True, False, False),  # a dose not signed
+        "c7": (True, True, True),  # a dose not signed, two readings agreeing (#840)
     }
     # contested: always read again, and once confirmed it may carry the key (issue #422)
     assert got["c4"]["reread"] is True and got["c4"]["reread_why"] == "contested"
@@ -187,7 +187,7 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
     for c in got.values():  # what each may do once confirmed, given only when it is read again
         assert ("if_confirmed" in c) is c["reread"] and ("reread_why" in c) is c["reread"]
     assert any("a later round reads it again" in why for why in got["c1"]["uses"]["why"])
-    assert any("signed" in why for why in got["c7"]["uses"]["why"])
+    assert got["c7"]["uses"]["why"] == []
     assert got["c2"]["applies"] == "point 2" and got["c1"]["applies"].startswith("every point")
     assert got["c1"]["statement"] and got["c1"]["url"] == "https://example.org/c1"
     aside = {c["id"]: c["standing"] for c in item["set_aside"]}

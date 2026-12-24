@@ -1105,8 +1105,6 @@ def with_claims(out, text, st, card, plan):
     known = card_signature(card, plan)
     if known:
         out[CARD_SIGNED] = {"on": known["on"]} if known.get("on") else False
-    else:  # nothing says that a physician has: the source line says that none has (#840)
-        out.setdefault(CARD_SIGNED, False)
     return out
 
 
@@ -1139,7 +1137,7 @@ def note_cards_to_sign(st, sid, released, plan, today):
     listed = {e["fact"] for e in cards_unsigned(st) if e["round"] == sid}
     for c in released or []:
         known = card_signature(c, plan) if c.get(CARD_SIGNED) is False else None
-        if known and known.get("claims") and c["fact"] not in listed:
+        if known and known.get("claims") and not c.get(CARD_UNSIGNED) and c["fact"] not in listed:
             new.append(
                 {"fact": c["fact"], "claims": known["claims"], "round": sid, "made": iso(today)}
             )
@@ -2257,10 +2255,10 @@ def deck_signed(st):
 
 def _found_lately(e, today):
     said = parse_date(e.get("found"))
-    return said is not None and (today - said).days <= SIGNED_SENT_DAYS
+    return bool(said and today) and (today - said).days <= SIGNED_SENT_DAYS
 
 
-def note_deck_signed(st, summary, today):
+def note_deck_signed(st, summary, today=None):
     """`close --deck`: the entries whose mark the deck has taken off leave the ledger: signed, their
     round merged, and their fact no longer in the summary's `unsigned`."""
     left, merged = summary.get("unsigned"), summary.get("merged")

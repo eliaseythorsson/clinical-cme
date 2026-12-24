@@ -28,11 +28,13 @@ from .claims_format import (
     CLAIM_OPTIONAL,
     CLAIM_POINT_RE,
     CLAIM_STATEMENT_MAX,
+    CLAIM_UNSETTLED_WHY,
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
     claim_figures,
     claim_line,
+    claim_needs_signature,
     claim_problems,
     claim_reading_line,
     claim_reading_problems,
@@ -651,8 +653,13 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
             }
         elif verdict is None and isinstance(c.get("uses"), dict):
             out[cid] = c["uses"]
+        got = out[cid]
+        contested = c.get("standing") == "contested" and claim_needs_signature(c)
+        if contested and (got.get("key") or got.get("card")):
+            # read differently before: a physician settles it, whoever reads it again (#840)
+            out[cid] = dict(got, key=False, card=False, why=[CLAIM_UNSETTLED_WHY])
     for c in new:
-        if c["id"] in once and c["id"] in out:
+        if c["id"] in once and c["id"] in out and c["id"] not in bank:
             out[c["id"]] = {"key": False, "teach": True, "card": False, "why": [ONE_READING_WHY]}
     return out
 
