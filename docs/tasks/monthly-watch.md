@@ -58,7 +58,9 @@ write ids, tags, years and links only.
    started before Part C's step 5 has ended.
 3. **Part A.** Follow "Part A: the check", whole, including its push of the results and its one Claude Doc, with `--searches 150`
    in its step 2 and `--seal` in its step 4: the doc's first block is `results.digest`, without
-   which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
+   which Part B refuses the results (#505). Its checkers search the web, and read a page only with the
+   clone's `fetch_source.py`, as the prompt in its step 3 says, never with `WebFetch`: that can wait
+   for an approval nobody is there to give (#605). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
    **3a. Corrections, retractions and old reviews** (#807): follow `docs/article-watch.md`. It uses no
