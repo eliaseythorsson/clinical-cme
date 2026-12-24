@@ -604,9 +604,17 @@ _Avoid_: summary card, knowledge card, fact, row
 The kind of document a claim comes from: guideline or product text (tier 1), trial or systematic review (tier 2), review or teaching article (tier 3). It decides the claim's tier; what rests on tier 3 is shown as **expert opinion**, signed or not (ADR 0033).
 _Avoid_: source quality, evidence level
 
+**Independent source** (of a claim):
+Another document shown to share no author with the claim's own, no study or guideline that both rest on, and neither resting on the other. What is not known on either side, or cannot be compared, is not shown, so the two count as one source (ADR 0033).
+_Avoid_: second source (alone: another title is not enough), different source
+
 **Endorsed**:
 Said of a claim whose document a physician chose for the library. The bank's own word, never a submission's; it says who chose the source, not that anyone checked the claim.
 _Avoid_: approved, signed, trusted
+
+**Two positions** (of a key):
+Where a guideline and an endorsed review disagree on a decision, the key holds both answers; either is a hit when the learner reasons for it, and the feedback sets out both (`either` in the rubric). Never for a dose, threshold or figure (ADR 0033).
+_Avoid_: position note (the learner's own), second answer (an item check's finding), disagreement of readings (contested)
 
 **Claims bank**:
 A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044). Until a user has named one, rounds use the older public bank.

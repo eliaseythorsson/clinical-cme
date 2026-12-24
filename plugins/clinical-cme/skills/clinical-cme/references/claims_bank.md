@@ -14,7 +14,8 @@ standing:
   read nor written.
 - null: none named. The shared bank and its inbox are used as before.
 
-While it is set, `claims_inbox` is not used and nothing goes to anyone else.
+While it is set, `claims_inbox` is not used and nothing goes to anyone else. Nobody is invited to the
+shared bank any more.
 
 What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
 in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's
@@ -26,6 +27,9 @@ learner is told after three tries. Asked to look: name the file and the line to 
 says, and change nothing without their yes.
 
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
+
+`claims-wanted` lists the subjects rounds looked for in the bank in vain, for the next article to add:
+subjects and counts only, kept in the learner's own store and sent to nobody.
 
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).

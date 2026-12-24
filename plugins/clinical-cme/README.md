@@ -152,7 +152,11 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   and, with flashcards on, your cards are kept. Nobody else sees it unless you share it.
-- **The shared claims bank**, only if its owner invited you and you turned **claims first** on:
+- **A claims bank of your own**, only if you turned **claims first** on and named one: the medical
+  facts behind your rounds, each with its source, are kept on your Clinical CME page or in a private
+  GitHub repository of yours. Nobody else sees them.
+- **The older shared claims bank**, only if you were invited to it earlier and have not named a bank of
+  your own (nobody is invited any more):
   the medical facts behind your rounds and those read while grading, each with its source, what
   reading the bank's facts again found, and which of them a dispute of yours put in doubt (you
   were right, or both views hold), go to a page he reads. He sees that they came from you, never

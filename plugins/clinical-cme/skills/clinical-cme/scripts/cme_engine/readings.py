@@ -44,11 +44,18 @@ _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
 
 def _one_spelling(text):
-    """`text` with one spelling of its spaces, minus signs, micro sign, exponents and `×`."""
+    """`text` with one spelling of its spaces, minus signs, micro sign, exponents and `×`. A dash before
+    a number is its minus, with a space between or in a word too, unless a number stands before it."""
     s = " ".join(str(text or "").split())
-    s = re.sub(r"[−–‐‑]", "-", s).replace("μ", "µ").replace("m²", "m2")
+    s = re.sub(r"[‐-―−⁻﹘﹣－➖]", "-", s).replace("μ", "µ").replace("m²", "m2")
     s = re.sub(r"\b10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "10^" + m.group(1).translate(_SUPER), s)
+    s = re.sub(r"(?<!\d)(?<!\d )-\s+(?=\d)|\b(?i:minus|negative)\s+(?=\d)", "-", s)
     return re.sub(r"[×x*]\s*(?=10\^)", "×", s)
+
+
+def _signs_of_number(s):
+    """The characters of `s` that are a number and no plain digit: `½`, `²`, `Ⅳ`."""
+    return [c for c in s if ord(c) > 127 and c.isnumeric()]
 
 
 # ---- numbers
@@ -407,7 +414,7 @@ def explains(form, text):
     is."""
     figures, names, who = form
     s = _one_spelling(text)
-    if re.search(r"\d,\s?\d", s) or _MARK in s:  # 0,125 or 1,125: which is it?
+    if re.search(r"\d,\s?\d", s) or _MARK in s or _signs_of_number(s):  # 0,125 or 1,125: which?
         return "form"
     numerals = set(re.findall(r"\d+(?:\.\d+)*", s))
     numerals |= {str(i) for i, w in enumerate(_NUMBER_WORDS) if re.search(r"(?i)\b%s\b" % w, s)}
@@ -647,7 +654,9 @@ _LIMIT_WORDS = re.compile(  # `aged sixty or over`, `at least three`, `below sev
 def text_measures(text):
     """Whether `text` states a figure with a unit, a comparison or how often: a bare number is none."""
     s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
-    return any(rx.search(s) for rx in (_FIGURE_WORDS, _LIMIT, _LIMIT_WORDS))
+    return any(rx.search(s) for rx in (_FIGURE_WORDS, _LIMIT, _LIMIT_WORDS)) or bool(
+        _signs_of_number(s)
+    )
 
 
 def text_has_figure(text, year=0):
@@ -669,17 +678,23 @@ def text_has_figure(text, year=0):
 # - one the rule asks no second reading of: to its statement likewise, save that the text may leave
 #   out some of it.
 #
+# Before any of these, by a closed rule and no list of dangers (_brings): the text has no word that is
+# neither in the claim's statement nor in the short list _FREE, and it negates what the statement
+# negates. Where the statement has several figures, the text is one unbroken part of it, so that no
+# figure changes its owner.
+#
 # A claim with neither a form nor a signature holds no text that states a figure.
 
 
 def claim_holds(claim, reading, exact=False):
-    """What a text on `claim` is held to: [(`form`, a form) or (`signed` or `said`, its statement)].
+    """What a text on `claim` is held to: [(`form`, (a form, its statement)) or (`signed` or `said`,
+    its statement)].
     `reading`: the form two readers gave of it as it stands, or None; `exact`: two reviewers of the
     whole-library run called exactly this statement right (claim_read_in_run), as a signature does."""
     statement, form = str(claim.get("statement") or ""), read_form(reading)
     if not claim_needs_signature(claim):
         return [("said", statement)]
-    out = [("form", form)] if form and explains(form, statement) is None else []
+    out = [("form", (form, statement))] if form and explains(form, statement) is None else []
     return out + ([("signed", statement)] if exact or claim.get("standing") == "signed" else [])
 
 
@@ -695,16 +710,20 @@ def _no_edition(text):
     return _EDITION.sub(" ", _one_spelling(text))
 
 
-def text_holds(texts, held, year=0, strict=False):
+def text_holds(texts, held, year=0):
     """Whether one of `held` (claim_holds of each claim it cites) holds what a text says of figures and
-    people; true of one that states none. `texts`: the text in one or more orders of its parts.
-    `strict`: any number in it is a figure."""
-    said = _no_edition(texts[0])
-    if not (text_has_figure(said, year) or (strict and _has_number(said))):
-        return True
+    people. `texts`: the text in one or more orders of its parts. One that states no figure is held only
+    to what claims on a figure negate: it may not turn them all round."""
+    if not text_has_number(texts[0], year):
+        said = [w if how != "form" else w[1] for how, w in held if how != "said"]
+        turns = _words(_no_edition(texts[0]))[1]
+        return len(said) < len(held) or not held or any(turns <= _words(x)[1] for x in said)
     for how, what in held:
+        what, statement = what if how == "form" else (what, what)
         for text in texts:
             text = _no_edition(text)
+            if _brings(statement, text):
+                continue
             if how != "form":
                 if _says_as(what, text, how == "signed"):
                     return True
@@ -717,11 +736,25 @@ def text_holds(texts, held, year=0, strict=False):
     return False
 
 
-_NUMBERS = re.compile(r"\d|\b(?!(?:zero|one)\b)%s\b" % _NUMBER_WORD, re.I)
+_NUMBERS = re.compile(  # `one` is a number too, save in `one of`, `the right one`
+    r"\d|\b(?!one\b)%s\b|(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bright )(?<!\bno )\bone\b(?! of\b)"
+    % _NUMBER_WORD,
+    re.I,
+)
 
 
-def _has_number(text):
-    return bool(_NUMBERS.search(_KNOWN_NAME.sub(" ", text)))
+_PARTS = re.compile(  # `by a fifth`, `half of it`, `once`
+    r"\b(?:(?!(?:%s)\b)(?:%s)|(?:fif|six|seven|eigh|nin|ten|hundred|thousand)ths?|fractions?)\b"
+    % ("|".join(_NUMBER_WORDS), _COUNTS),
+    re.I,
+)
+
+
+def text_has_number(text, year=0):
+    """Whether a card or a key states a figure: any number in it is one."""
+    s = _no_edition(text)
+    s = _KNOWN_NAME.sub(" ", s)
+    return text_has_figure(s, year) or any(rx.search(s) for rx in (_NUMBERS, _PARTS))
 
 
 def _any_of(words):
@@ -741,7 +774,7 @@ _NO_WORDS = (  # words that say nothing of what the number counts
 )
 _FIGURE_SAID = re.compile(
     r"(?:(?<![\w])(?P<sign>(?i:%s))\s*)?"
-    r"(?<![\w.,/^])(?P<n>-?\d+(?:\.\d+)*(?:(?:\s+to\s+|\s?[-/]\s?)-?\d+(?:\.\d+)*)?)"
+    r"(?:(?<![\w.,/^])|(?<=[^\W\d_])(?=-))(?P<n>-?\d+(?:\.\d+)*(?:(?:\s+to\s+|\s?[-/]\s?)-?\d+(?:\.\d+)*)?)"
     r"(?:\s?-?(?P<unit>%s(?:(?:\s?/\s?|\s+per\s+)%s)*)(?![\w^]))?"
     r"(?:\s+(?P<often>(?i:%s|every\s+\d+(?:(?:\s+to\s+|-)\d+)?\s+(?:hour|day|week|month)s))\b)?"
     r"(?:\s+(?:(?P<more>(?i:%s))|(?P<less>(?i:%s)))\b)?"
@@ -758,29 +791,46 @@ _FIGURE_SAID = re.compile(
 )
 
 
-def _says(text):
-    """(the figures a text states, the people it names, the other words of the screen _LEFT), read by
-    the same lists as a form; a number no list knows keeps the word after it."""
+_TOKEN = re.compile(  # a figure, or a word: `covid-19` and `SGLT2` are one
+    _FIGURE_SAID.pattern + r"|(?P<word>[^\W\d_]\w*(?:-\d\w*)?(?:['’]\w+)?)"
+)
+
+
+def _in_digits(text):
     s = re.sub(
         r"(?i)\b(%s)\b(?!\s+of\b)" % "|".join(_NUMBER_WORDS),
         lambda m: str(_NUMBER_WORDS.index(m.group(1).lower())),
         _one_spelling(text),
     )
-    s = re.sub(r"(\d),(?=\d{3}\b)", r"\1", s)
-    figures = set()
+    return re.sub(r"(\d),(?=\d{3}\b)", r"\1", s)
+
+
+def _figure(m):
+    """A match of _FIGURE_SAID as it is compared; a number no list knows keeps the word after it."""
+    sign = _SIGN_OF.get(" ".join((m.group("sign") or "").lower().split()), "")
+    after = "≥" if m.group("more") else "≤" if m.group("less") else ""
+    unit = _unit(m.group("unit") or "") or (m.group("unit"), None)
+    often = _often(m.group("often") or m.group("late") or "")
+    n = re.sub(
+        r"(?<=\d)\s*(-|/|\bto\b)\s*(?=-?\d)",
+        lambda r: "/" if r.group(1) == "/" else " to ",
+        m.group("n"),
+    )
+    word = None
+    if not (unit[0] or often):
+        word = re.match(r"\s?-?\s?([^\W\d_]+)", m.string[m.end() :])
+    word = word.group(1).lower() if word else ""
+    return (n, sign + after, unit[0], unit[1] or often, "" if word in _NO_WORDS else word)
+
+
+def _says(text):
+    """(the figures a text states, the people it names, the other words of the screen _LEFT), read by
+    the same lists as a form."""
+    s = _in_digits(text)
+    figures = set(_signs_of_number(s))
 
     def take(m):
-        sign = _SIGN_OF.get(" ".join((m.group("sign") or "").lower().split()), "")
-        after = "≥" if m.group("more") else "≤" if m.group("less") else ""
-        unit = _unit(m.group("unit") or "") or (m.group("unit"), None)
-        often = _often(m.group("often") or m.group("late") or "")
-        n = re.sub(
-            r"\s*(-|/|\bto\b)\s*(?=-?\d)", lambda r: "/" if r.group(1) == "/" else " to ", m[0]
-        )
-        n = re.sub(r"\s+", " ", re.search(r"-?\d[\d.]*(?:(?:/| to )-?\d[\d.]*)?", n).group(0))
-        word = re.match(r"\s?-?\s?([^\W\d_]+)", s[m.end() :]) if not (unit[0] or often) else None
-        word = word.group(1).lower() if word else ""
-        figures.add((n, sign + after, unit[0], unit[1] or often, "" if word in _NO_WORDS else word))
+        figures.add(_figure(m))
         return " " + _MARK + " "
 
     rest = _KNOWN_NAME.sub(lambda m: m.group(0) if m.group(0)[0].islower() else " ", s)
@@ -810,4 +860,60 @@ def _says_as(statement, text, whole):
         return False
     if whole:
         return mine[1:] == theirs[1:]
-    return mine[1] <= theirs[1] and mine[2] <= theirs[2]
+    left_out = theirs[2] - mine[2]  # `after`, with its figure, but never `twice` or `daily`
+    return (
+        mine[1] <= theirs[1]
+        and mine[2] <= theirs[2]
+        and all(re.fullmatch(_NOT, w) for w in left_out)
+    )
+
+
+# ---- what a text brings that its claim's statement has not
+
+_FREE_WORDS = (  # the only words a text may have that its claim's statement has not
+    "a an the this that these those it its of in to for with at on as and or also then when who which "
+    "is are was were be been has have had should must may can so patient patients person persons people "
+    "dose text guideline guidelines guidance edition update recommendation answer correct"
+)
+_TURN_WORDS = "not no never without except unless neither nor non cannot than if but"
+_STOP_WORDS = "avoid stop withhold discontinu contraindicat against off"
+_FREE, _TURNS, _STOPS = (frozenset(w.split()) for w in (_FREE_WORDS, _TURN_WORDS, _STOP_WORDS))
+
+
+def _base(word):
+    """A word without its ending: `given`, `gives` and `give` are one."""
+    word = re.sub(r"['’]s\Z", "", word.lower())
+    word = re.sub(r"(?<=\w{3})(?:ing|ed|en|es|s)\Z", "", word)
+    return re.sub(r"(?<=\w\w)e\Z|(?<=(\w))\1\Z", "", word)
+
+
+def _words(text):
+    """(the figures and words of a text in order, without those of _FREE; what it turns round: each
+    negation with what follows it, `by` and `from` before a figure, the words that stop)."""
+    all_ = []
+    for m in _TOKEN.finditer(_in_digits(text)):
+        word = m.group("word")
+        all_.append(word.lower() if word else _figure(m))
+    kept, turns = [], set()
+    for i, w in enumerate(all_):
+        after = next((x for x in all_[i + 1 :] if x not in _FREE), "")
+        if w in _TURNS or (w in ("by", "from") and isinstance(after, tuple)):
+            turns.add((w, after if isinstance(after, tuple) else _base(after)))
+        if isinstance(w, tuple):
+            kept.append(w)
+        elif w not in _FREE:
+            kept.append(_base(w))
+            if kept[-1] in _STOPS or w.endswith(("n't", "n’t")):
+                turns.add(kept[-1])
+    return kept, turns
+
+
+def _brings(statement, text):
+    """Whether `text` has a word that `statement` has not, turns round what it does not (or leaves out a
+    turn of it), or is no unbroken part of one that states several figures."""
+    (theirs, turned), (mine, turns) = _words(statement), _words(text)
+    if turned != turns or not {w for w in mine if isinstance(w, str)} <= set(theirs):
+        return True
+    if sum(isinstance(w, tuple) for w in theirs) < 2:
+        return False
+    return not any(theirs[i : i + len(mine)] == mine for i in range(len(theirs)))

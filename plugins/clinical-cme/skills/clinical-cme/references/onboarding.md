@@ -207,27 +207,8 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
-Claims first, only for a learner the claims bank's owner invited (they say so, or give the inbox
-page he shared with them; otherwise do not ask; off is the default): show this, as its own
-paragraph:
-
-> **Claims first** (off unless you say yes). Each round is written from short claims, in our own
-> words with their sources, checked against those sources. With it on, every round's checked
-> claims, and what its re-reads found, always go to the public claims bank, through the inbox
-> page you were invited to. So do facts read while grading, and which bank claims a dispute of
-> yours put in doubt, with its outcome (you were right, or both views hold); this cannot be turned
-> off while claims first is on. Nothing about you goes into the bank: no answers, scores or
-> profile. The bank's owner sees who submitted what.
->
-> **Reading the bank again** (on): each preparation also reads up to three bank claims again
-> against their sources. It helps keep the bank right and costs about a minute. Say "no
-> re-reading" to turn it off.
->
-> Turn claims first on?
-
-Yes → `claims_first` true and `claims_inbox` the inbox page's slug or link; "no re-reading" →
-`claims_reread` false. Not invited, claims first is not offered here; asked for later, see
-`requests.md` (Claims first).
+Claims first is not offered here (off is the default); asked for later, see `requests.md` (Claims
+first).
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
 in, and the questions and grading are only as good as that model: rounds are meant for Claude
@@ -285,7 +266,6 @@ pick other numbers, here or on the page.
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Cards per round named (1 to 100) | `cards_per_round` n (default 40, Economy 20) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
-| Claims first, invited (inbox page given); no re-reading | `claims_first` true, `claims_inbox` the page's slug or link; `claims_reread` false (default true) |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_settings.md` §1.1); later `start`/`open --utc-offset` keep it current |
 

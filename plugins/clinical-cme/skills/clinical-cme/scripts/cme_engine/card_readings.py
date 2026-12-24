@@ -87,7 +87,7 @@ def card_texts(card):
 def card_holds(card, held):
     """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
     figure the card states, and its patients; true of a card that states none (#840)."""
-    return text_holds(card_texts(card), held, _card_year(card), strict=True)
+    return text_holds(card_texts(card), held, _card_year(card))
 
 
 def first_form(card, evidence):

@@ -218,6 +218,20 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
     assert cme.folder_claim_ids(w.p("next")) == {"c1", "c2", "c3", "c4", "c7", "c8"}
 
 
+def test_a_claim_of_a_point_newer_than_the_ledgers_blueprint_holds_for_the_subtopic(tmp_path):
+    # issue #808: a ledger keeps its own blueprint, and here it has three points
+    w = learner(tmp_path)
+    first = two_subtopics(w)[0]
+    bank_file(
+        w, first, [claim("c1", first + "#4", "checked"), claim("c2", first + "#3", "checked")]
+    )
+    claims(w)
+    claims(w, "--fetched")
+    item = w.read_json("next", "claims_plan.json")["items"][0]
+    assert [c["applies"] for c in item["claims"]] == ["every point of the sub-topic", "point 3"]
+    assert [p["claims"] for p in item["points"]] == [["c1"], ["c1"], ["c1", "c2"]]
+
+
 def test_a_file_that_fails_the_format_is_refused_in_one_line(tmp_path):
     w = learner(tmp_path)
     sid = plan_subtopics(w)[0][0]

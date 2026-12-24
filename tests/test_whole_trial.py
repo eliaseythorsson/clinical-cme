@@ -381,6 +381,13 @@ def test_a_trial_that_files_fewer_on_a_changed_bank_stays_open(own, monkeypatch,
     assert code == 1 and not got["closed"] and got["problems"] == 0
 
 
+def test_a_shortest_claim_that_says_unless_does_not_keep_a_batch_open(own, capsys):
+    short = dict(PLAIN, statement="Rust makes widget shortage likely unless oiled.")
+    settled(own, short, PLAIN)
+    code, got = close(own, capsys)
+    assert code == 0 and got["closed"] and got["on a changed bank"]["filed"] == got["filed"] == 2
+
+
 def test_the_readings_of_a_claim_written_in_two_parts_are_those_of_its_page(own, monkeypatch):
     claim = dict(DOSE, id="whl-0123456789abcdef", locator="p. 2")
     read = {"u1": [(claim, "a" * 32)], "u2": [(dict(claim, locator="p. 9"), "b" * 32)]}

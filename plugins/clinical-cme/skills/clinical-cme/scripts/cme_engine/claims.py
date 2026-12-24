@@ -479,6 +479,8 @@ def cmd_claims(args):
         for c in chosen:
             cid = c["id"]
             number = c["point"].partition("#")[2]
+            if number and int(number) > len(labels) > 0:
+                number = ""  # a point newer than this ledger's own blueprint (issue #808)
             applies = "point %s" % number if number else "every point of the sub-topic"
             for p in entry.get("points") or []:
                 if not number or p["point"] == c["point"]:

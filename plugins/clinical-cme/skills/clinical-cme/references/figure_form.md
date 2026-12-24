@@ -21,4 +21,3 @@ never from the claim, the card or memory.
 
 **The statement** says the form and no more: figures whole (`5 mg/kg once daily`, `at least 40 mmol/mol`),
 patients whole (`in adults with asthma`), no other number, decimal comma, `about`, `if`, `unless`, `t.d.s.`
-**So does a card or key sentence with a figure**: all figures and patients of one claim it cites.

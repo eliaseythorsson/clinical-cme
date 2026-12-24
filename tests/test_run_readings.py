@@ -162,9 +162,35 @@ def test_a_card_on_it_says_what_the_two_reviewers_read(tmp_path, cloze, goes):
     assert v["verdict"] == "waiting" and bool(v.get("unsigned")) is goes
     bank = cme.bank_from_files([run_claim(checked="2026-12-01")], pair(run_claim()))
     waits = one(made="2026-12-19", all=[CID + "@WID-01a"])
-    waits["claims"], waits["card"] = [CID + "@WID-01a"], dict(waits["card"], cloze=cloze)
+    waits["claims"], waits["card"] = (
+        [CID + "@WID-01a"],
+        dict(waits["card"], cloze=cloze, context="Adults."),
+    )
     st, none = {"cards_waiting": [waits]}, dict(claims_signing=None, unsigned_cards=False)
     assert bool(judged(tmp_path, bank, st, **none)[1].get("unsigned")) is goes
+
+
+@pytest.mark.parametrize(
+    "said, text, goes",
+    [
+        ("Start sprocketol in adults at a T-score of -2.5 or below.", None, True),
+        (
+            "Start sprocketol in adults at a T-score of -2.5 or below.",
+            "Start sprocketol in adults at a T-score of 2.5 or below.",
+            False,
+        ),
+        ("Keep adults at a RASS of 0 to -2.", "Keep adults at a RASS of 0 to 2.", False),
+        (SAID, "Never " + SAID[0].lower() + SAID[1:], False),
+        (SAID, SAID[:-1] + ", also in CKD.", False),
+        (SAID, SAID[:-1] + ", then ½ of that.", False),
+    ],
+)
+def test_a_text_on_it_brings_nothing_and_keeps_the_minus(said, text, goes):
+    """The fourth review of #855: 41 marked claims of the run hold a minus."""
+    c = run_claim(statement=said)
+    bank = cme.bank_from_files([c], pair(c))
+    held = cme.claim_holds(c, None, cme.claim_read_in_run(bank["claims"][0]))
+    assert held and cme.text_holds([text or said], held) is goes
 
 
 def test_a_waiting_card_goes_once_its_claim_was_read_in_the_run(tmp_path):
