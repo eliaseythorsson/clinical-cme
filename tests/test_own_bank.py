@@ -512,6 +512,32 @@ def test_a_bank_on_the_page_grows_with_each_round(tmp_path):
         assert len(name.split(".")[0]) in (2, 5)
 
 
+def test_turn_hands_over_the_pages_files_by_names_that_say_nothing(tmp_path):
+    w = learner(tmp_path, claims_bank="page")
+    page = Page(tmp_path, w)
+    sids = [s for s in plan_subtopics(w)[0] if s]
+    parts = {}
+    for sid in dict.fromkeys(sids):
+        files = {cme.bank_path(sid): bank_text(claim("c-" + sid, sid, "checked"))}
+        parts.setdefault(cme.bank_part(sid), {}).update(files)
+    (page.folder / "data" / "bank").mkdir()
+    for part, files in parts.items():
+        doc = json.dumps(cme.bank_part_doc(part, files))
+        (page.folder / "data" / "bank" / (part + ".json")).write_text(doc)
+    st = page.json("data/state.json")
+    st["claims_page"] = {"parts": {p: cme.bank_part_size(f) for p, f in parts.items()}}
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    asked = turn(w)["next"]
+    assert asked["then"] == "turn --prepare" and "run" not in asked["fetch"]
+    assert asked["fetch"]["read"] and "data/bank/index.json" not in json.dumps(asked)
+    for sid in sids:
+        assert sid not in json.dumps(asked)
+    bring(page, asked["fetch"]["read"])
+    got = turn(w)["next"]["result"]["bank_claims"]
+    assert got["offered"] > 0 and "bank" not in got
+
+
 def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path):
     """The publish of a preparation that merged a round is refused: the parts merged on the old
     page are dropped, the round's document stays listed, and the next preparation merges it."""
