@@ -2016,7 +2016,10 @@ def cards_to_free(st):
 
 # A waiting card that no signature releases, as its own text does not say what its claims do, goes
 # back to the author once: `claims --fetched` finds it (`reword`, claims_cards_signed), puts it on the
-# plan's `cards_rewrite` (reason WORDING) and its claims into claims_plan.json. The round's checks judge
+# plan's `cards_rewrite` (reason WORDING) and its claims into claims_plan.json. He writes a claim of the
+# card's one figure for it: a card says every figure of its claim, so one with several carries no card of
+# one; and a claim from before #840 has no form kept, so read once more it releases nothing, while a new
+# one is read by its writer and the checker in that very preparation. The round's checks judge
 # the new text as any card's: it is released with the round's rewrites, or takes the old one's place in
 # the list when it lacks only a signature. Either way, and when nothing came of it, the entry is marked
 # REWORDED (the round), and is not worded a second time.
@@ -2046,9 +2049,11 @@ def wording_rewrites(st, facts):
         entry["guideline"] = c.get("guideline") or "none"
         entry["claims"] = list(dict.fromkeys(signature_claim(x)[0] for x in waiting_all(e)))
         entry["how"] = (
-            "never released: its text did not say what its claims do. Write it anew from `claims` (in "
-            "claims_plan.json, under `for`: cards_rewrite) and cite them: every figure and patient of one, "
-            "in that claim's words and order"
+            "never released: its text did not say what its claims do. Read the page of `claims` (in "
+            "claims_plan.json, under `for`: cards_rewrite) again and write a new claim, with its `reading`, "
+            "of this card's one figure with its patients and limits; then the card in that claim's words "
+            "and order, citing it alone. The page did not open: write it from `claims` and cite them, every "
+            "figure and patient of one"
         )
         if c["fact"] not in known:
             entry["new"] = True  # no deck has a card on it: the rewrite is no update there

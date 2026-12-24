@@ -12,9 +12,10 @@ import pytest
 import examples
 import test_own_bank
 from examples import cme
-from second_reading import verdict_line
+from second_reading import verdict_line, with_form
 from test_cards import card
 from test_cards_waiting import bank_of
+from test_claims_out import wid
 from test_claims_submit import PLAYED_DAY, save
 from test_deck_signing import SINCE
 from test_finish_prepare import DAY, Next
@@ -245,19 +246,25 @@ def test_a_card_that_updates_one_the_learner_has_stays_an_update():
     "ahead", [False, True]
 )  # the rewrites go when the round is stashed (`--deck`)
 @pytest.mark.parametrize(
-    "signed_only, cloze, end",
+    "signed_only, cloze, end, rests",
     [
-        (False, FITS, "released"),
-        (True, FITS, "to sign"),
-        (False, OFF, "kept"),
-        (False, None, "kept"),
+        (False, FITS, "released", "bank"),
+        (True, FITS, "to sign", "bank"),
+        (False, OFF, "kept", "bank"),
+        (False, None, "kept", "bank"),
+        (False, FITS, "kept", "unread"),
+        (False, FITS, "released", "own"),
+        (False, OFF, "kept", "own"),
     ],
 )
 def test_the_next_preparation_has_the_card_worded_anew_once(
-    tmp_path, monkeypatch, signed_only, cloze, end, ahead
+    tmp_path, monkeypatch, signed_only, cloze, end, rests, ahead
 ):
     """By the engine's own commands on a page's files. The first round's card says 50 mg on a claim of
-    5 mg; the second round's author gets it back with the claim. `cloze`: what he writes (None: nothing)."""
+    5 mg; the second round's author gets it back with the claim. `cloze`: what he writes (None: nothing);
+    `rests`: on the `bank`'s claim, whose first reader left a form; on the same `unread` (a claim from
+    before #840, of which no form is kept: this round's is the first, so the card is lost); or on a
+    claim of his `own`, new, of the card's one figure, as the entry's `how` asks: read twice at once."""
     unkeyed = examples.round_for
 
     def round_for(st, plan):
@@ -302,6 +309,8 @@ def test_the_next_preparation_has_the_card_worded_anew_once(
     st = page.json("data/state.json")
     out_file = "data/claims/%s.out.json" % st["claims_out"][0]["id"]
     (cid,) = [c["id"] for c in page.json(out_file)["claims"] if c["statement"] == DOSE]
+    if rests != "bank":
+        put(figure_forms={})
     page.open(day=DAY2)
     seen = {}
 
@@ -317,9 +326,16 @@ def test_the_next_preparation_has_the_card_worded_anew_once(
         assert all(c["reread"] for c in extra["claims"])  # checked in one session only
         with open(w.p("next", "claims_verdicts_questions.jsonl"), "a", encoding="utf-8") as fh:
             fh.write("".join(json.dumps(verdict_line(c)) + "\n" for c in extra["claims"]))
+        if rests == "own":
+            new = with_form(wid("qc9", kind="dose", statement=DOSE))
+            for name, line in (("claims", new), ("claims_verdicts", verdict_line(new))):
+                with open(w.p("next", "%s_questions.jsonl" % name), "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(line) + "\n")
+            os.remove(w.p("next", cme.CHECKS_LIST % "questions"))  # the list once given is kept
         cme.checks_inputs(w.p("next"), "sealed_questions.md")
         if cloze:
-            how = dict(topic=seen["entry"]["tags"][0], update="yes", claims=cid, cloze=cloze)
+            rest = "qc9" if rests == "own" else cid
+            how = dict(topic=seen["entry"]["tags"][0], update="yes", claims=rest, cloze=cloze)
             how.update(context="The recommendation.", tags=", ".join(seen["entry"]["tags"]))
             with open(w.p("next", "kit_questions.md"), encoding="utf-8") as fh:
                 kit = fh.read()
@@ -334,6 +350,9 @@ def test_the_next_preparation_has_the_card_worded_anew_once(
         monkeypatch.setattr(nxt, "finish", lambda: finish("--deck", "{}"))
     prepare_next(page, DAY2, "BRAVO", 1)
     assert seen["entry"]["reason"] == "wording" and seen["claims"] == [cid]
+    assert (
+        "write a new claim, with its `reading`, of this card's one figure" in seen["entry"]["how"]
+    )
     assert seen["entry"]["claims"] == [cid] and "worded" not in json.dumps(seen["entry"]["tags"])
     page.publish()
     page.open("start", day=DAY2)
@@ -393,3 +412,82 @@ def test_only_a_sound_card_that_waits_takes_the_old_ones_place(line, flaws, take
     assert bool(got) is takes
     if takes:
         assert got["reworded"] == "S0001" and "5 mg" in got["cloze"]
+
+
+# ---------------------------------------------------------------- one figure a claim
+
+TWO = "Give widgetol 5 mg once daily to adults, 3 mg once daily below 30 kg."
+
+
+def held(statement, who, *figures):
+    c = dict(kind="dose", standing="checked", statement=statement)
+    rows = [dict(zip(("n", "sign", "unit", "often"), f)) for f in figures]
+    return cme.claim_holds(c, {"figures": rows, "who": who, "names": ["widgetol"]})
+
+
+@pytest.mark.parametrize(
+    "said, who, figures, altered",
+    [
+        (
+            "In adults with a clearance of 35 mL/min, widgetol is given at 0.7 g every 5 hours.",
+            "adults with a clearance of 35 mL/min",
+            [("35", "", "mL/min"), ("0.7", "", "g", "every 5 hours")],
+            [
+                ("0.7 g", "0.4 g"),
+                ("0.7 g", "0.7 mg"),
+                ("0.7 g", "up to 0.7 g"),
+                ("every 5 hours", "every 7 hours"),
+                ("of 35", "below 40"),
+                (" with a clearance of 35 mL/min", ""),
+                ("adults", "children"),
+                ("is given", "is not given"),
+                ("widgetol", "sprocketol"),
+            ],
+        ),
+        (
+            "In adults without symptoms, a widget can be justified by a volume above 750 mL.",
+            "adults without symptoms",
+            [("750", ">", "mL")],
+            [
+                ("750", "250"),
+                ("above", "below"),
+                ("above", "at least"),
+                ("mL", "L"),
+                ("without", "with"),
+                (" without symptoms", ""),
+                ("can be", "cannot be"),
+            ],
+        ),
+        (
+            "Gout in adults is treated with widgetol for at least 4 to 9 months.",
+            "adults",
+            [("4 to 9", "≥", "months")],
+            [
+                ("4 to 9", "2 to 5"),
+                ("at least", "at most"),
+                ("at least ", ""),
+                ("months", "weeks"),
+                (" in adults", ""),
+                ("Gout", "Croup"),
+            ],
+        ),
+    ],
+)
+def test_a_claim_of_one_figure_carries_its_card_and_none_that_was_altered(
+    said, who, figures, altered
+):
+    """The shapes of the cards held back in a live round (2026-12-24): each goes on a claim of its own."""
+    claims = held(said, who, *figures)
+    assert cme.text_holds(said, claims)
+    for old, new in altered:
+        assert old in said and not cme.text_holds(said.replace(old, new), claims), (old, new)
+
+
+def test_a_claim_of_two_figures_carries_no_card_of_one():
+    """Hence the author's brief: one figure a claim (author_claims.md §2.3)."""
+    claims = held(TWO, "adults", ("5", "", "mg", "once daily"), ("3", "", "mg", "once daily"))
+    assert not cme.text_holds("Give widgetol 5 mg once daily to adults.", claims)
+    assert cme.text_holds(
+        "Give widgetol 5 mg once daily to adults.",
+        held("Give widgetol 5 mg once daily to adults.", "adults", ("5", "", "mg", "once daily")),
+    )
