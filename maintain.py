@@ -401,6 +401,7 @@ READING_LOAD = (
     # +250 (#751): the ledger's `listening` record
     ("Lookup: a field of the ledger", ("state_layout.md",), 17250),
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
+    ("Lookup: the learner's own claims bank", ("claims_bank.md",), 2500),
     ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),

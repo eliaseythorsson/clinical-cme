@@ -12,6 +12,7 @@ import re
 import sqlite3
 import time
 
+from .bank_place import own_bank
 from .claims import (
     claims_entry,
     claims_if_confirmed,
@@ -447,6 +448,10 @@ CLAIMS_SEARCH_NO_BANK = (
     "this again; if it does not come, go on without: the item's own claims, then the web"
 )
 CLAIMS_SEARCH_ELSE = "the item's own claims, then the web"
+CLAIMS_SEARCH_OWN = (
+    "the learner's own claims bank cannot be searched as a whole yet (issue #844); go on without: "
+    + CLAIMS_SEARCH_ELSE
+)
 CLAIMS_SEARCH_GONE = (
     "found by an earlier search and no longer in use: take each out of what you have written, and "
     "write nothing on it"
@@ -681,6 +686,9 @@ def cmd_claims_search(args):
                 fresh[x[0]["id"]] = _found_entry(*x)
         return bank.header, bank.total, got, fresh
 
+    if own_bank(st):  # never the public bank's bundle for a learner with a bank of their own
+        print(json.dumps({"ok": True, "bank": None, "say": CLAIMS_SEARCH_OWN}))
+        return
     path, run = claims_bundle_path(work), claims_bundle_line(work)
     why = None if os.path.isfile(path) else "it was not fetched, or did not come"
     if not why:

@@ -1,5 +1,7 @@
 # Who may corroborate and sign a claim, how often rounds read claims again, and the inbox
 
+_ADR 0044 (2026-12-24) says which of these rules hold for a bank of one's own; the inbox and its guards do not._
+
 ADR 0032 set out a public claims bank in which a claim was corroborated only by a session on another learner's account and signed only by a physician other than the one whose session wrote it, and in which a signature was final. The first night of claims first (#394, #408) showed what that meant with one learner: nothing could ever be corroborated or signed, so every claim from the bank stayed teach-only and the author ignored it. The owner decided on 2026-12-14, in a grilling session, to replace those rules.
 
 ## Decision

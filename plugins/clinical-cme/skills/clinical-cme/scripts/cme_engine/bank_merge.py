@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""What a round adds to the learner's own claims bank, merged into its files (ADR 0044)."""
+
+import hashlib
+import json
+
+from .claims_format import (
+    CLAIM_POINT_RE,
+    CLAIM_PRIVATE,
+    bank_from_files,
+    bank_path,
+    bank_readings_path,
+    claim_disputed_problems,
+    claim_finding_problems,
+    claim_line,
+    claim_problems,
+    claim_reading_line,
+    claim_reading_problems,
+    claim_subtopic,
+    claims_reduce,
+    read_bank_file,
+    read_readings_file,
+)
+
+# ---------------------------------------------------------------- what a round adds, merged into the bank
+#
+# A session never edits a bank's files: it writes one document (BANK_OUT_KIND: the claims it wrote
+# and checked, its readings of the bank's claims, what the examiner read while grading and the
+# claims a dispute put in doubt), and bank_merge puts it into the files, the same for a page and a
+# repository. It is pure: the texts of the files in, the texts that changed out. Merging a document
+# again adds nothing: a claim is known by its id, a reading by its claim and round, a finding by its
+# id, a disputed claim by its claim and round. The standings follow claims_reduce, as everywhere.
+#
+# A bank file with a line that fails the format is never written from what could be read of it:
+# BankFileRefused, nothing is changed, and the document waits. So does one that holds a list this
+# engine does not know (a newer one wrote it). A line of the document itself that fails, or a
+# reading of a claim the bank does not hold, is left out and counted: waiting would not mend it.
+
+BANK_OUT_KIND = "claims_out"
+BANK_OUT_SUMMED = ("id", "created", "round", "claims", "readings", "findings", "disputed", "engine")
+BANK_OUT_LISTS = ("claims", "readings", "findings", "disputed")
+BANK_OUT_FIELDS = ("kind", "checksum") + BANK_OUT_SUMMED
+BANK_FINDINGS = "candidates/findings.jsonl"
+BANK_DISPUTED = "candidates/disputed.jsonl"
+BANK_CANDIDATES = "candidates"  # as bank_part takes it: where a page bank keeps both
+
+
+class BankFileRefused(ValueError):
+    """A bank file, or a document, that cannot be merged as it stands. Its text names a file and
+    a line, never what the line says."""
+
+
+def bank_out_checksum(doc):
+    body = {k: doc.get(k) for k in BANK_OUT_SUMMED}
+    text = json.dumps(body, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def bank_out_problem(doc):
+    """Why `doc` is no document a round wrote for its bank, as it wrote it, or None."""
+    if not isinstance(doc, dict) or doc.get("kind") != BANK_OUT_KIND:
+        return "not a round's document for the bank"
+    if set(doc) - set(BANK_OUT_FIELDS):
+        return "it holds what this version does not know: update the plugin"
+    if not isinstance(doc.get("id"), str) or not all(
+        isinstance(doc.get(k), list) for k in BANK_OUT_LISTS
+    ):
+        return "not in form"
+    if doc.get("checksum") != bank_out_checksum(doc):
+        return "changed since it was written"
+    return None
+
+
+def bank_out_subtopics(doc):
+    """The sub-topics whose bank files a document needs; those of a line out of form left out."""
+    points = [
+        x.get("point")
+        for k in ("claims", "readings", "disputed")
+        for x in doc[k]
+        if isinstance(x, dict)
+    ]
+    # by the format's own pattern: a sub-topic goes into a path
+    return sorted(
+        {claim_subtopic(p) for p in points if isinstance(p, str) and CLAIM_POINT_RE.match(p)}
+    )
+
+
+def bank_rels(doc):
+    """The bank files a document needs to be merged, by their paths in the bank."""
+    out = []
+    for sid in bank_out_subtopics(doc):
+        out += [bank_path(sid), bank_readings_path(sid)]
+    return out + [BANK_FINDINGS, BANK_DISPUTED]
+
+
+def _bank_lines(rel, text, key, test):
+    """The entries of a candidates file, each checked."""
+    out = []
+    for n, line in enumerate((text or "").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            raise BankFileRefused("%s line %d: not JSON" % (rel, n)) from None
+        if test(entry):
+            raise BankFileRefused("%s line %d: not in the bank's form" % (rel, n))
+        out.append(key(entry))
+    return out
+
+
+def _appended(text, lines):
+    text = text or ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text + "".join(x + "\n" for x in lines)
+
+
+def _merge_subtopic(files, sid, claims, readings, counts, aside):
+    """The changed texts of one sub-topic's two files."""
+    rel, read_rel = bank_path(sid), bank_readings_path(sid)
+    text, read_text = files.get(rel) or "", files.get(read_rel) or ""
+    held, problems = read_bank_file(text, point=sid)
+    if problems:
+        raise BankFileRefused("%s %s" % (rel, problems[0].split(":", 1)[0]))
+    known, problems = read_readings_file(read_text, point=sid)
+    if problems:
+        raise BankFileRefused("%s %s" % (read_rel, problems[0].split(":", 1)[0]))
+    bank, before = bank_from_files(held, known), {c["id"]: c for c in held}
+    for claim in claims:
+        if claim_problems(claim, submission=True) or claim.get("id") in aside:
+            counts["refused"] += 1
+            continue
+        if any(c["id"] == claim["id"] for c in bank["claims"]):
+            counts["passed_over"] += 1
+            continue
+        bank = claims_reduce(bank, {"type": "submit", "who": claim.get("round"), "claim": claim})
+        counts["claims" if bank["changed"] else "refused"] += 1
+    new = []
+    for reading in readings:
+        record = None
+        if not claim_reading_problems(reading):
+            record = next((c for c in bank["claims"] if c["id"] == reading["claim"]), None)
+        if record is None or claim_reading_problems(reading, claim=record):
+            counts["refused"] += 1
+            continue
+        if any(x["who"] == reading["round"] for x in record["readings"]):
+            counts["passed_over"] += 1
+            continue
+        bank = claims_reduce(bank, {"type": "read", "reading": reading})
+        if not bank["changed"]:  # withdrawn or lapsed since: nothing is read of it any more
+            counts["refused"] += 1
+            continue
+        counts["readings"] += 1
+        new.append(claim_reading_line(reading))
+    now = [{k: v for k, v in c.items() if k not in CLAIM_PRIVATE} for c in bank["claims"]]
+    out = {}
+    if [c for c in now if before.get(c["id"]) != c]:
+        # a claim that did not change keeps its line, byte for byte
+        raw = [x for x in text.splitlines() if x.strip()]
+        kept = {c["id"]: line for c, line in zip(held, raw)}
+        out[rel] = "".join(
+            (kept[c["id"]] if before.get(c["id"]) == c else claim_line(c)) + "\n" for c in now
+        )
+    if new:
+        out[read_rel] = _appended(read_text, new)
+    return out
+
+
+def bank_merge(files, doc, aside=()):
+    """({path: text} of the bank files that `doc` changes, the counts) of merging a round's
+    document into `files` ({path in the bank: text}; one that is missing is empty). `aside`: ids
+    of claims the bank has set aside, which no document brings back. Raises BankFileRefused, with
+    nothing changed, on a document or a bank file that cannot be merged as it stands."""
+    problem = bank_out_problem(doc)
+    if problem:
+        raise BankFileRefused(problem)
+    counts = dict.fromkeys(BANK_OUT_LISTS + ("passed_over", "refused"), 0)
+    by_sid = {sid: ([], []) for sid in bank_out_subtopics(doc)}
+    for n, kind in enumerate(("claims", "readings")):
+        for line in doc[kind]:
+            point = line.get("point") if isinstance(line, dict) else None
+            sid = claim_subtopic(point) if isinstance(point, str) else None
+            if sid in by_sid:
+                by_sid[sid][n].append(line)
+            else:
+                counts["refused"] += 1
+    out = {}
+    for sid, (claims, readings) in sorted(by_sid.items()):
+        out.update(_merge_subtopic(files, sid, claims, readings, counts, aside))
+    for kind, rel, test, key in (
+        ("findings", BANK_FINDINGS, claim_finding_problems, lambda x: x["id"]),
+        ("disputed", BANK_DISPUTED, claim_disputed_problems, lambda x: (x["claim"], x["round"])),
+    ):
+        if not doc[kind]:
+            continue
+        seen, new = set(_bank_lines(rel, files.get(rel), key, test)), []
+        for entry in doc[kind]:
+            if test(entry) or (kind == "findings" and entry["id"] in aside):
+                counts["refused"] += 1
+            elif key(entry) in seen:
+                counts["passed_over"] += 1
+            else:
+                seen.add(key(entry))
+                new.append(json.dumps(entry, ensure_ascii=False))
+                counts[kind] += 1
+        if new:
+            out[rel] = _appended(files.get(rel), new)
+    return out, counts

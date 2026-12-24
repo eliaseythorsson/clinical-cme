@@ -30,6 +30,8 @@ DEFAULT_CONFIG = {
     # each round's claims and readings are posted there once it is saved (issue #498,
     # prepared.round_submission); null:
     # none, nothing is posted
+    "claims_bank": None,  # the learner's own, private claims bank (ADR 0044): "page" or
+    # "owner/name"; null: none named, the shared bank and its inbox; read through bank_place.own_bank
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
@@ -179,6 +181,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "cards_per_round",
     "extras_set_at",
     "spacing_preset_set_at",
+    "claims_bank",
     "claims_inbox",
     "claims_signing",
     "unsigned_cards",

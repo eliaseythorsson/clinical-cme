@@ -15,6 +15,9 @@ import sys
 
 from . import (
     backfill,
+    bank_merge,
+    bank_own,
+    bank_place,
     blueprint,
     cards,
     claims,
@@ -438,6 +441,7 @@ MODULES = (
     utilities,
     subjects,
     usage,
+    bank_place,
     podcasts,
     blueprint,
     scheduling,
@@ -462,6 +466,8 @@ MODULES = (
     listen,
     evidence,
     claims_signing,
+    bank_merge,
+    bank_own,
     claims_bundle,
     claims,
     claims_index,

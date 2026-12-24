@@ -71,6 +71,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   bank_place.py
+#     the learner's own claims bank: its place (ADR 0044)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py
@@ -140,6 +142,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     papers worth adding (issue #277)
 #   claims_signing.py
 #     the owner's signatures (issue #427)
+#   bank_merge.py
+#     what a round adds, merged into the bank
+#   bank_own.py
+#     a round and the learner's own bank (ADR 0044)
 #   claims_bundle.py
 #     the bank's bundle (issue #801)
 #   claims.py

@@ -560,6 +560,14 @@ def test_statements_that_differ_in_a_sign_alone_are_not_taken_for_the_same(w):
     assert "same_words" not in out["searches"][0] and len(ids(out)) == len(rows)
 
 
+def test_a_learner_with_a_bank_of_their_own_is_never_given_the_public_banks_claims(tmp_path):
+    w = learner(tmp_path, claims_bank="page")
+    bundle(w, [say("p1", "Widgets hum.")])  # left by an earlier job
+    out = search(w, "widget")
+    assert out["bank"] is None and "searches" not in out and "run" not in out
+    assert "p1" not in json.dumps(out) and "go on without" in out["say"]
+
+
 def test_the_search_while_grading_is_noted_and_touches_nothing_sealed(w):
     bundle(w, [say("r1", "Widgets hum.", "contested")])
     before = sorted(os.listdir(w.p("next")))
