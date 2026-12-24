@@ -79,8 +79,8 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    and no PR; say so in the report. Exit 1 (files written, the check then failing): no PR; name
    the check's problems in the report. Then `python3 check.py` and the unit tests pass; PR titled
    "Weekly audit $TODAY: N readings (clinical-cme#454)", body counts and the contested ids only;
-   turn on auto-merge. A contested claim reaches the signing page with the next queue the inbox
-   prompt republishes.
+   turn on auto-merge. A contested claim reaches the signing page with the next queue the task
+   publishes.
    Then, still on that branch, `python3 tools/audit.py rates` (#756; the bank's `FORMAT.md`): its
    `lines` for `dose`, `threshold`, the two together, each `origin` and each `source:` (the type of
    document) go into the report as printed,
