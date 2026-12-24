@@ -55,6 +55,7 @@ from .layout import (
     run_of,
     setting,
 )
+from .pictures import held_back, list_captions, transcribed, wanted_pages
 from .review import make_sheets, needs_no_reviewer, settle_unit
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
@@ -94,9 +95,20 @@ def twin_pairs(folder, doc):
         return int(fh.readline().split("|")[1].split()[0])
 
 
-def open_jobs(folder, meta, only=None):
+def open_jobs(folder, meta, only=None, wanted=None):
     """[(role, unit or document)] still to be done in a batch, in the order they stand. Role
-    `wait`: what `advance` must do first."""
+    `wait`: what `advance` must do first; role `page`: a part whose page has no picture or no
+    transcription yet. `wanted`: the pages worth a transcription, when the caller has them."""
+    jobs = every_job(folder, meta, only)
+    back = held_back(run_of(folder), folder, meta, wanted)
+    if not back:
+        return jobs
+    tables = is_pictures(folder, meta)
+    return [("page" if u in back and (role == "R" or tables) else role, u) for role, u in jobs]
+
+
+def every_job(folder, meta, only=None):
+    """`open_jobs`, whatever pages are missing."""
     out = []
     for unit, x in meta["units"].items():
         if only is not None and unit not in only:
@@ -160,12 +172,13 @@ def take(run, worker, now=None):
     if os.path.exists(os.path.join(run, "STOP")):
         return "FINISHED", None, []
     limit, best, waiting = limits(run), None, False
+    wanted = {(r["doc"], r["page"]) for r in wanted_pages(run)}
     for name in open_batches(run):
         folder = os.path.join(run, name)
         meta = meta_of(folder)
         given = read_json(os.path.join(folder, "assigned.json"), {})
         seen = set(read_json(os.path.join(folder, "hist.json"), {}).get(worker, []))
-        jobs = open_jobs(folder, meta, None if limit is None else limit.get(name, set()))
+        jobs = open_jobs(folder, meta, None if limit is None else limit.get(name, set()), wanted)
         if not jobs and all_settled(folder, meta):
             with open(os.path.join(folder, "DONE"), "w", encoding="utf-8") as fh:
                 fh.write("x")
@@ -174,7 +187,7 @@ def take(run, worker, now=None):
         free = [
             (role, u)
             for role, u in jobs
-            if role != "wait"
+            if role not in ("wait", "page")
             and u not in seen
             and now - given.get(role + " " + u, {}).get("t", 0) >= STALE
         ]
@@ -231,8 +244,18 @@ def assignment(role, folder, units):
         head = "reviewer %s, round %s" % (role[0], role[1])
         briefs.append("reviewer.md")
         check = "%s verdicts %s --round %s --reviewer %s <UNIT>" % (tool, folder, role[1], role[0])
+    tables = []
     if is_pictures(folder) and role != "T":
         briefs.append("pictures.md")  # it changes the brief for this batch
+    elif role != "T":
+        all_units = meta_of(folder)["units"]
+        for u in units:
+            pages = transcribed(run_of(folder), all_units[u])
+            if pages:
+                doc = all_units[u]["doc"]
+                names = " ".join("p%d.v.md" % p for p in pages)
+                where = os.path.join(run_of(folder), "pics", doc)
+                tables.append("TABLES of %s, checked: %s in %s" % (u, names, where))
     find = "%s search %s <UNIT> WORDS   (every page of the unit's document)" % (tool, folder)
     return "\n".join(
         [
@@ -240,6 +263,7 @@ def assignment(role, folder, units):
             "BRIEFS, in this order: " + ", ".join(os.path.join(BRIEFS, b) for b in briefs),
             "$B = %s" % folder,
             "%s: %s" % (what, " ".join(units)),
+            *tables,
             "CHECK after each: " + check,
         ]
         + (["SEARCH: " + find] if role != "T" else [])
@@ -250,6 +274,7 @@ def status(run, now=None):
     """Counts of the whole run; `free`: jobs that could be handed out now."""
     now = now or time.time()
     n, limit = collections.Counter(), limits(run)
+    wanted = {(r["doc"], r["page"]) for r in wanted_pages(run)}
     for name in batches(run):
         folder = os.path.join(run, name)
         meta = meta_of(folder)
@@ -259,11 +284,27 @@ def status(run, now=None):
             continue
         n["settled"] += sum(settled(folder, u, x["code"]) for u, x in meta["units"].items())
         given = read_json(os.path.join(folder, "assigned.json"), {})
-        for role, u in open_jobs(folder, meta, None if limit is None else limit.get(name, set())):
+        only = None if limit is None else limit.get(name, set())
+        for role, u in open_jobs(folder, meta, only, wanted):
             n[role] += 1
             late = now - given.get(role + " " + u, {}).get("t", 0) >= STALE
-            n["free"] += role != "wait" and late
+            n["free"] += role not in ("wait", "page") and late
     return dict(n)
+
+
+def pages_waited_for(run):
+    """[(doc, page, why)] of the pages that hold back a part the queue would hand out."""
+    limit, out = limits(run), set()
+    wanted = {(r["doc"], r["page"]) for r in wanted_pages(run)}
+    for name in open_batches(run) if wanted else ():
+        folder = os.path.join(run, name)
+        meta = meta_of(folder)
+        back = held_back(run, folder, meta, wanted)
+        only = None if limit is None else limit.get(name, set())
+        for role, u in open_jobs(folder, meta, only, wanted) if back else ():
+            if role == "page":
+                out |= set(back[u])
+    return sorted(out)
 
 
 # ---------------------------------------------------------------- moving the batches on
@@ -391,8 +432,10 @@ def new_batch(run, name, index, sources, skip, bank, size=SIZE, lost_signs=False
     meta, refused = make_units(
         lib, folder, bank, sources, skip, tags, blueprint=blueprint, notices=notices
     )
+    pages = list_captions(run, folder, lambda doc: lib.pages(int(doc[1:])))
     add_batch(run, name)
-    return {"documents": len(meta["docs"]), "units": len(meta["units"]), "no_address": refused}
+    n = {"documents": len(meta["docs"]), "units": len(meta["units"]), "no_address": refused}
+    return dict(n, pages_to_transcribe=pages)
 
 
 # ---------------------------------------------------------------- commands
@@ -445,7 +488,14 @@ def _next(a):
     with locked(os.path.join(a.folder, "lock")):
         role, folder, units = take(a.folder, a.worker)
     print(role if folder is None else assignment(role, folder, units))
+    if role == "WAIT":
+        say_pages(a.folder)
     return 0
+
+
+def say_pages(run):
+    for doc, page, why in pages_waited_for(run):
+        print("%s: %s p. %d" % (why, doc, page))
 
 
 def _advance_args(p):
@@ -484,7 +534,8 @@ def _advance(a):
 
 
 def _status(a):
-    print(json.dumps(status(a.folder)))
+    waits = ["%s: %s p. %d" % (why, d, p) for d, p, why in pages_waited_for(a.folder)]
+    print(json.dumps(dict(status(a.folder), **({"parts wait for": waits} if waits else {}))))
     return 0
 
 

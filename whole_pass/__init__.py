@@ -14,6 +14,7 @@ of it. None of it ships."""
 #   doctext.py   the whole text of a document, page by page, from every batch
 #   alike.py     the same thing said twice -> dedupe
 #   context.py   what stands before and after a unit's own pages, the rest of the document too
+#   units_check.py   lines that cannot be right, marked
 #   units.py     documents cut into units -> units, unread
 #   lint.py      cheap checks of claims by script, notes only -> lint
 #   checker.py   a light line made into the bank's claim, or refused -> check
@@ -29,8 +30,8 @@ of it. None of it ships."""
 #   safety.py    all claims on one drug beside every warning on it, no sister left out
 #                -> safety-drugs, safety-check, safety-sheets, sisters
 #   conflicts.py one limit given with two signs, values or units -> conflicts, conflicts-check
-#   pictures.py  tables and figures from the page's picture -> pictures-next, pictures-units,
-#                pictures-figures, pictures-left
+#   pictures.py  tables and figures from the page's picture -> pictures-captions, pictures-next,
+#                pictures-check, pictures-units, pictures-figures, pictures-left
 #   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
 #   report.py    counts by document -> report
 MODULES = (
@@ -41,6 +42,7 @@ MODULES = (
     "doctext",
     "alike",
     "context",
+    "units_check",
     "units",
     "lint",
     "checker",
