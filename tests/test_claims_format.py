@@ -1655,6 +1655,30 @@ def test_the_whole_c1_block_is_refused_not_only_its_line_end(char):
     assert any("a claim needs a url" in p for p in problems(url="https://example.org/a" + char))
 
 
+@pytest.mark.parametrize("name", ["url", "fulltext_url"])
+@pytest.mark.parametrize("bad", ["$(id)", "`id`", "$(curl${IFS}x)", "';id;'"])
+def test_an_address_a_shell_would_run_does_not_enter_the_bank(name, bad):
+    """The weekly audit hands an address to a reader in the shell. A held claim stays readable."""
+    address = "https://example.org/" + bad
+    assert any(
+        p.startswith(name + ":")
+        for p in cme.claim_problems(claim("a", **{name: address}), submission=True)
+    )
+    assert cme.claim_problems(claim("a", **{name: address})) == []
+    for fine in ("https://example.org/a%27b?x=$1&y=(z)", "https://example.org/(id)"):
+        assert cme.claim_problems(claim("a", **{name: fine}), submission=True) == []
+    bank = cme.new_bank([cme.claim_record(claim("a"))])
+    edit = {
+        "type": "edit",
+        "who": "elias",
+        "id": "a",
+        "at": "2026-12-24",
+        "fields": {name: address},
+    }
+    after = cme.claims_reduce(bank, edit, clinicians={"elias"})
+    assert after["log"][0]["kind"] == "refused" and "quote" in after["log"][0]["text"]
+
+
 def test_the_first_character_after_the_c1_block_is_text():
     assert problems(statement="Sodium 155\xa0mmol/L at admission.") == []  # U+00A0
     assert (

@@ -614,3 +614,20 @@ def test_a_rounds_judgement_reaches_both_files_of_a_private_bank():
     rows = [json.loads(lost[cme.bank_path("RENAL-02c")])]
     assert rows[0]["same_fact"][0]["counts"] is True
     assert uses(cme.bank_from_files(rows)) == "B-TC"
+
+
+def test_a_bank_that_holds_one_id_in_two_files_keeps_both_lines():
+    """An id names one claim; where a bank is broken already, a merge never writes one over the other."""
+    rows = [{k: v for k, v in c.items() if k not in cme.CLAIM_PRIVATE} for c in pair()["claims"]]
+    rows[1]["id"] = "A"
+    files = {cme.bank_path(c["point"]): cme.claim_line(c) + "\n" for c in rows}
+    doc = dict(dict.fromkeys(cme.BANK_OUT_LISTS, []), kind=cme.BANK_OUT_KIND, id="x")
+    doc["readings"] = [
+        dict(read("A")["reading"], point=c["point"], round=who)
+        for c, who in zip(rows, (READER, OTHER))
+    ]
+    doc["checksum"] = cme.bank_out_checksum(doc)
+    after = dict(files, **cme.bank_merge(files, doc)[0])
+    for c in rows:
+        assert json.loads(after[cme.bank_path(c["point"])])["statement"] == c["statement"]
+        assert json.loads(after[cme.bank_path(c["point"])])["source"] == c["source"]

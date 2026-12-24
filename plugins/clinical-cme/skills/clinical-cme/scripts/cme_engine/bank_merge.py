@@ -195,13 +195,16 @@ def _merge_same_fact(files, out, sids, readings):
     """The judgements of the counted `readings` that two claims state the same fact, put on both, and
     those of the files at hand worked out again (claims_judged, claims_same_fact, #796): the changed
     texts go into `out`. A claim whose other one is in a file not at hand keeps its note of it, on
-    which nothing is decided (claim_uses looks at the other claim itself)."""
+    which nothing is decided (claim_uses looks at the other claim itself). An id that two of the
+    files hold names no one claim (a bank already broken): those lines are left as they are."""
     lines = {}
     for sid in sids:
         rel = bank_path(sid)
         raw = [x for x in (out.get(rel) or files.get(rel) or "").splitlines() if x.strip()]
         lines[rel] = [(json.loads(x), x) for x in raw]  # each file has passed the format's check
-    before = {"claims": [c for rows in lines.values() for c, _ in rows]}
+    ids = [c["id"] for rows in lines.values() for c, _ in rows]
+    twice = {x for x in ids if ids.count(x) > 1} if len(set(ids)) < len(ids) else set()
+    before = {"claims": [c for rows in lines.values() for c, _ in rows if c["id"] not in twice]}
     bank = before
     for reading in readings:
         if reading.get("same_as"):
