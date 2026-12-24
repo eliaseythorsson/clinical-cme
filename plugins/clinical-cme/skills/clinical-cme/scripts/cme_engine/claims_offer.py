@@ -49,7 +49,8 @@ from .lint import CLAIMS_PLAN_ASIDE
 # those under an open dispute (`disputed`, the contested among them too) and the signed ones, of
 # whatever kind (`signed`): how many, and the CLAIMS_OFFER_NAMED likest by id, point and what each is
 # `about`, its text under a name that is not a claim's (`statement`), so that the lint lets none be
-# cited. Of the disputed and the signed, few in any bank, the `others` are named by id too, so none of them is ever hidden.
+# cited. Of the disputed and the signed, few in any bank, the `others` are named by id too, so none of
+# them is ever hidden.
 
 PLAN_LINE = 1000  # characters: well under what a reading tool cuts a line at
 OFFER_LIKE = 0.1  # a cosine under this is a common word or two
