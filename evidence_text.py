@@ -28,8 +28,8 @@ a person to add as a line:
 
     {"sha": ..., "from_page": 39, "page": 14, "what": "Table 1: ... , not ..."}
 
-(`page` null: read, and no page's text is changed by it). A document with lines for a notice's
-page is told by them alone.
+(`page` null: read, and no page's text is changed by it). A document with a line is told by its
+lines alone: a person has read its notices.
 
 Missing text. `missing_text` compares each page's paragraphs as the PDF gives them with what was
 indexed, and names the pages where running text is gone.
@@ -304,6 +304,7 @@ TARGET_RE = re.compile(
     re.I,
 )
 PAGES_RE = re.compile(r"\b(?:pages?|pp?\.)\s+([A-Z]?\d+(?:(?:,\s*|\s+and\s+)[A-Z]?\d+)*)")
+PUBLISHED_RE = re.compile(r"\b(?:article|guidelines?|version|publi\w+|doi|recommendation)\b", re.I)
 NOTICE_LONGEST = 6000  # characters of a notice read
 SAID_LONGEST = 700  # characters a page's passage gives of it
 EXCERPT_BEFORE = 200
@@ -368,7 +369,8 @@ def notices(blocks):
     for page in sorted(by_page):
         text = " ".join(by_page[page])
         m = NOTICE_RE.search(text)
-        if m:
+        # "Correction:" heads a column of insulin doses too: a notice names what was published
+        if m and PUBLISHED_RE.search(text[m.start() : m.start() + 600]):
             out.append((page, text[m.start() :][:NOTICE_LONGEST]))
     return out
 
@@ -411,30 +413,27 @@ def _excerpt(text, at, end):
     """The sentence that holds `at` and what follows, to the sentence that holds `end`."""
     ends = [m.end() for m in re.finditer(r"[.!?:;\ufffd\u2022]\s+(?=[A-Z\u201c\"\u2018'])", text)]
     start = max([e for e in ends if e <= at] or [0])
-    start = max(start, at - EXCERPT_BEFORE)
+    if at - start > EXCERPT_BEFORE:  # no sentence ends near: from the next whole word
+        start = text.find(" ", at - EXCERPT_BEFORE) + 1
     stop = max([e for e in ends if e <= end and e > at] or [end])
     return text[start : max(stop, min(at + 160, len(text)))][:SAID_LONGEST].strip()
 
 
 def correction_passages(blocks, lines, pages=()):
     """([(page, locator, text)], told) of a document: a passage for each page a correction
-    changes. `lines`: the folder's own on this file, which stand for every notice on the pages
-    they name. `told`: {"shown": [[page, from page]], "unplaced": [page]} for the summary."""
-    found, unplaced = find_corrections(blocks, pages)
-    by_hand = {r["from_page"] for r in lines}
-    found = [f for f in found if f[1] not in by_hand]
+    changes. `lines`: the folder's own on this file; where there are any, a person has read its
+    notices and they alone tell. `told`: {"shown": [[page, from page]], "unplaced": [page]} for
+    the summary."""
+    found, unplaced = ([], []) if lines else find_corrections(blocks, pages)
     found += [(r["page"], r["from_page"], r["what"]) for r in lines if r["page"]]
-    out = []
+    out, told = [], {}
     for page, at, what in sorted(found):
         text = "This page's text is changed by a correction printed on p. %d of the document: %s"
         out.append((page, "p. %d \u00b7 %s" % (page, CORRECTION_NOTE % at), text % (at, what)))
-    told = {}
     if found:
-        told["shown"] = sorted({(p, a) for p, a, _ in found})
-        told["shown"] = [list(x) for x in told["shown"]]
-    left = [p for p in unplaced if p not in by_hand]
-    if left:
-        told["unplaced"] = left
+        told["shown"] = [list(x) for x in sorted({(p, a) for p, a, _ in found})]
+    if unplaced:
+        told["unplaced"] = unplaced
     return out, told
 
 
