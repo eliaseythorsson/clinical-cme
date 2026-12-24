@@ -1029,12 +1029,13 @@ def _adds(statement, sentence):
     sentence, statement = _no_edition(sentence), _no_edition(statement)
     known, turned = _words_said(statement)
     known = {w for w in known if isinstance(w, str)}
-    for m in _OTHER_AMOUNT.finditer(sentence):  # `a lower dose` only where the statement says lower
-        if (
-            not {_base(w) for w in re.findall(r"[\w-]+", m.group(0)) if w.lower() not in _FREE}
-            <= known
-        ):
-            return True
+
+    def amounts(text):  # `a lower dose` stands only where the statement speaks of a lower dose
+        found = " ".join(m.group(0) for m in _OTHER_AMOUNT.finditer(text))
+        return {_base(w) for w in re.findall(r"[\w-]+", found) if w.lower() not in _FREE}
+
+    if not amounts(sentence) <= amounts(statement):
+        return True
     if not turned or not _words_said(sentence)[1] <= turned:
         for rx in _NEVER:
             for m in rx.finditer(sentence):
