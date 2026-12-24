@@ -22,7 +22,8 @@ import json
 import os
 
 from .alike import dedupe
-from .base import names_of, pc, read_json, save
+from .base import names_of, pc, read_json, save, strict
+from .corrections import not_applied
 from .layout import bank_for, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled
@@ -93,8 +94,12 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
     # corrections, read by a second reader: applied as the claims are written, since the judged
     # pairs answer to the statements as they were
     amend, more = amendments(folder)
+    late = strict(meta) and not_applied(folder)
     for doc in names:
         d = meta["docs"][doc]
+        if late:
+            refused[d["tag"]] = ["corrections that `fixes --write` has not applied"]
+            continue
         open_units = [u for u in d["units"] if not settled(folder, u, meta["units"][u]["code"])]
         if open_units:
             refused[d["tag"]] = open_units

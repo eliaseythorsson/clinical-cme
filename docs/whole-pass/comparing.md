@@ -18,8 +18,9 @@ Add a line for each with `>>` to `$B/rev/fixes.C.jsonl`; the code is the one on 
     {"id": "whl-...", "text": "1a2b3c4d", "v": "ok", "by": "<your id>"}
     {"id": "whl-...", "text": "1a2b3c4d", "v": "no", "why": "<what is lost or wrong, without the page's wording>", "by": "<your id>"}
 
-A claim you wrote yourself is not yours to compare: leave it and say so. A `no` goes back to its writer; the
-mended text has a new code and is compared again. Run `$TOOL fixes $B` once more: what is left on the sheet
-has no answer yet.
+Your `ok` counts as a reading of the new claim: give it for the whole text, kind and page, not only for
+what changed. A claim you wrote any part of is not yours to compare: leave it and say so. A `no` goes
+back to its writer; the mended text has a new code and is compared again. Run `$TOOL fixes $B` once more:
+what is left on the sheet has no answer that counts yet.
 
 Reply with the numbers compared, passed and refused.

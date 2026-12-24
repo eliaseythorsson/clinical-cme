@@ -18,7 +18,7 @@ the folder that holds the batches and what they share. Both lie outside every re
     RUN/safe/ place/ audit/     sheets of the readings after a batch
     RUN/problems/       what went wrong, a file a worker
     RUN/<batch>/        in ref out r1..r4 sheets rev log final left dups sorting filed work,
-                        meta.json, assigned.json, hist.json, amend.jsonl, DONE;
+                        meta.json, assigned.json, hist.json, amend.jsonl, fixes.json, DONE;
                         `bank/` where the batch is judged against a copy of the bank of its own
 
 A folder named `pic...`, or one whose meta.json says {"pictures": true}, is a batch of tables and
