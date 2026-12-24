@@ -69,9 +69,9 @@ from cme_engine.bank_own import (  # noqa: E402
     BANK_OUT_DIR,
     BANK_PUBLIC,
     BANK_REACH,
-    BANK_REFUSED,
     BANK_SENT,
     BANK_UNREACHABLE,
+    BANK_UNREADABLE,
     BANK_WHOLE,
     bank_folder,
     bank_local,
@@ -375,7 +375,7 @@ def cmd_whole(args):
             aside = len(clone.set_aside())
             bank_lay_whole(args.work, files)
     except BankFileRefused as e:
-        state, files, why = BANK_REFUSED, {}, str(e)
+        state, files, why = BANK_UNREADABLE, {}, str(e)
     except (Unreachable, OSError):
         state = BANK_UNREACHABLE
     finally:

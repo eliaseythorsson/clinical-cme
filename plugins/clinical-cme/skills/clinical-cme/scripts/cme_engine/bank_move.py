@@ -15,7 +15,7 @@ from .bank_own import (
     BANK_INDEX_KIND,
     BANK_OK,
     BANK_PAGE_KEY,
-    BANK_REFUSED,
+    BANK_UNREADABLE,
     BANK_WHOLE,
     BANK_WHOLE_DIR,
     bank_ask_whole,
@@ -108,7 +108,7 @@ def _bank_whole(work, info, st, place):
     """The whole bank as this session has it. Stops when a part of it did not come."""
     if place.kind == BANK_GITHUB:
         reach = bank_json(bank_folder(work, BANK_WHOLE)) or {}
-        if reach.get("repo") == place.repo and reach.get("state") == BANK_REFUSED:
+        if reach.get("repo") == place.repo and reach.get("state") == BANK_UNREADABLE:
             die("the bank in %s cannot be read whole: %s" % (place.repo, reach.get("why")))
         if reach.get("repo") != place.repo or reach.get("state") not in (BANK_OK, BANK_EMPTY):
             die("the bank has not been brought: `bank --work %s --bring` first" % work)
