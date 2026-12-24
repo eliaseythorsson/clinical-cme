@@ -164,9 +164,10 @@ def test_save_and_close_match_record_and_reflect(work):
 
     closed = work.close_round("2026-11-03")
     ref = cme.reflect_round(st, dict(REFLECTION), dt.date(2026, 11, 3))
-    assert steps_aside(work.read_json("publish", "data", "state.json")) == steps_aside(
-        json.loads(json.dumps(st))
-    )
+    after = work.read_json("publish", "data", "state.json")
+    told = after.pop("websites_told")  # the close's own: it offered the websites' setup (#599)
+    assert told == {"on": "2026-11-03", "session": closed["session_id"], "offered": True}
+    assert steps_aside(after) == steps_aside(json.loads(json.dumps(st)))
     assert closed["bytes"] == os.path.getsize(closed["out"])
     for k in ("gen", "session_id", "topics", "open_gaps"):
         assert closed[k] == ref[k]

@@ -291,6 +291,12 @@ for one it composed or was handed.
   plugin's list since the last check that found none missing). Nothing while the plugin ships
   no `allowed_websites.txt` (#593), and nothing once the learner declines
   (`config.websites_reminder` false). A round is never refused for it; the words are #599's.
+- **The setup is offered after the first round** (#599, the owner's decision of 2026-12-24): the
+  close of a learner's first round offers it once, in one line; a learner with rounds behind them
+  gets it at their next close. The ledger's `websites_told` notes that close. Before it `open`,
+  `start` and the close say nothing of websites; after it `open` and `start` print `websites` only
+  for a learner who has begun (a site missing, or entries added). One who declined is not told of
+  refused sites either (`fetch_not_allowed` at `start`, `network` at the close).
 - **The network log** (#670): each fetch of a job, the examiner's and the helpers', is one line
   of `network.jsonl` in the work folder (a helper's brief names its file): who, the tool, the
   host and the outcome (`ok`, `not_allowed`, `approval`, `refused`, `failed`), or the reader's
