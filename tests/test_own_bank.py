@@ -408,7 +408,7 @@ def test_a_damaged_bank_file_is_never_written_over(tmp_path, hub):
         cme.bank_publish(nxt.path, info, st, days)
         lines.append(info.pop(cme.BANK_STUCK, None))
     assert lines == [None, None, 1, None]
-    assert "damaged" in cme.bank_stuck_say({cme.BANK_STUCK: 1})
+    assert "damaged, or newer" in cme.bank_stuck_say({cme.BANK_STUCK: 1})
     assert hub.show(POINT_FILE) == text and hub.commits() == 1
 
 
@@ -647,6 +647,25 @@ def test_an_index_that_did_not_come_is_not_taken_for_a_new_bank(tmp_path):
     assert len(page.bank()[POINT_FILE]) == 4 and page.json("data/state.json")["claims_out"] == []
 
 
+def test_a_field_this_plugin_does_not_know_is_read_past_and_never_written_away(tmp_path):
+    """A bank written by a newer plugin: the round is offered the claim, and nothing is merged into
+    a file whose field would be lost."""
+    w = learner(tmp_path, claims_bank="page")
+    sid = next(s for s in plan_subtopics(w)[0] if s)
+    row = dict(claim("c1", sid, "checked"), colour="blue")
+    files, part = {cme.bank_path(sid): bank_text(row)}, cme.bank_part(sid)
+    os.makedirs(w.store("data", "bank"))
+    cme.save_json(cme.bank_part_doc(part, files), w.store("data", "bank", part + ".json"))
+    index = {"kind": cme.BANK_INDEX_KIND, "v": 1, "parts": {part: cme.bank_part_size(files)}}
+    cme.save_json(index, w.store("data", "bank", "bank.json"))
+    w.run("claims", "--work", w.path)
+    got = json.loads(w.run("claims", "--work", w.path, "--fetched").stdout)
+    assert got["claims"] >= 1 and "bank_refused" not in got
+    new = wid("new", point=sid, round="0123456789abcdef")
+    with pytest.raises(cme.BankFileRefused):
+        cme.bank_merge(files, out_doc(claims=[new]))
+
+
 def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path):
     """The publish of a preparation that merged a round is refused: the parts merged on the old
     page are dropped, the round's document stays listed, and the next preparation merges it."""
@@ -720,6 +739,17 @@ def test_a_save_run_again_lists_its_document_once(tmp_path):
     assert nxt.read_json("publish", "data", "state.json")["claims_out"] == first
 
 
+def test_a_document_that_cannot_be_written_is_not_listed_and_the_round_is_saved(tmp_path):
+    nxt = Next(tmp_path).setup(config={"claims_first": True, "claims_bank": "page"})
+    write_round(nxt, "ALPHA")
+    nxt.finish()
+    new_session(nxt)
+    os.mkdir(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    out = save(nxt)[1]
+    assert any("claims bank" in w for w in out["warnings"])
+    assert not nxt.read_json("publish", "data", "state.json").get("claims_out")
+
+
 # ---------------------------------------------------------------- the merge
 
 
@@ -739,7 +769,7 @@ def test_a_line_that_did_not_change_keeps_its_bytes():
 
 def test_a_point_that_is_no_point_never_becomes_a_path():
     doc = out_doc(claims=[wid("x", point="../../etc-1")], disputed=[{"point": "../x-1"}])
-    assert cme.bank_rels(doc) == [cme.BANK_FINDINGS, cme.BANK_DISPUTED]
+    assert cme.bank_rels(doc) == [cme.BANK_DISPUTED]
     texts, counts = cme.bank_merge({}, doc)
     assert texts == {} and counts["refused"] == 2
 
@@ -749,3 +779,280 @@ def test_a_document_changed_on_the_way_or_of_a_newer_engine_waits():
     for bad in (dict(doc, claims=[]), dict(doc, notes=[]), dict(doc, claims=None), [], None):
         with pytest.raises(cme.BankFileRefused):
             cme.bank_merge({}, bad)
+
+
+def test_a_document_without_findings_is_merged_beside_a_candidates_part_nobody_asked_for(tmp_path):
+    """Once a bank holds findings, a round without any must not wait for their file."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    (page.folder / "data" / "bank").mkdir()
+    (page.folder / "data" / "claims").mkdir()
+    part, files = cme.bank_part(cme.BANK_CANDIDATES), {cme.BANK_FINDINGS: ""}
+    text = json.dumps(cme.bank_part_doc(part, files))
+    (page.folder / "data" / "bank" / (part + ".json")).write_text(text)
+    st = page.json("data/state.json")
+    st["claims_page"] = {"parts": {part: cme.bank_part_size(files)}}
+    rel, doc = cme.bank_leave(st, out_doc(claims=[wid("x")]))
+    (page.folder / rel).write_text(json.dumps(doc))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    info, ledger, sids = nxt.read_json("work.json"), nxt.read_ledger(), ["CARD-01"]
+    assert part not in [cme.bank_part(s) for s in sids]
+    asked = cme.bank_fetch(nxt.path, info, ledger, sids)["read"]
+    assert [f["path"] for f in asked] == [rel]
+    bring(page, asked)
+    assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
+    assert info["bank_merged"]["ids"] == [doc["id"]]
+
+
+# ---------------------------------------------------------------- the whole bank: size, export, move (#838)
+
+
+def full_page(tmp_path, n=3, **over):
+    """A learner whose bank of `n` claims, one a sub-topic, lies on the page; the job is open."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    (page.folder / "data" / "bank").mkdir()
+    index = {}
+    sids = ["CARD-01", "GI-02", "ENDO-03", "RENAL-04"][:n]
+    for sid in sids:
+        row = claim("c-" + sid, sid, "checked", statement="Widgets of %s are oiled." % sid)
+        files, part = {cme.bank_path(sid): bank_text(row)}, cme.bank_part(sid)
+        doc = json.dumps(cme.bank_part_doc(part, files))
+        (page.folder / "data" / "bank" / (part + ".json")).write_text(doc)
+        index[part] = dict(cme.bank_part_size(files), **over)
+    st = page.json("data/state.json")
+    st["claims_page"] = {"parts": index}
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    return page, nxt, sids
+
+
+def bank(nxt, *args, ok=True):
+    r = nxt.run("--today", DAY, "bank", "--work", nxt.path, *args, ok=ok)
+    return json.loads(r.stdout)
+
+
+def test_the_bank_is_exported_to_a_file(tmp_path):
+    page, nxt, sids = full_page(tmp_path)
+    out = str(tmp_path / "bank.zip")
+    assert "--bring" in bank(nxt, "--export", out, ok=False)["error"]  # nothing half
+    bring(page, bank(nxt, "--bring")["read"])
+    said = bank(nxt, "--export", out)
+    assert said["claims"] == 3 and said["readings"] == 0
+    import zipfile
+
+    with zipfile.ZipFile(out) as pack:
+        assert sorted(pack.namelist()) == sorted(cme.bank_path(s) for s in sids)
+        assert "Widgets of GI-02" in pack.read(cme.bank_path("GI-02")).decode()
+
+
+def test_a_part_that_did_not_come_stops_an_export(tmp_path):
+    page, nxt, _ = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"][1:])
+    out = bank(nxt, "--export", str(tmp_path / "bank.zip"), ok=False)
+    assert "1 of the bank's 3 files" in out["error"] and not (tmp_path / "bank.zip").exists()
+
+
+def test_the_bank_moves_to_a_repository_only_once_the_two_are_the_same(tmp_path, hub):
+    page, nxt, sids = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"])
+    assert "ask first" in bank(nxt, "--copy-to", REPO, ok=False)["error"]
+    hub.script("check", nxt.path)
+    said = bank(nxt, "--copy-to", REPO)
+    assert said["claims"] == 3 and hub.commits() == 0
+    assert "Nothing was changed" in bank(nxt, "--switch", REPO, ok=False)["error"]
+    code, out, _ = hub.sh(said["run"])
+    assert code == 0 and out[0]["same"] is True and out[0]["page"] == out[0]["repository"]
+    assert len(hub.rows(cme.bank_path("GI-02"))) == 1
+    assert (
+        hub.sh(said["run"])[1][0]["same"] is True and hub.commits() == 1
+    )  # run again: nothing new
+    done = bank(nxt, "--switch", REPO)
+    assert done["claims_bank"]["place"] == REPO
+    page.publish()
+    st = page.json("data/state.json")
+    assert st["config"]["claims_bank"] == REPO and st["claims_page"]["moved"]["to"] == REPO
+    assert len(page.bank()) == 3  # the copy stays until the learner says it may go
+    page.open()
+    drop(nxt, hub)
+    assert bank(nxt, "--drop-page")["emptied"] == 3
+    page.publish()
+    assert page.bank() == {} and page.json("data/state.json")["claims_page"] == {"parts": {}}
+    assert len(hub.rows(cme.bank_path("GI-02"))) == 1
+
+
+def drop(nxt, hub):
+    """The first step of `--drop-page`: nothing emptied, and the repository brought again."""
+    asked = bank(nxt, "--drop-page")
+    assert asked["emptied"] == 0 and "whole" in asked["run"]
+    return hub.sh(asked["run"])
+
+
+def moved(tmp_path, hub):
+    """A page bank of three claims, copied and switched to the repository; the next job is open."""
+    page, nxt, sids = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    assert hub.sh(bank(nxt, "--copy-to", REPO)["run"])[0] == 0
+    bank(nxt, "--switch", REPO)
+    page.publish()
+    page.open()
+    return page, nxt, sids
+
+
+def test_the_copy_on_the_page_goes_only_while_the_repository_holds_its_claims(tmp_path, hub):
+    page, nxt, sids = moved(tmp_path, hub)
+    away = hub.bare.rename(hub.bare.with_name("away"))
+    assert drop(nxt, hub)[0] == 1  # no answer
+    assert "--bring" in bank(nxt, "--drop-page", ok=False)["error"]
+    away.rename(hub.bare)
+    lost = hub.show(cme.bank_path(sids[0]))
+    hub.push({cme.bank_path(sids[0]): ""})
+    assert drop(nxt, hub)[0] == 0
+    said = bank(nxt, "--drop-page", ok=False)["error"]
+    assert "lacks 1 claim(s)" in said and nxt.read_ledger()["claims_page"]["parts"]
+    hub.push({"quarantine/claims/x.jsonl": lost}, name="aside")  # set aside there: not lost
+    assert drop(nxt, hub)[0] == 0
+    assert bank(nxt, "--drop-page")["emptied"] == 3
+    page.publish()
+    assert page.bank() == {}
+
+
+def test_a_copy_never_takes_away_claims_that_only_the_repository_holds(tmp_path, hub):
+    """Moved, dropped from the page, then a new page bank copied to the same repository."""
+    page, nxt, _ = moved(tmp_path, hub)
+    drop(nxt, hub)
+    bank(nxt, "--drop-page")
+    page.publish()
+    shutil.rmtree(str(tmp_path / "w"))
+    (tmp_path / "again").mkdir()
+    page, nxt, _ = full_page(tmp_path / "again", n=1)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    code, out, _ = hub.sh(bank(nxt, "--copy-to", REPO)["run"])
+    assert code == 1 and "holds claims already" in out[0]["error"]
+    assert hub.commits() == 1 and len(hub.rows(cme.bank_path("GI-02"))) == 1
+
+
+def test_a_bank_that_grew_since_the_copy_is_copied_again(tmp_path, hub):
+    page, nxt, _ = full_page(tmp_path, n=2)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    line = bank(nxt, "--copy-to", REPO)["run"]
+    assert hub.sh(line)[0] == 0
+    more = os.path.join(nxt.path, "claims_bank", "whole", *cme.bank_path("RENAL-04").split("/"))
+    os.makedirs(os.path.dirname(more))
+    with open(more, "w") as fh:
+        fh.write(bank_text(wid("more", point="RENAL-04")))
+    code, out, _ = hub.sh(line)
+    assert code == 0 and out[0]["same"] is True and out[0]["repository"]["claims"] == 3
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        *("../../../ESC", "/etc/x", "claims/CARD/../../x.jsonl", "claims/GI/CARD-01.jsonl"),
+        *("notes.txt", "claims/CARD/CARD-01#2.jsonl", "candidates/../x.jsonl", ""),
+    ],
+)
+def test_a_name_that_is_no_bank_files_never_becomes_a_path(tmp_path, rel):
+    page, nxt, sids = full_page(tmp_path)
+    assert not cme.bank_rel_known(rel) and cme.bank_rel_known(cme.bank_path("CARD-01b"))
+    at = page.folder / "data" / "bank" / (cme.bank_part(sids[0]) + ".json")
+    doc = json.loads(at.read_text())
+    doc["files"][rel] = "made up"
+    at.write_text(json.dumps(doc))
+    page.open()
+    before = sorted(str(p) for p in tmp_path.rglob("*"))
+    bring(page, bank(nxt, "--bring")["read"])
+    for argv in (["--export", str(tmp_path / "b.zip")], ["--copy-to", REPO]):
+        nxt.write("claims_bank/place.json", {"repo": REPO, "private": True})
+        assert "names that a bank's files do not have" in bank(nxt, *argv, ok=False)["error"]
+    new = {str(p) for p in tmp_path.rglob("*")} - set(before)
+    assert not [p for p in new if not p.startswith(str(nxt.path))]
+
+
+def test_a_repository_file_that_is_not_text_is_named(tmp_path, hub):
+    page, nxt, _ = moved(tmp_path, hub)
+    clone = tmp_path / "seed"
+    hub.git("clone", "-q", "https://github.com/" + REPO, str(clone), cwd=tmp_path)
+    (clone / POINT_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (clone / POINT_FILE).write_bytes(b"\xff\xfe")
+    hub.git("add", "-A", cwd=clone)
+    hub.git("commit", "-q", "-m", "x", cwd=clone)
+    hub.git("push", "-q", "origin", "HEAD:main", cwd=clone)
+    code, out, _ = hub.sh(bank(nxt, "--bring")["run"])
+    assert code == 1 and out[0]["state"] == "refused" and "not UTF-8" in out[0]["error"]
+    assert "not UTF-8" in bank(nxt, "--export", str(tmp_path / "b.zip"), ok=False)["error"]
+
+
+def test_a_repository_that_holds_other_claims_is_not_copied_over(tmp_path, hub):
+    hub.push({POINT_FILE: bank_text(wid("first"))})
+    page, nxt, _ = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    code, out, _ = hub.sh(bank(nxt, "--copy-to", REPO)["run"])
+    assert code == 1 and out[0]["same"] is False and "holds claims already" in out[0]["error"]
+    assert hub.commits() == 1 and len(hub.rows(POINT_FILE)) == 1
+    assert bank(nxt, "--switch", REPO, ok=False)["ok"] is False
+
+
+def test_the_switch_is_refused_when_another_device_added_to_the_page_since(tmp_path, hub):
+    page, nxt, _ = full_page(tmp_path)
+    bring(page, bank(nxt, "--bring")["read"])
+    hub.script("check", nxt.path)
+    assert hub.sh(bank(nxt, "--copy-to", REPO)["run"])[0] == 0
+    st = nxt.read_ledger()
+    part = sorted(st["claims_page"]["parts"])[0]
+    st["claims_page"]["parts"][part]["bytes"] += 700
+    nxt.write_ledger(st)
+    assert "Nothing was changed" in bank(nxt, "--switch", REPO, ok=False)["error"]
+
+
+def test_the_copy_on_the_page_is_not_dropped_before_a_move(tmp_path):
+    _, nxt, _ = full_page(tmp_path)
+    assert "no copy to drop" in bank(nxt, "--drop-page", ok=False)["error"]
+
+
+def test_a_repository_bank_is_exported_too(tmp_path, hub):
+    hub.push({POINT_FILE: bank_text(wid("first")), "README.md": "no part of the bank"})
+    w = learner(tmp_path)
+    on_github(w, hub)
+    hub.sh(bank(w, "--bring")["run"])
+    assert bank(w, "--export", str(tmp_path / "b.zip"))["claims"] == 1
+
+
+def test_a_read_too_large_for_one_call_is_told_apart(tmp_path):
+    _, nxt, _ = full_page(tmp_path, n=4, bytes=1500000)
+    assert [f["call"] for f in bank(nxt, "--bring")["read"]] == [1, 1, 2, 2]
+
+
+def test_a_large_page_bank_is_said_once(tmp_path):
+    """The preparation that finds it says so; the next one does not."""
+    page, nxt, _ = full_page(tmp_path, bytes=9000000)
+    st = page.json("data/state.json")
+    rel, doc = cme.bank_leave(st, dict(out_doc(claims=[wid("x")]), kind=None))
+    (page.folder / "data" / "claims").mkdir()
+    (page.folder / rel).write_text(json.dumps(doc))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    nxt.run("--today", DAY, "prepare", "--work", nxt.path)
+    bring(page, nxt.run_json("claims", "--work", nxt.path)["read"])
+    nxt.run_json("claims", "--work", nxt.path, "--fetched")
+    info = nxt.read_json("work.json")
+    ledger = nxt.read_ledger()
+    import datetime as dt
+
+    today = dt.date(2026, 11, 2)
+    assert cme.bank_publish(nxt.path, info, ledger, today) is True
+    line = cme.bank_large_say(info, ledger)
+    assert "about 4 claims" in line and "GitHub" in line
+    assert ledger["claims_page"]["told"] == "2026-11-02"
+    info.pop(cme.BANK_LARGE)
+    cme.bank_publish(nxt.path, info, ledger, today)
+    assert cme.bank_large_say(info, ledger) is None
