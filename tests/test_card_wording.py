@@ -88,6 +88,75 @@ def test_with_one_figure_no_two_drugs_or_verbs_change_partners(how, statement, t
     assert cme.text_holds(text, [(how, statement)]) is goes
 
 
+BOTH = "Give widgetol for stroke and sprocketol for bleeding at 5 mg."
+LEVEL = (
+    "Give widgetol in heart failure and sprocketol in asthma when potassium is above 5.5 mmol/L."
+)
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+@pytest.mark.parametrize(
+    "statement, text, goes",
+    [
+        # a clause left out takes nothing with it that has an owner of its own
+        (BOTH, "Give widgetol for bleeding at 5 mg.", False),
+        (LEVEL, "Give widgetol in asthma when potassium is above 5.5 mmol/L.", False),
+        (BOTH.replace(" and ", " then "), "Give widgetol for bleeding at 5 mg.", False),
+        (BOTH.replace(" and ", " – "), "Give widgetol for bleeding at 5 mg.", False),
+        (BOTH.replace(" and ", " and for asthma "), "Give widgetol for asthma at 5 mg.", False),
+        # nor does a clause that moves
+        (BOTH, "For bleeding at 5 mg, give widgetol.", False),
+        (LEVEL, "When potassium is above 5.5 mmol/L, give widgetol in asthma.", False),
+        (
+            "In stroke give widgetol 5 mg, in bleeding give sprocketol.",
+            "In bleeding, give widgetol 5 mg.",
+            False,
+        ),
+        # `and` left out, and the end of a sentence after a clause left out
+        (
+            "Give widgetol 5 mg and in bleeding give sprocketol.",
+            "Give widgetol 5 mg in bleeding.",
+            False,
+        ),
+        (
+            "Give widgetol 5 mg for stroke, in bleeding give sprocketol.",
+            "Give widgetol 5 mg in bleeding.",
+            False,
+        ),
+        # nor the people
+        (
+            "Give widgetol for stroke at 5 mg and sprocketol to women.",
+            "Give women widgetol 5 mg.",
+            False,
+        ),
+        (
+            "Give widgetol for stroke at 5 mg and sprocketol to women.",
+            "In women, give widgetol 5 mg.",
+            False,
+        ),
+        (
+            "Stop widgetol in women and start sprocketol 5 mg.",
+            "Stop widgetol and start sprocketol 5 mg in women.",
+            False,
+        ),
+        (
+            "Stop widgetol in women and start sprocketol 5 mg.",
+            "In women, stop widgetol and start sprocketol 5 mg.",
+            False,
+        ),
+        # what is still the claim's own
+        (BOTH, BOTH, True),
+        (LEVEL, LEVEL, True),
+        (BOTH, "Sprocketol for bleeding at 5 mg.", True),
+        ("Give widgetol for stroke at 5 mg with food.", "Give widgetol at 5 mg with food.", True),
+    ],
+)
+def test_a_clause_left_out_or_moved_never_gives_a_drug_anothers_patients(
+    how, statement, text, goes
+):
+    assert cme.text_holds(text, [(how, statement)]) is goes
+
+
 # ---------------------------------------------------------------- the close, and the preparation
 
 
