@@ -22,6 +22,7 @@ WHOLE = "whl-"  # the prefix of a claim of this pass: `select` of the old pass d
 WORDS = 6000  # words of a unit's own pages at most (one page may be over it alone)
 BEFORE = 250  # words of the page before a unit, given for context
 ROUNDS = 3
+RULES = 2  # the rules a new batch is made under (`rules` of its meta.json); see `strict`
 LINE_FIELDS = {"point", "statement", "kind", "page"}
 LINE_OPTIONAL = {"about"}
 # what a reviewer may call a fault; `kind`, `point` and `page` are labels, counted apart
@@ -90,6 +91,12 @@ def as_line(claim):
     if claim.get("about"):
         line["about"] = claim["about"]
     return line
+
+
+def strict(meta):
+    """Whether a batch was made under the rules of #829 and #830. Those finished before them stay
+    as they were judged: other rules would name other pairs, and none could be filed."""
+    return meta.get("rules", 1) >= 2
 
 
 def names_of(folder, tags):

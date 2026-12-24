@@ -272,7 +272,7 @@ Each claim:
   numbers, units and qualifiers exactly;
 - only what the page says, not what you know: no trial name, population size or arm detail the
   page does not print; a comparison sign (`≥`, `<`, `±`) you cannot read with certainty means the
-  figure is left out;
+  figure is left out (the copy test refuses a cut-off whose sign is lost or doubtful on its page);
 - plain text, at most 500 characters, no markup, links or line breaks, and none of the words the
   bank reads as an instruction to a model (ignore, disregard, instruction(s), you must, you
   should, assistant).
