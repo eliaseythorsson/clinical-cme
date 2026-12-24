@@ -739,6 +739,8 @@ def test_another_dose_in_words_stands_only_where_the_claim_says_it():
     held = [("read", held[0][1])]  # as two readers called it right, with no signature
     for context, goes in (("A lower dose is given.", True), ("A higher dose is given.", False)):
         assert cme.card_holds(on_card(context, said), held) is goes
+    apart = "Give widgetol 5 mg once daily to adults at higher risk."
+    assert not cme.card_holds(on_card("A higher dose is given.", apart), [("read", apart)])
 
 
 def test_the_figure_of_a_card_may_stand_in_its_context():
