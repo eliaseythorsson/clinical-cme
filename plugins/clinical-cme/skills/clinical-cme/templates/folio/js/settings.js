@@ -234,7 +234,7 @@
       ["Claims", repo ? "Counted in the repository, not here" : n ? n.toLocaleString("en") : "None yet: it starts empty"],
       ["How full", repo ? "" : full >= 100 ? "Large for a page. It still works, and can move to GitHub." : full < 1 ? "Less than 1%" : full + "%"],
       ["Waiting", w ? "New claims go in when your next round is prepared" : ""],
-      ["Signing", signs ? b.signing_on === false ? "Not on yet: it is set up after a round" : "On, in the Signing view" : b.signing ? "On your separate signing page" : "Off"],
+      ["Signing", signs ? b.signing_old === true ? "Off: signatures from an earlier set-up are in the way" : b.signing_on === false ? "Not on yet: it is set up after a round" : "On, in the Signing view" : b.signing ? "On your separate signing page" : "Off"],
       ["Reminders to sign", b.signing ? days ? (days === 1 ? "At most once a day" : `At most every ${days} days`) : "Never" : ""],
       ["Doses and thresholds", b.only_signed === true ? "On cards, only those you have signed" : b.signing ? "Read twice by helpers. No physician has checked one unless you signed it" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
     const ask = (q, label) => F.ui.chat(q, {label});

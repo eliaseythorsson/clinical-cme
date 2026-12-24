@@ -42,12 +42,21 @@ from .claims_format import (
     read_bank_file,
 )
 from .claims_signing import (
+    IN_USE_HELD,
     SIGNING_JOB,
+    in_use_unsound,
     signatures_to_carry,
     signing_note_refused,
 )
 from .constants import CLAIMS_BANK_DIR, CLAIMS_INDEX_FILE
-from .signatures import SIGNING_DOC, SIGNING_KEY, own_signing, signing_settled
+from .signatures import (
+    SIGNING_DOC,
+    SIGNING_KEY,
+    own_signing,
+    signing_doubted,
+    signing_settled,
+    signing_texts,
+)
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -158,6 +167,7 @@ def bank_leave(st, doc):
     rows = [x for x in bank_listed(st) if x["id"] != doc["id"]]
     row = {"id": doc["id"], "sum": doc["checksum"], "parts": sorted(parts)}
     st[BANK_OUT] = rows + [row]
+    signing_settled(st, signing_doubted(doc))  # no longer in use from this very write
     return bank_out_path(doc["id"]), doc
 
 
@@ -580,6 +590,16 @@ def bank_read(work, info, st, sids):
         )
     if ids or stuck or not said:
         info[BANK_JOB] = {"ids": ids, "parts": changed, "refused": stuck}
+    texts = signing_texts(st)  # every part at hand, also those only merged (#842)
+    lines = [
+        c
+        for files in (held.values() if texts else ())
+        for rel, text in files.items()
+        if rel.startswith("claims/")
+        for c in read_bank_file(bank_text_known(text))[0]
+        if c["id"] in texts
+    ]
+    info[IN_USE_HELD] = in_use_unsound(texts, lines)
     missing = refused = 0
     for sid in sids:
         part = bank_part(sid)

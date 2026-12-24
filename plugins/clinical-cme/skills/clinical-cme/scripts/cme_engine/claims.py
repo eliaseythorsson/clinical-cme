@@ -52,6 +52,7 @@ from .claims_format import (
 )
 from .claims_offer import claims_offer, claims_plan_text
 from .claims_signing import (
+    IN_USE_HELD,
     IN_USE_JOB,
     claim_card_unsigned,
     claim_edited_since,
@@ -434,7 +435,7 @@ def cmd_claims(args):
         signed["to_bank"] = signatures_noted(work, info, st)  # #841: finish-prepare carries them
         save_json(info, os.path.join(work, WORK_FILE))
     if own_signing(st):  # #842: finish-prepare settles them
-        info[IN_USE_JOB] = in_use_read(work, st, bank)
+        info[IN_USE_JOB] = in_use_read(work, st, bank, info.pop(IN_USE_HELD, None))
         save_json(info, os.path.join(work, WORK_FILE))
     records = {r["id"]: r for r in bank["claims"]}
     private = claims_private_passages(work, st, bank)  # the owner's own verified passages

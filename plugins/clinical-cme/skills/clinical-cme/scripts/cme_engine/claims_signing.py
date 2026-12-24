@@ -486,26 +486,49 @@ def signatures_to_carry(work, st):
 IN_USE_JOB = "in_use_settled"  # work.json: what finish-prepare is to do with claims in use (#842)
 
 
-def in_use_read(work, st, bank):
-    """`claims --fetched`: what it found of the claims in use, for finish-prepare: {"ids": those the bank
-    holds signed, in doubt or in other words than were read, "lost": whether the page is no longer set up
-    as the ledger says}."""
-    texts, ids = signing_texts(st), []
-    for c in bank["claims"]:
-        t = texts.get(c["id"])
-        if t and (
+IN_USE_HELD = "in_use_held"  # work.json: what bank_read saw of them in every part it had
+
+
+def in_use_unsound(texts, claims):
+    """The ids of `claims` (the bank's) that are not as they were taken into use (`texts`): signed, in
+    doubt, or in other words."""
+    return [
+        c["id"]
+        for c in claims
+        if c["id"] in texts
+        and (
             c.get("standing") not in CLAIM_UNSIGNED_STANDINGS
             or c.get("dispute")
-            or any(c.get(k) != t.get(k) for k in ("statement", "url"))
-        ):
-            ids.append(c["id"])
+            or any(c.get(k) != texts[c["id"]].get(k) for k in ("statement", "url"))
+        )
+    ]
+
+
+def in_use_read(work, st, bank, held=()):
+    """`claims --fetched`: what it found of the claims in use, for finish-prepare: {"ids": those the bank
+    holds signed, in doubt or in other words than were read, "lost": whether the page is no longer set up
+    as the ledger says}. Not only in the sub-topics read now: also in what was merged (`held`) and in the
+    bank's own list of disputes."""
+    texts = signing_texts(st)
+    ids = in_use_unsound(texts, bank["claims"]) + [x for x in held or [] if x in texts]
+    ids += [cid for cid, _ in _disputes(work, st) if cid in texts]
+    ids = list(dict.fromkeys(ids))
     lost, path = False, claims_signed_file(work)
     if own_signing(st) and os.path.isfile(path):
         with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
             deck = json.load(fh).get("deck")
         if isinstance(deck, dict) and "since" in deck:
             lost = deck["since"] != deck_ledger(st).get("signing") or bool(deck.get("setting_up"))
-    return {"ids": ids, "lost": lost}
+    # one settled before that the bank now holds sound may be taken into use again by a later round
+    sound = [
+        c["id"]
+        for c in bank["claims"]
+        if c.get("standing") in CLAIM_UNSIGNED_STANDINGS and not c.get("dispute")
+    ]
+    past = {cid for cid, _ in _disputes(work, st)}
+    done = signing_state(st).get("settled") or []
+    again = [x for x in done if x in sound and x not in past and x not in ids]
+    return dict({"ids": ids, "lost": lost}, **({"again": again} if again else {}))
 
 
 def signing_note_refused(st, refused):
@@ -544,6 +567,26 @@ SIGNING_NOT_YET = (
     "Signing is not on yet: your page could not be set up for it this time. Your rounds work as usual, "
     "and I will try again after your next round."
 )
+
+
+SIGNING_ENTRIES = "entries"  # `settings --signing`: signatures of before stand on the page
+SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
+SIGNING_ENTRIES_SAY = (
+    "Signing is off: your page holds signatures from an earlier set-up, and I cannot tell that they are "
+    "yours. Your rounds work as usual. To begin afresh, say \u201cdelete my old signatures and set up "
+    "signing\u201d."
+)
+
+
+def signing_blocked(st, on=None):
+    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
+    learner has said so. `on`: set it, or lift it."""
+    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
+    if on is not None and signing_state(st):
+        st[SIGNING_KEY] = state
+    if on:
+        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
+    return signing_state(st).get(SIGNING_BLOCKED) is True
 
 
 def signing_not_yet(st, today):
@@ -651,6 +694,9 @@ def cards_unsigned_at_close(st, sid):
 STOP_SAY = "To stop this reminder, say \u201cstop reminding me to sign\u201d."
 
 
+NOT_COUNTED = " (counted when this round was prepared)"  # a close cannot see what was signed since
+
+
 def to_sign_line(used, waiting, only=False, doses=True):
     """The one reminder of somebody who signs on their own page (#842): `used` figures in use, all of
     them doses or thresholds with `doses`, and `waiting` cards. `only`: they asked for only signed
@@ -661,8 +707,8 @@ def to_sign_line(used, waiting, only=False, doses=True):
         if not doses:
             one, many = ("dose, threshold or other figure", "doses, thresholds or other figures")
         out.append(
-            "%d %s in use %s not been signed by a physician."
-            % ((1, one, "has") if used == 1 else (used, many, "have"))
+            "%d %s in use %s not been signed by a physician%s."
+            % (*((1, one, "has") if used == 1 else (used, many, "have")), NOT_COUNTED)
         )
         out.append(find % ("it" if used == 1 else "them"))
     if waiting:
@@ -673,7 +719,7 @@ def to_sign_line(used, waiting, only=False, doses=True):
                 "" if waiting == 1 else "s",
                 " also" if used else "",
                 "s" if waiting == 1 else "",
-                "your signature" if only else "a second reading",
+                ("your signature" + ("" if used else NOT_COUNTED)) if only else "a second reading",
             )
         )
         if not used:

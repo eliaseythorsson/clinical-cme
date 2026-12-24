@@ -1396,7 +1396,7 @@ COMMANDS = (
     ),
     (
         "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
-        "[--deck-url URL]] [--signing SINCE\\|refused] [--link URL] [--republish-page]`",
+        "[--deck-url URL]] [--signing SINCE\\|refused\\|entries] [--link URL] [--republish-page]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "

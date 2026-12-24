@@ -335,7 +335,7 @@ You need not do anything with it. You can save it as a file at any time ("export
 then move it to a private GitHub repository of your own ("move my claims bank to GitHub").
 
 **Has a physician checked the doses?** No, unless you signed them. Two helpers read each dose or threshold
-in its source, separately, and it is used only when they agree. Signing is yours to do, and your
+in its source, separately, and it is used as settled only when they agree. Signing is yours to do, and your
 responsibility: open **Signing** on your Clinical CME page, where those in use stand first. You can also ask
 for only signed doses on your cards ("only signed doses").
 

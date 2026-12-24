@@ -25,7 +25,7 @@ from .constants import (
 from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
 from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
-from .signatures import own_signing
+from .signatures import own_signing, signing_state
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
@@ -604,6 +604,8 @@ def page_bank(st):
         "signing": "page" if signing == BANK_PAGE else "own" if signing else None,
         # set up on the page itself, and whether there is a page to sign on at all (#842)
         "signing_on": bool(signing and deck.get("signing")),
+        # entries of an earlier set-up stand on the page (claims_signing.SIGNING_BLOCKED)
+        "signing_old": signing_state(st).get("blocked") is True,
         "can_sign": mark.get("signing") != SIGNING_OWED,
         "reminder_days": SIGNING_REMINDER_DAYS if days is None else days,
         "only_signed": cfg.get("signed_only") is True,
