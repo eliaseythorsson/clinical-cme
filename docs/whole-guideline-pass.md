@@ -33,8 +33,9 @@ the top of its part what it does.
 
 1. **Source records.** `sources.json`: for each tag the title, body, year and https address, each
    address checked to be the guideline itself. `skip.json`: documents a newer edition replaces.
-   `notices.jsonl`: corrections printed elsewhere in a document, and signs that may be lost, each
-   with the page they concern.
+   `notices.jsonl`: what a run itself finds on a page and the index does not show. Corrections
+   printed elsewhere in a document and signs that may be lost stand with their page in an index
+   built since #823 (`docs/personal-library.md`).
 2. `$RUN/run.json`: `index` (the folder with `library.db`, branch `index` of `cme-library`, unpacked),
    `bank` (a fresh clone of the bank), `sources`, `skip`. Then `$TOOL split-index $RUN`: many agents
    open one small index each instead of the whole.
