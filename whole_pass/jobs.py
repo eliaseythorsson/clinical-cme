@@ -233,6 +233,7 @@ def assignment(role, folder, units):
         check = "%s verdicts %s --round %s --reviewer %s <UNIT>" % (tool, folder, role[1], role[0])
     if is_pictures(folder) and role != "T":
         briefs.append("pictures.md")  # it changes the brief for this batch
+    find = "%s search %s <UNIT> WORDS   (every page of the unit's document)" % (tool, folder)
     return "\n".join(
         [
             "ROLE: " + head,
@@ -241,6 +242,7 @@ def assignment(role, folder, units):
             "%s: %s" % (what, " ".join(units)),
             "CHECK after each: " + check,
         ]
+        + (["SEARCH: " + find] if role != "T" else [])
     )
 
 

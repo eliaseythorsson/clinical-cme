@@ -186,9 +186,9 @@ def picture_batch(run, name, bank, most=80):
         names = ["%s-%d" % (d, first + i) for i in range(len(cuts))]
         meta["docs"][d] = dict(source, units=names)
         head = head_of(os.path.join(run, home[d]), source["units"][0])
-        text = running_text(run, d)
-        text.update((p, text.get(p, "") + "\n" + t) for p, t in pages.items())
-        texts_of = [text.get(p, "") for p in range(1, source["pages"] + 1)]
+        said = running_text(run, d)
+        said.update((p, said.get(p, "") + "\n" + t) for p, t in pages.items())
+        texts_of = [said.get(p, "") for p in range(1, source["pages"] + 1)]
         whole = context.Document(d, source["tag"], texts_of, {}, [], [])
         for unit, nums in zip(names, cuts):
             more = context.whole_document(whole, nums)

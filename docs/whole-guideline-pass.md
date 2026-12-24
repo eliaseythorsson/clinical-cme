@@ -22,8 +22,8 @@ has passed. Finished claims are not read again.
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold
 guideline text: they stay in a run folder outside every repository. Reports and
 PR bodies carry ids, tags, page numbers and counts only, and so does what the tool prints, but for
-`check`, `verdicts` and `mend`: these quote claims, and the words a line shares with the guideline.
-Never paste their output outside the run folder.
+`check`, `verdicts`, `mend` and `search`: these quote claims and the guideline. Never paste their
+output outside the run folder.
 
 ## Setting up a run
 
@@ -57,6 +57,14 @@ the top of its part what it does.
    `errors.log` holds what went wrong in `advance`, `heartbeat` when it last ran.
    `$TOOL limit $RUN b13 --parts 100` hands out these and no more; `$TOOL stop $RUN` ends the run
    after the jobs in hand.
+
+**The rest of the document** (#825). A part comes with what other pages recommend and warn of on its
+subjects (at most 1,500 words), the claims that exist from other pages, and which of its pages repeat
+others. Reader and reviewer can search every page (`$TOOL search $RUN/<batch> <UNIT> WORDS`), and a
+reviewer must before `not_in_source`. Round 2 waits until all parts of the document have round 1
+behind them; what a finished claim says already is then set aside, and close claims stand on the
+sheets. A part of references only, in which nothing was written, is closed without reviewers.
+`$TOOL report $RUN/<batch>` says how many words this adds to a part.
 
 A unit's round is settled when all its verdicts are in and hold no fault: a claim every reviewer calls
 right is final, one with a fault goes to the next round as rewritten, to be judged by others. After

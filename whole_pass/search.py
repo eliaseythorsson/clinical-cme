@@ -128,7 +128,7 @@ def _search(a):
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps({"words": asked, "found": len(found)}, ensure_ascii=False) + "\n")
     pages = sorted({p for p, _, _ in found})
-    said = "" if whole else "; none holds all the words, these hold most"
+    said = "" if whole or not found else "; none holds all the words, these hold most"
     print("%d places, p. %s%s" % (len(found), ", ".join(map(str, pages)) or "none", said))
     for page, what, text in found[: a.most]:
         print("p. %d [%s] %s" % (page, what, short(text, SHOWN)))

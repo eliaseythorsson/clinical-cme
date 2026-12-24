@@ -169,11 +169,12 @@ def short(text, most=SHOWN):
 
 
 def choose(scored, room):
-    """[(page, line)] of [(score, page, line, words)] that fit into `room` words, the best first,
-    what is said already left out; and the pages of those that did not fit."""
+    """[(page, line)] of [(score, page, line, words, what it is)] that fit into `room` words, the
+    best first; and the pages of those that did not fit. What one of the same sort (a
+    recommendation, a contraindication) says already is left out; a claim, of no sort, never."""
     out, said, over = [], [], collections.Counter()
-    for _, page, line, has in sorted(scored, key=lambda x: (-x[0], x[1], x[2])):
-        if any(len(has & s) >= 0.8 * len(has) for s in said):
+    for _, page, line, has, what in sorted(scored, key=lambda x: (-x[0], x[1], x[2])):
+        if what and any(w == what and len(has & s) >= 0.8 * len(has) for s, w in said):
             continue
         n = len(line.split())
         if n > room:
@@ -181,7 +182,7 @@ def choose(scored, room):
             continue
         room -= n
         out.append((page, line))
-        said.append(has)
+        said.append((has, what))
     return out, over
 
 
@@ -225,7 +226,7 @@ def held_elsewhere(doc, nums):
         st = c["statement"]
         near = nearness(weights, names_in(st), set(words(st)))
         line = "- p. %d [%s] %s" % (page, c["point"], st)
-        scored.append((near, page, line, set(words(st))))
+        scored.append((near, page, line, (), None))
     chosen, over = choose(scored, CLAIMS_ROOM)
     if not scored:
         return []
@@ -243,7 +244,7 @@ def whole_document(doc, nums):
             near /= max(1, len(text.split()) / 40) ** 0.5
             mark = " (summary)" if page in doc.repeated() else ""
             line = "- p. %d%s [%s] %s" % (page, mark, what, short(text))
-            scored.append((near, page, line, has))
+            scored.append((near, page, line, has, what))
     if not scored:
         return []
     chosen, over = choose(scored, ROOM)
