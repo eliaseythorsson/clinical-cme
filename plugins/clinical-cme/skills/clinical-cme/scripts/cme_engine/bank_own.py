@@ -298,7 +298,7 @@ def signatures_leave(work, info, st, engine):
     rel, doc = bank_leave(st, dict(doc, signatures=new["signatures"]))
     st[BANK_OUT][-1]["from"] = was.get("from")
     st[SIGNING_KEY] = dict(state, carried=new["read"])
-    signing_settled(st, new["signatures"])
+    signing_settled(st, [s.get("claim") for s in new["signatures"]])
     publish_json(work, rel, doc)
     return True
 

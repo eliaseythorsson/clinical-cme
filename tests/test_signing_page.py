@@ -309,8 +309,8 @@ def test_claims_behind_cards_come_first_and_only_the_first_part_is_read(tmp_path
         "signing-root"
     )
     assert "read the claim against its source" in out.seen("signing-root")
-    # the cards and the two figures in use that are on none fill the first screen
-    assert len([f for f in out["fetched"] if f.startswith("data/bank/")]) <= 2
+    # what is in use and the cards fill the first screen
+    assert not [f for f in out["fetched"] if f.startswith("data/bank/")]
     more = view(tmp_path, ["sg-more"])
     seen = more.seen("signing-root")
     assert (
@@ -318,7 +318,7 @@ def test_claims_behind_cards_come_first_and_only_the_first_part_is_read(tmp_path
         < seen.index("Behind an answer")
         < seen.index("Everything else")
     )
-    assert len([f for f in more["fetched"] if f.startswith("data/bank/")]) <= 7  # of 64 parts
+    assert len([f for f in more["fetched"] if f.startswith("data/bank/")]) <= 5  # of 64 parts
 
 
 YES = [{"wait": 1000}, "sg-go"]

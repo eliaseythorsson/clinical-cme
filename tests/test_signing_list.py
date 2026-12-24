@@ -178,8 +178,8 @@ def test_the_order_and_only_what_is_on_the_screen_is_read(view, made):
     assert groups(out)[:2] == [USE, "In doubt"]
     assert "Every reading" in out.seen("signing-root") and "7 mg" in out.seen("signing-root")
     asked = [f for f in out["fetched"] if f.startswith("data/signing/")]
-    assert len(asked) <= 5 and not [f for f in asked if "/w" in f]
-    out = view(["sg-more"] * 3)
+    assert len(asked) <= 12 and not [f for f in asked if "/w" in f]
+    out = view(["sg-more"] * 4)
     seen = groups(out)
     assert seen[:4] == [USE, "In doubt", "Cards wait for these", "Suggested from your comments"]
     assert "Behind your cards" in seen
@@ -187,13 +187,20 @@ def test_the_order_and_only_what_is_on_the_screen_is_read(view, made):
 
 def test_the_engine_alone_says_what_is_in_use_and_the_bank_what_is_in_doubt(view):
     def none(files, db):
-        files["cards/index.json"]["signing_list"]["use"] = []
+        files["cards/to_sign.json"]["use"] = []
 
     assert USE not in groups(view(change=none))  # though doses lie behind his cards
 
     def doubted(files, db):
-        cid = next(c["id"] for c in listed(files).values() if c["standing"] == "contested")
-        files["cards/index.json"]["signing_list"]["use"] = [{"id": cid, "point": POINT}]
+        rows = files["cards/to_sign.json"]["use"]
+        for c in listed(files).values():
+            if c["id"] == rows[0]["id"]:  # found in doubt since the engine named it
+                c["standing"] = "contested"
+            elif (
+                c["id"] == rows[1]["id"]
+            ):  # two readings agreed, on other words than the bank's now
+                c["statement"] = "Other words."
+        files["cards/to_sign.json"]["use"] = rows[:2]
 
     out = view(change=doubted)
     assert USE not in groups(out) and groups(out)[0] == "In doubt"
@@ -204,7 +211,7 @@ def test_a_signature_carries_the_digest_of_the_words_on_the_screen(view, made):
     shown = listed(json.loads(made)[0])[s["claim"]]
     assert s["seen"]["digest"] == cme.claim_exact(shown) and s["sum"] == cme.signature_sum(s)
     assert cme.claim_seen(shown, s)
-    assert not cme.claim_seen(dict(shown, kind="threshold"), s)  # what an older entry lets through
+    assert not cme.claim_seen(dict(shown, kind="mechanism"), s)  # what an older entry lets through
 
 
 def test_a_doubt_is_settled_and_a_claim_rejected_beside_the_older_page(view, made):
@@ -281,7 +288,7 @@ def test_an_entry_the_bank_did_not_take_is_shown_again_in_its_present_words(view
         db["signatures/" + old["id"]] = dict(old, at="2026-12-10T09:00:00.000Z")
         why = {"why": "changed", "reason": "the claim has changed since the card was written"}
         db["deck/signing"].update(read=MERGED, merged=MERGED, refused={old["id"]: why})
-        files["cards/index.json"]["signing_list"].update(use=[], waits=False)
+        files["cards/to_sign.json"].update(use=[], claims=[])
         for c in (
             d for r, f in files.items() if r.startswith("data/signing/c") for d in f["claims"]
         ):
@@ -327,7 +334,7 @@ def test_a_page_without_the_list_is_as_it_was(view):
             del files[rel]
 
     out = view(change=none)
-    assert groups(out) == ["Cards wait for these", "Behind your cards"]
+    assert groups(out) == [USE, "Cards wait for these", "Behind your cards"]
     assert "sg-text" not in out["ids"] and "Reject" not in out.seen("signing-root")
 
 
@@ -452,3 +459,11 @@ def test_source_texts_are_asked_for_when_there_are_any_and_reach_the_round(tmp_p
         json.dump({"private": [row]}, fh)
     bank = cme.bank_from_files([wid("a")], ())
     assert cme.claims_private_passages(str(tmp_path), st, bank) == {"a": "Made up."}
+
+
+def test_the_engine_names_what_is_in_use_for_him_too_but_not_on_the_shared_bank():
+    card = {"rests_on": [dict(wid("a"), kind="dose")]}
+    for bank, kept in (("made-up/bank", ["a"]), (None, [])):
+        st = {"config": dict(OWN, claims_signing=SLUG, claims_bank=bank)}
+        cme.keep_in_use(st, card, ["a@" + POINT])
+        assert list(cme.signing_texts(st)) == kept

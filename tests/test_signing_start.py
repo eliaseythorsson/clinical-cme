@@ -142,6 +142,7 @@ def test_the_move_turns_signing_on_and_says_so_once(tmp_path):
     w, out = moved(tmp_path)
     said = out["bank_moved"]
     assert SAID in said and "Signing view" in said and "turn signing off" in said
+    assert "signatures do not count while it is shared" in said
     st = w.read_ledger()
     assert st["config"]["claims_signing"] == "page" and "signing_setup" in out
 
@@ -241,17 +242,86 @@ def test_a_dose_read_alike_twice_is_used_at_once_and_named_first_for_signing(tmp
     st = page.json("data/state.json")
     assert "cards_waiting" not in closed and st.get("cards_waiting") in (None, [])
     (named,) = [x for e in st["cards_unsigned"] for x in e["claims"]]
-    index = page.json("cards/index.json")
-    assert index["signing_own"]["use"] == [dict(zip(("id", "point"), named.split("@")))]
+    assert page.json("cards/index.json")["signing_own"]["use"] is True
+    (row,) = page.json("cards/to_sign.json")["use"]
+    assert "%s@%s" % (row["id"], row["point"]) == named and (row["cards"], row["answer"]) == (
+        1,
+        False,
+    )
     assert (closed["to_sign"]["in_use"], closed["to_sign"]["waiting"]) == (1, 0)
     line = closed["to_sign"]["line"]
     assert "1 dose" in line and "Signing view" in line and "stop reminding me to sign" in line
 
 
+def shown(tmp_path, page, day=PLAYED_DAY, db=None):
+    import folio
+
+    db = dict({"deck/signing": {"since": SINCE}}, **(db or {}))
+    out = folio.run(tmp_path, store=page.folder, db=db, owner=True, hash="signing", today=day)
+    return out.seen("signing-root")
+
+
+def test_reminder_and_view_agree_before_the_card_is_taken_in_and_after_the_next_round(
+    tmp_path, monkeypatch
+):
+    w, page, _, closed = with_a_dose(monkeypatch, tmp_path)
+    assert closed["to_sign"]["in_use"] == 1
+    seen = shown(tmp_path, page)
+    assert USE in seen and "Behind one card. Two helpers read it separately and agreed." in seen
+    monkeypatch.undo()
+    page.open(day="2026-11-04")
+    prepare_next(page, "2026-11-04", "BRAVO", 1)
+    page.publish()
+    seen = shown(tmp_path, page, "2026-11-04")
+    assert "Behind one card. Two helpers" in seen and "An answer rested on it" not in seen
+
+
+@pytest.mark.parametrize("twice", [True, False])
+def test_a_rounds_own_dose_behind_an_answer_is_named_only_when_read_alike_twice(
+    tmp_path, monkeypatch, twice
+):
+    """A key cites the round's own claim by the author's id; the bank and the view know it by another."""
+    keyed(monkeypatch)
+    w, _ = new_learner(tmp_path, "--signing", SINCE)
+    page = Page(tmp_path, w)
+    page.open()
+    plain = test_own_bank.write_round
+
+    def dosed(nxt, tag, n):
+        dose_round(nxt, plain(nxt, tag, n), "widgetol/adults/dose", "5 mg", twice)
+        path = os.path.join("next", "sealed_questions.md")
+        with open(nxt.p(path), encoding="utf-8") as fh:
+            text = fh.read()
+        assert "[qc1]" in text
+        nxt.write(path, text.replace("[qc1]", "[qc2]"))
+        kit = os.path.join("next", "kit_questions.md")  # and no card on it
+        with open(nxt.p(kit), encoding="utf-8") as fh:
+            nxt.write(kit, fh.read().split("<!-- card:")[0])
+
+    monkeypatch.setattr(test_own_bank, "write_round", dosed)
+    prepare_next(page, DAY, "ALPHA", 0)
+    page.publish()
+    page.open("start", day=PLAYED_DAY)
+    save(w)
+    page.publish()
+    closed = close_page(w, "--deck", '{"summary": null}')
+    page.publish()
+    rows = page.json("data/state.json")["signing"]["answers"]
+    assert any(r["id"].startswith("rnd-") for r in rows)
+    assert sum("figure" in r for r in rows) == twice
+    if not twice:
+        assert "to_sign" not in closed
+        assert USE not in shown(tmp_path, page)
+        return
+    assert closed["to_sign"]["in_use"] == 1
+    seen = shown(tmp_path, page)
+    assert "An answer rested on it. Two helpers read it separately and agreed." in seen
+
+
 def test_a_card_that_waits_and_what_is_in_use_share_one_reminder(tmp_path, monkeypatch):
     w, page, _, closed = with_a_dose(monkeypatch, tmp_path, twice=False)
     assert closed["to_sign"]["waiting"] == 1 and "line" not in closed["cards_waiting"]
-    assert "do not wait" in closed["to_sign"]["line"]
+    assert "rounds do not wait" in closed["to_sign"]["line"]
 
 
 def state(**more):
@@ -266,6 +336,14 @@ def used(cid, fact="w/x/y", **more):
     return dict({"fact": fact, "claims": [cid + "@" + POINT], "round": "S0001"}, **more)
 
 
+def texts(*ids, kind="dose"):
+    return {i: {"id": i, "point": POINT, "kind": kind, "statement": "Give 5 mg."} for i in ids}
+
+
+def answer(cid):
+    return {"id": cid, "point": POINT, "figure": True}
+
+
 def test_in_use_is_what_a_card_or_an_answer_rests_on_and_nobody_signed_or_doubts():
     st = state(
         cards_unsigned=[
@@ -273,49 +351,85 @@ def test_in_use_is_what_a_card_or_an_answer_rests_on_and_nobody_signed_or_doubts
             used("a", "w/x/z"),
             used("b", "w/b/z", signed="2026-11-01"),
             used("c", "w/c/z", doubt="2026-11-01"),
+            used("f", "w/f/z"),
+            used("g", "w/g/z"),
         ],
         signing={
-            "answers": [
-                {"id": "d", "point": POINT, "figure": True},
-                {"id": "e", "point": POINT},
-                {"id": "a", "point": POINT, "figure": True},
-            ]
+            "answers": [answer("d"), {"id": "e", "point": POINT}, answer("a"), answer("c")],
+            "texts": texts("a", "b", "c", "d", "e", "f"),  # of g nobody kept two readings
         },
     )
-    assert [x["id"] for x in cme.claims_in_use(st)] == ["a", "d"]
+    st["deck"]["rewrite"] = [{"fact": "w/f/z", "reason": "flagged"}]  # set aside by the learner
+    rows = [(x["id"], x["cards"], x["answer"]) for x in cme.claims_in_use(st)]
+    assert rows == [("a", 2, True), ("d", 0, True)]
     st["deck"]["deleted"] = ["w/x/y", "w/x/z"]
     assert [x["id"] for x in cme.claims_in_use(st)] == ["d", "a"]
 
 
-@pytest.mark.parametrize("bank", ["page", "ann/widget-bank"])
-def test_a_figure_that_decided_an_answer_is_noted_whatever_its_kind(tmp_path, bank):
-    """A cut-off in a recommendation needs a signature as a dose does (#513)."""
-    limit = wid("r", kind="recommendation", statement="Stop widgetol above 90 mmHg.")
-    parts = {
-        "sealed_questions.md": {
-            "claims": [limit, wid("s"), wid("t", kind="dose", statement="Give 5 mg.")],
-            "readings": [],
-            "held": {"h": POINT, "k": POINT},
-            "figures": ["h"],
-        }
-    }
-    assert cme.claims_with_figures(parts) == {"r", "t", "h"}
-
-
 def test_a_signature_carried_takes_the_dose_off_the_list():
-    st = state(signing={"answers": [{"id": "d", "point": POINT, "figure": True}]})
-    cme.signing_settled(st, [{"claim": "d", "action": "sign"}])
+    st = state(signing={"answers": [answer("d")], "texts": texts("d")})
+    assert cme.signing_settled(st, ["d"]) and not cme.signing_settled(st, ["d"])
     assert cme.claims_in_use(st) == [] and st["signing"]["answers"] == [{"id": "d", "point": POINT}]
 
 
 @pytest.mark.parametrize(
-    "n, waits, only", [(1, 0, False), (12, 2, False), (0, 1, False), (0, 2, True)]
+    "now, stays",
+    [
+        ({}, True),
+        ({"standing": "corroborated"}, True),
+        ({"standing": "contested"}, False),
+        ({"standing": "signed"}, False),
+        ({"statement": "Give 9 mg."}, False),
+        ({"dispute": {"open": True}}, False),
+    ],
 )
-def test_the_reminder_fits_what_there_is(n, waits, only):
-    line = cme.to_sign_line(n, waits, only)
-    assert ("in use" in line) == bool(n) and ("wait" in line)
-    assert ("only signed doses" in line) == only
-    assert "must" not in line and "stop reminding me to sign" in line
+def test_what_the_bank_doubts_or_changed_is_no_longer_called_in_use(tmp_path, now, stays):
+    st = state(signing={"answers": [answer("d")], "texts": texts("d")})
+    claim = dict(texts("d")["d"], standing="checked", **now) if "standing" not in now else None
+    claim = claim or dict(texts("d")["d"], **now)
+    found = cme.in_use_read(str(tmp_path), st, {"claims": [claim]})
+    assert found == {"ids": [] if stays else ["d"], "lost": False}
+
+
+STOP = "Your rounds do not wait. To stop this reminder, say \u201cstop reminding me to sign\u201d."
+
+
+@pytest.mark.parametrize(
+    "given, says",
+    [
+        (
+            (12, 0),
+            "12 doses or thresholds in use have not been signed by a physician. You find them at the "
+            "top of your Signing view. ",
+        ),
+        (
+            (1, 2),
+            "1 dose or threshold in use has not been signed by a physician. You find it at the top of "
+            "your Signing view. 2 cards also wait for a second reading. ",
+        ),
+        (
+            (3, 1, True, False),
+            "3 doses, thresholds or other figures in use have not been signed by a physician. You find "
+            "them at the top of your Signing view. 1 card also waits for your signature. ",
+        ),
+        (
+            (0, 1, True),
+            "1 card waits for your signature. You find it at the top of your Signing view. ",
+        ),
+    ],
+)
+def test_the_reminder_in_the_owners_words(given, says):
+    assert cme.to_sign_line(*given) == says + STOP
+
+
+def test_the_reminder_says_doses_only_when_all_are():
+    st = state(
+        signing={"answers": [answer("d")], "texts": texts("a", "d")}, cards_unsigned=[used("a")]
+    )
+    assert cme.to_sign_at_close(st)["line"].startswith("2 doses or thresholds in use")
+    st["signing"]["answers"].append(answer("r"))
+    st["signing"]["texts"].update(texts("r", kind="recommendation"))
+    assert cme.to_sign_at_close(st)["line"].startswith("3 doses, thresholds or other figures")
 
 
 def test_a_learner_without_signing_is_told_of_it_only_where_there_is_a_page(tmp_path):
@@ -349,10 +463,10 @@ def in_use(bank="page"):
                         c = json.loads(line)
                         claims[c["id"]] = c
         named = [claims["rnd-%016x" % n] for n in (40, 41, 46)]
-        own.update(bank=bank, use=[{k: c[k] for k in ("id", "point")} for c in named], waits=True)
-        files["cards/to_sign.json"] = {
-            "schema": 1, "claims": [dict(claims["rnd-%016x" % 60], cards=1)],
-        }  # fmt: skip
+        own.update(bank=bank, use=True, waits=True)
+        doc = files["cards/to_sign.json"]
+        doc["use"] = [c for c in doc["use"] if c["cards"]]
+        doc["use"] += [dict(c, cards=0, answer=True) for c in named]
         change.named = named
 
     return change
@@ -375,12 +489,12 @@ def test_what_is_in_use_and_unsigned_stands_first_then_the_cards_that_wait(tmp_p
     assert "Behind an answer" not in top
 
 
-def test_a_bank_in_a_repository_has_the_doses_on_cards_first_and_says_where_the_rest_are(tmp_path):
+def test_a_bank_in_a_repository_shows_all_that_is_in_use_too(tmp_path):
     change = in_use(bank="github")
     out = view(tmp_path, change=change)
     seen = out.seen("signing-root")
-    assert order(out)[0] == USE and change.named[0]["locator"] not in seen
-    assert "repository" in seen
+    assert order(out)[0] == USE and all(c["locator"] in seen for c in change.named)
+    assert "repository" in seen and not [f for f in out["fetched"] if "/bank/" in f]
 
 
 def test_the_owners_view_keeps_its_order(tmp_path):
@@ -406,6 +520,7 @@ def test_a_dose_signed_in_the_view_does_not_come_back(tmp_path):
 def test_the_view_says_whose_it_is_to_sign_and_that_rounds_go_on(tmp_path):
     seen = view(tmp_path).seen("signing-root")
     assert "your responsibility" in seen and "never wait" in seen
+    assert "Check that no condition is missing: who it applies to" in seen
 
 
 def test_a_view_not_set_up_yet_says_that_it_comes_by_itself(tmp_path):
@@ -431,3 +546,122 @@ def test_through_turn_the_page_is_set_up_after_the_close_and_before_the_next_rou
     assert "cards/index.json" in [f["as"] for f in out["files"]]
     assert "data/sessions/S0001.json" in [f["as"] for f in out["files"]]  # the close's go with it
     assert w.turn("--prepare")["ok"] is True
+
+
+# ---------------------------------------------------------------- what the review of #886 found
+
+
+@pytest.mark.parametrize("standing, aside", [("contested", False), ("checked", True)])
+def test_a_dose_in_doubt_or_on_a_card_set_aside_never_stands_as_in_use(tmp_path, standing, aside):
+    def change(files, db):
+        for k, c in db.items():
+            if k.startswith("cards/") and c.get("rests_on"):
+                c["suspended"] = "claim_doubt" if aside else False
+                for r in c["rests_on"]:
+                    r["standing"] = standing
+
+    seen = view(tmp_path, change=change).seen("signing-root")
+    top = seen.split("Cards wait for these")[0]
+    assert "Behind two cards" not in top and "An answer rested on it" in top
+
+
+def test_a_dose_on_a_card_that_the_engine_did_not_name_is_not_called_agreed(tmp_path):
+    def change(files, db):
+        files["cards/to_sign.json"]["use"] = []
+
+    out = view(tmp_path, change=change)
+    assert USE not in order(out) and "Behind your cards" in order(out)
+    assert "Two helpers" not in out.seen("signing-root")
+
+
+def test_a_close_run_again_says_the_same(tmp_path):
+    from conftest import ROUND
+
+    w = before(tmp_path)
+    w.forget_job()
+    w.open("--version", "1", today=PLAYED_DAY)
+    w.save_round(PLAYED_DAY, dict(ROUND, log_id=w.read_ledger()["next_id"]))
+    first, again = w.close_round(PLAYED_DAY), w.close_round(PLAYED_DAY)
+    assert first["bank_moved"] == again["bank_moved"] and "signing_setup" in again
+
+
+def test_signing_refused_before_the_move_stays_refused(tmp_path):
+    from conftest import ROUND
+
+    w = before(tmp_path)
+    w.forget_job()
+    w.open("--version", "1", today=PLAYED_DAY)
+    w.run_json("settings", "--work", w.path, "--config", '{"claims_signing": null}')
+    w.publish()
+    w.forget_job()
+    w.open("--version", "2", today=PLAYED_DAY)
+    w.save_round(PLAYED_DAY, dict(ROUND, log_id=w.read_ledger()["next_id"]))
+    out = w.close_round(PLAYED_DAY)
+    w.publish()
+    assert SAID in out["bank_moved"] and "Signing view" not in out["bank_moved"]
+    assert w.read_ledger()["config"]["claims_signing"] is None
+
+
+def test_claims_first_turned_on_and_off_again_leaves_a_trace(tmp_path):
+    w = before(tmp_path)
+    for n, on in enumerate((True, False)):
+        w.forget_job()
+        w.open("--version", str(n + 1), today=PLAYED_DAY)
+        w.run_json("settings", "--work", w.path, "--config", json.dumps({"claims_first": on}))
+        w.publish()
+    assert "claims_secret" not in w.read_ledger() and not cme.bank_to_move(w.read_ledger())
+
+
+@pytest.mark.parametrize(
+    "since, lost", [(SINCE, False), ("2026-12-01T00:00:00Z", True), (None, True)]
+)
+def test_a_page_set_up_at_another_time_than_the_ledger_says_is_set_up_again(tmp_path, since, lost):
+    st = state()
+    path = cme.claims_signed_file(str(tmp_path))
+    os.makedirs(os.path.dirname(path))
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"deck": {"since": since}}, fh)
+    assert cme.in_use_read(str(tmp_path), st, {"claims": []})["lost"] is lost
+    assert not cme.signing_lacks(st)
+    if lost:
+        cme.signing_lost(st)
+        assert cme.signing_lacks(st) and st["deck"]["signing_was"] == SINCE
+
+
+def test_a_bank_nothing_would_be_added_to_is_not_given_nor_told_of(tmp_path):
+    w, out = new_learner(tmp_path, config={"prepare_ahead": False, "mcqs": 3})
+    assert "claims_bank" not in out and "signing" not in out
+    st = w.read_ledger()
+    assert not cme.bank_to_move(st)
+    st["config"]["prepare_ahead"] = True  # turned on later: the next close gives it and says so
+    assert cme.bank_move_learner(st) and cme.signing_start(st, "page")
+    assert SAID in cme.bank_moved_say(st)
+
+
+def test_a_bank_dose_read_once_is_not_named_though_a_key_cites_it(tmp_path):
+    ids = {"a": True, "b": False, "c": True, "s": True}  # what each may do: a key, or not
+    claims = {i: wid(i, kind="dose", statement="Give 5 mg.") for i in "abs"}
+    claims["c"] = wid("c")  # no figure: nothing to sign
+    bank = dict(claims, s=dict(claims["s"], standing="signed"))
+    with open(os.path.join(str(tmp_path), "sealed_questions.md"), "w", encoding="utf-8") as fh:
+        fh.write("<!-- key: Q1 -->\n\nGive it [a, b, c, s].\n")
+    waits = {i: ("%s@%s" % (i, POINT), False, False) for i in ids}
+    uses = {i: {"key": k} for i, k in ids.items()}
+    rows = cme.keyed_figures(str(tmp_path), "sealed_questions.md", claims, uses, waits, bank)
+    assert [r["id"] for r in rows] == ["a"]
+
+
+def test_the_banks_message_and_the_websites_offer_never_come_at_one_close(tmp_path):
+    from conftest import ROUND
+
+    w, said = before(tmp_path), []
+    for n in range(3):
+        w.forget_job()
+        w.open("--version", str(n + 1), today=PLAYED_DAY)
+        w.save_round(PLAYED_DAY, dict(ROUND, log_id=w.read_ledger()["next_id"]))
+        first, again = w.close_round(PLAYED_DAY), w.close_round(PLAYED_DAY)
+        w.publish()
+        told = [k for k in ("bank_moved", "websites_offer") if k in first]
+        assert told == [k for k in ("bank_moved", "websites_offer") if k in again]
+        said.append(told)
+    assert said == [["bank_moved"], ["websites_offer"], []]

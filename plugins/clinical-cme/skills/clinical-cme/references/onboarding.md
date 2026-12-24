@@ -207,7 +207,7 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
-The claims bank and signing are not questions: `init` turns both on (§3), and §3 explains them. Mention
+The claims bank and signing are not questions: `init` turns both on (§3; not with `prepare_ahead` false), and §3 explains them. Mention
 GitHub only when they ask. One who does not want a bank: pass `config.claims_first` false.
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
@@ -301,7 +301,7 @@ Tell the learner (show this):
 >
 > **Signing** is yours to do, and your responsibility. In the **Signing** view of your page you read a
 > fact against its source and sign it, correct it or reject it. Doses and thresholds in use stand first.
-> Your rounds never wait for it. A signature counts only while you do not share the page.
+> Your rounds never wait for it. Keep the page to yourself: signatures do not count while it is shared.
 
 (These only when `init` printed `claims_bank`. `signing.on` false with a `say`: add that line after them.
 With a folder: "in your folder" for "there", and in place of **Signing** one line: "You cannot sign facts

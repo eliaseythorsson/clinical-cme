@@ -15,7 +15,7 @@ as it is, so that files the new list no longer has are taken away. It writes, un
     list.json   how many, in which order, and an area and a kind for each claim
     c000.json … the claims, PART_CLAIMS or more to a file, in the order they are shown
     w00.json …  the words of the claims, each with the places of the claims that hold it, for the search
-    i0.json …   the place of each claim, by its id
+    i00.json …  the place of each claim, by its id
 
 and OUT/publish.json, {"files": [{"as", "path"}], "remove": [paths]}: what publish_files takes. It
 prints counts and sizes only. The view (templates/folio/js/signing-list.js) opens list.json and one or
@@ -56,7 +56,7 @@ LIST = FOLDER + "/list.json"
 PART_CLAIMS = 250  # claims in a file, more only when the files would be over PARTS_MAX
 PARTS_MAX = 160  # with the words and the ids under the 256 files that one publish takes
 WORD_FILES = 48
-ID_FILES = 16
+ID_FILES = 40
 GONE = ("withdrawn", "lapsed")
 KIND_ORDER = {"dose": 0, "threshold": 1}
 OF_A_ROUND = ("rnd-", "exm-")  # how the id of a claim starts that a round wrote
@@ -91,7 +91,7 @@ def words(text):
 
 
 def id_file(cid):
-    return int(hashlib.sha256(cid.encode("utf-8")).hexdigest()[-1], 16)
+    return int(hashlib.sha256(cid.encode("utf-8")).hexdigest()[-4:], 16) % ID_FILES
 
 
 def read_bank(root):
@@ -246,7 +246,7 @@ def build(claims, readings, merged=None, now=None):
     for at, c in enumerate(rows):
         ids[id_file(c["id"])][c["id"]] = at
     for n, found in enumerate(ids):
-        out["%s/i%x.json" % (FOLDER, n)] = {"ids": found}
+        out["%s/i%02d.json" % (FOLDER, n)] = {"ids": found}
     doc = {
         "kind": KIND,
         "v": VERSION,

@@ -15,9 +15,9 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   library's text, branch `index`). `clinical-modules`, `fallaskoli` and `phd_thesis` have
   nothing to do with this project: never list, query or attach them.
 - Changes reach `main` only by pull request. No release action (release tags, catalog
-  submissions) from an agent session: releasing is the owner's. The one tag a session may move
-  is `index-previous` in `cme-library`, the library update's way back
-  (`docs/tasks/library-update.md` step 6; owner, 2026-12-19, #693).
+  submissions) from an agent session: releasing is the owner's. A session moves no
+  tag: the library update keeps its way back on the branch `index-backup` in `cme-library`
+  (`docs/tasks/library-update.md` step 6; owner, 2026-12-24, #823).
 
 ## Commands
 

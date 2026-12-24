@@ -301,6 +301,7 @@ LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
+    "websites_told": dict,  # websites.WEBSITES_TOLD
     "cards_waiting": list,
     "cards_unsigned": list,
     "cards_reread": list,

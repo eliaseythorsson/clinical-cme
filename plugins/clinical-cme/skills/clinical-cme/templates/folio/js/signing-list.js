@@ -13,7 +13,7 @@
 // of which list it is: a list made anew while the page is open gives an error with `renewed`, never a mixture.
 var SigningList = (function(){
   "use strict";
-  const AT = "data/signing/", VERSION = 1, CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const AT = "data/signing/", VERSION = 1, ID_FILES = 40, CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   const pad = (n, w) => String(n).padStart(w, "0");
   // as signing_list.py cuts a claim (`words`)
   const words = (t) => String(t ?? "").normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").match(/[0-9]+(?:[.,][0-9]+)*|\p{L}+/gu) || [];
@@ -38,7 +38,7 @@ var SigningList = (function(){
     async function places(ids){
       const out = {};
       await Promise.all(ids.map(async id => {
-        const at = (await file(`i${DeckCount.sha256(String(id)).slice(-1)}.json`)).ids;
+        const at = (await file(`i${pad(parseInt(DeckCount.sha256(String(id)).slice(-4), 16) % ID_FILES, 2)}.json`)).ids;
         if (Object.prototype.hasOwnProperty.call(at, id)) out[id] = at[id];
       }));
       return out;
