@@ -125,6 +125,10 @@ def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
             ("      if (!honest(url)) return esc(part);\n", ""),
             ("esc, honest, clozeHTML", "esc, clozeHTML"),
         ],
+        "deck-comforts": [
+            ("      if (c.signed === false) back += \" — No physician has signed this fact.\";      // #840: as the source line says\n", ""),
+            ("      else if (c.signed && c.signed.on) back += ` — Signed by a physician, ${text(c.signed.on)}.`;\n", ""),
+        ],
         "deck-signing": [(" && DeckCore.honest(String(u)) ?", " ?")],
     }  # fmt: skip
     with open(os.path.join(SKILL, "templates", "deck.html"), encoding="utf-8") as fh:

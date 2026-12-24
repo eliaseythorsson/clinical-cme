@@ -80,7 +80,8 @@ A 60-year-old man comes to the emergency department with three days of malaise.
 What is your differential, and which tests do you order now?
 <!-- /present -->
 """
-# The kits' cards (rule 13, issue #102): sealed until their item is graded
+# The kits' cards (rule 13, issue #102): sealed until their item is graded; none on a figure, which
+# would wait for a second reader (#773)
 KIT_QUESTIONS = """## Q1
 
 ## Q2
@@ -89,7 +90,7 @@ KIT_QUESTIONS = """## Q1
 
 <!-- card: Q1 -->
 fact: ferritin/iron-deficiency/threshold
-cloze: Without inflammation, a ferritin below {{c1::thirty micrograms per litre}} confirms iron deficiency.
+cloze: Without inflammation, {{c1::a low ferritin}} confirms iron deficiency.
 context: The first test when a tired adult has a microcytic anaemia.
 tags: HEME-01
 source: Example society guideline on iron deficiency
@@ -98,7 +99,7 @@ date: 2021
 
 <!-- card: Q2 -->
 fact: ct-head/thunderclap-headache/window
-cloze: A normal CT within {{c1::six hours}} of a thunderclap headache makes lumbar puncture unnecessary.
+cloze: A {{c1::normal early CT}} after a thunderclap headache makes lumbar puncture unnecessary.
 context: Deciding on lumbar puncture after a normal early CT.
 tags: NEURO-04
 source: Example society guideline on subarachnoid haemorrhage
@@ -111,7 +112,7 @@ KIT_CASE = """## Reveal
 
 <!-- card: case -->
 fact: secretitis/treatment/duration
-cloze: Fictitious secretitis is treated for {{c1::seven days}} once the special scan confirms it.
+cloze: Fictitious secretitis is treated with {{c1::a sprocket}} once the special scan confirms it.
 context: Planning treatment after the special scan shows the lesion.
 tags: GEN-11
 source: Example society guideline on secretitis
@@ -129,7 +130,7 @@ EVIDENCE_CASE = """## Cards
 - secretitis/treatment/duration | verified | Example society guideline on secretitis | 2024
 """
 CASE_CARD_SENTENCE = (
-    "Fictitious secretitis is treated for seven days once the special scan confirms it."
+    "Fictitious secretitis is treated with a sprocket once the special scan confirms it."
 )
 STAGE2 = """Stage 2
 
@@ -369,9 +370,7 @@ class Script:
                 "## Q1\n", "## Q1\n\nFerritin below 30 micrograms per litre confirms it.\n"
             )
         if "card_number_in_kit" in self.faults or "card_number_off" in self.faults:
-            kit_q = kit_q.replace(
-                "{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}"
-            )
+            kit_q = kit_q.replace("{{c1::a low ferritin}}", "{{c1::ferritin at stage 3}}")
         if "too_many_cards" in self.faults:  # 16 cards for an MCQ, whose cap is 15 (#203, #664)
             extra = "".join(
                 KIT_QUESTIONS.split("## Cards\n")[1]
@@ -694,7 +693,7 @@ def test_cards_are_released_for_the_graded_items_and_the_check_passes(script):
         "agree": True,
     }
     md = Path(out["report"]).read_text(encoding="utf-8")
-    assert "3 card(s) in the kits, 3 released" in md and "thirty micrograms" not in md
+    assert "3 card(s) in the kits, 3 released" in md and "a low ferritin" not in md
 
 
 @pytest.mark.parametrize(
