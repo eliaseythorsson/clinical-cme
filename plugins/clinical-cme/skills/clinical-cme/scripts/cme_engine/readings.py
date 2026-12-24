@@ -191,8 +191,9 @@ def _sign(before, after):
 
 
 def reading_numbers(text):
-    """[{"v", "sign", "unit", "span"}] of the numbers in `text` (as _in_digits gives it). A number that
-    a range joins to the next (`5 to 10 mg`, `140/90 mmHg`) takes the next one's unit."""
+    """The numbers in `text` (as _in_digits gives it), each {"v", "sign", "unit", "span", "end"}
+    (where its unit ends). A number that a range joins to the next (`5 to 10 mg`, `140/90 mmHg`)
+    takes the next one's unit."""
     found = [m for m in _NUMBER_RE.finditer(text)]
     out = []
     for i, m in enumerate(found):
@@ -207,6 +208,7 @@ def reading_numbers(text):
                 ),
                 "unit": unit,
                 "span": m.span(),
+                "end": m.end() + used,
             }
         )
     for i in range(len(out) - 2, -1, -1):
@@ -288,7 +290,7 @@ def reading_problem(claim, reading):
         if not agree:
             worst = worst or "sign"
             continue
-        matched.update(x["span"] for x in agree)
+        matched.update((x["span"][0], x["end"]) for x in agree)
     if worst:
         return worst
     if _figures_left(claim, text, matched):
