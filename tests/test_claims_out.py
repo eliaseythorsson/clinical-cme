@@ -135,6 +135,25 @@ def test_only_the_claims_the_checker_confirmed_are_written_with_standing_checked
         assert run.returncode == 0, run.stdout + run.stderr
 
 
+def test_a_label_the_subject_list_lacks_costs_the_label_and_not_the_claim(on):
+    """Issue #802: the author names a claim's subjects; one it made up is taken out."""
+    folder = on.p("next")
+    known = next(iter(cme.subject_list()))
+    seven = list(cme.subject_list())[:7]
+    questions = [
+        wid("qc1", subjects=["made-up widgetry", known, 7]),
+        wid("qc2", statement="Widgets are oiled.", subjects=["made-up widgetry"]),
+    ]
+    stuck = "A stuck widget is retuned."
+    given(folder, questions, [wid("cc1", statement=stuck, subjects=seven + seven[:1])])
+    verdicts(folder, "questions", [{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2")])
+    verdicts(folder, "case", [{"id": "cc1", "verdict": "confirmed"}])
+    _, out = on.finish()
+    assert out["claims_out"]["written"] == 3 and out["claims_out"]["out_of_form"] == 0
+    held = [json.loads(line) for line in written(on).splitlines()]
+    assert [c.get("subjects") for c in held] == [[known], None, seven[:6]]
+
+
 def test_a_claim_the_bank_check_would_refuse_is_left_out(on):
     folder = on.p("next")
     given(

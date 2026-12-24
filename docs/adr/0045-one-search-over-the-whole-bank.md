@@ -16,8 +16,7 @@ for both words it found ten claims. The words are the problem, not the index.
   both spellings, drug names, and the broader labels it falls under. A claim may carry one to six
   labels (`subjects`), and only labels of the list. A label is added to the list first and used
   second; nobody invents one on a claim. A claim without labels stays valid and is found by its
-  words. The list and the search come first; the claim format and the bank's check take the field
-  with #802, and until then a label in a bank file is not read.
+  words.
 - **One command for every role, `claims-search`.** A few words in; at most eight claims out, from
   any branch, each with its statement, source, kind, standing, point and what it may do in this
   round, or a plain line that there is none. Withdrawn and lapsed claims never come; a contested one says it is to be read
@@ -67,6 +66,10 @@ A plugin installed before it would so lose every claim of a sub-topic at the fir
 
 The bank's own part (`subjects.txt`, its check, the bundle) puts the field on no claim and may be
 merged once the engine is.
+
+In a private bank (ADR 0044) the order is the same, for the installs that read that bank: the owner's
+plugin on every device and in every scheduled task first, then a first labelled claim. An install that
+is older reads the files that hold no label as before, and refuses each file that holds one.
 
 From this version on, what is read from the bank is cut to the fields the engine knows, so the next
 new field needs no such order. A field that restricts what a claim may do still does: an older

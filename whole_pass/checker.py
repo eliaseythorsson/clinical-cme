@@ -5,16 +5,22 @@
 `check` reads the reader's lines `out/<unit>.jsonl`, each {"point", "statement", "kind", "page"}
 and, where the statement does not name what it is about, "about": [terms]. It checks each as the
 bank will, tests it for runs of eight words shared with the document, and writes the full claims to
-`r1/<unit>.jsonl`. Exit 1 while a line fails. A test that only looks at finished claims and gives
-notes, not faults, belongs in `lint.py`."""
+`r1/<unit>.jsonl`. Exit 1 while a line fails. A failure names the claim by its first words, never by
+its line alone, with its page; the words shared are printed (they are the claim's own). A note
+(`lint.py`) stops nothing. Under each decision point its question is printed with the claims filed
+there.
+
+In the eight-word test a figure with its interval is one word: "0.80 (95% CI 0.70 to 0.91)" can be
+said in no other way."""
 
 import glob
 import json
 import os
+import re
 
 from passage_common import eight_words, grams
 
-from . import units
+from . import lint, units
 from .alike import same_fact
 from .base import (
     AMOUNT,
@@ -30,7 +36,40 @@ from .base import (
     rpath,
     save,
 )
-from .layout import blueprint_for, index_for, pictures_of
+from .layout import blueprint_for, index_for, pictures_of, run_of
+
+FIGURE = r"[-−]?\d+(?:[.,·]\d+)*\s?%?"
+INTERVAL = re.compile(
+    r"(?P<first>"
+    + FIGURE
+    + r")\s?[(\[,;:]*\s?(?:9\d(?:\.\d)?\s?%\s?)?(?:CIs?|CrI|confidence intervals?)"
+    r"\s?[,:=]?\s?(?P<low>" + FIGURE + r")\s?(?:to|[-–—−,;])\s?(?P<high>" + FIGURE + r")",
+    re.I,
+)
+
+
+def own_words(text):
+    """The words the eight-word test compares, a figure with its interval as one."""
+
+    def one(m):
+        return " interval%s " % "x".join(re.sub(r"\D", "", m.group(k)) for k in m.groupdict())
+
+    return eight_words(INTERVAL.sub(one, text or ""))
+
+
+def begin(statement):
+    """A claim by its first words, as a failure or note names it."""
+    st = " ".join(str(statement).split())
+    return '"%s"' % (st if len(st) <= 40 else st[:40] + "...")
+
+
+COPIED = 'eight words in a row from p. %d of the guideline, "%s": rephrase'
+
+
+def unquoted(problems):
+    """Problems without the guideline's words that a copied run repeats: for every output but the
+    writer's own check, since what is printed there may be pasted into a report."""
+    return [re.sub(r'(of the guideline), "[^"]*"(: rephrase)', r"\1\2", p) for p in problems]
 
 
 class Checker:
@@ -39,25 +78,59 @@ class Checker:
     def __init__(self, lib, folder, date, blueprint=None):
         self.lib, self.date = lib, date
         self.meta = read_json(os.path.join(folder, "meta.json"), {})
-        self.points = set()
-        for s, (_, points) in units.subtopics(blueprint).items():
-            self.points.add(s)
-            self.points |= {"%s#%d" % (s, i) for i in range(1, len(points) + 1)}
+        self.points = {}  # each sub-topic and point: the question it asks, or the label
+        for s, (label, points) in units.subtopics(blueprint).items():
+            self.points[s] = label
+            for i, p in enumerate(points, 1):
+                self.points["%s#%d" % (s, i)] = pc.decision_text(p)
+        self.pages = lint.Pages(run_of(folder))
         self.pictures = pictures_of(folder)
         self._grams = {}
 
     def grams(self, name):
+        """{eight words in a row: the page they stand on} of a document."""
         if name not in self._grams:
-            doc = int(name[1:])
-            text = "\n".join(self.lib.pages(doc))
-            for lines in units.doc_rows(self.lib.db_path, doc, every=True).values():
-                text += "\n" + "\n".join(lines)
+            doc, out = int(name[1:]), {}
+            texts = list(enumerate(self.lib.pages(doc), 1))
+            rows = units.doc_rows(self.lib.db_path, doc, every=True)
+            texts += [(page, "\n".join(lines)) for page, lines in rows.items()]
             if self.pictures:  # a unit of tables: the transcriptions are the guideline's words too
-                for path in sorted(glob.glob(os.path.join(self.pictures, name, "*.v.md"))):
+                for path in sorted(glob.glob(os.path.join(self.pictures, name, "p*.v.md"))):
                     with open(path, encoding="utf-8") as fh:
-                        text += "\n" + fh.read()
-            self._grams = {name: grams(eight_words(text))}  # one document at a time in memory
+                        texts.append((int(re.search(r"p(\d+)\.v\.md$", path).group(1)), fh.read()))
+            whole = []  # (word, page) of the running text: a run may go over a page's end
+            for page, text in texts[: len(self.lib.pages(doc))]:
+                whole += [(w, page) for w in own_words(text)]
+            for k in range(len(whole) - 7):
+                out.setdefault(tuple(w for w, _ in whole[k : k + 8]), whole[k][1])
+            for page, text in texts[len(self.lib.pages(doc)) :]:
+                for g in grams(own_words(text)):
+                    out.setdefault(g, page)
+            self._grams = {name: out}  # one document at a time in memory
         return self._grams[name]
+
+    def shared(self, name, statement):
+        """[(the words in a row that the document has too, their page)] of a statement."""
+        words, own, out = own_words(statement), self.grams(name), []
+        for i in range(len(words) - 7):
+            page = own.get(tuple(words[i : i + 8]))
+            if page is None:
+                continue
+            if out and i <= out[-1][1]:
+                out[-1][1] = i + 8
+            else:
+                out.append([i, i + 8, page])
+        return [(" ".join(words[a:b]), page) for a, b, page in out]
+
+    def notes(self, unit, claim):
+        """[what a script finds odd in a claim], in words."""
+        found = lint.notes(self.meta["units"][unit]["doc"], claim, self.pages)
+        out = [said for _, _, said in found]
+        if "amount" not in [name for name, _, _ in found] and (
+            pc.kind_flag(claim) or (claim["kind"] != "dose" and AMOUNT.search(claim["statement"]))
+        ):
+            out.append("a figure under `%s`: a dose or a threshold?" % claim["kind"])
+        return out
 
     def claim(self, unit, line):
         """(claim, [problems])."""
@@ -97,11 +170,8 @@ class Checker:
             "checked": self.date,
         }
         bad += ["the bank refuses it: " + p for p in cf().claim_problems(claim, submission=True)]
-        words = eight_words(st)
-        own = self.grams(name)
-        at = [i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in own]
-        if at:
-            bad.append("eight words in a row from the guideline, from word %s: rephrase" % at)
+        for words, there in self.shared(name, st):
+            bad.append(COPIED % (there, words))
         if needs_two(claim):
             claim["gate"] = True
         if about:
@@ -138,12 +208,45 @@ def check_unit(checker, folder, unit):
                 bad.append((n, problems))
                 continue
             seen.add(claim["id"])
-            if pc.kind_flag(claim) or (
-                claim["kind"] != "dose" and AMOUNT.search(claim["statement"])
-            ):
-                notes.append((n, "a figure under `%s`: dose or threshold?" % claim["kind"]))
+            notes += [(n, x) for x in checker.notes(unit, claim)]
             good.append((n, claim))
     return [c for _, c in good], bad, notes
+
+
+def lines_of(folder, unit):
+    """{line number: the line} of a reader's file, those that are JSON objects."""
+    out, path = {}, os.path.join(folder, "out", unit + ".jsonl")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            for n, raw in enumerate(fh, 1):
+                try:
+                    line = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(line, dict):
+                    out[n] = line
+    return out
+
+
+def named(line):
+    """A line by its claim's first words and page."""
+    line = line or {}
+    return "%s p. %s" % (begin(line.get("statement") or ""), line.get("page"))
+
+
+def questions(checker, claims):
+    """The question of each decision point with the claims filed under it."""
+    under = {}
+    for c in claims:
+        if "#" in c["point"]:
+            under.setdefault(c["point"], []).append(begin(c["statement"]))
+    if not under:
+        return []
+    out = ["Does each claim answer its point's own verb (start, choose, test, stop)? Else no #:"]
+    for point in sorted(under):
+        out.append("  %s %s" % (point, checker.points[point]))
+        out += ["    " + x for x in under[point]]
+    return out
 
 
 def checkers(folder, given, date, blueprint=None):
@@ -189,11 +292,15 @@ def _check(a):
         if load(path_of(a.folder, "log", unit, 1)):
             print("%s: already reviewed, so not read again" % unit)
             return 2
-        good, bad, notes = check_unit(of(meta["units"][unit]["doc"]), a.folder, unit)
+        checker = of(meta["units"][unit]["doc"])
+        good, bad, notes = check_unit(checker, a.folder, unit)
+        lines = lines_of(a.folder, unit)
         for n, problems in bad:
-            print("%s line %d FAIL: %s" % (unit, n, "; ".join(problems)))
+            print("%s line %d %s FAIL: %s" % (unit, n, named(lines.get(n)), "; ".join(problems)))
         for n, note in notes:
-            print("%s line %d note: %s" % (unit, n, note))
+            print("%s line %d %s note: %s" % (unit, n, named(lines.get(n)), note))
+        for line in questions(checker, good or []):
+            print(line)
         print("%s: %d right, %d failing" % (unit, len(good or []), len(bad)))
         failing += len(bad)
         if not bad:

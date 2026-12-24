@@ -34,17 +34,20 @@ from .base import (
     rpath,
     save,
 )
-from .checker import checkers, checking_args
-from .layout import write_lines
+from .checker import begin, checkers, checking_args, unquoted
+from .layout import questions_of, write_lines
 
 
-def sheet(claims, which, unit, n, also=()):
+def sheet(claims, which, unit, n, also=(), asked=None):
+    """`asked`: {decision point: its question}, printed below each claim filed there."""
     lines = ["UNIT %s | round %d | reviewer %s | sheet %s" % (unit, n, which, digest(claims)), ""]
     for i, c in enumerate(claims, 1):
         if which == "B" and not gated(c):
             continue
         page = c["locator"][3:]
         lines.append("%d. [%s | %s | p. %s] %s" % (i, c["point"], c["kind"], page, c["statement"]))
+        if "#" in c["point"] and (asked or {}).get(c["point"]):
+            lines.append("   the point asks: " + asked[c["point"]])
     if also and which == "A":
         lines += ["", "SAID ELSEWHERE (already claims; not missing, do not judge)"]
         lines += ["- " + s for s in also]
@@ -125,21 +128,30 @@ def read_votes(path, claims, which):
     return votes, new, bad
 
 
-def verdicts(checker, folder, unit, n, which, claims):
-    """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims."""
+def verdicts(checker, folder, unit, n, which, claims, quote=False):
+    """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims. With
+    `quote` (the reviewer's own check) a claim is named by its first words and a copied run is
+    repeated; else ids and pages only."""
     path = os.path.join(folder, "rev", "%s.%d.%s.jsonl" % (unit, n, which))
     if not os.path.isfile(path):
         return {}, [], ["no verdicts of reviewer %s" % which]
     votes, new, bad = read_votes(path, claims, which)
     if bad:
         return votes, new, bad
+
+    def look(at, cid, line):
+        why = checker.claim(unit, line)[1]
+        if why and quote:
+            bad.append("%s %s: %s" % (at, begin(line.get("statement") or ""), "; ".join(why)))
+        elif why:
+            where = [at] + ([cid] if cid else []) + ["p. %s" % line.get("page")]
+            bad.append("%s: %s" % (" ".join(where), "; ".join(unquoted(why))))
+
     for i, v in votes.items():
         if v["v"] == "fix":
-            why = checker.claim(unit, dict(as_line(claims[i - 1]), **v["to"]))[1]
-            bad += ["%d: %s" % (i, "; ".join(why))] if why else []
+            look(str(i), claims[i - 1]["id"], dict(as_line(claims[i - 1]), **v["to"]))
     for k, line in enumerate(new, 1):
-        why = checker.claim(unit, line)[1]
-        bad += ["added fact %d: %s" % (k, "; ".join(why))] if why else []
+        look("added fact %d" % k, None, line)
     return votes, new, bad
 
 
@@ -222,7 +234,7 @@ def make_sheets(folder, n, docs=(), units=()):
     meta = read_json(os.path.join(folder, "meta.json"), {})
     os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
     os.makedirs(os.path.join(folder, "rev"), exist_ok=True)
-    out = []
+    out, asked = [], questions_of(folder)
     for name in names_of(folder, docs):
         done = os.path.join(folder, "dups", name + ".jsonl")
         if n == 1 and not os.path.isfile(done):
@@ -239,7 +251,7 @@ def make_sheets(folder, n, docs=(), units=()):
             b = sum(gated(c) for c in claims)
             for which in ("A", "B") if b else ("A",):
                 path = os.path.join(folder, "sheets", "%s.%d.%s.txt" % (unit, n, which))
-                write_lines(path, sheet(claims, which, unit, n, also).splitlines())
+                write_lines(path, sheet(claims, which, unit, n, also, asked).splitlines())
             out.append({"unit": unit, "claims": len(claims), "twice": b})
     return out
 
@@ -250,6 +262,18 @@ def _sheets(a):
     got.update({k: sum(o[k] for o in out) for k in ("claims", "twice")})
     print(json.dumps(got))
     return 0
+
+
+def notes_on(checker, unit, claims, votes, new):
+    """[what a script finds odd] in the claims a reviewer rewrote or added."""
+    lines = [
+        dict(as_line(claims[i - 1]), **v["to"]) for i, v in sorted(votes.items()) if v["v"] == "fix"
+    ]
+    out = []
+    for line in lines + new:
+        claim, _ = checker.claim(unit, line)
+        out += ["%s: %s" % (begin(claim["statement"]), x) for x in checker.notes(unit, claim)]
+    return out
 
 
 def _verdicts_args(p):
@@ -270,10 +294,13 @@ def _verdicts(a):
             return 2
         claims = load(rpath(a.folder, a.round, unit))
         checker = of(meta["units"][unit]["doc"])
-        votes, new, bad = verdicts(checker, a.folder, unit, a.round, a.reviewer, claims)
+        votes, new, bad = verdicts(checker, a.folder, unit, a.round, a.reviewer, claims, True)
         print("%s: %d verdicts, %d added, %d failing" % (unit, len(votes), len(new), len(bad)))
         for b in bad:
             print("  FAIL " + b)
+        if not bad:
+            for note in notes_on(checker, unit, claims, votes, new):
+                print("  note " + note)
         failing += len(bad)
     return 1 if failing else 0
 
