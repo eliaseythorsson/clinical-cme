@@ -1,0 +1,290 @@
+{
+ "v": 1,
+ "kind": "claims_search_cases",
+ "about": "The benchmark of the search over the whole claims bank (issue #801, ADR 0045): thirty-two side problems, each a case's part from another branch than its own, written as an author or an examiner would search for it (`find`). `holds`: regular expressions, read without regard to case; a claim is worth finding when every one matches its statement. They judge what a claim says, not its id, so the benchmark holds as the bank grows. `maintain.py search-eval --bundle FILE` searches each and counts the cases whose first claim is a good one (`first`) and those with a good one among the eight (`listed`), and fails under `floor`, one below the first run's counts (28 and 32) on the bank of 2026-12-23, 4,063 claims, none with a label: raise it when labels make the search better; the bank's workflow runs it on each bundle. Add a case when a round searched for a side problem and the bank held it; nothing about a learner goes in.",
+ "floor": {
+  "first": 27,
+  "listed": 31
+ },
+ "cases": [
+  {
+   "id": "potassium-repletion",
+   "find": "potassium repletion",
+   "what": "a side problem of neutropenic enterocolitis",
+   "holds": [
+    "potassium|hypokal",
+    "supplement|replac|replet|correct|electrolytes"
+   ]
+  },
+  {
+   "id": "hyponatraemia-rate",
+   "find": "hyponatraemia correction limit",
+   "what": "sodium rising too fast on the ward",
+   "holds": [
+    "hyponatr|sodium",
+    "mmol|limit|ceiling|rise"
+   ]
+  },
+  {
+   "id": "hyperkalaemia-raas",
+   "find": "hyperkalaemia on an ACE inhibitor",
+   "what": "potassium up after a drug started for heart failure",
+   "holds": [
+    "hyperkal|potassium",
+    "renin-angiotensin|ACE|ARB"
+   ]
+  },
+  {
+   "id": "magnesium-torsades",
+   "find": "magnesium torsades",
+   "what": "long QT found in a round on antibiotics",
+   "holds": [
+    "magnes",
+    "torsade|QT"
+   ]
+  },
+  {
+   "id": "refeeding",
+   "find": "refeeding syndrome phosphate",
+   "what": "feeding restarted after two weeks of poor intake",
+   "holds": [
+    "refeeding"
+   ]
+  },
+  {
+   "id": "thromboprophylaxis-inpatient",
+   "find": "VTE prophylaxis medical inpatient",
+   "what": "clot prevention in a patient admitted for something else",
+   "holds": [
+    "LMWH|heparin|fondaparinux|thromboprophyl|VTE",
+    "inpatient|medical|hospital|prophyla|acutely ill"
+   ]
+  },
+  {
+   "id": "steroid-stress-dose",
+   "find": "stress dose hydrocortisone",
+   "what": "long-term prednisolone and an acute illness",
+   "holds": [
+    "hydrocortisone|glucocort|corticost",
+    "stress|crisis|surger|acute|dose"
+   ]
+  },
+  {
+   "id": "pneumocystis-prophylaxis",
+   "find": "PCP prophylaxis",
+   "what": "high-dose steroids for vasculitis",
+   "holds": [
+    "pneumocystis",
+    "prophyl|risk"
+   ]
+  },
+  {
+   "id": "metformin-contrast",
+   "find": "metformin and iodinated contrast",
+   "what": "CT in a patient with diabetes",
+   "holds": [
+    "metformin"
+   ]
+  },
+  {
+   "id": "contrast-kidney",
+   "find": "contrast nephropathy",
+   "what": "CT with a low eGFR",
+   "holds": [
+    "contrast",
+    "kidney|renal|creatinine|eGFR|AKI"
+   ]
+  },
+  {
+   "id": "doac-renal-dose",
+   "find": "DOAC renal function",
+   "what": "atrial fibrillation and chronic kidney disease",
+   "holds": [
+    "apixaban|rivaroxaban|dabigatran|edoxaban|DOAC|direct oral",
+    "eGFR|CrCl|creatinine|renal|kidney"
+   ]
+  },
+  {
+   "id": "doac-reversal",
+   "find": "reversal of factor Xa inhibitor",
+   "what": "bleeding on apixaban",
+   "holds": [
+    "andexanet|prothrombin complex|revers"
+   ]
+  },
+  {
+   "id": "warfarin-reversal",
+   "find": "warfarin reversal vitamin K",
+   "what": "a high INR before a procedure",
+   "holds": [
+    "vitamin K|prothrombin complex|INR"
+   ]
+  },
+  {
+   "id": "ppi-aspirin",
+   "find": "PPI with aspirin",
+   "what": "bleeding risk on antiplatelets",
+   "holds": [
+    "proton pump|PPI",
+    "aspirin|NSAID|antiplat|bleed|clopidogrel"
+   ]
+  },
+  {
+   "id": "transfusion-threshold",
+   "find": "transfusion threshold",
+   "what": "haemoglobin 72 in a patient admitted with pneumonia",
+   "holds": [
+    "transfus",
+    "threshold|haemoglobin|g/|restrictive"
+   ]
+  },
+  {
+   "id": "oxygen-target",
+   "find": "oxygen saturation target COPD",
+   "what": "breathless on 10 litres in the ambulance",
+   "holds": [
+    "oxygen|SpO",
+    "88|92|94|96|satur|target"
+   ]
+  },
+  {
+   "id": "sglt2-ketoacidosis",
+   "find": "SGLT2 inhibitor ketoacidosis surgery",
+   "what": "elective surgery in a patient on empagliflozin",
+   "holds": [
+    "SGLT2|gliflozin",
+    "ketoacid|surger|stop|withh|sick"
+   ]
+  },
+  {
+   "id": "delirium-treatment",
+   "find": "delirium antipsychotic",
+   "what": "confused on the third night in hospital",
+   "holds": [
+    "delirium"
+   ]
+  },
+  {
+   "id": "alcohol-withdrawal",
+   "find": "alcohol withdrawal benzodiazepine",
+   "what": "tremor two days after admission",
+   "holds": [
+    "alcohol",
+    "withdraw"
+   ]
+  },
+  {
+   "id": "hbv-reactivation",
+   "find": "hepatitis B reactivation rituximab",
+   "what": "screening before anti-CD20",
+   "holds": [
+    "hepatitis B|HBV|HBsAg",
+    "reactivat|screen|prophyl|anti-CD20|rituximab"
+   ]
+  },
+  {
+   "id": "vancomycin-monitoring",
+   "find": "vancomycin monitoring",
+   "what": "MRSA bacteraemia with rising creatinine",
+   "holds": [
+    "vancomycin",
+    "AUC|trough|monitor|level|concentration"
+   ]
+  },
+  {
+   "id": "statin-intensity",
+   "find": "high-intensity statin",
+   "what": "after a myocardial infarction",
+   "holds": [
+    "statin"
+   ]
+  },
+  {
+   "id": "pregnancy-anticoagulation",
+   "find": "anticoagulation in pregnancy",
+   "what": "pulmonary embolism at 20 weeks",
+   "holds": [
+    "pregnan",
+    "heparin|LMWH|warfarin|anticoag"
+   ]
+  },
+  {
+   "id": "iv-iron",
+   "find": "intravenous iron heart failure",
+   "what": "ferritin 40 in a patient with heart failure",
+   "holds": [
+    "iron"
+   ]
+  },
+  {
+   "id": "cancer-thrombosis",
+   "find": "cancer-associated thrombosis anticoagulant",
+   "what": "leg swelling on chemotherapy",
+   "holds": [
+    "cancer",
+    "LMWH|DOAC|apixaban|edoxaban|rivaroxaban|heparin|anticoag"
+   ]
+  },
+  {
+   "id": "c-difficile",
+   "find": "C. difficile treatment",
+   "what": "diarrhoea after ceftriaxone",
+   "holds": [
+    "difficile",
+    "fidaxo|vancomycin|metronidazole"
+   ]
+  },
+  {
+   "id": "fluid-resuscitation",
+   "find": "balanced crystalloid resuscitation",
+   "what": "septic shock from a urinary source",
+   "holds": [
+    "crystalloid|saline|balanced"
+   ]
+  },
+  {
+   "id": "inpatient-glucose",
+   "find": "inpatient glucose target insulin",
+   "what": "glucose 16 on prednisolone",
+   "holds": [
+    "glucose|glyc",
+    "hospital|inpatient|insulin|target"
+   ]
+  },
+  {
+   "id": "opioid-constipation",
+   "find": "opioid-induced constipation laxative",
+   "what": "pain control in palliative care",
+   "holds": [
+    "opioid|morphine",
+    "laxat|constip"
+   ]
+  },
+  {
+   "id": "vaccines-immunosuppressed",
+   "find": "pneumococcal vaccine immunosuppressed",
+   "what": "before starting rituximab",
+   "holds": [
+    "vaccin"
+   ]
+  },
+  {
+   "id": "stroke-blood-pressure",
+   "find": "blood pressure acute ischaemic stroke",
+   "what": "hypertension before thrombolysis",
+   "holds": [
+    "stroke|thrombolys",
+    "blood pressure|mmHg|185|220"
+   ]
+  },
+  {
+   "id": "nsaid-kidney",
+   "find": "NSAID chronic kidney disease",
+   "what": "gout flare with eGFR 35",
+   "holds": [
+    "NSAID",
+    "kidney|renal|heart failure|avoid"
+   ]
+  }
+ ]
+}

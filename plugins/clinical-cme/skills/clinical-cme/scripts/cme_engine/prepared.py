@@ -59,6 +59,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .claims_search import claims_found_ok
 from .claims_signing import claims_signing
 from .clock import read_times, stamp
 from .constants import (
@@ -86,6 +87,7 @@ from .guidelines import (
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
+    CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     folder_claim_statements,
     lint_lines,
@@ -612,6 +614,12 @@ def cmd_finish_prepare(args):
             "%s in %s is not as the engine wrote it, so what it says of a signature is not taken. "
             "Nothing was stashed. Run `claims --work %s --fetched` again, then this command"
             % (CLAIMS_PLAN_FILE, folder, work)
+        )
+    if plan.get("claims_first") is True and not claims_found_ok(st, info, folder):
+        die(
+            "%s in %s is not as `claims-search` wrote it, so what it says of a claim is not taken. "
+            "Nothing was stashed. Remove it, run the searches again (`claims-search --work %s "
+            "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
         )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
