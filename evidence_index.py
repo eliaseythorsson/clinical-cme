@@ -1562,7 +1562,8 @@ def build_cards(
                     report["no_document"] += 1
                     missing[newest or tag] = missing.get(newest or tag, 0) + 1
                     continue
-                documents = [d for d in documents if d in with_rows]
+                # of the documents under one tag, only those that may stand for it (#797)
+                documents = [d for d in documents if d in with_rows and sources.gives_guidance(d)]
                 if not documents:
                     report["no_rows"] += 1
                     continue

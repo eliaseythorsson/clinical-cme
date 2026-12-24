@@ -4,6 +4,7 @@ documents (widgets, sprockets), a made-up blueprint and PubMed's answers from a 
 is printed and written is read."""
 
 import contextlib
+import copy
 import glob
 import io
 import json
@@ -28,6 +29,7 @@ REVIEW = (
     "Sprocket therapy and the flange scan in widget carriers.\n\n" + FILL
 )
 TRIAL = "Gizmo infusion against sham: a randomised trial\n\ndoi: 10.1234/giz.9\n\n" + FILL
+TITLES = ("Sprocket disorders explained", "Gizmo infusion against sham: a randomised trial")
 BLUEPRINT = {
     "WID": {
         "name": "Widgets",
@@ -85,6 +87,16 @@ PUBMED = {
 }
 
 
+def fake_pdftotext(tmp):
+    """A folder with a `pdftotext` that hands a made-up "PDF", which is its text, over."""
+    tools = tmp / "bin"
+    tools.mkdir()
+    script = '#!/bin/sh\nfor a in "$@"; do case "$a" in *.pdf) cat "$a";; esac; done\n'
+    (tools / "pdftotext").write_text(script)
+    (tools / "pdftotext").chmod(0o755)
+    return str(tools)
+
+
 class Shelf:
     """A made-up library folder, and the commands run on it."""
 
@@ -94,7 +106,7 @@ class Shelf:
         self.tmp = tmp
         self.blueprint = tmp / "bp.json"
         self.blueprint.write_text(json.dumps(BLUEPRINT), encoding="utf-8")
-        self.pubmed = dict(PUBMED)
+        self.pubmed = copy.deepcopy(PUBMED)
 
     def add(self, name, text):
         path = self.dir / name
@@ -132,7 +144,9 @@ class Shelf:
         return {a["file"]: a for a in map(json.loads, lines)}
 
     def answer(self, name, **answer):
-        line = dict({"sha": self.ask()[name]["sha"], "type": None}, **answer)
+        ask = self.ask()[name]
+        title = next((t for t in TITLES if t in ask["first_pages"]), None)
+        line = dict({"sha": ask["sha"], "type": None, "title": title}, **answer)
         with open(self.dir / "_records" / "answers.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(line) + "\n")
 
@@ -271,6 +285,122 @@ def test_the_owners_word_stands_above_both_and_stays(shelf):
     assert said["new"] == [] and said["ask_owner"] == []
     assert shelf.record("a.txt")["type"] == "trial"
     assert not shelf.set("--file", "a.txt", "--link", "WID-01b#1")["ok"]  # a retired sub-topic
+
+
+CITED = "Widget deficiency clinical practice guideline"
+ABOUT = "Widgets in the clinic\n\nWe discuss the %s (doi: 10.9999/ws.2031).\n\n%s" % (CITED, FILL)
+
+
+@pytest.mark.parametrize("title", [None, "Widget deficiency", "Widgets in the clinic"])
+@pytest.mark.parametrize("said", [None, "review", "guideline"])
+def test_an_article_about_a_guideline_is_not_taken_for_it(shelf, title, said):
+    shelf.pubmed["doi:10.9999/ws.2031"] = esummary(
+        CITED, ["Practice Guideline"], "10.9999/ws.2031", "900"
+    )
+    shelf.pubmed["title:Widget deficiency"] = shelf.pubmed["title:Widgets in the clinic"] = None
+    rec = shelf.read("rev.txt", ABOUT.replace("guideline", "Guideline"), type=said, title=title)
+    assert "doi" not in rec and rec.get("title") == title
+    if said != "guideline" or title is None:  # with its title asked and not found, it is his word
+        assert rec["type"] == "review"
+    if said is None or (said == "guideline" and title is None):
+        assert rec["unclear"]
+
+
+def test_pubmed_alone_lifts_nothing_over_the_lowest_trust(shelf):
+    shelf.pubmed["doi:10.1234/spr.2030.7"]["pubtype"] = ["Practice Guideline"]
+    rec = shelf.read("a.txt", REVIEW, type=None)
+    assert rec["type"] == "review" and "PubMed says guideline" in rec["unclear"]
+
+
+def test_a_later_identifier_does_not_answer_for_one_that_waits(shelf):
+    del shelf.pubmed["doi:10.1234/spr.2030.7"]
+    text = REVIEW.replace("7\n", "7, a sequel to doi: 10.1234/giz.9\n", 1)
+    rec = shelf.read("a.txt", text, type="review")
+    assert rec["pubmed"] == "waiting" and "doi" not in rec
+
+
+def test_an_editorial_is_no_guideline_or_trial(shelf):
+    shelf.pubmed["doi:10.1234/spr.2030.7"]["pubtype"] = ["Editorial", "Comment"]
+    rec = shelf.read("a.txt", REVIEW + " Our recommendations.", type="guideline")
+    assert rec["type"] == "review" and rec["unclear"]
+
+
+def test_a_guideline_with_no_word_of_one_is_unclear(shelf):
+    shelf.pubmed["title:Widgets"] = None
+    rec = shelf.read("a.txt", "Widgets\n\n" + FILL, type="guideline", title="Widgets")
+    assert rec["type"] == "review" and "no word of one" in rec["unclear"]
+
+
+def test_the_first_run_takes_a_cited_guidelines_own_doi_and_not_one_it_mentions(shelf):
+    own = "Widget guideline of the Society\n\ndoi: 10.5555/own\n\nFollows the %s, doi: 10.9999/ws.2031\n"
+    shelf.add("WS widgets 2031.txt", own % CITED + FILL)
+    shelf.pubmed["doi:10.5555/own"] = None
+    shelf.pubmed["doi:10.9999/ws.2031"] = esummary(CITED, ["Guideline"], "10.9999/ws.2031")
+    shelf.build()
+    shelf.update()
+    assert "doi" not in shelf.record("WS widgets 2031.txt")
+    shelf.add("WS widgets 2031.txt", own % CITED + FILL + "Second printing.")
+    os.remove(shelf.dir / "library.json")
+    shelf.pubmed["doi:10.5555/own"] = esummary("Widget guideline of the Society", [], "10.5555/own")
+    (shelf.dir / "_records" / "pubmed.json").unlink()
+    shelf.build()
+    shelf.update()
+    assert shelf.record("WS widgets 2031.txt")["url"] == "https://doi.org/10.5555/own"
+
+
+def test_a_replaced_file_keeps_only_what_the_owner_gave(shelf):
+    shelf.read("a.txt", REVIEW, type="review", short="Sprockets")
+    told = shelf.manifest()
+    told["documents"][-1]["note"] = "his"
+    (shelf.dir / "library.json").write_text(json.dumps(told), encoding="utf-8")
+    rec = shelf.read("a.txt", TRIAL, type="trial", short="Gizmo infusion")
+    assert rec["url"] == "https://doi.org/10.1234/giz.9" and rec["note"] == "his"
+    assert rec["tag"] == "J Sprock Gizmo infusion 2030" and rec["title"].startswith("Gizmo")
+    shelf.set("--file", "a.txt", "--tag", "Mine 2030")
+    shelf.add("a.txt", REVIEW)  # its answer is on file from before
+    shelf.update()
+    rec = shelf.record("a.txt")
+    assert (rec["type"], rec["tag"]) == ("review", "Mine 2030")
+
+
+def test_a_document_under_a_guidelines_name_gives_its_card_no_row(shelf, tmp_path, monkeypatch):
+    tools = fake_pdftotext(tmp_path)
+    monkeypatch.setenv("PATH", tools + os.pathsep + os.environ["PATH"])
+
+    def parser(path, reading):
+        with open(path, encoding="utf-8") as f:
+            who = f.read().split()[0]
+        texts = ["Sprocket therapy suits a carrier.", "Levers need a yearly audit."]
+        texts += ["Pulleys are graded by depth.", "Boilers are lagged in autumn."]
+        return [{"page": 1, "text": who + " " + t, "level": "B"} for t in texts]
+
+    monkeypatch.setattr(ei.rows_module(), "PARSERS", {"ws": parser})
+    os.rename(shelf.dir / "WS widgets 2031.txt", shelf.dir / "WS widgets 2031.pdf")
+    shelf.build()
+    shelf.update()
+    for name in ("sub/WS widgets 2031.pdf", "A/WS widgets 2031.pdf"):  # one before, one after
+        shelf.add(name, TRIAL)
+        shelf.build()
+        cards = (shelf.dir / "_index" / "cards.jsonl").read_text(encoding="utf-8").splitlines()
+        rows = [r["text"] for c in cards[1:] for r in json.loads(c)["rows"]]
+        assert rows and all(r.startswith("Widget ") for r in rows)
+        os.remove(shelf.dir / name)
+    text = GUIDE.replace("Widget", "Flange", 1).replace("widget deficiency", "flange scans")
+    shelf.read("WS flange 2030.pdf", text, type="guideline", tag="WS flange 2030",
+               title="Flange", points=["WID-01a#1"])  # fmt: skip
+    shelf.pubmed["title:Flange"] = None
+    shelf.update()
+    shelf.build()
+    cards = (shelf.dir / "_index" / "cards.jsonl").read_text(encoding="utf-8").splitlines()[1:]
+    assert [json.loads(c)["tag"] for c in cards] == ["WS widgets 2031", "WS flange 2030"]
+
+
+def test_an_article_never_stands_under_a_cited_tag_whoever_gave_it(shelf):
+    shelf.update()
+    os.remove(shelf.dir / "WS widgets 2031.txt")
+    told = {"records": {"v": 1}, "documents": [{"file": "a.txt", "tag": "WS widgets 2031"}]}
+    (shelf.dir / "library.json").write_text(json.dumps(told), encoding="utf-8")
+    assert shelf.read("a.txt", REVIEW, type="review")["tag"] == "WS widgets 2031 (2)"
 
 
 def test_a_doi_of_another_article_on_the_page_is_not_taken(shelf):

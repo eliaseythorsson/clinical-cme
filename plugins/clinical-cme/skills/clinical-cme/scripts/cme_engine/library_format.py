@@ -122,7 +122,7 @@ class PointSources:
         for n, doc in enumerate(self.documents):
             for tag in [doc.get("tag")] + list(doc.get("also") or []):
                 if tag:
-                    self.by_tag.setdefault(source_key(tag), n)
+                    self.by_tag.setdefault(source_key(tag), []).append(n)
             if doc.get("tag") and not doc.get("duplicate_of"):
                 for point in doc.get("points") or []:
                     self.by_point.setdefault(point, []).append(n)
@@ -135,6 +135,16 @@ class PointSources:
             return doc["type"] if doc["type"] in LIBRARY_TYPES else None
         named = source_key(doc.get("tag")) not in NO_SOURCE
         return "guideline" if cited and named and not doc.get("unrecorded") else None
+
+    def under(self, tag):
+        """The document that stands for the tag `tag`: the first under it that is guideline or
+        product text, else the first; None where there is none."""
+        found = self.by_tag.get(source_key(tag)) or [None]
+        return next((n for n in found if self.gives_guidance(n)), found[0])
+
+    def gives_guidance(self, n):
+        """Whether document `n`, found by a tag a decision point cites, may stand as tier 1."""
+        return n is not None and LIBRARY_TYPES.get(self.kind(n, cited=True)) == 1
 
     def _replaced(self, tag):
         """Whether the library also holds the edition on record that replaced `tag`."""
@@ -150,9 +160,7 @@ class PointSources:
         found = [
             (
                 tag,
-                None
-                if source_key(tag) in NO_SOURCE
-                else self.by_tag.get(source_key(self.newest(tag) or tag)),
+                None if source_key(tag) in NO_SOURCE else self.under(self.newest(tag) or tag),
             )
             for tag in cited
         ]

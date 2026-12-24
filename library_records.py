@@ -24,8 +24,9 @@ renamed or moved here.
              "year": 2024, "journal": "...", "journal_short": "AJKD", "short": "Potassium
              disorders", "tag": null, "specialty": "RENAL", "subtopics": ["RENAL-01a"],
              "points": ["RENAL-01a#2"]}
-          `type` is one of the six or null (cannot be told); `tag`, for a guideline or product
-          text, its tag as the blueprint writes tags.
+          `type` is one of the six or null (cannot be told); `title` the document's own, whole, with
+          its subtitle: PubMed's record of an identifier on the page counts only under it; `tag`,
+          for a guideline or product text, its tag as the blueprint writes tags.
         - Where the two disagree, or neither says, the document gets the type of lower trust and
           is `unclear`; so is a guideline whose first pages hold no word of one, and a document
           PubMed could not be asked about (asked again at the next run).
@@ -69,6 +70,7 @@ PRIVATE = "_records"  # in the library folder: a name with "_" first is no docum
 LOWEST = "review"  # the type of a document whose type cannot be told
 FIRST_PAGES = 4
 FEW_WORDS = 40  # first pages with fewer words than this have, in effect, no text
+TOP = 1500  # characters of the first page a title must stand in where no reader has looked
 SHOWN = 6000  # characters of the first pages the reader gets
 CANDIDATES = 12  # sub-topics the reader is offered
 SAVE_EVERY = 10
@@ -90,6 +92,18 @@ ARTICLE_SIGN_RE = re.compile(
     r"core curriculum(?: \d{4})?|continuing (?:medical )?education.{0,40}|seminar|"
     r"original (?:article|investigation|research)|editorial|perspective)\W*$",
     re.I | re.M,
+)
+OTHER = "other"
+OTHER_TYPES = (
+    "editorial",
+    "comment",
+    "letter",
+    "news",
+    "case reports",
+    "published erratum",
+    "retraction of publication",
+    "biography",
+    "interview",
 )
 PUBMED_TYPES = (  # the most telling first: a guideline is often also a "Review"
     ("guideline", ("practice guideline", "guideline", "consensus development conference")),
@@ -286,12 +300,6 @@ def title_words(title):
     return set(re.findall(r"[a-z0-9]{3,}", ei().fold(ei().title_text(title or ""))))
 
 
-def alike(a, b):
-    """How much of the shorter title's words the other holds, 0 to 1."""
-    a, b = title_words(a), title_words(b)
-    return len(a & b) / float(min(len(a), len(b))) if a and b else 0.0
-
-
 def same_title(a, b):
     a, b = title_words(a), title_words(b)
     return bool(a and b) and len(a & b) >= 0.8 * max(len(a), len(b))
@@ -322,12 +330,13 @@ def summary_of(record):
 
 
 def pubmed_type(types):
-    """The kind of document PubMed's publication types name, or None."""
+    """The kind of document PubMed's publication types name; OTHER for one that is none of the
+    six; None where they do not say ("Journal Article")."""
     have = {t.casefold() for t in types or []}
     for kind, names in PUBMED_TYPES:
         if have & set(names):
             return kind
-    return None
+    return OTHER if have & set(OTHER_TYPES) else None
 
 
 class PubMed:
@@ -409,27 +418,45 @@ def page_keys(text):
     return keys
 
 
-def look_up(pubmed, text, title=None):
+def at_the_top(title, text):
+    """Whether a title stands by itself near the start of the first pages: on one line or on
+    whole lines that follow each other, as a title is printed, not within a sentence."""
+    words = re.findall(r"[a-z0-9]+", ei().fold(ei().title_text(title or "")))
+    lines = [re.findall(r"[a-z0-9]+", ei().fold(x)) for x in text[:TOP].splitlines()]
+    lines = [x for x in lines if x]
+    for i in range(len(lines)):
+        run = []
+        for line in lines[i : i + 8]:
+            run += line
+            if words and run == words:
+                return True
+    return False
+
+
+def look_up(pubmed, text, title=None, reader=True):
     """(state, summary): the article of PubMed a document is, by an identifier on its first
-    pages, else by the reader's `title`. A DOI there may be another article's: it counts only
-    when the title PubMed gives stands on these pages (and is the reader's, where given). state:
-    "found", "none" (PubMed answered, or there was nothing to ask), "waiting" (no answer)."""
-    here, waiting = title_words(text), False
-    for key in page_keys(text):
+    pages, else by the reader's `title`. An identifier there may be another article's, one it
+    cites or is about: it counts only when the title PubMed gives is the reader's, and where no
+    reader has looked (`reader` false), only when that title stands at the top of the first page.
+    state: "found"; "none" (PubMed answered, and it is not there); "waiting" (no answer, whatever
+    a later identifier gave); "unasked" (no title and no identifier to ask by)."""
+    keys = page_keys(text)
+    for key in keys:
         answered, hit = pubmed.ask(key)
-        waiting = waiting or not answered
-        if not hit:
-            continue
-        words = title_words(hit.get("title"))
-        on_page = bool(words) and len(words & here) >= 0.8 * len(words)
-        if on_page and (not title or alike(title, hit["title"]) >= 0.6):
+        if not answered:
+            return "waiting", None
+        if hit and (
+            same_title(title, hit.get("title")) if reader else at_the_top(hit.get("title"), text)
+        ):
             return "found", hit
     if title:
         answered, hit = pubmed.ask("title:" + " ".join(title.split()))
-        waiting = waiting or not answered
+        if not answered:
+            return "waiting", None
         if hit and same_title(title, hit.get("title")):
             return "found", hit
-    return ("waiting" if waiting else "none"), None
+    # identifiers that all are other articles' ask nothing about this one
+    return ("none" if title else "unasked"), None
 
 
 # ---------------------------------------------------------------- the type
@@ -441,17 +468,30 @@ def decide(said, pages, state, types):
     neither says, the lower trust holds."""
     tier, theirs = tiers(), pubmed_type(types)
     how = {"pages": said, "pubmed": theirs}
-    if state == "waiting":
+    if state in ("waiting", "unasked"):
         kind = said if said and tier[said] == tier[LOWEST] else LOWEST
-        return kind, "PubMed did not answer", how
+        if state == "waiting":
+            return kind, "PubMed did not answer", how
+        if kind == said:
+            return said, None, dict(how, by="first pages")
+        why = "no title and no identifier to ask PubMed by: nothing bears the first pages out"
+        return kind, why, dict(how, by="the lowest trust")
+    if theirs == OTHER:  # an editorial, a letter, a correction: opinion at most
+        if said and tier[said] == tier[LOWEST]:
+            return said, None, dict(how, by="first pages")
+        why = "PubMed says it is none of the six types"
+        return LOWEST, why, dict(how, by="the lowest trust")
     if said and theirs:
         if said == theirs or (theirs == "review" and said == "teaching"):
             return said, None, dict(how, by="first pages and PubMed")
         kind = said if tier[said] > tier[theirs] else theirs
         why = "the first pages read as %s, PubMed says %s" % (said, theirs)
         return kind, why, dict(how, by="the lower trust of the two")
-    if theirs:
+    if theirs and tier[theirs] == tier[LOWEST]:
         return theirs, None, dict(how, by="PubMed")
+    if theirs:  # one witness never lifts a document over the lowest trust
+        why = "PubMed says %s, the first pages could not be told" % theirs
+        return LOWEST, why, dict(how, by="the lowest trust")
     if not said:
         return LOWEST, "neither the first pages nor PubMed say", dict(how, by="the lowest trust")
     if tier[said] == 1:
@@ -537,6 +577,33 @@ def read_answers(path, bp):
 
 
 # ---------------------------------------------------------------- the update
+
+
+TOOL_FIELDS = (  # of a record: never the owner's, so they go with the file they were about
+    "type",
+    "unclear",
+    "specialty",
+    "subtopics",
+    "points",
+    "cited_points",
+    "authors",
+    "doi",
+    "pmid",
+    "added",
+    "pubmed",
+    "decided",
+    "no_text",
+    "retracted",
+    "duplicate_of",
+    "filled",
+    "sha",
+)
+
+
+def fill(rec, key, value):
+    """A field an owner may give too, filled in by this tool and noted as such."""
+    rec[key] = value
+    rec["filled"] = sorted(set(rec.get("filled") or []) | {key})
 
 
 def put_links(rec, subtopics, points):
@@ -694,9 +761,10 @@ class Update:
             product = re.search(r"\b(?:SmPC|label|prescribing information)\b", tag, re.I)
             rec = self.entry(rel, sha, entry)
             rec["type"] = "product text" if product else "guideline"
-            rec["tag"], rec["decided"] = tag, {"by": "the blueprint's tag"}
-            if year:
-                rec["year"] = year
+            rec["decided"] = {"by": "the blueprint's tag"}
+            for k, value in (("tag", tag), ("year", year)):
+                if value and rec.get(k) != value:
+                    fill(rec, k, value)
             rec["specialty"] = self.bp.specialty(cited_points(rec, self.bp))
             self.wrote.append(rec)
         return rest
@@ -709,10 +777,10 @@ class Update:
             entry = {"file": rel}
             self.f.entries.append(entry)
         elif entry.get("sha"):
-            old = entry["sha"]
-            for k in list(entry):
-                if k not in ("file", "tag", "url", "year", "checked"):
-                    del entry[k]
+            # what this tool wrote was about the old file; what the owner wrote stays
+            old, ours = entry["sha"], set(entry.get("filled") or []) | set(TOOL_FIELDS)
+            for k in ours & set(entry):
+                del entry[k]
             entry["replaced"] = old
         entry["sha"], entry["added"] = sha, self.today
         if sha in (self.f.told.get(ei().lf.RECORDS_MARK) or {}).get("before", self.before):
@@ -731,9 +799,9 @@ class Update:
         for k in ("title", "authors", "year", "journal", "doi", "pmid"):
             value = hit.get(k) or answer.get(k)
             if value and not rec.get(k):
-                rec[k] = value
+                fill(rec, k, value)
         if link and not rec.get("url"):
-            rec["url"] = link
+            fill(rec, "url", link)
 
     def recognise(self, what):
         rel, sha, entry = what
@@ -768,7 +836,7 @@ class Update:
         if hand in tiers():  # the owner wrote it in library.json himself
             rec.update(type=hand, decided={"by": "owner", "before": rec["type"]})
             rec.pop("unclear", None)
-            if rec.get("named"):
+            if "tag" in (rec.get("filled") or []):
                 rec["tag"] = tag_text(name_of(rec, answer, hit))
             rec["tag"] = free_tag(rec["tag"], taken_tags(self.f, rec, self.bp))
         links = rec.get("points") or cited_points(rec, self.bp) or rec.get("subtopics") or []
@@ -785,9 +853,8 @@ class Update:
         if unclear:
             rec["unclear"] = unclear
         self.metadata(rec, hit, answer)
-        if rec.get("named") or not rec.get("tag"):  # else the owner gave it
-            rec["named"] = True
-            rec["tag"] = tag_text(name_of(rec, answer, hit))
+        if "tag" in (rec.get("filled") or []) or not rec.get("tag"):  # else the owner gave it
+            fill(rec, "tag", tag_text(name_of(rec, answer, hit)))
         rec["tag"] = free_tag(rec["tag"], taken_tags(self.f, rec, self.bp))
 
     def look_again(self, rec):
@@ -803,8 +870,9 @@ class Update:
         if len(text.split()) < FEW_WORDS:
             rec["no_text"] = True
         waiting = rec.get("pubmed") == "waiting"
-        state, hit = look_up(self.pubmed, text, rec.get("title") if waiting else None)
         how = rec.get("decided") or {}
+        read = waiting and how.get("by") != "the blueprint's tag"  # a reader gave its title
+        state, hit = look_up(self.pubmed, text, rec.get("title") if read else None, reader=read)
         if state == "waiting":
             rec["pubmed"] = state
             return
@@ -915,7 +983,7 @@ def correct(folder, bp, file, kind=None, specialty=None, link=(), unlink=(), tag
         rec.pop("unclear", None)
     if tag:
         rec["tag"] = tag_text(tag)
-        rec.pop("named", None)
+        rec["filled"] = [k for k in rec.get("filled") or [] if k != "tag"]
     if tag or kind:
         rec["tag"] = free_tag(rec.get("tag") or "document", taken_tags(f, rec, bp))
     if specialty:

@@ -302,7 +302,7 @@ class Library:
     def is_guideline(self, doc):
         """Whether document `doc` may give guideline claims (tier 1): its record says guideline
         or product text, or, where it has none and waits for none, a decision's tag finds it."""
-        return ei().lf.LIBRARY_TYPES.get(self.sources.kind(doc, cited=True)) == 1
+        return self.sources.gives_guidance(doc)
 
     def not_guideline(self, tag):
         """What the library holds under `tag` when that is no guideline or product text: its
