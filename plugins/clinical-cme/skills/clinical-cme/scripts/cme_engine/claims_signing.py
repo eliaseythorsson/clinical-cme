@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .bank_merge import BANK_DISPUTED, disputes_before
 from .cards import PLAIN, cards_to_free, cards_unsigned, deck_deleted, deck_ledger
 from .claims_format import (
     CLAIM_OBJECTIONS,
@@ -329,7 +330,7 @@ def claims_at(x):
     return claim_at_key(x["at"] if isinstance(x, dict) else x)[:19]
 
 
-def claims_signed_apply(bank, doc, st=None, now=None, by=None):
+def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
@@ -337,7 +338,8 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None):
     than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
     signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
     after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
-    time unless given; `by` is filled with how many of each action were applied (#775)."""
+    time unless given; `by` is filled with how many of each action were applied (#775);
+    `disputed`: {(claim, sub-topic): the day of the last dispute on it in one's own bank}."""
     now = now or now_ts()
     own = own_signing(st or {})
     actions = CLAIMS_DECK_ACTIONS + (("withdraw",) if own else ())
@@ -378,7 +380,9 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None):
             counts["skipped"] += 1
             continue
         if sig["on_deck"]:
-            why = signature_holds(c, sig, settles=own)
+            why = signature_holds(
+                c, sig, own, (disputed or {}).get((c["id"], claim_subtopic(sig["point"])))
+            )
             if why:
                 counts[why] = counts.get(why, 0) + 1
                 continue
@@ -393,6 +397,15 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None):
     if why:
         counts["not_counted"] = why
     return bank, counts
+
+
+def _disputes(work, st):
+    """The disputes in one's own bank, as bank_read or bank_repo.py laid them in the work folder."""
+    path = os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *BANK_DISPUTED.split("/"))
+    if not own_signing(st) or not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return disputes_before(fh.read())
 
 
 def claims_signed_read(work, st, bank):
@@ -412,7 +425,7 @@ def claims_signed_read(work, st, bank):
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
     by = {}
-    bank, counts = claims_signed_apply(bank, doc, st, by=by)
+    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=_disputes(work, st))
     out = dict(file=path, **counts)
     if by:  # to set against what the page shows (#775)
         out["by_action"] = by

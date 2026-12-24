@@ -28,8 +28,13 @@ from test_live_findings import close
 from test_own_bank import (
     OWN,
     POINT_FILE,
+    REPO,
     Page,
+    bank,
     bank_text,
+    bring,
+    full_page,
+    hub,  # noqa: F401  (a fixture)
     out_doc,
     prepare_next,
     wid,
@@ -806,3 +811,68 @@ def test_a_dose_card_waits_is_signed_in_the_view_and_goes_out_with_the_next_roun
     assert "5 mg" in sent[fact]["cloze"] and sent[fact].get("signed") is not False
     assert json.loads(listed.read_text())["claims"] == []
     assert [x["id"][:5] for x in st["claims_out"]][0] == "sign-"
+
+
+# ---------------------------------------------------------------- a dispute, and a move, meanwhile
+
+
+@pytest.mark.parametrize("day, after", [("2026-11-03", "signed"), ("2026-11-04", "contested")])
+def test_a_signature_settles_no_dispute_of_its_day_or_later(tmp_path, day, after):
+    """A dose shown to be wrong is never keyed or carded on an earlier word (#839): not when the
+    entry is used at once, nor when it is merged."""
+    dispute = {"claim": "a", "point": POINT, "round": "0123456789abcdef", "date": day}
+    dispute["outcome"] = "learner_right"
+    text = bank_text(wid("a", kind="dose", statement=DOSE))
+    files, _ = cme.bank_merge({POINT_FILE: text}, out_doc(disputed=[dispute]))
+    assert json.loads(files[POINT_FILE])["standing"] == "contested"
+    sig = entry("a", at="2026-11-04T09:00:00.000Z", standing="contested")
+    sig = summed(dict(sig, seen=dict(sig["seen"], statement=DOSE)))
+    doc = out_doc(signatures=[sig])
+    assert cme.BANK_DISPUTED in cme.bank_rels(doc)
+    out, counts = cme.bank_merge(files, doc)
+    assert json.loads(out.get(POINT_FILE, files[POINT_FILE]))["standing"] == after
+    assert ("refused_signatures" in counts) is (after == "contested")
+    # used at once, from the files as the engine lays them out
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.p("claims_bank", "candidates"))
+    nxt.write(os.path.join("claims_bank", cme.BANK_DISPUTED), files[cme.BANK_DISPUTED])
+    deck_file(nxt, [sig])
+    st = {"config": SIGNING, "deck": {"signing": SINCE, "home": "page"}}
+    held, _ = cme.read_bank_file(files[POINT_FILE], point=cme.claim_subtopic(POINT))
+    bank, said = cme.claims_signed_read(nxt.path, st, cme.bank_from_files(held, []))
+    assert bank["claims"][0]["standing"] == after and said["applied"] == (after == "signed")
+
+
+def test_a_bank_moved_while_signatures_wait_takes_them_in_the_repository(tmp_path, hub):
+    page, nxt, sids = full_page(tmp_path)
+    ledger = page.folder / "data" / "state.json"
+    st = json.loads(ledger.read_text())
+    st["config"]["claims_signing"] = "page"
+    row = claim("c-" + sids[0], sids[0], "checked", statement="Widgets of %s are oiled." % sids[0])
+    seen = {k: row[k] for k in cme.CLAIMS_SEEN}
+    sig = dict(entry(row["id"]), point=row["point"], seen=dict(seen, standing="checked"))
+    info = {cme.SIGNING_JOB: {"read": "2026-11-04T10:00:00Z", "signatures": [summed(sig)]}}
+    assert cme.signatures_leave(nxt.path, info, st, "x")
+    (waits,) = st["claims_out"]
+    rel = cme.bank_out_path(waits["id"])
+    (page.folder / rel).parent.mkdir(parents=True, exist_ok=True)
+    (page.folder / rel).write_text(json.dumps(nxt.read_json("publish", *rel.split("/"))))
+    ledger.write_text(json.dumps(st))
+    page.open()
+    hub.push({"README.md": "mine\n"})
+    assert hub.script("check", nxt.path)[0] == 0
+    bring(page, bank(nxt, "--bring")["read"])
+    code, said, _ = hub.sh(bank(nxt, "--copy-to", REPO)["run"])
+    assert code == 0, said
+    bank(nxt, "--switch", REPO)
+    page.publish()
+    assert [x["id"] for x in page.json("data/state.json")["claims_out"]] == [waits["id"]]
+    page.open(day="2026-11-05")
+    asked = cme.bank_send(nxt.path, nxt.read_json("work.json"), nxt.read_ledger())
+    bring(page, asked["read"])
+    assert hub.sh(asked["run"])[0] == 0
+    st = nxt.read_ledger()
+    assert cme.bank_settle(nxt.path, st, cme.parse_date("2026-11-05")) and st["claims_out"] == []
+    assert cme.signing_merged(st) == "2026-11-04T10:00:00Z"
+    held = hub.rows(cme.bank_path(sids[0]))[0]
+    assert held["standing"] == "signed"

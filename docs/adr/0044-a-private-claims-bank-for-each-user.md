@@ -44,6 +44,18 @@ Gone, for a bank of one's own: the inbox and its guards (300 claims a day, 1 MB)
 
 Not decided here: whether a dose or threshold needs a signature (#840); the signing page (#841) came with the amendment below. Until #840 the rule of ADR 0033 stands.
 
+## A claim's standings, for one user
+
+Nothing depends on another account.
+
+- **Checked**: written in one of the user's rounds and checked against its source by a second helper.
+- **Corroborated**: a later round of the same user read the source afresh and agrees. Each session is a new reader, so the same account may do it.
+- **Signed**: the user has read it against its source. No other physician is needed.
+- **Contested**: a later round read it differently, or the user won a dispute that rests on it, or both views held (#839). No round uses it before reading it again; one that agrees may use it in that round, and it stays contested until the user settles it. A signature given on or before the day of the dispute goes with it, as an open dispute has always taken it in the bank's files: a dose the user showed to be wrong must not be keyed or carded on their earlier word. They sign it again, or withdraw it; a signature of a later day settles the dispute. The same holds for a claim demoted from signed. The dispute is listed, and a claim that enters after the dispute on it (its own document came later) enters contested.
+- **Withdrawn** by the user, or **lapsed** with its source's new edition.
+
+A second source for the same fact is another claim, with standings of its own; ADR 0033 says when one is needed for a claim from a review.
+
 ## Considered
 
 - *The whole bank as one file on the page*: every round would fetch all of it.
@@ -55,7 +67,7 @@ Not decided here: whether a dose or threshold needs a signature (#840); the sign
 
 - A push goes to the default branch with the engine's own check of the files it touches, not the bank's full check. A rule on the repository that demands pull requests would stop it.
 - A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
-- Live findings and claims in doubt wait in `candidates/`. On a page nothing reads them yet (#839).
+- Live findings wait in `candidates/`. On a page nothing reads them yet.
 
 ## Amendment (2026-12-24, #841 with #775: a signing page for everyone)
 
@@ -65,7 +77,7 @@ This replaces ADR 0033's rule that only the owner sees a signing page. The owner
 - **Order**: claims that cards wait for, signatures the bank did not take (shown in the claim's present words), claims behind the learner's cards, then those that decided an answer, then the rest. The first come from a file of their own, `cards/to_sign.json`, written at a save or close when the list changes, because such a card is not in the deck yet. A card whose own text says another figure than its claims waits signed or not (#840), so neither the file nor the close names it. The third from the cards themselves; the last two from the page bank's parts, one at a time and only when asked for, so the size of the bank does not matter. A bank in a repository gives the first three only: the page cannot read a private repository.
 - **One way of writing**: the view and the cards' script take turns, so an Undo waits until the cards have been changed and nothing writes back an entry that is gone. An entry said not to be saved is taken out if it lands later. One tried again after a preparation has read the page gets a new time, or it would never be carried.
 - **Blinding, for the owner to decide**: a prepared round's own new claims enter the bank only when it is saved. Claims already in the bank that a prepared, unplayed round rests on can be seen in the view before that round is played, under "Everything else" or behind an older card. Nothing marks them, and nothing hides them. Built this way because hiding them would itself tell which claims the round uses; the alternative is to leave them out without a word until the round is played.
-- **Reject** (`withdraw`) is offered in the view and on a card. Settling a claim in doubt is offered in the view only. An entry lifts a doubt only when it says that the claim was shown as in doubt, and never one from a reading that disagrees dated after the entry's day.
+- **Reject** (`withdraw`) is offered in the view and on a card. Settling a claim in doubt is offered in the view only. An entry lifts a doubt only when it says that the claim was shown as in doubt, and never one from a reading that disagrees dated after the entry's day, nor a dispute of that day or later: the engine brings the bank's list of disputes for this.
 - **The engine carries the entries**: a preparation reads them, uses them at once, and leaves them as one more document of `claims_out` (`signatures`), merged as a round's is. The key is in a document, and in its checksum, only when there is any. A document an older engine reads is refused and waits.
 - **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
 - **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.

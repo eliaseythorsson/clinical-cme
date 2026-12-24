@@ -11,6 +11,7 @@ import shutil
 
 from .bank_merge import (
     BANK_CANDIDATES,
+    BANK_DISPUTED,
     BANK_OUT_KIND,
     BANK_REFUSED_SIGNATURES,
     BankFileRefused,
@@ -35,7 +36,7 @@ from .claims_signing import (
     signing_note_refused,
 )
 from .constants import CLAIMS_BANK_DIR, CLAIMS_INDEX_FILE
-from .signatures import SIGNING_DOC, SIGNING_KEY
+from .signatures import SIGNING_DOC, SIGNING_KEY, own_signing
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -372,10 +373,27 @@ def _clear(work):
 
 
 def _forget_files(work, sids):
-    for sid in sids:
-        for rel in (bank_path(sid), bank_readings_path(sid)):
-            if os.path.isfile(bank_local(work, rel)):
-                os.remove(bank_local(work, rel))
+    for rel in [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))] + [
+        BANK_DISPUTED
+    ]:
+        if os.path.isfile(bank_local(work, rel)):
+            os.remove(bank_local(work, rel))
+
+
+def _disputes_none(parts):
+    """Whether the page's index says that the candidates hold no dispute: then nobody has to bring
+    them for a document with new claims. An index that does not say is not taken for none."""
+    held = parts.get(bank_part(BANK_CANDIDATES))
+    return isinstance(held, dict) and held.get("disputed") == 0
+
+
+def _parts_owed(st, parts):
+    """The parts that the listed documents are merged into, and the candidates with them: a new
+    claim is held against the disputes merged before it, whatever its row names."""
+    listed = bank_listed(st)
+    out = {p for x in listed for p in x.get("parts") or []}
+    needed = listed or own_signing(st)  # a signature too: it settles no dispute made since
+    return out | {bank_part(BANK_CANDIDATES)} if needed and not _disputes_none(parts) else out
 
 
 def bank_bundle_line(work, st):
@@ -417,6 +435,7 @@ def bank_fetch(work, info, st, sids):
         read = _owed(work, info, st)
         wanted = bank_folder(work, "wanted.json")
         rels = [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))]
+        rels += [BANK_DISPUTED] if own_signing(st) else []
         save_json({"files": rels}, wanted)
         at = os.path.abspath(work)
         run = bank_script("fetch", place, "--work", at)
@@ -429,7 +448,7 @@ def bank_fetch(work, info, st, sids):
         return {"read": [], "run": None, "how": None}
     parts, said = bank_page_parts(work, info, st)
     wanted = {bank_part(sid) for sid in sids}
-    wanted |= {p for x in bank_listed(st) for p in x.get("parts") or []}
+    wanted |= _parts_owed(st, parts or {})
     rels = [bank_out_path(x["id"]) for x in bank_listed(st)]
     rels += [] if said else [BANK_INDEX]  # none there: a new bank; there: its parts next time
     rels += [bank_part_path(p) for p in sorted(wanted) if p in (parts or {})]
@@ -495,13 +514,17 @@ def bank_part_doc(part, files):
 
 
 def bank_part_size(files):
-    """What the index says of a part: its claims and its size."""
+    """What the index says of a part: its claims and its size, and of the candidates how many
+    disputes they hold."""
     claims = sum(
         sum(1 for x in text.splitlines() if x.strip())
         for rel, text in files.items()
         if rel.startswith(BANK_FOLDER + "/")
     )
-    return {"claims": claims, "bytes": len(json.dumps(files, ensure_ascii=False).encode("utf-8"))}
+    size = {"claims": claims, "bytes": len(json.dumps(files, ensure_ascii=False).encode("utf-8"))}
+    if any(rel.startswith(BANK_CANDIDATES + "/") for rel in files):
+        size["disputed"] = sum(1 for x in files.get(BANK_DISPUTED, "").splitlines() if x.strip())
+    return size
 
 
 def _merge_page(work, info, st, parts, held):
@@ -515,6 +538,8 @@ def _merge_page(work, info, st, parts, held):
             continue
         rels = bank_rels(doc)
         needed = {bank_rel_part(rel) for rel in rels}
+        if not doc["findings"] and not doc["disputed"] and _disputes_none(parts):
+            needed.discard(bank_part(BANK_CANDIDATES))
         if any(p in parts and p not in held for p in needed):
             continue
         files = {rel: (held.get(bank_rel_part(rel)) or {}).get(rel, "") for rel in rels}
@@ -548,8 +573,7 @@ def bank_read(work, info, st, sids):
     parts, said = bank_page_parts(work, info, st)
     if parts is None:  # nothing is merged, and nothing said of it, until it is known
         return {"state": BANK_UNREACHABLE, "missing": 1}
-    listed = bank_listed(st)
-    wanted = {bank_part(sid) for sid in sids} | {p for x in listed for p in x.get("parts") or []}
+    wanted = {bank_part(sid) for sid in sids} | _parts_owed(st, parts)
     held = bank_bring_parts(work, info, [p for p in sorted(wanted) if p in parts])
     ids, changed, stuck = _merge_page(work, info, st, parts, held)
     for part in changed:
@@ -576,6 +600,11 @@ def bank_read(work, info, st, sids):
                 os.makedirs(os.path.dirname(bank_local(work, rel)), exist_ok=True)
                 with open(bank_local(work, rel), "w", encoding="utf-8") as fh:
                     fh.write(text)
+    disputes = (held.get(bank_part(BANK_CANDIDATES)) or {}).get(BANK_DISPUTED)
+    if disputes and own_signing(st):
+        os.makedirs(os.path.dirname(bank_local(work, BANK_DISPUTED)), exist_ok=True)
+        with open(bank_local(work, BANK_DISPUTED), "w", encoding="utf-8") as fh:
+            fh.write(disputes)
     if missing:
         return {"state": BANK_UNREACHABLE, "missing": missing}
     full = {**parts, **{p: bank_part_size(held[p]) for p in changed}}

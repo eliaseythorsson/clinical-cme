@@ -23,7 +23,7 @@ plainly, correct the model answer and adjust the score before recording. If the 
 grading stands, explain why with the specific source. Never defend a grade by repeating it:
 re-reading the record and showing it is not that.
 
-A page you read in step 3 is a live finding (`live_findings.md`, with the claims inbox).
+A page you read in step 3 is a live finding (`live_findings.md`, where the learner has a claims bank).
 
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
 goes into `grade_changes` in the reflection JSON, one entry each, whatever the outcome (with
@@ -31,9 +31,9 @@ the new score in `items` when it changed, with its `item`):
 `{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right"}`.
 Use `both_defensible` or `upheld` as appropriate; an upheld grade is recorded too, with `from`
 equal to `to`. Where the point rests on a bank claim (an id in the evidence file), add `"claim":
-"<its id>"`: with the claims inbox, the close lists a claim settled `learner_right` or
-`both_defensible` as disputed (its id and the outcome only), and the bank's weekly task reads it
-again first. A challenge to a teaching point rather than a mark ("correct it in the record")
+"<its id>"`: the close lists a claim settled `learner_right` or `both_defensible` as disputed (its
+id and the outcome only). In a bank of the learner's own it is contested from then on: no round uses
+it before it has read it again. A challenge to a teaching point rather than a mark ("correct it in the record")
 is a dispute as well: the item's score as `from` and `to`, the outcome saying who was right,
 and the corrected point in the Discussion. If the dispute changes the coding, code the final
 position.

@@ -124,10 +124,13 @@ def claim_in_doubt(claim):
     return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
 
 
-def signature_settles(sig, claim):
+def signature_settles(sig, claim, disputed=None):
     """Whether the entry was made where `claim` was shown as being in doubt: only then may a
     signature lift it (the signing page; a card never offers it). A reading that disagrees, dated
-    after the day of the entry, is one the signer never saw: it does not."""
+    after the day of the entry, is one the signer never saw: it does not; nor does an entry made on or
+    before `disputed`, the day of the last dispute on the claim (ADR 0044)."""
+    if disputed and sig["at"][:10] <= disputed:
+        return False
     seen = sig.get("seen")
     later = any(
         r.get("verdict") == "disagree" and str(r.get("date") or "") > sig["at"][:10]
@@ -148,12 +151,12 @@ def signature_taken(claim, sig):
     return same and (claim.get("standing") == "signed" or sig.get("sign") is not True)
 
 
-def signature_holds(claim, sig, settles=True):
+def signature_holds(claim, sig, settles=True, disputed=None):
     """Why a signature or an edit no longer holds for `claim` as it stands ("doubt", "changed"),
     or None. An objection always holds. `settles` false: none lifts a doubt here."""
     if sig["action"] in CLAIM_OBJECTIONS:
         return None
-    if claim_in_doubt(claim) and not (settles and signature_settles(sig, claim)):
+    if claim_in_doubt(claim) and not (settles and signature_settles(sig, claim, disputed)):
         return "doubt"
     return None if claim_seen(claim, sig) else "changed"
 

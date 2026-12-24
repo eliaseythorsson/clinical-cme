@@ -14,7 +14,8 @@ standing:
   read nor written.
 - null: none named. The shared bank and its inbox are used as before.
 
-While it is set, `claims_inbox` is not used and nothing goes to anyone else.
+While it is set, `claims_inbox` is not used and nothing goes to anyone else. Nobody is invited to the
+shared bank any more.
 
 What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
 in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's
@@ -26,9 +27,9 @@ learner is told after three tries. Asked to look: name the file and the line to 
 says, and change nothing without their yes.
 
 **Signing** (optional, #841). `settings --config '{"claims_signing": "page"}'` gives them the Signing
-view of their page, for this bank only; set it up once as `deck.md` §8 says. There, and on the back of a
+view of their page; set it up once as `deck.md` §8 says. There, and on the back of a
 card, they sign, edit, mark wrong or reject a claim; those a card waits for come first. A signature means
-that they read the claim against its source; nothing waits for it. A preparation carries the entries into
+that they read the claim against its source. A preparation carries the entries into
 the bank. The close speaks of it at most every `signing_reminder_days` (7; 0: never).
 
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.

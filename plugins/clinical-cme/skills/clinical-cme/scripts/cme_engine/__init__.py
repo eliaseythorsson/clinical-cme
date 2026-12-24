@@ -147,10 +147,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     confirmed rows (issue #267) -> evidence-confirm
 #     topic cards (issue #272) -> topic-cards
 #     papers worth adding (issue #277)
-#   claims_signing.py
-#     the owner's signatures (issue #427)
 #   bank_merge.py
 #     what a round adds, merged into the bank
+#   claims_signing.py
+#     the owner's signatures (issue #427)
 #   claims_bundle.py
 #     the bank's bundle (issue #801)
 #   bank_own.py
