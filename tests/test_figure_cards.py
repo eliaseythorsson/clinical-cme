@@ -12,11 +12,13 @@ import pytest
 from examples import cme
 from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, card, closed, kit_c, kit_q, verdicts
 from test_deck import SUMMARY, URL, close, page_round
+from test_guideline_tags import Learner, lines
 from test_keys import play
 from test_requested_cards import ask
 from test_turn import Turns
 from test_turn import at as clock
 from test_turn import play as play_turns
+from test_turn_prepare import put_back, take_aside, turn
 from test_unsigned_cards import CASE, OTHER, cards_of, ledger
 from test_work_folder import Round
 
@@ -253,3 +255,25 @@ def test_a_key_on_a_figure_is_read_again_before_it_is_marked(tmp_path):
     # a round checked claims first says so itself
     t.write("evidence_questions.md", cme.CHECKS_HEADER + "\n")
     assert cme.keys_read_once(t.path, "sealed_questions.md") == []
+
+
+def test_the_checker_of_a_round_prepared_ahead_reads_them_and_its_save_releases(tmp_path):
+    w = seeded(Learner(tmp_path / "w").setup(tmp_path), held())
+    turn(w, "--store", w.store())
+    listed = w.listed()
+    w.draft(lines(listed))
+    names = ["evidence_questions.md", "evidence_case.md"]
+    kept = take_aside(w, names)
+    briefs = [h["brief"] for h in turn(w)["next"]["helpers"]]
+    assert [w.p("next", cme.CARDS_READ) in b for b in briefs] == [True] + [False] * (
+        len(briefs) - 1
+    )
+    put_back(w, kept)
+    row = {"id": "card-S0000-widget-humming-torque", "verdict": "confirmed", "reading": AGREES}
+    w.write(str(Path("next") / cme.CARDS_READ), json.dumps(row) + "\n")
+    assert turn(w)["phase"] == "prepared"
+    (e,) = w.read_json("publish", "data", "state.json")["cards_reread"]
+    assert e["read"] and "released" not in e
+    st = {"cards_reread": [e], "config": {}}
+    (c,) = cme.release_reread(st, "S0007", DAY, lambda e: False)
+    assert c["session"] == "S0007" and c["signed"] is False
