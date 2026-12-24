@@ -68,7 +68,8 @@ The owner's claims bank is a private repository of his (#821). His tasks and his
 2026-12-24. `<private bank>` stands for its `owner/name`, which is written in no public file: it is on his
 list of repositories at github.com, the private one that holds a file `COPIED_FROM.json`. When a chat
 does not offer it to be added, give Claude's GitHub app access to it first (github.com, Settings,
-Applications, the app's Configure). Nothing reads or writes the public `clinical-cme-claims` any more.
+Applications, the app's Configure). No round and no task reads or writes the public `clinical-cme-claims`
+any more, once the private bank's own pages say so too (step 3 of "Hiding the public bank").
 
 **Landing a run's work.** The report names the branch, `weekly/<RUN>` or, from the monthly watch,
 `watch/<RUN>`. Do not press GitHub's merge button: it would take in what nobody checked
@@ -83,17 +84,22 @@ same notices again next month, and until then a retracted article's claims stay 
 For the owner, in this order. Hiding can be undone; erasing (#847) cannot.
 
 1. **The new version is in use.** #870 is merged and the plugin is updated on every device of yours, and by
-   everybody who has it. An older version whose user has no bank of their own reads the public one: once that
+   everybody who has it. When `clinical-cme-stable` exists, the copy colleagues install (#168), a copy made
+   after #870 lies there first, and they have updated from it. An older version whose user has no bank of their own reads the public one: once that
    is hidden, their rounds are written without it and nothing says so.
 2. **No old task is left.** Your list of scheduled tasks has one claims weekly, whose prompt names the
    private bank. Delete an older one, also a paused one.
-3. **One round played and one night's preparation** have gone well on the new version.
-4. **Hide it**: on github.com, `clinical-cme-claims`, Settings, General, "Change repository visibility",
+3. **The private bank's pages name itself.** Its `tools/comment_review_prompt.md`, which claims weekly and
+   "process my comments" follow, told the session to clone the public bank. In a chat with `<private bank>`
+   added, have it, `tools/signatures_prompt.md`, `FORMAT.md` and `README.md` changed so that they name that
+   repository itself, and land the change with its `tools/bank_push.py --main`.
+4. **One round played and one night's preparation** have gone well on the new version.
+5. **Hide it**: on github.com, `clinical-cme-claims`, Settings, General, "Change repository visibility",
    private. About a minute.
-5. **Look after it**: one round, the next night's preparation, the next claims weekly, and the tests of
+6. **Look after it**: one round, the next night's preparation, the next claims weekly, and the tests of
    `clinical-cme` (the next pull request) go on as before.
 
-**The way back**, when something fails after step 4 and its message names `clinical-cme-claims`: the owner makes the
+**The way back**, when something fails after step 5 and its message names `clinical-cme-claims`: the owner makes the
 repository public again in the same place. Everything in it is as it was, and nothing in the private bank or in his store has
 to be undone. Then say in a chat what failed, with its line. A failure that does not name it has
 another cause: hiding changed nothing there.

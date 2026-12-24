@@ -13,13 +13,14 @@ import sys
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import BANK_OUT, own_bank
-from .bank_start import bank_move_learner, bank_moved_say, signing_start
+from .bank_start import bank_move_learner, bank_moved_say, bank_new, signing_start
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     CARD_RE,
     anki_text,
     card_files,
     cards_second_reading,
+    cards_without_claims,
     deck_feedback,
     deck_hold_pulls,
     deck_input,
@@ -31,10 +32,12 @@ from .cards import (
     deck_parts_cards,
     deck_rewritten,
     deck_suspend_owed,
+    not_held_at_close,
     note_card_facts,
     note_card_sources,
     note_cards_to_sign,
     note_deck_deleted,
+    note_not_held,
     note_reworded,
     refresh_signing,
     release_cards,
@@ -770,8 +773,14 @@ def cmd_save(args):
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
     if claims_first(st):  # before what the round adds is filed (#842)
         bank_move_learner(st)
-    settled = signing_state(st).get(SIGNING_SETTLED)
+    settled, new = signing_state(st).get(SIGNING_SETTLED), bank_new(st)
     left = _save_bank(work, st, rnd, saved_at, warnings)
+    if (
+        new
+    ):  # what the round adds is all it holds: a card on a claim of the shared bank waits in vain
+        note_not_held(
+            st, cards_without_claims(st, {c["id"] for _, d in left for c in d["claims"]}), today
+        )
     _save_answers(work, st)
     if store_kind(info) == "page" and signing_state(st).get(SIGNING_SETTLED) != settled:
         refresh_signing(work, st)  # what this round read differently is not in use any more (#842)
@@ -1202,6 +1211,9 @@ def cmd_close(args):
     left = _close_submit(work, st, info, sid, refl, times, today, res)
     if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
         signing_settled(st, _claims_lost(work, refl))
+    lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
+    if lost:
+        res["cards_not_held"] = lost
     if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
         # signing on their own page: one line for what is in use and what waits (#842)
         set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")

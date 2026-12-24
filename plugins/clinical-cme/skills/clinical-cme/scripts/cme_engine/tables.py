@@ -490,7 +490,7 @@ COMMANDS = (
         "those read on a page; one on a bank claim of the round as its reading, the rest as "
         "`exm-` candidates) and the bank claims of `grade_changes` settled `learner_right` or "
         "`both_defensible` as `disputed`; prints `for_bank` (counts, `left_out` by why) and, for a "
-        "repository, `bank`. "
+        "repository, `bank`. `cards_not_held` (`count`, `line`): waiting cards on a claim the bank lacks, said once. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "

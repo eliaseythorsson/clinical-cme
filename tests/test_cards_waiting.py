@@ -271,6 +271,7 @@ def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(
         "facts",
         "bank_read",
         "on",
+        "not_held",
     }
     claims(w)  # a new fetch: the earlier fetch's list is gone
     assert not os.path.exists(w.p("next", cme.CARDS_SIGNED_FILE))

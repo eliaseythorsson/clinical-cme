@@ -629,6 +629,14 @@ def bank_read(work, info, st, sids):
     return {"state": BANK_EMPTY if empty else BANK_OK, "missing": 0, "refused": refused}
 
 
+def bank_unmerged(work, info, st):
+    """The ids the ledger lists that the bank as bank_read laid it out does not hold yet."""
+    if own_bank(st).kind == BANK_GITHUB:
+        return bank_unsent(work, st)
+    merged = (info.get(BANK_JOB) or {}).get("ids") or []
+    return [x["id"] for x in bank_listed(st) if x["id"] not in merged]
+
+
 def bank_publish(work, info, st, today):
     """`finish-prepare`: the page bank's parts that bank_read brought up to date go into the publish
     set with the index; their documents are emptied and leave the ledger's list (in place). For a

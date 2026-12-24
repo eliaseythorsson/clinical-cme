@@ -3,7 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A claims bank and the Signing view for every learner (#842, ADR 0044): at setup, or at a save or close."""
 
-from .bank_place import BANK_PAGE, own_bank
+from .bank_place import BANK_PAGE, BANK_PAGE_KEY, bank_listed, own_bank
 from .constants import BANK_SHARED
 from .layout import deck_home
 from .signatures import SIGNING_OWN
@@ -41,10 +41,7 @@ BANK_MOVED_SAY = (
     "with its source. It starts empty and grows with every round; all you had is as it was. To do "
     "without it, say \u201cclaims first off\u201d."
 )
-BANK_SHARED_SAY = (
-    "It takes the place of the shared claims bank: your rounds no longer read that one, and nothing is "
-    "sent to it any more."
-)
+BANK_SHARED_SAY = "The shared claims bank has ended: your rounds no longer read it, and nothing is sent to it any more."
 SIGNING_NEW_SAY = (
     "Your page also gets a Signing view. Two helpers read each dose and threshold separately, and one "
     "they agree on is used at once. No physician has checked it unless you sign it: that is yours to "
@@ -127,6 +124,16 @@ def signing_start(st, kind):
     return True
 
 
+def bank_new(st):
+    """Whether this learner's bank on their page is new and takes the place of the shared one: nothing
+    has been merged into it or listed for it."""
+    mark, place = bank_started(st) or {}, own_bank(st)
+    fresh = mark.get("told") is False or mark.get(BANK_SHARED)
+    return bool(fresh and place and place.kind == BANK_PAGE) and not (
+        (st.get(BANK_PAGE_KEY) or {}).get("parts") or bank_listed(st)
+    )
+
+
 def bank_told(st):
     """`init`: what is new is said by the setup itself."""
     if bank_started(st):
@@ -142,10 +149,10 @@ def bank_moved_say(st, kind="page"):
     if mark.get("told") is False:
         mark["told"] = True
         out.append(BANK_MOVED_SAY)
-        if mark.pop(BANK_SHARED, None):
-            out.append(BANK_SHARED_SAY)
         if kind != "page":
             out.append(SIGNING_FOLDER_SAY)
+    if own_bank(st) and mark.pop(BANK_SHARED, None):  # said to one who is not moved too
+        out.insert(1, BANK_SHARED_SAY)
     if mark.pop(SIGNING_SAY, None) is False:
         out.append(SIGNING_NEW_SAY)
     return " ".join(out) if out and own_bank(st) else None
