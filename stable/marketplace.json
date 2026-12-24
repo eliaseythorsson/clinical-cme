@@ -1,0 +1,14 @@
+{
+  "name": "clinical-cme-stable",
+  "description": "Blinded clinical self-assessment rounds for physicians: the stable version",
+  "owner": {
+    "name": "Elias Eythorsson"
+  },
+  "plugins": [
+    {
+      "name": "clinical-cme",
+      "source": "./plugins/clinical-cme",
+      "description": "Blinded clinical self-assessment rounds for physicians"
+    }
+  ]
+}
