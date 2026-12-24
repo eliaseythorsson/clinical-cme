@@ -1033,7 +1033,7 @@ def checks_compose(
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
-    held_to = _held_to(claims, verdicts, kept or {}, signed_ids, {c["id"] for c in all_new})
+    held_to = _held_to(claims, verdicts, kept or {}, bank)
     held_to.update(dict.fromkeys(clashes, []))
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
@@ -1342,21 +1342,20 @@ def _compose_part(
     return "\n".join(lines)
 
 
-def _held_to(claims, verdicts, kept, signed_ids, new):
+def _held_to(claims, verdicts, kept, bank):
     """{claim id: what a card or a key's sentence on it is held to} (readings.claim_holds): the form
     this round's readers agreed on, or earlier rounds' (`kept`), or the statement a physician
-    signed."""
+    signed: the bank's word (`bank`), which an author's copy of the same line has too (two texts under
+    one id hold nothing: _claim_clashes)."""
     out = {}
     for cid, c in claims.items():
-        v, reading = verdicts.get(cid) or {}, None if cid in new else kept.get(cid)
+        v, reading = verdicts.get(cid) or {}, kept.get(cid) if cid in bank else None
         if v.get("verdict") == "confirmed" and not v.get("one_reading") and v.get("reading"):
             theirs = c.get("reading") if isinstance(c.get("reading"), dict) else {}
             names = [r.get("names") for r in (v["reading"], theirs)]
             names = [x for n in names if isinstance(n, list) for x in n]
             reading = dict(v["reading"], names=names[:READING_NAMES_MAX])
-        out[cid] = claim_holds(
-            dict(c, standing="signed" if cid in signed_ids else "checked"), reading
-        )
+        out[cid] = claim_holds(dict(c, standing=(bank.get(cid) or {}).get("standing")), reading)
     return out
 
 
