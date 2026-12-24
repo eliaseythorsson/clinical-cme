@@ -28,7 +28,10 @@ without a cited tag answers. Decided with issues #797 and #798.
   `library_format.PointSources`; the topic cards and the passage pass (select, gather, copytest, the
   record of empty points) ask it. An edition replaced on record is no linked source.
 - **A pass over guidelines reads tier 1 only.** A linked article is a source of its point and is
-  read by the pass for articles (#799), not by the one that writes tier 1 claims.
+  read by the pass for articles (#799, `docs/article-pass.md`), not by the one that writes tier 1
+  claims. That pass reads a document whole for the sub-topics of its record; the bank keeps which
+  documents have been read for which sub-topics (`passes/documents.jsonl`), so a link added later is
+  read for and nothing else is read twice.
 - **Names and folders (#798).** A new article is named `<journal or series> <short title> <year>`, a
   new guideline by its tag, and every document lies in one folder by specialty, the blueprint's
   domains. A document that was there before its folder had records keeps its file name. The model's
