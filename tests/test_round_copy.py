@@ -109,7 +109,13 @@ def test_outside_a_round_nothing_is_written_and_nothing_printed(tmp_path):
 def test_another_chat_than_the_rounds_is_not_kept(chat):
     root, folder = chat
     keep(root, prompt("private"), session="another-session-1")
-    keep(root, prompt("private"), session="../" + SESSION)
+    beside = (
+        root.parent / "beside-the-root"
+    )  # a path in place of an id leads nowhere, even to a round
+    beside.mkdir(mode=0o700)
+    (beside / "round").write_text("/work\n")
+    keep(root, prompt("private"), session="../beside-the-root")
+    assert kept(beside) == []
     keep(root, prompt("private"), session=None)
     assert kept(folder) == [] and os.listdir(str(root)) == [SESSION]
 
@@ -376,6 +382,15 @@ def test_without_the_hook_or_a_session_id_the_round_is_typed_as_before(t, chatti
     assert t.turn()["ok"]
 
 
+def test_a_copy_is_not_filed_before_one_was_proved_in_this_round(t, chatting):
+    to_feedback(t, chatting, copy=False)
+    chatting.sent(FEEDBACK, "08:14")
+    r = t.turn("--sent", "--as-sent", ok=False)
+    assert "compared" in r.stdout and not os.path.exists(t.p("feedback.md"))
+    t.turn("--sent", input=FEEDBACK)  # typed: the same words, so the copies are trusted from here
+    assert copies(t)["same"] == ["sent"]
+
+
 def test_a_missing_copy_is_refused_and_the_round_goes_back_to_typing(t, chatting):
     to_feedback(t, chatting)
     r = t.turn("--sent", "--as-sent", ok=False)
@@ -537,6 +552,7 @@ def test_a_round_that_ended_between_the_reply_and_the_filing_is_mended(t, chatti
     assert stamps(t)["sent:feedback"].startswith("2026-11-01T08:14:")
     assert copies(t)["mended"] == 1
     assert REFLECTION not in log(t, "answers.md")
+    assert not any("sent" in n for n in chatting.names())  # filed: gone, the refusal or not
     t.turn("--at", at("09:31"))
     assert t.turn("--label", "reflection", "--as-sent")["phase"] == "closing"
 

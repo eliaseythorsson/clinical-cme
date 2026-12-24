@@ -87,8 +87,8 @@ HOOK_INVERSIONS = [
     ("hook: a file others can read", "os.O_EXCL, 0o600)", "os.O_EXCL, 0o644)"),
     (
         "hook: the chat's folder made by the hook",
-        "    marker = own(",
-        "    os.makedirs(folder, exist_ok=True)\n    marker = own(",
+        "    if message is None or folder is None",
+        "    os.makedirs(folder or root, exist_ok=True)\n    if message is None or folder is None",
     ),
     (
         "hook: a fault let out",
