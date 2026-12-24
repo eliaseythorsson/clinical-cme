@@ -171,6 +171,7 @@ from passage_common import (  # noqa: E402
     part_terms,
     read_json,
     stem,
+    with_linked,
     write_json,
 )
 from passage_editions import (  # noqa: E402
@@ -226,7 +227,6 @@ FIELDS = {
     "checked",
 }
 OPTIONAL = {"fact", "fulltext_url", "type", "rests_on"}
-NO_GUIDELINE = ("no guideline", "expert review")  # a decision's words where no guideline answers it
 # a statement taken over from an earlier edition, whose reasons the document does not give
 CARRIED_RE = re.compile(
     r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
@@ -239,14 +239,6 @@ NICE_DATE_RE = re.compile(r"\[\s*((?:19|20)\d\d)\b[^\]]{0,40}\]")
 
 
 # ---------------------------------------------------------------- the library
-
-
-def guideline_document(doc):
-    """Whether a document of the library may give guideline claims (tier 1): its record says
-    guideline or product text, or gives no type and it is found by a tag a decision cites."""
-    if doc.get("type"):
-        return doc["type"] in [t for t, tier in cf().CLAIM_TYPES.items() if tier == 1]
-    return ei().tag_key(doc.get("tag")) not in [ei().tag_key(t) for t in NO_GUIDELINE]
 
 
 class Library:
@@ -285,12 +277,15 @@ class Library:
                     self.rows[rid] = (doc, page, number)
         finally:
             db.close()
+        self.sources = ei().lf.PointSources(
+            [self.docs[n] for n in sorted(self.docs)], lambda tag: self.newest(tag)
+        )
         self.by_tag = {}
-        self.other = {}  # the documents that give no guideline claims (guideline_document)
+        self.other = {}  # the documents that give no guideline claims (is_guideline)
         for n, d in sorted(self.docs.items()):
             for t in [d.get("tag")] + list(d.get("also") or []):
                 if t:
-                    into = self.by_tag if guideline_document(d) else self.other
+                    into = self.by_tag if self.is_guideline(n) else self.other
                     into.setdefault(ei().tag_key(t), n)
         self.cards = []
         if os.path.isfile(self.cards_path):
@@ -309,6 +304,11 @@ class Library:
 
     def doc_of(self, tag):
         return self.by_tag.get(ei().tag_key(self.newest(tag) or tag))
+
+    def is_guideline(self, doc):
+        """Whether document `doc` may give guideline claims (tier 1): its record says guideline
+        or product text, or, where it has none and waits for none, a decision's tag finds it."""
+        return self.sources.gives_guidance(doc)
 
     def not_guideline(self, tag):
         """What the library holds under `tag` when that is no guideline or product text: its
@@ -363,7 +363,14 @@ class Library:
         out = {}
         for card in self.cards:
             out.setdefault("%s#%s" % (card["subtopic"], card["point"]), card["decision"])
-        return out
+        return {p: self.linked(p, t) for p, t in out.items()}
+
+    def linked(self, point, decision):
+        """The decision line naming, besides the guidelines it cites, those the library's records
+        link to the point (#797)."""
+        tags = named_sources(decision)
+        more = [s["tag"] for s in self.sources.of(point, tags) if s["linked"] and s["tier"] == 1]
+        return with_linked(decision, tags + more)
 
 
 def read_pages(path, run=subprocess.run):
@@ -949,8 +956,10 @@ def all_decisions(lib, blueprint=None):
     path = ei().blueprint_path(blueprint)
     if path:
         with open(path, encoding="utf-8") as fh:
-            for sid, n, text, _tags in ei().blueprint_points(json.load(fh)):
-                out["%s#%d" % (sid, n)] = text
+            for sid, n, text, _tags in ei().blueprint_points(json.load(fh), every=True):
+                text = lib.linked("%s#%d" % (sid, n), text)
+                if named_sources(text):
+                    out["%s#%d" % (sid, n)] = text
     out.update(lib.decisions())
     return out
 
@@ -1079,7 +1088,7 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
             faults.append("url must be %s" % docs[0]["url"])
         if docs:
             kept = lib.docs.get(docs[0]["doc"]) or {}  # as the library says now, not at gather
-            if not guideline_document(kept):
+            if docs[0]["doc"] not in lib.docs or not lib.is_guideline(docs[0]["doc"]):
                 faults.append(
                     "the source is no guideline or product text (type: %s): this pass writes no "
                     "claims from it" % (kept.get("type") or "not known")
@@ -1517,7 +1526,9 @@ def main(argv=None):
         # the blueprint still holds it
         points = dict(lib.decisions())
         for p, t in all_decisions(lib).items():
-            if p not in points and any(lib.newest(x) for x in named_sources(t)):
+            # ... and so may one that rests on a linked guideline alone (#797)
+            linked = any(s["linked"] for s in lib.sources.of(p, []))
+            if p not in points and (linked or any(lib.newest(x) for x in named_sources(t))):
                 points[p] = t
         decisions = {
             p: t
