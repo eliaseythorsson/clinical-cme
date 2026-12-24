@@ -652,6 +652,17 @@ def _bundle_of(work, info, st, path):
     return None, run
 
 
+def bank_fetch_line(work):
+    """The shell line that brings the whole bank while the learner answers, so that a search while
+    grading finds it in the work folder (issue #804): the learner's own repository, else the
+    public bank. None when there is nothing to bring: a bank on the page is searched as it is here."""
+    st, _ = current_ledger(work, work_info(work))
+    place = own_bank(st)
+    if place:
+        return None if place.kind == BANK_PAGE else bank_bundle_line(work, st)
+    return claims_bundle_line(work)
+
+
 def _with_bank(path, ask):
     """`ask(bank)` over the bundle's index. A damaged index is removed and built once more; then
     NoSearch. ValueError when the bundle itself cannot be read."""
