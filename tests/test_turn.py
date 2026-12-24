@@ -723,16 +723,11 @@ def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
     assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]
 
 
-def test_claims_first_brings_the_whole_bank_while_the_learner_answers(tmp_path):
-    """#801: the line that fetches the claims bank goes with the examiner's reading, so that a
-    search while grading costs no wait; without the setting there is none."""
-    for name in ("on", "off"):
+def test_nothing_is_fetched_while_the_learner_answers(tmp_path):
+    """#839: the public bank's bundle was, for a search while grading (#801); nothing brings the
+    whole of a bank of one's own yet (#844)."""
+    for name, on in (("on", True), ("off", False)):
         (tmp_path / name).mkdir()
-    t = Turns(tmp_path / "on").setup(config={"claims_first": True})
-    nxt = play(t, until="asked")["sent_first"]["next"]
-    assert (
-        "/bundle/claims.jsonl.gz" in nxt["fetch"]["run"] and "go on without" in nxt["fetch"]["why"]
-    )
-    assert nxt["then"] == "wait"
-    t = Turns(tmp_path / "off").setup()
-    assert "fetch" not in play(t, until="asked")["sent_first"]["next"]
+        t = Turns(tmp_path / name).setup(config={"claims_first": on})
+        nxt = play(t, until="asked")["sent_first"]["next"]
+        assert "fetch" not in nxt and nxt["then"] == "wait"
