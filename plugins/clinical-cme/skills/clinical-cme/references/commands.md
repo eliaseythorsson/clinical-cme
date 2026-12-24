@@ -38,6 +38,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `claims --work W [--plan PLAN] [--fetched]` |
 | `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index \| --used ID WHY…` |
+| `claims-wanted --work W [--dismiss SUBJECT]…` |
 | `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |

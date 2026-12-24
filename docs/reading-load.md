@@ -36,7 +36,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,496 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,474 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,192 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,396 | 4,500 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,446 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,997 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 11,989 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,996 | 4,000 |
@@ -45,9 +45,9 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,421 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,892 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,214 | 17,250 |
+| Lookup: a field of the ledger | `state_layout.md` | 17,243 | 17,250 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,494 | 18,500 |
-| Lookup: the learner's own claims bank | `claims_bank.md` | 1,735 | 2,500 |
+| Lookup: the learner's own claims bank | `claims_bank.md` | 1,917 | 2,500 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 2,994 | 3,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,992 | 17,500 |

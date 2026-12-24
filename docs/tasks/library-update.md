@@ -94,6 +94,13 @@ holds file names, types, counts and tags only.
    $T/passage_claims.py editions <library folder> --bank $T/bank` (the clone of step 2), and name each pair of
    `to_confirm` (`old → new`, its claims) and each tag of `not_in_library`. On "library unchanged"
    (step 3) this still runs.
+   **What to look for next** (#805): the five subjects his rounds looked for in the claims bank most
+   often and in vain. With the clinical-cme skill in the chat and his store within reach, open a work
+   folder on the store (the skill's `references/store.md`), then `cme.py claims-wanted --work <it>`;
+   when it prints `asked` false and a `run`, run that line once and ask again. Name each subject with
+   its `rounds`, and ask once whether any is of no interest: `claims-wanted --dismiss "<subject>"`,
+   then publish as every save does. Without the skill or the store, one line: "searches in vain: not
+   read here". Subjects and counts stay in the chat: never into a repository.
 8. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms
    it, and a confirmation is recorded in one place, the bank's `successors.json` (#517): for
    each pair he confirms, follow the bank's `FORMAT.md`, "Confirming an edition" (a row with

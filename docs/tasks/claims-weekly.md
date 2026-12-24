@@ -112,6 +112,8 @@ guideline or a new edition. This task writes none: it keeps true what the bank h
 of the step stays so that the others keep theirs. It makes one list for the report, the library's
 documents that no live claim of the bank comes from, waiting for a whole reading:
 `python3 $B/tools/whole_claims.py unread $B --from-index $X --bank $W/bank` (tags only).
+What rounds looked for in the bank in vain (#805) is not seen from here: it is kept in the learner's
+store, which this task cannot read. The library update names those subjects.
 
 ### 5. Audit: 60 bank claims read again
 

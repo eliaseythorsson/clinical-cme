@@ -25,5 +25,8 @@ A file of the bank with a line out of form is never written to: what rounds add 
 learner is told after three tries. Asked to look: name the file and the line to them, never what it
 says, and change nothing without their yes.
 
+`claims-wanted` lists the subjects rounds looked for in the bank in vain, for the next article to add:
+subjects and counts only, kept in the learner's own store and sent to nobody.
+
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).
