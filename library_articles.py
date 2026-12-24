@@ -110,6 +110,12 @@ def due(lib, bank):
     read = collections.defaultdict(set)
     for p in passes(bank):
         read[p.get("sha")] |= set(p.get("subtopics") or [])
+    # a paper the monthly watch found retracted is not read again (article_watch.py, #807)
+    gone = set()
+    path = os.path.join(bank, "passes", "notices.jsonl")
+    for notice in pc.load_jsonl([path]) if os.path.isfile(path) else []:
+        if notice.get("kind") == "retraction":
+            gone |= set(notice.get("keys") or [])
     docs, wait, points = [], [], set()
     for n, d in sorted(lib.docs.items()):
         if tier_of(d) == 1:
@@ -120,7 +126,9 @@ def due(lib, bank):
         if tier_of(d) is None or d.get("duplicate_of"):
             continue
         subs = set(d.get("subtopics") or []) - read[d.get("sha")]
-        if not d.get("subtopics"):
+        if {"pmid:%s" % d.get("pmid"), "doi:%s" % str(d.get("doi")).lower()} & gone:
+            wait.append({"file": d["file"], "why": "retracted"})
+        elif not d.get("subtopics"):
             wait.append({"file": d["file"], "why": "linked to no sub-topic"})
         elif subs and not d.get("passages"):
             wait.append({"file": d["file"], "why": "no text"})

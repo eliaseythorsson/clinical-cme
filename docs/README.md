@@ -18,6 +18,7 @@
 | [whole-pass/](whole-pass/README.md) | The briefs of that pass, one for each job an agent is given |
 | [whole-guideline-pass-lessons.md](whole-guideline-pass-lessons.md) | What the runs of that pass taught, and where each fix lives |
 | [article-pass.md](article-pass.md) | The article pass: a library's trials, reviews and teaching articles read whole, their claims for the owner's private bank, with the reader's and checker's briefs (issue #799) |
+| [article-watch.md](article-watch.md) | Corrections and retractions looked for each month, and reviews over five years old held against what is newer (issue #807) |
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [fetch-survey.md](fetch-survey.md) | Which hosts of the fetch gate's list answer the shell reader with a page, measured live: host names, outcome lines and counts, and the hosts left out with their reason (issue #593) |
