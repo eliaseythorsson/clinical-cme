@@ -10,8 +10,8 @@ reads. Run under node like the rest of the deck (tests/deck_harness.js)."""
 import json
 import subprocess
 
+from folio import node
 from test_deck import HARNESS, core, published, round_card, round_files, stored_card
-from test_page import node
 
 FIGURE = {"link": "https://radiopaedia.org/cases/ring", "source": "Radiopaedia", "look": "the ring"}
 SMALL = "data:image/jpeg;base64," + "A" * 4000  # a picture well under the cap

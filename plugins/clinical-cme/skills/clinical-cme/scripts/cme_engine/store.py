@@ -16,6 +16,8 @@ from .layout import (
     GUIDELINES_KIND,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
+    PAGE_FILE_ENDS,
+    PAGE_FOLDERS,
     PAGE_PATH,
     PREPARED_PATH,
     STATE_PATH,
@@ -31,6 +33,7 @@ from .ledger import (
     note_utc_offset,
     stamp_ledger,
 )
+from .misconceptions import drop_overruled
 from .round_text import PAGE_VERSION_RE, page_upgrade
 from .usage import guideline_context
 from .utilities import (
@@ -103,12 +106,13 @@ def publish_ledger(
     refuse_newer(st, work)  # before any file goes into the publish set
     stamp_ledger(st)
     add_token(st, info)
-    path = publish_json(work, STATE_PATH, st)
+    drop_overruled(st)  # a note the learner's version stands against leaves its gap
     publish_page(work, info, st, session=session, review=review, fresh=fresh_page)
+    path = publish_json(work, STATE_PATH, st)  # after the page: it notes which blueprint file went
     if empty_prepared:
         publish_json(work, PREPARED_PATH, emptied_prepared(work, info))
     warnings = []
-    up = page_upgrade(work, info, warnings)
+    up = page_upgrade(work, info, warnings, again=info.pop("republish_page", False))
     if up:
         out["page_upgraded"] = up
     if warnings:
@@ -333,6 +337,7 @@ STEP_COMMANDS = (
     "tag-checks",
     "finish-backfill",
     "network",
+    "misconceptions",
 )
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 
@@ -425,9 +430,11 @@ def store_documents(store, by_gen=False):
             for d in dirs
             if not d.startswith(".")
             and not (here in (".", "data") and d in ("sessions", "reviews", "testing"))
+            # nor the page's own files: cards/S0042.json is no session document
+            and not (here == "." and d in PAGE_FOLDERS)
         )
         for n in sorted(names):
-            if n.startswith(".") or n.endswith(".cme-tmp"):
+            if n.startswith(".") or n.endswith((".cme-tmp",) + PAGE_FILE_ENDS):
                 continue
             path = os.path.join(folder, n)
             rel = os.path.relpath(path, store).replace(os.sep, "/")
@@ -489,6 +496,7 @@ STEP_FILE_ARGS = (
     "--profile",
     "--blueprint",
     "--results",
+    "--notes",
 )
 
 
@@ -735,12 +743,6 @@ def write_folder(work, info, folder):
         info["wrote"] = file_sha(ledger)
     save_json(info, os.path.join(work, WORK_FILE))
     return [f["as"] for f in files]
-
-
-def store_kind(info):
-    """The job's store: "page" (read with a version: the assistant carries the publish set) or
-    "folder" (the engine writes it)."""
-    return info.get("kind") or ("page" if info.get("version") else "folder")
 
 
 def open_work(work, store, version, prefs, today=None, reread=False, at=None, offset=None):

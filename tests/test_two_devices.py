@@ -4,8 +4,6 @@
 2026-12-22): no write puts an older card or setting back, a copy the device kept proves nothing, a call
 never answered does not hold the page, and a search or a backup knows what it has not read."""
 
-import json
-
 import pytest
 
 from examples import cme
@@ -13,7 +11,6 @@ from test_deck import page, round_card, round_files
 from test_deck_edges import CARD, deck, reviews, rewritten, visit  # noqa: F401  (a fixture)
 from test_deck_signing import WRONG, edit, rests, signable, signatures
 from test_deck_signing import deck as signing_deck
-from test_page_edges import LISTED, PREFS, SESSIONS, keys_done, library, played
 
 
 def path(n):
@@ -186,154 +183,7 @@ def test_a_rating_that_landed_without_an_answer_counts_as_saved(tmp_path, deck):
 # ---- the learner's page
 
 
-USE = [{"click": ["us-economy"]}, {"click": ["usage-save"], "wait": 100}]
-
-
-def test_a_setting_never_answered_does_not_block_the_next(tmp_path):
-    steps = [{"hang": "set"}, *USE, {"wait": 900}, {"hang": None}]
-    steps += [{"click": ["sp-focused"]}, {"click": ["spacing-save"], "wait": 200}]
-    out = played(tmp_path, steps, prefs={})
-    assert out["db_docs"][PREFS]["spacing"]["value"] == "focused"
-    assert out["ids"]["usage-status"].startswith("Could not save")
-
-
-def test_a_kept_copy_of_the_settings_or_the_marks_is_no_reading(tmp_path):
-    mine = {"journey": {"text": "I am one", "updated": "2020-03-06T10:00:00Z"}}
-    out = played(tmp_path, [{"cached": {}}, *USE], prefs=mine)
-    assert out["db_docs"][PREFS] == mine
-    steps = [{"cached": {}}, {"click": ["lib-done-1"], "wait": 100}]
-    page = {"library": library()}
-    out = played(tmp_path, steps, page=page, done={"done": ["S0001|reading|https://example.org/0"]})
-    assert keys_done(out) == ["0"]
-    out = played(
-        tmp_path,
-        steps + [{"cached": None}, {"click": ["lib-done-2"]}],
-        page=page,
-        done={"done": ["S0001|reading|https://example.org/0"]},
-    )
-    assert keys_done(out) == ["0", "1", "2"]
-
-
-def extras(tmp_path, theirs, **mine):
-    steps = [{"put": PREFS, "data": {"extras": theirs}}]
-    steps += [{"set": "extras-input", "value": "20"}, {"click": ["extras-save"], "wait": 100}]
-    return played(tmp_path, steps, prefs=mine)["db_docs"][PREFS]["extras"]
-
-
-def test_an_extra_switched_on_another_device_stays(tmp_path):
-    got = extras(tmp_path, {"listening": False, "updated": "2099-01-01T00:00:00Z"})
-    assert got["listening"] is False and got["cards_per_round"] == 20
-
-
-def test_an_extra_already_overtaken_does_not_come_back(tmp_path):
-    from test_page import STATE
-
-    config = dict(STATE["config"], extras_set_at="2020-03-01T00:00:00Z")
-    page = cme.page_doc(cme.make_current(dict(json.loads(json.dumps(STATE)), config=config)))
-    steps = [
-        {
-            "put": PREFS,
-            "data": {"extras": {"listening": False, "updated": "2020-02-01T00:00:00Z"}},
-        },
-        {"set": "extras-input", "value": "20"},
-        {"click": ["extras-save"], "wait": 100},
-    ]
-    got = played(tmp_path, steps, page={"settings": page["settings"]}, prefs={})
-    assert "listening" not in got["db_docs"][PREFS]["extras"]
-
-
-ASK = [{"click": ["export"]}, {"click": ["export-go"], "wait": 150}]
-
-
-def test_a_search_begun_before_the_page_is_there_reads_the_sessions(tmp_path):
-    first = ["--first", "text-s0001"]
-    out = played(tmp_path, ASK, *first, "--downloads", page=LISTED, sessions=SESSIONS)
-    assert out["ids"]["s-list"] == ""
-    got = json.loads(out["saved"][0]["data"])["sessions"]
-    assert sorted(s["transcript"] for s in got) == ["TEXT-S0001", "TEXT-S0002"]
-
-
-def test_a_damaged_session_file_does_not_stop_the_backup(tmp_path):
-    out = played(
-        tmp_path,
-        [{"damage": "S0001"}, *ASK, {"click": ["s-row-S0001"], "wait": 50}],
-        "--downloads",
-        page=LISTED,
-        sessions=SESSIONS,
-    )
-    got = {s["id"]: s for s in json.loads(out["saved"][0]["data"])["sessions"]}
-    assert got["S0002"]["transcript"] == "TEXT-S0002" and "transcript" not in got["S0001"]
-    assert not any(k.startswith("_") for s in got.values() for k in s)
-    assert "1 session or review file is damaged" in out["ids"]["export-note"]
-    assert "damaged" in out["ids"]["s-detail"]
-
-
-REVIEWS = [
-    {"date": d, "title": "Review", "headline": "H-" + d} for d in ("2020-02-01", "2020-03-01")
-]
-
-
-def test_a_review_file_that_is_not_there_does_not_stop_the_backup(tmp_path):
-    page = dict(LISTED, reviews=REVIEWS)
-    out = played(tmp_path, ASK, "--downloads", page=page, sessions=SESSIONS)
-    assert len(json.loads(out["saved"][0]["data"])["reviews"]) == 2
-    down = [{"slow": "data/reviews/", "ms": 80}, *ASK[:1], {"click": ["export-go"], "wait": 60}]
-    out = played(
-        tmp_path,
-        down + [{"files": "down", "wait": 300}],
-        "--downloads",
-        page=page,
-        sessions=SESSIONS,
-    )
-    assert out["saved"] == []
-
-
-def test_the_review_opened_last_is_the_one_shown(tmp_path):
-    steps = [
-        {"slow": "2020-03-01", "ms": 150},
-        {"child": ["r-list", 0]},  # the newest, read slowly
-        {"click": ["r-back"]},
-        {"child": ["r-list", 1], "wait": 300},
-    ]
-    out = played(tmp_path, steps, page={"reviews": REVIEWS})
-    assert "H-2020-02-01" in out["ids"]["r-detail"]
-
-
-def test_an_open_note_stays_open_when_an_entry_is_marked(tmp_path):
-    note = {"session": "S0001", "date": "2020-01-02", "kind": "under_the_hood", "title": "N"}
-    page = {"library": library(2) + [dict(note, text="How it works")]}
-    steps = [{"open": ["lib-list", "lib-note-2"]}, {"click": ["lib-done-0"], "wait": 100}]
-    out = played(tmp_path, steps, page=page, done={"done": []})
-    assert 'id="lib-note-2" open' in out["text"]
-    assert 'id="lib-note-2" open' not in played(tmp_path, steps[1:], page=page)["text"]
-
-
 # ---- by keyboard and by ear
-
-
-def test_the_arrow_keys_choose_in_the_settings(tmp_path):
-    steps = [{"key": "ArrowDown", "on": "sp-wide"}]
-    out = played(tmp_path, steps, prefs={})
-    assert out["focus"] == "sp-balanced" and out["ids"]["spacing-status"] == "Not saved yet"
-    out = played(tmp_path, steps + [{"click": ["spacing-save"], "wait": 100}], prefs={})
-    assert out["db_docs"][PREFS]["spacing"]["value"] == "balanced"
-    out = played(tmp_path, [{"key": "ArrowUp", "on": "sp-wide"}], prefs={})
-    assert out["focus"] == "sp-focused"
-    tabs = {k: v for k, v in out["tab"].items() if k.startswith(("us-", "sp-"))}
-    assert [k for k, v in tabs.items() if v == 0] == ["us-full", "sp-focused"] and len(tabs) == 5
-
-
-def test_a_transcript_brings_no_second_first_heading(tmp_path):
-    one = dict(SESSIONS["S0001"], transcript="# Round\n\n## Item\n\n###### Deep")
-    out = played(
-        tmp_path,
-        [{"click": ["s-row-S0001"], "wait": 50}],
-        page=LISTED,
-        sessions={"S0001": one},
-    )
-    html = out["ids"]["s-detail"]
-    assert "<h1" not in html and '<h2 class="h1">Round</h2>' in html
-    assert '<h3 class="h2">Item</h3>' in html and '<h6 class="h6">Deep</h6>' in html
 
 
 # ---- the second look (round 2 of the review)
@@ -480,8 +330,3 @@ def test_a_new_card_is_not_read_before_it_is_added(tmp_path):
     # from a copy kept on the device the list proves nothing
     out = page(tmp_path, db={}, files=files, copy=True, online=False)
     assert not [p for p in out["db"] if p.startswith("cards/")]
-
-
-def test_the_page_too_saves_where_every_answer_is_a_copy(tmp_path):
-    steps = [{"online": True}, {"cached": {}}, USE[0], dict(USE[1], wait=1900)]
-    assert played(tmp_path, steps, prefs={})["db_docs"][PREFS]["usage"]["value"] == "economy"

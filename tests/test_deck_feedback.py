@@ -10,7 +10,6 @@ coming topic."""
 import copy
 import datetime as dt
 import json
-import os
 import re
 from pathlib import Path
 
@@ -552,9 +551,7 @@ def test_save_releases_a_verified_rewrite_and_the_deck_puts_it_in_place_restarte
 # ---- the main page: the snapshot, blinded -----------------------------------------------------------
 
 
-def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_topic(tmp_path):
-    from test_page import render, store_with
-
+def test_the_page_file_carries_the_deck_summary_and_names_no_coming_topic(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()
     sm = summary(
@@ -575,21 +572,6 @@ def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_top
     assert HEME not in text and NEURO not in text and "gap" not in text.lower()
     gap = next(g for g in ledger(rnd)["gaps"] if "deck" in g["source"])
     assert gap["id"] not in text
-    # the page shows it
-    store = store_with(tmp_path / "with")
-    pf = os.path.join(store, "data", "page.json")
-    data = json.loads(Path(pf).read_text())
-    data["deck"] = deck
-    Path(pf).write_text(json.dumps(data))
-    out = render(store)
-    assert not out["hidden"]["cards-wrap"]
-    note = out["ids"]["cards-note"]
-    assert "About 14 cards due" in note and "1 card is struggling" in note and "unannounced" in note
-    assert "HEME-01" in out["ids"]["cards-recall"] and "70%" in out["ids"]["cards-recall"]
-    assert "struggl" not in out["ids"]["cards-recall"].lower()  # no topic is marked
-    data["deck"] = {"url": URL, "cards_due": 3, "as_of": DAY}  # a page file from before #106
-    Path(pf).write_text(json.dumps(data))
-    assert render(store)["hidden"]["cards-wrap"]
 
 
 def second_round_with_rewrites(tmp_path, *rewrites, verdicts=""):

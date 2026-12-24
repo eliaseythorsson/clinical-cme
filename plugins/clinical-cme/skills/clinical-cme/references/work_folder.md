@@ -43,7 +43,7 @@ Each file by its fixed name:
 | `verify.json` | `verify` | `testing-note` |
 | `times.json` | `start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn --label end-round`) and `load` (§1.3) | `save`, `close`, `usage-note` |
 | `anki/` | `close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` (tab-separated, Cloze note type); `finish-backfill`: `clinical-cme-cards-backfill.txt` | the learner, offered at the close |
-| `deck/` | `save --deck`, `close`, `finish-prepare --deck` and `finish-backfill`, page store: the deck artifact's files, `index.html` (only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (a round's cards); if any, `cards/suspended.json` (set aside for a changed source, #108), `cards/suggestions.json`, `cards/signed.json` | the assistant, published to the deck (`deck.md`) |
+| `deck/` | `save --deck`, `close`, `finish-prepare --deck`, `finish-backfill`, with a deck page of its own (else `publish/cards/`): `index.html` (only when that page is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (a round's cards); if any, `cards/suspended.json` (set aside for a changed source, #108), `cards/suggestions.json`, `cards/signed.json` | the assistant, published to the deck (`deck_own.md`) |
 | `backfill/` | `backfill`: `plan.json` (the items, for the author) and `sources/<id>.md` (each round's transcript); the author: `kit_backfill.md`; the checker: `evidence_backfill.md` | `backfill --lint`, `finish-backfill`; the author and the checker (never the assistant) |
 | `close_from.json` | `close`: the round as it stood before its reflection, and its entry as `close` left it, so that `close` can be run again (`reflection_form.md` §3.1) | `close` |
 | `kept/` | a rebase: the job's log documents (`data/sessions/…`) as the store holds them: as first read, then as the last of the job's steps the fresh ledger lists left them | the commands of the rebase, which reads only the top-level files of the store again |
@@ -51,9 +51,8 @@ Each file by its fixed name:
 | `earlier/<n>/` | `open`, `start`: the files of an earlier job in the same folder, set aside | nobody |
 <!-- /file-table -->
 
-The **current ledger** of a job is the one in the publish set, or the ledger as read while
-nothing has been written; any other store file is looked up in the publish set first, then in
-the store copy. The publish set's write order: session, review and testing files, a round's
+The **current ledger** of a job is the publish set's, or the one read while nothing has been
+written; any other store file is looked up there first, then in the store copy. The publish set's write order: session, review and testing files, a round's
 checked claims (`data/claims/<round id>.jsonl`, `claims_first` only), `data/page.json`,
 `index.html`, `data/prepared.json`, `data/state.json` last.
 

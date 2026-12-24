@@ -3,13 +3,16 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """Round text: present, part A, extras, page upgrade."""
 
+import json
 import os
 import re
 
 from .constants import (
+    ANKI_HEADER,
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
+    LISTEN_EACH,
     LISTEN_FOCI,
     LISTEN_LINK_RE,
     LISTEN_ON,
@@ -19,8 +22,8 @@ from .constants import (
     READING_MAX,
 )
 from .scheduling import adjusted_item_mastery
-from .utilities import is_case, iso, read_text
-from .work import publish_text, store_file
+from .utilities import die, is_case, iso, read_text
+from .work import PUBLISH_DIR, in_work, publish_bytes, store_file, store_kind
 
 # ---------------------------------------------------------------- round text: present, part A, extras, page upgrade
 
@@ -158,6 +161,12 @@ def session_doc_a(rnd, sid, md, today):
         "reflected": False,
     }
     if rnd.get("items"):
+        kinds = [it.get("type") for it in rnd["items"]]
+        doc["mix"] = {
+            "mcqs": kinds.count("mcq"),
+            "focused": kinds.count("focused"),
+            "case": any(is_case(it) for it in rnd["items"]),
+        }
         ms = [adjusted_item_mastery(it)[0] for it in rnd["items"]]
         doc["score"] = round(sum(ms) / len(ms), 2)
     return doc
@@ -165,9 +174,10 @@ def session_doc_a(rnd, sid, md, today):
 
 def listening_picks(rnd, warnings, matched=None):
     """Take the examiner's `listening` list out of the round (it belongs to the session document,
-    not to the ledger) and return it as the document keeps it: an episode for each focus (a
-    point of an item that mattered; at most LISTEN_FOCI an item), each {topic, link, show,
-    title, minutes, why} and, when it has them, `focus` (the focus it was chosen for: `case.1`),
+    not to the ledger) and return it as the document keeps it: up to LISTEN_EACH episodes for each
+    focus (a point of an item that mattered; at most LISTEN_FOCI an item), each {topic, link, show,
+    title, minutes, why} and, when it has them, `focus` (the focus it was chosen for: `case.1`; its
+    second and third episode `case.1b`, `case.1c`),
     `apple` (the episode's Apple Podcasts page), `fit` and `on` (how well it fitted and where
     the focus's entity was found: the title, the lead, the notes, or only the broad field),
     `segment` (true: the focus is one part of the episode), `doubt` (true: the examiner was not
@@ -209,8 +219,8 @@ def listening_picks(rnd, warnings, matched=None):
         ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        if per_item.get(topic, 0) >= LISTEN_FOCI:
-            wrong.append("the list (at most %d episodes an item)" % LISTEN_FOCI)
+        if per_item.get(topic, 0) >= LISTEN_FOCI * LISTEN_EACH:
+            wrong.append("the list (at most %d episodes an item)" % (LISTEN_FOCI * LISTEN_EACH))
         elif link in seen:
             wrong.append("link (the same episode twice)")
         if not LISTEN_LINK_RE.match(link):
@@ -437,9 +447,13 @@ def round_format(rnd):
     }.get(tuple(kinds))
 
 
-PAGE_TEMPLATE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "page.html"
+# The page is several files (ADR 0042): templates/folio/, published at the same relative paths, all
+# of a version together or none. index.html carries the version and is written after the files it
+# loads. A file of an older version that the new one lacks may stay in the store: nothing loads it.
+PAGE_FOLDER = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "folio"
 )
+ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in a script of the page or the deck page: filled in here
 PAGE_VERSION_RE = re.compile(r'<meta\s+name="cme-page-version"\s+content="([0-9.]+)"')
 
 
@@ -447,12 +461,84 @@ def version_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "0"))
 
 
-def page_upgrade(work, info, warnings):
-    """If the learner's live page (index.html, read with the ledger) is older than this skill's
-    template, put the template into the publish set so it is published with the ledger.
-    Returns {"from", "to"} when it did."""
+def page_files(folder=None):
+    """[(the path a file of the page is served at, the file)], index.html last. Dies when the
+    skill's copy of the page is not whole: no part of it is published."""
+    root = os.path.abspath(folder or PAGE_FOLDER)
+    out = []
+    for here, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for n in sorted(names):
+            if not n.startswith("."):
+                path = os.path.join(here, n)
+                out.append((os.path.relpath(path, root).replace(os.sep, "/"), path))
+    if "index.html" not in [rel for rel, _ in out]:
+        die("the skill's page (templates/folio/index.html) is missing: install the skill again")
+    return sorted(out, key=lambda f: (f[0] == "index.html", f[0]))
+
+
+def page_contents():
+    """[(served path, bytes)] of every file of the page as it is published, index.html last: the
+    Anki header filled in where one script holds its place. Dies unless exactly one place is there."""
+    out, slots = [], 0
+    for rel, src in page_files():
+        with open(src, "rb") as fh:
+            data = fh.read()
+        if rel.endswith(".js"):
+            slots += data.count(ANKI_SLOT.encode())
+            data = data.replace(ANKI_SLOT.encode(), json.dumps(ANKI_HEADER).encode())
+        out.append((rel, data))
+    if slots != 1:
+        die("templates/folio: no single %s to fill" % ANKI_SLOT)
+    return out
+
+
+def publish_page_files(work):
+    """Every file of the page into the publish set. Returns their paths."""
+    files = page_contents()
+    for rel, data in files:
+        publish_bytes(work, rel, data)
+    return [rel for rel, _ in files]
+
+
+def page_not_whole(work, info):
+    """How many of the page's other files are missing or not this version's in a folder store, whose
+    index.html is current; 0 for a page store, of which only index.html is read."""
+    folder = info.get("store")
+    if store_kind(info) != "folder" or not folder:
+        return 0
+    n = 0
+    for rel, data in page_contents():
+        path = in_work(work, os.path.join(PUBLISH_DIR, *rel.split("/"))) or os.path.join(
+            folder, *rel.split("/")
+        )
+        if rel == "index.html":
+            continue
+        try:
+            with open(path, "rb") as fh:
+                n += fh.read() != data
+        except OSError:
+            n += 1
+    return n
+
+
+def page_upgrade(work, info, warnings, again=False):
+    """If the learner's live page (index.html, read with the ledger) is older than this skill's, or
+    in a folder store not whole (page_not_whole), or `again` (`settings --republish-page`), put every
+    file of the skill's page into the publish set, to be published with the ledger. Returns {"from",
+    "to"} when it did. A page store read without index.html is warned of: nobody can tell what page
+    the round's cards go to."""
     live_page = store_file(work, info, "index.html")
     if not live_page:
+        if again:
+            publish_page_files(work)
+            return {"from": None, "to": PAGE_VERSION}
+        if store_kind(info) == "page" and info.get("version"):
+            warnings.append(
+                "index.html was not in the store copy, so the page was not checked: read it with the "
+                "ledger next time; if the page lacks something, `settings --republish-page` "
+                "(store.md section 6)"
+            )
         return None
     try:
         m = PAGE_VERSION_RE.search(read_text(live_page))
@@ -460,9 +546,22 @@ def page_upgrade(work, info, warnings):
         warnings.append("could not read %s; the page was not checked" % live_page)
         return None
     live = m.group(1) if m else "0"
-    if version_tuple(live) >= version_tuple(PAGE_VERSION):
+    if version_tuple(live) > version_tuple(PAGE_VERSION):
+        if again:
+            die(
+                "the page is newer (%s) than this skill's (%s): update the plugin"
+                % (live, PAGE_VERSION)
+            )
         return None
-    publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
+    if version_tuple(live) == version_tuple(PAGE_VERSION) and not again:
+        broken = page_not_whole(work, info)
+        if not broken:
+            return None
+        warnings.append(
+            "%d file(s) of the page were missing or not of its version: the whole page is "
+            "published again" % broken
+        )
+    publish_page_files(work)
     return {"from": live, "to": PAGE_VERSION}
 
 
@@ -474,6 +573,6 @@ def key_id(text):
 
 def focus_id(text):
     """A listening focus as written, in its one spelling: the item's key and the focus's number
-    in it (`Q2.1`, `case.2`); an item's key alone stays the key."""
+    in it (`Q2.1`, `case.2`; `case.2b`: its second episode); an item's key alone stays the key."""
     key, dot, n = str(text or "").strip().partition(".")
-    return key_id(key) + (dot + n.strip() if dot else "")
+    return key_id(key) + (dot + n.strip().lower() if dot else "")

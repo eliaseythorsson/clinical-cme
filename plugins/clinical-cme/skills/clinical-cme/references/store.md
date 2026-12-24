@@ -18,7 +18,9 @@ Open this file before that message only when a step there fails or the store is 
 | Ledger (`state_layout.md` §1), ≤ ~100 KB | `data/state.json` | `cme.py save`, `close`, `settings`, `theme`, `review`, `init` |
 | Page file: exactly what the page may show, already blinded (`page_state.md` §7) | `data/page.json` | every command that writes the ledger; `review-doc`; `rebuild-page` |
 | One round: metadata, `transcript` (part A), `closing` (part B), `addendum` | `data/sessions/S0042.json` | `save`, `close`, `addendum` |
-| The page itself | `index.html` | `init`; any command that writes the ledger, when the page is out of date (`publishing_page_update.md`) |
+| The page itself: several files, all of one version | `index.html`, `folio.css`, `js/…`, `fonts/…`, the icons | `init`; any command that writes the ledger, when the page is out of date (`publishing_page_update.md`) |
+| The blueprint as the page shows it, read by the page alone | `data/blueprint.json` | `init`; any command that writes the ledger, when it changed |
+| The rounds' flashcards for the page's Cards (`deck.md`) | `cards/index.json`, `cards/S0043.json`, … | `save`, `close`, `finish-prepare`, `finish-backfill` |
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
 | The next round, written ahead and packed: questions, case, feedback notes (`prepared_round.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `prepared_round.md` §8 |
 | A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
@@ -33,9 +35,9 @@ One more document lives outside the files: the round mix the learner sets on the
 either of their two paragraphs when they rewrite it there (`page_state.md` §7.1), is kept by the page as its own settings document, `cme/prefs`. The page
 writes it; the skill only reads it.
 
-A page-store learner's flashcards live in a second artifact of theirs, **CME Flashcards** (the
-deck, with its own page database), made at the first save that releases cards and read only at
-a save or a close (`deck.md`); it is not part of the store and `start` never reads it.
+A page-store learner's flashcards, with every review, are in the page's database too, of which
+only a summary is read, at a save or a close (`deck.md`). `start` reads neither them nor
+`data/blueprint.json`.
 
 The engine handles the store; you only carry files. You read the store's files into a local
 folder, the **store copy** (any names: `cme.py` recognises each document by its content);
@@ -103,28 +105,34 @@ the rules for every store, updating the page): `publishing.md`.
 
 ## 5. Setup (new learner, the page where possible)
 
-After the onboarding questions (`onboarding.md` §2):
-
-1. `python3 cme.py --today <date> init --work <work> --profile '<json>' --config '<json>' --blueprint
-   <skill>/templates/blueprint.json` (or a blueprint drafted for the learner's specialty in the
-   same JSON shape, or as Markdown like `templates/blueprint.md`: `init` accepts both). The
-   work folder needs no store yet: `init` writes the first ledger, the page file and the page
-   (`index.html`) into the publish set and prints them as `files`.
-2. **The page**: create a new artifact in one publish with those `files`, titled **Clinical
-   CME**, with a generic icon (a stethoscope or similar) and the description "Your clinical
-   CME ledger and session log." Then declare what the page uses: `downloads` (its Export
-   button), `db` and `user` (the round-mix switches in Settings): `{"db": {}, "user": {},
-   "downloads": {}}`. Pin the page if the app can.
-   **A folder**: `python3 cme.py publish --work <work> --to <the folder the learner names>`.
-   **Carried files**: hand back the files.
+1. **The page first**, before the onboarding questions, so that a setup that stops leaves a page
+   that says how to go on: `python3 cme.py init --work <work> --page-first --blueprint
+   <skill>/templates/blueprint.json`. Create a new artifact in one publish with its `files`,
+   titled **Clinical CME**, with a generic icon (a stethoscope or similar) and the description
+   "Your clinical CME ledger and session log." Then declare what it uses: `db` and `user` (Settings,
+   Cards), `downloads` (Export), `ui` (no row of Claude's own above the page), `desktop` (installed as
+   an app on a computer):
+   `{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`.
+   One refused as unavailable: leave that one out and go on. Pin the page if the app can. (A folder or carried files: skip this step.)
+2. After the questions (`onboarding.md` §2): `python3 cme.py --today <date> init --work <work>
+   --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json --link
+   <the page's link, when there is one>` (or a
+   blueprint drafted for the learner's specialty in the same JSON shape, or as Markdown like
+   `templates/blueprint.md`). It adds the first ledger and the page file to `files`.
+   **The page**: publish them to that same artifact, keeping its other files, pinned to its
+   current version. **A folder**: `python3 cme.py publish --work <work> --to <the folder the learner
+   names>`. **Carried files**: hand back the files.
 3. Tell the learner in two lines where their data is. For the page: it is theirs and private;
    the skill finds it by its title, so keep the title. Then offer the first round: `start
-   --work <work>` in the same work folder, pinning its publishes to the version the creating
-   publish returned.
+   --work <work> --version <the version that publish returned>` in the same work folder.
 
-If an artifact titled Clinical CME already exists, reuse it (never create a second one): read
-its store and continue, or start a fresh ledger in it only if the learner asks to start over
-(`open` on its store, then `init --work <work> … --start-over`).
+**An artifact titled Clinical CME already exists**: never create a second one. With
+`data/state.json`, read its store and continue, or start a fresh ledger in it only if the learner
+asks to start over (`open` on its store, then `init --work <work> … --start-over`). **List its
+files before you take it for a setup that stopped**: only when neither `data/state.json` nor
+`data/page.json` is there. When one is and the read did not bring it, read it again, then §6; never `init`
+over it. Neither there: take the questions up again (ask what they have answered already in this
+conversation only), run steps 1 and 2 in a new work folder and publish to that artifact.
 
 ## 6. Recovery
 
@@ -195,6 +203,9 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   file with the index's entries in it and the new page with it. Until then the new page lists
   the sessions of the old index and says the rest comes with the next round. `data/index.json`
   is not written any more; it can stay in the store or be deleted.
+- **The page lacks a part or does not open** (a publish that carried only some of its files), or a
+  save warned that `index.html` was not read: `settings --work <work> --republish-page`, and publish
+  every file it prints in one call.
 - **The ledger is damaged** (a command reports invalid JSON): ask whether they have a recent
   `state.json` from a failed save, or an export from the page's Export button (`python3 cme.py
   import <export> --out-dir <work>/restore` turns it back into the files); otherwise rebuild from the session files (they

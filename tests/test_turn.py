@@ -288,6 +288,19 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
     assert "evidence_depth.md" not in named  # every item at depth 1 on a fresh ledger
 
 
+def test_the_episodes_go_to_spotify_only_where_the_learner_asked(tmp_path):
+    # issue #817: off unless turned on, and nothing without listening
+    for n, (config, named) in enumerate(
+        (({}, False), ({"spotify": True}, True), ({"spotify": True, "listening": False}, False))
+    ):
+        (tmp_path / str(n)).mkdir()
+        t = Turns(tmp_path / str(n)).setup(config=config)
+        play(t, until="asked")
+        o = t.turn("--label", "answer", input=ANSWERS)["next"]
+        assert ("spotify.md" in files(o)) is named, config
+        assert ("listening.md" in files(o)) is (config.get("listening") is not False)
+
+
 def test_listening_off_drops_its_reference(tmp_path):
     t = Turns(tmp_path).setup(config={"listening": False})
     play(t, until="asked")
@@ -537,9 +550,9 @@ def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store
         t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}
     )
     saved = o["save"]["next"]
-    assert saved["publish"]["deck"] and any(
-        "deck" in s["line"] for s in saved["say"]
-    )  # sent at the save
+    assert "deck" not in saved["publish"]  # with the store's files, not in a publish of their own
+    assert "cards/S0001.json" in [f["as"] for f in saved["publish"]["files"]]
+    assert any("deck" in s["line"] for s in saved["say"])  # sent at the save
     assert "deck" not in o["close"]["next"]["publish"]  # nothing left for the close to send
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
@@ -603,13 +616,12 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
         "--at",
         at("08:15"),
         "--deck",
-        json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}),
+        json.dumps({"summary": None}),
     )
     assert out["phase"] == "reflection"
     sent = out["next"]["result"]["deck"]
-    assert sent["cards"] == len(Q_CARDS) and any(
-        f["as"] == "cards/S0001.json" for f in sent["files"]
-    )
+    assert sent["cards"] == len(Q_CARDS) and sent["home"] == "page" and sent["files"] == []
+    assert "cards/S0001.json" in [f["as"] for f in out["next"]["publish"]["files"]]
     led = json.loads(Path(t.pub("data", "state.json")).read_text())["deck"]
     assert (
         led["owed"] == [] and "S0001" in led["sessions"]

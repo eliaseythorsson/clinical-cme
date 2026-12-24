@@ -1474,24 +1474,45 @@ def deck_at_save(E, work):
     return any(E.CARD_OPEN_RE.search(files.get(k) or "") for k in E.KIT_FOR.values())
 
 
-def deck_step():
+def deck_ref(E, work, why, section):
+    """The reference on the deck for where this learner's cards live: a deck page of its own has
+    steps of its own beside deck.md's."""
+    if not on_page(E, work):
+        why += "; the cards live on a deck page of its own: its steps are here"
+        return ref("deck_own.md", why, section)
+    return ref("deck.md", why, section)
+
+
+def on_page(E, work):
+    try:
+        return E.deck_home(E.current_ledger(work, E.work_info(work))[0]) == "page"
+    except E.CmeError:
+        return True
+
+
+def deck_then(E, work):
+    given = '{"summary": …}' if on_page(E, work) else '{"url": …, "summary": …}'
+    return "turn --deck '<%s>'" % given
+
+
+def deck_step(E, work):
     return {
         "read": [
-            ref(
-                "deck.md",
-                "the save sends the round's cards to the deck: find or create it and read "
-                "its summary first",
+            deck_ref(
+                E,
+                work,
+                "the save sends the round's cards to the deck: read its summary first",
                 "§2",
             )
         ],
-        "then": 'turn --deck \'<{"url": …, "summary": …}>\'',
+        "then": deck_then(E, work),
     }
 
 
 def saved(E, work, args):
     deck = getattr(args, "deck", None)
     if not deck and read_phase(E, work)["phase"] == SAVING and deck_at_save(E, work):
-        return dict(deck_step(), mark=completing(work))
+        return dict(deck_step(E, work), mark=completing(work))
     code, out = call(E, ["save", "--work", work] + (["--deck", deck] if deck else []), at=args.at)
     if code:
         nxt = {"mark": completing(work), "fix": [error_of(out)], "then": "turn"}
@@ -1506,7 +1527,7 @@ def saved(E, work, args):
             for w in out["warnings"]
         ]
     if out.get("deck"):
-        nxt["publish"]["deck"] = out["deck"].get("files") or []
+        deck_files(nxt, out)
         if out["deck"].get("cards"):
             nxt["say"] = [
                 {
@@ -1615,7 +1636,7 @@ def closed(E, work, args):
     if say:
         nxt["say"] = say
     if out.get("deck"):
-        nxt["publish"]["deck"] = out["deck"].get("files") or []
+        deck_files(nxt, out)
     if deliver:  # goes with the message, not to the store (ADR 0020)
         nxt["attach"] = [deliver["attach"]]
         nxt["send"] += (
@@ -1667,6 +1688,12 @@ def publish(E, work, out):
     return pub
 
 
+def deck_files(nxt, out):
+    """The files for a deck page of its own; cards on the main page go with the store's `files`."""
+    if out["deck"].get("home") != "page":
+        nxt["publish"]["deck"] = out["deck"].get("files") or []
+
+
 def publishing_reads(out):
     if any(f.get("as") == "index.html" for f in out.get("files") or []):
         return [
@@ -1688,6 +1715,7 @@ def ledger_flags(E, work):
             "helpers": False,
             "testing": False,
             "listening": False,
+            "spotify": False,
             "evidence": "full",
             "author": None,
             "checker": None,
@@ -1702,6 +1730,7 @@ def ledger_flags(E, work):
         "helpers": E.speed_settings(st)["helpers"],
         "testing": E.speed_settings(st)["testing"],
         "listening": E.listening_status(st)["on"],
+        "spotify": bool(st["config"]["spotify"]),
         "evidence": E.usage_status(st).get("evidence") or "full",
         "author": E.usage_status(st).get("author"),
         "checker": E.usage_status(st).get("checker"),
@@ -1837,6 +1866,8 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         read.append(ref("coding.md", "coding the items, before the final feedback"))
     if flags["listening"] and read:
         read.append(ref("listening.md", "listening is on: the final feedback's Listening section"))
+        if flags["spotify"]:
+            read.append(ref("spotify.md", "the round's episodes also go to the learner's Spotify"))
     given = out_given(E, work, out, "all" if from_form else part)
     if any((d or {}).get("level", 1) > 1 for d in given["depth"]):
         read.append(ref("evidence_depth.md", "an item has an evidence depth above 1"))
@@ -2013,9 +2044,9 @@ def reflecting(E, work, out):
         )
     if flags["deck"]:
         nxt["read"].append(
-            ref("deck.md", "the close sends cards (or their suspensions) to the deck", "§2")
+            deck_ref(E, work, "the close sends cards (or their suspensions) to the deck", "§2")
         )
-        nxt["then"] = 'turn --deck \'<{"url": …, "summary": …}>\''
+        nxt["then"] = deck_then(E, work)
     else:
         nxt["then"] = "turn"
     return nxt
@@ -3170,20 +3201,21 @@ def ask_deck(E, work, nxt):
     """The next call may stash a round that rewrites cards, in a page store with a deck: it is asked
     to bring the deck's summary (`then` with `--deck`), so the rewrites go to the deck now."""
     plan = prep_plan(E, work) or {}
-    if not (plan.get("cards_rewrite") and deck_url(E, work)):
+    if not (plan.get("cards_rewrite") and deck_known(E, work)):
         return
     nxt.setdefault("read", []).append(
-        ref(
-            "deck.md",
-            "the next round rewrites cards: give the deck's summary (§2 steps 1–2) as `--deck` to the "
-            "`turn --prepare` that finishes, so the rewrites go to the deck now (§5)",
+        deck_ref(
+            E,
+            work,
+            "the next round rewrites cards: give the deck's summary (§2) as `--deck` to the "
+            "`turn --prepare` that finishes, so the rewrites go to the deck now (deck.md §5)",
             "§2",
         )
     )
     nxt["then"] = DECK_THEN
 
 
-def deck_url(E, work):
+def deck_known(E, work):
     """A page store with a deck (the rewrites can go to it when the round is stashed)."""
     info = E.work_info(work)
     if E.store_kind(info) != "page":
@@ -3192,7 +3224,7 @@ def deck_url(E, work):
         st, _ = E.current_ledger(work, info)
     except E.CmeError:
         return False
-    return bool(E.deck_ledger(st).get("url"))
+    return E.deck_there(st)
 
 
 def finishing(E, args, flags, revised=False):
@@ -3215,8 +3247,9 @@ def finishing(E, args, flags, revised=False):
     if out.get("stashed"):
         nxt = {"result": trimmed(out), "publish": publish(E, work, out)}
         if out.get("deck"):
-            nxt["publish"]["deck"] = out["deck"].get("files") or []
-            nxt["read"] = [ref("deck.md", "the rewrites go to the deck now", "§2 step 4")]
+            deck_files(nxt, out)
+            if not on_page(E, work):
+                nxt["read"] = [ref("deck_own.md", "the rewrites go to the deck now", "§2 step 4")]
         nxt.setdefault("read", []).extend(publishing_reads(out))
         if not nxt["read"]:
             del nxt["read"]

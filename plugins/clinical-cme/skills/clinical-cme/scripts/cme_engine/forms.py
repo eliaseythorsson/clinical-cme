@@ -24,6 +24,7 @@ from .constants import (
     SEVERITIES,
 )
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES
+from .misconceptions import gap_note
 from .round_text import key_id
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
@@ -93,7 +94,9 @@ def grading_guide(listening, figures=False):
         "`retests`: keep it only when the item asked about the gap's decision point; set it to null "
         "when it did not. Only such an item can close the gap.",
         "Round: `gaps`, one per topic with something to retest, written precisely enough to retest and "
-        "carrying forward what is still open; `resolved`, a prior gap closed this time; `key_learning`, "
+        "carrying forward what is still open, its `note` for the learner's page (kept there as a past "
+        "misconception: only what your feedback said, no word on a retest); `resolved`, a prior gap closed "
+        "this time; `key_learning`, "
         "one-line teaching points; `grade_changes`, each dispute settled (also an upheld one); `errata`, a correction "
         "to an earlier round.",
         "`reading`: the Further reading pointers of the feedback, at most two; `listening` (when "
@@ -120,6 +123,12 @@ def grading_guide(listening, figures=False):
             "topic": "<blueprint ID>",
             "gap": "the decision point, the rule, what the learner did",
             "source": "gap_source",
+            "note": {
+                "had": "one plain sentence to the learner: what you believed or did",
+                "right": "one plain sentence: what is right",
+                "point": "the number of the feedback's point it rests on, ①, or leave out",
+            },
+            "item": "only when no item is on the gap's topic (a transfer gap): Q2 or case",
         },
         "resolved": {"topic": "<blueprint ID>", "note": "what was closed this time"},
         "grade_change": {
@@ -141,7 +150,7 @@ def grading_guide(listening, figures=False):
     }
     if listening:
         shapes["listening"] = {
-            "key": "<the pick's focus, as listen-match printed it: Q2.1, case.2>",
+            "key": "<the pick's focus, as listen-match printed it: Q2.1, Q2.1b, case.2>",
             "why": "one line",
         }
     if figures:
@@ -367,6 +376,16 @@ def round_from_form(rnd):
                     "%s: %d rubric element(s) missed or partial but %d error record(s): one error "
                     "per element (coding.md section 3)" % (name, short, errors)
                 )
+    bare = sum(
+        1
+        for g in rnd.get("gaps") or []
+        if isinstance(g, dict) and g.get("source") != "self" and not gap_note(g.get("note"))
+    )
+    if bare:  # said of every gap alike, whatever became of it
+        warnings.append(
+            "%d gap(s) without a `note` (`had` and `right`, a sentence each): saved all the same, but "
+            "not shown on the learner's page; no need for one on facts alone" % bare
+        )
     if rnd.get("drill") and isinstance(rnd["drill"], dict) and rnd["drill"].get("result") is None:
         blank.append("drill result")
     if blank:

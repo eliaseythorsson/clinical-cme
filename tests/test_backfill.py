@@ -412,7 +412,9 @@ def test_a_card_without_a_verdict_sends_the_checker_back_once(tmp_path):
 
 
 def test_a_page_store_sends_them_to_the_deck_marked_backfill(tmp_path):
-    w = Backfill(tmp_path).setup(page_store=True)
+    w = Backfill(tmp_path).setup(
+        dict(examples.load_ledger(LEDGER), deck={"home": "own"}), page_store=True
+    )
     w.backfill()
     plan = w.plan()
     w.write_cards(cards_for(plan))

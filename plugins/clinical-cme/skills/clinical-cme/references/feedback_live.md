@@ -76,6 +76,7 @@ A new gap is a point of the message, not listed again; its full text, precise en
 The same pointers also go into `round.json` as `reading`, one entry each (its shape is in the
 form): `save` writes them into the session document and the learner's page lists them under
 "Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
+None that `listen-match --done` prints as `read_lately` (`listening.md`, step 1).
 
 ### Figures (when `figures.on` is true in the `start` output)
 

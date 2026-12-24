@@ -180,6 +180,14 @@ A round recorded before a mapping moved its items; it can no longer be applied a
 **Gap**:
 A specific point the learner got wrong or flagged as shaky, linked to a blueprint topic; open until a retest is answered well or the learner closes it.
 
+**Origin** (of a gap):
+The round and item a gap came from, with a sentence each on what the learner believed and what is right; kept when the gap closes.
+_Avoid_: source (`graded`, `self`, `deck`: how it was opened)
+
+**Past misconception**:
+An origin as the page shows it: something the learner once held wrong, never whether its gap is open (ADR 0042).
+_Avoid_: open gap, weakness
+
 **Retest**:
 An item written on an open gap's decision point in a new clinical context; only a retest answered well closes the gap.
 
@@ -207,7 +215,7 @@ What the engine writes for the page (`data/page.json`): exactly what it may show
 _Avoid_: index
 
 **Page**:
-The learner's own view of their store: past sessions, scores, reviews, topics tested, reading and listening, settings. Never names what a coming round will test.
+The learner's own view of their store, **Folio**: sessions, cards, progress, blueprint, library, reviews, settings, in one artifact made of several files (ADR 0042). Never names what a coming round will test.
 _Avoid_: dashboard
 
 **Work folder**:
@@ -251,7 +259,7 @@ The prepared block (`deeper`) holding the checked studies for an item planned be
 _Avoid_: Deeper notes
 
 **Listening pick**:
-The podcast episode the examiner chose for one **focus**, given in the final feedback with a one-line reason.
+A podcast episode the examiner chose for one **focus** (up to three each, #815), given in the final feedback with a one-line reason.
 _Avoid_: recommendation, podcast link
 
 **Focus**:
@@ -259,7 +267,7 @@ One point of an item that mattered, for which an episode is looked for: its **co
 _Avoid_: gap keywords, ladder
 
 **Shortlist**:
-The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses one or none.
+The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses up to three, or none.
 
 **Verdict**:
 What the learner said of an episode they were given: good, weak or wrong, and a better one if they know it. Kept with the pick as a **case** in the ledger; the ranking learns from it.
@@ -323,8 +331,18 @@ A card the learner asks for in a round, written by the examiner once its item is
 _Avoid_: custom card, learner card
 
 **Deck**:
-The learner's cards and reviews, in a standalone artifact (**CME Flashcards**); Claude reads only its **deck summary**, and only at close or save (`deck.md`, ADR 0018, ADR 0022).
-_Avoid_: deck tab, card store
+The learner's cards and reviews, in the page's own database; Claude reads only its **deck summary**, and only at close or save (`deck.md`, ADR 0018, ADR 0022).
+_Avoid_: card store
+
+**Deck home**:
+Where a learner's deck lives: the page, or a deck page of its own (**CME Flashcards**) made before the page held cards (`deck.home`, ADR 0042).
+
+**CME day**:
+The day as the page counts it: it ends at 04:00 local time, for what is due, a review's date and the chain.
+
+**Chain**:
+The line the page draws for each CME day on which a card was reviewed or nothing was waiting (ADR 0042).
+_Avoid_: streak
 
 **Cards from past rounds**:
 Cards written once, on request, for items played before cards existed (`cme.py backfill`), on open gaps and **recurring decisions**.

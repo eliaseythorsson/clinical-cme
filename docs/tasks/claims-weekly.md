@@ -74,7 +74,8 @@ things only", "no other repository") hold for their own steps; their reports go 
 report (step 7, line 1).
 
 1. **Inbox:** `tools/nightly_prompt.md`, steps 1 to 9. Its step 4a reads one page more, the
-   owner's flashcard deck ("CME Flashcards"): only the signatures he made on his cards
+   owner's flashcard deck (his "Clinical CME" page once his cards live there, ADR 0042; before,
+   "CME Flashcards"): only the signatures he made on his cards
    (`signatures`, #757), never his cards or reviews, and it writes one line there, `read` in
    `deck/signing`. Where it clones the bank (step 5), use
    `$W/bank` instead: `git -C $W/bank checkout main && git -C $W/bank pull`, then its branch,

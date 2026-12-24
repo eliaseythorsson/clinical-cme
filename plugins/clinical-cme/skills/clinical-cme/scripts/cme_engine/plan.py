@@ -77,11 +77,12 @@ from .utilities import canon_domain, clip, die, iso, parse_date
 # runs through slotting and the brief, in that order, so a seed gives the same plan.
 
 # The one-off options of a round's plan (`start`, and none for `prepare`): (name, default, type).
-# The command line takes them as --mcqs N, --focused N, --domain D, --seed N and the flags.
+# The command line takes them as --mcqs N, --focused N, --domain D, --topic ID, --seed N and the flags.
 PLAN_OPTIONS = (
     ("focused", None, int),
     ("mcqs", None, int),
     ("domain", None, str),
+    ("topic", None, str),  # a topic or a sub-topic the learner named
     ("seed", None, int),
     ("allow_repeat", False, bool),
     ("no_drill", False, bool),
@@ -136,6 +137,37 @@ def pick_weighted(rng, pool):
         if x <= acc:
             return item
     return pool[-1]
+
+
+def named_topic(st, given):
+    """(topic id, sub-topic id or None) of the id the learner named (--topic): a topic of the
+    blueprint in force, or one of its sub-topics."""
+    want = str(given).strip().lower()
+    live = bp_live_topics(st)
+    tid = next((t for t in live if t.lower() == want), None)
+    if tid:
+        return tid, None
+    for sid, info in bp_subtopics(st).items():
+        if sid.lower() == want and info["topic"] in live:
+            return info["topic"], sid
+    die("--topic %s: no such topic or sub-topic in the blueprint in force" % given)
+
+
+def named_item(st, el, size, opts, tid, sid):
+    """The round on a topic the learner named (requests.md §3): one item, so that no question gives
+    the next away: the case when they asked for it or the round is the case alone, else a focused
+    question (an MCQ in a round of MCQs alone). They asked for it, so neither rest, stop nor pause
+    holds it back, and no hidden retest is drawn."""
+    n_case, n_mcqs, n_focused = size
+    case = n_case and (opts["case"] or not n_mcqs + n_focused)
+    s = _Slots(st, el, None)
+    code = "revisit" if (el.topics.get(tid) or {}).get("last") else "new"
+    slot = "case" if case else "focused" if n_focused or not n_mcqs else "mcq"
+    item = s.entry(slot, tid, el.dom(tid), code, None)
+    del item["share"]
+    if sid:
+        item["asked_subtopic"] = sid
+    return [item]
 
 
 class Eligible:
@@ -855,6 +887,9 @@ def _brief_retests(chosen, gaps_by_topic):
     """The open gap each item retests, with how to write the item on it."""
     for c in chosen:
         g = gaps_by_topic.get(c.get("topic"))
+        asked = c.get("asked_subtopic")
+        if g and asked and g.get("subtopic") != asked:
+            continue  # the learner named another sub-topic: its gap waits for its own retest
         if g and not c.get("decision_point"):  # which has its own point to ask, the gap's or not
             c["retest_gap"] = {
                 "id": gap_ref(g),
@@ -870,10 +905,12 @@ def _brief_subtopics(st, today, chosen, gaps_by_topic):
     within it, the gap's own sub-topic first, so a missed point comes back exactly."""
     sub_info = bp_subtopics(st)
     for c in chosen:
-        point = c.get("decision_point")
+        point, asked = c.get("decision_point"), c.pop("asked_subtopic", None)
         sid, why = (
             (point.get("subtopic"), "decision_point")
             if point
+            else (asked, "gap" if c.get("retest_gap") else "asked")
+            if asked
             else choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")), today)
             if c.get("topic")
             else (None, None)
@@ -1109,6 +1146,11 @@ def plan_round(st, options, today):
     if seed is None:
         seed = int(today.strftime("%Y%m%d")) * 100 + len(st["sessions"])
     rng = random.Random(seed)
+    if opts["topic"]:
+        tid, sid = named_topic(st, opts["topic"])
+        opts = dict(opts, domain=topic_domain(st, tid, bp_topics(st)))
+        el = Eligible(st, opts, today)
+        return briefed(st, el, named_item(st, el, size, opts, tid, sid), None, opts, rng)
     el = Eligible(st, opts, today)
     chosen, mix = slotted(st, el, size, opts, rng, HiddenDraw(st, today, seed))
     return briefed(st, el, chosen, mix, opts, rng)

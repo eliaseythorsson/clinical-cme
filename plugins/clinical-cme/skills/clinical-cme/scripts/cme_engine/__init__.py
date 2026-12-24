@@ -63,6 +63,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the spacing policy (issue #194)
 #   layout.py
 #     store layout, fast path
+#     where the cards live (ADR 0042)
 #   utilities.py
 #     utilities
 #   usage.py
@@ -78,9 +79,13 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     nearness in the blueprint (issue #198)
 #   hidden_retests.py
 #     hidden retests (issue #755)
+#   misconceptions.py
+#     past misconceptions (ADR 0042)
+#     the blueprint as the page shows it
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)
+#     cards an older engine sent elsewhere (ADR 0042)
 #   themed_blocks.py
 #     themed blocks (ADR 0003)
 #   page.py
@@ -105,6 +110,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a round in the ledger: record, amend, undo
 #     position notes (issue #75)
 #     what the learner sets themselves -> override
+#   old_gaps.py
+#     notes for old gaps (ADR 0042) -> misconceptions
 #   guidelines.py
 #     guideline tags (issue #90)
 #   cards.py

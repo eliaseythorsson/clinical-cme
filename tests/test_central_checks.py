@@ -968,41 +968,20 @@ def simulate(tmp_path, months, per_run):
     return gaps
 
 
-def test_the_cadence_per_tag_at_150_searches_a_month(copy_, tmp_path):
+def test_the_cadence_per_tag_at_150_searches_a_month(copy_):
     """The measurement of #502 (with #500's numbers): at 150 searches a month and `--share 3`, a
-    tag's edition was checked about every 8 months when each set was checked on its own (50 tags a
-    set, the same 50 in both), and about every 4 months since it is checked once for both (90 tags,
-    and 10 region checks)."""
-    import shutil
-
-    before = tmp_path / "before"
-    shutil.copytree(str(copy_), str(before))
-
-    def apart(day, lists):
-        out = []
-        for name in ("International", "Europe"):
-            out += central_on(
-                day,
-                before,
-                "--list",
-                lists + name,
-                "--region",
-                name,
-                "--share",
-                "3",
-                "--searches",
-                "75",
-            )["checkers"]
-        return out
+    tag's edition is checked about every 4 months, as it is checked once for both sets (90 tags,
+    and 10 region checks). Checked in each set on its own it was about every 8; that way is gone,
+    and its half of the measurement with it."""
 
     def once(day, lists):
         return central_on(day, copy_, "--list", lists, "--share", "3", "--searches", "150")[
             "checkers"
         ]
 
-    old, new = simulate(before, 12, apart), simulate(copy_, 12, once)
-    assert old and new
-    assert statistics.median(old) >= 7 * 30 and statistics.median(new) <= 4.5 * 30
+    gaps = simulate(copy_, 12, once)
+    assert gaps
+    assert statistics.median(gaps) <= 4.5 * 30
 
 
 def test_the_region_fields_of_a_file_edited_by_hand_are_checked(copy_):

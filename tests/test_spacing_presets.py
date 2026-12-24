@@ -259,37 +259,6 @@ def test_a_new_learner_is_not_told(work):
     assert work.start(DAY)["spacing_new"] is None
 
 
-def test_the_page_offers_the_three_presets_and_saves_the_choice(tmp_path):
-    from test_page import STATE, render, store_with
-
-    had = tmp_path / "prefs.json"
-    mix = {
-        "round": {"mcqs": 2, "focused": 1, "case": True},
-        "base": "2020-01-01T10:00:00Z",
-        "updated": "2020-03-06T08:00:00.000Z",
-    }
-    had.write_text(json.dumps(mix))
-    store = store_with(tmp_path / "store")
-    shown = render(store, "--db")
-    assert shown["hidden"]["spacing"] is False and "Spacing" in shown["ids"]["settings"]
-    assert "Wide" in shown["ids"]["settings"] and shown["db"] == []
-    out = render(store, "--db", str(had), "--click", "sp-focused,spacing-save")
-    assert len(out["db"]) == 1 and out["db"][0]["path"] == "cme/prefs"
-    doc = out["db"][0]["data"]
-    assert doc["spacing"]["value"] == "focused" and cme.parse_stamp(doc["spacing"]["updated"])
-    assert {k: doc[k] for k in mix} == mix  # the mix saved earlier is kept
-    assert "Focused (from your next round)" in out["ids"]["settings"]
-    # and the engine takes that document as it is
-    st = cme.make_current(copy.deepcopy(STATE))
-    assert cme.apply_prefs(st, {"spacing": doc["spacing"]}) == {"spacing_preset": "focused"}
-    # without its database the page shows the setting and says how to change it
-    plain = render(store)
-    assert (
-        plain["hidden"]["spacing-save"] is True
-        and "ask your assistant" in plain["ids"]["spacing-lead"]
-    )
-
-
 # ---- a theme tested through: the case revisits rather than asking for what is not there
 
 

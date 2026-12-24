@@ -219,7 +219,7 @@ def test_save_writes_the_picks_into_the_session_document_and_not_into_the_ledger
     saved = rnd.save()
     assert saved["listening"] == 2
     # the example feedback holds no link: `save` says so for each link of each pick
-    assert saved["warnings"] == [
+    assert [w for w in saved["warnings"] if "without a `note`" not in w] == [
         "listening: the link of the pick for GEN-11 is not in the feedback as sent; give the "
         "learner the link as listen-match printed it",
         "listening: the apple of the pick for GEN-11 is not in the feedback as sent; give the "
@@ -292,18 +292,19 @@ def test_a_pick_that_is_not_complete_is_left_out_with_a_warning(rnd):
     assert "apple (the episode's Apple Podcasts page)" in left[4]
 
 
-def test_an_item_gets_up_to_four_picks_and_a_length_may_be_unknown(rnd):
+def test_an_item_gets_up_to_twelve_picks_and_a_length_may_be_unknown(rnd):
     # issue #751: an episode for each point of an item that mattered, of any length
     picks = [
         dict(PICKS[0], link="https://example.org/e/%d" % n, minutes=None if n == 2 else 60 * n)
-        for n in range(1, 6)
+        for n in range(1, 14)
     ]
     rnd.play_to_feedback(rnd=dict(ROUND, listening=picks))
     saved = rnd.save()
     kept = rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
-    assert [p["minutes"] for p in kept] == [60, None, 180, 240] and cme.LISTEN_FOCI == 4
+    assert [p["minutes"] for p in kept][:4] == [60, None, 180, 240]
+    assert len(kept) == 12 == cme.LISTEN_FOCI * cme.LISTEN_EACH
     assert (
-        "listening pick 5: left out of the session document; correct the list (at most 4 "
+        "listening pick 13: left out of the session document; correct the list (at most 12 "
         "episodes an item)" in saved["warnings"]
     )
 
@@ -484,7 +485,8 @@ def test_the_references_give_what_the_constants_do():
     assert "up to four an item" in listening and "up to five `episodes` a focus" in listening
     assert "of any length" in listening and "minutes" not in listening.replace("52 min", "")
     assert "An episode may be of any length" in flat("standards_listening.md")
-    assert "Up to three" not in listening and "5 to 120" not in listening
+    assert "up to three for each point" in listening and cme.LISTEN_EACH == 3
+    assert "5 to 120" not in listening and "--pick case.1=2+1+4" in listening
     assert "listen-match" in listening and "spotify" not in listening.lower()
     # the index's address is written into the reference, so that the download and the first
     # call are one step

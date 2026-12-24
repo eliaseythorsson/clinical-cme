@@ -1047,9 +1047,11 @@ def test_what_may_not_be_chosen(graded):
     assert "the foci are" in match(graded, "--pick", "case=1", ok=False)  # two foci: say which
     assert "FOCUS=N" in match(graded, "--pick", "case.1", ok=False)
     assert "the same episode twice" in match(graded, "--pick", "case.1=1,Q1.1=1", ok=False)
-    assert "one episode a focus" in match(
+    assert "named twice; give its episodes together" in match(
         graded, "--pick", "case.1=1", "--pick", "case.1=2", ok=False
     )
+    assert "the same episode twice" in match(graded, "--pick", "case.1=1+1", ok=False)
+    assert "the episodes 1 to 2" in match(graded, "--pick", "case.1=1+", ok=False)
     out = match(graded, "--pick", "case.1=1,case.2=none,Q1.1=0")
     assert [p["focus"] for p in out["picks"]] == ["case.1"] and out["none"] == ["case.2", "Q1.1"]
     assert match(graded, "--pick", "case.1=none")["picks"] == []  # chosen again: none after all
@@ -1392,15 +1394,116 @@ def test_a_round_saved_again_keeps_the_verdicts_on_the_episodes_it_still_has():
     assert len(kept) == cme.LISTEN_CASES_MAX == 200 and kept[-1]["title"] == "b"  # the newest
 
 
-def test_an_episode_given_once_is_not_listed_again():
-    cases = [case("JAMA Clinical Reviews", "What Clinicians Should Know About Syphilis")]
+# ---------------------------------------------------------------- up to three, and again (issue #815)
+
+CODES = ("4a789926", "56196b6e")
+SYPHILIS = ("JAMA Clinical Reviews", "What Clinicians Should Know About Syphilis")
+
+
+def test_an_episode_given_before_comes_again_unless_it_was_judged_weak_or_wrong():
     words = {"core": ["syphilis", "neurosyphilis"]}
-    assert first(words)["show"] == "JAMA Clinical Reviews"
-    assert first(words, taken=cme.given_before(cases))["show"] == "Febrile"
-    # the round being matched again after it was saved may list its own
-    assert (
-        first(words, taken=cme.given_before(cases, but="S0001"))["show"] == "JAMA Clinical Reviews"
-    )
+    for said, show in (
+        ([None], SYPHILIS[0]),
+        (["good"], SYPHILIS[0]),
+        (["weak"], "Febrile"),
+        (["wrong", None], "Febrile"),
+        (["wrong", "good"], SYPHILIS[0]),  # the latest verdict counts
+        (["good", "weak"], "Febrile"),
+    ):
+        cases = [case(*SYPHILIS, verdict=v, session="S%04d" % n) for n, v in enumerate(said, 1)]
+        assert first(words, taken=cme.judged_poor(cases))["show"] == show, said
+
+
+def entry(kind, link, sid="S0001", **more):
+    return dict({"session": sid, "kind": kind, "link": link, "title": link}, **more)
+
+
+def test_the_code_of_a_mark_is_the_pages():
+    # test_folio_library.py holds the page to the same two
+    assert cme.mark_code(entry("reading", "https://example.org/1")) == CODES[0]
+    assert cme.mark_code(entry("listening", "https://example.org/\u00e9\U0001f600")) == CODES[1]
+
+
+def test_a_mark_counts_for_six_weeks_and_damage_counts_for_none():
+    one, two = entry("reading", "https://a.org/1"), entry("listening", "https://a.org/2")
+    today = cme.parse_date("2026-12-23")
+
+    def done(days):
+        return [
+            (e["link"][-1], e["done"]) for e in cme.done_lately({"done": days}, [one, two], today)
+        ]
+
+    a, b = cme.mark_code(one), cme.mark_code(two)
+    assert done({"2026-11-11": a, "2026-11-10": b}) == [("1", "2026-11-11")]  # 42 days, and 43
+    assert done({"2026-12-20": a + " " + b}) == [("1", "2026-12-20"), ("2", "2026-12-20")]
+    assert done({"2026-12-24": a}) == [("1", "2026-12-24")]  # a device ahead
+    assert done({"2026-11-01": a, "2026-12-01": a}) == [("1", "2026-12-01")]
+    assert done({"yesterday": a, "2026-12-20": 7}) == []
+    for bad in (None, [], {"done": [a]}, {}):
+        assert cme.done_lately(bad, [one, two], today) == []
+
+
+def test_a_round_leaves_out_what_was_marked_as_done_and_names_the_reading(graded):
+    link = "https://example.org/guideline"
+    listened = entry("listening", "https://pod.link/x", date=DAY)
+    listened.update(show=SYPHILIS[0], title=SYPHILIS[1])
+    read = entry("reading", link, date=DAY, section="section 9")
+    page = graded.read_json("store", "data", "page.json")
+    page["library"] = [listened, read]
+    graded.write("store/data/page.json", page)
+    write_index(graded.p(cme.LISTEN_INDEX_FILE), *index())
+    ask = ["--focus", "case: syphilis; neurosyphilis"]
+
+    def titles(*more):
+        out = match(graded, *ask, *more)
+        return [e["title"] for e in out["shortlists"][0]["episodes"]], out.get("read_lately")
+
+    marks = {"done": {DAY: " ".join(map(cme.mark_code, (listened, read)))}}
+    assert SYPHILIS[1] in titles()[0] and titles()[1] is None
+    left, lately = titles("--done", json.dumps(marks))
+    assert left and SYPHILIS[1] not in left
+    assert lately == [{"title": link, "section": "section 9", "link": link, "done": DAY}]
+    assert SYPHILIS[1] in titles("--done", '{"done": {}}')[0]
+    # alone, for a round with listening off
+    assert match(graded, "--done", json.dumps(marks))["read_lately"] == lately
+
+
+@pytest.mark.parametrize("testing", [False, True])
+def test_a_focus_gets_up_to_three_each_with_its_own_name_and_verdict(tmp_path, testing):
+    rnd = graded_round(tmp_path, {"testing": testing})
+    header, rows = index()
+    rows += [
+        [2, "2026-10-0%d" % n, 20, "Syphilis, part %d" % n, "s%d" % n, "", None, ""]
+        for n in (1, 2, 3)
+    ]
+    write_index(rnd.p(cme.LISTEN_INDEX_FILE), header, rows)
+    match(rnd, "--focus", "case: syphilis; neurosyphilis", "--focus", "Q2: cauda equina")
+    assert "at most 3 episodes a focus" in match(rnd, "--pick", "case.1=1+2+3+4", ok=False)
+    out = match(rnd, "--pick", "case.1=3+1+2", "--doubt", "case.1=1")
+    names = [p["focus"] for p in out["picks"]]
+    assert out["none"] == ["Q2.1"]
+    if not testing:  # the doubted one is withheld, and the names stay in order
+        assert names == ["case.1", "case.1b"] and len(out["withheld"]) == 1
+        return
+    assert names == ["case.1", "case.1b", "case.1c"]
+    assert [p.get("doubt", False) for p in out["picks"]] == [False, True, False]
+    saved = give(rnd, *names)
+    assert saved["listening"] == 3 and not [w for w in saved["warnings"] if "listening" in w]
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert [p["title"] for p in doc["listening"]] == [p["title"] for p in out["picks"]]
+    st = rnd.read_json("publish", "data", "state.json")
+    said = cme.read_verdicts({"case.1B": "wrong", "case.1": "good"})
+    assert cme.set_verdicts(st, "S0001", said, cme.parse_date(DAY)) == (["case.1b", "case.1"], [])
+
+
+def test_over_the_limit_the_cases_without_a_verdict_go_first():
+    said = [case(title="said %d" % n, session="S0001", verdict="good") for n in range(50)]
+    rest = [case(title=str(n), session="S0002", verdict=None) for n in range(190)]
+    st = {"listening": {"cases": said + rest}}
+    given = [{"focus": "case.1", "topic": "T", "show": "S", "title": "new"}]
+    cme.note_cases(st, "S0003", given, {})
+    kept = st["listening"]["cases"]
+    assert len(kept) == 200 and kept[:50] == said and kept[-1]["title"] == "new"
 
 
 def test_a_show_the_learner_found_good_ranks_up_and_one_found_wrong_down():
@@ -1495,9 +1598,9 @@ def test_an_episode_under_the_bar_is_marked_and_given_only_in_testing_mode(tmp_p
 
 
 def test_a_round_s_shortlists_learn_from_the_learner_s_earlier_cases(tmp_path):
-    # the command reads the ledger's cases: an episode given before is not listed again, and a
+    # the command reads the ledger's cases: an episode judged weak is not listed again, and a
     # show found wrong four times drops behind an equal match
-    earlier = [case("Communicable", E[2][3], session="S0000")] + [
+    earlier = [case("Communicable", E[2][3], verdict="weak", session="S0000")] + [
         case("JAMA Clinical Reviews", "an earlier episode %d" % n, verdict="wrong", session="S0000")
         for n in range(4)
     ]
@@ -1508,7 +1611,7 @@ def test_a_round_s_shortlists_learn_from_the_learner_s_earlier_cases(tmp_path):
         out = match(rnd, *FOCI, "--focus", "Q1: syphilis; neurosyphilis")
         shows[name] = {s["focus"]: [e["show"] for e in s["episodes"]] for s in out["shortlists"]}
     assert shows["plain"]["case.1"][0] == "Communicable"
-    assert "Communicable" not in shows["learnt"]["case.1"]  # given in an earlier round
+    assert "Communicable" not in shows["learnt"]["case.1"]  # judged weak in an earlier round
     assert shows["plain"]["Q1.2"][:2] == ["JAMA Clinical Reviews", "Febrile"]
     assert shows["learnt"]["Q1.2"][:2] == ["Febrile", "JAMA Clinical Reviews"]  # its standing
 

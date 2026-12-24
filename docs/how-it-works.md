@@ -187,8 +187,9 @@ last block; the learner can change it. No topic appears in three rounds in a row
 
 **Flashcards.** Facts that must be known by heart (a dose per kilogram, a threshold) become cloze
 cards, written by the author with the key, sealed like it, and released only when their item is
-graded and the checker has verified them. A deck page the learner owns schedules them with FSRS-5
-(default weights, target retention 0.9) ([ADR 0018](adr/0018-cards-reach-the-deck-as-files.md)).
+graded and the checker has verified them. The learner's own page schedules them with FSRS-5
+(default weights, target retention 0.9) ([ADR 0018](adr/0018-cards-reach-the-deck-as-files.md),
+[ADR 0042](adr/0042-one-page-made-of-several-files.md)).
 A card the learner keeps failing opens a candidate gap for a later round to test in context.
 
 ## Reasoning analysis

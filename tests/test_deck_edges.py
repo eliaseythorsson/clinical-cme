@@ -168,9 +168,9 @@ def palettes(path):
     return [dict(re.findall(r"--([a-z-]+):(#[0-9a-f]{6})", b)) for b in blocks]
 
 
-@pytest.mark.parametrize("page_file", ["deck.html", "page.html"])
-def test_every_colour_used_for_text_can_be_read(page_file):
-    found = palettes(os.path.join(SKILL, "templates", page_file))
+def test_every_colour_used_for_text_can_be_read():
+    """Folio's colours: tests/test_folio_shell.py."""
+    found = palettes(DECK)
     assert len(found) >= 2
     text = ("ink", "muted", "faint", "accent", "again", "hard", "good", "easy", "warn", "crit")
     for p in found:

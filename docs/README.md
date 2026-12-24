@@ -18,6 +18,7 @@
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [fetch-survey.md](fetch-survey.md) | Which hosts of the fetch gate's list answer the shell reader with a page, measured live: host names, outcome lines and counts, and the hosts left out with their reason (issue #593) |
+| [moving-the-deck.md](moving-the-deck.md) | Moving a learner's flashcards from the old deck into the main page: backup, rehearsal, copy, comparison, switch and the way back, with `maintain.py move-deck` (issue #791) |
 | [hook-probe.md](hook-probe.md) | The temporary hook probe: how to run the live test of #705 step 0 (do hooks see what the learner wrote and what was sent?) and what to read from its report |
 | [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading, 0034 one checker a round and teaching blocks, 0035 Opus for every helper and task, 0036 one generated file per command, 0037 the fetch gate, 0038 sources are read from the shell, 0039 one fact, one blank, 0040 one home per point, 0041 hidden retests) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |

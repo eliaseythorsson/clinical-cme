@@ -17,6 +17,7 @@ from .cards import (
     CARD_RE,
     CARDS_GATED_KEY,
     CARDS_REWRITE_MAX,
+    CARDS_SIGNATURES_KEY,
     CARDS_SIGNED_FILE,
     NOT_VERIFIED_MAX,
     card_checks,
@@ -29,6 +30,7 @@ from .cards import (
     moved_card_sources,
     round_cards,
     send_rewrites_at_prepare,
+    settle_signed_later,
     settle_unsigned_cards,
     suspend_for_records,
 )
@@ -93,7 +95,7 @@ from .lint import (
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
-from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
+from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
     apply_extras_pref,
@@ -137,6 +139,7 @@ from .work import (
     publish_text,
     refuse_newer,
     store_file,
+    store_kind,
 )
 
 # ---------------------------------------------------------------- prepared round (drafted ahead)
@@ -600,7 +603,8 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
-    plan.pop(CARDS_GATED_KEY, None)  # written below by the claims check, never handed in (#756)
+    for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY):
+        plan.pop(key, None)  # written below by the claims check, never handed in (#756)
     if plan.get("claims_first") is True and engine_file_changed(info, folder, CLAIMS_PLAN_FILE):
         die(
             "%s in %s is not as the engine wrote it, so what it says of a signature is not taken. "
@@ -1064,7 +1068,8 @@ def _cards_signed(work, info, st, today):
     if not isinstance(facts, list):
         return 0, 0
     marked = mark_signed_cards(st, [f for f in facts if isinstance(f, str)], today, doc)
-    return marked, settle_unsigned_cards(st, doc, today)
+    later = settle_signed_later(st, doc, today)
+    return marked, settle_unsigned_cards(st, doc, today) + later
 
 
 def carried_claims(work, info, sid):
