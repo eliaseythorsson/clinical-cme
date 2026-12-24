@@ -135,7 +135,7 @@ giving a figure or sign in two ways, it finds 13 (the last says "threefold" in a
 judged pairs, the rule on lists of drugs takes away 142: 106 judged two facts, 36 judged one (those stay in
 the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 306 kept the claim without
 the other's class, grade or patient group: the check now refuses that. The finished batches keep their pairs:
-all 229 judged documents still answer to their sheets.
+every judged document still answers to its sheet.
 
 ### Left in the run on purpose
 
