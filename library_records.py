@@ -214,7 +214,7 @@ class Folder:
         if not isinstance(self.told, dict) or not isinstance(self.told.get("documents", []), list):
             raise ValueError("%s is not a list of documents: put it right first" % ei().MANIFEST)
         self.entries = self.told.setdefault("documents", [])
-        self.had = self._text() if os.path.exists(self.manifest) else None
+        self.had = self._text() if whole(self.manifest) else None  # None: written at `save`
 
     def _text(self):
         return json.dumps(self.told, indent=1, ensure_ascii=False) + "\n"
@@ -236,6 +236,14 @@ class Folder:
         put(self.manifest, text)
         self.had = text
         return True
+
+
+def whole(path):
+    """Whether the file is there and its JSON is not cut off."""
+    try:
+        return read_json(path, None) is not None
+    except ValueError:
+        return False
 
 
 def read_whole(path, default):
