@@ -38,10 +38,11 @@ from .claims_index import (
     drop_claims_index,
 )
 from .claims_signing import claims_signed_read
+from .constants import ROUND_CLAIMS_FILE
 from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE
 from .subjects import subject_list, subject_words
-from .utilities import die, load_json, now_ts, save_json, today_from
+from .utilities import CmeError, die, load_json, now_ts, save_json, today_from
 from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
 
 # ---------------------------------------------------------------- a search's words
@@ -372,9 +373,16 @@ def search_claims(bank, parts, prefer=None):
     ]
 
 
+# the signs that turn a statement round, which its words do not show: `< 30` and `> 30`, `-5`, `HLA+`
+SAME_SIGNS_RE = re.compile(
+    r"[<>\u2264\u2265=\u00b1]|(?<![\w)])[-\u2212+](?=\s?\d)|(?<=\w)[-\u2212+](?!\w)"
+)
+
+
 def _same_words(statement):
-    """A statement's words in order, for comparing it with another."""
-    return tuple(w for w in fts_words(fold_text(statement)) if w not in ("a", "an", "the"))
+    """A statement's words in order and then its signs, for comparing it with another."""
+    words = [w for w in fts_words(fold_text(statement)) if w not in ("a", "an", "the")]
+    return tuple(words + SAME_SIGNS_RE.findall(statement))
 
 
 def search_pool(bank, rows, aside=()):
@@ -586,6 +594,24 @@ def _plan_item(work, plan_path, number):
     return folder, slot, own, aside, subtopic
 
 
+def _read_differently(work):
+    """The ids of the bank's claims that the round in the work folder read differently as it was
+    prepared: its readings wait there (ROUND_CLAIMS_FILE) until the save, so the bank does not have
+    them yet, and the round has no use for such a claim (claim_uses). Nothing is said of them: a
+    part that cites one may still be sealed."""
+    path = os.path.join(work, ROUND_CLAIMS_FILE)
+    try:
+        parts = (load_json(path) or {})["parts"] if os.path.isfile(path) else {}
+        return {
+            r["claim"]
+            for part in parts.values()
+            for r in part.get("readings") or []
+            if r.get("verdict") == "disagree"
+        }
+    except (CmeError, AttributeError, KeyError, TypeError):
+        return set()
+
+
 def _with_bank(path, ask):
     """`ask(bank)` over the bundle's index. A damaged index is removed and built once more; then
     NoSearch. ValueError when the bundle itself cannot be read."""
@@ -618,7 +644,8 @@ def cmd_claims_search(args):
             "claims-search: at most %d searches in a call, each at most %d characters"
             % (SEARCHES_MAX, SEARCH_WORDS_MAX)
         )
-    folder, slot, own, aside, subtopic, rnd, secret = None, None, {}, (), None, None, None
+    folder, slot, own, subtopic, rnd, secret = None, None, {}, None, None, None
+    aside = _read_differently(work) if args.item is None else set()
     if args.item is not None:
         folder, slot, own, aside, subtopic = _plan_item(work, args.plan, args.item)
         secret = _own_secret(st, info)

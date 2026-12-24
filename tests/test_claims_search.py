@@ -15,7 +15,7 @@ import pytest
 
 from conftest import CME
 from examples import cme
-from test_claims_checks import checks, cited_round, read, write
+from test_claims_checks import checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_claims_plan import bank_file, claim, claims, learner
 from test_finish_prepare import Next
@@ -546,6 +546,20 @@ def test_a_claim_this_round_read_differently_is_not_found(w):
         assert set(ids(search(w, "widget", item=1))) == want, change
 
 
+def test_statements_that_differ_in_a_sign_alone_are_not_taken_for_the_same(w):
+    texts = ["Stop at a widget count < 30.", "Stop at a widget count > 30."]
+    texts += ["Aim for a widget of -5.", "Aim for a widget of 5.", "Widget+ gears hum."]
+    texts += ["Widget- gears hum."]
+    rows = [
+        say("s%d%d" % (n, i), text, source=other(10 * n + i))
+        for n, text in enumerate(texts)
+        for i in range(2 if n == 0 else 1)
+    ]
+    bundle(w, rows)
+    out = search(w, "widget")
+    assert "same_words" not in out["searches"][0] and len(ids(out)) == len(rows)
+
+
 def test_the_search_while_grading_is_noted_and_touches_nothing_sealed(w):
     bundle(w, [say("r1", "Widgets hum.", "contested")])
     before = sorted(os.listdir(w.p("next")))
@@ -593,6 +607,62 @@ def test_a_found_claim_a_round_cites_is_checked_read_again_and_submitted_like_it
     assert out["claims_out"]["readings"]["agree"] == 1  # its reading goes to the bank as any other
     said = json.dumps(out)
     assert "sprocket" not in said.lower()  # nothing of the searches shows
+
+
+def drawn_id(w):
+    """An id this round's draw reads again whatever its standing."""
+    rnd = cme.claims_round(
+        w.read_json("work.json").get("claims_secret"), w.read_ledger()["next_id"]
+    )
+    ids = ("lib-1-%04x" % i for i in range(100000))
+    return next(i for i in ids if cme.claim_reread_draw(i, rnd) < 0.02), rnd
+
+
+def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path):
+    """Its reading waits in the work folder until the save, so the bank still calls the claim
+    corroborated; the examiner must not settle an answer on it. Nothing is said of it."""
+    nxt = Next(tmp_path).setup(config={"claims_first": True})
+    folder = nxt.p("next")
+    claims(nxt)
+    claims(nxt, "--fetched")
+    cid, _ = drawn_id(nxt)
+    rows = [say(cid, "Sprockets are oiled.", "corroborated", point=POINT)]
+    rows += [say("lib-1-zzzz", "Sprockets hum.", "corroborated", point=POINT)]
+    bundle(nxt, rows)
+    case = [i["slot"] for i in nxt.read_json("next", "plan.json")["items"]].index("case") + 1
+    given = {c["id"]: c for c in search(nxt, "sprocket", item=case)["searches"][0]["claims"]}
+    assert given[cid]["reread"] is True and given[cid]["uses"]["key"] is True
+    cited_round(folder)
+    kit = read(folder, "kit_case.md")
+    write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % cid, 1))
+    changed = {"id": cid, "verdict": "changed", "says": "The page says that they are never oiled."}
+
+    def checked():
+        with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(changed) + "\n")
+
+    checks(folder)
+    checked()
+    _, out = nxt.finish()
+    assert not out.get("stashed")  # sent back once
+    rechecked(folder)
+    checked()
+    _, out = nxt.finish("--revised", ok=False)
+    assert out["stashed"] is True, out
+    nxt.publish()
+    assert nxt.start("2026-11-03")["prepared"]
+    bundle(nxt, rows)
+    out = search(nxt, "sprocket")
+    assert ids(out) == ["lib-1-zzzz"] and cid not in json.dumps(out)
+
+
+def test_a_claim_this_round_wrote_is_not_drawn_to_be_read_again_by_it(w):
+    planned(w)
+    cid, rnd = drawn_id(w)
+    for writer, drawn in ((None, True), (rnd, False), ("ef" * 16, True)):
+        row = say(cid, "Widgets hum.", **({"round": writer} if writer else {}))
+        bundle(w, [row])
+        assert ("reread" in search(w, "widget", item=1)["searches"][0]["claims"][0]) is drawn
 
 
 def test_a_found_claim_both_parts_cite_is_read_again_by_the_first(tmp_path):
