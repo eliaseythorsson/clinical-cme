@@ -1022,14 +1022,14 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             out["deck"] = sent
 
     claims_out = plan.get("claims_first") is True and not args.no_evidence
-    secret = None
+    secret = noted = None
     if claims_out:  # the learner's claims secret, kept in the ledger from now on (issue #422)
         secret = claims_secret(st, info)
         if st.get("claims_secret") != secret:
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
-        note_figure_forms(  # what this round's readers read of its figures (#840)
+        noted = note_figure_forms(  # what this round's readers read of its figures (#840)
             st,
             st.get("next_id"),
             checks_forms(
@@ -1081,6 +1081,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not marked
         and not settled
         and not twice
+        and not noted
         and not banked
         else NEUTRAL,
         guidelines=doc,

@@ -204,3 +204,31 @@ def test_with_the_setting_off_nothing_is_written(tmp_path):
     assert out["stashed"] is True and "claims_out" not in out
     assert [f["as"] for f in out["files"]] == ["data/prepared.json", "data/state.json"]
     assert not os.path.exists(nxt.p("publish", "data", "claims"))
+
+
+def test_the_forms_of_a_rounds_figures_are_kept_for_its_later_readers(on):
+    """#840: two equal forms of its own dose, and nothing of a claim read once or read otherwise."""
+    folder = on.p("next")
+    said = "Give adults %s mg daily."
+    form = {"figures": [{"n": "5", "unit": "mg/day"}], "who": "adults"}
+    questions = [
+        wid("qc1", kind="dose", statement=said % 5, reading=form),
+        wid("qc2", kind="dose", statement=said % 5, url="https://example.org/two"),
+        wid("qc3", kind="dose", statement=said % 6, reading=form),
+    ]
+    given(folder, questions, [wid("cc1", statement="A stuck widget is retuned first.")])
+    rows = [{"id": c["id"], "verdict": "confirmed", "reading": form} for c in questions]
+    verdicts(folder, "questions", rows)
+    verdicts(folder, "case", [{"id": "cc1", "verdict": "confirmed"}])
+    listed = read(folder, "claims_to_check_questions.jsonl")
+    assert "reading" not in listed and listed.count("form_id") == 1
+    _, out = on.finish()
+    out = out if out.get("stashed") else on.finish("--revised")[1]
+    assert out["stashed"] is True
+    st = on.read_json("publish", "data", "state.json")
+    one, two, three = (cme.checks_claim_id(c) for c in questions)
+    assert [len(st["figure_forms"][x]["by"]) for x in (one, two)] == [2, 1]
+    assert three not in st["figure_forms"]
+    assert cme.figures_agreed(st, dict(questions[0], id=one))
+    assert not cme.figures_agreed(st, dict(questions[1], id=two))
+    assert "reading" not in written(on)  # the bank's format has no place for it

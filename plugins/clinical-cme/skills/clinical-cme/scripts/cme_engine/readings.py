@@ -566,7 +566,7 @@ def said_digest(claim):
 
 def note_figure_forms(st, sid, rows, today):
     """`finish-prepare` of round `sid`: the forms its readers gave, `rows` of (claim id, claim,
-    digest, the readers). Written again, the round's own are written anew."""
+    digest, the readers). Written again, the round's own are written anew. Returns whether any was."""
     kept = figure_forms(st)
     for cid, claim, digest, readers in rows:
         e = kept.pop(cid, None) or {}
@@ -580,6 +580,7 @@ def note_figure_forms(st, sid, rows, today):
         }
     if rows:
         st[FIGURE_FORMS_KEY] = dict(list(kept.items())[-FIGURE_FORMS_MAX:])
+    return bool(rows)
 
 
 # ---- the screen for a card

@@ -113,11 +113,12 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
 # threshold not signed, a tier 3 claim without a second source and a signature) is marked "expert
 # opinion, not yet signed", and a card on such a claim is not released. A dose, threshold or figure
-# (claim_needs_signature) needs two readings that agree (#840): the claim as its writer read it, and
-# the checker's own, written down as `reading` and compared by the engine (readings.py). A
-# `confirmed` whose reading gives another number, sign or unit is `unsettled` (not verified, shown to
-# the examiner); one without a full reading confirms the claim for teaching and is one reading
-# (`one_reading`): no key, no card, and no reading for the bank. A card held back only
+# (claim_needs_signature) needs two readings that agree (#840): the form its writer filled in from the
+# source (`reading` in claims_<part>.jsonl; the checker is never shown it, only its digest is on his
+# list) and the checker's own, compared form with form (readings.py). A `confirmed` whose form gives
+# another number, sign or unit is `unsettled` (not verified, shown to the examiner); one whose form is
+# missing or not equal confirms the claim for teaching and is one reading (`one_reading`): no key, no
+# card. A bank claim's first form is an earlier round's (`figure_forms` in the ledger). A card held back only
 # because a claim it rests on waits for a physician's signature (claim_card_waits, #711) is not
 # dropped: its verdict is `waiting`, with the ids under which the bank will hold those claims (a
 # round's own claim by checks_claim_id), and `save` keeps it in the ledger until they are signed.
