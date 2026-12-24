@@ -41,7 +41,8 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    $T/bank`): the build reads the owner's confirmed editions from its `successors.json` (#548).
    **2a. Recognise the documents** (#797, ADR 0046), before the build, which reads the records:
    `python3 $T/library_records.py update <library folder>`. It prints counts, writes a record for
-   each document into the folder's `library.json`, and moves no file. Run it again, doing what it
+   each document into the folder's `library.json`, and moves no file. With `--bank` a clone of the
+   private bank it also takes in what the owner has corrected in other chats since (#800). Run it again, doing what it
    asks between the runs, until `to_read` and `left` are both 0:
    - `left` above 0: its two minutes were up. Run it again; it goes on from there.
    - `to_read` above 0: read `<library folder>/_records/ask.jsonl` a few lines at a time (a
@@ -110,7 +111,10 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    touched; the `no_text` files, to replace; any `retracted`. Then **one question for each file of
    `ask_owner`**: is it a guideline, product text, trial, systematic review, review or teaching
    article? His answer: `library_records.py set <library folder> --file "<file>" --type <type>`
-   (a guideline with its `--tag`), and steps 3 to 6 again. No answer leaves it as it is. He is
+   (a guideline with its `--tag`), and steps 3 to 6 again. `set` changes the record only. Is the new
+   type a lower one (a guideline that is a review), and the private bank may hold claims from the
+   file, say it through `library_correct.py` too (fetched into `T` with `article_watch.py`;
+   `docs/article-pass.md`, "When the owner corrects a document"): else those claims keep the higher tier. No answer leaves it as it is. He is
    asked nothing else about a new document. Then: documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document;
    documents with characters lost at extraction before a number, unreadable passages left out
