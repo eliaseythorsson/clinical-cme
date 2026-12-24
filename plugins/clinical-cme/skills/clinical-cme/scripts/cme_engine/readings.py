@@ -634,13 +634,16 @@ _LIMIT_WORDS = re.compile(  # `aged sixty or over`, `at least three`, `below sev
 )
 
 
+def text_measures(text):
+    """Whether `text` states a figure with a unit, a comparison or how often: a bare number is none."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
+    return any(rx.search(s) for rx in (_FIGURE_WORDS, _LIMIT, _LIMIT_WORDS))
+
+
 def text_has_figure(text, year=0):
     """Whether `text` states a dose, a limit, how often or another figure: by the screen of
     claims_format, a number with a comparison or a unit, or a figure in words."""
-    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
-    return claim_figures(text, year) > 0 or bool(
-        _FIGURE_WORDS.search(s) or _LIMIT.search(s) or _LIMIT_WORDS.search(s)
-    )
+    return claim_figures(text, year) > 0 or text_measures(text)
 
 
 # ---- a card and a key's sentence against the claims they cite

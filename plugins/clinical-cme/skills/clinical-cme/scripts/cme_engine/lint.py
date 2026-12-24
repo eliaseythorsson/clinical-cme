@@ -30,7 +30,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
-from .readings import claim_holds, reading_digest, text_holds
+from .readings import claim_holds, reading_digest, text_holds, text_measures
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
@@ -590,6 +590,8 @@ def key_beyond(prose, held_to):
         ids = citation_ids(sentence)
         said = re.sub(r"\bQ\d+\b", " ", strip_citations(sentence))
         held = [x for cid in ids or every for x in held_to.get(cid, [])]
+        if not ids and not text_measures(said):
+            continue  # a bare number in a sentence of no source: "Topic 1", "2 points"
         if not text_holds([said], held, strict=bool(ids)):
             return sentence
     return None
