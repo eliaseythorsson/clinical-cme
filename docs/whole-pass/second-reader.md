@@ -22,11 +22,17 @@ One line for each claim that changes; batch and unit are those of the claim's ow
 earlier one mended. Then `$TOOL fixes $RUN/<batch>` for each batch (without `--write`): mend every
 `REFUSED`, read every `OVERWRITTEN`.
 
-**A warning added** (from the safety reading): read the claim's own page and the warning's. Take it only
-if the guideline gives it for this very drug or test and these patients, for one indication only if it
-says so; nothing from your own knowledge. Give the same warning to every other claim of the document
-on that drug that lacks it (the sheet in `$RUN/safe/<SET>/`). Keep the claim's page. `why`: `safety,
-warning on p. N`.
+**A warning added** (from the safety reading): read the claim's own page and the warning's. Take it only if
+the guideline gives it for this very drug or test and these patients, for one indication only if it says
+so, and no stronger than the page; nothing from your own knowledge. Give the same warning to every other
+claim of the document on that drug that lacks it (its group on the sheet in `$RUN/safe/<SET>/`). Keep the
+claim's page. `why`: `safety, warning on p. N`. Your file is `$RUN/fixes/safe_<SET>_<NN>.jsonl`; a proposal
+you refuse gets a line with `"v": "no"` and `why`. Then `$TOOL safety-check $RUN --set <SET> <NN> --second`:
+it names what is undecided and what your wording lost.
+
+**The same misreading elsewhere.** After your last file, `$TOOL sisters $RUN` writes
+`$RUN/todo/sisters.jsonl`: claims that still say what a correction took out of another claim on the same
+thing. Open the page of each; correct those that share the fault. Many are right as they are.
 
 **A clash:** read both pages. One claim is wrong: mend or drop it. The guideline disagrees with itself:
 each says which part it comes from. Different patients: say so in the words.

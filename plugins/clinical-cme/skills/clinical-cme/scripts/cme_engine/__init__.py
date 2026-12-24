@@ -149,6 +149,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the bank's bundle (issue #801)
 #   bank_own.py
 #     a round and the learner's own bank (ADR 0044)
+#   bank_move.py
+#     the claims bank as a whole (ADR 0044) -> bank
 #   claims_offer.py
 #     the best claims of a sub-topic
 #   claims.py

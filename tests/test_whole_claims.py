@@ -10,7 +10,7 @@ import pytest
 from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import filler, make_library
-from whole_pass import alike, base, sorting, state, units
+from whole_pass import alike, base, filing, sorting, state, units
 
 wc = load_script("whole_claims")
 
@@ -42,11 +42,15 @@ def blueprint(tmp_path):
 
 
 @pytest.fixture
-def batch(tmp_path):
+def batch(tmp_path, monkeypatch):
+    # who may be filed into, and the trial that must come first, are test_whole_trial.py's
+    monkeypatch.setattr(filing, "why_not_private", lambda bank: None)
+    monkeypatch.setattr(filing, "not_closed", lambda folder, useful_first: None)
     pages = ["Title page.", "Sprocketol 5 mg daily. " + filler(1), "Lever rust. " + filler(2), ""]
     index = make_library(tmp_path, [(TAG, 2031, pages, {})], []) + "/_index"
     bank = tmp_path / "bank"
     (bank / "claims" / "WID").mkdir(parents=True)
+    (bank / "check.py").write_text("", encoding="utf-8")
     source = {"title": TAG, "body": "WS", "year": 2031}
     sources = tmp_path / "sources.json"
     sources.write_text(json.dumps({TAG: dict(source, url=URL)}), encoding="utf-8")
