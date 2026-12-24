@@ -356,9 +356,7 @@ SLUG = "0123abcd-0000-4000-8000-0123456789ab"
     "config, links",
     [
         ({}, None),
-        ({"claims_inbox": SLUG}, None),  # invited to send claims: no owner
         ({"claims_signing": SLUG}, ("signing",)),
-        ({"claims_signing": SLUG, "claims_inbox": SLUG}, ("signing", "inbox")),
     ],
 )
 def test_only_the_owner_of_a_signing_page_sees_the_maintainers_links(config, links):
@@ -369,8 +367,7 @@ def test_only_the_owner_of_a_signing_page_sees_the_maintainers_links(config, lin
         assert got is None
     else:
         assert got == {
-            k: "https://claude.ai/artifact/" + SLUG if k in links else None
-            for k in ("signing", "inbox")
+            k: "https://claude.ai/artifact/" + SLUG if k in links else None for k in ("signing",)
         }
 
 
@@ -495,7 +492,7 @@ def test_the_page_knows_its_own_address_once_it_is_given(work):
     work.run_json("--today", DAY, *out, "--link", SLUG)
     assert page_file(work)["link"] == LINK and not cme.shape_problems(ledger(work))
     other = LINK.replace("0123abcd", "4567abcd")
-    settings(work, "--link", other, "--config", json.dumps({"claims_first": True}))
+    settings(work, "--link", other, "--profile", json.dumps({"library": "ann/library"}))
     page = page_file(work)
     assert page["link"] == other and page["tools"]["pages"][0]["link"] == other
     assert work.run("settings", "--work", work.path, "--link", "x y", ok=False).returncode
@@ -745,7 +742,7 @@ def test_a_deck_on_its_own_page_declares_what_it_did():
 
 
 def test_a_signing_owners_database_is_his_alone_and_his_signatures_still_count():
-    text = words_of(REFS, "deck.md")
+    text = words_of(REFS, "signing_setup.md")
     (db,) = [json.loads(x) for x in re.findall(r'`(\{"rules": .*?\})`', text)]
     assert db["rules"] == [
         {"path": p, "read": "owner", "write": "owner"} for p in ("", "signatures", "deck/signing")

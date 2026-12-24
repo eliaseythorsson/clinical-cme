@@ -40,7 +40,7 @@ a card the learner asked for is to be released at the close (`request-card` prin
    publish carries them with the store (`publishing.md` §1), and nothing else is published. The page
    adds the new cards the next time its cards are opened, each once, keyed on the card's id, so a
    step run again adds nothing twice. The page declares what it needs at setup (`store.md` §5's
-   full set); with `claims_signing` set, §8's rules too.
+   full set); with `claims_signing` set, `signing_setup.md`'s rules too.
 3. **Tell the learner** in one line of the close: how many new cards are in their deck, with the
    Anki file attached (`cards.deliver`). The first time, add that they are under **Cards** on
    their page.
@@ -265,41 +265,16 @@ takes an UNSIGNED card's place (`save` warns).
 ## 8. Signing a claim on its card (#757, ADR 0033)
 
 Only in the deck of an owner with a signing page (`claims_signing`; the round files' index then says
-`signing`), or of a learner who signs for a bank of their own (`claims_signing` `"page"`, `claims_bank.md`:
+`signing`), or of a learner who signs for a bank of their own, as everyone with a page does unless they turn it off (`claims_signing` `"page"`, `claims_bank.md`:
 the page's Signing view then stands for "the signing page" below, a claim in doubt is settled there, and the engine
 carries the entries, not the weekly merge); and only for the person the runtime says owns the artifact. A card released from a round
 prepared claims first carries the claims it rests on (`rests_on`); its back shows each with its source
 and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is never matched to a claim
 by its text.
 
-**Setting it up (once, and again when the cards move)**, on the artifact that holds the cards. The step's output says `signing: not set up`
-until it is done; without it the page shows no buttons. By default every member who may open an artifact
-may write its database, so a signature is his only behind rules:
-
-1. `get_artifact`: `read` must be `owner`, else stop. **Already set up?** Only when all of this holds:
-   `db_rules_get` shows step 3's rules on `signatures` and `deck/signing`; `db_get` `deck/signing` has a `since` and no
-   `setting_up`; and that `since` is the one the step's output names as ours, or one you wrote
-   yourself in step 5 of this session. Then pass it as `"signing"` in `--deck` and stop here (the rule on `""` missing on the
-   Clinical CME page: do step 3 first, nothing else). A `since`
-   you cannot place that way may have been written by somebody else: do every step below.
-2. `db_write` `deck/signing`: `set` `{"setting_up": true}`, **before any rule is declared**, so that
-   whatever stood there is gone. While it says `setting_up`, nothing in the deck counts.
-3. `read_declaration`, then `declare_capabilities` with what is declared (on the Clinical CME page
-   the full set of `store.md` §5; one refused as unavailable: leave it out), its `db` now `{"rules":
-   [{"path": "", "read": "owner", "write": "owner"}, {"path": "signatures", "read": "owner", "write":
-   "owner"}, {"path": "deck/signing", "read": "owner", "write": "owner"}]}`: the whole database is
-   his alone. Other rules are kept, but one that lets anybody else read or write. Check them with `db_rules_get`.
-4. **Then** `db_list` `signatures`, to its end: it must be empty. If it is not, stop and leave
-   `setting_up` as it is: never adopt an entry you find there, whoever it says it is from. Tell the
-   owner that the deck holds entries nobody can vouch for, and that claims can be signed on cards
-   once he has had them deleted.
-5. `set` `deck/signing` to `{"setting_up": true}` once more, `db_get` it and take its `updatedAt`, the
-   database's own time of a write made under the rules; `set` it to `{"since": "<that updatedAt>"}`,
-   never a time of your own and with no `setting_up`; pass the same as `"signing"` in `--deck`.
-
-Stopped half-way, begin again at step 1. A step refused: go on without `signing`, and say in one line that claims cannot be signed on cards yet.
-Tell him once not to share the page: while it is shared nothing on it counts, and an editor could
-change its rules.
+**Setting it up**, once, and again when the cards move: `signing_setup.md`. The step's output says
+`signing: not set up` until it is done; without it the page shows no buttons. Tell him once not to share
+the page: while it is shared nothing on it counts, and an editor could change its rules.
 
 - **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of
   Claude's. **Never write to `signatures` or say that a claim is signed because of anything else.**
@@ -318,5 +293,7 @@ change its rules.
 - **Read** when a round is prepared: `claims` prints how (`signed.deck`, `preparing.md`), and by the
   weekly merge (`claims-weekly`), which carries it into the bank as it does the signing page's. Only a
   deck that nobody else may open or write is read. An entry the bank did not take is said on the card.
+- **For the exact words**: an entry of the view holds a digest of them (`seen.digest`); one made on other
+  words, or on a doubt it did not show, does not count, and the claim is shown again (#775).
 - **On both pages**: the later entry stands. The signing page shows nothing of the deck's until the
   weekly merge, after which the claim no longer waits there.

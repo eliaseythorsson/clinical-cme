@@ -14,7 +14,6 @@ from .bank_own import (
     BANK_INDEX,
     BANK_INDEX_KIND,
     BANK_OK,
-    BANK_PAGE_KEY,
     BANK_UNREADABLE,
     BANK_WHOLE,
     BANK_WHOLE_DIR,
@@ -28,9 +27,16 @@ from .bank_own import (
     bank_place_asked,
     bank_rel_part,
     bank_script,
-    bank_status,
 )
-from .bank_place import BANK_GITHUB, BANK_PAGE, Place, bank_place_value, own_bank
+from .bank_place import (
+    BANK_GITHUB,
+    BANK_PAGE,
+    BANK_PAGE_KEY,
+    Place,
+    bank_place_value,
+    bank_status,
+    own_bank,
+)
 from .claims_format import BANK_FOLDER, BANK_READINGS_FOLDER
 from .store import NEUTRAL, commit
 from .utilities import WORK_FILE, die, iso, save_json, today_from

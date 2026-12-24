@@ -8,22 +8,23 @@ import json
 import os
 import re
 
-from .bank_place import own_bank
+from .bank_place import BANK_LARGE_BYTES, BANK_PAGE, bank_status, own_bank
+from .bank_start import SIGNING_OWED, bank_started
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
-    CLAIMS_BANK_REPO,
-    CLAIMS_INBOX_RE,
+    ARTIFACT_LINK_RE,
     EXTRAS,
     MINUTES_PER,
     PAGE_VERSION,
     POSITION_LAPSE_DAYS,
     ROUND_LIMITS,
+    SIGNING_REMINDER_DAYS,
     SKILL_REPO,
 )
 from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
 from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
-from .signatures import own_signing
+from .signatures import own_signing, signing_state
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
@@ -323,6 +324,7 @@ def page_doc(st, lists=None):
             st, {e["id"] for e in sessions if e.get("id") and not e.get("url")}
         ),
         "maintainer": page_maintainer(st),
+        **({"bank": page_bank(st)} if own_bank(st) else {}),  # #842
         **({"signing_view": True} if own_signing(st) else {}),  # #841
         "link": _artifact_link(st.get(PAGE_LINK)),  # this page's own address, when it was given
     }
@@ -513,7 +515,7 @@ def _page_settings(st, context):
 # ---- your tools (issue #439)
 #
 # The page's "Your tools" tab, shown only to a learner who has set up something beyond rounds: a
-# claims inbox or signing page, claims first, a library of their own, or scheduled tasks listed in
+# signing page, claims first, a library of their own, or scheduled tasks listed in
 # the profile (profile.tools.tasks: the page cannot see tasks). Rows written here, in the page's
 # words, so the page names no setting of the ledger. Links are https only.
 
@@ -531,7 +533,7 @@ TOOLS_SAY = (
 )
 TOOLS_SAY_CLAIMS = (
     ("no re-reading", "each preparation stops reading bank claims again (and back on)"),
-    ("claims first off", "rounds written as before, nothing sent to the bank"),
+    ("claims first off", "rounds written as before; your claims bank is kept"),
 )
 TOOLS_SAY_LIBRARY = (("forget my library", "rounds stop looking in your library first"),)
 TOOLS_SAY_SIGNING = (
@@ -544,7 +546,7 @@ def _artifact_link(v):
     if not isinstance(v, str) or not v.strip():
         return None
     v = v.strip()
-    if not CLAIMS_INBOX_RE.match(v):  # a slug or a claude.ai link
+    if not ARTIFACT_LINK_RE.match(v):  # a slug or a claude.ai link
         return None
     return v if v.startswith("https://") else ARTIFACT_LINK % v
 
@@ -576,12 +578,36 @@ def set_page_link(st, link):
 
 
 def page_maintainer(st):
-    """The links to the owner's signing page and inbox, or None for every other learner: one with
-    an inbox alone was invited to send claims and is not the owner."""
+    """The link to a learner's signing page, or None for one who has none."""
     signing = _artifact_link(st["config"].get("claims_signing"))
     if not signing:
         return None
-    return {"signing": signing, "inbox": _artifact_link(st["config"].get("claims_inbox"))}
+    return {"signing": signing}
+
+
+def page_bank(st):
+    """What Settings show of the learner's own claims bank (#842): counts, the place and what they
+    chose on signing, never a claim or a topic. `claims` and `full` (percent of the size at which the
+    learner is told that it is large for a page) only for a bank on the page: nobody counts a
+    repository's here."""
+    cfg, bank = st["config"], bank_status(st)
+    here, signing = bank["place"] == BANK_PAGE, cfg.get("claims_signing")
+    days = cfg.get("signing_reminder_days")
+    mark, deck = bank_started(st) or {}, st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    return {
+        "repo": None if here else bank["place"],
+        "claims": bank.get("claims"),
+        "full": bank["bytes"] * 100 // BANK_LARGE_BYTES if here else None,
+        "waiting": bank["waiting"],
+        "signing": "page" if signing == BANK_PAGE else "own" if signing else None,
+        # set up on the page itself, and whether there is a page to sign on at all (#842)
+        "signing_on": bool(signing and deck.get("signing")),
+        # entries of an earlier set-up stand on the page (claims_signing.SIGNING_BLOCKED)
+        "signing_old": signing_state(st).get("blocked") is True,
+        "can_sign": mark.get("signing") != SIGNING_OWED,
+        "reminder_days": SIGNING_REMINDER_DAYS if days is None else days,
+        "only_signed": cfg.get("signed_only") is True,
+    }
 
 
 def page_tools(st):
@@ -591,10 +617,12 @@ def page_tools(st):
     first = claims_first(st)
     signing = _artifact_link(cfg.get("claims_signing"))
     place = own_bank(st)
-    inbox = None if place else _artifact_link(cfg.get("claims_inbox"))
     library = prof.get("library") if isinstance(prof.get("library"), str) else None
     tasks = _page_tasks(prof)
-    if not (first or signing or inbox or library or tasks):
+    known = (
+        first and place and place.kind == BANK_PAGE
+    )  # every learner's: Settings show it by itself
+    if not (first and not known or signing or library or tasks):
         return None
     pages = [
         {
@@ -612,15 +640,6 @@ def page_tools(st):
                 "preparation reads what you signed there, and \u201cprocess my comments\u201d "
                 "turns your comments into suggested edits.",
                 "link": signing,
-            }
-        )
-    if inbox:
-        pages.append(
-            {
-                "name": "Claims inbox",
-                "what": "Where each preparation posts its checked claims and readings for the "
-                "claims bank.",
-                "link": inbox,
             }
         )
     repos = []
@@ -647,15 +666,6 @@ def page_tools(st):
                 else _artifact_link(st.get(PAGE_LINK)),
             }
         )
-    else:
-        repos.append(
-            {
-                "name": "Claims bank",
-                "what": "The public bank of checked claims that rounds written claims first draw on.",
-                "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
-                "link": CLAIMS_BANK_REPO,
-            }
-        )
     repos.append(
         {
             "name": "The skill\u2019s source",
@@ -671,7 +681,6 @@ def page_tools(st):
     settings = [
         {"name": "Claims first", "value": on(first)},
         {"name": "Reading bank claims again", "value": on(claims_reread(st))},
-        {"name": "Claims inbox", "value": "Set" if inbox else "Not set"},
         {"name": "Signing page", "value": "Set" if signing else "Not set"},
         {"name": "Preparing ahead", "value": on(eff.get("prepare_ahead"))},
         {"name": "Helpers", "value": on(eff.get("helpers"))},

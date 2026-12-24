@@ -95,6 +95,9 @@ new kind) is a fault of its line as before, and refuses the file.
 - **A bank on the page** is searched in the parts that the session holds, which the answer says, with
   how many there are: to bring all of them through tool calls would cost more than a search gives. A
   bank that is to be searched whole belongs in a repository, or in a folder store.
+- **The benchmark is run by hand**, since the public bank's `bundle` workflow is retired with it (#846): in
+  a clone of the private bank `python3 tools/build_bundle.py --out <file>`, then here `python3 maintain.py
+  search-eval --bundle <file>`. When the search, the subject list or many claims have changed.
 
 ## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
 

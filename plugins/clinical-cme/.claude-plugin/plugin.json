@@ -1,6 +1,6 @@
 {
   "name": "clinical-cme",
-  "description": "Blinded clinical self-assessment rounds for physicians: MCQs, focused questions and a full case, with evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review.",
+  "description": "Blinded clinical self-assessment rounds for physicians: MCQs, focused questions and a full case, with evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review. The medical facts behind your rounds are kept, with their sources, in a private bank of your own.",
   "author": { "name": "Elias Eythorsson" },
   "repository": "https://github.com/eliaseythorsson/clinical-cme",
   "license": "MIT AND CC-BY-NC-4.0",

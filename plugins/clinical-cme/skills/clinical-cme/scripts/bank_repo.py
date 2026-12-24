@@ -14,7 +14,8 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
 
 - `check` writes W/claims_bank/place.json, {"repo", "private", "writable"}; `settings` takes a
   repository as the bank only with it. Exit 1 when it is not private or cannot be reached.
-- `fetch` lays the files out in W/claims_bank/ and writes reach.json there: {"repo", "state"}, state
+- `fetch` lays the files out in W/claims_bank/ and writes reach.json there: {"repo", "state",
+  "files": those of the asked for that the bank has}, state
   ok, empty (the repository holds no claim at all), unreachable or public. A file the bank lacks is
   no error. It always exits 0: a round goes on without a bank.
 - `bundle` writes W/claims_bank/bundle.jsonl.gz, which `claims-search` searches (ADR 0045). Exit 1,
@@ -296,7 +297,7 @@ def cmd_check(args):
 
 
 def cmd_fetch(args):
-    work, state, files = args.work, BANK_UNREACHABLE, 0
+    work, state, files = args.work, BANK_UNREACHABLE, []
     with open(bank_folder(work, "wanted.json"), encoding="utf-8") as fh:
         wanted = json.load(fh)["files"]
     folder = scratch(work)
@@ -308,17 +309,18 @@ def cmd_fetch(args):
             clone.update(wanted)
             for rel in [] if clone.empty else wanted:
                 source = os.path.join(clone.folder, *rel.split("/"))
+                if os.path.lexists(source):
+                    files.append(rel)  # also one that is no plain file, and so is not brought
                 if os.path.isfile(source) and not os.path.islink(source):
                     os.makedirs(os.path.dirname(bank_local(work, rel)), exist_ok=True)
                     shutil.copyfile(source, bank_local(work, rel))
-                    files += 1
             state = BANK_OK if not clone.empty and clone.has_claims() else BANK_EMPTY
     except (Unreachable, OSError):
         pass
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    save_json({"repo": args.repo, "state": state}, bank_folder(work, BANK_REACH))
-    print(json.dumps({"ok": True, "state": state, "files": files}))
+    save_json({"repo": args.repo, "state": state, "files": files}, bank_folder(work, BANK_REACH))
+    print(json.dumps({"ok": True, "state": state, "files": len(files)}))
     return 0
 
 

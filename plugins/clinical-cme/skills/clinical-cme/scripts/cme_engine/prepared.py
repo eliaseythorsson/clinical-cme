@@ -32,10 +32,12 @@ from .cards import (
     deck_suspensions,
     mark_signed_cards,
     moved_card_sources,
+    refresh_signing,
     round_cards,
     send_rewrites_at_prepare,
     settle_signed_later,
     settle_unsigned_cards,
+    signing_lost,
     suspend_for_records,
 )
 from .claims import claims_round, claims_secret
@@ -43,9 +45,11 @@ from .claims_checks import (
     checks_bank_claims,
     checks_bank_points,
     checks_cited,
+    checks_claim_id,
     checks_compose,
     checks_forms,
     checks_listed,
+    checks_new_claims,
     checks_read_differently,
     checks_readings,
     checks_submission,
@@ -64,11 +68,10 @@ from .claims_format import (
     read_readings_file,
 )
 from .claims_search import claims_found_ok
-from .claims_signing import signs_claims
+from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import read_times, stamp
 from .constants import (
-    CLAIMS_CLOSE_FILE,
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
     LADDER_STEPS,
@@ -106,6 +109,7 @@ from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
+from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
@@ -115,7 +119,6 @@ from .usage import (
     caps_off,
     card_caps,
     claims_first,
-    claims_inbox,
     helpers_on,
     signed_only,
     speed_settings,
@@ -645,6 +648,7 @@ def cmd_finish_prepare(args):
             "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
         )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
+    keyed = {}
     checks = (
         checks_compose(
             folder,
@@ -656,6 +660,7 @@ def cmd_finish_prepare(args):
             helpers=helpers_on(st),
             forms=forms_before(st, st.get("next_id")),
             kept=kept_readings(st),
+            keyed=keyed,
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -720,7 +725,7 @@ def cmd_finish_prepare(args):
         )
         print(json.dumps(out, ensure_ascii=False))
         return
-    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out)
+    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed)
 
 
 # ---- cmd_finish_prepare's steps
@@ -1014,7 +1019,7 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     return steps
 
 
-def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out):
+def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed):
     """File the tag results with the round and stash it as data/prepared.json, through the
     publish set."""
     doc = None
@@ -1058,6 +1063,14 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
     banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
+    found = info.pop(IN_USE_JOB, None) or {}
+    banked = signing_settled(st, found.get("ids") or []) or banked  # #842
+    if found.get("again"):
+        signing_again(st, found["again"])
+        banked = True
+    if found.get("lost"):
+        signing_lost(st)
+        banked = True
     if bank_large_say(info, st):
         out["bank_large"] = bank_large_say(info, st)
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
@@ -1068,6 +1081,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     )
     if twice:
         out["cards_read_twice"] = twice
+    if store_kind(info) == "page" and refresh_signing(
+        work, st
+    ):  # what is in doubt now is not in use
+        banked = True
     if marked:
         out["cards_signed"] = marked
     if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
@@ -1076,7 +1093,9 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     def stashed(out, _):
         carry = own = None
         if claims_out:  # before the prepared round is replaced: it may carry earlier claims
-            out["claims_out"], carry, own = _write_claims_out(work, info, st, today_from(args))
+            out["claims_out"], carry, own = _write_claims_out(
+                work, info, st, today_from(args), keyed
+            )
         # nothing is submitted here (issue #498): the round is sealed until it is answered, so its
         # own claims travel inside it and `save` writes the submission (round_submission)
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry, own))
@@ -1163,7 +1182,7 @@ def _kept_lines(work, info, rel, carried, read, key, new):
     return kept
 
 
-def _write_claims_out(work, info, st, today):
+def _write_claims_out(work, info, st, today, keyed=None):
     """Claims first (issue #405): the round's claims the claims checker confirmed, written out
     with standing checked into the publish set (claims_path, with the round's id), for a later
     step to submit to the claims bank; nothing is sent. Beside it (issue #422), the round's
@@ -1237,6 +1256,17 @@ def _write_claims_out(work, info, st, today):
         doubted = checks_read_differently(folder, sealed, bank)
         if doubted:
             part["doubted"] = doubted
+        # the ids the part's keys cite its own new claims by, as the bank will know them; and the
+        # figures nobody has signed that a key may rest on, two readings agreeing on each (#842)
+        ids = {
+            c["id"]: checks_claim_id(c)
+            for c in checks_new_claims(folder, sealed)
+            if c.get("origin") == "round" and checks_claim_id(c) in of_claims.get(sealed, ())
+        }
+        if ids:
+            part["ids"] = ids
+        if (keyed or {}).get(sealed):
+            part["figures"] = keyed[sealed]
         side = side_searches(folder, sealed)  # sealed until the save (issue #803)
         if side:
             part[SIDE_KEY] = side
@@ -1249,37 +1279,29 @@ def _write_claims_out(work, info, st, today):
     )
 
 
-# ---- the round's submission to the claims inbox, written at the save (issues #426, #498)
+# ---- what the round adds to the learner's claims bank, written at the save (issue #498, ADR 0044)
 #
-# Blinding decides when and from what. A round's claims name its topics and keyed facts, and a
-# learner can post the document only by passing it through the assistant's own tool call (the
-# write from a file's path, `db_write_files`, works only on a page its user owns, and the inbox is
-# the bank owner's: only his own rounds go by path, ADR 0033, issue #588), so nothing is
-# written or named before the round's answers are in: `finish-prepare` packs the preparation's own
+# Blinding decides when and from what. A round's claims name its topics and keyed facts, so nothing
+# is written or named before the round's answers are in: `finish-prepare` packs the preparation's own
 # claims and readings, by part, inside the prepared round (prepared_doc's `own`); `start` puts them
 # in the work folder with the round's other files, tied to the plan by the prepared round's key
-# (take_prepared); `save` writes the submission from that file alone (round_submission). It never
+# (take_prepared); `save` makes the round's document from that file alone (round_submission). It never
 # reads the store's prepared round, the publish set or next/, which may by then hold another
 # round under the same round id (the next id moves on only with the save; `--replace`), and it
 # takes a part's lines only when that part is in the round as recorded, so a case set aside keeps
 # its claims sealed. A round written at the session, or prepared by an engine before this one,
 # carries no such file and submits nothing.
 
+
 SUBMISSION_SUMMED = ("round", "created", "claims", "readings", "engine")
-# the close's document (close_submission) may hold these too: summed when the document holds them
 SUBMISSION_SUMMED_IF_HELD = ("findings", "disputed")
 
 
 def submission_checksum(doc):
-    """The checksum of a submission (issue #498, after #505): the document reaches the inbox by
-    being retyped into a tool call (`db_write`; the comment above says why not from the file),
-    so the bank's merge verifies that it arrived as written.
-    `sha256:` and the SHA-256, in hex, of the JSON of SUBMISSION_SUMMED's fields, keys sorted, no
-    spaces, non-ASCII escaped (Python's `json.dumps(..., sort_keys=True, separators=(",", ":"),
-    ensure_ascii=True)`); a field left out reads as null, `claims` and `readings` as empty;
-    `findings` and `disputed` (#713, #719) are summed only when the document holds them. The
-    bank's tools/bank.py computes the same; both repositories' tests hold one shared vector. It
-    guards against a slip in transit, not against a submitter who means to deceive."""
+    """What the shared bank's inbox had each document sum to (#498). Nothing here writes it any more
+    (#839). It stays while the owner's bank holds its merge: that bank's own check sets the two against
+    each other before every push, and refuses the push when this is gone (its
+    tests/test_parity.py). It goes once the check there no longer asks for it."""
     body = {k: doc.get(k) for k in SUBMISSION_SUMMED}
     body["claims"], body["readings"] = body["claims"] or [], body["readings"] or []
     for k in SUBMISSION_SUMMED_IF_HELD:  # summed only when held: older documents keep their sum
@@ -1314,7 +1336,6 @@ def drop_round_claims(work):
         ROUND_CLAIMS_FILE,
         CLAIMS_SUBMISSION_FILE,
         LIVE_FINDINGS_FILE,
-        CLAIMS_CLOSE_FILE,
         CLAIMS_SEARCHES_FILE,
     ):
         path = os.path.join(work, name)
@@ -1340,24 +1361,17 @@ def round_claims_used(work, rnd):
 
 
 def round_submission(work, st, rnd, created, warnings=None):
-    """With a bank of the learner's own (ADR 0044) the document alone, with its `id`: the caller
-    leaves it in the store (bank_own.bank_leave), and nothing here goes to an inbox. Otherwise:
-
-    Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
-    the claims inbox, when claims first is on with an inbox (`claims_inbox`) and the round carries claims or
-    readings of its own (the comment above). `rnd`: the round as recorded; only the parts with an
-    item in it are taken. `created`: the round's first save, so that a save run again writes the
-    same document. Writes `{round, created, claims, readings, engine, checksum}` to
-    CLAIMS_SUBMISSION_FILE in the work folder and returns the hint the assistant acts on after
-    the publish: counts, ids and paths, never a line. `round` is the lines' round (the round's
-    anonymous hash), else null. The engine never posts. With nothing to submit: None, and no
-    file is left. Lines a damaged file holds (no key, not an object, a part that is not an
-    object) are left out, and `warnings` gets their count only, never a line (#612)."""
+    """What the round just saved adds to the learner's claims bank, claims first (#498, ADR 0044):
+    `{id, round, created, claims, readings, engine}`, which the caller leaves in the store
+    (bank_own.bank_leave); None with nothing to add. `rnd`: the round as recorded; only the parts
+    with an item in it are taken. `created`: the round's first save, so that a save run again makes
+    the same document. `round` is the lines' round (the round's anonymous hash), else null. Lines a
+    damaged file holds (no key, not an object, a part that is not an object) are left out, and
+    `warnings` gets their count only, never a line (#612)."""
     path = os.path.join(work, CLAIMS_SUBMISSION_FILE)
     if os.path.isfile(path):
         os.remove(path)
-    place, inbox = own_bank(st), claims_inbox(st)
-    parts = round_claims(work) if place or inbox else None
+    parts = round_claims(work) if own_bank(st) else None
     if not parts:
         return None
     graded = _graded_parts(rnd)
@@ -1378,7 +1392,7 @@ def round_submission(work, st, rnd, created, warnings=None):
                     into.append(line)
     if any(left_out.values()) and warnings is not None:
         warnings.append(
-            "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+            "left out of what goes to the claims bank, from a damaged %s: %d part(s) not an object, "
             "%d claim line(s) without an id, %d reading line(s) without a claim"
             % (ROUND_CLAIMS_FILE, left_out["parts"], left_out["claims"], left_out["readings"])
         )
@@ -1392,38 +1406,12 @@ def round_submission(work, st, rnd, created, warnings=None):
         "readings": readings,
         "engine": SKILL_VERSION,
     }
-    doc["checksum"] = submission_checksum(doc)
-    sid = _submission_id(doc)
-    if place:
-        return dict(doc, id=sid)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, ensure_ascii=False, indent=1)
-    return dict(_submit_hint(inbox, path, sid, doc), claims=len(claims), readings=len(readings))
-
-
-def _submit_hint(inbox, path, sid, doc):
-    """What the assistant needs to post a submission written to `path` (claims_submit.md)."""
-    return {
-        "inbox": inbox,
-        "file": os.path.abspath(path),
-        "id": sid,
-        "path": "inbox/<your id>/submissions/" + sid,
-        "checksum": doc["checksum"],
-        "created": doc["created"],
-        "how": "after the publish, with the artifact database tools on the inbox: your id from "
-        "db_whoami; db_get inbox/<your id> (its version, if it is there); db_write: merge "
-        'inbox/<your id> {"last": created} (ifVersion when it is there); then set `path` from '
-        "`file` by its path with db_write_files where it is offered (the page's owner: the "
-        "bytes never pass through you); refused, or no such tool: one db_write setting `path` "
-        "to the file's JSON exactly as it is, its checksum included: the bank refuses a "
-        "document that does not match it. Say nothing of it; a refusal or no database tool: go "
-        "on, nothing else depends on it (claims_submit.md)",
-    }
+    return dict(doc, id=_submission_id(doc))
 
 
 def _submission_id(doc):
     return "%s-%s" % (
-        (doc["round"] or doc["checksum"].split(":")[1])[:16],
+        (doc["round"] or hashlib.sha256(json.dumps(doc["claims"]).encode()).hexdigest())[:16],
         re.sub(r"[^0-9TZ]", "", doc["created"]),
     )
 
@@ -1454,20 +1442,10 @@ def _finding_text(value):
 
 
 def close_submission(work, st, info, sid, refl, created, today, warnings=None):
-    """With a bank of the learner's own (ADR 0044): (the document with its `id`, what was left out
-    by why), as round_submission. Otherwise:
-
-    The close's submission to the claims inbox (the comment above), when the setting
-    `claims_inbox` names one, claims first still on, and the round has live findings or disputed claims to send. Writes
-    `{round, created, claims, readings, findings, disputed, engine, checksum}` (`findings` and
-    `disputed` only when it holds some; `claims` always empty) to CLAIMS_CLOSE_FILE and returns
-    the hint the assistant posts it by, with counts only (`left_out` by why); None with nothing to
-    send. `created`: the close's first time, so a close run again writes the same document."""
-    path = os.path.join(work, CLAIMS_CLOSE_FILE)
-    if os.path.isfile(path):
-        os.remove(path)
-    place, inbox = own_bank(st), claims_inbox(st)
-    if not (place or inbox):
+    """What the close adds to the learner's claims bank (the comment above): the live findings and the
+    disputed claims, as (the document with its `id`, how many were left out by why); None with
+    nothing to add. `created`: the close's first time, so a close run again makes the same document."""
+    if not own_bank(st):
         return None
     try:
         held = load_json(os.path.join(work, LIVE_FINDINGS_FILE))
@@ -1578,20 +1556,7 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     if disputed:
         doc["disputed"] = disputed
     doc["engine"] = SKILL_VERSION
-    doc["checksum"] = submission_checksum(doc)
-    if place:
-        return dict(doc, id=_submission_id(doc)), {k: v for k, v in left.items() if v}
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, ensure_ascii=False, indent=1)
-    out = dict(
-        _submit_hint(inbox, path, _submission_id(doc), doc),
-        readings=len(readings),
-        findings=len(findings),
-        disputed=len(disputed),
-    )
-    if any(left.values()):
-        out["left_out"] = {k: v for k, v in left.items() if v}
-    return out
+    return dict(doc, id=_submission_id(doc)), {k: v for k, v in left.items() if v}
 
 
 def cmd_present(args):

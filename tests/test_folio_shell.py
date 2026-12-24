@@ -197,7 +197,7 @@ def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.1.0">' in html
+    assert '<meta name="cme-page-version" content="6.2.1">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 
@@ -266,11 +266,11 @@ def test_the_menu_takes_the_screen_on_a_phone_and_gives_it_back(tmp_path):
     assert out.shown("v-home") and out.shown("views")
 
 
-def test_signing_and_inbox_are_there_for_an_owner_alone(tmp_path):
-    out = folio.run(tmp_path, page=page(maintainer={"signing": URL, "inbox": None}))
-    assert "Signing" in out.seen("corner") and "Inbox" not in out["text"]
+def test_the_link_to_a_signing_page_is_there_for_its_owner_alone(tmp_path):
+    out = folio.run(tmp_path, page=page(maintainer={"signing": URL, "inbox": URL}))
+    assert "Signing" in out.seen("corner") and "Inbox" not in out["text"]  # an old page file
     assert URL in out.html("corner") and URL in out.html("menu-corner")
-    for m in (None, {}, {"signing": "javascript:alert(1)", "inbox": "http://x.example"}):
+    for m in (None, {}, {"signing": "javascript:alert(1)"}):
         out = folio.run(tmp_path, page=page(maintainer=m))
         assert "Signing" not in out["text"] and "Inbox" not in out["text"], m
 

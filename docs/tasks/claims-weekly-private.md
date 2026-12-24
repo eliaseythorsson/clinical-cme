@@ -1,8 +1,7 @@
 # Task: claims weekly, on the private bank
 
-Sunday about 22:41 (Atlantic/Reykjavik). One session, one report. It takes the place of
-[claims-weekly.md](claims-weekly.md) once the owner has made the task again ("The move to the private
-bank" in the README, #843); until then that file is the one that runs. It keeps the owner's private
+Sunday about 22:41 (Atlantic/Reykjavik). One session, one report (#843). Its audit is
+[claims-weekly.md](claims-weekly.md), read at step 5. It keeps the owner's private
 claims bank true: his signatures, what his rounds left to be read, about 60 claims read again, claims
 of replaced guidelines, and his comments on the signing page. It finishes the articles that a library
 update left unread (#800), and writes no other claims. No Mac:
@@ -85,8 +84,10 @@ one line. The fix for a repository not reached is: make the task again from a ch
 - `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD` prints a hash;
 - the signing page (artifact `92b67beb-00bf-4e49-8954-950883a54373`) answers one `db_get`. Then
   `get_artifact`, its `read`: **only when it is `owner` may anything of the bank go there.** Anything
-  else is no stop, but the run publishes no queue and leaves out step 6, and the report's first line
-  says who can open the page;
+  else is no stop, but the run publishes no queue and leaves out step 6. The same for the owner's page
+  `Clinical CME` (found as step 4a of the bank's `tools/nightly_prompt.md` says): open to others, it gets no
+  list and its comments are not read. **A page that others can open still holds the bank from before:** do "A
+  page that others can open" of `tools/signatures_prompt.md` for it now, and the report's first line says so;
 - `list_artifacts` answers.
 
 ### 2. Set up
@@ -98,7 +99,7 @@ one day never meets the first's (#518).
 
 - `git clone https://github.com/$BANK $W/bank`. It must hold `COPIED_FROM.json`,
   `tools/bank_push.py` and `tools/signatures_prompt.md`: else stop, "the bank has not been copied, or
-  its tools are old: tools/copy_bank.py".
+  its tools are old".
 - `git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme $W/cme`. Do not attach it.
 - `cme-library`, branch `index`, `--depth 1`, into `$W/cme-library`; `gzip -dk` its
   `library.db.gz`. Call the folder `X`. Commit nothing to it.
@@ -117,8 +118,9 @@ one day never meets the first's (#518).
   `$B/tools/`, with `blueprint.json` and `guideline_checks.json` (the skill's `templates/`).
 - **What was landed since the last run.** When `state/signatures.json` is on `origin/main`, do "Once it
   lies on the bank's `main`" of `tools/signatures_prompt.md`, from a clean checkout of `origin/main`,
-  before anything else is read; then go back to the run's branch. It does nothing where the pages
-  are up to date.
+  before anything else is read; then go back to the run's branch. The list of the Signing view is not
+  published again when the bank has not changed since. The signing page's queue is, and keeps the times of the
+  lists before it, by which step 3 judges a signature made there.
 
 ### 3. Housekeeping
 
@@ -185,7 +187,7 @@ Then **land**.
 
 ### 6. Comment review
 
-Follow `$W/bank/tools/comment_review_prompt.md`. Where it says to clone the bank, use `$W/bank`; where
+Follow `$W/bank/tools/comment_review_prompt.md`, on both pages it names. Where it says to clone the bank, use `$W/bank`; where
 it says to get `cme-library`, use `$X/library.db`; the bank it speaks of is this one. It writes
 suggestions and its own state on the signing page and never the bank; an edit the owner accepts comes
 in with next week's signatures. Its report is counts.
@@ -202,9 +204,11 @@ it, and land again.
 
 - The run record (README "Run records"): `runs/$RUN.json`, committed on the run's branch. **Land.**
 - When something was landed on `main` in this run: "Once it lies on the bank's `main`" once more, so
-  that the queue holds what the audit changed.
+  that the queue and the list of the Signing view hold what the audit changed.
 - Remove `$B`, `$W/cme-library` and `$W/bank`.
-- Reply in **5 lines or fewer**, never with guideline wording or claim text: (1) signatures read,
+- Reply in **5 lines or fewer**, never with guideline wording or claim text. Before them, only when a page was
+  open to others: "SHARED: <page> could be opened by <read>; the claims bank has been taken off it, its earlier
+  versions still hold it", or that it could not be taken off. Then: (1) signatures read,
   merged, refused (ids); lines set aside; demoted; (2) audit: candidates (disputed read, findings
   filed, failed, no point by id), readings filed and refused, corroborated, contested (ids), the error
   rate of doses and thresholds as `rates` prints it; (3) lapsed by tag, editions to confirm (`old →

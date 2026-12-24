@@ -39,8 +39,7 @@ def test_a_learner_with_none_of_them_has_no_tools_and_the_page_file_says_so():
 @pytest.mark.parametrize(
     "config, profile",
     [
-        ({"claims_first": True}, {}),
-        ({"claims_inbox": SLUG}, {}),
+        ({"claims_first": True, "claims_bank": "ann/widget-bank"}, {}),
         ({"claims_signing": SLUG}, {}),
         ({}, {"library": "learner/cme-library"}),
         ({}, {"tools": {"tasks": [TASK]}}),
@@ -49,16 +48,19 @@ def test_a_learner_with_none_of_them_has_no_tools_and_the_page_file_says_so():
 def test_any_one_of_them_shows_the_tools(config, profile):
     t = cme.page_tools(ledger(config, profile))
     assert t is not None and t["pages"][0]["name"] == "This page"
-    assert [r["link"] for r in t["repos"]][-2:] == [cme.CLAIMS_BANK_REPO, cme.SKILL_REPO]
-    assert cme.CLAIMS_BANK_REPO == "https://github.com/eliaseythorsson/clinical-cme-claims"
-    assert cme.CLAIMS_BANK_URL.startswith(
-        cme.CLAIMS_BANK_REPO.replace("github.com", "raw.githubusercontent.com")
-    )
+    assert t["repos"][-1]["link"] == cme.SKILL_REPO
+    # the learner's own bank, named only while rounds are written from it; no shared one (#839)
+    bank = [r for r in t["repos"] if r["name"] == "Claims bank"]
+    assert len(bank) == bool(config.get("claims_first"))
+    assert all("Private" in r["what"] and r["where"] == "ann/widget-bank" for r in bank)
+    assert (
+        cme.page_tools(ledger({"claims_first": True})) is None
+    )  # one on the page: Settings show it
 
 
 def test_pages_repositories_settings_tasks_and_phrases():
     st = ledger(
-        {"claims_first": True, "claims_signing": SLUG, "claims_inbox": "https://claude.ai/x/inbox"},
+        {"claims_first": True, "claims_signing": SLUG, "claims_bank": "ann/widget-bank"},
         {"library": "learner/cme-library", "tools": {"tasks": [TASK]}},
     )
     t = cme.page_tools(st)
@@ -66,7 +68,6 @@ def test_pages_repositories_settings_tasks_and_phrases():
     assert pages == {
         "This page": None,
         "Signing page": "https://claude.ai/artifact/" + SLUG,
-        "Claims inbox": "https://claude.ai/x/inbox",
     }
     assert t["repos"][0] == {
         "name": "Your library",
@@ -74,11 +75,12 @@ def test_pages_repositories_settings_tasks_and_phrases():
         "where": "learner/cme-library",
         "link": "https://github.com/learner/cme-library",
     }
+    bank = next(r for r in t["repos"] if r["name"] == "Claims bank")
+    assert bank["link"] == "https://github.com/ann/widget-bank"
     settings = {s["name"]: s["value"] for s in t["settings"]}
     assert settings == {
         "Claims first": "On",
         "Reading bank claims again": "On",
-        "Claims inbox": "Set",
         "Signing page": "Set",
         "Preparing ahead": "On",
         "Helpers": "On",

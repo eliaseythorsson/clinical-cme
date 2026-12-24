@@ -37,9 +37,9 @@
   }
   F.pageFrom(async () => { take(await fetchPage()); });
 
-  // Signing and Inbox, beside Settings: only for a learner whose page file names them
+  // Signing, beside Settings: only for a learner whose page file names it
   function corner(){
-    const m = (S.page && S.page.maintainer) || {}, links = [["signing", "Signing"], ["inbox", "Inbox"]].filter(([k]) => F.httpsLink(m[k]));
+    const m = (S.page && S.page.maintainer) || {}, links = [["signing", "Signing"]].filter(([k]) => F.httpsLink(m[k]));
     const here = S.page && S.page.signing_view === true;                 // a signing page of one's own is a view of this one (#841)
     [["corner", "nav"], ["menu-corner", ""]].forEach(([id, cls]) => {
       const box = F.$(id);

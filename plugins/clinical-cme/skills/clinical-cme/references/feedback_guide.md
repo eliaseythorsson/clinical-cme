@@ -116,8 +116,8 @@ For each missed or uncertain point, typically 120–300 words: an argument for t
 not a run of citations. A point's heading is its rule in one sentence.
 
 - **The rule**: the decision, threshold or step, stated plainly. ("With unknown duration,
-  treat hyponatraemia as chronic: limit the rise to 8 mmol/L in 24 h, and to 6 mmol/L in
-  patients at high risk of osmotic demyelination.")
+  treat hyponatraemia as chronic: limit the rise to 10 mmol/L over the first 24 h, or to
+  8 mmol/L at high risk of osmotic demyelination.")
 - **Why**: the physiological or clinical reasoning in two or three sentences, only as
   much as needed to make the rule stick.
 - **The evidence**, granular and verified:

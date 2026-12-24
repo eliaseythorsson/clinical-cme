@@ -189,6 +189,20 @@ def disputes_before(text):
     return out
 
 
+def dispute_days(text):
+    """{(claim, sub-topic): the days} of every dispute merged so far, passing over a damaged line."""
+    out = {}
+    for line in (text or "").splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not claim_disputed_problems(entry):
+            key = entry["claim"], claim_subtopic(entry["point"])
+            out.setdefault(key, []).append(entry["date"])
+    return out
+
+
 def _appended(text, lines):
     text = text or ""
     if text and not text.endswith("\n"):
@@ -199,7 +213,7 @@ def _appended(text, lines):
 def _merge_signatures(bank, sigs, counts, refused, disputed, edited):
     """The bank after the learner's own entries, in the order of their times; those that no longer
     hold go into `refused` ({entry id: {"why", "reason", "claim": as it stands, when the bank has it}}).
-    One the bank has taken already is passed over. `disputed`: {claim id: the day of the last dispute
+    One the bank has taken already is passed over. `disputed`: {claim id: the days of the disputes
     on it}; `edited` is filled with the ids of the claims whose text an entry changed."""
     for sig in sorted(sigs, key=signature_order):
         claim = next((c for c in bank["claims"] if c["id"] == sig["claim"]), None)
@@ -224,6 +238,15 @@ def _merge_signatures(bank, sigs, counts, refused, disputed, edited):
             if claim is not None:
                 filed = _as_filed(claim)
                 row["claim"] = {k: filed[k] for k in BANK_REFUSED_CLAIM if k in filed}
+                differ = [r for r in claim.get("readings") or [] if r.get("verdict") == "disagree"]
+                if (
+                    differ
+                ):  # what puts it in doubt: only what is on the screen can be settled (#775)
+                    row["claim"]["differ"] = [
+                        {k: r.get(k) for k in ("date", "says")} for r in differ
+                    ]
+                if disputed.get(claim["id"]):
+                    row["claim"]["disputes"] = sorted(disputed[claim["id"]])
             refused[str(sig.get("id"))] = row
         else:
             counts["passed_over"] += 1  # an objection to a claim that is held back already
@@ -246,6 +269,7 @@ def _merge_subtopic(files, sid, lines, counts, aside, sigs=(), refused=None, edi
     `sigs`: the learner's own entries, `refused` filled with those that no longer hold, `edited` with
     the claims whose text one changed."""
     claims, readings, disputed = lines
+    fresh = dict(disputed)  # this document's own, before those merged earlier are added
     earlier = disputes_before(files.get(BANK_DISPUTED)) if claims or sigs else {}
     rel, read_rel = bank_path(sid), bank_readings_path(sid)
     text, read_text = files.get(rel) or "", files.get(read_rel) or ""
@@ -297,8 +321,10 @@ def _merge_subtopic(files, sid, lines, counts, aside, sigs=(), refused=None, edi
         if day and not settled and record["standing"] in ("checked", "contested") + CLAIMS_LIVE:
             record["standing"] = "contested"
             record.pop("signed", None)
-    days = {cid: day for (cid, at), day in earlier.items() if at == sid}
-    days.update((cid, max(day, days.get(cid, ""))) for cid, day in disputed.items())
+    past = dispute_days(files.get(BANK_DISPUTED)) if sigs else {}
+    days = {cid: list(rows) for (cid, at), rows in past.items() if at == sid}
+    for cid, day in fresh.items():
+        days.setdefault(cid, []).append(day)
     bank = _merge_signatures(bank, sigs, counts, refused, days, edited)
     now = [_as_filed(c) for c in bank["claims"]]
     out = {}

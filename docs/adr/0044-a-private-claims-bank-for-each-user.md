@@ -7,7 +7,7 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 ## Decision
 
 - **Each user has a bank of their own, and it is private.** Nothing is contributed to anyone else's.
-- **One setting names it**, `config.claims_bank`: `"page"`, the user's own store, or `"owner/name"`, a private GitHub repository. Null, the default for now, leaves a ledger exactly as it was, with the shared bank and its inbox, until those are removed (#839). Moving an existing user is that one setting; a round prepared before it is played and saved after it.
+- **One setting names it**, `config.claims_bank`: `"page"`, the user's own store, or `"owner/name"`, a private GitHub repository. Null reads as the page. (From #837 to #839 null left a ledger with the shared bank and its inbox, so that moving an existing user was that one setting; both are gone since, and a ledger drops the inbox's setting at its next save.)
 - **One layout.** Both places hold the same files under the same paths (`claims/`, `readings/`, `candidates/`). In the work folder they lie as they always have, so what reads claims does not know the place. `bank_place.py` reads the setting, `bank_merge.py` merges, `bank_own.py` and `scripts/bank_repo.py` know the places.
 - **A round never edits the bank: it leaves a document.** The save and the close put what the round adds (claims, readings, live findings, claims in doubt) into the user's store in the same publish as the ledger, and the ledger lists it until it has been merged. So nothing is written before the round is played, a failed write is made again at the next preparation, and a document merged twice adds nothing.
 - **A repository is written by the session**, after the publish: a sparse fetch of the few files, the merge, one commit, a push to the default branch. If somebody pushed first, it fetches and merges again.
@@ -15,6 +15,15 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 - **A page's files have opaque names** (64 parts by a hash of the sub-topic): a tool call shows the names of the files it reads, and a sub-topic's would tell the learner what the next round is on.
 - **Never a public repository.** It is asked of GitHub when the setting is made and before anything is sent, and only the answer "private" is a yes. A place that answers "public" is not read either. The stored setting is checked before it goes into a command.
 - **A bank that is empty or out of reach stops nothing.** The round is written from the sources, and one line says so.
+
+## Who gets one, and when (2026-12-24, #842)
+
+- **A new learner, at setup.** `init` turns claims first on and names their page. It is not a question: they could not answer it. Setup says what the bank is, that two helpers and no physician check a dose, and that signing is the learner's own (the amendment on signing from the start).
+- **One set up before, at their next round, told once in its closing message.** A ledger already written claims first is moved at the save, before what the round adds is filed; every other at the end of the close, so that the round in hand ends as it began. The move changes the two settings of the bank, and turns signing on (below). `bank_started` in the ledger says that it is settled, so an older engine carries it and nobody is moved twice.
+- **One who used the shared bank is moved like the others** (#839). Reading the ledger takes its inbox away, and the closing message says one thing more: the shared bank has ended. Their cards that wait for a claim of the shared bank cannot come, since their own bank does not hold it: they are kept in the record, are no longer counted or listed for signing, and the close says so once (`not_held`). A later round's card on the same fact takes the place of one. One with an inbox who is not moved hears of the end of the shared bank too. A separate signing page stays as it is.
+- **Nobody is moved who has a bank already**, who turned claims first off, or whose rounds are not prepared ahead, since only those read the bank and add to it.
+
+This turns claims first on for every learner, also with Economy. What a claims-first preparation costs with Economy has not been measured.
 
 ## What a page holds (measured 2026-12-24, #838)
 
@@ -81,3 +90,61 @@ This replaces ADR 0033's rule that only the owner sees a signing page. The owner
 - **The engine carries the entries**: a preparation reads them, uses them at once, and leaves them as one more document of `claims_out` (`signatures`), merged as a round's is. The key is in a document, and in its checksum, only when there is any. A document an older engine reads is refused and waits.
 - **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
 - **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.
+
+## Amendment (2026-12-24, #775 and #841: the Signing view does all that the owner's older page does)
+
+Approved by the owner on 2026-12-24. The older page stays as it is until he says that he is content with the view.
+
+- **A page cannot read a private repository, so the weekly task puts the bank beside the page.** After the
+  signatures lie on the bank's `main`, `signing_list.py` writes the whole bank out in small files under
+  `data/signing/`, and the task publishes them to the owner's page, only while nobody else can open it. No queue of
+  400: with 49,726 claims the list is 249 files and 31 MB, and the view reads about 0.6 MB to open and one to five
+  files for ten more claims or a search. The preparation does not make it: that would publish 30 MB each night for
+  what the page works out itself (its own entries lie over the list until the bank holds them).
+- **The list says how fresh it is** (`generated`), and through when the page's signatures are in it (`merged`). For
+  an entry up to that time the bank's word stands, also when the claim has come into doubt since; for a later one,
+  the entry's. A file of another list than the one opened is refused, so a list made anew is never mixed with it.
+  A bank whose commit has not changed is not published again.
+- **It may grow.** The number of files stays the same (at most 249) and their size grows. Each list lies in a folder of its own
+  name, and `list.json` says which is in force: a list too large for one publish (64 MB) goes up in several, and the
+  one before stays whole until the last of them.
+- **A page that is shared.** Whoever can open the page can read all of it. The task takes the list off a page that others
+  can open, and says so first in its report; the owner is told, in the steps and on the view, to have it taken off before he shares.
+  That is true of the new version only: a file stays in the versions made before.
+- **Order**: in use and unsigned; in doubt, with every reading; claims that cards wait for; what the bank did not
+  take; edits suggested from his comments; the others behind cards and answers; the rest that needs a signature, what
+  rounds wrote or read first; what needs none. Signed claims are found by search or filter. What is in use is the engine's word
+  alone, and the bank's standing goes before a card's: a claim the list has in doubt is never shown as agreed.
+- **A signature is of words.** An entry made in the view holds `seen.digest`, the engine's `claim_exact` of the
+  kind, statement, source, place and addresses that were on the screen. In the engine and in the bank's merge one that does not match
+  never counts, and the claim is shown again. One that matches may reject a claim, also
+  beside the older page. It settles a doubt only when every reading that disagrees and every dispute the bank holds was on the
+  screen: `seen.doubt` is their digest (`claim_doubt`), and no day is compared. An entry that does not say so settles none. The refused
+  claim comes back with all that puts it in doubt. An objection on older words still holds the claim back. An entry on a card has no digest and
+  is held to statement, place and address as before.
+- **The older page's entries have none.** A sign or an edit there is held to the list it was made on: its queue keeps the times of
+  the lists before it (`earlier`), so that a list published before the merge hides nothing, and a list counts as seen an
+  hour after its time. When the claim was changed since that list, the entry is older than every list known, or the claim was withdrawn or lapsed
+  before the run, it does not count and he is asked again. An earlier edit of his own, on either page, is no such change: his later word
+  stands. The bank's merge and his own rounds judge alike.
+- **A signed claim is corrected by the physician alone**: found in the view, then "Edit and sign".
+- **Who carries it**: while `claims_signing` names the older page, the weekly merge carries the entries of both
+  pages, and his rounds read both at once. With `"page"` the engine carries them after each preparation.
+- **Comments are private.** They lie in the page's own database (`private/<claim>`), beside a source text he has
+  checked; the weekly review turns them into suggested edits (`suggestions/<id>`), and only his tap signs one. The older page's
+  public comment is left out, since nobody else reads a private bank; those the bank holds are shown. "Copy
+  signed.json" is left out too: the assistant reads the page itself.
+
+## Amendment (2026-12-24, #842: signing for everyone from the start)
+
+Decided by the owner on 2026-12-24. It replaces "signing is optional, and off until the learner asks" of #841 and #842, and the order of the amendment above. He wants each colleague to take responsibility for their own signing. A dose that two independent readings agree on may be used, and stands at the top of the colleague's Signing view.
+
+- **Everyone with a page has the Signing view**, with the bank: at setup, or with the move to a bank of their own. It is told, not asked. The owner, and whoever else is not moved, are as before. A learner can turn it off in words ("turn signing off"), and it is not turned on for them again.
+- **On is not set up.** Only a session can write the page's rules, so `config.claims_signing` says what the learner has and the time in `deck/signing` says whether the page is ready. Setup does the steps before the ledger exists, with every guard of ADR 0033: owner-only rules, an empty `signatures`, no entry ever written by Claude. A refused step stops nothing: one line says that signing is not on yet, and each close asks for it again until it is done.
+- **In use at once, unsigned.** Nothing changes in what releases a dose or threshold (#840), and a card still says that no physician has signed its fact. Nothing in a round waits for a signature unless the learner asked for only signed doses.
+- **Order**: doses, thresholds and figures of another kind that need a signature, in use and unsigned; claims that cards wait for; signatures the bank did not take; the other claims behind cards; those that decided an answer; the rest. In use means that two readings agree on it, nobody has signed it, and it stands behind a card in the deck or a key that was allowed to rest on it decided an answer. The engine alone says so (`cards.claims_in_use`), keeps those claims in full in the ledger, and publishes them in `cards/to_sign.json`; the close counts the same list, so the reminder and the view agree, also before the deck has taken a new card in and wherever the bank lies. One read once is never on it. A claim leaves it with the very save or close that writes a won dispute or a reading that disagrees for the bank, whatever sub-topics are read later; so does one found signed, in doubt or reworded when a preparation reads or merges the bank, as does one whose card is set aside; the page itself drops what was put in doubt since.
+- **One reminder** for all of it, at most once in seven days, and it can be turned off.
+- **A page whose own time (`deck/signing`) is not the ledger's**, as after a refused publish, is found by the next preparation, and the close after it asks for the set-up again.
+- **No bank without rounds prepared ahead**, at setup either: nothing would be added to it. It comes, and is told of, once they are.
+- **A folder has no page**, so no Signing view. It is said in one line, and nothing stands in for it.
+- **Cards on an older deck page**: signing is turned on once they have been moved to the main page, since the view reads the main page's own database.

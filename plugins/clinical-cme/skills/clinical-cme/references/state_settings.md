@@ -46,12 +46,6 @@ the others whose value differs from the default. `usage_set_at` is when the usag
 
 `claims_bank`, `claims_signing`, `signing_reminder_days`: `claims_bank.md`
 
-`claims_inbox` (issue #426, ADR 0033) is the slug or claude.ai link of the claims inbox page the
-bank's owner shared with the learner, or null (none, the default): only with
-`claims_first` on too, a save sends the round's claims and readings there, a close its live findings
-and claims in doubt (`claims_submit.md`). Settable only to
-a slug, a `https://claude.ai/` link or null.
-
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing_policy.md` §4.3,
 issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: `page_state.md` §7.1).
 `intervals_days` holds its stored default, the ladder from before the presets (1, 3, 7, 16, 35,

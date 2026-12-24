@@ -7,18 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## What is new in version 9.0.0
 
-- **One page for everything.** Your sessions, flashcards, progress, blueprint, library, reviews and
-  settings are now in one page, at the address you already have.
-- **Feedback explains each rule once**, and looks at why you missed a point, not only that you did.
-- **More control of your flashcards.** Take back a rating, or delete any card and bring it back.
-- **Doses are read twice.** A new card with a dose or a cut-off comes only when two of Claude's helpers
-  have each read it in the source and agree. That is not a physician's check.
-- **You need to do nothing.** The page updates itself the next time a round is saved. One setting is
-  optional: it lets Claude open more medical websites to check facts at their source. You are offered it
-  once, when a round closes. It takes six or seven minutes.
-- **What stays as it was:** your sessions, your scores, your cards with their reviews, and your
-  settings, also your mix of questions. If your cards are on a page of their own (CME Flashcards),
-  they stay there and you use them as before.
+- **One page** now holds your sessions, flashcards, progress, blueprint, library, reviews and settings.
+- **You get a private bank of the facts behind your rounds**, each with its source. The shared bank has ended.
+- **Doses and thresholds** are used at once when two of Claude's helpers have read each one separately and agree.
+- **Signing them is yours to do, and your responsibility.** Until you do, no physician has checked them for you.
+- **Feedback** explains each rule once, and looks at why you missed a point.
+- **You need to do nothing.** Your rounds never wait for a signature, and the page updates itself.
+- **What stays as it was:** your sessions and scores, your cards and their reviews, and your mix of questions.
+- **What changes in your settings:** the bank and signing are turned on. You can turn either off again.
 
 ### Your page
 
@@ -27,6 +23,23 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - The blueprint opens your own rounds on each topic. It can also show what you once believed that was
   wrong, beside what is right.
 - A setting changed on one device no longer undoes one changed on another.
+
+### Your bank of facts, and signing
+
+- The bank comes with your next round, and the closing message says so. It starts empty and is kept on your
+  page. New questions are written from it, each round adds to it, and it is searched while your answers are
+  graded. Settings show how many facts it holds and how full it is.
+- Nobody else sees it unless you share your page. Say "export my claims bank" to save it as a file. If it
+  grows large, Claude tells you and can move it to a private GitHub repository of yours.
+- If you used the shared bank: your rounds no longer read it, and nothing is sent to it any more.
+- Your page gets a **Signing** view. There you read a fact against its source, then sign it, correct it or
+  reject it. Doses and thresholds in use that nobody has signed stand first.
+- A signature counts only while you keep the page to yourself. You are reminded at most once in seven days;
+  say "stop reminding me to sign" to end that.
+- If your cards are on a page of their own (CME Flashcards), they stay there and you use them as before. The
+  Signing view comes once they are moved. If you keep your record in a folder, there is no page to sign on.
+- Say "claims first off" to do without the bank, or "turn signing off" to do without signing. If you had
+  turned claims first off before, or your rounds are not prepared ahead, nothing is turned on.
 
 ### Rounds
 
@@ -45,9 +58,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ### Feedback
 
-- It takes your earlier answers on the topic into account. A rule you knew but did not use is not
-  taught again as if it were new.
+- A miss is given its cause, such as a rule you did not know or a slip. Your earlier answers on the topic
+  are taken into account. A rule you knew but did not use is not taught again as if it were new.
 - When a case follows, the feedback on the short questions can come one question at a time.
+- Claude no longer asks again for feedback that it has already sent.
+- For an ECG or an image, the feedback can link to Radiopaedia or LITFL. The link comes from a search;
+  Claude does not open the page, and no answer rests on it.
 - The one-minute reflection no longer asks how many minutes you will read.
 
 ### Flashcards
@@ -58,6 +74,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - On the new page, the back of a card says whether a physician has signed the fact, or that this is not recorded.
 - A card with a dose or a cut-off can come a round or more after the others, as it waits for its
   second reading. If you want only doses that you have signed yourself, say "only signed doses".
+- A card held back because its words did not match its facts is written anew and checked again. It can then
+  come with a later round. It gets three tries.
 
 ### Sources
 
@@ -73,16 +91,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - Up to three episodes for each point that mattered. Tell Claude that one was good or weak, and later
   choices take it into account. One you have marked as done rests for six weeks before it can come again.
+- The line about an episode is written from more of the episode's own notes.
 - Say "save my episodes to Spotify" to have them saved there too. It needs Claude's Spotify connector.
-
-### Only if you ask for it
-
-- **A private bank of checked facts.** Say "claims first on". Your rounds are then written from short
-  medical facts, each with its source. They are kept on your page, or in a private GitHub repository of
-  yours. The bank starts empty and grows with your rounds. Nobody else sees it, unless you share the
-  page yourself.
-- **Signing.** With such a bank, say "set up signing on my page". You can then sign, correct or reject
-  the facts yourself. A signature can release a card that waits; your rounds never wait for one.
 
 Many smaller faults in the log, the scores, the cards and the guideline checks are mended too.
 
@@ -92,11 +102,43 @@ Many smaller faults in the log, the scores, the cards and the guideline checks a
 - The page is several files in `templates/folio/` (ADR 0042); `deck.html` stays for decks not moved.
 - Sources are read from the shell, under the shipped list alone; a learner's own list of hosts is no
   longer read (ADR 0037, 0038).
-- Decisions since 8.16.0: one home per point (ADR 0040), hidden retests (0041), a private claims bank
-  (0044), one search over it (0045), document types (0046), messages filed from the app's copy (0047),
-  a private bank's checks in the session (0049). A dose or threshold is released by two equal
+- Decisions since 8.16.0: one home per point (ADR 0040), hidden retests (0041), a private claims bank for
+  every learner (0044), one search over it (0045), document types (0046), messages filed from the app's copy
+  (0047), a private bank's checks in the session (0049). A dose or threshold is released by two equal
   readings, unless `signed_only` is on (ADR 0033, amended).
+- The shared claims bank, its inbox and the setting `claims_inbox` are removed; a ledger that holds the
+  setting loses it at its next save.
 - The podcast list shipped for when the weekly one cannot be downloaded is of 2026-12-21.
+
+## Page update 6.2.1
+
+- The link to the inbox of the shared claims bank is gone, as that bank is (#839). It was only ever shown to its owner.
+
+## Page update 6.2.0
+
+- **The whole claims bank in the Signing view when it lies in a private repository** (#775, #841), for a bank
+  whose weekly task puts its list beside the page. Doses in use and unsigned come first, then claims in doubt with
+  every reading, claims that cards wait for, edits suggested from your comments, and the rest, ten at a time.
+- Find any claim by its words, source, area, kind or standing, a signed one too, and correct it with **Edit and
+  sign**. A comment and a source text can be kept with a claim; they stay on your page.
+- A signature counts only for the exact words that were on the screen. When the claim has been changed since, it is
+  shown again as it is now.
+- A signature settles a doubt only when every reading and dispute behind it was on the screen. They are now shown, also
+  for a bank on this page.
+- The page then holds your whole claims bank. The view says what to do before you share it.
+- What you signed and your bank does not hold yet stands at the end of the view, with its Undo.
+
+## Page update 6.1.1
+
+- **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and
+  how signing is set. New learners get a bank at setup; everybody else at the end of their next round, with a
+  message that says so.
+- **Signing** comes with the bank, for everybody with a page. Two helpers read each dose and threshold
+  separately, and one they agree on is used at once; no physician has checked it unless you sign it. Those in
+  use and not signed now stand first in the view, then the claims that cards wait for. The view says what to look for when you check one. Rounds never wait for a
+  signature. The reminder comes at most once in seven days. Say "turn signing off" to do without it.
+- Signing: the view opens as soon as it is set up, before there is a card too. A fact read in one round is called
+  "Checked against its source in one round".
 
 ## Page update 6.1.0
 

@@ -8,14 +8,22 @@ import datetime as dt
 import json
 import os
 
-from .bank_own import bank_place_asked, bank_status
-from .bank_place import bank_place_value
+from .bank_own import bank_place_asked
+from .bank_place import bank_place_value, bank_status
+from .bank_start import bank_chosen
 from .blueprint import migrate_domains, read_blueprint
-from .cards import seed_cards_to_sign, set_deck_home
-from .claims_signing import CLAIMS_SIGNING_RE
+from .cards import seed_cards_to_sign, set_deck_home, set_signing, signing_time
+from .claims_signing import (
+    CLAIMS_SIGNING_RE,
+    SIGNING_ENTRIES,
+    SIGNING_ENTRIES_SAY,
+    SIGNING_REFUSED,
+    SIGNING_SETUP,
+    signing_blocked,
+    signing_not_yet,
+)
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
-    CLAIMS_INBOX_RE,
     CONTENT_NEUTRAL_CONFIG,
     CONTENT_NEUTRAL_PROFILE,
     EXTRAS,
@@ -24,7 +32,7 @@ from .ledger import fill_defaults, to_previous
 from .network import suggest_network, take_network
 from .page import position_lapses, set_page_link
 from .record import lapse_positions, position_for_round, standing_positions
-from .signatures import SIGNING_OWN
+from .signatures import SIGNING_OWN, own_signing
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
@@ -78,7 +86,7 @@ from .utilities import (
     tools_profile,
     utc_offset,
 )
-from .work import current_ledger, job
+from .work import current_ledger, job, store_kind
 
 # ---------------------------------------------------------------- review, position, snooze, settings, theme
 
@@ -395,9 +403,7 @@ def check_setting_changes(changes):
             die("config.%s must be true or false" % k)
     if "websites" in changes:  # only the site check's record, through `websites --result`
         die("config.websites is written by `websites --result` alone")
-    inbox = changes.get("claims_inbox")
-    if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
-        die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")
+    changes.pop("claims_inbox", None)  # the shared bank's: gone (#839), whatever an old hint says
     if "claims_bank" in changes:
         changes["claims_bank"] = bank_place_value(changes["claims_bank"])
     v = changes.get("claims_signing")
@@ -461,6 +467,7 @@ def change_settings(st, cfg_changes, prof_changes):
     check_setting_changes(cfg_changes)
     start_from_preset_mix(st["config"], cfg_changes)
     deep_merge(st["config"], cfg_changes)
+    bank_chosen(st, cfg_changes)
     note_set_by_learner(st["config"], cfg_changes)
     if "usage" in cfg_changes and "usage_set_at" not in cfg_changes:
         st["config"]["usage_set_at"] = (
@@ -509,6 +516,38 @@ def _session_documents(info):
     return out
 
 
+def _change_signing(work, info, st, was, changes, since, today):
+    """`settings`, signing on the learner's own page (#842): `since`, the page has been set up for it
+    (or SIGNING_REFUSED: it would not be); `claims_signing` turned on or off, so that the view opens or
+    shuts with this very publish. What the command prints as `signing`, or None."""
+    page = store_kind(info) == "page"
+    named = (changes or {}).get("claims_signing") == SIGNING_OWN
+    if (since or named) and not page:
+        die(
+            "signing needs the learner's Clinical CME page: their record is kept in a folder, which has "
+            "no page to sign on. Say so in one line"
+        )
+    if since and not own_signing(st):
+        die(
+            '--signing goes with config.claims_signing "page" and a claims bank of the learner\'s own'
+        )
+    if since == SIGNING_ENTRIES:
+        signing_blocked(st, True)
+        return {"on": False, "say": SIGNING_ENTRIES_SAY}
+    if since == SIGNING_REFUSED:
+        say = signing_not_yet(st, today)
+        return dict({"on": False}, **({"say": say} if say else {}))
+    if since or named:
+        signing_blocked(st, False)
+    changed = was.get("claims_signing") != st["config"].get("claims_signing")
+    if not since and not (
+        changed and SIGNING_OWN in (was.get("claims_signing"), st["config"].get("claims_signing"))
+    ):
+        return None
+    on = set_signing(work, st, signing_time(since) if since else None)
+    return dict({"on": on}, **({"setup": SIGNING_SETUP} if own_signing(st) and not on else {}))
+
+
 def cmd_settings(args):
     """Change settings: the changed ledger goes into the publish set, with the page file and the
     page if it is out of date, so a settings change is one command. A change that can alter
@@ -542,6 +581,7 @@ def cmd_settings(args):
     deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
     if deck and deck["home"] == "page" and deck["was"] == "own":
         deck["cards_to_sign"] = seed_cards_to_sign(st, _session_documents(info), today)
+    signs = _change_signing(work, info, st, was["config"], cfg_changes, args.signing, today)
     # what changed decides whether the round prepared ahead still stands: the values, not the
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on
@@ -588,6 +628,8 @@ def cmd_settings(args):
             out["deck"] = deck
         if bank_status(st):
             out["claims_bank"] = bank_status(st)
+        if signs:
+            out["signing"] = signs
         out["prepared"] = (
             {
                 "kept": False,

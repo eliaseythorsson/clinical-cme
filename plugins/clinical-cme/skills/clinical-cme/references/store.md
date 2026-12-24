@@ -23,7 +23,7 @@ Open this file before that message only when a step there fails or the store is 
 | The rounds' flashcards for the page's Cards (`deck.md`) | `cards/index.json`, `cards/S0043.json`, … | `save`, `close`, `finish-prepare`, `finish-backfill` |
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
 | The next round, written ahead and packed: questions, case, feedback notes (`prepared_round.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `prepared_round.md` §8 |
-| A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
+| A round's checked claims, written out as the preparation left them (issue #405): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
 | A round's readings of the bank claims it read again (ADR 0033): one reading a line in the bank's format (`agree`, or `disagree` with what the checker read), the round named by an HMAC of its id under the ledger's private `claims_secret`, never by its id; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.readings.jsonl` | `finish-prepare` |
 | What a round adds to the learner's own claims bank (`claims_bank`, ADR 0044), until it is merged; then only its id and date | `data/claims/<id>.out.json` | `save`, `close`; emptied by `close`, `finish-prepare` |
 | A claims bank kept in the store (`claims_bank` `"page"`): its files in up to 64 parts, and which there are | `data/bank/3f.json`, …, `data/bank/bank.json` | `finish-prepare` |
@@ -116,9 +116,10 @@ the rules for every store, updating the page): `publishing.md`.
    an app on a computer):
    `{"db": {}, "user": {}, "downloads": {}, "ui": {"claims": "all"}, "desktop": {}}`.
    One refused as unavailable: leave that one out and go on. Pin the page if the app can. (A folder or carried files: skip this step.)
-2. After the questions (`onboarding.md` §2): `python3 cme.py --today <date> init --work <work>
+2. After the questions (`onboarding.md` §2), on a page: set it up for signing (`signing_setup.md`; not when
+   they want no claims bank). Then `python3 cme.py --today <date> init --work <work>
    --profile '<json>' --config '<json>' --blueprint <skill>/templates/blueprint.json --link
-   <the page's link, when there is one>` (or a
+   <the page's link, when there is one> --signing '<its time>'` (a step refused: without `--signing`) (or a
    blueprint drafted for the learner's specialty in the same JSON shape, or as Markdown like
    `templates/blueprint.md`). It adds the first ledger and the page file to `files`.
    **The page**: publish them to that same artifact, keeping its other files, pinned to its

@@ -28,9 +28,9 @@ and for those ranked worse or lost, what now stands before the cited page.
 
     git archive <commit> plugins/clinical-cme/skills/clinical-cme/scripts | tar -x -C /tmp/before
     python3 evidence_recall.py run --engine /tmp/before/plugins/clinical-cme/skills/clinical-cme/scripts \\
-        --work <folder with library.db> --bank <clinical-cme-claims> --out /tmp/before.json
+        --work <folder with library.db> --bank <a clone of the bank> --out /tmp/before.json
     python3 evidence_recall.py run --engine plugins/clinical-cme/skills/clinical-cme/scripts \\
-        --work <folder with library.db> --bank <clinical-cme-claims> --out /tmp/after.json
+        --work <folder with library.db> --bank <a clone of the bank> --out /tmp/after.json
     python3 evidence_recall.py compare /tmp/before.json /tmp/after.json
 """
 
@@ -241,7 +241,7 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--engine", required=True, help="the engine's scripts folder")
     r.add_argument("--work", required=True, help="a folder holding library.db")
-    r.add_argument("--bank", required=True, help="a clinical-cme-claims checkout")
+    r.add_argument("--bank", required=True, help="a checkout of the claims bank")
     r.add_argument("--style", choices=("semi", "space"), default="semi")
     r.add_argument("--tags", choices=("one", "several"), default="one")
     r.add_argument("--top", type=int, default=3)

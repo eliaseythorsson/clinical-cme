@@ -20,8 +20,8 @@ import pytest
 from conftest import SKILL
 from examples import cme
 from test_claims_out import wid as author_claim
-from test_claims_plan import claim, learner, plan_subtopics
-from test_claims_submit import ON, PLAYED_DAY, new_session, save, write_round
+from test_claims_plan import bank_file, claim, learner, plan_subtopics
+from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close, finding
 from test_turn_prepare import turn
@@ -46,8 +46,7 @@ def settings(w, value, ok=True, day=DAY):
 @pytest.mark.parametrize(
     "value",
     [
-        "eliaseythorsson/clinical-cme-claims",
-        "https://github.com/EliasEythorsson/clinical-cme-claims.git",
+        "https://github.com/EliasEythorsson/clinical-cme.git",
         "eliaseythorsson/clinical-cme",
         "/home/ann/bank",
         "ann",
@@ -70,14 +69,13 @@ def test_what_is_no_place_for_a_private_bank_is_refused(tmp_path, value):
     assert "ask first" not in out["error"]
 
 
-def test_a_stored_value_that_is_no_place_is_read_as_none(tmp_path):
+def test_a_stored_value_that_is_no_place_is_read_as_the_page(tmp_path):
     """A hand edit of the ledger must not reach a command line."""
-    for value in ("ann/b; touch x", "eliaseythorsson/clinical-cme-claims", "ann/x.git"):
+    for value in ("ann/b; touch x", "eliaseythorsson/clinical-cme", "ann/x.git", 7, "", None):
         st = {"config": dict(OWN, claims_bank=value)}
-        assert cme.own_bank(st) is None
+        assert cme.own_bank(st) == cme.Place("page", None)
     assert cme.own_bank({"config": dict(OWN)}).kind == "page"
     assert cme.own_bank({"config": dict(OWN, claims_first=False)}) is None
-    assert cme.own_bank({"config": {"claims_first": True, "claims_bank": None}}) is None
 
 
 def test_the_page_is_named_at_once_and_a_prepared_round_is_kept(tmp_path):
@@ -85,13 +83,7 @@ def test_the_page_is_named_at_once_and_a_prepared_round_is_kept(tmp_path):
     out = settings(w, "page")
     assert out["prepared"]["kept"] is True
     assert out["claims_bank"] == {"place": "page", "waiting": 0, "claims": 0, "bytes": 0}
-    assert "claims_bank" not in settings(w, None)
-
-
-def test_without_the_setting_the_shared_bank_is_read_and_written_as_before(tmp_path):
-    w = learner(tmp_path)
-    out = json.loads(w.run("claims", "--work", w.path).stdout)
-    assert "own" not in out and all("clinical-cme-claims" in f["url"] for f in out["fetch"])
+    assert settings(w, None)["claims_bank"]["place"] == "page"  # not chosen: the page
 
 
 # ---------------------------------------------------------------- a repository on GitHub
@@ -716,11 +708,14 @@ def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path)
 def test_a_round_prepared_for_the_inbox_is_played_and_saved_to_the_learners_own_bank(tmp_path):
     """The owner's switch: the round was prepared with the shared bank and the inbox set; then the
     one setting changes. The prepared round stands, and what it adds goes to the new place alone."""
-    nxt = Next(tmp_path).setup(config=ON)
+    nxt = Next(tmp_path).setup(config={"claims_first": True})
     write_round(nxt, "ALPHA")
     nxt.finish()
     nxt.publish()
     nxt.forget_job()
+    st = store_ledger(nxt)
+    st["config"].update(claims_inbox="bd302120-ead9-426f-a613-81c1eed0bf7d", claims_bank=None)
+    nxt.write_ledger(st)  # as the engine before this one left it
     nxt.open(today=DAY)
     assert settings(nxt, "page")["prepared"]["kept"] is True
     nxt.publish()
@@ -729,7 +724,7 @@ def test_a_round_prepared_for_the_inbox_is_played_and_saved_to_the_learners_own_
     out = save(nxt)[1]
     assert "submit" not in out
     st = nxt.read_json("publish", "data", "state.json")
-    assert len(st["claims_out"]) == 1 and st["config"]["claims_inbox"] == ON["claims_inbox"]
+    assert len(st["claims_out"]) == 1 and "claims_inbox" not in st["config"]
 
 
 def test_a_save_run_again_lists_its_document_once(tmp_path):
@@ -1214,6 +1209,94 @@ def test_a_repository_is_searched_whole_from_any_branch_and_named_by_nothing_sai
     assert sorted(found(find(w, "potassium"))) == ["k1", "k2"]
 
 
+def fetched_with_a_waiting_card(tmp_path, hub, files, between=None):
+    """What a preparation says of a card that waits for claim `lib-9` of GI-01a, with `files` in the
+    repository; `between`: what is done to the work folder once they have come."""
+    w = learner(tmp_path)
+    st = w.read_ledger()
+    st["cards_waiting"] = [waiting("widgetol/clearance", card={}, claims=["lib-9@GI-01a"])]
+    w.write_ledger(st)
+    w.forget_job()
+    w.open(today=DAY)
+    w.run("--today", DAY, "prepare", "--work", w.path, "--allow-unreflected")
+    hub.push(files)
+    on_github(w, hub)
+    asked = json.loads(w.run("claims", "--work", w.path).stdout)
+    assert hub.sh(asked["run"])[0] == 0
+    if between:
+        between(w)
+    r = w.run("claims", "--work", w.path, "--fetched", ok=False)
+    if r.returncode:  # as `turn` does: the file refused goes, and the round goes on without it
+        assert "refused" in r.stdout + r.stderr
+        os.remove(cme.claims_bank_file(w.path, "GI-01a"))
+        w.run("claims", "--work", w.path, "--fetched")
+    return w.read_json("next", cme.CARDS_SIGNED_FILE).get("not_held")
+
+
+def waiting(fact, card, claims):
+    from test_cards_waiting import entry
+
+    return dict(entry(fact, **card), claims=claims, all=claims)
+
+
+NEAR, AWAY = cme.bank_path("GI-01a"), cme.bank_path("RHEUM-01b")
+
+
+@pytest.mark.parametrize(
+    "files, found",
+    [
+        ({NEAR: bank_text(claim("k1", "GI-01a", "checked"))}, True),
+        ({AWAY: bank_text(claim("k1", "RHEUM-01b", "checked"))}, True),  # no file at all
+        ({NEAR: bank_text(claim("lib-9", "GI-01a", "checked"))}, False),
+        ({AWAY: bank_text(claim("lib-9", "RHEUM-01b", "checked"))}, False),  # filed anew elsewhere
+    ],
+)
+def test_a_card_is_in_vain_only_when_the_whole_repository_lacks_its_claim(
+    tmp_path, hub, files, found
+):
+    want = {"widgetol/clearance": "S0000"} if found else {}
+    assert fetched_with_a_waiting_card(tmp_path, hub, files) == want
+
+
+@pytest.mark.parametrize("how", ["one bad line", "removed", "no bundle", "an older script"])
+def test_a_repository_not_read_whole_marks_no_card(tmp_path, hub, how):
+    text = bank_text(claim("k1", "GI-01a", "checked"))
+    if how == "one bad line":
+        text += '{"id": "lib-9", "point": "GI-01a"}\n'
+
+    def between(w):
+        if how == "removed":
+            os.remove(cme.claims_bank_file(w.path, "GI-01a"))
+        elif how == "no bundle":
+            os.remove(cme.claims_bundle_path(w.path))
+        elif how == "an older script":
+            reach = w.read_json("claims_bank", "reach.json")
+            reach.pop("files", None)
+            w.write(os.path.join("claims_bank", "reach.json"), reach)
+
+    assert fetched_with_a_waiting_card(tmp_path, hub, {NEAR: text}, between) is None
+
+
+def test_a_page_bank_with_a_damaged_file_marks_no_card(tmp_path):
+    w = learner(tmp_path)
+    st = w.read_ledger()
+    st["cards_waiting"] = [waiting("widgetol/clearance", card={}, claims=["lib-9@GI-01a"])]
+    w.write_ledger(st)
+    w.forget_job()
+    w.open(today=DAY)
+    w.run("--today", DAY, "prepare", "--work", w.path, "--allow-unreflected")
+    for rows, want in (
+        ([claim("k1", "GI-01a", "checked"), '{"id": "lib-9"}'], None),
+        ([claim("k1", "GI-01a", "checked")], {"widgetol/clearance": "S0000"}),
+    ):
+        bank_file(w, "GI-01a", rows)
+        for _ in range(2):  # a second run finds the same damage
+            w.run("claims", "--work", w.path)
+            w.run("claims", "--work", w.path, "--fetched")
+            w.run("claims", "--work", w.path, "--fetched")
+            assert w.read_json("next", cme.CARDS_SIGNED_FILE).get("not_held") == want
+
+
 @pytest.mark.parametrize("private", ["false", None])
 def test_a_repository_made_public_or_out_of_reach_gives_no_search_and_stops_nothing(
     tmp_path, hub, private
@@ -1242,9 +1325,9 @@ def test_a_bundle_of_another_bank_is_never_searched(tmp_path, hub):
         assert out["bank"] is None and "zz9" not in json.dumps(out), place
     cme.write_claims_bundle(path, text, REPO)
     assert found(find(w, "potassium")) == ["zz9"]
-    settings(w, None)  # back to the shared bank: the private one's claims stay out of it
+    settings(w, None)  # back to the page: the repository's claims stay out of it
     out = find(w, "potassium")
-    assert out["bank"] is None and "bundle/claims.jsonl.gz" in out["run"]
+    assert out["bank"] is None and "run" not in out
 
 
 def test_a_page_bank_is_searched_in_the_parts_that_are_here_and_says_so(tmp_path):

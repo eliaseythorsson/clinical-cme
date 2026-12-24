@@ -340,14 +340,10 @@ def test_a_claim_this_round_read_differently_is_never_offered(tmp_path):
     rnd = cme.claims_round(
         w.read_json("work.json").get("claims_secret"), w.read_ledger()["next_id"]
     )
-    bank_file(w, first, [made(1, first), made(2, first)])
     reading = {"claim": "c0001", "point": first, "round": rnd, "date": "2026-12-02"}
     for other, want in ((rnd, ["c0002"]), ("cd" * 16, ["c0001", "c0002"])):
         row = dict(reading, round=other, verdict="disagree", says="It is silent.")
-        path = cme.claims_readings_file(w.path, first)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(row) + "\n")
+        bank_file(w, first, [made(1, first), made(2, first)], [row])
         claims(w, "--fetched")
         item = plan_of(w, first)[1]
         assert ids(item["claims"]) == want

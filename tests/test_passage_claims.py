@@ -1235,7 +1235,11 @@ def test_every_file_the_pass_loads_is_named_where_a_run_copies_it():
     files = sorted(os.path.basename(f) for f in glob.glob(os.path.join(root, "passage_*.py")))
     assert "passage_editions.py" in files and "passage_claims.py" in files
     files += ["evidence_index.py", "library_format.py", "claims_format.py"]
-    for doc in ("tasks/claims-weekly.md", "tasks/library-update.md", "passage-claims-pass.md"):
+    for doc in (
+        "tasks/claims-weekly-private.md",
+        "tasks/library-update.md",
+        "passage-claims-pass.md",
+    ):
         with open(os.path.join(root, "docs", doc), encoding="utf-8") as fh:
             text = fh.read()
         assert [f for f in files if "`%s`" % f not in text] == [], doc

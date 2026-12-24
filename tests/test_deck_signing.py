@@ -950,7 +950,9 @@ def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, 
 
 def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_so(tmp_path):
     out, files = carded(tmp_path, ON)
-    assert "signing" not in files["cards/index.json"] and "§8" in out["deck"]["signing"]
+    assert (
+        "signing" not in files["cards/index.json"] and "signing_setup.md" in out["deck"]["signing"]
+    )
     st = {"config": dict(ON), "deck": {"url": URL, "signing": SINCE}}
     for same in (URL + "/", URL + "?x=1", URL + "/#top"):
         cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], {"url": same}, DAY)
@@ -1301,7 +1303,9 @@ def test_the_bank_was_read_when_its_oldest_file_was_fetched(tmp_path):
 
     assert cme.claims_fetched_at(W.path, ["WID-01a"]) is None
     for sid, at in (("WID-01a", 1_800_000_000), ("WID-02a", 1_800_003_600)):
-        bank_file(W, sid, [])
+        path = cme.claims_bank_file(W.path, sid)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
         os.utime(cme.claims_bank_file(W.path, sid), (at, at))
     assert (
         cme.claims_fetched_at(W.path, ["WID-02a", "WID-01a", "WID-03a"]) == "2027-01-15T08:00:00Z"
