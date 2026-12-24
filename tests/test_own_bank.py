@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -310,6 +311,22 @@ def test_what_a_round_adds_reaches_the_repository_after_the_save_and_only_once(t
     assert again["ok"] is True and again["passed_over"] == 6 and hub.commits() == 2
 
 
+def test_a_save_run_again_with_more_is_sent_again(tmp_path, hub):
+    """Its document has the same id: what is in the bank is told by its checksum too."""
+    nxt, out = played(tmp_path, hub=hub)
+    nxt.publish()
+    first = nxt.read_json("publish", "data", "state.json")["claims_out"][0]
+    # the round is saved without its case first, then whole
+    out = save(nxt, parts=("questions",))[1]
+    short = nxt.read_json("publish", "data", "state.json")["claims_out"][0]
+    assert short["id"] == first["id"] and short["sum"] != first["sum"]
+    assert hub.sh(out["bank"]["run"])[1][0]["claims"] == 2
+    out = save(nxt)[1]
+    assert hub.sh(out["bank"]["run"])[1][0]["claims"] == 1
+    assert len(of("ALPHA", hub.rows(POINT_FILE))) == 3
+    assert "--hostname github.com" in (tmp_path / "gh.log").read_text()
+
+
 def test_the_close_takes_the_merged_off_the_list_and_adds_the_live_findings(tmp_path, hub):
     nxt, out = played(tmp_path, hub=hub)
     assert [x["id"] for x in nxt.read_json("publish", "data", "state.json")["claims_out"]]
@@ -384,6 +401,14 @@ def test_a_damaged_bank_file_is_never_written_over(tmp_path, hub):
     nxt.publish()
     code, said, _ = hub.sh(out["bank"]["run"])
     assert code == 1 and said[0]["left"] == 1
+    # the learner is told of it once, at the third preparation that finds it so
+    info, st, days = {}, nxt.read_json("publish", "data", "state.json"), cme.dt.date(2026, 11, 4)
+    lines = []
+    for _ in range(4):
+        cme.bank_publish(nxt.path, info, st, days)
+        lines.append(info.pop(cme.BANK_STUCK, None))
+    assert lines == [None, None, 1, None]
+    assert "damaged" in cme.bank_stuck_say({cme.BANK_STUCK: 1})
     assert hub.show(POINT_FILE) == text and hub.commits() == 1
 
 
@@ -455,6 +480,8 @@ def bring(page, asked):
     for f in asked:
         if (page.folder / f["path"]).is_file():  # one the store lacks: the read without it
             page.read(f["path"], f["save"])
+        elif "if_none" in f:  # and the page said that it has no such file
+            subprocess.run(["sh", "-c", f["if_none"]], check=True)
 
 
 def prepare_next(page, day, tag, n):
@@ -486,7 +513,7 @@ def test_a_bank_on_the_page_grows_with_each_round(tmp_path):
     page = Page(tmp_path, nxt)
     page.open()
     asked, got = prepare_next(page, DAY, "ALPHA", 0)
-    assert [f["path"] for f in asked["read"]] == ["data/bank/index.json"]  # none yet
+    assert [f["path"] for f in asked["read"]] == ["data/bank/bank.json"]  # none yet
     assert got["bank"] == "empty" and got["claims"] == 0
     page.publish()
     assert page.bank() == {}  # never before the round is played
@@ -505,11 +532,11 @@ def test_a_bank_on_the_page_grows_with_each_round(tmp_path):
     st = page.json("data/state.json")
     assert st["claims_out"] == [] and len(page.bank()[POINT_FILE]) == 3
     assert sum(p["claims"] for p in st["claims_page"]["parts"].values()) == 3
-    assert page.json("data/bank/index.json")["parts"] == st["claims_page"]["parts"]
+    assert page.json("data/bank/bank.json")["parts"] == st["claims_page"]["parts"]
     assert page.json("data/claims/%s.out.json" % listed[0]["id"])["kind"] == "claims_filed"
     # its files' names, which a read shows, say nothing of a sub-topic
     for name in os.listdir(str(page.folder / "data" / "bank")):
-        assert len(name.split(".")[0]) in (2, 5)
+        assert len(name.split(".")[0]) in (2, 4)
 
 
 def test_turn_hands_over_the_pages_files_by_names_that_say_nothing(tmp_path):
@@ -530,12 +557,94 @@ def test_turn_hands_over_the_pages_files_by_names_that_say_nothing(tmp_path):
     page.open()
     asked = turn(w)["next"]
     assert asked["then"] == "turn --prepare" and "run" not in asked["fetch"]
-    assert asked["fetch"]["read"] and "data/bank/index.json" not in json.dumps(asked)
+    assert asked["fetch"]["read"] and "data/bank/bank.json" not in json.dumps(asked)
     for sid in sids:
         assert sid not in json.dumps(asked)
     bring(page, asked["fetch"]["read"])
     got = turn(w)["next"]["result"]["bank_claims"]
     assert got["offered"] > 0 and "bank" not in got
+
+
+def another_device(page, *claims):
+    """Another device's publish: the part of POINT_FILE as it makes it."""
+    part = cme.bank_part(cme.claim_subtopic(wid("x")["point"]))
+    doc = cme.bank_part_doc(part, {POINT_FILE: bank_text(*claims)})
+    (page.folder / "data" / "bank").mkdir(exist_ok=True)
+    (page.folder / "data" / "bank" / (part + ".json")).write_text(json.dumps(doc))
+    st = page.json("data/state.json")
+    st["claims_page"] = {"parts": {part: {"claims": len(claims), "bytes": 9}}}
+    st["gen"], st["content_gen"] = st["gen"] + 1, cme.content_gen(st)
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.version += 1
+
+
+def a_round_waits(tmp_path):
+    """A learner's page with a round played on it whose document is still to be merged."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    page.open()
+    prepare_next(page, DAY, "ALPHA", 0)
+    page.publish()
+    page.open("start", day=PLAYED_DAY)
+    save(nxt)
+    page.publish()
+    return page, nxt
+
+
+def test_parts_brought_before_the_store_was_read_again_are_never_used(tmp_path):
+    page, nxt = a_round_waits(tmp_path)
+    another_device(page, wid("old"))
+    page.open(day="2026-11-04")
+    nxt.run("--today", "2026-11-04", "prepare", "--work", nxt.path, "--allow-unreflected")
+    bring(page, nxt.run_json("claims", "--work", nxt.path)["read"])
+    another_device(page, wid("old"), wid("theirs"))
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    for name in ("state.json", "page.json", "prepared.json"):
+        page.read("data/" + name, str(fresh / name))
+    nxt.run_json(
+        *("open", "--work", nxt.path, "--store", str(fresh)),
+        *("--version", str(page.version), "--reread"),
+    )
+    assert cme.BANK_ASKED not in nxt.read_json("work.json")  # turn asks for the parts again
+    got = nxt.run_json("claims", "--work", nxt.path, "--fetched")
+    assert got["bank"] == "unreachable"
+    assert cme.BANK_JOB not in nxt.read_json("work.json")
+    bring(page, nxt.run_json("claims", "--work", nxt.path)["read"])
+    nxt.run_json("claims", "--work", nxt.path, "--fetched")
+    merged = Path(cme.bank_folder(nxt.path, cme.BANK_MERGED_DIR))
+    text = "".join(p.read_text() for p in merged.iterdir())
+    assert "old" in text and "theirs" in text and "ALPHA" in text
+
+
+def test_an_index_that_did_not_come_is_not_taken_for_a_new_bank(tmp_path):
+    """The ledger was made again and does not say what the page holds; the read of the index fails."""
+    page, nxt = a_round_waits(tmp_path)
+    another_device(page, wid("old"))
+    st = page.json("data/state.json")
+    index = dict({"kind": cme.BANK_INDEX_KIND, "v": 1}, **st.pop("claims_page"))
+    (page.folder / "data" / "bank" / "bank.json").write_text(json.dumps(index))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    for day, comes in (("2026-11-04", False), ("2026-11-05", True), ("2026-11-06", True)):
+        page.open(day=day)
+        nxt.run("--today", day, "prepare", "--work", nxt.path, "--allow-unreflected")
+        asked = nxt.run_json("claims", "--work", nxt.path)["read"]
+        bring(page, [f for f in asked if comes or "if_none" not in f])
+        got = nxt.run_json("claims", "--work", nxt.path, "--fetched")
+        info, st = nxt.read_json("work.json"), nxt.read_ledger()
+        done = cme.bank_publish(nxt.path, info, st, cme.dt.date(2026, 11, 4))
+        assert done is comes, day
+        if not comes:
+            assert got["bank"] == "unreachable" and "claims_page" not in st
+            assert not os.path.exists(nxt.pub("data", "bank"))
+            continue
+        assert st["claims_page"]["parts"], day
+        cme.save_json(st, nxt.pub("data", "state.json"))
+        cme.publish_set(nxt.path, info)
+        page.publish()
+    assert len(page.bank()[POINT_FILE]) == 4 and page.json("data/state.json")["claims_out"] == []
 
 
 def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path):

@@ -21,6 +21,10 @@ in the store, `data/claims/<id>.out.json`, published with the save or the close.
 `claims_out` lists it until it is in the bank: a repository gets it by the line in `next.bank` after the
 publish, a bank on the page at the next preparation. A failure needs nothing: it is tried again.
 
+A file of the bank with a line out of form is never written to: what rounds add there waits, and the
+learner is told after three tries. Asked to look: name the file and the line to them, never what it
+says, and change nothing without their yes.
+
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
 
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,

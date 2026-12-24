@@ -2897,6 +2897,10 @@ SIGNED_FIX = (
 )
 
 
+def flags_own_bank(E, work):
+    return E.own_bank(E.current_ledger(work, E.work_info(work))[0]) is not None
+
+
 def prep_own_bank(out):
     """What a preparation brings from the learner's own claims bank (ADR 0044): the page's files,
     by names that say nothing of the round, or a repository's by a shell line."""
@@ -2906,7 +2910,9 @@ def prep_own_bank(out):
         fix.append(
             "claims first: bring each file of `fetch.read` (`path`: in the learner's store) into its "
             "`save`, with the tool that reads the store's files into local files; one the store "
-            "lacks: repeat the read without it; with a `call`, one read call for each number"
+            "lacks: repeat the read without it, and where it has `if_none`, run that line (only when "
+            "the tool says that the file is not there, never when a read failed); with a `call`, one "
+            "read call for each number"
         )
     if out["run"]:
         fetch["run"] = out["run"]
@@ -2936,7 +2942,9 @@ def prep_claims(E, work):
     if filled(os.path.join(folder, E.CLAIMS_PLAN_FILE)):
         return None
     argv = ["claims", "--work", work, "--plan", os.path.join(folder, E.PLAN_FILE)]
-    if not prep_mark(E, work).get("claims_asked"):
+    # a bank of the learner's own is asked for again once the store has been read again (ADR 0044)
+    asked = E.work_info(work).get(E.BANK_ASKED) or not flags_own_bank(E, work)
+    if not (prep_mark(E, work).get("claims_asked") and asked):
         out = step(E, argv)
         if out.get("own") and (out["fetch"] or out.get("signed")):
             set_mark(E, work, claims_asked=True)
@@ -3397,11 +3405,13 @@ def sweeping(E, args):
 
 
 def bank_line(E, work):
-    """The one line on the learner's own claims bank: it gave this round nothing, or it has grown
-    large for a page; None when there is nothing to say."""
+    """The one line on the learner's own claims bank: it gave this round nothing, or a file
+    of it is damaged, or it has grown large for a page; None when there is nothing to say."""
     info = E.work_info(work)
-    return E.BANK_SAY.get(prep_mark(E, work).get("bank")) or E.bank_large_say(
-        info, E.current_ledger(work, info)[0]
+    return (
+        E.BANK_SAY.get(prep_mark(E, work).get("bank"))
+        or E.bank_stuck_say(info)
+        or E.bank_large_say(info, E.current_ledger(work, info)[0])
     )
 
 

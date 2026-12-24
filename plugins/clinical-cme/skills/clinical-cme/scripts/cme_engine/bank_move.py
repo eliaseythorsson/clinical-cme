@@ -29,7 +29,7 @@ from .bank_own import (
 from .bank_place import BANK_GITHUB, BANK_PAGE, Place, bank_place_value, own_bank
 from .claims_format import BANK_FOLDER, BANK_READINGS_FOLDER
 from .store import NEUTRAL, commit
-from .utilities import die, iso, save_json, today_from
+from .utilities import WORK_FILE, die, iso, save_json, today_from
 from .work import current_ledger, job
 
 # ---------------------------------------------------------------- the claims bank as a whole (ADR 0044)
@@ -88,12 +88,17 @@ def _bank_whole(work, info, st, place):
             die("the bank has not been brought: `bank --work %s --bring` first" % work)
         return bank_whole_files(work)
     parts, said = bank_page_parts(work, info, st)
+    if parts is None or not said:
+        die(
+            "the ledger does not say what the bank on the page holds: a preparation reads that first "
+            "(`turn --prepare`)"
+        )
     held = bank_bring_parts(work, info, parts)
     missing = [p for p in parts if p not in held]
-    if missing or not said:
+    if missing:
         die(
             "%s of the bank's %d files on the page did not come: `bank --work %s --bring`, and bring "
-            "every file it names" % (len(missing) or "none", len(parts), work)
+            "every file it names" % (len(missing), len(parts), work)
         )
     return {rel: text for files in held.values() for rel, text in files.items() if text}
 
@@ -204,4 +209,5 @@ def cmd_bank(args):
     out = {"ok": True, "claims_bank": bank_status(st)}
     if args.bring:
         out.update(bank_ask_whole(work, info, st, place))
+        save_json(info, os.path.join(work, WORK_FILE))
     print(json.dumps(out, ensure_ascii=False))

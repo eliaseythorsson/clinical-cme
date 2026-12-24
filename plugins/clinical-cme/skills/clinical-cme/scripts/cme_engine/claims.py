@@ -514,13 +514,14 @@ def claims_ask_own(work, info, st, plan_path, sids):
     sub-topic's name."""
     then = "claims --work %s --plan %s --fetched" % (work, plan_path)
     asked = bank_fetch(work, info, st, sids)
+    save_json(info, os.path.join(work, WORK_FILE))
     out = {"ok": True, "own": True, "read": asked["read"], "run": asked["run"], "then": then}
     out["fetch"] = len(asked["read"]) + bool(asked["run"])
     steps = []
     if asked["read"]:
         steps.append(
             "bring each file of `read` from the learner's store into its `save`, unopened (one the "
-            "store lacks: repeat the read without it)"
+            "store lacks: repeat the read without it, and where it has `if_none`, run that)"
         )
     if asked["run"]:
         out["access"] = asked["how"]
