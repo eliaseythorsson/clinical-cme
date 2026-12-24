@@ -5,6 +5,12 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.1.1
+
+- **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and
+  what you chose on signing. New learners get a bank at setup; everybody else at the end of their next
+  round, with one line that says so.
+
 ## Page update 6.0.3
 
 - **Up to three episodes for each point you missed**, when that many are good (#815). An episode or a reading

@@ -82,6 +82,14 @@ Every answer has a sensible default, and everything can be changed later just by
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading
 and settings, and offers the first round.
 
+**Your claims bank.** The page also holds the medical facts behind your rounds, each with its
+source. This bank is yours and private. It starts empty and grows with every round, and there is
+nothing for you to do. A dose or a threshold decides an answer or goes on a flashcard only when two
+helpers, reading the source separately, agree on it; no physician checks it. You can check and
+sign facts yourself if you like: say **set up signing on my page**. Settings on the page show how
+many facts the bank holds and how full it is. If it ever grows large, Claude tells you, and can
+move it to a private GitHub repository of yours.
+
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
@@ -146,9 +154,9 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   and, with flashcards on, your cards are kept. Nobody else sees it unless you share it.
-- **A claims bank of your own**, only if you turned **claims first** on and named one: the medical
-  facts behind your rounds, each with its source, are kept on your Clinical CME page or in a private
-  GitHub repository of yours. Nobody else sees them.
+- **Your own claims bank**: the medical facts behind your rounds, each with its source, are kept on
+  your Clinical CME page, or in a private GitHub repository of yours if you move them there. Nothing
+  of it is sent to the author or to other users. Say **claims first off** to do without it.
 - **The older shared claims bank**, only if you were invited to it earlier and have not named a bank of
   your own (nobody is invited any more):
   the medical facts behind your rounds and those read while grading, each with its source, what

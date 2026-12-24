@@ -12,10 +12,15 @@ standing:
   repository answers only a session it is attached to: add it first, for writing, where you have a
   tool for that. It is asked again before every write; a repository made public since is neither
   read nor written.
-- null: none named. The shared bank and its inbox are used as before.
+- null: none named, for a ledger with an inbox or a signing page of the owner's kind. The shared bank and its inbox are used as before.
 
 While it is set, `claims_inbox` is not used and nothing goes to anyone else. Nobody is invited to the
 shared bank any more.
+
+**Who has one.** `init` makes one on the page for every new learner. One set up before is given it by
+their next save or close, and the close says so once (`bank_moved`, word for word), unless they named a
+bank, have an inbox or that signing page, turned claims first off, or do not prepare rounds ahead. Never
+move them by hand. The ledger's `bank_started` (`{"told"}`) says that it is settled.
 
 What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
 in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's
@@ -29,4 +34,5 @@ says, and change nothing without their yes.
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
 
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
-`claims` and `bytes` (from the ledger's `claims_page`).
+`claims` and `bytes` (from the ledger's `claims_page`). The page shows the same under Settings, **Your
+claims bank**.

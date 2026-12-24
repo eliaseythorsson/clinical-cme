@@ -8,8 +8,9 @@ import datetime as dt
 import json
 import os
 
-from .bank_own import bank_place_asked, bank_status
-from .bank_place import bank_place_value
+from .bank_own import bank_place_asked
+from .bank_place import bank_place_value, bank_status
+from .bank_start import bank_chosen
 from .blueprint import migrate_domains, read_blueprint
 from .cards import seed_cards_to_sign, set_deck_home
 from .claims_signing import CLAIMS_SIGNING_RE
@@ -452,6 +453,7 @@ def change_settings(st, cfg_changes, prof_changes):
     check_setting_changes(cfg_changes)
     start_from_preset_mix(st["config"], cfg_changes)
     deep_merge(st["config"], cfg_changes)
+    bank_chosen(st, cfg_changes)
     note_set_by_learner(st["config"], cfg_changes)
     if "usage" in cfg_changes and "usage_set_at" not in cfg_changes:
         st["config"]["usage_set_at"] = (

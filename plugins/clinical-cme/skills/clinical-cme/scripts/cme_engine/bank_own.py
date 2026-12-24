@@ -18,7 +18,18 @@ from .bank_merge import (
     bank_out_subtopics,
     bank_rels,
 )
-from .bank_place import BANK_GITHUB, BANK_PAGE, BANK_PLACE_FILE, bank_part, own_bank
+from .bank_place import (
+    BANK_GITHUB,
+    BANK_LARGE_BYTES,
+    BANK_OUT,
+    BANK_PAGE,
+    BANK_PAGE_KEY,
+    BANK_PLACE_FILE,
+    bank_listed,
+    bank_part,
+    bank_status,
+    own_bank,
+)
 from .claims_format import (
     BANK_FOLDER,
     bank_path,
@@ -55,8 +66,6 @@ from .work import publish_json, store_file, store_kind
 # there: a new bank is begun only when the session has written BANK_NONE_KIND in its place, which
 # it does when the store itself says that it has no such file.
 
-BANK_OUT = "claims_out"  # the ledger: [{"id", "sum", "parts"}], what is still to be merged
-BANK_PAGE_KEY = "claims_page"
 BANK_PART_KIND = "claims_bank_part"
 BANK_INDEX_KIND = "claims_bank_index"
 BANK_FILED_KIND = "claims_filed"  # what is left of a document once it has been merged
@@ -81,9 +90,6 @@ BANK_WHOLE_DIR = "whole"  # there: every file of the bank, for a move or an expo
 BANK_WHOLE = "whole.json"
 BANK_CALL_BYTES = 4194304  # the files one read call of the page's tool gives in all (ADR 0044)
 BANK_CALL_FILES = 32
-# A page bank this large is told of once: measured with made-up banks (ADR 0044), about where a
-# round's files no longer come in one call. It goes on working.
-BANK_LARGE_BYTES = 20000000
 BANK_OK, BANK_EMPTY = "ok", "empty"
 BANK_UNREACHABLE, BANK_PUBLIC = "unreachable", "public"
 BANK_UNREADABLE = "refused"  # of the whole bank: a file of it cannot be read
@@ -121,16 +127,6 @@ def bank_json(path):
     except (CmeError, OSError):
         return None
     return doc if isinstance(doc, dict) else None
-
-
-def bank_listed(st):
-    """The ledger's list of documents still to be merged, those in form."""
-    rows = st.get(BANK_OUT)
-    return [
-        x
-        for x in (rows if isinstance(rows, list) else [])
-        if isinstance(x, dict) and isinstance(x.get("id"), str)
-    ]
 
 
 # ---- what a round leaves
@@ -604,17 +600,3 @@ def bank_place_asked(work, before, value):
             BANK_ACCESS % value,
         )
     )
-
-
-def bank_status(st):
-    """What settings show of it: {"place", "waiting"} and, of a page bank, {"claims", "bytes"}."""
-    place = own_bank(st)
-    if not place:
-        return None
-    out = {"place": place.repo or BANK_PAGE, "waiting": len(bank_listed(st))}
-    if place.kind == BANK_PAGE:
-        known = st.get(BANK_PAGE_KEY)
-        parts = (known.get("parts") if isinstance(known, dict) else None) or {}
-        for k in ("claims", "bytes"):
-            out[k] = sum(p.get(k) or 0 for p in parts.values() if isinstance(p, dict))
-    return out

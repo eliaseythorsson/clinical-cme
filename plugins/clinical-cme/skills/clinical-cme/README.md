@@ -36,6 +36,7 @@ weeks by default a **progress review** reports calibration, recurring error type
 | Preparation | "prepare my next round", "prepare my rounds overnight" |
 | Review and search | "how am I doing?", "find my cases on sepsis", "turn S0042 into a teaching case" |
 | Corrections | dispute a grade, "record that as 4", "I know this, stop bringing it back" |
+| Claims bank | "export my claims bank", "set up signing on my page", "claims first off" |
 | Data | "show my page", "give me my data", "move my data to a folder" |
 
 ## Where the data lives
@@ -45,6 +46,9 @@ The skill holds no personal data. Each learner's first run creates their own sto
 - **Claude app** (desktop, web, mobile): a private "Clinical CME" page that the learner owns and
   can open on any device. Nothing is shared unless they share it.
 - **Claude Code**: a folder the learner names.
+
+The medical facts behind the rounds, each with its source, are kept there too, in a private claims
+bank of the learner's own. It starts empty and grows with every round.
 
 "Give me my data" exports everything as one file, which can be imported again.
 

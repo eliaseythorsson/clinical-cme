@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.0.3"  # folio/index.html: <meta name="cme-page-version" content="6.0.3">
+PAGE_VERSION = "6.1.1"  # folio/index.html: <meta name="cme-page-version" content="6.1.1">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -337,6 +337,7 @@ SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
 # `profile.tools.tasks` (issue #439): at most this many, each field's text at most this long
 TOOLS_TASKS_MAX = 20
 TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
+SIGNING_REMINDER_DAYS = 7
 CLAIMS_BANK_DIR = "claims_bank"
 # The whole bank in one file (issue #801, ADR 0045): published to the bank's `bundle` branch each
 # time its main changes, fetched into CLAIMS_BANK_DIR by a line the engine prints, searched by

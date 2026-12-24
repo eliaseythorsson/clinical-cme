@@ -10,6 +10,8 @@ import os
 import re
 
 from .bank_own import bank_place_asked
+from .bank_place import bank_status
+from .bank_start import bank_at_setup
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
 from .clock import usage_problems
 from .constants import (
@@ -124,6 +126,7 @@ def cmd_init(args):
     if OTHER_ROUND in cfg_changes:  # the learner's own is whole, never laid over the default
         st["config"].pop(OTHER_ROUND, None)
     deep_merge(st["config"], cfg_changes)
+    bank_at_setup(st, cfg_changes)
     note_set_by_learner(
         st["config"], cfg_changes
     )  # what setup was told counts as the learner's own
@@ -182,6 +185,8 @@ def cmd_init(args):
         out["usage"] = usage_status(st)
         out["extras"] = extras_status(st)
         out["spacing"] = spacing_status(st)
+        if bank_status(st):
+            out["claims_bank"] = bank_status(st)
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
         return out

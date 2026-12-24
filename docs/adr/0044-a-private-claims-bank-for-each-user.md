@@ -7,7 +7,7 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 ## Decision
 
 - **Each user has a bank of their own, and it is private.** Nothing is contributed to anyone else's.
-- **One setting names it**, `config.claims_bank`: `"page"`, the user's own store, or `"owner/name"`, a private GitHub repository. Null, the default for now, leaves a ledger exactly as it was, with the shared bank and its inbox, until those are removed (#839). Moving an existing user is that one setting; a round prepared before it is played and saved after it.
+- **One setting names it**, `config.claims_bank`: `"page"`, the user's own store, or `"owner/name"`, a private GitHub repository. Null leaves a ledger exactly as it was (but see "Who gets one"), with the shared bank and its inbox, until those are removed (#839). Moving an existing user is that one setting; a round prepared before it is played and saved after it.
 - **One layout.** Both places hold the same files under the same paths (`claims/`, `readings/`, `candidates/`). In the work folder they lie as they always have, so what reads claims does not know the place. `bank_place.py` reads the setting, `bank_merge.py` merges, `bank_own.py` and `scripts/bank_repo.py` know the places.
 - **A round never edits the bank: it leaves a document.** The save and the close put what the round adds (claims, readings, live findings, claims in doubt) into the user's store in the same publish as the ledger, and the ledger lists it until it has been merged. So nothing is written before the round is played, a failed write is made again at the next preparation, and a document merged twice adds nothing.
 - **A repository is written by the session**, after the publish: a sparse fetch of the few files, the merge, one commit, a push to the default branch. If somebody pushed first, it fetches and merges again.
@@ -15,6 +15,14 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 - **A page's files have opaque names** (64 parts by a hash of the sub-topic): a tool call shows the names of the files it reads, and a sub-topic's would tell the learner what the next round is on.
 - **Never a public repository.** It is asked of GitHub when the setting is made and before anything is sent, and only the answer "private" is a yes. A place that answers "public" is not read either. The stored setting is checked before it goes into a command.
 - **A bank that is empty or out of reach stops nothing.** The round is written from the sources, and one line says so.
+
+## Who gets one, and when (2026-12-24, #842)
+
+- **A new learner, at setup.** `init` turns claims first on and names their page. It is not a question: they could not answer it. Two short paragraphs say what the bank is, that two helpers and no physician check a dose, and how to set up signing if they want to.
+- **One set up before, at their next round, told once in its closing message.** A ledger already written claims first is moved at the save, before what the round adds is filed; every other at the end of the close, so that the round in hand ends as it began. The move changes two settings and nothing else. `bank_started` in the ledger says that it is settled, so an older engine carries it and nobody is moved twice.
+- **Nobody is moved who has an inbox, a signing page of the owner's kind or a bank already** (the owner stays on the shared bank until he names his own, #846), who turned claims first off, or whose rounds are not prepared ahead, since only those read the bank and add to it.
+
+This turns claims first on for every learner, also with Economy. What a claims-first preparation costs with Economy has not been measured.
 
 ## What a page holds (measured 2026-12-24, #838)
 

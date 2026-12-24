@@ -224,6 +224,25 @@
       "Your rounds could not read these. Add each in the Claude app under Settings, Capabilities, Allowed websites. One leaves this list once it is read, or once you tell your assistant you will not add it.") : "";
   }
 
+  // The learner's own claims bank (page file `bank`, #842): where it lies, how much it holds, what they chose on signing.
+  function bankHTML(){
+    const b = page().bank;
+    if (!b || typeof b !== "object") return "";
+    const n = Number(b.claims) || 0, full = Number(b.full) || 0, w = Number(b.waiting) || 0, days = Number(b.reminder_days) || 0;
+    const repo = typeof b.repo === "string" && b.repo ? b.repo : "", signs = b.signing === "page";
+    const rows = [["Where it is", repo ? "Your private GitHub repository " + repo : "On this page"],
+      ["Claims", repo ? "Counted in the repository, not here" : n ? n.toLocaleString("en") : "None yet: it starts empty"],
+      ["How full", repo ? "" : full >= 100 ? "Large for a page. It still works, and can move to GitHub." : full < 1 ? "Less than 1%" : full + "%"],
+      ["Waiting", w ? (w === 1 ? "What 1 round found" : `What ${w} rounds found`) + " goes in when your next round is prepared" : ""],
+      ["Signing", signs ? "On, and optional" : b.signing ? "On your separate signing page" : "Off"],
+      ["Reminders to sign", b.signing ? days ? (days === 1 ? "At most once a day" : `At most every ${days} days`) : "Never" : ""],
+      ["Doses on cards", b.signed_only === true ? "Only those you have signed" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
+    const ask = (q, label) => F.ui.chat(q, {label});
+    return sec("bank", "Your claims bank", `${kv("bank-kv", rows)}<div class="col">
+      ${signs ? "" : b.signing ? "" : ask("Set up signing on my page", "Set up signing")}${b.signing && days ? ask("Stop reminding me to sign claims", "Stop the reminders") : ""}${ask("Export my claims bank", "Save it as a file")}${full >= 100 ? ask("Move my claims bank to GitHub", "Move it to GitHub") : ""}</div>`,
+      "The medical facts behind your rounds, each with its source. It is yours, it is private, and it grows with every round.");
+  }
+
   // The learner's pages, repositories, tasks and phrases (page file `tools`); null for one who has none of them.
   const listOf = (v) => Array.isArray(v) ? v.filter(x => x && typeof x === "object") : [];
   function toolsHTML(){
@@ -268,7 +287,7 @@
   function render(root){
     const has = !!page().settings;
     root.innerHTML = `<div class="col settings"><div class="top"><h1 class="h1">Settings</h1><p class="lead" id="set-lead"></p><nav class="places" id="places" aria-label="In Settings"></nav></div>
-      ${page().round ? mixHTML() : ""}${has ? extrasHTML() + choiceHTML("spacing") + choiceHTML("usage") + aboutHTML() : ""}${lookHTML()}${phoneHTML()}${dataHTML()}${sitesHTML()}${toolsHTML()}${chatHTML()}
+      ${page().round ? mixHTML() : ""}${has ? extrasHTML() + choiceHTML("spacing") + choiceHTML("usage") + aboutHTML() : ""}${lookHTML()}${phoneHTML()}${dataHTML()}${sitesHTML()}${bankHTML()}${toolsHTML()}${chatHTML()}
       <div class="save-bar" id="save-bar" hidden><p class="status" id="save-status" role="status"></p><div class="save-acts" id="save-acts"><button class="go" type="button" id="save">Save changes</button><button class="link quiet" type="button" id="save-undo">Undo</button></div></div></div>`;
     $("save").addEventListener("click", save);
     $("save-undo").addEventListener("click", async () => {
@@ -282,7 +301,7 @@
     F.names(Object.keys(c.emphasis || {}).concat(Object.keys(c.self_ratings || {}))).then(came => { const at = $("chat"); if (came && at) at.outerHTML = chatHTML(); });
   }
   // the way from the top to what stands further down, for those parts that are there
-  const PLACES = [["extras", "Extras"], ["spacing", "Spacing"], ["about", "About you"], ["look", "Day and night"], ["phone", "Phone icon"], ["data", "Backup"], ["sites", "Websites to add"], ["tools", "Tools"]];
+  const PLACES = [["extras", "Extras"], ["spacing", "Spacing"], ["about", "About you"], ["look", "Day and night"], ["phone", "Phone icon"], ["data", "Backup"], ["sites", "Websites to add"], ["bank", "Claims bank"], ["tools", "Tools"]];
   function places(){
     const at = $("places");
     if (at) at.innerHTML = PLACES.filter(([id]) => $(id) && !$(id).hidden).map(([id, name]) => `<button class="link quiet" type="button" data-place="${id}">${name}</button>`).join("");

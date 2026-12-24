@@ -1584,6 +1584,8 @@ def closed(E, work, args):
             nxt.update({k: again[k] for k in ("mark", "write", "read", "then")})
         return nxt
     say = []
+    if out.get("bank_moved"):  # an existing learner's own claims bank, said once (#842)
+        say.append({"line": out["bank_moved"], "as": "word for word"})
     if out.get("next_block"):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
     if out.get("time_hint"):

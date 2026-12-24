@@ -11,8 +11,9 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
-from .bank_place import own_bank
+from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_place import BANK_OUT, own_bank
+from .bank_start import bank_move_learner, bank_moved_say
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     anki_text,
@@ -110,7 +111,7 @@ from .scheduling import subtopic_problems
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
-from .usage import apply_prefs, figures_status, listening_status, podcast_sources
+from .usage import apply_prefs, claims_first, figures_status, listening_status, podcast_sources
 from .utilities import (
     WORK_FILE,
     CmeError,
@@ -705,6 +706,8 @@ def cmd_save(args):
 
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+    if claims_first(st):  # before what the round adds is filed (#842)
+        bank_move_learner(st)
     left = _save_bank(work, st, rnd, saved_at, warnings)
     commit(
         work,
@@ -1061,6 +1064,10 @@ def cmd_close(args):
     if episodes_check is not None:
         res["testing_listening"] = episodes_check
     left = _close_submit(work, st, info, sid, refl, times, today, res)
+    bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
+    moved = bank_moved_say(st)
+    if moved:
+        res["bank_moved"] = moved
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
