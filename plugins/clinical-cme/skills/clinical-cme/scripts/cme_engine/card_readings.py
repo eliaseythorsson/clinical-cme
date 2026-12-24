@@ -7,29 +7,33 @@ import json
 import os
 import re
 
-from .readings import reading_problem, text_has_figure
+from .readings import reading_digest, reading_problem, text_has_figure, text_holds
 from .usage import helpers_on, signed_only
 from .utilities import iso, parse_date, read_text
 
 # ---------------------------------------------------------------- a card's second reading (#773)
 #
 # With claims first a dose, a threshold or another figure reaches a card once its writer and the
-# checker have each read it in the source (#840). In any other round the author opens no source, so
-# the checker of the round is the first to read it, and a card on a figure needs one more reader.
-# That is the checker of the next round the learner has: another helper, which did not write or
-# check the card. Nothing waits for it, and no helper is started for it alone.
+# checker have each filled in a form of it from the source and the two are equal (readings.py, #840).
+# In any other round the author opens no source, so the checker of the round is the first to read
+# it: it writes its form under the card's verdict line (`reading: {...}`, figure_readings.md §2), and
+# a card on a figure needs one more reader. That is the checker of the next round the learner has:
+# another helper, which did not write or check the card. A card whose first form is missing or not
+# sound needs two of them, in two rounds. Nothing waits for it, and no helper is started for it alone.
 #
 # `save`, `close` and `finish-backfill` take such a card out of what they release (hold_unread) and
 # keep it whole in the ledger's CARDS_REREAD_KEY: {"card", "round": the round that checked it first,
-# "since", "tries", "read": the day a second reading agreed, "released": the round that released it}.
+# "since", "tries", "form": the first reader's form, "form_by": the round of a later first reader,
+# "read": the day a second form agreed, "released": the round that released it}.
 # `turn` hands the oldest CARDS_REREAD_MAX of another round's to the first checker it starts, at a
 # session or when the next round is prepared: CARDS_TO_READ, one JSON line a card, {"id",
-# "statement", "context", "source", "date"}. The checker follows references/figure_readings.md §2 and writes
-# CARDS_READ, one line a card: {"id", "verdict", "says", "reading"} (claims_check.md's). `save` of a round
-# checked at the session, or `finish-prepare`, takes it (take_card_readings): an agreeing reading
-# (readings.reading_problem) and the next `save` releases the card, its source line saying that no
-# physician has signed it; a page that says otherwise, or a reading that gives another figure or
-# other patients, and the card is gone; a source not opened is tried by CARDS_REREAD_TRIES checkers.
+# "statement", "context", "source", "date"}, never the first form. The checker follows
+# figure_readings.md §1 and writes CARDS_READ, one line a card: {"id", "verdict", "says", "reading"}
+# (claims_check.md's). `save` of a round checked at the session, or `finish-prepare`, takes it
+# (take_card_readings): an equal form and the next `save` releases the card, its source line saying
+# that no physician has signed it; a page that says otherwise, or a form that gives another figure
+# or other patients, and the card is gone; one that could not be compared, or a source not opened,
+# is tried CARDS_REREAD_TRIES times.
 # For a learner who requires signatures (`signed_only`) such a card is not released at all: it rests
 # on no claim that could be signed.
 
@@ -47,21 +51,55 @@ def card_statement(card):
     return " ".join(_BLANK_RE.sub(r"\1", str(card.get("cloze") or "")).split())
 
 
-def _as_claim(card, text=None):
-    """The card as readings.py compares a claim: a figure in its text is taken for a dose."""
+def _card_year(card):
     year = re.match(r"(?:19|20)\d\d", str(card.get("date") or ""))
+    return int(year.group(0)) if year else 0
+
+
+def _as_claim(card):
+    """The card as readings.py compares a claim, taken for a dose: its sentence, and those of its
+    context that state a figure."""
+    context = re.split(r"(?<=[.!?])\s+", str(card.get("context") or ""))
+    said = [card_statement(card)] + [t for t in context if text_has_figure(t, _card_year(card))]
     return {
         "kind": "dose",
-        "statement": card_statement(card) if text is None else text,
-        "source": {"year": int(year.group(0)) if year else None},
+        "statement": " ".join(said),
+        "source": {"year": _card_year(card) or None},
     }
 
 
 def card_has_figure(card):
-    """Whether a card states a dose, a threshold or another figure: in its sentence or its context, as
-    the screen of claims_format reads one (#513), or a share that is a limit (`below 40%`)."""
-    year = _as_claim(card)["source"]["year"] or 0
-    return any(text_has_figure(t, year) for t in (card_statement(card), card.get("context") or ""))
+    """Whether a card states a dose, a threshold or another figure, in its sentence or its context
+    (readings.text_has_figure)."""
+    return any(
+        text_has_figure(t, _card_year(card))
+        for t in (card_statement(card), card.get("context") or "")
+    )
+
+
+def card_texts(card):
+    """What a card says as readings.text_holds takes it: its sentence and its context, in both orders."""
+    said, context = card_statement(card), " ".join(str(card.get("context") or "").split())
+    said, context = (x + "" if not x or x[-1] in ".!?:" else x + "." for x in (said, context))
+    return ["%s %s" % (said, context), "%s %s" % (context, said)] if context else [said]
+
+
+def card_holds(card, held):
+    """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
+    figure the card states, and its patients; true of a card that states none (#840)."""
+    return text_holds(card_texts(card), held, _card_year(card), strict=True)
+
+
+def first_form(card, evidence):
+    """The form the round's checker wrote under its verdict line of the card in `evidence` (the text of
+    its files), when it is sound; None without one."""
+    line = r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|.*\n[ \t]+reading:[ \t]*(\{.*\})[ \t]*$"
+    found = re.findall(line % re.escape(card.get("fact") or ""), evidence or "", re.M)
+    try:
+        reading = json.loads(found[-1]) if found else None
+    except ValueError:
+        return None
+    return reading if reading_digest(_as_claim(card), reading) else None
 
 
 def cards_reread(st):
@@ -89,7 +127,7 @@ def _round(rid):
     return m.group(0) if m else str(rid)
 
 
-def hold_unread(st, sid, released, known, today, again=True):
+def hold_unread(st, sid, released, known, today, again=True, evidence=""):
     """(the cards of `released` that may go, how many are held back): a card of round `sid` on a
     figure that only this round's checker has read (`known(card)`: the claims check vouches for it)
     is kept for the next round's checker, or, where signatures are required, not kept. `again`: a save
@@ -109,18 +147,25 @@ def hold_unread(st, sid, released, known, today, again=True):
         if not (again and e["round"] == sid) and e["card"]["fact"] not in facts
     ]
     if not signed_only(st):
-        keep += [{"card": c, "round": sid, "since": iso(today), "tries": 0} for c in held]
+        for c in held:
+            e, form = {"card": c, "round": sid, "since": iso(today), "tries": 0}, None
+            form = first_form(c, evidence)
+            keep.append(dict(e, form=form) if form else e)
     _put(st, keep)
     return go, n
 
 
 def cards_to_read(st, sid):
-    """The entries the checker of round `sid` reads: never one its own round checked first."""
-    return [
+    """The entries the checker of round `sid` reads, those with a first form before the others: never
+    one its own round checked, or read, first."""
+    entries = [
         e
         for e in cards_reread(st)
-        if _round(e["round"]) != _round(sid) and not e.get("read") and not e.get("released")
-    ][:CARDS_REREAD_MAX]
+        if _round(sid) not in (_round(e["round"]), _round(e.get("form_by")))
+        and not e.get("read")
+        and not e.get("released")
+    ]
+    return sorted(entries, key=lambda e: "form" not in e)[:CARDS_REREAD_MAX]
 
 
 def _entry_id(e):
@@ -169,15 +214,16 @@ def _answers(path):
 
 
 def _second_verdict(e, x):
-    """`read`, `gone` or None (try again) for the entry `e` by the checker's line `x`."""
+    """`read`, `first` (a sound form, and none before it), `gone` or None (try again) for the entry `e`
+    by the checker's line `x`."""
     if not x or x.get("verdict") not in ("confirmed", "changed", "overstated"):
         return None
     if x["verdict"] != "confirmed":
         return "gone"
-    card = e["card"]
-    text = "%s %s" % (card_statement(card), card.get("context") or "")
-    why = reading_problem(_as_claim(card, text), x.get("reading"))
-    return "read" if why is None else None if why in ("reading", "form") else "gone"
+    why = reading_problem(_as_claim(e["card"]), e.get("form"), x.get("reading"))
+    if why in (None, "first"):
+        return why or "read"
+    return None if why in ("reading", "form") else "gone"
 
 
 def take_card_readings(folder, st, sid, today):
@@ -203,6 +249,9 @@ def take_card_readings(folder, st, sid, today):
         if said == "read":
             n["agreed"] += 1
             keep.append(dict(e, read=iso(today)))
+        elif said == "first":
+            n["again"] += 1
+            keep.append(dict(e, form=got[_entry_id(e)]["reading"], form_by=sid))
         elif said is None and tries + 1 < CARDS_REREAD_TRIES:
             n["again"] += 1
             keep.append(dict(e, tries=tries + 1))

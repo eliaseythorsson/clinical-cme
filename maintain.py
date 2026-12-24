@@ -265,7 +265,8 @@ CHECKER_OPTIONAL = (
     "evidence_rows.md",
     "standards_evidence.md",
     "evidence_scope.md",
-    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
+    "figure_form.md",  # #840, #773: a card on a figure, or cards of earlier rounds
+    "figure_readings.md",
 )
 # the author reads these always (author.md §1) ...
 AUTHOR_ALWAYS = (
@@ -295,7 +296,8 @@ ROUND_CHECK = (
     "round_check.md",
     "solver.md",
     "claims_check.md",
-    "figure_readings.md",  # #840: the second reading of a dose, threshold or figure
+    "figure_form.md",  # #840: the second reading of a dose, threshold or figure
+    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
     "item_check.md",
     "standards_region.md",
     "standards_kits.md",
@@ -367,7 +369,7 @@ READING_LOAD = (
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
-        ("author.md", "author_claims.md", "standards_kits_claims.md")
+        ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
@@ -388,7 +390,8 @@ READING_LOAD = (
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
-    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4500),
+    # +150 (#838): the command `bank`
+    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4650),
     (
         "Lookup: one command (the largest of the generated files, one per command)",
         (LARGEST_COMMAND_FILE,),
@@ -405,6 +408,7 @@ READING_LOAD = (
     ("Lookup: a field of the ledger", ("state_layout.md",), 17500),
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
     ("Lookup: the learner's own claims bank", ("claims_bank.md",), 2500),
+    ("Request: the claims bank exported or moved", ("claims_bank_move.md",), 2250),
     ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),

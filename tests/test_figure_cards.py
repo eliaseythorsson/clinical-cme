@@ -29,7 +29,7 @@ CONTEXT = "When a widget hums."
 EARLIER = "widget/humming/torque"
 AGREES = {
     "figures": [{"n": "5.5", "sign": ">", "unit": "mmol/L"}],
-    "who": "adults on widgetol",
+    "who": "adults",
 }
 
 
@@ -37,7 +37,9 @@ def held(fact=EARLIER, rnd="S0000", **more):
     c = dict.fromkeys(cme.CARD_SHAPE)
     c.update(fact=fact, cloze=CUT, context=CONTEXT, source=CHECKED_SOURCE, date="2021", tags=["X"])
     c.update(status="verified", topic="HEME-01", session=rnd, update=False, item="Q1")
-    return dict({"card": c, "round": rnd, "since": "2026-12-20", "tries": 0}, **more)
+    return dict(
+        {"card": c, "round": rnd, "since": "2026-12-20", "tries": 0, "form": AGREES}, **more
+    )
 
 
 def with_figure(rnd, **fields):
@@ -140,6 +142,9 @@ def test_the_same_helper_twice_is_one_reading(tmp_path):
             0,
         ),
         ({"verdict": "confirmed"}, 1),  # no reading written: asked again
+        # what the card does not say, or in no list of the form's: never agreed, and asked again
+        ({"verdict": "confirmed", "reading": dict(AGREES, names=["about"])}, 1),
+        ({"verdict": "confirmed", "reading": dict(AGREES, figures=[])}, 1),
         ({"verdict": "unreachable", "tried": "x"}, 1),
         ({"verdict": "yes"}, 1),
     ],
@@ -326,3 +331,92 @@ def test_the_checker_of_a_round_prepared_ahead_reads_them_and_its_save_releases(
     st = {"cards_reread": [e], "config": {}}
     (c,) = cme.release_reread(st, "S0007", DAY, lambda e: False)
     assert c["session"] == "S0007" and c["signed"] is False
+
+
+# ---- the two forms -----------------------------------------------------------------------------------
+
+
+READS = "\n  reading: %s"
+
+
+def test_the_rounds_own_checker_fills_in_the_first_form(tmp_path):
+    """Under its verdict line; one that is not what the card says is none."""
+    for name, reading, kept in (
+        ("sound", AGREES, True),
+        ("other", dict(AGREES, who="children"), False),
+        ("none", None, False),
+    ):
+        (tmp_path / name).mkdir()
+        rnd = with_figure(Round(tmp_path / name).setup())
+        path = Path(rnd.p("evidence_questions.md"))
+        text = path.read_text(encoding="utf-8")
+        (line,) = [x for x in text.splitlines() if x.startswith("- %s |" % FACT)]
+        said = line + (READS % json.dumps(reading) if reading else "")
+        path.write_text(text.replace(line, said), encoding="utf-8")
+        out = rnd.save()
+        (e,) = ledger(rnd)["cards_reread"]
+        assert (e.get("form") == AGREES) is kept and FACT not in facts(rnd), name
+        assert out["cards"]["released"] == 2, name
+
+
+def answer(folder, st, sid, reading):
+    folder.mkdir(exist_ok=True)
+    assert cme.write_cards_to_read(str(folder), st, sid)
+    (row,) = [json.loads(x) for x in (folder / cme.CARDS_TO_READ).read_text().splitlines()]
+    assert "form" not in row and "reading" not in row  # the reader is blind to the first
+    line = {"id": row["id"], "verdict": "confirmed", "reading": reading}
+    (folder / cme.CARDS_READ).write_text(json.dumps(line), encoding="utf-8")
+    return cme.take_card_readings(str(folder), st, sid, DAY)
+
+
+def test_a_card_nobodys_form_is_kept_of_needs_two_later_readers(tmp_path):
+    e = held()
+    del e["form"]
+    st = {"cards_reread": [e], "config": {}}
+    assert answer(tmp_path, st, "S0002", AGREES) == {"agreed": 0, "dropped": 0, "again": 1}
+    assert cme.release_reread(st, "S0002", DAY, lambda e: False) == []
+    assert cme.cards_to_read(st, "S0002") == []  # not by the same reader again
+    assert answer(tmp_path, st, "S0003", AGREES)["agreed"] == 1
+    assert len(cme.release_reread(st, "S0003", DAY, lambda e: False)) == 1
+
+
+@pytest.mark.parametrize("first", ["his own", "the same", "none"])
+def test_no_wrong_pair_of_the_reviews_releases_an_earlier_card(tmp_path, first):
+    from test_two_readings import THROUGH_TO_THE_CARD, form
+
+    for n, (said, right, wrong, who) in enumerate(THROUGH_TO_THE_CARD):
+        people = "children" if "children" in said else "adults on widgetol"
+        wrong = form(wrong, who or people)
+        e = held(form={"his own": form(right, people), "the same": wrong, "none": None}[first])
+        e["card"].update(cloze=said.replace("ive", "{{c1::ive}}", 1), context="")
+        st = {"cards_reread": [e], "config": {}}
+        for sid in ("S0002", "S0003", "S0004"):
+            if cme.cards_to_read(st, sid):
+                assert answer(tmp_path / str(n), st, sid, wrong)["agreed"] == 0, said
+        assert cme.release_reread(st, "S0005", DAY, lambda e: False) == [], said
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "biweekly",
+        "t.d.s.",
+        "Q3W",
+        "quarterly",
+        "weekly, never daily",
+        "twice as much",
+        "bd",
+        "nightly",
+    ],
+)
+def test_how_often_alone_is_a_figure(said):
+    for limit in (
+        "aged sixty or over",
+        "at least three times",
+        "more than two",
+        "at a pH below seven",
+    ):
+        assert cme.card_has_figure({"cloze": "Give {{c1::widgetol}} %s." % limit})
+    assert cme.card_has_figure({"cloze": "Give {{c1::widgetol}} %s." % said})
+    assert cme.card_has_figure({"cloze": "Start {{c1::widgetol}} at a score of four or more."})
+    assert not cme.card_has_figure({"cloze": "{{c1::Widgetol}} binds IL-6, e.g. in covid-19."})

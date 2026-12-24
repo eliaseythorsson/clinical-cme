@@ -1084,7 +1084,8 @@ def card_released_as(v, plain, card, plan):
     (unsigned_plain), one that lacks only the signature, by the claims check of this very round
     (read_twice); None for any other."""
     if v["verdict"] == "verified":
-        return v
+        # the claims check itself had it wait: the line was changed since
+        return None if (card_signature(card, plan) or {}).get("waits") else v
     lacks = v["verdict"] == "waiting" and v.get("unsigned") and read_twice(card, plan)
     return v if plain and lacks else None
 
@@ -1323,7 +1324,10 @@ def cards_line(name, counts):
     """A warning on a part's cards that will not be released: counts only."""
     held = []
     for key, words in (
-        ("waiting", "waiting for a physician's signature or a second reading that agrees"),
+        (
+            "waiting",
+            "waiting for a physician's signature, a second reading that agrees or a text that says its claim's figure",
+        ),
         ("dropped", "dropped by the source check"),
         ("missing", "without a verdict"),
         ("out_of_form", "with a verdict out of form"),
@@ -1468,7 +1472,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                     )
                 )
             continue
-        if verdict["verdict"] != "verified" and not goes:
+        if not goes and not (verdict["verdict"] == "verified" and c.get("requested")):
             n["unchecked"] += 1
             continue
         if keeps_mark(c, marked, gated):
@@ -1578,7 +1582,14 @@ def cards_second_reading(work, st, sid, today, cards, plan, warnings):
     if caps_off(card_caps(st)):
         return cards
     released, counts = cards or ([], None)
-    go, held = hold_unread(st, sid, released, lambda c: HELD in c or card_vouched(c, plan), today)
+    go, held = hold_unread(
+        st,
+        sid,
+        released,
+        lambda c: HELD in c or card_vouched(c, plan),
+        today,
+        evidence=evidence_text(work),
+    )
     if held:
         why = (
             "were not released: the learner requires a physician's signature on one, and it rests on "
@@ -1602,6 +1613,12 @@ def cards_second_reading(work, st, sid, today, cards, plan, warnings):
     if more:
         counts["read_twice"] = len(more)
     return go + more, counts
+
+
+def evidence_text(work):
+    """The round's evidence files as one text, a requested card's last."""
+    paths = [in_work(work, name) for name in list(EVIDENCE_FOR.values()) + [REQUEST_EVIDENCE]]
+    return "\n".join(read_text(p) for p in paths if p)
 
 
 def card_vouched(card, plan):
@@ -1819,7 +1836,7 @@ def requested_at_close(work, doc, sid, today, warnings, st):
         c.pop(HELD, None)
     have = {c.get("fact") for c in doc.get("cards") or []}
     new = [c for c in got[0] if c["requested"] and c["fact"] not in have]
-    new = _asked_read_twice(st, sid, today, new, warnings)
+    new = _asked_read_twice(work, st, sid, today, new, warnings)
     if new:
         doc["cards"] = list(doc.get("cards") or []) + new
         note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
@@ -1835,13 +1852,14 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     return len(new)
 
 
-def _asked_read_twice(st, sid, today, new, warnings):
+def _asked_read_twice(work, st, sid, today, new, warnings):
     """Of the cards asked for after `save`, those that may go; one on a figure waits (#773), beside
     those of the round that wait already."""
     before = cards_reread(st)
     waits = {e["card"]["fact"] for e in before if e["round"] == sid}
     new = [c for c in new if c["fact"] not in waits]
-    go, held = hold_unread(st, sid, new, lambda c: False, today)
+    evidence = evidence_text(work)
+    go, held = hold_unread(st, sid, new, lambda c: False, today, evidence=evidence)
     if before or CARDS_REREAD_KEY in st:
         st[CARDS_REREAD_KEY] = before + [e for e in cards_reread(st) if e not in before]
     if held:
@@ -2039,6 +2057,7 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
             )
         elif unsigned:
             entry["unsigned_ok"] = entry["made"]  # the day its check was made
+            entry[TWICE] = True
             if c["fact"] in gone:
                 entry["released"] = sid
         keep.append(entry)
@@ -2138,6 +2157,7 @@ CARDS_UNSIGNED_MAX = 500  # beyond it the oldest go, and keep their mark
 UNSIGNED_OK_DAYS = 7  # the weekly audit reads the bank again
 CARD_UNSIGNED = "unsigned"  # on a released card, outside CARD_SHAPE like CARD_FIGURE
 UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] "  # deck.html holds the same
+TWICE = "twice"  # on a waiting card with `unsigned_ok`: two forms of its figures were equal (#840)
 PLAIN = "plain"  # on an entry of `cards_unsigned`: its card carries no mark (#840)
 PLAIN_READ = 12  # sub-topics whose bank files one preparation reads for the entries that are PLAIN
 HELD = "_held"  # on a card within `save` alone: the claims whose signature it lacks (take_held)
@@ -2211,6 +2231,8 @@ def release_unsigned_cards(st, sid, today, have=(), plain=False):
             or not (e.get("released") == sid or unsigned_ok_stands(e, today))
             or e["card"]["fact"] in known
             or claims_moved(st, e["card"])
+            # an older engine's word for it compared no forms: only the owner's mark goes on it
+            or (plain and e.get(TWICE) is not True)
         ):
             keep.append(e)
             continue
@@ -2270,11 +2292,12 @@ def settle_unsigned_cards(st, doc, today):
                 n += 1
                 continue
             now = iso(today) if e["card"]["fact"] in ok else None
-            if now != e.get("unsigned_ok"):  # judged anew: a day later is a later date
+            # judged anew: a day later is a later date
+            if now != e.get("unsigned_ok") or bool(now) != bool(e.get(TWICE)):
                 n += 1
-                e = {k: v for k, v in e.items() if k != "unsigned_ok"}
+                e = {k: v for k, v in e.items() if k not in ("unsigned_ok", TWICE)}
                 if now:
-                    e["unsigned_ok"] = now
+                    e["unsigned_ok"], e[TWICE] = now, True
                     judged_with(e, doc)
         keep.append(e)
     if n:

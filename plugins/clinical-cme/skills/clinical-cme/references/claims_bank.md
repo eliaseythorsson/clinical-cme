@@ -33,5 +33,7 @@ signature means that they read the claim against its source; nothing waits for i
 the entries and carries them into the bank by itself. The close's line on what waits comes at most every
 `signing_reminder_days` (7; 0: never): set it as they ask, off with `claims_signing` null.
 
+Export it, or move it from the page to GitHub: `claims_bank_move.md`.
+
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
 `claims` and `bytes` (from the ledger's `claims_page`).

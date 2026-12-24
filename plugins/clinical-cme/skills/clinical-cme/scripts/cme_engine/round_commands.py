@@ -11,7 +11,7 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
 from .bank_place import own_bank
 from .blueprint import bp_topics, topic_domain
 from .cards import (
@@ -104,7 +104,13 @@ from .lint import (
 )
 from .listen import note_cases
 from .network import suggest_network, take_network
-from .prepared import close_submission, round_claims, round_paper_notes, round_submission
+from .prepared import (
+    close_submission,
+    round_claims,
+    round_claims_used,
+    round_paper_notes,
+    round_submission,
+)
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -646,6 +652,7 @@ def cmd_save(args):
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    _note_claims_used(doc, work, rnd, warnings)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
@@ -750,6 +757,7 @@ def _save_bank(work, st, rnd, created, warnings):
     nothing to add. The round is saved whatever happens here."""
     if not own_bank(st):
         return []
+    listed = st.get(BANK_OUT)
     try:
         doc = round_submission(work, st, rnd, created, warnings)
         if not doc:
@@ -757,6 +765,8 @@ def _save_bank(work, st, rnd, created, warnings):
         rel, doc = bank_leave(st, _for_bank(doc))
         save_json(doc, os.path.join(work, CLAIMS_SUBMISSION_FILE))  # the close reads it
     except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#612)
+        if st.get(BANK_OUT) is not listed:  # nothing is listed that is not there
+            st[BANK_OUT] = listed or []
         warnings.append(
             "the round's claims were not kept for the claims bank (%s): the round is saved; "
             "nothing else depends on it" % type(exc).__name__
@@ -919,6 +929,19 @@ def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
         )
     if cards is not None:
         doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
+
+
+def _note_claims_used(doc, work, rnd, warnings):
+    """What the round took from the whole claims bank, in the session document alone (#803)."""
+    try:
+        used = round_claims_used(work, rnd)
+    except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
+        used = None
+        warnings.append(
+            "what the round took from the claims bank was not noted (%s)" % type(exc).__name__
+        )
+    if used:
+        doc["claims_used"] = used
 
 
 def _note_saved_cards(work, info, st, sid, cards, plan_path, today):

@@ -12,7 +12,7 @@ import re
 import sys
 import zlib
 
-from .bank_own import bank_publish, signatures_leave
+from .bank_own import bank_large_say, bank_publish, signatures_leave
 from .bank_place import own_bank
 from .card_readings import take_card_readings
 from .cards import (
@@ -44,7 +44,9 @@ from .claims_checks import (
     checks_bank_points,
     checks_cited,
     checks_compose,
+    checks_forms,
     checks_listed,
+    checks_read_differently,
     checks_readings,
     checks_submission,
 )
@@ -63,6 +65,7 @@ from .claims_format import (
 )
 from .claims_search import claims_found_ok
 from .claims_signing import signs_claims
+from .claims_used import SIDE_KEY, claims_used, side_searches
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
@@ -100,6 +103,7 @@ from .lint import (
 )
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
+from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -635,6 +639,8 @@ def cmd_finish_prepare(args):
             signing=signs_claims(st),
             signed_only=signed_only(st),
             helpers=helpers_on(st),
+            forms=forms_before(st, st.get("next_id")),
+            kept=kept_readings(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -1019,16 +1025,26 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             out["deck"] = sent
 
     claims_out = plan.get("claims_first") is True and not args.no_evidence
-    secret = None
+    secret = noted = None
     if claims_out:  # the learner's claims secret, kept in the ledger from now on (issue #422)
         secret = claims_secret(st, info)
         if st.get("claims_secret") != secret:
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
+        noted = note_figure_forms(  # what this round's readers read of its figures (#840)
+            st,
+            st.get("next_id"),
+            checks_forms(
+                os.path.join(work, NEXT_DIR), helpers_on(st), forms_before(st, st.get("next_id"))
+            ),
+            today_from(args),
+        )
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
     banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
+    if bank_large_say(info, st):
+        out["bank_large"] = bank_large_say(info, st)
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
     # what the checker read of earlier rounds' cards on a figure (#773): the next save releases them
@@ -1071,6 +1087,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not marked
         and not settled
         and not twice
+        and not noted
         and not banked
         else NEUTRAL,
         guidelines=doc,
@@ -1168,7 +1185,10 @@ def _write_claims_out(work, info, st, today):
         carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
         publish_text(work, rel, carry["claims"])
         out["file"] = rel
-    readings, read = checks_readings(folder, today, rnd, parts=of_readings, helpers=helpers_on(st))
+    forms = forms_before(st, sid)
+    readings, read = checks_readings(
+        folder, today, rnd, parts=of_readings, helpers=helpers_on(st), forms=forms
+    )
     rel = readings_path(sid)
     kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
     read.update(file=None, kept=len(kept))
@@ -1197,7 +1217,15 @@ def _write_claims_out(work, info, st, today):
         }
         if held:
             part["held"] = held
-        if part["claims"] or part["readings"] or held:
+        # those the checker read differently, whether or not its words made a reading: a search
+        # while grading gives none of them (claims_search.py)
+        doubted = checks_read_differently(folder, sealed, bank)
+        if doubted:
+            part["doubted"] = doubted
+        side = side_searches(folder, sealed)  # sealed until the save (issue #803)
+        if side:
+            part[SIDE_KEY] = side
+        if part["claims"] or part["readings"] or held or doubted or side:
             own["parts"][sealed] = part
     return (
         out,
@@ -1276,6 +1304,20 @@ def drop_round_claims(work):
 SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": SEALED_FILES[1]}
 
 
+def _graded_parts(rnd):
+    """The sealed files of the parts that the round as recorded has an item of."""
+    return {
+        SUBMISSION_PARTS.get(it.get("type"))
+        for it in rnd.get("items") or []
+        if isinstance(it, dict)
+    }
+
+
+def round_claims_used(work, rnd):
+    """The session document's `claims_used` (claims_used.py), None with nothing to say."""
+    return claims_used(round_claims(work), _graded_parts(rnd))
+
+
 def round_submission(work, st, rnd, created, warnings=None):
     """With a bank of the learner's own (ADR 0044) the document alone, with its `id`: the caller
     leaves it in the store (bank_own.bank_leave), and nothing here goes to an inbox. Otherwise:
@@ -1297,11 +1339,7 @@ def round_submission(work, st, rnd, created, warnings=None):
     parts = round_claims(work) if place or inbox else None
     if not parts:
         return None
-    graded = {
-        SUBMISSION_PARTS.get(it.get("type"))
-        for it in rnd.get("items") or []
-        if isinstance(it, dict)
-    }
+    graded = _graded_parts(rnd)
     claims, readings = [], []
     left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed

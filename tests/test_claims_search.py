@@ -109,6 +109,14 @@ def test_synonyms_spellings_drug_names_and_narrower_subjects_are_found(w):
     assert ids(out, 2) == ["a2"]  # in the other spelling; not every claim on sprockets
 
 
+def test_a_claims_own_subjects_find_it_whatever_its_words(w):
+    tagged = say("b1", "Turn it off at night.", subjects=["widget jam"])
+    bundle(w, [say("b2", "The jammed widget is freed by hand."), tagged])
+    assert set(ids(search(w, "widget jam"))) == {"b1", "b2"}
+    assert set(ids(search(w, "widget"))) == {"b1", "b2"}  # under it
+    assert ids(search(w, "night")) == ["b1"]  # words alone
+
+
 def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     bundle(w, [say("c1", "Widgets hum.", "corroborated"), say("c2", "Widgets rattle.")])
     one, two = search(w, "widget")["searches"][0]["claims"]
@@ -116,6 +124,9 @@ def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     assert two["uses"] == dict(two["uses"], teach=True, key=False) and two["uses"]["why"]
     for k in ("statement", "source", "url", "locator", "kind", "tier", "standing", "point"):
         assert one[k]
+    assert "type" not in one
+    bundle(w, [say("c1", "Widgets hum.", type="guideline")])
+    assert search(w, "widget")["searches"][0]["claims"][0]["type"] == "guideline"
     assert one["source_type"] == "guideline or product text"
     assert "anchor" not in one and "if_confirmed" not in one
 
@@ -627,7 +638,14 @@ def drawn_id(w):
     return next(i for i in ids if cme.claim_reread_draw(i, rnd) < 0.02), rnd
 
 
-def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path):
+@pytest.mark.parametrize(
+    "says",
+    [
+        "The page says that they are never oiled.",
+        "See https://example.org/oil: never.",  # out of form as a reading: it goes nowhere
+    ],
+)
+def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path, says):
     """Its reading waits in the work folder until the save, so the bank still calls the claim
     corroborated; the examiner must not settle an answer on it. Nothing is said of it."""
     nxt = Next(tmp_path).setup(config={"claims_first": True})
@@ -644,7 +662,7 @@ def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grad
     cited_round(folder)
     kit = read(folder, "kit_case.md")
     write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % cid, 1))
-    changed = {"id": cid, "verdict": "changed", "says": "The page says that they are never oiled."}
+    changed = {"id": cid, "verdict": "changed", "says": says}
 
     def checked():
         with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:

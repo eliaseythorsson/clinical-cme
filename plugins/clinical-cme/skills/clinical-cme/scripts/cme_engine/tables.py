@@ -204,14 +204,12 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
-        "questions, a "
-        "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
-        "work "
+        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
+        "round's **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -243,8 +241,9 @@ COMMANDS = (
         "next `turn` "
         "starts the round with the options given, its first `say` line that the reflection is "
         "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input under "
-        "that label, refused in one line (why, and the labels the phase takes) where the phase "
+        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "or with `--sent`: the app's copy, ADR 0047) under that label, "
+        "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
         "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the "
         "learner ends the "
@@ -1043,6 +1042,20 @@ COMMANDS = (
         "a `note`, and an old `topic_cards.json` is removed. Writes nothing to the publish set.",
     ),
     (
+        "`bank --work W [--bring \\| --export FILE \\| --copy-to OWNER/NAME \\| --switch OWNER/NAME "
+        "\\| --drop-page]`",
+        "The learner's own claims bank as a whole (ADR 0044; `claims_bank_move.md`). With no option: "
+        "`claims_bank`, as `settings` prints it. `--bring`: also `read` (files of the store, each with "
+        "its `save`, and `call` when they need more than one read call) and `run` (a line of "
+        "`bank_repo.py`, for a repository). `--export`: a zip of the bank's files, `claims` and "
+        "`readings` counted; stops when a part did not come. `--copy-to`: prints `run`, which copies a "
+        "page bank into a private repository and compares the two. `--switch`: names that repository "
+        "in `config.claims_bank`, only when they were the same and the page's bank has not changed "
+        "since; the page's copy is kept. `--drop-page`: empties that copy, in two steps: "
+        "the first prints `run`, which brings the repository again, and the same line then empties the "
+        "copy if the repository still holds its claims. The last two write the ledger; a prepared round stands.",
+    ),
+    (
         "`claims --work W [--plan PLAN] [--fetched]`",
         "The claims bank's claims for each item of a plan prepared ahead (issue #401, ADR 0032; "
         "`author_claims.md` §2), only with `claims_first` on (off: `claims_first` false and a "
@@ -1071,19 +1084,25 @@ COMMANDS = (
         "readings and writes `claims_plan.json` beside the plan: per item (`item`, `slot`, "
         "`topic`, "
         "`subtopic`, `bank_file`) its sub-topic's claims in use (checked, corroborated, signed, "
-        "contested), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
+        "contested; of more than 20, or more than 4,500 characters of statements, the best: at most "
+        "2 contested, 6 doses or figures that may carry a key, the numbered points' in turn, then the "
+        "sub-topic's own most like the item; `more` then counts those left out: `claims`, `of_them` "
+        "the doses, thresholds and contraindications, and, each with the `likest` ten by id and what "
+        "they are `about`, `contested`, `disputed` and `signed`, the last two with the `others`' ids; "
+        "and `set_aside`), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
         "`uses` (`key`, `teach`, `card`, `why`: in this round as the bank stands) and `reread` "
         "(issue #422, ADR 0033: whether this round reads it again, drawn by `claim_reread` seeded "
         "by the claim and the round's HMAC name, contested always, and with `config.claims_reread` "
         "on three more that are due: doses and thresholds not signed first, then the least "
-        "recently read, a signed one about one in ten; only from the files fetched), with "
+        "recently read, a signed one about one in ten; only claims offered), with "
         "`reread_why` (`drawn`, `contested`, `due`) and `if_confirmed` (what it may do once the "
         "claims checker confirms it: a key included) when it is; `points` (per numbered decision "
-        "point of the plan, the ids that hold for it: the sub-topic's and the point's own) and "
+        "point of the plan, the ids offered that hold for it: the sub-topic's and the point's own) and "
         "`set_aside` (withdrawn, lapsed, or read differently by this round already: `id`, "
-        "`point`, `standing` only). A learner without `claims_secret` in the ledger gets one in "
-        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims`, "
-        "`set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
+        "`point`, `standing` only, the first ten; the other ids last in the file, `set_aside_ids`). "
+        "A learner without `claims_secret` in the ledger gets one in "
+        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims` "
+        "(offered), `more` (left out), `set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
         "`readings_passed_over`, `reread` (`drawn`, `contested`, `due`), `claims_reread`, and, "
         "when a file failed to come and the bank did not say that it has none (404), "
         "`not_fetched` with a `note`: run the script once more. "
@@ -1109,7 +1128,8 @@ COMMANDS = (
         "under `edited` and dropped, never released with the old text. Without `signed_only` "
         "`unsigned` names those that lack only the signature of a figure two readings agree on; "
         "`settled` says of each card released on one (#756, #840) whether its claims are now "
-        "`signed`, in `doubt` or `open`, on or off. `signed_later`: how many cards released on "
+        "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
+        "says another figure than their claims. `signed_later`: how many cards released on "
         "claims nobody had signed are signed now. The script's last line fetches the whole "
         "bank's bundle, which `claims-search` reads; `bundle` says whether it is there (issue "
         "#801). Writes nothing to the publish set. With "
@@ -1140,11 +1160,14 @@ COMMANDS = (
         "`claims` gives them, and what was found is kept in `next/claims_found.json`, from which "
         "the round's checks take each claim it cites; sealed with the round. Without it: noted in "
         "`claims_searches.jsonl`. Reads `W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
-        "that did not come whole, `bank` null, `say`, and `run`, the shell line that fetches it: "
+        "that did not come whole, `bank` null, `say`, and `run`, the shell line that brings it: "
         "the engine never goes to the network. The first call on a new bundle builds its index "
         "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
         "more, and failing that `say` is to go on without), `--index` that alone, as "
-        "the fetch line does. `--subtopic S`: among claims that say as much, those of that "
+        "the fetch line does. With a bank of the learner's own (`claims_bank`) that bank alone: a "
+        "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
+        "that are here, `bank.note` saying so when not all are. "
+        "`--subtopic S`: among claims that say as much, those of that "
         "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
     ),
@@ -1651,10 +1674,9 @@ WORK_FILES = (
     ("`verify.json`", "`verify`", "`testing-note`"),
     (
         "`times.json`",
-        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round "
-        "happened"
-        " (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
-        "--label end-round`) and `load` (§1.3)",
+        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step happened "
+        "(§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
+        "--label end-round`) and `load` (§1.3), `copies`",
         "`save`, `close`, `usage-note`",
     ),
     (

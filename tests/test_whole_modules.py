@@ -95,3 +95,15 @@ def test_the_tool_runs_from_a_copy_of_its_files_alone(tmp_path):
         text=True,
     )
     assert got.returncode == 0, got.stderr
+
+
+def test_the_two_long_briefs_stay_short_and_name_the_same_faults():
+    # #826: a brief that grows too long loses its force. A new rule makes room for itself
+    reader, reviewer = (read("docs", "whole-pass", f) for f in ("reader.md", "reviewer.md"))
+    assert len(reader.split()) <= 1283 and len(reviewer.split()) <= 638
+    numbers = [re.findall(r"^(\d+)\. ", text, re.M) for text in (reader, reviewer)]
+    assert numbers[0] == numbers[1] == [str(n) for n in range(1, 13)]
+    items = re.split(r"^\d+\. ", reader.split("**Twelve faults")[1], flags=re.M)[1:]
+    # an example with each: in italics, or for fault 8 the wordings themselves
+    assert all("*" in x.replace("**", "") for n, x in enumerate(items, 1) if n != 8)
+    assert items[7].count('"') >= 6

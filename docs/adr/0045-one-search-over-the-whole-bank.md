@@ -16,8 +16,7 @@ for both words it found ten claims. The words are the problem, not the index.
   both spellings, drug names, and the broader labels it falls under. A claim may carry one to six
   labels (`subjects`), and only labels of the list. A label is added to the list first and used
   second; nobody invents one on a claim. A claim without labels stays valid and is found by its
-  words. The list and the search come first; the claim format and the bank's check take the field
-  with #802, and until then a label in a bank file is not read.
+  words.
 - **One command for every role, `claims-search`.** A few words in; at most eight claims out, from
   any branch, each with its statement, source, kind, standing, point and what it may do in this
   round, or a plain line that there is none. Withdrawn and lapsed claims never come; a contested one says it is to be read
@@ -50,6 +49,10 @@ for both words it found ten claims. The words are the problem, not the index.
   that the file holds: one the bank has since withdrawn leaves it, and the author is told. The
   file carries a seal under the learner's own secret, since the author writes in the same folder
   and a claim's standing must be the engine's word.
+- **The author's searches are the list of side problems** (2026-12-24, #803): the author names no
+  list elsewhere that a later step would have to trust. They travel inside the prepared round, by
+  part, and `save` writes them into the session document (`claims_used`) with how many cited claims
+  come from another sub-topic than the part's items, for the parts played only.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
 
@@ -68,10 +71,27 @@ A plugin installed before it would so lose every claim of a sub-topic at the fir
 The bank's own part (`subjects.txt`, its check, the bundle) puts the field on no claim and may be
 merged once the engine is.
 
+In a private bank (ADR 0044) the order is the same, for the installs that read that bank: the owner's
+plugin on every device and in every scheduled task first, then a first labelled claim. An install that
+is older reads the files that hold no label as before, and refuses each file that holds one.
+
 From this version on, what is read from the bank is cut to the fields the engine knows, so the next
 new field needs no such order. A field that restricts what a claim may do still does: an older
 engine does not see it, so the claim's standing must say it too. A new value of a known field (a
 new kind) is a fault of its line as before, and refuses the file.
+
+## A bank of the learner's own (2026-12-24, #844; ADR 0044)
+
+- **No bundle is published.** A private repository runs no workflow for it, and a round cannot fetch
+  from a public address. `scripts/bank_repo.py bundle` brings the repository's claims and readings
+  and writes the same file in the work folder; the script line that fetches the plan's claims does
+  it last, and a session that has none (the one that grades) is given the line by `claims-search`.
+  It names no sub-topic, and its failure stops nothing.
+- **The file says whose it is** (`place`). One of another bank is never searched: not the public
+  bank's for a learner with their own, nor the other way.
+- **A bank on the page** is searched in the parts that the session holds, which the answer says, with
+  how many there are: to bring all of them through tool calls would cost more than a search gives. A
+  bank that is to be searched whole belongs in a repository, or in a folder store.
 
 ## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
 
@@ -93,6 +113,22 @@ and all 32 one among the eight. The floor is one below each; the bank's `bundle`
 on every build. It judges a claim by what its statement says, not by its id, so that it holds
 while the bank grows. It holds nothing back: a red benchmark is for a person to read, and the
 newest claims are published all the same.
+
+At 50,000 and 150,000 made-up claims (2026-12-24, processor time; `python3 tests/test_scale.py N`,
+in either repository). The limits are held by a test at 50,000 in each:
+
+| | 50,000 | 150,000 | limit at 50,000 |
+|---|---|---|---|
+| preparing: seven items on the largest sub-topics (`claims --fetched`) | 3.5 s | 11.5 s | 20 s |
+| the index, once a round | 3.6 s | 9.8 s | 20 s |
+| eight searches in one call | 0.6 s | 1.5 s | 5 s |
+| `check.py` | 5.2 s | 13.5 s | 30 s |
+| the signing list (`build_queue.py`) | 10.3 s | 26.4 s | 30 s |
+| the bundle | 6.6 s | 19.2 s | 40 s |
+| weekly: sample / file 50 readings / lapse 20 editions / demote | 6 / 18 / 13 / 10 s | 16 / 41 / 27 / 27 s | 30 / 60 / 60 / 60 s |
+
+The bank's tools took 834 MB at 150,000. Whether the search finds the right claims among real ones is
+another question: the benchmark is to be run again once they are in.
 
 ## Considered
 

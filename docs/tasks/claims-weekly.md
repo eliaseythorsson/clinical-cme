@@ -1,5 +1,8 @@
 # Task: claims weekly
 
+_The task that runs today, on the public bank. When the owner makes it again for his private bank it
+follows [claims-weekly-private.md](claims-weekly-private.md) instead (#843), which reads step 5 here._
+
 Sunday about 22:41 (Atlantic/Reykjavik). One session, one report. It keeps the claims bank
 (`eliaseythorsson/clinical-cme-claims`) moving: housekeeping, 60 bank claims read again against
 their pages, and the owner's comments on the signing page.
@@ -136,6 +139,10 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    this audit's reading of it, a disagreeing reading or a signature after it), then `check.py` and the tests; the same PR. Its
    `no_point` ids (filed with no decision point: a blueprint gap) go on report line 3 for the
    owner, with the counts (`filed`, `failed`, `disputed_read`).
+   Then the claims due to be read again after a correction or a retraction (#807;
+   `docs/article-watch.md`, "Read again"), where the bank has `passes/reread.jsonl`: the audit
+   reader reads each before the sample, with the notice, and its readings go into
+   `$B/audit_readings.jsonl`.
 1. `python3 tools/audit.py sample --n 60 --seed $TODAY --out $B/audit_sample.json --date $TODAY`.
    It prints ids and counts only. Of the 60, 20 are doses and 20 thresholds until 72 of each have been
    read (#756); the size stays 60. The file is that printed object with one key more, `claims`: one
@@ -179,7 +186,8 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    `successors.json`: a row is added only in a session with the owner (the bank's `FORMAT.md`,
    "Confirming an edition"). `lapsed` empty: no branch. Otherwise the same command without
    `--dry-run` on branch `lapse/$RUN`, `check.py` and tests, a PR "Lapse superseded guidelines
-   $TODAY (clinical-cme#454)" with ids only, auto-merge on. The new edition is then
+   $TODAY (clinical-cme#454)" with `lapsed_count` and `by_tag` only (`lapsed` prints the first 100
+   ids), auto-merge on. The new edition is then
    read whole (`docs/whole-guideline-pass.md`), once the library holds it and the owner says so;
    the report names it until then.
 5. **Editions to confirm.** `python3 $B/tools/passage_claims.py editions --from-index $X --bank

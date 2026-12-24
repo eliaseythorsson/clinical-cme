@@ -431,7 +431,7 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    for name in ("turn.py", "turn_sent.py"):  # turn_sent.py: a part of it, loaded from beside it
+    for name in ("turn.py", "turn_sent.py", "turn_copies.py"):  # parts of it, loaded from beside it
         path = os.path.join(SKILL, "scripts", name)
         assert os.path.isfile(path)
         src = Path(path).read_text(encoding="utf-8")
@@ -736,3 +736,21 @@ def test_claims_first_brings_the_whole_bank_while_the_learner_answers(tmp_path):
     assert nxt["then"] == "wait"
     t = Turns(tmp_path / "off").setup()
     assert "fetch" not in play(t, until="asked")["sent_first"]["next"]
+
+
+@pytest.mark.parametrize("bank, want", [("ann/widget-bank", "ann/widget-bank"), ("page", None)])
+def test_with_a_bank_of_ones_own_the_public_one_is_not_brought_in_its_place(tmp_path, bank, want):
+    """#844: the preparation left the learner's own bundle in the work folder; after the first
+    message their repository is brought again, never the public bank over it. A bank on the page is
+    searched as it is here: nothing to fetch."""
+    t = Turns(tmp_path).setup(config={"claims_first": True})
+    path = os.path.join(t.store(), "data", "state.json")
+    st = json.loads(Path(path).read_text(encoding="utf-8"))
+    st["config"]["claims_bank"] = bank  # as `settings` leaves it once the bank was asked about
+    Path(path).write_text(json.dumps(st), encoding="utf-8")
+    nxt = play(t, until="asked")["sent_first"]["next"]
+    assert "clinical-cme-claims" not in json.dumps(nxt) and nxt["then"] == "wait"
+    if want is None:
+        assert "fetch" not in nxt
+    else:
+        assert want in nxt["fetch"]["run"] and "curl" not in nxt["fetch"]["run"]

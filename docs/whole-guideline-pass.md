@@ -20,8 +20,10 @@ has passed. Finished claims are not read again.
 
 **The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold
-guideline text: they stay in a run folder outside every repository. What the tool prints, reports
-and PR bodies carry ids, tags, page numbers and counts only.
+guideline text: they stay in a run folder outside every repository. Reports and
+PR bodies carry ids, tags, page numbers and counts only, and so does what the tool prints, but for
+`check`, `verdicts` and `mend`: these quote claims, and the words a line shares with the guideline.
+Never paste their output outside the run folder.
 
 ## Setting up a run
 
@@ -47,8 +49,14 @@ the top of its part what it does.
    keep two or three ids back for the end, since the last parts need reviewers who have not seen
    them.
 5. **Transcribers** ([transcriber.md](whole-pass/transcriber.md)) turn the pages whose tables and
-   figures the text lost into text. `$TOOL pictures-units $RUN pic01` makes a batch of those that are
-   checked, once the documents' text batches are done.
+   figures the text lost into text, and a second one checks each page against its picture. Start them
+   first: `batch` puts pages on their list that print a caption and not its table or figure
+   (`$TOOL pictures-captions $RUN <batch>` does it for a batch made earlier), and **a part is not
+   handed out to a reader while one of its listed pages is not checked**. `status` and a `WAIT` name
+   the pages that hold parts back, also those whose picture is missing: fetch these. A page that
+   nobody needs gets a file that says `NOTHING CLINICAL`.
+   `$TOOL pictures-units $RUN pic01` makes a batch of those that are checked, once the documents'
+   text batches are done, each table with the running text of its page and the pages beside it.
    `pictures-left` names pages that readers reported and nobody has judged, `pictures-figures`
    transcriptions to look at again.
 6. `$TOOL status $RUN` shows where it stands: `parts`, `settled`, and the jobs waiting by role.
@@ -72,23 +80,34 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
    --seed <n>`: it measures what got through. Over 2% wrong: find the cause before anything is filed.
 9. **Placing** ([placing.md](whole-pass/placing.md)) after `$TOOL place-sheets $RUN <batch> --set p1`;
    then `place-apply`.
-10. **Safety** ([safety.md](whole-pass/safety.md)) after `$TOOL safety-sheets $RUN <batch> --set s1`,
-    picture batches first: warnings are missing in 5 to 8% of claims from figures, about 2% from text.
+10. **Safety** ([safety.md](whole-pass/safety.md)) after `$TOOL safety-drugs $RUN <batches> --set s1`,
+    with every batch that holds parts of the same documents: one agent reads all claims on a drug
+    beside every warning on it. Drugs with claims from tables and figures come first: warnings are
+    missing in 5 to 8% of those, in about 2% of claims from text.
 11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
 12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
     proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
 13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left, and each `OVERWRITTEN` line is read.
     Then the same with `--write`.
-14. **A trial filing** into a throwaway clone of the private bank, and its `check.py`: 0 problems.
+14. **The trial filing**: `$TOOL close $RUN <batch> --useful-first --bank <clone of the private
+    bank>`. It files the batch into a throwaway copy of the bank, twice (as the bank is, and with the
+    bank changed since the batch was judged), and runs the bank's `check.py` each time. Only at 0
+    problems is the batch done (`"closed": true`). It prints counts only: filed, held, left out with
+    the reason, corrected; what stands in the way is in `todo/close_<batch>.json`. A batch that
+    changes afterwards is closed again.
 
 ## Filing
 
 15. `$TOOL file-all $RUN <batches> --useful-first --bank <clone of the private bank> --date
-    YYYY-MM-DD`, `check.py` and the bank's tests, one pull request a batch with counts only. Text
-    batches go before picture batches, by themselves: a claim of a table is left out for its twin
-    only when that twin is in the bank. The pairs of a document answer to the bank they were judged
-    against: where it has changed since, `judged_on` in `run.json` (or `--judged-on`) names a clone of
-    it as it was.
+    YYYY-MM-DD`, `check.py` and the bank's tests, one pull request a batch with counts only. It
+    files only a closed batch, and only into a clone whose every remote GitHub calls private: there
+    is no way from here to a public repository. Text batches go before picture batches, by
+    themselves, and the tables of a document wait until its text is in the bank: a claim of a table
+    is left out for its twin only when that twin is there. The pairs of a document answer to the bank
+    they were judged against; `close` keeps what is needed of it in `<batch>/judged/`. For a batch
+    judged earlier, `judged_on` in `run.json` (or `--judged-on`) names a clone of the bank as it was.
+    With each dose, threshold or other claim that needs a signature go its reviewers' agreeing
+    readings, under anonymous hashes, so that the bank holds it as `corroborated`.
 
 A document is filed only when every unit is settled and every close pair judged.

@@ -59,8 +59,7 @@ One JSON object per line, one line per claim of the list, in its order, into the
 
 `says` is required for every verdict but `confirmed`, `tried` for `unreachable`, and `reading` for
 a confirmed claim that states a figure or whose `kind` is `dose` or `threshold`: you are its second
-reader, by the rules of `figure_readings.md` §1, read before you write. No other field,
-no markup. The engine reads the file: a claim without a line is not checked, and the round waits
-for it. A claim you confirm may go to the claims bank as read on its page, and your verdict on
-a bank claim becomes a reading other rounds count (agree for `confirmed`; disagree, with your
-`says`, for `changed` or `overstated`): confirm only what you saw.
+reader (`figure_form.md`, read before you write; `form_id` in the list is the engine's). **You wrote
+the claim yourself** (no helper agents): no `reading`. No other field, no markup. A claim without a
+line is not checked, and the round waits for it. Your verdict may go to the claims bank, where other
+rounds count it: confirm only what you saw.
