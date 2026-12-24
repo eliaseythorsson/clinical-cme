@@ -1,6 +1,6 @@
 # Claims check: every claim against its own page
 
-The claims checker's brief, for a round with `claims_first` on. You are started with this file's path, a **list** file and an output path. Read
+The claims checker's brief (`claims_first` on). You are started with this file's path, a **list** file and an output path. Read
 nothing else in the folder.
 
 ## Rules
@@ -33,7 +33,8 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
      qualifiers included;
    - `changed`: the page says something different;
    - `overstated`: the page holds part of it, or a weaker or narrower version (a qualifier
-     dropped or added, a "main" or "only" the page does not have);
+     dropped or added, a "main" or "only" the page does not have), or leaves out what the page ties
+     to its figure (maximum, adjustment, route, companion drug, duration);
    - `unreachable`: the reader's first line is not `read:`, or the page read is a sign-in, a
      browser check, a preprint or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
      cached copy or other shell command goes round it), or the place could not be found. Before
