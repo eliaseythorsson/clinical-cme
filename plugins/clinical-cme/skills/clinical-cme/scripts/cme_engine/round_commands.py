@@ -15,6 +15,7 @@ from .blueprint import bp_topics, topic_domain
 from .cards import (
     anki_text,
     card_files,
+    cards_second_reading,
     deck_feedback,
     deck_hold_pulls,
     deck_input,
@@ -592,8 +593,10 @@ def cmd_save(args):
         len(figures or []),
         waiting,
     )
+    plan = load_json(plan_path) if plan_path else None
+    cards = cards_second_reading(work, st, sid, today, cards, plan, warnings)  # #773
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
-    made = ((load_json(plan_path) if plan_path else None) or {}).get("prepared") or {}
+    made = (plan or {}).get("prepared") or {}
     marked = unsigned_cards(st)  # UNSIGNED in the card's text (#756), or on its source line (#840)
     cards = waiting_at_save(
         st,

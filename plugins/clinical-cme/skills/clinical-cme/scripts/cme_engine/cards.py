@@ -14,6 +14,13 @@ import re
 from urllib.parse import urlsplit
 
 from .blueprint import bp_live_topics, bp_topics
+from .card_readings import (
+    CARDS_REREAD_KEY,
+    cards_reread,
+    hold_unread,
+    release_reread,
+    take_card_readings,
+)
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
 from .constants import ANKI_HEADER, CLIP_GAP, FIGURE_SIGN_IN
 from .guidelines import (
@@ -1531,6 +1538,46 @@ def _cards_held_off(files, warnings):
         )
 
 
+def cards_second_reading(work, st, sid, today, cards, plan, warnings):
+    """`save` (#773): of the cards `release_cards` gave (`cards`, or None), those on a figure that
+    this round's checker alone has read wait for the next round's (card_readings.py); what this
+    round's checker read of earlier rounds' cards is taken, and those two helpers have read alike go
+    out with the round's. Returns the cards and counts, with `second_reading` the number held back
+    and `read_twice` the number released, when any."""
+    take_card_readings(work, st, sid, today)
+    if caps_off(card_caps(st)):
+        return cards
+    released, counts = cards or ([], None)
+    go, held = hold_unread(st, sid, released, lambda c: HELD in c or card_vouched(c, plan), today)
+    if held:
+        why = (
+            "were not released: the learner requires a physician's signature on one, and it rests on "
+            "no claim that could be signed"
+            if signed_only(st)
+            else "wait for a second helper to read it in its source, with the next round"
+        )
+        warnings.append("%d card(s) on a dose, a threshold or another figure %s" % (held, why))
+    facts = {c["fact"] for c in go} | deck_deleted(st)
+    more = release_reread(
+        st, sid, today, lambda e: e["card"]["fact"] in facts or waited_past(st, e, sid)
+    )
+    if counts is None and not more:
+        return cards
+    counts = counts or {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 0}
+    counts = dict(counts, released=len(go) + len(more))
+    if held:
+        counts["second_reading"] = held
+    if more:
+        counts["read_twice"] = len(more)
+    return go + more, counts
+
+
+def card_vouched(card, plan):
+    """Whether the claims check of a round written claims first has judged `card` as it stands: its
+    figures have the two readings they need (#840)."""
+    return card_signature(card, plan) is not None
+
+
 def held_claims(out, verdict, plan):
     """A released card with the claims whose signature it lacks (HELD, #840), for take_held."""
     if verdict["verdict"] == "waiting":
@@ -1738,6 +1785,7 @@ def requested_at_close(work, doc, sid, today, warnings, st):
         c.pop(HELD, None)
     have = {c.get("fact") for c in doc.get("cards") or []}
     new = [c for c in got[0] if c["requested"] and c["fact"] not in have]
+    new = _asked_read_twice(st, sid, today, new, warnings)
     if new:
         doc["cards"] = list(doc.get("cards") or []) + new
         note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
@@ -1751,6 +1799,32 @@ def requested_at_close(work, doc, sid, today, warnings, st):
             "(`cme.py request-card` says which; references/requests.md §4)" % len(asked - have)
         )
     return len(new)
+
+
+def _asked_read_twice(st, sid, today, new, warnings):
+    """Of the cards asked for after `save`, those that may go; one on a figure waits (#773), beside
+    those of the round that wait already."""
+    before = cards_reread(st)
+    waits = {e["card"]["fact"] for e in before if e["round"] == sid}
+    new = [c for c in new if c["fact"] not in waits]
+    go, held = hold_unread(st, sid, new, lambda c: False, today)
+    if before or CARDS_REREAD_KEY in st:
+        st[CARDS_REREAD_KEY] = before + [e for e in cards_reread(st) if e not in before]
+    if held:
+        warnings.append(
+            "%d requested card(s) on a dose, a threshold or another figure wait for a second helper "
+            "to read it in its source, with the next round: say so in one line" % held
+        )
+    return go
+
+
+def signed_words(c):
+    """Whether a physician has signed the fact of a card, as its source line says it in the Anki file
+    and in a deck of its own (#840); nothing for a card of which that is not known."""
+    if CARD_SIGNED not in c:
+        return ""
+    on = c[CARD_SIGNED].get("on") if isinstance(c[CARD_SIGNED], dict) else None
+    return " — Signed by a physician, %s." % on if on else " — No physician has signed this fact."
 
 
 def anki_text(cards):
@@ -1786,6 +1860,7 @@ def anki_text(cards):
             flat(c.get("source")),
             flat(c.get("date")),
         )
+        back += signed_words(c)
         fig = c.get(CARD_FIGURE) if isinstance(c.get(CARD_FIGURE), dict) else {}
         link, source, look = (flat(fig.get(k)) for k in ("link", "source", "look"))
         if re.match(r"https?://\S+\Z", link, re.I) and source and look:  # the deck's figureOf
@@ -2711,10 +2786,14 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
             index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
         put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
+            sent = [deck_card(x) for x in c]
+            for x in sent if own else []:  # the old deck page shows no `signed`: its source says it
+                if x.get(CARD_SIGNED) is False and not x.get(CARD_UNSIGNED):
+                    x["source"] = "%s%s" % (x.get("source") or "", signed_words(x))
             put(
                 "cards/%s.json" % o,
                 json.dumps(
-                    {"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
+                    {"schema": DECK_SCHEMA, "session": o, "cards": sent},
                     ensure_ascii=False,
                     indent=1,
                 )
@@ -3459,6 +3538,9 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             released.append(out)
             facts.add(out["fact"])
     replies_before = len(deck_replies(st))
+    released, unread = hold_unread(
+        st, rid, released, lambda c: HELD in c or card_vouched(c, plan), today
+    )
     if released:
         take_held(st, rid, released)
         note_card_facts(st, rid, released)
@@ -3479,7 +3561,8 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             + n["left_out"]
             + n["twice"]
             + n["mark_kept"]
-            + n["moved"],
+            + n["moved"]
+            + unread,
         }
     )
     if n["deleted"]:

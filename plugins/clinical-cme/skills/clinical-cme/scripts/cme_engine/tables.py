@@ -425,10 +425,12 @@ COMMANDS = (
         "(`state_layout.md` §1; run again, the round's own entries are written anew); a waiting "
         "card that a preparation since found signed is released with this round's cards (its "
         "`session` this round, beyond the round's budget; `signed`: how many), unless the learner "
-        "has its fact key already, and with flashcards off it keeps waiting. With the owner's "
-        "setting `unsigned_cards` on (issue #756; only with `claims_signing`, off by default) a "
-        "waiting card that lacks only the signature of a dose or threshold is released marked "
-        "UNSIGNED instead (`unsigned`: how many; `deck.md` §7). A card whose fact "
+        "has its fact key already, and with flashcards off it keeps waiting. A "
+        "card that lacks only the signature of a figure two helpers have read alike is released "
+        "(#840; with `signed_only` it waits, with `unsigned_cards` it is marked UNSIGNED, "
+        "`unsigned`: how many; `deck.md` §7). In a round not checked claims first a card on a figure "
+        "waits for the next round's checker (`second_reading`; `read_twice`: released so, #773). "
+        "A card whose fact "
         "key the learner already has (ledger `card_facts`, "
         "`state_layout.md` §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released "
@@ -782,14 +784,12 @@ COMMANDS = (
         "round's `save` writes its submission from them. "
         "With released cards citing a guideline (ledger `cards.cites`, #108), it then "
         "suspends every "
-        "one whose guideline the records (the ones filed, or the store's read now, with the "
-        "central "
-        "records) say is superseded, or changed after the card was checked, and lifts a suspension "
+        "one whose guideline the records (the ones filed, or the store's, with the central "
+        "ones) say is superseded, or changed after the card was checked, and lifts a suspension "
         "whose "
-        "finding was withdrawn (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
-        "write); prints "
+        "finding was withdrawn (`deck.rewrite`, reason `source_changed`; content-neutral); prints "
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
-        "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",
+        "`next/cards_signed.json` (`cards_signed`, `cards_settled`); `cards_read.jsonl` (#773).",
     ),
     (
         "`backfill --work W [--gaps] [--read] [--lint]`",
@@ -1099,9 +1099,9 @@ COMMANDS = (
         "(`{facts}`: the waiting cards each of whose claims may now carry a card, its signatures "
         "applied; an older one is removed by the fetch) and prints `cards_waiting` (`waiting`, "
         "`signed`). A waiting card one of whose claims was edited since it was written is named "
-        "under `edited` and dropped, never released with the old text. With `unsigned_cards` on "
-        "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
-        "`settled` says of each card released marked UNSIGNED whether its claims are now "
+        "under `edited` and dropped, never released with the old text. Without `signed_only` "
+        "`unsigned` names those that lack only the signature of a figure two readings agree on; "
+        "`settled` says of each card released on one (#756, #840) whether its claims are now "
         "`signed`, in `doubt` or `open`, on or off. `signed_later`: how many cards released on "
         "claims nobody had signed are signed now. Writes nothing to the publish set.",
     ),
@@ -1571,7 +1571,8 @@ WORK_FILES = (
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch "
         "the bank's files; `claims_plan.json`, the items' claims from the bank, #401; "
-        "`cards_signed.json`, #711), "
+        "`cards_signed.json`, #711), `cards_to_read.jsonl` and the checker's `cards_read.jsonl` "
+        "(#773; at a session in `W/`), "
         "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
         "#404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "

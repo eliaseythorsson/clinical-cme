@@ -7,6 +7,7 @@ import json
 import os
 import re
 
+from .card_readings import card_has_figure
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, checks_flags
 from .clock import answer_blocks, read_times, stamp, stamp_time
@@ -27,6 +28,7 @@ from .lint import (
     figure_section,
     final_kit,
     is_hood_block,
+    key_prose,
     kit_section,
     parse_blocks,
     strip_citations,
@@ -101,6 +103,20 @@ def evidence_flags(text):
                 block_id(key_id(kid), int(el) if el else None, kind.lower()), []
             ).append((n.group(1) if n else "?", st.split(".")[0][:40]))
     return flags
+
+
+def keys_read_once(work, sealed):
+    """The keys of a part whose prose states a dose, a threshold or another figure, when no claims check
+    vouches for two readings of it (#773): a part without the three checks of a round prepared claims
+    first, whose own findings name such keys (claims_checks.py). Item ids only."""
+    path, evidence = in_work(work, sealed), in_work(work, EVIDENCE_FOR[sealed])
+    if not path or (evidence and read_text(evidence).startswith(CHECKS_HEADER)):
+        return []
+    return [
+        kid
+        for kid, prose in key_prose(read_text(path)).items()
+        if card_has_figure({"cloze": prose})
+    ]
 
 
 def flag_line(flag):

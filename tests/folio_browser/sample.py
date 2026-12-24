@@ -364,7 +364,7 @@ def page(day, variant, owner, areas):
     subs = {s["id"]: s["label"] for a in areas for t in a["topics"] for s in t["subtopics"]}
     base = {
         "schema": 1,
-        "page_version": "6.0.3",
+        "page_version": "6.0.4",
         "gen": 14,
         "updated": day,
         "who": {

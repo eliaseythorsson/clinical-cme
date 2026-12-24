@@ -24,7 +24,7 @@ section of this file.
               "library": null, "tools": null},
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 2, "case": false, "other_round": {"mcqs": 0, "focused": 0, "case": true}, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
-             "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "unsigned_cards": false, "target_sessions_per_week": 3, "review_interval_days": 42,
+             "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "signed_only": false, "unsigned_cards": false, "target_sessions_per_week": 3, "review_interval_days": 42,
              "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,
              "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
@@ -143,8 +143,8 @@ page; only the learner's own export (a full backup) holds it.
 `listening` (#751): `cases`, the episodes given, each with its focus, fit and the learner's
 verdict (`commands/testing-note.md`).
 
-`cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released
-marked UNSIGNED; `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
+`cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released on a
+figure nobody has signed; `cards_reread`: on a figure to be read a second time; `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
 `blueprint_file`: the digest of the `data/blueprint.json` last written.
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;

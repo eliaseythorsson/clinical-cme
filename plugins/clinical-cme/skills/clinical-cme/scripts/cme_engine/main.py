@@ -16,6 +16,7 @@ import sys
 from . import (
     backfill,
     blueprint,
+    card_readings,
     cards,
     claims,
     claims_checks,
@@ -452,6 +453,7 @@ MODULES = (
     record,
     old_gaps,
     guidelines,
+    card_readings,
     cards,
     lint,
     feedback_text,

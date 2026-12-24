@@ -1122,6 +1122,31 @@ def checker(E, work, sealed, scope, model=None):
     }
 
 
+def with_card_readings(E, work, folder, helpers, preparing=False):
+    """The first checker started in `folder` also reads the cards of earlier rounds that state a
+    figure only their own checker has read (#773; figure_readings.md). Paths only."""
+    first = next((h for h in helpers if h["role"] == "checker" and not h.get("go_on")), None)
+    files = card_readings(E, work, folder, preparing) if first else None
+    if files:
+        first["brief"] = first["brief"].replace(
+            ' Reply only "done".',
+            ' Last, the cards of earlier rounds, as %s §2 says: %s -> %s. Reply only "done".'
+            % ((os.path.join(SKILL, "references", "figure_readings.md"),) + files),
+        )
+    return helpers
+
+
+def card_readings(E, work, folder, preparing=False):
+    """(the list, the answers' file) of the cards to read a second time, or None."""
+    try:
+        info = E.work_info(work)
+        st = E.current_ledger(work, info)[0]
+        sid = st.get("next_id") if preparing else info.get("session_id")
+        return E.write_cards_to_read(os.path.abspath(folder), st, sid) if sid else None
+    except (E.CmeError, OSError):
+        return None  # nothing waits on it: the next round's checker reads them
+
+
 # ---------------------------------------------------------------- carrying on: no message
 
 
@@ -1894,8 +1919,25 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
                 ref("evidence_self_check.md", "no checker ran: you check the evidence yourself")
             )
             read.append(ref("evidence_check.md", "its steps and forms", "§0, §1.1, §3, §4, §8"))
+            cards = card_readings(E, work, folder)
+            if cards:
+                nxt["verify"] += "; then the cards of earlier rounds: %s -> %s" % cards
+                read.append(
+                    ref("figure_readings.md", "cards of earlier rounds to read once more", "§2")
+                )
     else:
         nxt["verify"] = "search only for what the answers raise (grading.md §1)"
+    once = sorted({k for name in sealed for k in E.keys_read_once(work, name)})
+    if once:  # #773: one helper has read it, or none yet
+        nxt["verify"] += (
+            ". The key of %s rests on a dose, a threshold or another figure that is not read twice: "
+            % ", ".join(once)
+        ) + (
+            "before you mark, open the source its evidence names and read the figure yourself, all in one batch "
+            "(grading.md §1, Figures)"
+            if flags["helpers"]
+            else "mark no answer down for that figure alone (grading.md §1, Figures)"
+        )
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = [
             "the key of %s has no rubric block: mark against the key's best answer"
@@ -2140,7 +2182,7 @@ def behind_the_scenes(E, work, shape, flags):
                 after="the author above is done",
             )
         )
-    return helpers
+    return with_card_readings(E, work, work, helpers)
 
 
 # ---------------------------------------------------------------- end-round, dispute, set-score, topic-stop,
@@ -3152,7 +3194,7 @@ def prep_checking(E, work, flags):
         for entry in tag_lists(E, work, plan, "review"):
             helpers.append(tag_checker(E, entry, flags["checker"]))
         return {
-            "helpers": helpers,
+            "helpers": with_card_readings(E, work, folder, helpers, preparing=True),
             "fix": [
                 "wait for the helpers marked `wait` (the review sweep's run on), then run "
                 "`turn --prepare`; a session that runs no "
@@ -3173,7 +3215,7 @@ def prep_checking(E, work, flags):
         helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
     for entry in tag_lists(E, work, plan, "review"):
         helpers.append(tag_checker(E, entry, flags["checker"]))
-    nxt = {"helpers": helpers}
+    nxt = {"helpers": with_card_readings(E, work, folder, helpers, preparing=True)}
     if E.learner_library(work):
         nxt["read"] = [
             ref(

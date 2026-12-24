@@ -321,6 +321,10 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
    revision), not today's.
 
+**A card on a figure** you verify goes to the learner once the next round's checker has read it too
+(`figure_readings.md`). When your brief names a list of earlier rounds' cards, you are that second
+reader: do its §2 last.
+
 **Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.
 
 `cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out

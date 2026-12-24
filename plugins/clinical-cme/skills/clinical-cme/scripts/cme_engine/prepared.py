@@ -12,6 +12,7 @@ import re
 import sys
 import zlib
 
+from .card_readings import take_card_readings
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
@@ -1014,6 +1015,12 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             secret = None  # already in the ledger: no write for it
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
+    # what the checker read of earlier rounds' cards on a figure (#773): the next save releases them
+    twice = take_card_readings(
+        os.path.join(work, NEXT_DIR), st, st.get("next_id"), today_from(args)
+    )
+    if twice:
+        out["cards_read_twice"] = twice
     if marked:
         out["cards_signed"] = marked
     if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
@@ -1047,6 +1054,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and taken is None
         and not marked
         and not settled
+        and not twice
         else NEUTRAL,
         guidelines=doc,
         then=stashed,

@@ -116,6 +116,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     notes for old gaps (ADR 0042) -> misconceptions
 #   guidelines.py
 #     guideline tags (issue #90)
+#   card_readings.py
+#     a card's second reading (#773)
 #   cards.py
 #     cards (rule 13; issue #102, ADR 0017)
 #     cards the learner asks for (#109) -> request-card

@@ -369,10 +369,14 @@ Going through every card of one tag on the deck page, due or not (before a shift
 _Avoid_: review (a review is rated and scheduled), study session
 
 **Unsigned card**:
-A card in the owner's own deck on a dose or threshold that passed its source check and that no
-physician has signed, marked UNSIGNED wherever it is shown (#756). Only with his setting on; never
-what a key rests on.
+A card on a dose, threshold or gated figure that two separate readings agree on and no physician has
+signed (#840): its source line says so, and with the owner's setting it is marked UNSIGNED too (#756).
 _Avoid_: draft card, provisional card
+
+**Second reading**:
+A helper's own reading of a figure in its source, by one that did not write the claim or first check the
+card: number, sign, unit and who it applies to, compared by the engine (#840).
+_Avoid_: confirmation, double check
 
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.

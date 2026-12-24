@@ -30,7 +30,8 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
    point, with its figures and units, **before you look at the statement's figure, dose,
    threshold or direction**: a page searched for the expected answer seems to give it too easily.
 3. **Decide from the page alone**, never from memory, one verdict per claim:
-   - `confirmed`: the page says what the statement says, figures, units and qualifiers included;
+   - `confirmed`: the page says what the statement says, figures, signs, units, patients and
+     qualifiers included;
    - `changed`: the page says something different;
    - `overstated`: the page holds part of it, or a weaker or narrower version (a qualifier
      dropped or added, a "main" or "only" the page does not have);
@@ -50,12 +51,15 @@ One JSON object per line, one line per claim of the list, in its order, into the
 
 ```
 {"id": "qc3", "verdict": "confirmed"}
+{"id": "qc7", "verdict": "confirmed", "reading": {"figures": [{"n": "5", "sign": ">", "unit": "mmol/L"}], "who": "adults on widgetol"}}
 {"id": "qc4", "verdict": "changed", "says": "<what the page says, in your own words, with its figures>"}
 {"id": "qc5", "verdict": "overstated", "says": "<which part the page holds, and what it does not>"}
 {"id": "qc6", "verdict": "unreachable", "tried": "<each route and its outcome>", "read": "<the address read, if not the url>"}
 ```
 
-`says` is required for every verdict but `confirmed`, `tried` for `unreachable`. No other field,
+`says` is required for every verdict but `confirmed`, `tried` for `unreachable`, and `reading` for
+a confirmed claim that states a figure or whose `kind` is `dose` or `threshold`: you are its second
+reader, by the rules of `figure_readings.md` §1, read before you write. No other field,
 no markup. The engine reads the file: a claim without a line is not checked, and the round waits
 for it. A claim you confirm may go to the claims bank as read on its page, and your verdict on
 a bank claim becomes a reading other rounds count (agree for `confirmed`; disagree, with your
