@@ -1130,7 +1130,7 @@ def with_card_readings(E, work, folder, helpers, preparing=False):
     if files:
         first["brief"] = first["brief"].replace(
             ' Reply only "done".',
-            ' Last, the cards of earlier rounds, as %s §2 says: %s -> %s. Reply only "done".'
+            ' Last, the cards of earlier rounds, as %s §1 says: %s -> %s. Reply only "done".'
             % ((os.path.join(SKILL, "references", "figure_readings.md"),) + files),
         )
     return helpers

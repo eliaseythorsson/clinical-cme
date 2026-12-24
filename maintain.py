@@ -265,7 +265,8 @@ CHECKER_OPTIONAL = (
     "evidence_rows.md",
     "standards_evidence.md",
     "evidence_scope.md",
-    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
+    "figure_form.md",  # #840, #773: a card on a figure, or cards of earlier rounds
+    "figure_readings.md",
 )
 # the author reads these always (author.md §1) ...
 AUTHOR_ALWAYS = (
@@ -295,7 +296,8 @@ ROUND_CHECK = (
     "round_check.md",
     "solver.md",
     "claims_check.md",
-    "figure_readings.md",  # #840: the second reading of a dose, threshold or figure
+    "figure_form.md",  # #840: the second reading of a dose, threshold or figure
+    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
     "item_check.md",
     "standards_region.md",
     "standards_kits.md",
@@ -367,7 +369,7 @@ READING_LOAD = (
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
-        ("author.md", "author_claims.md", "standards_kits_claims.md")
+        ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN

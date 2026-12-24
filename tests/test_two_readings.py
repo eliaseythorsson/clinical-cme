@@ -5,17 +5,18 @@ gated figure to a card and a key; anything less releases neither. The refusals c
 and placeholders only, never guideline text."""
 
 import json
+import os
 import re
 from pathlib import Path
 
 import pytest
 
 from examples import cme
-from second_reading import reading_of, vouched
+from second_reading import agreed_by_two, reading_of, vouched, with_form
 from test_cards_waiting import bank_of, entry, seed
 from test_claims_checks import bank as plan_claim
 from test_claims_checks import claim as new_claim
-from test_claims_checks import compose_one_card
+from test_claims_checks import compose_one_card, folder_with, write
 from test_claims_plan import claim
 from test_unsigned_cards import (
     CLAIM,
@@ -58,7 +59,7 @@ def verdict_with(tmp_path, reading, statement=CUT, kind="threshold", **more):
 # ---- what is no second reading ----------------------------------------------------------------------
 
 
-ADULTS = "adults on widgetol"
+ADULTS = "adults"
 AGREES = {"figures": figures(("5.5", ">", "mmol/L")), "who": ADULTS}
 
 
@@ -187,7 +188,7 @@ def test_a_confirmed_figure_without_its_reading_is_no_reading_for_the_bank(tmp_p
 # ---- how a figure is compared ------------------------------------------------------------------------
 
 
-OFTEN = r"\s*\b((?:once |twice |\d times )?(?:daily|weekly)|every .*|nightly|a day|a week)\Z"
+OFTEN = r"\s*\b((?:once |twice |\d times )?(?:daily|weekly)|two times a day|every .*|nightly|a day|a week)\Z"
 
 
 def form(rows, who="adults on widgetol", names=()):
@@ -229,7 +230,8 @@ SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH fo
     ("give 5 to 10 mg", [("5", "", "mg"), ("10", "", "mg")], "form"),
     ("give 5 micrograms", [("5", "", "mcg")], None),
     ("give 5 micrograms", [("5", "", "mg")], "unit"),
-    ("give 1,000 units", [("1000", "", "units")], None),
+    ("give 1000 units", [("1000", "", "units")], None),
+    ("give 1,000 units", [("1000", "", "units")], "form"),  # 1000 to one reader, 1 to another
     ("give 1,000 units", [("1", "", "units")], "number"),
     ("give 1.000 mg", [("1", "", "mg")], "number"),  # a thousand, or one
     ("give 2.5 mg", [("25", "", "mg")], "number"),
@@ -296,7 +298,7 @@ SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH fo
      [("5", "", "mg"), ("50", "<", "kg"), ("10", "", "mg"), ("50", ">", "kg")], None),
     ("give 5 mg below 50 kg and 10 mg above 50 kg",
      [("10", "", "mg"), ("50", "<", "kg"), ("5", "", "mg"), ("50", ">", "kg")], "number"),
-    ("never give it with a sprocket", [], "who"),  # no figure; the words for the patients
+    ("never give it with a sprocket", [], None),  # no figure: the patients alone are compared
 ]  # fmt: skip
 
 
@@ -306,6 +308,232 @@ def test_two_equal_forms_release_only_a_text_that_says_the_same(said, rows, why)
     both = form(rows)
     got = problem("In adults on widgetol, %s." % said, both, both)
     assert (got is None) is (why is None), got
+
+
+FIVE = [("5", "", "mg/day")]
+
+
+@pytest.mark.parametrize(
+    "first, second, why",
+    [
+        ([("5", "", "mg/day")], [("5", "", "mg once daily")], None),  # the closed lists
+        ([("5", "", "mcg every day")], [("5", "", "µg a day")], None),
+        ([("5-10", "", "mg")], [("5 to 10", "", "mg")], None),
+        ([("5", ">=", "mg")], [("5", "≥", "mg")], None),
+        ([("5", "", "mg")], [("50", "", "mg")], "number"),
+        ([("2.5", "", "mg")], [("-2.5", "", "mg")], "number"),
+        ([("5", "<", "mg")], [("5", ">", "mg")], "sign"),
+        ([("5", "≤", "mg")], [("5", "<", "mg")], "sign"),
+        ([("5", "≤", "mg")], [("5", "", "mg")], "form"),
+        ([("5", "", "mg/kg")], [("5", "", "mg")], "unit"),
+        ([("5", "", "mg")], [("5", "", "µg")], "unit"),
+        ([("5", "", "mg")], [("5", "", "")], "form"),
+        ([("5", "", "mg twice daily")], [("5", "", "mg every 12 hours")], "form"),
+        ([("5", "", "mg daily")], [("5", "", "mg")], "form"),
+        ([("5", "", "mg"), ("7", "", "days")], [("5", "", "mg")], "form"),
+        ([("5", "", "mg"), ("9", "", "mg")], [("9", "", "mg"), ("5", "", "mg")], "number"),
+    ],
+)
+def test_form_is_compared_with_form(first, second, why):
+    a, b = cme.read_form(form(first)), cme.read_form(form(second))
+    assert a and b and cme.same_reading(a, b) == why == cme.same_reading(b, a)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"n": "0,125"},  # a decimal comma
+        {"n": "1,125"},
+        {"n": "1.125"},  # a thousand to one reader in Europe
+        {"n": "five"},
+        {"n": "05"},
+        {"n": ""},
+        {"n": True},
+        {"n": None},
+        {"sign": "about"},
+        {"sign": "="},
+        {"unit": "mgs"},
+        {"unit": "mM"},
+        {"unit": "mg/lb"},
+        {"unit": "mg IV"},
+        {"unit": "mg/day/kg"},
+        {"unit": "mg/day", "often": "daily"},
+        {"often": "t.d.s."},
+        {"often": "with meals"},
+        {"note": "x"},
+    ],
+)
+def test_what_is_in_no_list_is_no_form(change):
+    good = {"n": "5", "unit": "mg"}
+    assert cme.read_form({"figures": [good], "who": "adults"})
+    assert cme.read_form({"figures": [dict(good, **change)], "who": "adults"}) is None
+
+
+@pytest.mark.parametrize(
+    "name", ["Q3W", "x3", "X3", "about", "5 mg", "max 5", "approx", 5, "t.d.s"]
+)
+def test_a_name_never_hides_a_figure(name):
+    assert cme.read_form({"figures": [], "who": "adults", "names": [name]}) is None
+    assert cme.read_form({"figures": [], "who": "adults", "names": ["covid-19", "HbA1c"]})
+
+
+@pytest.mark.parametrize(
+    "claim_who, reading_who, why",
+    [
+        ("adults on widgetol", "adults on widgetol", None),
+        ("adults on widgetol", "Adults on  widgetol.", None),
+        ("adults on widgetol", "adults", "who"),
+        ("adults on widgetol", "patients on widgetol", "who"),  # a group left out
+        ("patients on widgetol", "adults on widgetol", "who"),  # one the claim left out
+        ("children", "adults, not children", "who"),
+        ("children", "pregnant women", "who"),
+        ("patients not on dialysis", "adults on dialysis", "who"),
+        ("patients not on dialysis", "patients on dialysis", "who"),
+        ("patients not on dialysis", "patients not on dialysis", None),
+        ("women who are breastfeeding", "women not breastfeeding", "who"),
+        ("adults without fever", "adults with fever", "who"),
+        ("adults with fever", "adults", "who"),
+        ("adults with fever", "adults with fever and a sprocket", "who"),
+        ("adults with fever", "unknown", "who"),
+        ("adults with fever", "anyone", "who"),
+        ("people aged 65 years or older", "people aged 65 years or older", None),
+        ("people aged 65 years or older", "people over 65 years", "who"),
+        ("people aged 65 years or older", "people", "who"),
+        ("people over 75 years", "people under 75 years", "who"),
+    ],
+)
+def test_who_it_applies_to(claim_who, reading_who, why):
+    """Equal text or not agreed, also when both write what the claim does not say."""
+    said = "Give 5 mg daily to %s." % claim_who
+    age = [("75", ">", "years")] if "75" in claim_who else [("65", "≥", "years")]
+    rows = FIVE + (age if "years" in claim_who else [])
+    first = form(rows, claim_who)
+    assert problem(said, first, first) is None
+    assert problem(said, first, form(rows, reading_who)) == why
+    if why:
+        assert problem(said, form(rows, reading_who), form(rows, reading_who))
+
+
+def test_a_figure_among_the_words_for_the_patients_is_a_figure():
+    who = "adults with a torque below 30 mL/min/1.73 m²"
+    said = "Widgetol must not be used in %s." % who
+    both = form([("30", "<", "mL/min/1.73 m2")], who)
+    assert problem(said, both, both) is None
+    assert problem(said, form([], who), form([], who)) == "form"  # copied, and read by nobody
+    assert problem(said, both, form([("30", ">", "mL/min/1.73 m2")], who)) == "sign"
+
+
+# ---- every pair the reviews of #855 got through ------------------------------------------------------
+
+
+GOT_THROUGH = json.loads(
+    (Path(__file__).parent / "fixtures" / "readings_refused.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("said, rows, who", GOT_THROUGH, ids=[str(x[:2]) for x in GOT_THROUGH])
+def test_a_wrong_reading_never_agrees_even_when_both_write_it(said, rows, who):
+    wrong = form(rows, who)
+    assert problem(said, wrong, wrong)
+    assert problem(said, None, wrong) != "first"  # and it is kept for no later reader
+
+
+THROUGH_TO_THE_CARD = [  # the statement, what its writer read, what the checker wrote, of whom
+    ("Give adults on widgetol 5 mg/day per kg.", [("5", "", "mg/kg/day")], FIVE, None),
+    ("Give adults on widgetol 0,125 mg daily.", [("0.125", "", "mg/day")],
+     [("125", "", "mg/day")], None),
+    ("Give adults on widgetol 5 mg t.d.s. for pain.", [("5", "", "mg 3 times daily")],
+     [("5", "", "mg")], None),
+    ("Give adults on widgetol 5 mg Q3W.", [("5", "", "mg every 3 weeks")], [("5", "", "mg")], None),
+    ("In adults on widgetol the maximum dose is: 40 mg/day.", [("40", "≤", "mg/day")],
+     [("40", "", "mg/day")], None),
+    ("Give 5 mg/kg daily to children.", [("5", "", "mg/kg/day")], [("5", "", "mg/kg/day")],
+     "neonates"),
+    ("Give adults 5 mg daily if dialysis is not needed.", FIVE, FIVE, "adults on dialysis"),
+    ("Give adults on widgetol 5 mg for a week.", [("5", "", "mg")], [("5", "", "mg weekly")], None),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("writer", ["his own", "the same", "none"])
+@pytest.mark.parametrize("said, first, second, who", THROUGH_TO_THE_CARD)
+def test_none_of_them_releases_a_card_or_a_key(tmp_path, said, first, second, who, writer):
+    right = "children" if "children" in said else "adults on widgetol"
+    second = form(second, who or right)
+    first = {"his own": form(first, right), "the same": second, "none": None}[writer]
+    c = new_claim("qc1", kind="dose", statement=said, reading=first)
+    text = compose_one_card(tmp_path / "x", [c], readings={"qc1": {"reading": second}})
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] != "verified" and not v.get("unsigned") and KEY_REFUSED in text
+
+
+# ---- whose forms are compared ------------------------------------------------------------------------
+
+
+def test_a_claim_without_its_writers_form_has_one_reading(tmp_path):
+    c = new_claim("qc1", kind="threshold", statement=CUT, reading=None)
+    text = compose_one_card(tmp_path / "x", [c], readings={"qc1": {"reading": AGREES}})
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "waiting" and not v.get("unsigned") and KEY_REFUSED in text
+
+
+def test_the_checker_is_given_neither_the_form_nor_a_way_to_read_it(tmp_path):
+    folder = folder_with(tmp_path, [with_form(new_claim("qc1", kind="threshold", statement=CUT))])
+    (row, *_) = cme.checks_to_read(folder, "sealed_questions.md")
+    assert row["id"] == "qc1" and "reading" not in row and len(row["form_id"]) == 16
+
+
+def test_a_form_the_writer_changes_after_the_check_is_read_again(tmp_path):
+    """He cannot make his form the checker's once it is known."""
+    c = with_form(new_claim("qc1", kind="threshold", statement=CUT))
+    folder = folder_with(tmp_path, [c])
+    cme.checks_inputs(folder, "sealed_questions.md")
+    row = {"id": "qc1", "verdict": "confirmed", "reading": AGREES}
+    write(folder, "claims_verdicts_questions.jsonl", json.dumps(row) + "\n")
+
+    def verdicts(claim):
+        return cme.checks_read(folder, "sealed_questions.md", {"qc1": claim})
+
+    assert "one_reading" not in verdicts(c)["qc1"]
+    assert verdicts(dict(c, reading=None)) == {}
+    write(folder, "claims_questions.jsonl", json.dumps(dict(c, reading=None)) + "\n")
+    given = cme.checks_file(folder, cme.CHECKS_LIST, "sealed_questions.md")
+    os.replace(given, cme.checks_file(folder, cme.CHECKS_LIST, "sealed_questions.md", first=True))
+    assert [x["id"] for x in cme.checks_reread(folder, "sealed_questions.md")] == ["qc1"]
+
+
+def test_two_later_readers_make_up_for_a_claim_nobodys_form_is_kept_of():
+    c = plan_claim("b1", "corroborated", kind="threshold", statement=CUT)
+    st, sound = {}, cme.reading_digest(c, AGREES)
+
+    def noted(sid, digest, readers=("",)):
+        cme.note_figure_forms(st, sid, [("b1", c, digest, list(readers))], DAY)
+        return cme.figures_agreed(st, c)
+
+    assert not cme.figures_agreed(st, c) and cme.waits_to_be_signed(st, c)
+    assert noted("S0001", sound) is False
+    assert noted("S0001", sound) is False  # the round prepared again is no second reader
+    assert cme.forms_before(st, "S0001") == {} and cme.forms_before(st, "S0002") == {"b1": sound}
+    assert noted("S0002", "another") is False  # it reads otherwise: anew from here
+    assert noted("S0003", sound) is False and noted("S0004", sound) is True
+    assert not cme.figures_agreed(st, dict(c, statement=CUT.replace("5.5", "6.5")))
+    assert cme.waits_to_be_signed(dict(st, config={"signed_only": True}), c)
+    assert noted("S0005", sound, (":writer", "")) is True
+    assert CUT not in json.dumps(st) and "5.5" not in json.dumps(st)
+
+
+def test_the_author_is_told_which_forms_do_not_fit(tmp_path):
+    good = with_form(new_claim("qc1", kind="threshold", statement=CUT))
+    rows = [
+        good,
+        dict(good, id="qc2", reading=None),
+        dict(good, id="qc3", statement=CUT.replace("above", "over about")),
+        new_claim("qc4"),
+    ]
+    text = "".join(json.dumps(r) + "\n" for r in rows)
+    (tmp_path / "claims_questions.jsonl").write_text(text, encoding="utf-8")
+    (line,) = cme.forms_note(str(tmp_path), {"claims_first": True})
+    assert "qc2, qc3:" in line and "5.5" not in line
+    assert cme.forms_note(str(tmp_path), {}) == []
 
 
 def test_a_reading_that_disagrees_on_the_patients_stops_a_claim_the_bank_holds_as_read_twice(
@@ -412,7 +640,8 @@ def test_the_rounds_card_budget_counts_them(tmp_path):
     assert out["cards"]["released"] == 2 == len(cards_of(rnd))
 
 
-def test_a_card_waiting_since_an_earlier_round_goes_once_its_claim_meets_the_rule(tmp_path):
+@pytest.mark.parametrize("twice", [True, False])
+def test_a_card_waiting_since_an_earlier_round_goes_once_its_claim_meets_the_rule(tmp_path, twice):
     rnd = Round(tmp_path).setup()
     ready = dict(entry("widget/humming/interval"), unsigned_ok="2026-10-30")
     seed(rnd.store("data", "state.json"), [ready, entry("widget/humming/torque")])
@@ -422,8 +651,13 @@ def test_a_card_waiting_since_an_earlier_round_goes_once_its_claim_meets_the_rul
     for e in st["cards_waiting"]:
         if "unsigned_ok" in e:
             e["unsigned_ok"] = day
+            if twice:
+                e["twice"] = True
     Path(path).write_text(json.dumps(st), encoding="utf-8")
     written(rnd, "").save()
+    if not twice:  # an older engine's word for it compared no forms
+        assert released(rnd, "widget/humming/interval") == []
+        return
     (card,) = released(rnd, "widget/humming/interval")
     assert card["signed"] is False and "UNSIGNED" not in card["cloze"]
     assert released(rnd, "widget/humming/torque") == []
@@ -439,6 +673,8 @@ def test_the_preparation_finds_which_waiting_cards_meet_the_rule(tmp_path):
     def ready(bank, st=st):
         return judged(tmp_path, bank, st, **none)[1].get("unsigned", [])
 
+    assert ready(bank_of(dose("corroborated"))) == []  # no two forms of it are kept
+    st["figure_forms"] = agreed_by_two(dose())
     assert ready(bank_of(dose("checked"))) == ready(bank_of(dose("corroborated"))) == ["w/x/y"]
     for standing in ("contested", "withdrawn", "lapsed"):
         assert ready(bank_of(dose(standing))) == [], standing
@@ -446,11 +682,12 @@ def test_the_preparation_finds_which_waiting_cards_meet_the_rule(tmp_path):
     disputed["claims"][0]["dispute"] = {"who": "S0003"}
     assert ready(disputed) == [] and ready(edit()) == []
     assert ready(bank_of(claim("p1", "WID-01a", "checked"))) == []  # the bank does not hold it
-    # another claim of the card is a dose that only one session has read
+    # another claim of the card is a dose of which no two forms agree
+    other = claim("p1", "WID-01a", "corroborated", kind="dose", statement="Give 5 mg daily.")
     two = {"cards_waiting": [one(all=[ONE + "@WID-01a", "p1@WID-01a"])]}
-    for standing, want in (("checked", []), ("corroborated", ["w/x/y"])):
-        both = bank_of(dose(), claim("p1", "WID-01a", standing, kind="dose"))
-        assert ready(both, two) == want
+    for known, want in (([], []), ([other], ["w/x/y"])):
+        two["figure_forms"] = agreed_by_two(dose(), *known)
+        assert ready(bank_of(dose(), other), two) == want
 
 
 # ---- after the release -------------------------------------------------------------------------------

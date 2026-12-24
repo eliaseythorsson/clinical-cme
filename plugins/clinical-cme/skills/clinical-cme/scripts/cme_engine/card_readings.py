@@ -16,7 +16,7 @@ from .utilities import iso, parse_date, read_text
 # With claims first a dose, a threshold or another figure reaches a card once its writer and the
 # checker have each filled in a form of it from the source and the two are equal (readings.py, #840).
 # In any other round the author opens no source, so the checker of the round is the first to read
-# it: it writes its form under the card's verdict line (`reading: {...}`, figure_readings.md §3), and
+# it: it writes its form under the card's verdict line (`reading: {...}`, figure_readings.md §2), and
 # a card on a figure needs one more reader. That is the checker of the next round the learner has:
 # another helper, which did not write or check the card. A card whose first form is missing or not
 # sound needs two of them, in two rounds. Nothing waits for it, and no helper is started for it alone.
@@ -28,7 +28,7 @@ from .utilities import iso, parse_date, read_text
 # `turn` hands the oldest CARDS_REREAD_MAX of another round's to the first checker it starts, at a
 # session or when the next round is prepared: CARDS_TO_READ, one JSON line a card, {"id",
 # "statement", "context", "source", "date"}, never the first form. The checker follows
-# figure_readings.md §2 and writes CARDS_READ, one line a card: {"id", "verdict", "says", "reading"}
+# figure_readings.md §1 and writes CARDS_READ, one line a card: {"id", "verdict", "says", "reading"}
 # (claims_check.md's). `save` of a round checked at the session, or `finish-prepare`, takes it
 # (take_card_readings): an equal form and the next `save` releases the card, its source line saying
 # that no physician has signed it; a page that says otherwise, or a form that gives another figure

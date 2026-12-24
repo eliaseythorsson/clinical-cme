@@ -600,7 +600,7 @@ def forms_note(folder, plan):
         return []
     return [
         "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that the "
-        "statement says of figures and people (figure_readings.md §1)" % ", ".join(ids)
+        "statement says of figures and people (figure_form.md)" % ", ".join(ids)
     ]
 
 

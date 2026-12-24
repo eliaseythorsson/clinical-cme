@@ -16,7 +16,7 @@ from .utilities import iso
 # A dose, a threshold or a figure under another kind (claim_needs_signature) goes on a card or
 # decides an answer once two helpers have each read it in its source and agree on the number, its
 # sign, its unit and who it applies to (ADR 0033, amended 2026-12-24). Each fills in the same form
-# (figure_readings.md), the second without seeing the first:
+# (figure_form.md), the second without seeing the first:
 #
 #   {"figures": [{"n": "5", "sign": "≤", "unit": "mg/kg", "often": "twice daily"}],
 #    "names": ["HbA1c"], "who": "adults on dialysis"}
