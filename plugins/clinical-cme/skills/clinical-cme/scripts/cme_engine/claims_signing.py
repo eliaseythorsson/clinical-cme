@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .cards import PLAIN, cards_still_waiting, cards_unsigned, deck_deleted, deck_ledger
+from .cards import PLAIN, cards_to_free, cards_unsigned, deck_deleted, deck_ledger
 from .claims_format import (
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
@@ -567,9 +567,9 @@ def cards_unsigned_at_close(st, sid):
 
 def cards_waiting_at_close(st, sid):
     """What `close` prints as `cards_waiting` (#711), or None when no card waits: `count` (the
-    cards still waiting for a signature), `new` (of them, this round's), `sign` (where: the owner's
+    cards still waiting that a signature can release), `new` (this round's), `sign` (where: the owner's
     signing page, `page` and `link`, or the claims bank, `bank`) and `line`, the close's one line."""
-    pending = cards_still_waiting(st)
+    pending = cards_to_free(st)
     if not pending:
         return None
     n, new = len(pending), sum(1 for e in pending if e["round"] == sid)

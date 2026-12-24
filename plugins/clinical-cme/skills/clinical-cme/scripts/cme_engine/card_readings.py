@@ -7,7 +7,14 @@ import json
 import os
 import re
 
-from .readings import reading_digest, reading_problem, text_has_figure, text_holds
+from .readings import (
+    claim_holds,
+    kept_reading,
+    reading_digest,
+    reading_problem,
+    text_has_figure,
+    text_holds,
+)
 from .usage import helpers_on, signed_only
 from .utilities import iso, parse_date, read_text
 
@@ -88,6 +95,18 @@ def card_holds(card, held):
     """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
     figure the card states, and its patients; true of a card that states none (#840)."""
     return text_holds(card_texts(card), held, _card_year(card), strict=True)
+
+
+def signing_frees(st, e):
+    """Whether signing its claims can release the waiting card `e` (#841): not when its own text says
+    a figure or patients that they do not, as the card holds them, for then it waits signed or not
+    (claims_cards_signed, `unlike`). A claim the card only names may hold it: yes."""
+    held = {c.get("id"): c for c in e["card"].get("rests_on") or [] if isinstance(c, dict)}
+    claims = [held.get(x.partition("@")[0]) for x in e.get("all") or e["claims"]]
+    if not all(c and c.get("statement") for c in claims):
+        return True
+    signed = [(dict(c, standing="signed"), kept_reading(st, c)) for c in claims]
+    return card_holds(e["card"], [x for c, form in signed for x in claim_holds(c, form)])
 
 
 def first_form(card, evidence):

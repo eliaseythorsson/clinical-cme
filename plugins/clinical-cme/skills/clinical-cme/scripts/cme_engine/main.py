@@ -31,6 +31,7 @@ from . import (
     claims_search,
     claims_signing,
     claims_used,
+    claims_wanted,
     clock,
     constants,
     draft,
@@ -80,6 +81,7 @@ from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_search import cmd_claims_search
 from .claims_signing import claims_signing_status
+from .claims_wanted import cmd_claims_wanted
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
@@ -486,6 +488,7 @@ MODULES = (
     claims_search,
     claims_checks,
     claims_used,
+    claims_wanted,
     clock,
     plan,
     prepared,
@@ -687,6 +690,9 @@ def build_parser():
     s.add_argument("--subjects")
     s.add_argument("--subtopic")
     s.add_argument("--index", action="store_true")
+    s.add_argument("--used", action="append", nargs=2, metavar=("ID", "WHY"))
+    s = command("claims-wanted", cmd_claims_wanted)
+    s.add_argument("--dismiss", action="append", metavar="SUBJECT")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")

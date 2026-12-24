@@ -19,6 +19,7 @@ from .card_readings import (
     cards_reread,
     hold_unread,
     release_reread,
+    signing_frees,
     take_card_readings,
 )
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
@@ -1989,6 +1990,11 @@ def cards_still_waiting(st):
     return [e for e in cards_waiting(st) if not e.get("signed") and not waited_past(st, e)]
 
 
+def cards_to_free(st):
+    """Those of them that a signature can release: what the close counts and the Signing view lists."""
+    return [e for e in cards_still_waiting(st) if signing_frees(st, e)]
+
+
 def waiting_subtopics(st):
     """The sub-topics whose bank files hold the claims the waiting cards wait for, and those the
     cards released marked UNSIGNED rest on until they are signed (#756)."""
@@ -2768,7 +2774,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
     replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and known
     # #841: the claims that cards wait for, wherever the bank lies, for the Signing view
-    waits, waits_sum = signing_waits_doc(st, cards_still_waiting(st))
+    waits, waits_sum = signing_waits_doc(st, cards_to_free(st))
     asked = waits is not None and waits_sum != led.get(SIGNING_WAITS_SENT)
     asked = asked and known and bool(led.get("signing"))
     if cards:
@@ -2846,7 +2852,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
         if deck_signing(st) and led.get("signing"):
             index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
-            index.update(signing_for_page(st, cards_still_waiting(st)))  # #841
+            index.update(signing_for_page(st, cards_to_free(st)))  # #841
             if waits_sum or asked:  # an empty list too, once it had one
                 put(SIGNING_WAITS_FILE, waits)
                 led[SIGNING_WAITS_SENT] = waits_sum

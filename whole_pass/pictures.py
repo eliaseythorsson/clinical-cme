@@ -41,13 +41,16 @@ import shutil
 import time
 
 from . import context, units_check
-from .base import ROOT, load, pc, read_json
+from .base import ROOT, RULES, load, pc, read_json
+from .doctext import running_text
 from .layout import (
     add_batch,
+    add_lines,
     bank_for,
     batches,
     index_for,
     is_pictures,
+    limits,
     locked,
     put_json,
     run_of,
@@ -202,6 +205,15 @@ def transcribed(run, x):
     return [p for p in x["pages"] if os.path.isfile(picture(run, x["doc"], p, "v.md"))]
 
 
+def words_transcribed(run, x):
+    """How many words the checked transcriptions of a unit's pages hold."""
+    n = 0
+    for page in transcribed(run, x):
+        with open(picture(run, x["doc"], page, "v.md"), encoding="utf-8") as fh:
+            n += len(fh.read().split())
+    return n
+
+
 # ---------------------------------------------------------------- how a page was written
 
 
@@ -302,8 +314,11 @@ def next_pages(run, worker, now=None):
     given_path = os.path.join(run, "pics", "assigned.json")
     given = read_json(given_path, {})
     n, free = collections.Counter(), {"W": [], "V": []}
+    only = limited_pages(run)
     for r in wanted_pages(run):
         key = "%s/%s" % (r["doc"], r["page"])
+        if only is not None and (r["doc"], r["page"]) not in only:
+            continue
         if os.path.isfile(picture(run, r["doc"], r["page"], "v.md")):
             n["done"] += 1
             continue
@@ -330,7 +345,24 @@ def next_pages(run, worker, now=None):
     for r in pick:
         given["%s %s/%s" % (role, r["doc"], r["page"])] = {"w": worker, "t": now}
     put_json(given_path, given)
+    jobs = [{"batch": "pics", "name": "%s/%s" % (r["doc"], r["page"])} for r in pick]
+    more = {"t": int(now), "w": worker, "role": role, "words": 1}
+    add_lines(os.path.join(run, "handed.jsonl"), [dict(j, **more) for j in jobs])
     return role, pick
+
+
+def limited_pages(run):
+    """{(doc, page)} of the parts the queue is limited to, or None where there is no limit."""
+    limit = limits(run)
+    if limit is None:
+        return None
+    out = set()
+    for name, units in limit.items():
+        meta = read_json(os.path.join(run, name, "meta.json"), {"units": {}})
+        for u in units:
+            x = meta["units"].get(u, {"pages": []})
+            out |= {(x["doc"], p) for p in x["pages"]}
+    return out
 
 
 # ---------------------------------------------------------------- a batch of transcriptions
@@ -390,7 +422,7 @@ def picture_batch(run, name, bank, most=80, index=None):
     by_page = collections.defaultdict(list)
     for doc, _, c in finished:
         by_page[(doc, context.page_of(c))].append(c)
-    meta = {"pictures": True, "docs": {}, "units": {}}
+    meta = {"rules": RULES, "pictures": True, "docs": {}, "units": {}}
     pages_of = book(out, index)
     texts = {}
     for d in ready:
@@ -421,15 +453,21 @@ def picture_batch(run, name, bank, most=80, index=None):
         names = ["%s-%d" % (d, first + i) for i in range(len(cuts))]
         meta["docs"][d] = dict(source, units=names)
         head = head_of(os.path.join(run, home[d]), source["units"][0])
+        said = running_text(run, d)
+        said.update((p, said.get(p, "") + "\n" + t) for p, t in pages.items())
+        with_tables = [said.get(p, "") for p in range(1, source["pages"] + 1)]
+        whole = context.Document(d, source["tag"], with_tables, {}, [], [])
         for unit, nums in zip(names, cuts):
+            more = context.whole_document(whole, nums)
             title = "UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, len(cuts), source["tag"])
-            body = table_unit(run, d, title, head, nums, pages, by_page, texts_of)
+            body = table_unit(run, d, title, head, nums, pages, by_page, texts_of, more)
             texts[unit] = body
             meta["units"][unit] = {
                 "code": hashlib.sha256(body.encode("utf-8")).hexdigest()[:12],
                 "doc": d,
                 "pages": nums,
-                "words": len(body.split()),
+                "words": len(body.split()) - len(" ".join(more).split()),
+                "context_words": len(" ".join(more).split()),
                 "rows": 0,
             }
     counts = {
@@ -480,11 +518,12 @@ def head_of(folder, unit):
     return text[start : text.index("\n" + context.HELD, start)].rstrip()
 
 
-def table_unit(run, doc, title, head, nums, pages, by_page, running):
+def table_unit(run, doc, title, head, nums, pages, by_page, running, more=()):
     """The text of a unit. `pages`: {page: its tables}, `running`: the text of each page of the
-    document, from page 1, as the index has it."""
+    document, from page 1, as the index has it, `more`: what the rest of the document says of
+    these pages' subjects (`context.py`)."""
     lines = [title, "", head, ""]
-    where = os.path.join(os.path.abspath(run), "pics", doc)
+    where = "$RUN/pics/" + doc  # not this machine's path: a run may be taken up on another
     lines.append(
         "This unit holds pages whose tables or figures were lost or scrambled at the first reading:"
         " checked transcriptions. The page itself: %s/p<N>.jpg (open it with Read whenever a row is"
@@ -498,7 +537,7 @@ def table_unit(run, doc, title, head, nums, pages, by_page, running):
         for p in nums
         for c in by_page[(doc, p)]
     ]
-    lines += old or ["- none"]
+    lines += (old or ["- none"]) + list(more)
     beside = {q for p in nums for q in (p - 1, p, p + 1) if 1 <= q <= len(running)}
     for p in sorted(beside | set(nums)):
         if p in nums:
