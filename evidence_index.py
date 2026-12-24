@@ -210,6 +210,17 @@ def opens_sentence(line):
     return bool(OPENS_RE.match(line + " ") or VERB_RE.search(line))
 
 
+GOES_ON_RE = re.compile(
+    r"(?:[,;]|\b(?:and|or|a|an|the|of|for|to|in|on|with|by|from|as|that|which))$"
+)
+
+
+def goes_on(line):
+    """Whether a numbered line alone in its paragraph is a sentence's first, by how it opens or
+    ends: the page set the rest apart."""
+    return opens_sentence(line) or bool(not LABEL_RE.match(line) and GOES_ON_RE.search(line))
+
+
 HYPHEN_RE = re.compile(r"(?<=(\w))- (?!(?:and|or|to)\b)(?=(\w))")
 
 
@@ -225,7 +236,7 @@ def paragraphs(text, numbered_only=False):
     word hyphenated across a line end is joined (`join_hyphens`), and a heading line stands for
     what follows."""
     out, heading, lines = [], None, []
-    # the headings since the last paragraph; whether a line stood right under the last of them
+    # the headings since the last paragraph; whether the last of them runs on in the next text
     waiting, runs_on = [], False
 
     def close():
@@ -253,7 +264,7 @@ def paragraphs(text, numbered_only=False):
             heading = " ".join(line.split())
             if numbered_only:
                 waiting.append(heading)
-                runs_on = bool(after) and len(heading.split()) > TITLE_WORDS
+                runs_on = goes_on(heading) or (bool(after) and len(heading.split()) > TITLE_WORDS)
         else:
             lines.append(line)
     close()
@@ -1002,15 +1013,19 @@ def jats_blocks(data):
     return out
 
 
-def document_blocks(path, run=subprocess.run, module=None, reading=None):
+def document_blocks(path, run=subprocess.run, module=None, reading=None, as_read=None):
     """[(page or None, heading or None, paragraph)] of one document, by its file type (a PDF's
     pages read by `pdf_pages`, with `module`'s sign fixes where it is given). A control
-    character in a page or a text file is read as LOST (`mark_lost`, issue #684)."""
+    character in a page or a text file is read as LOST (`mark_lost`, issue #684). `as_read`, a
+    list, gets a PDF's pages as they were read: (whole, without their running lines)."""
     kind = os.path.splitext(path)[1].lower()
     if kind == ".pdf":
         out = []
         pages = [mark_lost(page) for page in pdf_pages(path, run, module, reading)]
-        for n, page in enumerate(strip_running_lines(pages), 1):
+        bare = strip_running_lines(pages)
+        if as_read is not None:
+            as_read[:] = zip(pages, bare)
+        for n, page in enumerate(bare, 1):
             heading = out[-1][1] if out else None
             for h, para in paragraphs(page, numbered_only=True):
                 heading = h or heading
@@ -1101,6 +1116,25 @@ def rows_module():
     return _ROWS[path]
 
 
+TEXT_FILE = "evidence_text.py"  # signs, corrections and missing text (issue #823)
+TEXT_KEPT = ("_signs.jsonl", "_corrections.jsonl")  # what it reads in the library's _rows
+_TEXT = {}
+
+
+def text_module():
+    """evidence_text.py from beside this file, or None when it is not there: the build then
+    reads a page as it did before (the summary's `text_note` says so)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), TEXT_FILE)
+    if path not in _TEXT:
+        module = None
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("evidence_text", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _TEXT[path] = module
+    return _TEXT[path]
+
+
 SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 EDITIONS_FILE = "passage_editions.py"  # the successors on record, as the passage pass reads them
 _EDITIONS = {}
@@ -1171,6 +1205,11 @@ def has_fts5():
         return False
 
 
+def is_signs_note(locator):
+    module = text_module()
+    return module is not None and str(locator or "").endswith(" \u00b7 " + module.SIGNS_NOTE)
+
+
 def write_db(path, header, rows, abbreviations=()):
     """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
     the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
@@ -1220,7 +1259,11 @@ def write_db(path, header, rows, abbreviations=()):
         )
         db.executemany(
             "insert into passages_fts(rowid, folded) values(?, ?)",
-            [(n + 1, lf.fold_text(r[2])) for n, r in enumerate(lines)],
+            # a note on a page's signs is read with its page, and is no answer to a search
+            [
+                (n + 1, "" if is_signs_note(r[1]) else lf.fold_text(r[2]))
+                for n, r in enumerate(lines)
+            ],
         )
         db.execute("insert into passages_fts(passages_fts) values('optimize')")
         db.executemany(
@@ -2100,8 +2143,10 @@ def library_fingerprint(folder):
     told.update(("screen %d\n" % SCREEN_VERSION).encode())
     # the row parsers as they are now: a new family, or a parser that reads better, rebuilds
     rows_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
-    # and the library's format as it is now (ADR 0029): a row that holds more rebuilds
-    for path in (rows_path, lf.__file__):
+    # and what mends a page's text (issue #823); and the library's format as it is now (ADR
+    # 0029): a row that holds more rebuilds
+    text_path = os.path.join(os.path.dirname(rows_path), TEXT_FILE)
+    for path in (rows_path, text_path, lf.__file__):
         if os.path.isfile(path):
             with open(path, "rb") as f:
                 told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
@@ -2111,7 +2156,8 @@ def library_fingerprint(folder):
         dirs.sort()
         for name in sorted(files):
             # the paraphrases (evidence_export.py) build nothing; the settled rows do (#358)
-            if not name.endswith(lf.AI_SUFFIX) and name != lf.SETTLED_FILE:
+            # and so do the signs and corrections kept there (#823)
+            if not name.endswith(lf.AI_SUFFIX) and name not in (lf.SETTLED_FILE,) + TEXT_KEPT:
                 continue
             st = os.stat(os.path.join(base, name))
             rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
@@ -2130,6 +2176,40 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
+def whole_text(whole, blocks, found, notes, as_read, doc, kept, told):
+    """A PDF's passages `found` with what `whole` (evidence_text.py) adds to them (issue #823):
+    each page's note on its doubtful signs and the corrections printed elsewhere for it, after
+    the page's own. `told` gets the counts of both and the pages where running text is
+    `missing`: in the PDF's own reading and in no passage."""
+    printed = whole.raw_blocks([bare for _, bare in as_read], join_hyphens)
+    signs = (kept.get("signs") or {}).get(doc.get("sha")) or []
+    if signs:
+        printed = whole.mend_blocks(printed, signs)[0]
+    missing = whole.missing_text(
+        printed,
+        [(page_of(loc), text) for loc, text in found]
+        + [(page, title) for page, title, _ in blocks if title and not opens_sentence(title)],
+    )
+    if missing:
+        told["missing"] = [[page, words] for page, words in sorted(missing.items())]
+    mine = (kept.get("corrections") or {}).get(doc.get("sha")) or []
+    added, shown = whole.correction_passages(blocks, mine, [page for page, _ in as_read])
+    if shown:
+        told["corrections"] = shown
+    added += [(page, "p. %d \u00b7 %s" % (page, whole.SIGNS_NOTE), text) for page, text in notes]
+    if not added:
+        return found
+    out = [(page_of(loc) or 0, 0, n, loc, text) for n, (loc, text) in enumerate(found)]
+    out += [(page, 1, n, loc, text) for n, (page, loc, text) in enumerate(added)]
+    return [(loc, text) for _, _, _, loc, text in sorted(out)]
+
+
+def page_of(locator):
+    """The PDF page a passage's locator names ("p. 12 \u00b7 4.2 Oiling"), or None."""
+    m = re.match(r"p\. (\d+)", locator or "")
+    return int(m.group(1)) if m else None
+
+
 def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     """(doc, passages, rows, abbreviations) of one document of a library folder, the `n`th of
     the header: `doc` (its header entry, with its `sha`) with what its reading found, its
@@ -2141,12 +2221,22 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     `build_library` runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
     reading = module.Reading(run) if module is not None else None
+    whole, as_read = text_module(), []
+    lines_kept = (kept.get("text") or {}) if whole is not None else {}
+    signs = (lines_kept.get("signs") or {}).get(doc.get("sha")) or []
     try:
-        blocks = document_blocks(path, run, module, reading)
+        blocks = document_blocks(path, run, module, reading, as_read)
+        told, notes, before = {}, [], blocks
+        if signs:
+            blocks, told["signs"], notes = whole.mend_blocks(blocks, signs)
         found, screen = screen_passages(passages(blocks))
+        if as_read:
+            found = whole_text(whole, before, found, notes, as_read, doc, lines_kept, told)
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]
         return doc, [], [], []
+    if told:
+        doc["text"] = told
     if screen:
         doc["screen"] = screen
     doc["passages"] = len(found)
@@ -2170,6 +2260,10 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     lines, report = module.read_guideline(path, doc["tag"], kept, reading, doc["sha"], n)
     entries = report.pop("abbreviations")
     doc.update(report)
+    if signs:  # after everything that is kept by a row's wording has been done by it
+        mended = whole.mend_rows(lines, signs)
+        if mended:
+            doc["text"]["signs"]["rows"] = mended
     # a row keeps its wording (its answers are kept by it): one with a lost character is
     # counted, for the person to read on its page (issue #684)
     garbled["rows_lost"] = sum(1 for line in lines if lost_count(line[2]))
@@ -2219,6 +2313,10 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     each in a process of its own (`index_document`); the index is the same as read in turn."""
     module = rows_module() if rows is False else rows
     kept, problems = module.kept_answers(folder) if module is not None else ({}, {})
+    whole, text_problems = text_module(), []
+    if whole is not None:
+        kept = dict(kept)
+        kept["text"], text_problems = whole.kept_lines(os.path.join(folder, lf.AI_FOLDER))
     settled, settled_problems = kept.get("settled") or {}, problems.get("settled") or []
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
@@ -2295,6 +2393,19 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             "problems": settled_problems[:20],
             # answers for a file no longer in the folder (a new edition): stale
             "no_document": sorted(k for k in settled if k.split(":", 1)[0] not in shas),
+        }
+    if whole is None:
+        header["text_note"] = "%s is not beside evidence_index.py: no signs mended" % TEXT_FILE
+    else:
+        header["text"] = {
+            "problems": text_problems[:20],
+            # PDFs no one has looked at for signs that the text lacks (sign_survey.py)
+            "unsurveyed": sorted(
+                d["file"]
+                for d in documents
+                if d["file"].lower().endswith(".pdf")
+                and d.get("sha") not in kept["text"]["surveyed"]
+            ),
         }
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
@@ -2857,9 +2968,56 @@ def summary(header, lines, out, data):
         ][:40]
         if header.get("rows_note"):
             said["rows_note"] = header["rows_note"]
+        said.update(text_summary(header))
         said.update(settled_summary(header))
         said.update(abbrev_summary(header))
     return said
+
+
+def text_summary(header):
+    """Issue #823: `text`, what was done to make the documents' text whole: the signs (`mended`,
+    already `right`, `marked` in place or `noted` on their page as doubtful, `left`, `rows`
+    changed), the corrections shown with the page they change (`corrections`: per document the
+    pages, [page, printed on]; `unplaced`: pages of a notice that names no page the build could
+    find, to read and add to `_rows/_corrections.jsonl`), the pages where running text of the
+    PDF is in no passage (`missing`: per document [page, words]), the PDFs not yet looked at for
+    signs, and the problems of the two files. File names, pages and counts only."""
+    if header.get("text_note"):
+        return {"text_note": header["text_note"]}
+    if not header.get("text"):
+        return {}
+    docs = [d for d in header["documents"] if d.get("text")]
+    signs = {}
+    for d in docs:
+        for k, n in (d["text"].get("signs") or {}).items():
+            signs[k] = signs.get(k, 0) + n
+
+    def of(key):
+        return [
+            {"document": d.get("file"), "pages": d["text"][key]} for d in docs if d["text"].get(key)
+        ]
+
+    notices = [(d, d["text"]["corrections"]) for d in docs if d["text"].get("corrections")]
+    unsurveyed = header["text"]["unsurveyed"]
+    return {
+        "text": {
+            "signs": dict(sorted(signs.items())),
+            "corrections": [
+                {"document": d.get("file"), "pages": c["shown"]}
+                for d, c in notices
+                if c.get("shown")
+            ],
+            "unplaced": [
+                {"document": d.get("file"), "pages": c["unplaced"]}
+                for d, c in notices
+                if c.get("unplaced")
+            ],
+            "missing": of("missing"),
+            "unsurveyed": len(unsurveyed),
+            "unsurveyed_first": unsurveyed[:20],
+            "problems": header["text"]["problems"],
+        }
+    }
 
 
 def settled_summary(header):
