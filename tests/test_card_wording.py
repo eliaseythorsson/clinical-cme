@@ -104,11 +104,17 @@ LEVEL = (
         (BOTH.replace(" and ", " then "), "Give widgetol for bleeding at 5 mg.", False),
         (BOTH.replace(" and ", " – "), "Give widgetol for bleeding at 5 mg.", False),
         (BOTH.replace(" and ", " and for asthma "), "Give widgetol for asthma at 5 mg.", False),
+        (BOTH, "Give widgetol and sprocketol for bleeding at 5 mg.", False),
         # nor does a clause that moves
         (BOTH, "For bleeding at 5 mg, give widgetol.", False),
         (LEVEL, "When potassium is above 5.5 mmol/L, give widgetol in asthma.", False),
         (
             "In stroke give widgetol 5 mg, in bleeding give sprocketol.",
+            "In bleeding, give widgetol 5 mg.",
+            False,
+        ),
+        (
+            "Give widgetol 5 mg and in bleeding, monitor potassium.",
             "In bleeding, give widgetol 5 mg.",
             False,
         ),
@@ -125,23 +131,28 @@ LEVEL = (
         ),
         # nor the people
         (
-            "Give widgetol for stroke at 5 mg and sprocketol to women.",
-            "Give women widgetol 5 mg.",
+            "Give widgetol for stroke at 5 mg and sprocketol to adults.",
+            "Give adults widgetol 5 mg.",
             False,
         ),
         (
-            "Give widgetol for stroke at 5 mg and sprocketol to women.",
-            "In women, give widgetol 5 mg.",
+            "Give widgetol for stroke at 5 mg and sprocketol to adults.",
+            "In adults, give widgetol 5 mg.",
             False,
         ),
         (
-            "Stop widgetol in women and start sprocketol 5 mg.",
-            "Stop widgetol and start sprocketol 5 mg in women.",
+            "Stop widgetol in adults and start sprocketol 5 mg.",
+            "Stop widgetol and start sprocketol 5 mg in adults.",
             False,
         ),
         (
-            "Stop widgetol in women and start sprocketol 5 mg.",
-            "In women, stop widgetol and start sprocketol 5 mg.",
+            "Stop widgetol in adults with food and start sprocketol 5 mg.",
+            "In adults, stop widgetol with food and start sprocketol 5 mg.",
+            False,
+        ),
+        (
+            "Stop widgetol with food and start sprocketol in adults when potassium is above 5.5 mmol/L.",
+            "Stop widgetol in adults with food and start sprocketol when potassium is above 5.5 mmol/L.",
             False,
         ),
         # what is still the claim's own
@@ -349,3 +360,36 @@ def test_the_next_preparation_has_the_card_worded_anew_once(
     else:
         assert "50 mg" in cme.card_statement(held["card"])
         assert "cards_waiting" not in said and said["cards_wording"]["again"] == 0
+
+
+def test_a_card_that_has_had_its_turn_is_not_put_on_the_plan_again():
+    st = {"cards_waiting": [waiting(OFF)]}
+    assert [e["fact"] for e in cme.wording_rewrites(st, {FACT})] == [FACT]
+    st["cards_waiting"][0]["reworded"] = "S0001"
+    assert cme.wording_rewrites(st, {FACT}) == []
+
+
+HELD = waiting(FITS)["claims"][0]
+
+
+@pytest.mark.parametrize(
+    "line, flaws, takes",
+    [
+        ("waiting | Widget guideline 2026 | 2026-11-04 | signature: %s" % HELD, [], True),
+        (
+            "waiting | Widget guideline 2026 | 2026-11-04 | signature: %s" % HELD,
+            ["x"],
+            False,
+        ),
+        ("verified | Widget guideline 2026 | 2026-11-04", [], False),
+        ("dropped | not on the page | tried: the page", [], False),
+    ],
+)
+def test_only_a_sound_card_that_waits_takes_the_old_ones_place(line, flaws, takes):
+    new = dict(waiting(FITS)["card"], kit="questions", _flaws=flaws)
+    plan = {"cards_rewrite": [{"fact": FACT, "reason": "wording"}]}
+    evidence = {"questions": "- %s | %s\n" % (FACT, line)}
+    got = cme._reworded_waits(new, evidence, "S0001", cme.parse_date(DAY2), {}, plan)
+    assert bool(got) is takes
+    if takes:
+        assert got["reworded"] == "S0001" and "5 mg" in got["cloze"]
