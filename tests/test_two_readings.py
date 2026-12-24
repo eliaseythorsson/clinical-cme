@@ -714,6 +714,17 @@ def test_the_author_is_told_which_forms_do_not_fit(tmp_path):
     assert cme.forms_note(str(tmp_path), {}) == []
 
 
+def test_the_author_is_told_which_cards_and_keys_say_another_figure(tmp_path):
+    with_card(
+        tmp_path / "a", "Give widgetol {{c1::5 mg}} once daily to adults.", key=DOSE + " [qc1]"
+    )
+    assert cme.forms_note(str(tmp_path / "a" / "f"), {"claims_first": True}) == []
+    key = "Give widgetol 50 mg once daily to adults [qc1]."
+    with_card(tmp_path / "b", "Give widgetol {{c1::50 mg}} once daily to adults.", key=key)
+    (line,) = cme.forms_note(str(tmp_path / "b" / "f"), {"claims_first": True})
+    assert line.startswith("card widget/tuning/0, key Q1:") and "50" not in line
+
+
 def test_a_reading_that_disagrees_on_the_patients_stops_a_claim_the_bank_holds_as_read_twice(
     tmp_path,
 ):

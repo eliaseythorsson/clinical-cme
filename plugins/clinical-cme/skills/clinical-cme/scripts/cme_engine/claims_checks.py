@@ -56,9 +56,9 @@ from .lint import (
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     block_id,
-    block_sentences,
     citation_ids,
     folder_claim_statements,
+    key_beyond,
     key_prose,
     key_rank_sentences,
     line_sentences,
@@ -72,7 +72,6 @@ from .readings import (
     reading_digest,
     reading_problem,
     reading_text,
-    text_holds,
 )
 from .round_text import BANK_RE, key_id, present_blocks
 from .subjects import subject_list
@@ -1361,19 +1360,6 @@ def _held_to(claims, verdicts, kept, signed_ids, new):
     return out
 
 
-def _key_beyond(prose, held_to):
-    """The first sentence of a key's prose that states a figure or patients that no claim it cites
-    holds (#840), or None; a sentence that cites none is held to the key's claims."""
-    every = citation_ids(prose)
-    for sentence in block_sentences(prose) if every else ():
-        ids = citation_ids(sentence)
-        said = re.sub(r"\bQ\d+\b", " ", strip_citations(sentence))
-        held = [x for cid in ids or every for x in held_to.get(cid, [])]
-        if not text_holds([said], held, strict=bool(ids)):
-            return sentence
-    return None
-
-
 def _findings(folder, sealed, claims, uses, status, cited, revised=False, held_to=None):
     """The part's findings: the item checker's lines, then what the engine finds itself (a key on
     a claim a round may not key on, or one that states another figure than its
@@ -1428,7 +1414,7 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False, held_t
                 )
                 break
         else:
-            beyond = _key_beyond(prose.get(kid) or "", held_to or {})
+            beyond = key_beyond(prose.get(kid) or "", held_to or {})
             if beyond:
                 add(
                     {
