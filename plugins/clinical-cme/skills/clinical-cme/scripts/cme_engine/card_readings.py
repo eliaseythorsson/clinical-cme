@@ -77,17 +77,10 @@ def card_has_figure(card):
     )
 
 
-def card_texts(card):
-    """What a card says as readings.text_holds takes it: its sentence and its context, in both orders."""
-    said, context = card_statement(card), " ".join(str(card.get("context") or "").split())
-    said, context = (x + "" if not x or x[-1] in ".!?:" else x + "." for x in (said, context))
-    return ["%s %s" % (said, context), "%s %s" % (context, said)] if context else [said]
-
-
 def card_holds(card, held):
     """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
     figure the card states, and its patients; true of a card that states none (#840)."""
-    return text_holds(card_texts(card), held, _card_year(card))
+    return text_holds(card_statement(card), held, _card_year(card), card.get("context") or "")
 
 
 def first_form(card, evidence):

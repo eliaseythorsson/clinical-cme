@@ -609,7 +609,7 @@ def key_beyond(prose, held_to):
         ids = citation_ids(sentence)
         said = _NO_FIGURE.sub(" ", strip_citations(sentence))
         held = [x for cid in ids or every for x in held_to.get(cid, [])]
-        if (ids or text_has_number(said)) and not text_holds([said], held):
+        if (ids or text_has_number(said)) and not text_holds(said, held):
             return sentence
     return None
 
