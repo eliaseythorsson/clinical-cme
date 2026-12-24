@@ -86,7 +86,7 @@ BANK_CALL_FILES = 32
 BANK_LARGE_BYTES = 20000000
 BANK_OK, BANK_EMPTY = "ok", "empty"
 BANK_UNREACHABLE, BANK_PUBLIC = "unreachable", "public"
-BANK_REFUSED = "refused"  # of the whole bank: a file of it cannot be read
+BANK_UNREADABLE = "refused"  # of the whole bank: a file of it cannot be read
 BANK_SAY = {  # the one line the learner gets of a bank that gave this round nothing
     BANK_EMPTY: "Your claims bank is still empty, so the round was written from the sources; what it "
     "checks goes into the bank once you have played it.",
