@@ -18,12 +18,12 @@ when a pass finds something new.
 | Running text missing from about 150 pages: paragraphs with several author-year citations taken for reference lists, first lines of numbered items taken for headings, passages dropped beside an unreadable figure; ranges joined (`75-100` to `75100`) | Compared with every PDF's own text; the pages read afterwards | #823 (four of five faults mended on a branch) |
 | A flattened table joined one row's dose to the text of the next row; the page's text alone looked right | Readers and reviewers open the picture of any page with a table before they pass a row; claims written earlier from such pages are checked against it | brief `reader` ("The picture decides"), brief `pictures` for the earlier claims |
 | **Writing** | | |
-| Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | briefs `reader`, `reviewer`; more rules: #826 |
+| Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | briefs `reader`, `reviewer`: the twelve faults |
 | A rewrite saved on another claim's line | Changes go by the old text, not the line number; two lines that say the same fail the check | `check`; `mend` (`fixes.py`) |
 | A claim that is clear under its chapter heading and misleading without it (a widget score that did not say it was for night use) | Second reading of what the audits found; the brief's test is a reader who has not seen the page | brief `reader` |
-| Doses true to their page and dangerous alone, because the guideline names elsewhere who must not have the drug: the gravest faults the audits found | One reading of all claims of a guideline together, looking only for this (1 to 2.4% of a guideline's claims rewritten, most in long drug-heavy ones); the brief asks for the warning from the start | `safety-sheets` (`safety.py`), brief `safety`; one pass per drug: #827 |
+| Doses true to their page and dangerous alone, because the guideline names elsewhere who must not have the drug: the gravest faults the audits found | One reading of all claims of a guideline together, looking only for this (1 to 2.4% of a guideline's claims rewritten, most in long drug-heavy ones); the brief asks for the warning from the start | `safety-drugs` (`safety.py`), brief `safety`: one reading per drug |
 | One claim in eight stood under a decision point it does not help to answer, most from long guidelines on one narrow point | One reading of all claims grouped by point (14,259 read, 1,831 moved); the brief names what does not belong | `place-sheets`, `place-apply` (`readings.py`), brief `placing` |
-| The same recommendation stands in the text, a table and the summary, so a missing warning is missing in each copy | The second reader corrects every claim on the same drug in that guideline, not only the ones named | briefs `safety`, `second-reader`; by script: #827 |
+| The same recommendation stands in the text, a table and the summary, so a missing warning is missing in each copy | The second reader corrects every claim on the same drug in that guideline, not only the ones named | `safety-check`, `sisters` (`safety.py`), briefs `safety`, `second-reader` |
 | A proposed warning that the page does not print ("check kidney function first") | The second reader keeps only what a page says, and says where the guideline gives it for one indication only | briefs `safety`, `second-reader` |
 | **Reviewing** | | |
 | A claim no two reviewers could agree on in three rounds is lost | Rewritten once from the page by a fresh reader, then read by another (206 lost: 154 rewritten, 51 already said elsewhere, 1 given up) | brief `rescue`, filed through `fixes` |
@@ -65,28 +65,28 @@ would have been refused.
 | Found | Done or proposed | Where |
 |---|---|---|
 | **Writing** | | |
-| The missing condition stands in a footnote, a note under a figure, the text beside a table, the closing summary, a later section on a subgroup, or the next sentence; an added exception has an exception of its own | The list of these places; read on to the end of the paragraph | brief `reader`; #826 |
-| A table with layers (mandatory, minimum, optimal) became one claim a layer, each read as the whole list; a list cut for length looked complete | One claim holds all that must be met; a list whole, or "includes" | #826 |
-| A claim from an abstract or key-points box lacked what the full recommendation says | None from it when the body has it | #825 |
-| Text and recommendation box differ in strength; a single trial beside a pooled result; a trial's regimen without its entry criteria; "and" for "or"; a direction the page does not print; durations written as windows; a mean as "most patients"; "the criteria" unnamed; a licence or a running trial told as if of today | One plain rule each | #826 |
-| Lists of criteria fail the eight-words check nearly every time | The check prints the matching words, and counts a figure with its interval as one | #828 |
+| The missing condition stands in a footnote, a note under a figure, the text beside a table, the closing summary, a later section on a subgroup, or the next sentence; an added exception has an exception of its own | The list of these places; read on to the end of the paragraph | briefs `reader`, `reviewer`, fault 1 |
+| A table with layers (mandatory, minimum, optimal) became one claim a layer, each read as the whole list; a list cut for length looked complete | One claim holds all that must be met; a list whole, or "includes" | both briefs, faults 2 and 3 |
+| A claim from an abstract or key-points box lacked what the full recommendation says | None from it when the body has it | brief `reader`, fault 4; the recommendations beside each part: #825 |
+| Text and recommendation box differ in strength; a single trial beside a pooled result; a trial's regimen without its entry criteria; "and" for "or"; a direction the page does not print; durations written as windows; a mean as "most patients"; "the criteria" unnamed; a licence or a running trial told as if of today | One plain rule each, with an invented example | both briefs, faults 4 to 12 |
+| Lists of criteria fail the eight-words check nearly every time | The check prints the matching words with their page, and counts a figure with its interval as one | `check` (`checker.py`); brief `reader`: a list from its last item |
 | **What a part is given** | | |
 | The condition, the exclusion or the contradicting statement stands in another part; a reviewer calls a true condition "not in source" | Every part carries the document's graded recommendations on its drugs and tests; reviewers search all parts | #825 |
 | A fact the guideline repeats is written again from the other part; half of what three rounds lost was said already | The bank's and the run's claims of the whole document are listed; duplicates looked for before round 2 | #825 |
 | Parts of tables show only the table's text; pages were read before their transcription, or without their picture | The text beside the table is added; the queue names a missing picture | #824 (`pictures-next --status` counts them) |
 | A part that is only references went through reviewers | It closes by itself | #825 |
 | **Warnings** | | |
-| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | #827; the row's own: #824; meanwhile briefs `safety`, `second-reader` |
-| To make room, a true condition of the old claim was dropped | Old and new compared element by element | brief `second-reader`; #827 |
+| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | `safety-drugs`, `safety-check` (`safety.py`); the row's own: #824 |
+| To make room, a true condition of the old claim was dropped | Old and new compared element by element, by script and by the reader | `safety-check` (`alike.dropped`), brief `second-reader` |
 | **Checks by script** | | |
-| A number of a dose or threshold is not on the cited page | 208 hits in 55,689 finished claims: 5 stand nowhere in the document, 52 on another page only | `lint` (`number`); before an agent reads: #828 |
-| A recommendation that holds a number with a unit | 20 hits looked at, 13 true | `lint` (`amount`); #828 |
-| A threshold without a number | 6 hits looked at, 2 true: weak | `lint` (`no_figure`); #828 |
+| A number of a dose or threshold is not on the cited page | 208 hits in 55,689 finished claims: 5 stand nowhere in the document, 52 on another page only | `lint.py` (`number`), at hand-back, on corrections and at filing. 194 of the 208 were right as they stood (36 of those it no longer names): a note, never a fault |
+| A recommendation that holds a number with a unit | 20 hits looked at, 13 true | `lint.py` (`amount`): a note |
+| A threshold without a number | 6 hits looked at, 2 true: weak | `lint.py` (`no_figure`), yearly, stages and "normal" now understood: 30 of 9,258 finished thresholds, about 23 of them under the wrong kind. A note |
 | Units that cannot be right, percentages that do not fit their counts | Marked in the transcription | #824 |
 | The same limit with another sign or value in one guideline: about fifteen pairs, found by chance | Pairs of the same drug and quantity | #829 |
 | An unjudged document passed the twins check | It is a problem, exit 1 | `twins` |
 | Twins paired 40 of 48 rows of one side-effect table | Claims that share only a list of drugs are not paired | #829 |
-| A failing line named by its number: the wrong claim was mended; a point named without its question | The claim's first words, the matching words, the question | #828; meanwhile `mend` finds a line by its text |
+| A failing line named by its number: the wrong claim was mended; a point named without its question | The claim's first words, the matching words, the question | `check`, `verdicts`, the reviewers' sheets; `mend` finds a line by its text |
 | **Corrections and filing** | | |
 | 45 corrected claims were too long or too close to the wording | The full check on each | `fixes`; #830 |
 | Two files changed one claim, the later silently (9 claims) | Named | `fixes` (`OVERWRITTEN`); stopping for it: #830 |
@@ -95,7 +95,7 @@ would have been refused.
 | **The judged pairs answer to the bank as it was**: every picture batch, and every text batch once the bank had changed, would have been refused | The bank they were judged against is named | `file --judged-on`, `file-all`, `fixes` |
 | A claim was left out for a twin that was itself held back or not filed (14 in two batches) | Only for one that is in the bank filed into; text batches first | `file`, `file-all` |
 | Two units gave the very same claim: paired with its own copy and judged the same, both went (22 claims); a claim went because another close claim, judged a different fact, was in the bank (2) | Left out only while one judged the same stands | `file` (`left_out`) |
-| Filing had been tried on one batch | A trial filing closes every batch | step 14 of the pass; #831 |
+| Filing had been tried on one batch | A trial filing closes every batch, also on a bank that has changed; `file` refuses a batch without one | `close` (`trial.py`) |
 | **Running** | | |
 | "Do 100 parts and stop" was not possible | | `limit` (`jobs.py`) |
 | The last parts wait for reviewers who have not seen them | Two or three workers are kept back | the pass, step 4; #832 |
@@ -111,6 +111,15 @@ would have been refused.
 - About 120,000 helper tokens a part for reading and reviewing.
 - Joint reading for warnings: missing in 5 to 8% of the claims from figures, about 2% from text.
 - Misplaced under a decision point: 1.8%, against 13% before the brief was tightened.
+
+### Measured for the reading per drug (#827)
+
+`safety-drugs` was run over the 55,883 finished claims (208 guidelines) to see whether it would have
+shown 1,269 warnings that second readers had confirmed there. In 1,171 (92%) the claim names a drug,
+class, test, device or procedure the script knows; in 1,069 (84%) the page of the warning stands beside
+the claim on the sheet. The rest is why the last groups are read too. The corrections had dropped a
+figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
+claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
 
 ### Left in the run on purpose
 
