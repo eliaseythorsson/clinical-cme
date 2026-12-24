@@ -10,12 +10,13 @@ import os
 
 import pytest
 
-from conftest import BLUEPRINT, REFLECTION, ROUND
+from conftest import BLUEPRINT, ROUND
 from examples import cme
 from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close
 from test_own_bank import Page, prepare_next
+from test_turn import Turns, play
 
 SLUG = "0b4e1a2c-1111-2222-3333-444455556666"
 SAID = "you now have your own claims bank"
@@ -126,12 +127,11 @@ def test_an_existing_learner_is_moved_at_the_close_told_once_and_loses_nothing(t
 
 
 def test_turn_says_it_word_for_word_in_the_closing_message(tmp_path):
-    w = before(tmp_path)
-    w.save_round(PLAYED_DAY)
-    w.write("reflection.json", REFLECTION)
-    w.write("B.md", "Reflection verbatim")
-    out = w.run_json("--today", PLAYED_DAY, "turn", "--work", w.path)
-    said = [x for x in out["next"]["say"] if SAID in str(x["line"])]
+    w = Turns(tmp_path).setup()
+    st = w.read_ledger()
+    del st["bank_started"]
+    w.write_ledger(st)
+    said = [x for x in play(w)["close"]["next"]["say"] if SAID in str(x["line"])]
     assert len(said) == 1 and said[0]["as"] == "word for word"
 
 
