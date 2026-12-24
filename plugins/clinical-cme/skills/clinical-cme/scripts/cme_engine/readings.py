@@ -731,10 +731,18 @@ _NUMBERS = re.compile(  # `one` is a number too, save in `one of`, `the right on
 )
 
 
+_PARTS = re.compile(  # `by a fifth`, `half of it`, `once`
+    r"\b(?:(?!(?:%s)\b)(?:%s)|(?:fif|six|seven|eigh|nin|ten|hundred|thousand)ths?|fractions?)\b"
+    % ("|".join(_NUMBER_WORDS), _COUNTS),
+    re.I,
+)
+
+
 def text_has_number(text, year=0):
     """Whether a card or a key states a figure: any number in it is one."""
     s = _no_edition(text)
-    return text_has_figure(s, year) or bool(_NUMBERS.search(_KNOWN_NAME.sub(" ", s)))
+    s = _KNOWN_NAME.sub(" ", s)
+    return text_has_figure(s, year) or any(rx.search(s) for rx in (_NUMBERS, _PARTS))
 
 
 def _any_of(words):
@@ -840,7 +848,12 @@ def _says_as(statement, text, whole):
         return False
     if whole:
         return mine[1:] == theirs[1:]
-    return mine[1] <= theirs[1] and mine[2] <= theirs[2]
+    left_out = theirs[2] - mine[2]  # `after`, with its figure, but never `twice` or `daily`
+    return (
+        mine[1] <= theirs[1]
+        and mine[2] <= theirs[2]
+        and all(re.fullmatch(_NOT, w) for w in left_out)
+    )
 
 
 # ---- what a text brings that its claim's statement has not

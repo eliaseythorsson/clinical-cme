@@ -704,6 +704,8 @@ def test_heart_failure_is_not_atrial_fibrillation():
         ("Take step 3. Tune it [qc1].", True),
         ("Option 3 mg. Tune it [qc1].", True),
         ("The dose is ½. Tune it [qc1].", True),
+        ("Cut it by a fifth [qc1].", True),
+        ("Give widgetol to adults once [qc1].", True),
         ("Topic 1. Tune it [qc1].", False),
         ("Option 3 is right. Q2. Tune it [qc1].", False),
         ("This is the right one. Tune it [qc1].", False),
@@ -736,6 +738,9 @@ def test_a_figure_the_rule_asks_no_second_reading_of_is_still_its_claims():
         "About 10% of children hum.",
         "10% hum after 5 months.",
     ):
+        assert not cme.text_holds([other], held), other
+    held = held_to("Adults drink 5 mL of oil twice daily.", kind="epidemiology")
+    for other in ("Adults drink 5 mL of oil daily.", "Adults drink 5 mL of oil."):
         assert not cme.text_holds([other], held), other
 
 
