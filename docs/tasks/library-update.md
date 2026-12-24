@@ -113,8 +113,8 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    article? His answer: `library_records.py set <library folder> --file "<file>" --type <type>`
    (a guideline with its `--tag`), and steps 3 to 6 again. `set` changes the record only. Is the new
    type a lower one (a guideline that is a review), and the private bank may hold claims from the
-   file, say it through `library_correct.py` too (`docs/article-pass.md`, "When the owner corrects a
-   document"): else those claims keep the higher tier. No answer leaves it as it is. He is
+   file, say it through `library_correct.py` too (fetched into `T` with `article_watch.py`;
+   `docs/article-pass.md`, "When the owner corrects a document"): else those claims keep the higher tier. No answer leaves it as it is. He is
    asked nothing else about a new document. Then: documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document;
    documents with characters lost at extraction before a number, unreadable passages left out
