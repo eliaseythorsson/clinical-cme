@@ -18,6 +18,7 @@ of it. None of it ships."""
 #   twins.py     close pairs, judged by an agent -> twins
 #   sorting.py   what waits instead of going to the bank -> sort
 #   filing.py    finished claims into the owner's private bank -> file, file-all
+#   trial.py     a batch filed into a throwaway copy of the bank, checked -> close
 #   fixes.py     corrections, and lines found by their old text -> mend, fixes, late
 #   lint.py      cheap checks of finished claims, notes only -> lint
 #   readings.py  sheets of the readings after a batch -> place-sheets, place-apply, audit-sample
@@ -38,6 +39,7 @@ MODULES = (
     "twins",
     "sorting",
     "filing",
+    "trial",
     "fixes",
     "lint",
     "readings",
