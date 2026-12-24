@@ -162,6 +162,9 @@ def make_units(
     def was_read(unit):
         return os.path.isfile(rpath(folder, 1, unit))
 
+    if not any(was_read(u) for u in meta["units"]):
+        meta["rules"] = RULES  # an older batch that nobody has begun, cut again
+
     for doc, d in sorted(lib.docs.items()):
         tag = d["tag"]
         key = ei().tag_key(tag)

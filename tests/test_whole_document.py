@@ -258,6 +258,22 @@ def test_batches_made_before_keep_their_rules(doc):
     assert doc.verdicts(2) == 0
 
 
+def test_an_older_batch_cut_again_takes_the_new_rules_only_while_nobody_has_read_it(doc):
+    def old():
+        meta = doc.meta()
+        del meta["rules"]
+        doc.write("work/meta.json", json.dumps(meta))
+
+    old()
+    doc.units()
+    assert doc.meta()["rules"] == base.RULES
+    doc.lines("out/D000-02.jsonl", [RAMIPRIL])
+    assert doc("check", "D000-02") == 0
+    old()
+    doc.units()
+    assert "rules" not in doc.meta()
+
+
 # ---------------------------------------------------------------- the second round
 
 
