@@ -541,7 +541,10 @@ def test_an_item_never_drafted_was_never_sent(tmp_path):
 # ---------------------------------------------------------------- a feedback sent under `##` headings
 
 
-@pytest.mark.parametrize("form", ["## %s", "### %s (focused)", "## **%s**", "> ## %s", "**%s**"])
+@pytest.mark.parametrize(
+    "form",
+    ["## %s", "### %s (focused)", "## **%s**", "> ## %s", "**%s**", "## Question %s", "## 1. %s"],
+)
 def test_a_piece_under_a_heading_of_either_kind_is_known_as_sent(tmp_path, form):
     """In a live round each item's piece opened with `## Q1`, not the draft's `**Q1**`: `turn` said of
     every one of them that it had not gone out, and asked for it again (2026-12-24)."""
@@ -549,7 +552,10 @@ def test_a_piece_under_a_heading_of_either_kind_is_known_as_sent(tmp_path, form)
     for n, key in enumerate(("Q2", "Q3", "Q1")):
         mark_only(t, *("Q2", "Q3", "Q1")[: n + 1])
         assert "not sent yet" not in json.dumps(t.turn()["next"])
-        text = "%s%s\n\nRight." % ("Q1, Q2, Q3: due.\n\n" if not n else "", form % key)
+        text = "%s%s\n\nRight." % (
+            "Q1, Q2, Q3: due.\n\n" if not n else "",
+            form % (key[1:] if "Question" in form else key),
+        )
         if key == "Q1":
             text += "\n\nThe case follows."
         out = t.turn("--sent", *([] if key == "Q1" else ["--piece"]), input=text)

@@ -1081,11 +1081,17 @@ def pieces_sent(times):
     )
 
 
-ITEM_HEADING_RE = (
-    re.compile(  # `**Q2 (focused)**` as the draft has it, or `## Q2` as it may be sent
-        r"^(?:[ \t>#*_-]*\*\*|[ \t>]*#{1,6}[ \t]+[*_]*)(Q[1-9][0-9]?)\b", re.M
-    )
+# `**Q2 (focused)**` as the draft has it; `## Q2`, `## Question 2` or `## 2. Q2` as it may be sent
+ITEM_HEADING_RE = re.compile(
+    r"^(?:[ \t>#*_-]*\*\*|[ \t>]*#{1,6}[ \t]+[*_]*)(?:\d{1,2}[.)][ \t]+)?"
+    r"Q(?:uestion[ \t]+)?([1-9][0-9]?)\b",
+    re.M,
 )
+
+
+def _headed(text):
+    """The items headed in `text`, as key ids."""
+    return ["Q" + n for n in ITEM_HEADING_RE.findall(text)]
 
 
 def feedback_unsent(work, keys):
@@ -1107,7 +1113,7 @@ def feedback_unsent(work, keys):
     )
     at = len(text) if first is None else first
     sent = set(_after_reveals(work, text[:at], first is not None))
-    sent.update(ITEM_HEADING_RE.findall(text[at:]))
+    sent.update(_headed(text[at:]))
     return [
         k
         for k in keys
@@ -1125,7 +1131,7 @@ def _after_reveals(work, text, piece):
         if bid.endswith(" reveal"):
             for line in strip_citations(VERIFY_MARK_RE.sub("", block)).splitlines():
                 text = text.replace(line.strip(), "", 1) if line.strip() else text
-    named = ITEM_HEADING_RE.findall(text)
+    named = _headed(text)
     again = next((i for i, k in enumerate(named) if k in named[:i]), None)
     if again is not None:
         return named[again:]
