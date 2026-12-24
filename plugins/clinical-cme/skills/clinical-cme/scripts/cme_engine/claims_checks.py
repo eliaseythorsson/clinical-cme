@@ -62,7 +62,7 @@ from .lint import (
     parse_blocks,
     strip_citations,
 )
-from .readings import READING_DIFFERS, reading_problem, reading_text
+from .readings import READING_DIFFERS, reading_digest, reading_problem, reading_text
 from .round_text import BANK_RE, key_id, present_blocks
 from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
@@ -138,6 +138,7 @@ FIRST = ".first"  # a first pass's file set aside for the re-check: item_check_q
 TEACH_KINDS = ("hit", "partial", "missed", "teach", "decisive", "differential", "pearls", "deeper")
 CHECK_VERDICTS = ("confirmed", "changed", "overstated", "unreachable")
 NOT_AGREED = "not agreed"  # the engine's own, within checks_uses
+ONE_READER = ("reading", "first")  # one_reading: nobody contradicts anybody, one form or none
 UNSETTLED = "unsettled"  # the engine's own (#840): confirmed, by a reading that says otherwise
 CHECK_STATUS = {
     "confirmed": "confirmed",
@@ -382,9 +383,21 @@ def checks_to_read(folder, sealed, bank=None):
     ids = {c["id"] for c in new}
     again = [c for c in checks_rereads(folder, sealed) if c["id"] not in ids]
     keep = CLAIM_FIELDS + CLAIM_OPTIONAL
-    return [
+    out = [
         {k: c[k] for k in keep if k in c and k not in ("standing", "checked")} for c in new + again
     ]
+    for row, c in zip(out, new):
+        form = _form_id(c)
+        if form:  # never the form itself: the checker is a second reader of it (#840)
+            row[FORM_ID] = form
+    return out
+
+
+FORM_ID = "form_id"  # on a list's row: the digest of the form the claim's writer filled in
+
+
+def _form_id(claim):
+    return reading_digest(claim, claim.get("reading")) if claim.get("reading") else None
 
 
 # ---- what the helpers are given
@@ -462,7 +475,7 @@ def _checked_as(claim):
     """What a verdict on a claim is a verdict of."""
     return [
         claim.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator", "anchor")
-    ]
+    ] + [claim.get(FORM_ID) or _form_id(claim)]
 
 
 def _worse(a, b):
@@ -471,18 +484,20 @@ def _worse(a, b):
     def rank(v):
         if v["verdict"] != "confirmed":
             return ("unreachable", UNSETTLED, "overstated", "changed").index(v["verdict"]) + 3
-        return 0 if not v.get("one_reading") else 1 if v["one_reading"] == "reading" else 2
+        once = v.get("one_reading")
+        return 0 if not once else 1 if once in ONE_READER else 2
 
     return a if rank(a) >= rank(b) else b
 
 
-def checks_read(folder, sealed, used, helpers=True):
+def checks_read(folder, sealed, used, helpers=True, forms=None):
     """{claim id: verdict line} of the verdicts of a part that count for the claims in use (`used`,
     {id: claim}: checks_used): given for the very claim, as the list of that pass gave it to the
     checker, the re-check's over the first pass's. A verdict on another text under the id (changed
     since, two texts given, an id the author took back) is none: the claim is unread. Without a list
     a pass's verdicts count by their ids, as they did before. Without `helpers` one assistant writes
-    and checks, so no figure has a second reading (#840)."""
+    and checks, so no figure has a second reading (#840). `forms`: readings.forms_before, the first
+    reader's of a bank claim."""
     out = {}
     for first in (True, False):
         given = _checks_given(folder, sealed, first)
@@ -497,17 +512,19 @@ def checks_read(folder, sealed, used, helpers=True):
             out[cid] = _second_reading(
                 x if helpers else {k: v for k, v in x.items() if k != "reading"},
                 used.get(cid) or (given or {}).get(cid),
+                (forms or {}).get(cid),
             )
     return out
 
 
-def _second_reading(verdict, claim):
+def _second_reading(verdict, claim, before=None):
     """A verdict line with what its reading of a dose, threshold or figure is worth (#840):
-    `confirmed` only when the checker's own reading says what the claim says; `one_reading`, a word
-    (readings.reading_problem), when it does not show that; UNSETTLED when it says otherwise."""
+    `confirmed` alone only when the checker's form is the writer's (`reading` of the author's claim),
+    or an earlier reader's (`before`, its digest); `one_reading`, a word (readings.reading_problem),
+    when it is not; UNSETTLED when the two contradict each other."""
     if verdict["verdict"] != "confirmed" or not isinstance(claim, dict):
         return verdict
-    why = reading_problem(claim, verdict.get("reading"))
+    why = reading_problem(claim, claim.get("reading") or before, verdict.get("reading"))
     if why is None:
         return verdict
     if why in READING_DIFFERS:
@@ -653,8 +670,19 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
     for c in new:
         if (verdicts.get(c["id"]) or {}).get("verdict") == "confirmed":
             rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
-            records.append(claim_record(dict(rec, standing="corroborated", checked=today), None))
+            # a figure read once is no second source of another claim's (#840)
+            standing = "checked" if c["id"] in once else "corroborated"
+            records.append(claim_record(dict(rec, standing=standing, checked=today), None))
     pool = new_bank(records)
+
+    def alone(cid):
+        """The pool with claim `cid` as if two had read it alike: does it wait for that alone?"""
+        if cid not in once or cid in bank:
+            return pool
+        return new_bank(
+            [dict(r, standing="corroborated") if r["id"] == cid else r for r in records]
+        )
+
     out = {}
     for r in pool["claims"]:
         try:
@@ -683,21 +711,24 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
                 ):
                     continue
             try:
-                if claim_card_waits(pool, cid):
+                if claim_card_waits(alone(cid), cid):
                     # one the bank holds contested (demoted included) is never released unsigned,
                     # whatever this round read
                     sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
                     # one reading alone (#840): it waits for another, or a signature
-                    sound = sound and (cid not in once or cid in bank)
+                    sound = sound and (said.get("card") is True if cid in bank else cid not in once)
                     waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
     for cid, c in bank.items():
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and cid in once:
-            # none written adds no reading, and the claim stands as the bank holds it; one that does
-            # not agree, on the patients too, is no second reading that a card or key may rest on
-            verdict = None if verdicts[cid]["one_reading"] == "reading" else NOT_AGREED
+            # one that has nothing to be compared with leaves the claim as the bank holds it
+            # (its `uses`: no key or card unless two forms agreed before, or it is signed), and so
+            # does one that cannot be matched with a signed claim; any other is no second reading
+            why = verdicts[cid]["one_reading"]
+            stands = why in ONE_READER or (why == "form" and c.get("standing") == "signed")
+            verdict = None if stands else NOT_AGREED
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
         elif verdict in (UNSETTLED, NOT_AGREED):
@@ -886,7 +917,7 @@ def _card_replaces_mark(card, ids, claims, signed_ids):
 
 
 def checks_compose(
-    folder, plan, today, revised=False, signing=False, signed_only=False, helpers=True
+    folder, plan, today, revised=False, signing=False, signed_only=False, helpers=True, forms=None
 ):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
@@ -894,7 +925,7 @@ def checks_compose(
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
-    checks_uses; `helpers`: as in checks_read. A claim read in both parts counts by its worse
+    checks_uses; `helpers`, `forms`: as in checks_read. A claim read in both parts counts by its worse
     verdict. Returns the counts, never content."""
     bank = checks_bank_claims(folder)
     parts = [
@@ -923,7 +954,7 @@ def checks_compose(
     new = {s: checks_new_claims(folder, s) for s in parts}
     verdicts, used = {}, checks_used(folder)
     for s in parts:
-        for cid, v in checks_read(folder, s, used, helpers).items():
+        for cid, v in checks_read(folder, s, used, helpers, forms).items():
             verdicts[cid] = _worse(verdicts[cid], v) if cid in verdicts else v
     plan.pop(CARDS_CLAIMS_KEY, None)
     plan[CARDS_SIGNATURES_KEY] = {}
@@ -1232,6 +1263,7 @@ def _compose_part(
                 plan[CARDS_SIGNATURES_KEY][card_digest(card)] = {
                     "on": day,
                     "claims": refs if all(refs) else [],  # none: the bank does not hold them all
+                    "waits": verdict == "waiting",
                 }
             if signing and card.get("fact") and verdict != "dropped":
                 when = checks_read_times(folder)
@@ -1517,7 +1549,7 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
 # round that wrote the claim) is left out and counted.
 
 
-def checks_readings(folder, today, rnd, parts, points=None, helpers=True):
+def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=None):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
     format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
@@ -1529,7 +1561,7 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True):
     counts = {"written": 0, "agree": 0, "disagree": 0, "unreachable": 0, "out_of_form": 0}
     for sealed in SEALED_FILES:
         new = {c["id"] for c in checks_new_claims(folder, sealed)}
-        verdicts = checks_read(folder, sealed, bank, helpers)
+        verdicts = checks_read(folder, sealed, bank, helpers, forms)
         for cid in checks_listed(folder, sealed):
             if cid in new or cid not in bank:
                 continue
@@ -1538,10 +1570,11 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True):
                     parts[sealed].append(cid)
                 continue
             v = verdicts.get(cid) or {}
-            # one that does not show number, sign, unit and patients is no reading of a figure (#840)
+            # one that does not show number, sign, unit and patients is no reading of a figure (#840);
+            # a sound one that has none before it to be compared with is
             if v.get("verdict") not in ("confirmed", "changed", "overstated") or v.get(
                 "one_reading"
-            ):
+            ) not in (None, "first"):
                 counts["unreachable"] += 1
                 continue
             reading = {
@@ -1565,3 +1598,25 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True):
             out.append(json.loads(claim_reading_line(reading)))
     counts["written"] = len(out)
     return out, counts
+
+
+# ---- the forms this round's readers filled in (#840)
+
+
+def checks_forms(folder, helpers=True, forms=None):
+    """[(the claim's id in the bank, the claim, the digest, its readers)] for readings.py's
+    note_figure_forms: each figure claim the checker confirmed with a sound form. The readers: ""
+    the checker, ":writer" the author when his form is the same."""
+    out, used = {}, checks_used(folder)
+    for sealed in SEALED_FILES if helpers else ():
+        new = {c["id"] for c in checks_new_claims(folder, sealed)}
+        for cid, v in checks_read(folder, sealed, used, helpers, forms).items():
+            c = used.get(cid)
+            if not c or v["verdict"] != "confirmed" or not claim_needs_signature(c):
+                continue
+            digest = reading_digest(c, v.get("reading"))
+            if digest:
+                mine = cid in new
+                readers = [":writer"] if mine and digest == _form_id(c) else []
+                out[checks_claim_id(c) if mine else cid] = (c, digest, readers + [""])
+    return [(cid,) + row for cid, row in out.items()]

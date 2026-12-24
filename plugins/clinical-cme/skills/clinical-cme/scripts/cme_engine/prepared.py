@@ -44,6 +44,7 @@ from .claims_checks import (
     checks_bank_points,
     checks_cited,
     checks_compose,
+    checks_forms,
     checks_listed,
     checks_readings,
     checks_submission,
@@ -100,6 +101,7 @@ from .lint import (
 )
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
+from .readings import forms_before, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -635,6 +637,7 @@ def cmd_finish_prepare(args):
             signing=claims_signing(st) is not None,
             signed_only=signed_only(st),
             helpers=helpers_on(st),
+            forms=forms_before(st, st.get("next_id")),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -1026,6 +1029,14 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
+        note_figure_forms(  # what this round's readers read of its figures (#840)
+            st,
+            st.get("next_id"),
+            checks_forms(
+                os.path.join(work, NEXT_DIR), helpers_on(st), forms_before(st, st.get("next_id"))
+            ),
+            today_from(args),
+        )
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
@@ -1167,7 +1178,10 @@ def _write_claims_out(work, info, st, today):
         carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
         publish_text(work, rel, carry["claims"])
         out["file"] = rel
-    readings, read = checks_readings(folder, today, rnd, parts=of_readings, helpers=helpers_on(st))
+    forms = forms_before(st, sid)
+    readings, read = checks_readings(
+        folder, today, rnd, parts=of_readings, helpers=helpers_on(st), forms=forms
+    )
     rel = readings_path(sid)
     kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
     read.update(file=None, kept=len(kept))

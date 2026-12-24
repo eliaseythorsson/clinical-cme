@@ -19,6 +19,7 @@ from .cards import (
     round_cards,
     suggestion_problems,
 )
+from .claims_format import claim_needs_signature
 from .keys import (
     KEY_RE,
     RUBRIC_MARKS,
@@ -28,6 +29,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
+from .readings import reading_digest
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
@@ -576,6 +578,29 @@ def repeated_claims_problem(folder, plan):
     return [
         "%d claim id%s given to two claims (claims_<part>.jsonl, claims_plan.json): to correct a "
         "claim, replace the line; a new claim takes a new id" % (n, "" if n == 1 else "s")
+    ]
+
+
+def forms_note(folder, plan):
+    """[a line with the ids of the author's claims on a figure whose `reading` is missing or is not what
+    the statement says (readings.py, #840)], or []: `keys` alone says it, and it stops nothing."""
+    names = sorted(os.listdir(folder)) if (plan or {}).get("claims_first") and folder else []
+    ids = []
+    for name in (n for n in names if CLAIMS_PART_RE.match(n)):
+        for line in read_text(os.path.join(folder, name)).splitlines():
+            try:
+                c = json.loads(line)
+            except ValueError:
+                continue
+            if not (isinstance(c, dict) and re.match(r"[qc]c\d+\Z", str(c.get("id")))):
+                continue
+            if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
+                ids.append(c["id"])
+    if not ids:
+        return []
+    return [
+        "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that the "
+        "statement says of figures and people (figure_readings.md §1)" % ", ".join(ids)
     ]
 
 
@@ -1775,8 +1800,9 @@ def cmd_keys(args):
         details = write_lint_details(folder, lint)
         if details:
             out["details"] = details
-    if lint["notes"]:
-        out["warnings"] = lint["notes"]
+    notes = lint["notes"] + forms_note(folder, plan)
+    if notes:
+        out["warnings"] = notes
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0 if not problems else 1
 

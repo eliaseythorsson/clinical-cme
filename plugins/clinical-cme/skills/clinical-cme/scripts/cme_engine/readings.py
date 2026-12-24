@@ -1,138 +1,111 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Whether a second reading of a dose, threshold or figure says what the claim says (issue #840)."""
+"""Whether two readings of a dose, threshold or figure in its source agree (issue #840)."""
 
+import hashlib
+import json
 import re
 
-from .claims_format import (
-    CLAIM_NEEDS_SIGNATURE,
-    CLAIM_SPELLED_FIGURE,
-    claim_figures,
-    claim_needs_signature,
-)
+from .claims_format import claim_figures, claim_needs_signature
+from .usage import signed_only
+from .utilities import iso
 
 # ---------------------------------------------------------------- two readings of a figure (#840)
 #
 # A dose, a threshold or a figure under another kind (claim_needs_signature) goes on a card or
-# decides an answer once two helpers have each read it from its source and agree on the number, its
-# sign, its unit and who it applies to (ADR 0033, amended 2026-12-24). The first reading is the
-# claim itself, as its writer read it. The second is not taken from the word `confirmed`: the
-# checker writes down what it read on the page (figure_readings.md):
+# decides an answer once two helpers have each read it in its source and agree on the number, its
+# sign, its unit and who it applies to (ADR 0033, amended 2026-12-24). Each fills in the same form
+# (figure_readings.md), the second without seeing the first:
 #
-#   "reading": {"figures": [{"n": "5.5", "sign": ">", "unit": "mmol/L"}], "who": "adults with …"}
+#   {"figures": [{"n": "5", "sign": "≤", "unit": "mg/kg", "often": "twice daily"}],
+#    "names": ["HbA1c"], "who": "adults on dialysis"}
 #
-# and the engine compares the two. **It fails closed.** One parser (figures_in) reads the claim and
-# the reading into figures: a number or a range with its minus sign, its comparison and its whole
-# unit, and how often (`once daily` is `/day`, FREQUENCY: the one table of equivalents). They agree
-# only when both hold the same figures in the same order, so that no two swap places. What the
-# parser does not know makes the claim NOT COMPARABLE (NotRead), never equal: a word that turns or
-# blurs a figure (`not`, `by`, `about`, `doubled`), a comparison away from its number, a sign or an
-# abbreviation outside the tables. A unit outside the table must be the same word on both sides. A
-# number the figures leave out must be one of `who`, or no figure by claims_format's screen (a
-# year, a grade, a name). `who` names the same groups as the claim (WHO_GROUPS), negated or not, and
-# the words of the claim that say who; and no word the claim lacks, since that is a limit it left out.
+# **Form is compared with form** (same_reading), never a form with prose: equal after the closed
+# lists below (units, how often, signs), or not agreed. What is in no list is no form (read_form).
+# `who` is equal text; `anyone` where nobody is named.
 #
-# Being refused too often is accepted: the claim is then taught, on no card and under no key. A reason
-# is a word, never the figure: it is printed and logged. READING_DIFFERS are the two readings
-# contradicting each other; `form` says that the claim cannot be compared.
+# Then the words that go on the card must be the form's (explains): each figure of the form stands
+# in the text, in order, in one of the wordings the lists give it; `who` stands there word for word;
+# and what is left holds nothing that looks like a figure, a unit, a comparison, how often, a
+# negation or people. That screen is the second lock, not the comparison: it can refuse a pair of
+# equal forms, never make two unlike forms agree.
+#
+# Being refused too often is accepted: the claim is then taught, on no card and under no key. A
+# reason is a word, never the figure: it is printed and logged.
 
 READING_FIGURES_MAX = 20
+READING_NAMES_MAX = 20
 READING_WHO_MAX = 300
 READING_DIFFERS = ("number", "sign", "unit")
+WHO_ANYONE = "anyone"
 
-
-class NotRead(Exception):
-    """A text holds something about a figure that the parser does not know."""
-
-
-_MINUS = "-−–"
-_DASH = "-–—−"
-_NUMERAL = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|\d+[.,]\d+|\d+|\.\d+)"
-_NAME_RE = re.compile(r"[A-Za-z]+-?\d\w*")  # HbA1c, SGLT2, IL-6: a name, no figure
-_QUANTITY_RE = re.compile(
-    r"(?P<a>%s)(?:(?P<rel>\s*(?:\bto\b|[%s])\s*|/)(?P<b>[%s]?%s))?"
-    % (_NUMERAL, _DASH, _MINUS, _NUMERAL)
-)
 _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
-_FRACTIONS = {"½": ".5", "¼": ".25", "¾": ".75", "⅛": ".125"}
-_NUMBER_WORDS = (
+
+
+def _plain(text):
+    """`text` with one spelling of its spaces, minus signs, micro sign, exponents and `×`."""
+    s = " ".join(str(text or "").split())
+    s = re.sub(r"[−–‐‑]", "-", s).replace("μ", "µ").replace("m²", "m2")
+    s = re.sub(r"\b10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "10^" + m.group(1).translate(_SUPER), s)
+    return re.sub(r"[×x*]\s*(?=10\^)", "×", s)
+
+
+# ---- numbers
+
+_N = r"(?:0|[1-9]\d*)(?:\.\d+)?"
+_N_RE = re.compile(r"(-?%s)(?:(\s+to\s+|\s*-\s*|\s*/\s*)(-?%s))?\Z" % (_N, _N))
+_THOUSAND_RE = re.compile(r"-?[1-9]\d{0,2}\.\d{3}\Z")  # `1.125`: a thousand to one reader in Europe
+_COUNTED = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
     "sixteen seventeen eighteen nineteen twenty"
 )
-_WORDS = dict(
-    {w: str(n) for n, w in enumerate(_NUMBER_WORDS.split())},
-    thirty="30",
-    forty="40",
-    fifty="50",
-    sixty="60",
-    seventy="70",
-    eighty="80",
-    ninety="90",
-)
-_WORD_RE = re.compile(r"\b(?:%s)\b" % "|".join(_WORDS), re.I)
+_NUMBER_WORDS = _COUNTED.split()
 
-# ---- how often: each replaced by a marker, ⟨times a unit of time⟩ or ⟨every n of it⟩
 
-_TIME = {
-    "min": "min mins minute minutes",
-    "h": "h hr hrs hour hours",
-    "d": "d day days",
-    "night": "night nights",
-    "wk": "wk wks week weeks",
-    "mo": "month months",
-    "y": "yr yrs year years",
-}
-_TIMES = {form: name for name, forms in _TIME.items() for form in forms.split()}
-_T = r"(?P<t>%s)\b" % "|".join(sorted(_TIMES, key=len, reverse=True))
-_LY = {
-    "hourly": "h",
-    "daily": "d",
-    "nightly": "night",
-    "weekly": "wk",
-    "monthly": "mo",
-    "yearly": "y",
-    "annually": "y",
-}
-_LYS = r"(?P<ly>%s)\b" % "|".join(_LY)
-_N = r"(?P<n>\d+)"
-_EVERY = r"\b(?:every|each)\s+"
-FREQUENCY = (  # (the wording, how many times: None for the number in it, whether an interval)
-    (_EVERY + r"(?:other|second)\s+" + _T, 2, True),
-    (r"\b(?:on\s+)?alternate\s+" + _T, 2, True),
-    (_EVERY + _N + r"[\s-]+" + _T, None, True),
-    (r"\b" + _N + r"[\s-]+(?P<ly>hourly)\b", None, True),
-    (r"\b" + _N + r"\s+times\s+(?:(?:a|per|each|every)\s+" + _T + "|" + _LYS + ")", None, False),
-    (r"\btwice\s+(?:(?:a|per|each|every)\s+" + _T + "|" + _LYS + ")", 2, False),
-    (r"\bonce\s+(?:(?:a|an|per|each|every)\s+" + _T + "|" + _LYS + ")", 1, False),
-    (_EVERY + _T, 1, False),
-    (r"\s*/\s*" + _T, 1, False),
-    (r"\bper\s+" + _T, 1, False),
-    (r"(?<=[A-Za-z%])\s+an?\s+" + _T, 1, False),
-    (r"\b" + _LYS, 1, False),
-)
-FREQUENCY = [(re.compile(rx, re.I), n, every) for rx, n, every in FREQUENCY]
-_MARK_RE = re.compile(r"⟨[^⟩]*⟩")
+def _number(n):
+    """(first, `to` or `/` or None, second) of the form's `n`, or None when it is no plain number."""
+    n = str(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else n
+    m = _N_RE.match(_plain(n)) if isinstance(n, str) else None
+    if not m or any(x and _THOUSAND_RE.match(x) for x in m.group(1, 3)):
+        return None
+    rel = m.group(2) and ("/" if "/" in m.group(2) else "to")
+    return m.group(1), rel, m.group(3)
 
-# ---- units
 
-_UNIT_FORMS = (
-    ("ug", "mcg µg μg ug microgram micrograms"),
-    ("mg", "mg MG milligram milligrams"),
+def _number_said(n):
+    a, rel, b = n
+
+    def one(x):
+        word = _NUMBER_WORDS[int(x)] if re.match(r"\d{1,2}\Z", x) and int(x) <= 20 else None
+        return "(?:%s|(?i:%s))" % (re.escape(x), word) if word else re.escape(x)
+
+    if rel is None:
+        return one(a)
+    if rel == "/":
+        return one(a) + r"\s?/\s?" + one(b)
+    return one(a) + (r"\s+to\s+" if "-" in (a[0], b[0]) else r"(?:\s+to\s+|\s?-\s?)") + one(b)
+
+
+# ---- units: (name, spellings). A unit in no row is no form.
+
+_UNITS = (
+    ("µg", "µg ug mcg microgram micrograms"),
+    ("mg", "mg milligram milligrams"),
     ("g", "g gram grams"),
-    ("kg", "kg KG kilogram kilograms"),
+    ("kg", "kg kilogram kilograms"),
     ("ng", "ng nanogram nanograms"),
-    ("pg", "pg picogram picograms"),
-    ("ml", "ml mL ML millilitre millilitres milliliter milliliters"),
-    ("dl", "dl dL decilitre deciliter"),
-    ("ul", "µl μl uL µL μL microlitre microlitres microliter microliters"),
+    ("pg", "pg"),
+    ("ml", "ml mL millilitre millilitres milliliter milliliters"),
+    ("dl", "dl dL"),
+    ("ul", "µl µL"),
     ("l", "l L litre litres liter liters"),
     ("mol", "mol"),
-    ("mmol", "mmol millimole millimoles"),
-    ("umol", "µmol μmol umol micromol micromole micromoles"),
-    ("nmol", "nmol nanomole nanomoles"),
+    ("mmol", "mmol"),
+    ("umol", "µmol umol"),
+    ("nmol", "nmol"),
     ("pmol", "pmol"),
-    ("meq", "mEq meq milliequivalent milliequivalents"),
+    ("meq", "mEq"),
     ("iu", "IU"),
     ("miu", "mIU"),
     ("unit", "U unit units"),
@@ -140,488 +113,480 @@ _UNIT_FORMS = (
     ("mmhg", "mmHg"),
     ("kpa", "kPa"),
     ("cmh2o", "cmH2O"),
-    ("mosm", "mOsm mosm"),
+    ("mosm", "mOsm"),
     ("kcal", "kcal"),
     ("bpm", "bpm"),
+    ("beats", "beats"),
+    ("breaths", "breaths"),
     ("cm", "cm"),
     ("mm", "mm"),
-    ("m", "m"),
-    ("m2", "m2 m²"),
-    ("ml/min", "mLperMin"),
-    ("ml/min/bsa", "mLperMinBSA"),
-    ("celsius", "°C ℃"),
+    ("m2", "m2"),
+    ("bsa", "1.73m2"),
+    ("celsius", "°C"),
     ("fahrenheit", "°F"),
     ("%", "% percent"),
-    ("s", "s sec secs second seconds"),
+    ("e6", "×10^6"),
+    ("e9", "×10^9"),
+    ("e12", "×10^12"),
+    ("tablet", "tablet tablets"),
+    ("capsule", "capsule capsules"),
+    ("puff", "puff puffs"),
+    ("drop", "drop drops"),
+    ("point", "point points"),
+    ("s", "s sec seconds"),
+    ("min", "min minute minutes"),
+    ("h", "h hour hours"),
+    ("day", "day days"),
+    ("week", "week weeks"),
+    ("month", "month months"),
+    ("year", "year years"),
 )
-_BSA = re.compile(r"\s*/\s*1[.,]73\s*m\s?(?:²|\^?2)", re.I)  # `mL/min/1.73 m²`, one unit
-_UNITS = dict(  # and, after a number, a length of time
-    {form: name for name, forms in _UNIT_FORMS for form in forms.split()}, **_TIMES
-)
-_UNIT_WORD = r"(?:%|°[CF]\b|℃|per\s?cent\b|[A-Za-zµμ]+(?:[²³]|2O|2\b)?)"
-_UNIT_RE = re.compile(r"[ \t]*(-(?=[a-z]))?(ᴇ\d+[ \t]*)?(%s)?" % _UNIT_WORD)
-_PER_RE = re.compile(r"[ \t]*(?:/[ \t]*|per[ \t]+)(%s|\S+)" % _UNIT_WORD)
-# words that go on with the sentence after a number, so that it has no unit; any other word is one
-_GOES_ON = (
-    "or and to in for of if when on at is are was were the a an then as with who that which should "
-    "must may can but while during until unless after before within every each has have needs "
-    "from by not than per"
-)
-_NO_UNIT = frozenset(_GOES_ON.split())
+_UNIT_SAID = {name: forms.split() for name, forms in _UNITS}
+_UNIT_OF = {form: name for name, forms in _UNIT_SAID.items() for form in forms}
+_PER_OFTEN = {"day": ("times", "1", "day"), "week": ("times", "1", "week")}  # mg/day is mg, daily
 
-# ---- comparisons
 
-_SIGN_AFTER = (
-    (
-        ">=",
-        r"\s*(?:(?:or|and)\s+(?:more|above|higher|over|greater|older|longer|upwards)\b|\+(?!\w))",
+def _unit(text):
+    """(the unit's names, the first and each `per`, how often when the unit says it), or None."""
+    s = re.sub(r"1\.73\s+m2\b", "1.73m2", _plain(text))
+    if not s:
+        return (), None
+    names = [_UNIT_OF.get(p.strip()) for p in re.split(r"\s*/\s*|\s+per\s+", s)]
+    if None in names:
+        return None
+    often = None
+    if len(names) > 1 and names[-1] in _PER_OFTEN:
+        often = _PER_OFTEN[names.pop()]
+    return (tuple(names), often) if not any(n in _PER_OFTEN for n in names[1:]) else None
+
+
+def _unit_said(names):
+    def one(name):
+        forms = [re.escape(f).replace(r"1\.73m2", r"1\.73\s?m2") for f in _UNIT_SAID[name]]
+        return "(?:%s)" % "|".join(sorted(forms, key=len, reverse=True))
+
+    if not names:
+        return ""
+    return r"\s?-?" + one(names[0]) + "".join(r"(?:\s?/\s?|\s+per\s+)" + one(n) for n in names[1:])
+
+
+# ---- how often: ("times", how many, a unit of time), ("every", n, a unit of time)
+
+_EACH = {"day": "daily", "week": "weekly", "month": "monthly", "year": "yearly"}
+
+
+def _times_said(n, unit):
+    per = [_EACH[unit]] + ["%s %s" % (w, unit) for w in ("a", "per", "every", "each")]
+    if n == "1":
+        return per + ["once " + p for p in per[:3]]
+    said = ["%s times" % n, "%s times" % _NUMBER_WORDS[int(n)]] + (["twice"] if n == "2" else [])
+    return ["%s %s" % (s, p) for s in said for p in per[:3]]
+
+
+_OFTEN = {("times", str(n), u): _times_said(str(n), u) for n in range(1, 7) for u in _EACH}
+_OFTEN[("every", "other", "day")] = ["every other day", "on alternate days", "every second day"]
+_OFTEN[("every", "other", "week")] = ["every other week", "on alternate weeks"]
+_OFTEN[("times", "1", "night")] = ["nightly", "once nightly", "every night"]
+_OFTEN[("once",)] = ["once", "as a single dose"]
+_OFTEN_OF = {said: key for key, saids in _OFTEN.items() for said in saids}
+_EVERY_RE = re.compile(r"every (\d+)(?: to (\d+)|-(\d+))? (hour|day|week|month)s\Z")
+
+
+def _often(text):
+    """How often, as compared: None for a wording that is in no list; () for none."""
+    s = _plain(text).lower()
+    if not s:
+        return ()
+    m = _EVERY_RE.match(s)
+    return ("every", m.group(1), m.group(2) or m.group(3), m.group(4)) if m else _OFTEN_OF.get(s)
+
+
+def _often_said(often):
+    if not often:
+        return ""
+    if len(often) == 4:
+        n, to = often[1], often[2]
+        return r"\s+(?i:every\s+%s\s+%ss)" % (_number_said((n, to and "to", to)), often[3])
+    said = "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in _OFTEN[often])
+    slash = r"|\s?/\s?" + often[2] if often[:2] == ("times", "1") else ""
+    return r"(?:\s+(?i:%s)%s)" % (said, slash)
+
+
+# ---- signs: as written before the number, and after it
+
+_SIGNS = {"": "", ">": ">", "<": "<", "≥": "≥", "≤": "≤", ">=": "≥", "<=": "≤"}
+_SIGN_BEFORE = {
+    ">": ("> ", "above", "over", "more than", "greater than", "higher than", "longer than"),
+    "<": ("< ", "below", "under", "less than", "lower than", "fewer than", "shorter than"),
+    "≥": ("≥ ", ">= ", "at least", "no less than", "not less than"),
+    "≤": (
+        "≤ ",
+        "<= ",
+        "at most",
+        "up to",
+        "maximum",
+        "a maximum of",
+        "within",
+        "no more than",
+        "not more than",
+        "do not exceed",
+        "must not exceed",
     ),
-    ("<=", r"\s*(?:or|and)\s+(?:less|below|lower|under|fewer|younger|shorter)\b"),
-)
-_MORE = r"(?:more|greater|higher|longer|older|later|larger)"
-_LESS = r"(?:less|lower|fewer|shorter|younger|earlier|smaller)"
-_NOT = r"\b(?:no|not|never)\s+(?:be\s+|to\s+)?"
-_SIGN_BEFORE = (  # the forms that turn a word round stand before the word
-    (
-        "<=",
-        r"≤|<=|\bat\s+most\b|\bup\s+to\b|\b(?:a\s+)?max(?:imum|imal)?\b(?:\s+of\b)?|\bwithin\b|"
-        + (_NOT + _MORE + r"\s+than\b|")
-        + (_NOT + r"(?:above|over|exceed(?:ing)?)\b"),
-    ),
-    (
-        ">=",
-        r"≥|>=|\bat\s+least\b|\b(?:a\s+)?min(?:imum|imal)\b(?:\s+of\b)?|"
-        + (_NOT + _LESS + r"\s+than\b|")
-        + (_NOT + r"(?:below|under)\b"),
-    ),
-    (">", r">|\babove\b|\bover\b|\bexceed(?:s|ing|ed)?\b|\b" + _MORE + r"\s+than\b"),
-    ("<", r"<|\bbelow\b|\bunder\b|\b" + _LESS + r"\s+than\b"),
-)
-_SIGN_AFTER = [(s, re.compile(p, re.I)) for s, p in _SIGN_AFTER]
-_SIGN_BEFORE = [(s, re.compile(p, re.I)) for s, p in _SIGN_BEFORE]
-_SIGN_GAP = re.compile(r"\s*(?:(?:a|an|the|of)\s+)*\Z", re.I)  # between a comparison and its number
-# a comparison that no figure took up, near one
-_COMPARES = re.compile(
-    r"[<>≤≥=]|\b(?:above|below|over|under|exceed\w*|than|least|most|max(?:imum|imal)?|min(?:imum|imal)"
-    r"|up\s+to|(?:or|and)\s+(?:more|less|higher|lower|greater|older|younger|longer|shorter|fewer|over"
-    r"|upwards))\b",
-    re.I,
-)
-# just before a figure these turn it round, blur it or make it a change
-_TURNS = re.compile(
-    r"\b(?:not|no|never|without|nor|neither|cannot|unless|except|n't|by|from|until|till|before|after"
-    r"|about|around|approximately|approx|roughly|nearly|almost|between|minus|negative|plus|beyond"
-    r"|starting|reach\w*|towards?|factor|less|more|times|equal\w*|fall\w*|fell|drop\w*|rise\w*|risen)\b",
-    re.I,
-)
-# and these just after it: a comparison said loosely, a change, a time counted from something, and what
-# a unit is of
-_TURNS_AFTER = re.compile(
-    r"\b(?:up(?!\s+to\s)|onwards?|upwards?|downwards?|before|after|ago"
-    r"|(?:lower|higher|longer|shorter|more|less|earlier|later)(?!\s+than\s)|prior|apart|extra|further"
-    r"|ideal|actual|lean|adjusted|predicted|elemental|equivalents?|base)\b",
-    re.I,
-)
-# a figure in words that names no number the parser compares, and abbreviations of how often
-_CHANGES = re.compile(
-    r"\b(?:doubl\w+|halv\w+|half|tripl\w+|quadrupl\w+|thirds?|quarters?|\w*fold|twice|thrice"
-    r"|once(?!\s+(?:the|a|an|it|they|he|she|this|these|their|his|her|there)\b)"
-    r"|bd|bid|b\.i\.d|tds|tid|qid|qds|od|qd|qod|nocte|mane|fortnight\w*|couple|dozen|hundred|thousand"
-    r"|weekends?|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mornings?|evenings?"
-    r"|(?:as|if|when)\s+(?:needed|required|necessary)|prn"
-    r"|million|at\s+night|at\s+bedtime|every|each|alternate)\b",
-    re.I,
-)
-_NEAR = 45  # characters on either side of a figure in which a comparison must be taken up
-_AFTER_WORDS = 3  # words after a figure in which _TURNS_AFTER counts
-_TURN_WORDS = 4  # words before a figure, or its comparison, in which _TURNS counts
+}
+_SIGN_AFTER = {
+    "≥": "or (?:more|above|higher|over|greater|older|longer)",
+    "≤": "or (?:less|below|lower|under|fewer|younger|shorter)",
+}
 
 
-def _normal(text):
-    """`text` with its powers of ten, fractions and spelled numbers in digits, and how often as
-    markers."""
-    s = " ".join(str(text or "").split())
-    s = re.sub(r"(?<=\d)[·•](?=\d)", ".", s)
-    s = re.sub(
-        r"\bm[lL]\s*(?:/|per)\s*min(?:ute)?\b(%s)?" % _BSA.pattern,
-        lambda m: "mLperMin" + ("BSA" if m.group(1) else ""),
-        s,
-    )
-    s = re.sub(
-        r"[ \t]*[×x*][ \t]*10[ \t]*(?:\^[ \t]*(\d+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))",
-        lambda m: " ᴇ%s " % (m.group(1) or m.group(2).translate(_SUPER)),
-        s,
-    )
-    s = re.sub(r"(\d+)?([½¼¾⅛])", lambda m: "%s%s" % (m.group(1) or "0", _FRACTIONS[m.group(2)]), s)
-    s = re.sub(r"\bhalf\s+an?\b(?=\s+[a-z])", "0.5", s, flags=re.I)
-    s = _WORD_RE.sub(lambda m: _WORDS[m.group(0).lower()], s)
-    for rx, times, every in FREQUENCY:
-
-        def mark(m, times=times, every=every):
-            got = m.groupdict()
-            unit = _TIMES[got["t"].lower()] if got.get("t") else _LY[got["ly"].lower()]
-            n = got.get("n") if times is None else times
-            return " ⟨%s%s%s⟩" % ("every " if every else "", n, unit)
-
-        s = rx.sub(mark, s)
-    return s
+# ---- the form
 
 
-def _value(num):
-    """A number as compared; one that may be a thousand or a decimal (`1.000`) by its letters."""
-    if re.match(r"[1-9]\d{0,2}\.\d{3}\Z", num):
-        return num
-    if re.match(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?\Z", num):
-        num = num.replace(",", "")
-    return float(num.replace(",", "."))
-
-
-def _unit(s, at):
-    """(the unit at `at`, where it ends): a tuple of names of the table, or `~word` for a word
-    outside it, with each `per`."""
-    m = _UNIT_RE.match(s, at)
-    power, word = (m.group(2) or "").strip(), m.group(3)
-    out = [power] if power else []
-    end = m.end(2) if power else at
-    if word:
-        name = _UNITS.get(" ".join(word.split()).replace("per cent", "percent"))
-        if name is None and word.lower() not in _NO_UNIT:
-            name = "~" + (word.rstrip("s") or word)
-        if name:
-            out.append(name)
-            end = m.end()
-    while True:
-        m = _PER_RE.match(s, end)
-        if not m:
-            break
-        word = m.group(1)
-        out.append("/" + (_UNITS.get(word) or "~" + word.rstrip(".,;:)")))
-        end = m.start(1) + (len(word) if word in _UNITS else len(word.rstrip(".,;:)")))
-    after = s[end : end + 2]
-    if after and not re.match(r"[\s,;:)\]+⟨-]|\.(?![A-Za-z])", after):
-        raise NotRead
-    return tuple(out), end
-
-
-def _comparison(gap, after):
-    """(the comparison of a figure, how much of `after` it takes) from the text before it (`gap`,
-    since the figure before) and after it."""
-    before = None
-    for rank, (sign, rx) in enumerate(_SIGN_BEFORE):
-        for m in rx.finditer(gap):
-            if before is None or (m.end(), -rank) > before[0]:
-                before = (m.end(), -rank), sign, m.start()
-    if before and not _SIGN_GAP.match(gap[before[0][0] :]):
-        before = None  # not beside the number: _COMPARES finds it below
-    rest = gap[: before[2]] if before else gap
-    if _COMPARES.search(rest[-_NEAR:]):
-        raise NotRead
-    if _TURNS.search(" ".join(rest.split()[-_TURN_WORDS:])):
-        raise NotRead
-    for sign, rx in _SIGN_AFTER:
-        m = rx.match(after)
-        if m:
-            if before:
-                raise NotRead
-            return sign, m.end()
-    return (before[1] if before else ""), 0
-
-
-def figures_in(text):
-    """(the figures of `text` in order, the normalised text): each {"key": what is compared, "span",
-    "sign", "unit", "words": the text it was read from}. Raises NotRead."""
-    s = _normal(text)
-    out, at, last = [], 0, 0
-    while at < len(s):
-        name = _NAME_RE.match(s, at) if not (at and re.match(r"\w", s[at - 1])) else None
-        if name:
-            word = name.group(0)
-            named = re.match(r"[a-z]{4,}-\d+\Z", word)  # covid-19; not above-5
-            if not re.search(r"[A-Z]", word) and (
-                not named or _COMPARES.search(word) or _TURNS.search(word) or _CHANGES.search(word)
-            ):
-                raise NotRead  # x2, q8h
-            at = name.end()
-            continue
-        mark = _MARK_RE.match(s, at)
-        if mark:
-            gap = s[last:at]
-            near = " ".join(gap.split()[-2:])
-            if _TURNS.search(near) or _COMPARES.search(near):
-                raise NotRead
-            out.append({"key": mark.group(0), "span": mark.span(), "sign": "", "unit": ("often",)})
-            at = last = mark.end()
-            continue
-        m = _QUANTITY_RE.match(s, at)
-        if not m:
-            at += 1
-            continue
-        start, minus = at, ""
-        head = s[last:at]
-        dash = re.search(r"[%s]\s*\Z" % _DASH, head)
-        if dash:
-            if not re.search(r"(?:\A|[\s(<>≤≥=])[%s]\Z" % _MINUS, head):
-                raise NotRead  # a dash that is no plain minus sign
-            minus, start = "-", last + dash.start()
-        gap = re.split(r"[;:]|\.\s", s[last:start])[-1]
-        if gap.strip() and not re.search(r"[\w,(<>≤≥⟩%]\s*\Z", gap):
-            raise NotRead  # ~5, ±5, ⩾5
-        b = m.group("b")
-        rel = (m.group("rel") or "").strip()
-        values = (minus, _value(m.group("a")))
-        if b:
-            low = "-" if b[0] in _MINUS else ""
-            values += ("/" if rel == "/" else "to", low, _value(b.lstrip(_MINUS)))
-        if re.match(r":\d", s[m.end() :]):
-            raise NotRead  # 1:1000
-        unit, end = _unit(s, m.end())
-        # `5 mg/kg/day or more`: how often stands between the figure and its comparison
-        often = _MARK_RE.match(s[end:].lstrip())
-        skip = len(s[end:]) - len(s[end:].lstrip()) + often.end() if often else 0
-        sign, used = _comparison(gap, s[end + skip :])
-        out.append({"key": (values, sign, unit), "span": (start, end), "sign": sign, "unit": unit})
-        if skip:
-            a = end + skip - often.end()
-            out.append(
-                {"key": often.group(0), "span": (a, end + skip), "sign": "", "unit": ("often",)}
-            )
-        elif used:
-            out[-1]["span"] = (start, end + used)
-        at = last = end + skip + used
-        follows = re.split(r"[;:]|\.\s", s[last:])[0]
-        if re.match(r"\s*(?:to|or|[-–—])\s*⟨", follows):
-            raise NotRead  # 3 to 4 times a day
-        turn = _TURNS_AFTER.search(follows)
-        words = follows[: turn.start()] if turn else ""  # up to the next figure
-        if turn and not re.search(r"[\d⟨]", words) and len(words.split()) < _AFTER_WORDS:
-            raise NotRead
-    if out and _COMPARES.search(s[last : last + _NEAR]):
-        raise NotRead
-    left = _MARK_RE.sub(" ", _blanked(s, out))
-    if _CHANGES.search(left) or CLAIM_SPELLED_FIGURE.search(left):
-        raise NotRead
-    return out, s
-
-
-def _blanked(s, figures):
-    chars = list(s)
-    for f in figures:
-        a, b = f["span"]
-        chars[a:b] = " " * (b - a)
-    return "".join(chars)
-
-
-def text_has_figure(text, year=0):
-    """Whether `text` states a dose, a limit or another figure, or what the parser cannot tell from
-    one: a number with a comparison or a unit of the table, how often, or claims_format's screen."""
-    try:
-        found, _ = figures_in(text)
-    except NotRead:
-        return True
-    return claim_figures(text, year) > 0 or any(
-        f["sign"] or any(not u.startswith("~") for u in f["unit"]) for f in found
-    )
-
-
-# ---- the reading
-
-_N_RE = re.compile(
-    r"[%s]?%s(?:(?:\s*(?:to|[%s])\s*|/)[%s]?%s)?\Z" % (_MINUS, _NUMERAL, _DASH, _MINUS, _NUMERAL)
-)
-_SIGNS_WRITTEN = ("", "=", ">", "<", "≥", "≤", ">=", "<=")
-
-
-def _reading_figures(reading):
-    """The figures of the reading's `figures`, in order; None when one is not in form."""
-    figures, who = reading.get("figures"), reading.get("who")
+def read_form(reading):
+    """(figures, names, who) of a reader's form as it is compared, or None when it is not in form:
+    each figure (number, sign, unit, how often); a word in none of the lists is no form."""
+    if not isinstance(reading, dict):
+        return None
+    figures, names, who = (reading.get(k) for k in ("figures", "names", "who"))
+    names = [] if names is None else names
     if not isinstance(figures, list) or len(figures) > READING_FIGURES_MAX:
+        return None
+    if not isinstance(names, list) or len(names) > READING_NAMES_MAX:
         return None
     if not isinstance(who, str) or not re.search(r"\w", who) or len(who) > READING_WHO_MAX:
         return None
+    if any(not isinstance(x, str) or not _name_ok(_plain(x)) for x in names):
+        return None
     out = []
     for f in figures:
-        if not isinstance(f, dict):
+        if not isinstance(f, dict) or set(f) - {"n", "sign", "unit", "often"}:
             return None
-        n, sign, unit = f.get("n"), f.get("sign") or "", f.get("unit") or ""
-        n = str(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else n
-        if not isinstance(n, str) or not isinstance(sign, str) or not isinstance(unit, str):
+        n, sign = _number(f.get("n")), f.get("sign") or ""
+        unit, often = f.get("unit") or "", f.get("often") or ""
+        if n is None or not all(isinstance(x, str) for x in (sign, unit, often)):
             return None
-        n, sign = _normal(n).strip(), sign.strip()
-        if sign not in _SIGNS_WRITTEN or not (_N_RE.match(n) or (not n and not sign and unit)):
+        sign, unit, often = _SIGNS.get(sign.strip()), _unit(unit), _often(often)
+        if sign is None or unit is None or often is None or (unit[1] and often):
             return None
-        try:
-            got, s = figures_in(
-                "%s %s %s" % (sign.replace("=", "") if sign == "=" else sign, n, unit)
-            )
-        except NotRead:
-            return None
-        if not got or re.search(r"\w", _blanked(s, got)) or (n and isinstance(got[0]["key"], str)):
-            return None  # a word of the unit that is not read: `mg IV`
-        out += got
-    return out
+        out.append((n, sign, unit[0], unit[1] or often))
+    return tuple(out), tuple(_plain(x) for x in names), _plain(who).strip(" .,;:").lower()
+
+
+def _name_ok(name):
+    """A name that explains a digit in a text (`HbA1c`, `type 2 diabetes`) or stands before a figure
+    (`widgetol 5 mg`): it begins with a letter and holds nothing of a figure's own words."""
+    if not re.match(r"[^\W\d_][\w .+-]{1,59}\Z", name) or re.match(r"(?i)[qx]\W*\d", name):
+        return False
+    return not _LEFT.search(re.sub(r"\d", " ", name)) and not re.search(r"\d\s*[.,]\s*\d", name)
+
+
+def same_reading(first, second):
+    """Why two forms (read_form) do not agree: `number`, `sign` or `unit` where one figure plainly
+    contradicts the other, `who`, or `form`; None when they are equal."""
+    a, b = first[0], second[0]
+    if a != b:
+        if len(a) == len(b):
+            for (n1, s1, u1, o1), (n2, s2, u2, o2) in zip(a, b):
+                if n1 != n2:
+                    return "number" if u1 == u2 else "form"
+                if s1 != s2:
+                    return "sign" if s1 and s2 else "form"
+                if u1 != u2:
+                    return "unit" if u1 and u2 else "form"
+                if o1 != o2:
+                    return "form"
+        return "form"
+    return None if first[2] == second[2] else "who"
 
 
 def reading_text(reading):
-    """A reading as the examiner is shown it, in one line."""
+    """A form as the examiner is shown it, in one line."""
     figures = [f for f in reading.get("figures") or [] if isinstance(f, dict)]
-    said = ["%s %s %s" % (f.get("sign") or "", f.get("n"), f.get("unit") or "") for f in figures]
+    said = [" ".join(str(f.get(k) or "") for k in ("sign", "n", "unit", "often")) for f in figures]
     return " ".join(("%s (%s)" % (", ".join(said) or "no figure", reading.get("who"))).split())
 
 
-# ---- who it applies to
+# ---- whether a text says what the form says, and no more
 
-WHO_GROUPS = {  # the groups whose dose is another's danger
-    "adults": r"adults?\b",
-    "children": r"child|p(?:a)?ediatric|infant|neonat|newborn|bab(?:y|ies)\b",
-    "adolescents": r"adolescen|teenage",
-    "older": r"elderly|older\s+(?:people|patients|adults)|frail",
-    "pregnant": r"pregnan",
-    "breastfeeding": r"breast-?\s?feed|lactat",
-    "dialysis": r"dialysis\b|ha?emodialysis\b|ha?emofiltration",
-    "kidney": r"renal|kidney|nephr",
-    "liver": r"hepatic|liver|cirrho",
-    "women": r"wom[ae]n\b|females?\b",
-    "men": r"m[ae]n\b|males?\b",
+# what may stand beside a figure, and before the people, with nothing between them
+_BESIDE = {
+    "before": "a an the of is are was at to in for with and or give take use dose aged",
+    "after": "of or and to in for when on at is are was were should must may can with as by the then",
+    "people": "a an the to in for of give among all treat offer start stop",
 }
-WHO_GROUPS = {k: re.compile(r"\b(?:%s)" % p, re.I) for k, p in WHO_GROUPS.items()}
-_NEGATES = re.compile(
-    r"\b(?:non|not|no|without|never|nor|neither|except|excluding|unless|besides|other\s+than|outside)\b",
+_BESIDE = {k: frozenset(v.split()) for k, v in _BESIDE.items()}
+_WHO_AFTER = re.compile(  # the people go on: the form has only a part of them
+    r"\s*(?:[-/]|(?:,\s*)?(?:or|and|with|without|who|whose|on|off|if|unless|except|but|aged|over|under"
+    r"|above|below|not|in|during|while|taking|receiving|using|needing|having|than|after|before)\b)",
     re.I,
 )
-# a negated instruction, not a negated patient
-_NOT_TO_DO = re.compile(
-    r"\b(?:do|does|should|must|may|can|is|are)\s+not\s+(?:be\s+)?(?:given?|used?|start(?:ed)?"
-    r"|stop(?:ped)?|offer(?:ed)?|prescribed?|recommended|exceed(?:ed)?)\b"
-    r"|\bnever\s+(?:give|use|start|stop|exceed)\b",
-    re.I,
+_PEOPLE = (
+    r"\w*adults?\b|child\w*|p(?:a)?ediatric\w*|infan\w*|neonat\w*|newborn\w*|bab(?:y|ies)|toddlers?"
+    r"|adolescen\w*|teenage\w*|elderly|frail\w*|patients?|people|persons?|\w*wom[ae]n|females?|m[ae]n"
+    r"|males?|boys?|girls?|\w*pregnan\w*|breast-?\s?fe\w*|lactat\w*|\w*dialysis\w*|ha?emofiltration"
+    r"|(?:renal|kidney|hepatic|liver)\s+(?:impair\w*|fail\w*|disease|insuff\w*)|cirrho\w*"
+    r"|immuno(?:suppress|compromis)\w*|sever(?:e|ely|ity)|preterm|premature"
 )
-_NOBODY = (  # words of `who` that say nobody in particular
-    "people person persons patient patients anyone everyone those them who with on in the a an and or "
-    "of to for is are being has have having their any all that whose aged age taking given receiving "
-    "treated having be not non no without never nor neither except excluding unless besides other than "
-    "outside from at by as it its years year old"
+_TIME = (
+    r"\w*(?:hour|dai|day|night|week|month|year|annual|minute)\w*|seconds|quarterly|mornings?|evenings?"
+    r"|noon|bedtime|meals?|bd|bid|tds|tid|qid|qds|od|qd|qod|qhs|qw|biw|tiw|om|prn|nocte|mane|per|each"
+    r"|every|alternate|times|intervals?|apart|prior|ago"
 )
-_PLAIN = frozenset(_NOBODY.split())
-_WHO_NEXT = re.compile(
-    r"\b(?:in|with|without|during|on|who|among|for|to)\s+"
-    r"(?:(?:a|an|the|any|all|have|has|are|is)\s+)*"
-    r"(?!(?:less|more|least|most|up|each|every)\b)([A-Za-z][\w-]*)",
-    re.I,
+_COMPARES = (
+    r"above|below|over|under|exceed\w*|than|least|most|max\w*|min(?:imum|imal)?|more|less|higher|lower"
+    r"|greater|fewer|older|younger|longer|shorter|up|upwards?|onwards?|downwards?|beyond|beneath|about"
+    r"|around|approx\w*|roughly|nearly|almost|circa|ca|between|within|plus|minus|equal\w*|ceiling|cap"
+    r"|limit\w*|surpass\w*|short|past|tops|outside|inside|north|delta|reach\w*|cross\w*|excess|much"
+    r"|little|some|close|near|extra|further|additional"
 )
-_NEGATED_IN = 4  # words after a negation that it reaches
+_COUNTS = (
+    "|".join(_NUMBER_WORDS)
+    + r"|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?"
+    r"|millions?|half|halv\w*|thirds?|quarters?|doubl\w*|tripl\w*|quadrupl\w*|twice|thrice|once|\w*fold"
+    r"|dozen|couple|divided"
+)
+_NOT = (
+    r"not|no|never|without|except\w*|excluding|unless|unlike|nor|neither|non|cannot|instead|rather"
+    r"|other|omit\w*|off|if|but|\w+n't"
+)
+_UNIT_WORDS = "|".join(
+    re.escape(f) for forms in _UNIT_SAID.values() for f in forms if f[0].isalpha() and len(f) > 1
+)
+_LEFT = re.compile(
+    r"\d|[<>≤≥⩽⩾=~≈±%%‰°℃℉×/^·]|\b(?i:%s)\b|\b(?:%s)\b|(?:\b[A-Za-z]\.){2}"
+    % ("|".join((_PEOPLE, _TIME, _COMPARES, _COUNTS, _NOT)), _UNIT_WORDS)
+)
+_INSTRUCTS = (
+    re.compile(  # says what to do with the figure: the verdict `confirmed` is what covers it
+        r"\b(?:must|should|do|is|are)\s+not\s+(?:be\s+)?(?:given|give|used|use|recommended)\b"
+        r"|\bnever\s+(?:give|use)\b",
+        re.I,
+    )
+)
+_MARK = "\x01"  # stands for the letters of a part of the text that is accounted for
+_KNOWN_NAME = re.compile(r"\btype [12] diabetes\b|\b[A-Z][A-Za-z]+-?\d\w*")  # HbA1c, IL-6
 
 
-def _stem(word):
-    word = word.lower()
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+def _figure_re(figure):
+    n, sign, unit, often = figure
+    before, after = "", ""
+    if sign:
+        words = [
+            re.escape(w.strip()) + (r"\s*" if w.endswith(" ") else r"\s+")
+            for w in _SIGN_BEFORE[sign]
+        ]
+        before = "(?i:%s)" % "|".join(w.replace(r"\ ", r"\s+") for w in words)
+        after = _SIGN_AFTER.get(sign, "")
+    core = _number_said(n) + _unit_said(unit)
+    often = _often_said(often)
+    forms = [before + core + often]
+    if after:
+        said = r"\s+(?i:%s)" % after.replace(" ", r"\s+")
+        forms += [core + said + often, core + often + said]
+    return re.compile(r"(?<![\w.,:/^·⁻-])(?:%s)(?![\w^%%‰°·⁻/-]|[.,:]\d)" % "|".join(forms))
 
 
-def _said(text):
-    """{stem of each word: whether each place it stands at is negated}, and the same of each group."""
-    s = _NOT_TO_DO.sub(" ", text).replace("non-", "non ")
-    words = [(m.group(0), m.start()) for m in re.finditer(r"[^\W\d_][\w-]*", s)]
-    out, reach = {}, 0
-    negated = {}
-    for i, (w, at) in enumerate(words):
-        if _NEGATES.match(w) or (w.lower() == "other" and s[at:].lower().startswith("other than")):
-            reach = _NEGATED_IN + 1
-        elif at and re.search(r"[,;:.]\s*\Z", s[words[i - 1][1] + len(words[i - 1][0]) : at]):
-            reach = 0
-        negated[at] = reach > 0
-        reach -= 1
-        if w.lower() not in _PLAIN:
-            out.setdefault(_stem(w), set()).add(negated[at])
-    groups = {}
-    for k, rx in WHO_GROUPS.items():
-        for m in rx.finditer(s):
-            groups.setdefault(k, set()).add(negated.get(m.start(), True))
-    if set(groups) & {"pregnant", "breastfeeding"}:
-        groups.pop("women", None)
-    return out, groups
-
-
-def _same_people(statement, who):
-    """Whether `who` names the people the claim names: the same groups, each negated or not alike; no
-    word that the claim lacks or negates otherwise; and each word that follows `in`, `with`, `without`,
-    `during` and the like in the claim, unless it names no one."""
-    said, groups = _said(statement)
-    mine, my_groups = _said(who)
-    if not mine or groups != my_groups:
-        return False
-    in_groups = {w for w in mine if any(rx.match(w) for rx in WHO_GROUPS.values())}
-    if any(said.get(w) != at for w, at in mine.items() if w not in in_groups):
-        return False
-    must = {_stem(m.group(1)) for m in _WHO_NEXT.finditer(_NOT_TO_DO.sub(" ", _normal(statement)))}
-    must = {w for w in must if w in said and not any(rx.match(w) for rx in WHO_GROUPS.values())}
-    return must <= set(mine)
-
-
-# ---- the comparison
-
-
-def _differs(theirs, mine):
-    """The word for two figures that contradict each other, or None when they do not plainly."""
-    if isinstance(theirs, str) or isinstance(mine, str):
-        return None
-    (v1, s1, u1), (v2, s2, u2) = theirs, mine
-    if u1 == u2 and v1 != v2:
+def explains(form, text):
+    """Why the form (read_form) is not all that `text` says of figures and people (the module's
+    comment): `number` (the text does not hold one of its numbers), `who` or `form`; None when it
+    is."""
+    figures, names, who = form
+    s = _plain(text)
+    if re.search(r"\d,\s?\d", s) or _MARK in s:  # 0,125 or 1,125: which is it?
+        return "form"
+    numerals = set(re.findall(r"\d+(?:\.\d+)*", s))
+    numerals |= {str(i) for i, w in enumerate(_NUMBER_WORDS) if re.search(r"(?i)\b%s\b" % w, s)}
+    if any(x and x.lstrip("-") not in numerals for n in figures for x in (n[0][0], n[0][2])):
         return "number"
-    if v1 == v2 and u1 == u2 and s1 and s2 and s1 != s2:
-        return "sign"
-    known = all(not x.lstrip("/").startswith("~") for x in u1 + u2)
-    return "unit" if v1 == v2 and u1 and u2 and u1 != u2 and known else None
+    people = [] if who == WHO_ANYONE else _people(s, who)
+    if people is None:
+        return "who"
+    known = [m.group(0) for m in _KNOWN_NAME.finditer(s) if _name_ok(m.group(0))]
+    for name in sorted(set(names) | set(known), key=len, reverse=True):
+        s = re.sub(r"(?<!\w)%s(?!\w)" % re.escape(name), lambda m: _MARK * len(m.group(0)), s)
+    found, at = [], 0
+    for f in figures:
+        found.append(_figure_re(f).search(s, at))
+        if not found[-1]:
+            return "form"
+        at = found[-1].end()
+    spans = [m.span() for m in found]
+    if not all(_stands_alone(s, m, f[1], people + spans) for m, f in zip(found, figures)):
+        return "form"
+    left = _marked(s, spans)
+    # a figure within the words for the people is a figure like any other
+    if any(re.search(r"\d", left[a:b]) for a, b in people):
+        return "form"
+    return "form" if _LEFT.search(_INSTRUCTS.sub(" ", _marked(left, people))) else None
 
 
-def reading_problem(claim, reading):
-    """Why `reading` (a checker's, the comment above) is not a second reading that agrees with
-    `claim`: `reading` (none written), `form` (it is not in form, or the two cannot be compared or
-    do not say the same), `number`, `sign`, `unit` (they contradict each other) or `who`; None when the two agree,
-    and for a claim that needs no second reading."""
+def _marked(s, spans):
+    for a, b in spans:
+        s = s[:a] + _MARK * (b - a) + s[b:]
+    return s
+
+
+def _people(s, who):
+    """Where the people of the form stand in `s`, or None: they do not stand there word for word, or
+    the words beside them say more of who they are."""
+    found = []
+    for m in re.finditer(r"(?i)(?<![\w-])%s(?![\w-])" % re.escape(who), s):
+        before = re.search(r"(\S+)\s*\Z", s[: m.start()])
+        word = before.group(1).lower() if before else ""
+        if word and word[-1] not in ".,;:(" and word not in _BESIDE["people"]:
+            return None
+        if _WHO_AFTER.match(s[m.end() :]):
+            return None
+        found.append(m.span())
+    return found or None
+
+
+def _stands_alone(s, m, sign, spans):
+    """Whether the words that touch the figure `m` in `s` leave it as it is; `spans`: the people and
+    the figures."""
+    before = re.search(r"(\S+)\s*\Z", s[: m.start()])
+    word = before.group(1).lower() if before else ""
+    known = word and (word[-1] in ",;:(" + _MARK or before.end(1) in [b for _, b in spans])
+    if word and not sign and not known and word not in _BESIDE["before"]:
+        return False
+    after = s[m.end() :]
+    if not after.strip() or re.match(r"\s*(?:[,;:)(%s]|\.(?:\s|\Z))" % _MARK, after):
+        return True
+    word = re.match(r"\s+([A-Za-z]+)\b", after)
+    starts = [a for a, _ in spans]
+    return bool(word) and (
+        word.group(1).lower() in _BESIDE["after"] or m.end() + word.start(1) in starts
+    )
+
+
+# ---- the two readings of a claim
+
+
+def form_digest(statement, form):
+    """A form as the ledger and the checker's list keep it: of the statement it was read for, so
+    that an edited one has none, and unreadable, so that the second reader stays blind."""
+    said = json.dumps([_plain(statement), form[0], form[2]], ensure_ascii=False)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
+
+
+def reading_digest(claim, reading):
+    """form_digest of a reader's form that explains the claim's statement; None for any other."""
+    form, statement = read_form(reading), str((claim or {}).get("statement") or "")
+    return form_digest(statement, form) if form and explains(form, statement) is None else None
+
+
+def reading_problem(claim, first, second):
+    """Why two readings do not agree on `claim`. `second` is the checker's form; `first` its writer's,
+    or the digest of an earlier reader's (reading_digest), or None. `reading`: the second is not
+    there; `first`: it is sound and there is no first one to compare it with; `number`, `sign`,
+    `unit`: they contradict each other; `who`; `form`: not in form, not equal, or not what the
+    statement says. None when they agree, and for a claim that needs no second reading."""
     if not claim_needs_signature(claim):
         return None
-    if not isinstance(reading, dict) or not reading:
+    if not second:
         return "reading"
-    theirs = _reading_figures(reading)
-    if theirs is None:
+    mine, statement = read_form(second), str(claim.get("statement") or "")
+    if mine is None:
         return "form"
-    statement = str(claim.get("statement") or "")
-    try:
-        stated, s = figures_in(statement)
-    except NotRead:
-        return "form"
-    try:
-        of_who = [f["key"] for f in figures_in(reading["who"])[0]]
-    except NotRead:
-        return "who"
-    # the reading's figures, in the claim's order; what the claim states beside them
-    left, at = [], 0
-    for f in stated:
-        if at < len(theirs) and theirs[at]["key"] == f["key"]:
-            at += 1
-        else:
-            left.append(f)
-    if at < len(theirs):
-        if len(theirs) == len(stated):
-            pairs = [(a["key"], b["key"]) for a, b in zip(theirs, stated)]
-            return next((w for w in (_differs(a, b) for a, b in pairs if a != b) if w), "form")
-        return "form"
-    if any(k not in [f["key"] for f in stated] for k in of_who):
-        return "who"
-    rest = [f for f in left if f["key"] not in of_who]
-    if any(f["sign"] or any(not u.startswith("~") for u in f["unit"]) for f in rest):
-        return "form"
-    if rest and _states_more(claim, s, [f for f in stated if f not in rest]):
-        return "form"
-    return None if _same_people(statement, reading["who"]) else "who"
+    theirs = read_form(first)
+    if theirs is not None:
+        why = same_reading(theirs, mine)
+        if why:
+            return why
+    why = explains(mine, statement)
+    if why or theirs is not None:
+        return why
+    if not isinstance(first, str):
+        return "first"
+    return None if first == form_digest(statement, mine) else "form"
 
 
-def _states_more(claim, s, matched):
-    """Whether what the reading left out holds a figure by claims_format's screen: a name, the
-    source's year and a label are none."""
-    s = _MARK_RE.sub(" ", _blanked(s, matched))
-    if claim.get("kind") in CLAIM_NEEDS_SIGNATURE:
-        s = re.sub(r"%|\bper ?cent\b", " units ", s)
-    source = claim.get("source")
-    year = source.get("year") if isinstance(source, dict) else None
-    known = isinstance(year, int) and not isinstance(year, bool)
-    return claim_figures(s, year if known else 0) > 0
+# ---- the forms of earlier rounds
+#
+# The bank's lines hold no form (its format is shared with older engines, which refuse a field they
+# do not know), so what this learner's rounds have read is kept in the ledger, `figure_forms`:
+# {the claim's id in the bank: {"form": the digest both readers gave, "by": who read it: a round's
+# id, and `<round>:writer`}}. Two readers with one digest: the claim's figures are read twice. A
+# reader who gives another form starts it anew. A claim nobody's form is kept of, as every claim
+# from before this, needs two readers.
+
+FIGURE_FORMS_KEY = "figure_forms"
+FIGURE_FORMS_MAX = 600  # beyond it the oldest go, and are read again
+
+
+def figure_forms(st):
+    got = st.get(FIGURE_FORMS_KEY) if isinstance(st, dict) else None
+    return {
+        k: v
+        for k, v in (got if isinstance(got, dict) else {}).items()
+        if isinstance(v, dict) and isinstance(v.get("form"), str) and isinstance(v.get("by"), list)
+    }
+
+
+def forms_before(st, sid):
+    """{claim id: the digest an earlier reader than round `sid` gave}."""
+    return {
+        cid: e["form"]
+        for cid, e in figure_forms(st).items()
+        if any(str(b).split(":")[0] != sid for b in e["by"])
+    }
+
+
+def figures_agreed(st, claim):
+    """Whether two readers' forms are kept of `claim` as it now stands and are equal."""
+    e = figure_forms(st).get(claim.get("id"))
+    return bool(e) and len(set(e["by"])) > 1 and e.get("said") == said_digest(claim)
+
+
+def waits_to_be_signed(st, claim):
+    """Whether claim_uses is to ask a signature of a figure in `claim`: the learner requires one, or no
+    two forms of it agree yet."""
+    return signed_only(st) or not figures_agreed(st, claim)
+
+
+def said_digest(claim):
+    return hashlib.sha256(_plain(claim.get("statement")).encode("utf-8")).hexdigest()[:16]
+
+
+def note_figure_forms(st, sid, rows, today):
+    """`finish-prepare` of round `sid`: the forms its readers gave, `rows` of (claim id, claim,
+    digest, the readers). Written again, the round's own are written anew."""
+    kept = figure_forms(st)
+    for cid, claim, digest, readers in rows:
+        e = kept.pop(cid, None) or {}
+        by = [b for b in e.get("by") or [] if str(b).split(":")[0] != sid]
+        by = by if e.get("form") == digest else []
+        kept[cid] = {
+            "form": digest,
+            "said": said_digest(claim),
+            "by": (by + ["%s%s" % (sid, r) for r in readers])[-4:],
+            "date": iso(today),
+        }
+    if rows:
+        st[FIGURE_FORMS_KEY] = dict(list(kept.items())[-FIGURE_FORMS_MAX:])
+
+
+# ---- the screen for a card
+
+
+_FIGURE_WORDS = re.compile(
+    r"\b(?:\w*(?:hourly|daily|nightly|weekly|monthly|yearly|annually)|quarterly|bd|bid|tds|tid|qid|qds"
+    r"|od|qd|qod|qhs|qw|biw|tiw|nocte|doubl(?:e|ed|ing)|halv\w+|half|tripl\w+|quadrupl\w+|twice|thrice"
+    r"|\w+fold|(?:every|each|per|a)\s+(?:other\s+|second\s+)?(?:hour|day|night|week|month|year)"
+    r"|alternate\s+\w+|(?:%s)\s+(?:or\s+(?:more|less|fewer|above|below|higher|lower)|\w+\s+(?:a|per)\s"
+    r"|times|tablets?|puffs?|drops?|hours?|days?|weeks?|months?|years?))\b|(?:\b[a-z]\.){2,}|\b[qx]\W?\d"
+    % "|".join(_NUMBER_WORDS),
+    re.I,
+)
+_LIMIT = re.compile(
+    r"(?:[<>≤≥~]|\b(?:above|below|over|under|than|least|most|exceeds?|up to|score of|dose of))\s*-?\d"
+    r"|\d\s?(?:%%|%s)(?!\w)|\d\s+or\s+(?:more|less|fewer|above|below|higher|lower)\b" % _UNIT_WORDS,
+    re.I,
+)
+
+
+def text_has_figure(text, year=0):
+    """Whether `text` states a dose, a limit, how often or another figure: by the screen of
+    claims_format, a number with a comparison or a unit, or a figure in words."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _plain(text))
+    return claim_figures(text, year) > 0 or bool(_FIGURE_WORDS.search(s) or _LIMIT.search(s))

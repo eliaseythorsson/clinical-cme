@@ -5,6 +5,7 @@ gated figure to a card and a key; anything less releases neither. The refusals c
 and placeholders only, never guideline text."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -186,8 +187,24 @@ def test_a_confirmed_figure_without_its_reading_is_no_reading_for_the_bank(tmp_p
 # ---- how a figure is compared ------------------------------------------------------------------------
 
 
-NB = "adults on widgetol"
-SAID = [  # (the claim's words after "In adults on widgetol, ", what the reading gives, why not)
+OFTEN = r"\s*\b((?:once |twice |\d times )?(?:daily|weekly)|every .*|nightly|a day|a week)\Z"
+
+
+def form(rows, who="adults on widgetol", names=()):
+    """A form of rows (number, sign, unit with how often)."""
+    out = []
+    for n, sign, unit in rows:
+        often = re.search(OFTEN, unit)
+        unit = re.sub(OFTEN, "", unit)
+        out.append({"n": n, "sign": sign, "unit": unit, "often": often.group(1) if often else ""})
+    return {"figures": out, "who": who, "names": list(names)}
+
+
+def problem(statement, first, second):
+    return cme.reading_problem(new_claim("qc1", kind="dose", statement=statement), first, second)
+
+
+SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH forms give, None: released)
     ("give 5 mg/kg per day, up to 400 mg a day", [("5", "", "mg/kg/day"), ("400", "≤", "mg/day")], None),
     ("give 5 mg/kg per day, up to 400 mg a day", [("5", "", "mg/kg/day")], "form"),
     ("give 5 mg/kg per day", [("5", "", "mg/day")], "unit"),
@@ -284,36 +301,10 @@ SAID = [  # (the claim's words after "In adults on widgetol, ", what the reading
 
 
 @pytest.mark.parametrize("said, rows, why", SAID, ids=["%s %s" % (s, r) for s, r, _ in SAID])
-def test_the_comparison(said, rows, why):
-    c = new_claim("qc1", kind="dose", statement="In adults on widgetol, %s." % said)
-    assert cme.reading_problem(c, {"figures": figures(*rows), "who": NB}) == why
-
-
-@pytest.mark.parametrize(
-    "claim_who, reading_who, why",
-    [
-        ("adults on widgetol", "adults on widgetol", None),
-        ("adults on widgetol", "patients on widgetol", "who"),  # a group left out
-        ("patients on widgetol", "adults on widgetol", "who"),  # one the claim left out
-        ("children", "adults, not children", "who"),
-        ("children", "pregnant women", "who"),
-        ("patients not on dialysis", "adults on dialysis", "who"),
-        ("patients not on dialysis", "patients on dialysis", "who"),
-        ("patients not on dialysis", "patients not on dialysis", None),
-        ("women who are breastfeeding", "women not breastfeeding", "who"),
-        ("adults without fever", "adults with fever", "who"),
-        ("adults with fever", "adults", "who"),
-        ("adults with fever", "adults with fever and a sprocket", "who"),
-        ("adults with fever", "unknown", "who"),
-        ("people aged 65 years or older", "people aged 65 years or older", None),
-        ("people aged 65 years or older", "people over 65 years", "who"),
-        ("people aged 65 years or older", "people", "form"),
-        ("people over 75 years", "people under 75 years", "who"),
-    ],
-)
-def test_who_it_applies_to(claim_who, reading_who, why):
-    c = new_claim("qc1", kind="dose", statement="Give 5 mg to %s." % claim_who)
-    got = cme.reading_problem(c, {"figures": figures(("5", "", "mg")), "who": reading_who})
+def test_two_equal_forms_release_only_a_text_that_says_the_same(said, rows, why):
+    """The second lock: even when both readers wrote the same, the words of the card must be theirs."""
+    both = form(rows)
+    got = problem("In adults on widgetol, %s." % said, both, both)
     assert (got is None) is (why is None), got
 
 

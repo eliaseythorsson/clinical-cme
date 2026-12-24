@@ -15,7 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from second_reading import verdict_line
+from second_reading import forms_of, verdict_line, with_form
 from test_author_claims import cite
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
@@ -1045,9 +1045,10 @@ def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=N
     second card), every claim confirmed unless `verdicts` says otherwise, by a second reading that
     agrees unless `readings` ({id: fields of its verdict line}) says otherwise: the evidence text."""
     tmp_path.mkdir()
+    how.setdefault("forms", forms_of(plan_claims))  # an earlier round has read the bank's alike
     folder = folder_with(
         tmp_path,
-        claims + [claim("qc2")],
+        [with_form(c) if c["id"].startswith("qc") else c for c in claims] + [claim("qc2")],
         card_claims=(claims[0]["id"], "qc2"),
         plan_claims=plan_claims,
     )

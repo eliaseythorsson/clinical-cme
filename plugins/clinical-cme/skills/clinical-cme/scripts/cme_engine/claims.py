@@ -60,6 +60,7 @@ from .constants import (
     CLAIMS_SIGNED_SAMPLE,
 )
 from .lint import CLAIMS_PLAN_FILE
+from .readings import figures_agreed, forms_before, waits_to_be_signed
 from .usage import claims_first, claims_reread, signed_only
 from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
@@ -397,7 +398,9 @@ def cmd_claims(args):
     rereads = claims_rereads(bank, rnd, extra=claims_reread(st))
     out_items, standing, usable, without = [], {}, {"key": 0, "teach": 0, "card": 0}, 0
     uses_of, confirmed_of = {}, {}
-    strict = signed_only(st)  # the learner requires signatures (#840)
+    # a figure may do what a signed one may only once two readers' forms agree on it (#840), and never
+    # where the learner requires signatures
+    forms = forms_before(st, st.get("next_id"))
     for n, item, sid in items:
         if not sid:
             continue
@@ -424,9 +427,10 @@ def cmd_claims(args):
             standing[c["standing"]] = standing.get(c["standing"], 0) + 1
             cid = c["id"]
             if cid not in uses_of:
-                uses_of[cid] = claim_uses(bank, cid, rnd, strict)
+                uses_of[cid] = claim_uses(bank, cid, rnd, waits_to_be_signed(st, records[cid]))
                 if cid in rereads:
-                    confirmed_of[cid] = claims_if_confirmed(bank, cid, rnd, today, strict)
+                    once_more = signed_only(st) or cid not in forms
+                    confirmed_of[cid] = claims_if_confirmed(bank, cid, rnd, today, once_more)
             uses = uses_of[cid]
             mine = [x for x in records[cid]["readings"] if x.get("who") == rnd]
             if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE or (
@@ -587,14 +591,10 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
             for cid in ids
         )
 
-    def agreed(e, cid, waited):
-        """Whether a waiting card's claim holds without a signature (#840): sound, and read alike by
-        two helpers, as the round that wrote the card found of a claim the card waits for. One it did
-        not (`reread`, or a claim the card did not wait for) only once a later round has read it and
-        agrees."""
-        if not claim_card_unsigned(bank, cid):
-            return False
-        return waited and e.get("reread") is not True or have[cid]["standing"] == "corroborated"
+    def agreed(cid):
+        """Whether a claim holds without a signature (#840): sound, and two readers' forms of it as
+        it stands are equal."""
+        return claim_card_unsigned(bank, cid) and figures_agreed(st, have[cid])
 
     def claims_of(e):
         return (
@@ -623,9 +623,7 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
         elif all(carries(cid, cid in waited) for cid in ids):
             facts.append(e["card"]["fact"])
             on[e["card"]["fact"]] = signed_on(ids)
-        elif not signed_only(st) and all(
-            carries(cid, cid in waited) or agreed(e, cid, cid in waited) for cid in ids
-        ):
+        elif not signed_only(st) and all(carries(cid, cid in waited) or agreed(cid) for cid in ids):
             unsigned.append(e["card"]["fact"])
     for e in released:
         waited, ids = claims_of(e)
