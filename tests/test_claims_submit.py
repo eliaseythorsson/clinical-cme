@@ -648,6 +648,14 @@ def test_the_checksum_moves_with_one_character_and_not_with_layout():
     assert cme.bank_out_checksum(dict(shuffled, checksum="sha256:" + "0" * 64)) == base
 
 
+def test_the_sum_that_the_banks_own_check_compares_is_still_there():
+    """The owner's bank refuses every push while `tests/test_parity.py` there finds no such function
+    (its tools/bank_push.py takes a skipped comparison for a failed one). The same document and sum
+    are in that bank's tests/test_tools.py."""
+    want = "sha256:669b3f6425e3075d05c9741b3cfab6804a919a4d4fa96183001d0f4c7a00e279"
+    assert cme.submission_checksum(VECTOR) == want
+
+
 # ---------------------------------------------------------------- through `turn`
 
 

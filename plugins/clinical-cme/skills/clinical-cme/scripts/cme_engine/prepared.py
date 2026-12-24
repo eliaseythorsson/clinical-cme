@@ -1293,6 +1293,24 @@ def _write_claims_out(work, info, st, today, keyed=None):
 # carries no such file and submits nothing.
 
 
+SUBMISSION_SUMMED = ("round", "created", "claims", "readings", "engine")
+SUBMISSION_SUMMED_IF_HELD = ("findings", "disputed")
+
+
+def submission_checksum(doc):
+    """What the shared bank's inbox had each document sum to (#498). Nothing here writes it any more
+    (#839). It stays while the owner's bank holds its merge: that bank's own check sets the two against
+    each other before every push, and refuses the push when this is gone (its
+    tests/test_parity.py). It goes once the check there no longer asks for it."""
+    body = {k: doc.get(k) for k in SUBMISSION_SUMMED}
+    body["claims"], body["readings"] = body["claims"] or [], body["readings"] or []
+    for k in SUBMISSION_SUMMED_IF_HELD:  # summed only when held: older documents keep their sum
+        if k in doc:
+            body[k] = doc[k]
+    text = json.dumps(body, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
 def round_claims(work):
     """The claims the round in the work folder carries (ROUND_CLAIMS_FILE's `parts`), when they
     are the plan's: brought by the `start` that took this plan from a prepared round, whose key
