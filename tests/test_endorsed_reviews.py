@@ -106,6 +106,7 @@ def two_sided(
     key="b1, b2",
     pair="b1, b2",
     revised=False,
+    checker=(),
 ):
     """finish-prepare on Q1, whose rubric accepts the guideline's answer and the review's."""
     b1 = dict(bank("b1", "corroborated"), **(one or {}))
@@ -134,6 +135,8 @@ def two_sided(
         cme.checks_recheck(folder, "sealed_questions.md")
         for name in ("claims_verdicts", "solver", "item_check"):
             write(folder, name + "_questions.jsonl", jsonl([{"end": True}]))
+    if checker:
+        write(folder, "item_check_questions.jsonl", jsonl(list(checker) + [{"end": True}]))
     out = cme.checks_compose(folder, {}, "2026-12-24", revised=revised)
     return out, read(folder, "evidence_questions.md")
 
@@ -213,6 +216,21 @@ def test_two_positions_that_do_not_stand_after_the_revision_give_no_mark_for_eit
     assert "b1" not in said and "b2" not in said
     marked(rnd)
     assert "both are defended" not in read(rnd.path, draft(rnd, "questions")["file"])
+
+
+def test_a_checkers_line_of_the_engines_kind_never_takes_the_place_of_its_finding(tmp_path):
+    line = {"kind": "either", "item": "Q1", "block": "Q1 model", "note": "Two answers are fine."}
+    one, two = {"kind": "dose", **SIGNED}, {"kind": "dose"}
+    for name in "ab":
+        (tmp_path / name).mkdir()
+    out, text = two_sided(tmp_path / "a", one=one, two=two, revised=True, checker=[line])
+    assert out["findings"]["either"] == 1
+    assert cme.checks_either(text)["Q1", 1].startswith(GUIDELINES)
+    assert "Two answers are fine." in text  # what the checker saw is still shown
+    # where the engine finds nothing, the checker's line refuses nothing
+    out, text = two_sided(tmp_path / "b", checker=[line])
+    assert "either" not in out["findings"] and out["send_back"] is False
+    assert cme.checks_either(text) == {}
 
 
 def test_an_authors_own_endorsement_gives_no_second_answer(tmp_path):
