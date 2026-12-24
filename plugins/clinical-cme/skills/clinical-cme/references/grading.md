@@ -48,8 +48,7 @@ confirm that a prepared block states is flagged in the draft (§2.2): correct it
 
 ## 2. Prepared text and live text
 
-What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md`
-§7. Here: how the marks come first, the draft, and what you may change.
+What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md` §7.
 
 ### 2.1 Marks before text
 
