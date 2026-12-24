@@ -704,8 +704,8 @@ def text_holds(texts, held, year=0):
     to what claims on a figure negate: it may not turn them all round."""
     if not text_has_number(texts[0], year):
         said = [w if how != "form" else w[1] for how, w in held if how != "said"]
-        turns = _words(_no_edition(texts[0]))[1]
-        return len(said) < len(held) or not held or any(turns <= _words(x)[1] for x in said)
+        turns = _words_said(_no_edition(texts[0]))[1]
+        return len(said) < len(held) or not held or any(turns <= _words_said(x)[1] for x in said)
     for how, what in held:
         what, statement = what if how == "form" else (what, what)
         for text in texts:
@@ -864,8 +864,8 @@ _FREE_WORDS = (  # the only words a text may have that its claim's statement has
     "dose text guideline guidelines guidance edition update recommendation answer correct"
 )
 _TURN_WORDS = "not no never without except unless neither nor non cannot than if but"
-_STOP_WORDS = "avoid stop withhold discontinu contraindicat against off"
-_FREE, _TURNS, _STOPS = (frozenset(w.split()) for w in (_FREE_WORDS, _TURN_WORDS, _STOP_WORDS))
+_HALT_WORDS = "avoid stop withhold discontinu contraindicat against off"
+_FREE, _TURNS, _STOPS = (frozenset(w.split()) for w in (_FREE_WORDS, _TURN_WORDS, _HALT_WORDS))
 
 
 def _base(word):
@@ -875,7 +875,7 @@ def _base(word):
     return re.sub(r"(?<=\w\w)e\Z|(?<=(\w))\1\Z", "", word)
 
 
-def _words(text):
+def _words_said(text):
     """(the figures and words of a text in order, without those of _FREE; what it turns round: each
     negation with what follows it, `by` and `from` before a figure, the words that stop)."""
     all_ = []
@@ -899,7 +899,7 @@ def _words(text):
 def _brings(statement, text):
     """Whether `text` has a word that `statement` has not, turns round what it does not (or leaves out a
     turn of it), or is no unbroken part of one that states several figures."""
-    (theirs, turned), (mine, turns) = _words(statement), _words(text)
+    (theirs, turned), (mine, turns) = _words_said(statement), _words_said(text)
     if turned != turns or not {w for w in mine if isinstance(w, str)} <= set(theirs):
         return True
     if sum(isinstance(w, tuple) for w in theirs) < 2:
