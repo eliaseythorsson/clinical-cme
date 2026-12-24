@@ -62,6 +62,7 @@ from .lint import (
     key_rank_sentences,
     line_sentences,
     parse_blocks,
+    plan_set_aside,
     strip_citations,
 )
 from .round_text import BANK_RE, key_id, present_blocks
@@ -241,17 +242,17 @@ def checks_found_claims(folder):
     """The entries of claims_found.json, what searches of the whole bank found for the plan's
     items (issue #801), each once; not one that claims_plan.json, which may have been written
     since, set aside."""
-    items = {}
+    docs = {}
     for name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
         path = os.path.join(folder, name)
         try:
             doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
         except ValueError:
             doc = {}
-        items[name] = (doc.get("items") if isinstance(doc, dict) else None) or []
-    aside = {c.get("id") for i in items[CLAIMS_PLAN_FILE] for c in (i or {}).get("set_aside") or []}
+        docs[name] = doc if isinstance(doc, dict) else {}
+    aside = plan_set_aside(docs[CLAIMS_PLAN_FILE])
     out = {}
-    for item in items[CLAIMS_FOUND_FILE]:
+    for item in docs[CLAIMS_FOUND_FILE].get("items") or []:
         for c in (item or {}).get("claims") or []:
             if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"] not in aside:
                 out.setdefault(c["id"], c)
@@ -483,6 +484,15 @@ def checks_read(folder, sealed, used):
                 continue
             out[cid] = x
     return out
+
+
+def checks_read_differently(folder, sealed, bank):
+    """The ids of the bank's claims (`bank`) that the part's checker read differently."""
+    return sorted(
+        cid
+        for cid, v in checks_read(folder, sealed, bank).items()
+        if cid in bank and v["verdict"] in ("changed", "overstated")
+    )
 
 
 def checks_used(folder):

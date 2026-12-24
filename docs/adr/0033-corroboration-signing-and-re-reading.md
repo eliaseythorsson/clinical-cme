@@ -119,6 +119,13 @@ Adds to the decision; it replaces no rule on what a claim may do (`claim_uses` i
 - **An older engine** knows none of the three fields: it refuses a whole bank file that holds one, and its message says how to go on without that sub-topic's claims. So nothing writes them into a bank by itself yet; the pass does so only for a document whose record has a type.
 - Not covered: what the examiner writes live from a page it read while grading; a round prepared by an older engine, whose evidence file names no tier; cards already in a deck.
 
+## Amendment (2026-12-23: the signing queue holds 400 of the claims that wait)
+
+- **What changes.** The queue held every claim that waits for a physician: 1,429 on 2026-12-23 (1 MB), and with every guideline read whole some 50,000 (40 MB on an invented bank of 150,000), which no page loads and nobody reads. `build_queue.py` now writes at most 400 (about 350 KB) and says how many wait in all.
+- **Which.** Contested claims first, up to half of the places while others wait, and of them those named for the page (a suggested edit is open), then those demoted from signed; then the other claims so named; then the claims a round wrote itself, the newest first, up to a quarter, since a card may wait for them and the round sends its learner to that page; then the most used, up to a quarter; then a fair spread: domains, sub-topics and kinds in turn, the sub-topics with the fewest signed claims first. Places a part leaves free go to the others.
+- **What does not.** A dose or threshold still carries no key and no card before it is signed. Most will never be signed by one physician, so in practice they are taught, not keyed, unless a round's use or a contest brings them up.
+- Considered: contested claims without a limit (with some 4,000 of them no dose would ever be seen); several queue files (the page would need a new version, and 40 MB is not read in parts either).
+
 ## Amendment (2026-12-24, #796 with #793, decision 12: two independent sources corroborate a claim)
 
 Replaces two rules: that a second source is any claim of the sub-topic with the same `fact` label and another title and address (two reviews of one trial passed), and that a tier 3 claim carries a key only with a second source *and* a signature.

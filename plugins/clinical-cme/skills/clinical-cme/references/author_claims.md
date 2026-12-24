@@ -27,7 +27,7 @@ claim the folder already holds. Memory only tells you where to look.
    round's key**. So rest a key on
    it as on a claim of your own, and cite it; if the checker finds it changed, the round comes
    back to you once. A claim with `reread` false does only what `uses` says. Never use one under
-   `set_aside` (withdrawn, lapsed: ids only). A claim of the sub-topic holds for each of its
+   `set_aside` (withdrawn, lapsed: ids only); `more`: see the file's `note`. A claim of the sub-topic holds for each of its
    decision points, a claim of a numbered point (`RHEUM-01b#2`) for that point only: `points`
    lists, per point, the claims that hold for it. Where the plan leaves the item's decision
    point open, write it on a point that has claims there, unless none fits the item. No file, or
@@ -63,8 +63,7 @@ claim the folder already holds. Memory only tells you where to look.
    `RHEUM-01b#2`). A guideline a point names in brackets is titled by that tag, as written. The
    statement is one fact, short, plain text, paraphrased: the anchor is the only copied text. A claim
    from the library has `origin` `library`, the row's id as its `locator` and no `anchor`.
-   **Never write a `standing` or a `checked` date**: the checker writes them once it has read
-   the claim against its page.
+   **Never write a `standing` or a `checked` date**: the checker writes them.
    **The last four say what the document is**; leave out what the page does not show. `type`:
    `guideline`, `product text` (tier 1), `trial`, `systematic review` (2), `review`, `teaching`
    (3), none for another page. For tier 2 and 3: `authors`, every one; `ids`, the paper's own;
