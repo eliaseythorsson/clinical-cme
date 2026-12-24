@@ -4,6 +4,7 @@
 claims of any branch with what each may do in this round. The bank, the subject list and every
 claim here are made up (widgets, sprockets): no guideline text, and nothing of the shipped list."""
 
+import contextlib
 import gzip
 import hashlib
 import json
@@ -15,6 +16,7 @@ import pytest
 
 from conftest import CME
 from examples import cme
+from second_reading import verdict_line
 from test_claims_checks import checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_claims_plan import bank_file, claim, claims, learner
@@ -29,12 +31,16 @@ SUBJECTS = {
 }
 
 
+OWN = "ann/widget-bank"  # the learner's repository, whose bundle a round brings whole
+
+
 def pack(rows, readings=(), **header):
     lines = [json.dumps(r, ensure_ascii=False) + "\n" for r in list(rows) + list(readings)]
     body = "".join(lines).encode("utf-8")
     head = {
         "kind": "claims_bundle",
         "v": 1,
+        "place": OWN,
         "commit": "0123456789abcdef",
         "date": "2026-12-23",
         "claims": len(rows),
@@ -72,8 +78,40 @@ def search(w, *finds, ok=True, item=None, today=None):
         argv += ["--find", f]
     if item is not None:
         argv += ["--item", str(item)]
-    r = w.run(*argv, ok=ok)
-    return json.loads(r.stdout)
+    with in_a_repository(w):
+        return json.loads(w.run(*argv, ok=ok).stdout)
+
+
+@contextlib.contextmanager
+def in_a_repository(w):
+    """One command run as for a learner whose bank is the repository OWN: the bundle in the work
+    folder is that bank's. The rest of each test is of a bank on the page, which has no bundle."""
+
+    def ledger():
+        return cme.current_ledger(w.path, w.read_json("work.json"))
+
+    def put(path, bank):
+        with open(path, encoding="utf-8") as fh:
+            st = json.load(fh)
+        st["config"]["claims_bank"] = bank
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(st, fh)
+
+    st, path = ledger()
+    bank = st["config"]["claims_bank"]
+    with open(path, "rb") as fh:
+        was = fh.read()
+    put(path, OWN)
+    asked = cme.read_text(path)
+    try:
+        yield
+    finally:
+        if cme.read_text(path) == asked:
+            with open(path, "wb") as fh:
+                fh.write(was)
+        for wrote in {path, ledger()[1]}:  # the command may have written a ledger of its own
+            if cme.load_json(wrote)["config"]["claims_bank"] == OWN:
+                put(wrote, bank)
 
 
 def ids(out, n=0):
@@ -108,6 +146,14 @@ def test_synonyms_spellings_drug_names_and_narrower_subjects_are_found(w):
     assert ids(out, 2) == ["a2"]  # in the other spelling; not every claim on sprockets
 
 
+def test_a_claims_own_subjects_find_it_whatever_its_words(w):
+    tagged = say("b1", "Turn it off at night.", subjects=["widget jam"])
+    bundle(w, [say("b2", "The jammed widget is freed by hand."), tagged])
+    assert set(ids(search(w, "widget jam"))) == {"b1", "b2"}
+    assert set(ids(search(w, "widget"))) == {"b1", "b2"}  # under it
+    assert ids(search(w, "night")) == ["b1"]  # words alone
+
+
 def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     bundle(w, [say("c1", "Widgets hum.", "corroborated"), say("c2", "Widgets rattle.")])
     one, two = search(w, "widget")["searches"][0]["claims"]
@@ -115,6 +161,9 @@ def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     assert two["uses"] == dict(two["uses"], teach=True, key=False) and two["uses"]["why"]
     for k in ("statement", "source", "url", "locator", "kind", "tier", "standing", "point"):
         assert one[k]
+    assert "type" not in one
+    bundle(w, [say("c1", "Widgets hum.", type="guideline")])
+    assert search(w, "widget")["searches"][0]["claims"][0]["type"] == "guideline"
     assert one["source_type"] == "guideline or product text"
     assert "anchor" not in one and "if_confirmed" not in one
 
@@ -261,13 +310,21 @@ def test_the_same_bank_and_words_give_the_same_claims_in_the_same_order(w):
     first = search(w, "widget sprocket", "hum")
     assert first["bank"]["version"].startswith("0123456789ab-") and first["bank"]["claims"] == 30
     for seed in ("1", "2"):
-        r = subprocess.run(
-            [sys.executable, CME, "claims-search", "--work", w.path]
-            + ["--subjects", w.p("subjects.json"), "--find", "widget sprocket", "--find", "hum"],
-            env=dict(os.environ, PYTHONHASHSEED=seed),
-            capture_output=True,
-            text=True,
-        )
+        with in_a_repository(w):
+            r = subprocess.run(
+                [sys.executable, CME, "claims-search", "--work", w.path]
+                + [
+                    "--subjects",
+                    w.p("subjects.json"),
+                    "--find",
+                    "widget sprocket",
+                    "--find",
+                    "hum",
+                ],
+                env=dict(os.environ, PYTHONHASHSEED=seed),
+                capture_output=True,
+                text=True,
+            )
         assert json.loads(r.stdout) == first, r.stderr
     bundle(w, list(reversed(rows)))
     assert ids(search(w, "widget sprocket")) == ids(first)
@@ -278,12 +335,15 @@ def test_the_sub_topic_asked_for_comes_first_among_equals(w):
     bundle(w, rows)
     argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")]
     argv += ["--find", "widget", "--subtopic", "GI-03a"]
-    assert ids(json.loads(w.run(*argv).stdout))[0] == "k3" and ids(search(w, "widget"))[0] == "k1"
+    with in_a_repository(w):
+        out = json.loads(w.run(*argv).stdout)
+    assert ids(out)[0] == "k3" and ids(search(w, "widget"))[0] == "k1"
 
 
 def test_the_index_is_built_once_and_anew_for_another_bundle(w):
     bundle(w, [say("l1", "Widgets hum.")])
-    r = w.run("claims-search", "--work", w.path, "--index")
+    with in_a_repository(w):
+        r = w.run("claims-search", "--work", w.path, "--index")
     out = json.loads(r.stdout)
     assert out["indexed"] == 1 and "searches" not in out
     db = os.path.join(os.path.dirname(cme.claims_bundle_path(w.path)), cme.CLAIMS_INDEX_FILE)
@@ -312,7 +372,8 @@ def here(w, capsys, *argv):
     """`claims-search` by the engine the tests have loaded, so that a patch of it holds."""
     capsys.readouterr()
     argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")] + list(argv)
-    assert not cme.main(argv)
+    with in_a_repository(w):
+        assert not cme.main(argv)
     return json.loads(capsys.readouterr().out)
 
 
@@ -380,12 +441,12 @@ def test_what_a_killed_build_left_is_cleared_and_a_running_ones_is_not(w):
 # ---------------------------------------------------------------- no bank, or not a whole one
 
 
-def test_with_no_bundle_nothing_is_fetched_and_nothing_stops(w):
-    """Nothing brings the whole of a bank of one's own yet (#844), and no other bank is (#839)."""
+def test_with_no_bundle_the_line_that_brings_it_is_given_and_nothing_stops(w):
+    """The learner's own repository's (#844), and no other bank's (#839)."""
     w.write("subjects.json", json.dumps({"v": 1, "subjects": SUBJECTS}))
     out = search(w, "widget")
     assert out["ok"] is True and out["bank"] is None and "go on without" in out["say"]
-    assert "run" not in out and "http" not in json.dumps(out)
+    assert OWN in out["run"] and "bank_repo.py" in out["run"] and "http" not in json.dumps(out)
 
 
 @pytest.mark.parametrize("how", ["cut", "changed", "newer", "other", "plain", "deep", "head"])
@@ -405,7 +466,15 @@ def test_a_bundle_that_is_not_whole_is_not_read(w, how):
     with open(cme.claims_bundle_path(w.path), "wb") as fh:
         fh.write(data)
     out = search(w, "widget")
-    assert out["ok"] is True and out["bank"] is None and "searches" not in out and "run" not in out
+    assert out["ok"] is True and out["bank"] is None and "searches" not in out and OWN in out["run"]
+
+
+def test_a_bundle_of_another_bank_is_not_read(w):
+    """The public bank's named no place (#839): an old work folder may still hold one."""
+    for place in ("someone/else", None):
+        bundle(w, [say("l1", "Widgets hum.")], place=place)
+        out = search(w, "widget")
+        assert out["bank"] is None and "another bank" in out["say"]
 
 
 def test_a_bundle_that_unpacks_to_too_much_is_not_read(w, monkeypatch):
@@ -582,7 +651,7 @@ def test_a_found_claim_a_round_cites_is_checked_read_again_and_submitted_like_it
     assert "lib-1-aaaa" in listed and "lib-1-bbbb" not in listed  # only what the round cites
     assert "lib-1-aaaa" not in read(folder, "claims_to_check_questions.jsonl")
     with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"id": "lib-1-aaaa", "verdict": "confirmed"}) + "\n")
+        fh.write(json.dumps(verdict_line(rows[0])) + "\n")
     _, out = nxt.finish()
     assert out["stashed"] is True, out
     assert out["checks"]["bank_claims"]["elsewhere"] == 1
@@ -605,7 +674,14 @@ def drawn_id(w):
     return next(i for i in ids if cme.claim_reread_draw(i, rnd) < 0.02), rnd
 
 
-def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path):
+@pytest.mark.parametrize(
+    "says",
+    [
+        "The page says that they are never oiled.",
+        "See https://example.org/oil: never.",  # out of form as a reading: it goes nowhere
+    ],
+)
+def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path, says):
     """Its reading waits in the work folder until the save, so the bank still calls the claim
     corroborated; the examiner must not settle an answer on it. Nothing is said of it."""
     nxt = Next(tmp_path).setup(config={"claims_first": True})
@@ -622,7 +698,7 @@ def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grad
     cited_round(folder)
     kit = read(folder, "kit_case.md")
     write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % cid, 1))
-    changed = {"id": cid, "verdict": "changed", "says": "The page says that they are never oiled."}
+    changed = {"id": cid, "verdict": "changed", "says": says}
 
     def checked():
         with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
@@ -710,6 +786,17 @@ def test_a_drug_dose_from_a_review_needs_its_second_source_in_a_search_too(w):
     twin = say("t2", "Widgetol 5 mg daily.", "corroborated", source=other, **fields)
     bundle(w, [alone])
     assert search(w, "Widgetol")["searches"][0]["claims"][0]["uses"]["teach"] is False
+    bundle(w, [alone, twin])  # one label on both settles nothing (#796)
+    assert not any(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
+    # judged by a reader to state the same fact, from documents shown to be independent
+    judged = {"round": "ab" * 8, "date": "2026-12-20", "counts": True}
+    for c, x, author in ((alone, twin, "Berg A"), (twin, alone, "Dahl C")):
+        c.update(
+            authors=[author],
+            ids=["doi:10.1000/" + c["id"]],
+            rests_on=[],
+            same_fact=[{"claim": x["id"], "point": x["point"], **judged}],
+        )
     bundle(w, [alone, twin])
     assert all(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
     # a second source that fails the format is none

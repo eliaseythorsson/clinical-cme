@@ -35,6 +35,13 @@ or about 2,900 in a month. A free account has about 2,000 for all its private re
 The public bank keeps its workflow, its ruleset and auto-merge until it is retired (#846): there the
 minutes are free, and the weekly claims task still merges through them (#843).
 
+**Since 2026-12-24 (#839, #846)** no round, task or test here reads the public bank. The tools of the
+private bank have changed there since the last copy (#775), and a copy stops when it finds that. So the
+private bank is the tools' source from now on; its `README.md` and `FORMAT.md` still name the public one
+and are to be mended there, before the next change of a tool. The marks round the text the two
+repositories share still name the public bank too: both sides are changed on one day, or the bank's check
+refuses every push.
+
 ## The minutes
 
 | | Runs a month | Minutes a run | Minutes a month |

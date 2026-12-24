@@ -1,8 +1,8 @@
 # Sources are read from the shell: `fetch_source.py`, under the fetch gate's list
 
 Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersedes one line of
-ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
-is landed here: no brief, agent or learner-facing text names it yet (#601, #599). Since #601
+ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. The reader
+was landed first; the briefs, the setup text and the tools followed (#599, #601, #603). Since #601
 (the owner's option A, 2026-12-21) it is the helpers' one way to read a page: they have no
 `WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`). Since #603
 the examiner's own checks in the main chat read by it too: its tools cannot be taken away, so
@@ -79,6 +79,27 @@ or the claims bank's sources, a host's front page, or built by the reader.
   that ended `read:` with at least the reader's `SHORT_TEXT` characters; where the data names
   addresses of an entry, those decide, and a front page speaks only for an entry the data
   does not name.
+
+## Four UK sites asked for after a round (2026-12-24, #606)
+
+One round's checkers had been refused four UK sites (S0052, #606); the owner entered them in his
+"Allowed websites", and they were measured the same day, 10:31 to 10:33 UTC, in an agent's cloud
+session. The reader was the plugin's, on a scratch copy whose `fetch_hosts.txt` also named the four.
+**None joined either list; the survey and its 43 entries stand.**
+
+| Host asked | Addresses asked | Outcome | Terms for a program |
+|---|---|---|---|
+| `www.shotuk.org` | front page, two content pages, one PDF | `read:` all four; 3,480, 2,015 and 1,908 characters, and 54,294 (27 pages) | `robots.txt` allows all, 10 s between requests; the terms do not name automated reading, restrict copying, and want permission for commercial use and wider circulation |
+| `www.transfusionguidelines.org` | front page, `robots.txt`, a content page, one PDF | `refused: www.jpac.org.uk`, all four: the site sends every address on to a host the gate does not list | not read, for the same reason |
+| `www.sps.nhs.uk` | front page, `robots.txt`, a content page, the terms page | `not allowed: sps.nhs.uk`, all four: the site sends every address on to the name without `www.`, which the account's network refused | not read, for the same reason |
+| `bnf.nice.org.uk` | front page, `robots.txt`, two content pages | `not reached: bnf.nice.org.uk status 403`, all four: the network let the request through and the site refused it | the terms on `www.nice.org.uk` want the publishers' express permission for use with AI |
+
+- **SHOT reads, and is not listed**: it fails the fourth condition of `fetch_hosts.txt`. No source
+  of the public claims bank (6e160a1), no guideline check, no DOI landing and no helper's brief
+  names it. Whether a round's refused host is reason enough is the owner's to decide.
+- **JPAC and the Specialist Pharmacy Service** were not followed to the hosts they send the
+  reader to: those two were not in what the owner had been asked to allow.
+- **BNF stays out** on both counts, the site's refusal and its terms.
 
 ## What was measured live for `WebFetch` (2026-12-19, #600)
 
@@ -291,6 +312,12 @@ for one it composed or was handed.
   plugin's list since the last check that found none missing). Nothing while the plugin ships
   no `allowed_websites.txt` (#593), and nothing once the learner declines
   (`config.websites_reminder` false). A round is never refused for it; the words are #599's.
+- **The setup is offered after the first round** (#599, the owner's decision of 2026-12-24): the
+  close of a learner's first round offers it once, in one line; a learner with rounds behind them
+  gets it at their next close. The ledger's `websites_told` notes that close. Before it `open`,
+  `start` and the close say nothing of websites; after it `open` and `start` print `websites` only
+  for a learner who has begun (a site missing, or entries added). One who declined is not told of
+  refused sites either (`fetch_not_allowed` at `start`, `network` at the close).
 - **The network log** (#670): each fetch of a job, the examiner's and the helpers', is one line
   of `network.jsonl` in the work folder (a helper's brief names its file): who, the tool, the
   host and the outcome (`ok`, `not_allowed`, `approval`, `refused`, `failed`), or the reader's
@@ -314,23 +341,26 @@ for one it composed or was handed.
   `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
-  papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
+  papers' 121, the PDF reader's 270 and the site check's 48, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 
 ## Where it holds (#605)
 
 For each kind of session: whether sources are read without a prompt, measured (with the date) or
-not yet covered (and why). Started 2026-12-21; rows marked open wait for #605's other runs.
+not yet covered (and why). Started 2026-12-21, last changed 2026-12-24; the rows "not yet
+measured" wait for the owner's runs (#605 points 1 and 3).
 
 | Session | Reads without a prompt? | Evidence |
 |---|---|---|
 | Cloud chat started from the app on a computer | Yes, measured 2026-12-16 and 2026-12-19 | this record's sections above; #596's first run, `websites: 43 of 43 allowed` |
 | Cloud chat started from the phone app | Yes, measured 2026-12-21 | `check_sites.py`: `websites: 43 of 43 allowed`, exit 0, at 15:00 UTC; the same account's "Allowed websites" apply |
-| Skill copied alone, without the plugin's `hooks/` | Refuses plainly, fetches nothing; measured 2026-12-21 | `fetch_source.py`: `no gate: the reader works only inside the clinical-cme plugin`, exit 6; `check_sites.py` the same, for the check |
+| The reader started as a plain program, no hook of its plugin registered | Yes, measured 2026-12-24 | an agent's cloud session, the scripts run from a clone that is not an installed plugin: a PubMed abstract by `pmid:` printed `read:`; `check_sites.py`: `websites: 42 of 43 allowed; no answer: dailymed.nlm.nih.gov`, exit 0. The scripts read the gate's file themselves and ask no hook. A session with the setting `disableAllHooks` was not tried; what is lost there is the gate's guard on its own files (ADR 0037) |
+| Skill copied alone, without the plugin's `hooks/` | Refuses plainly, fetches nothing; measured 2026-12-21, again 2026-12-24 | `fetch_source.py`: `no gate: the reader works only inside the clinical-cme plugin`, exit 6; `check_sites.py` the same, for the check |
 | Overnight prep (scheduled, unattended, cloud) | Not yet measured | needs one real run by its schedule, then its report's `fetch_refused` and `fetch_not_allowed` (#605 point 1) |
 | Claims weekly (scheduled) | Not applicable: reads no web page | its readers and checker read the private library's index text (`docs/tasks/claims-weekly.md`, `docs/passage-claims-pass.md`); network only for git |
-| Monthly watch (scheduled) | Not covered: does not use the reader | Part C uses web search only. Part A's tag checkers search, then fetch a page where a result does not settle a tag (`tag_check.md` step 2) with their own fetch tool, not the shell reader; whether that prompts or is refused unattended is not measured (#605 point 2) |
+| Claims weekly on a private bank (scheduled, once made) | Not applicable: reads no web page | `docs/tasks/claims-weekly-private.md`: the same text index, and git |
+| Monthly watch (scheduled) | By its brief since 2026-12-24; not yet measured in a scheduled run | Part C uses web search only, and step 3a asks PubMed by a program of its own. Part A's tag checkers search, then read a page where a result does not settle a tag (`tag_check.md` step 2): with the shell reader of the task's clone, named in the brief of `docs/maintaining-guidelines.md`, Part A step 3 (#605 point 2; the owner, 2026-12-24), and no longer with `WebFetch`. What it does not read is `blocked:`, filed `uncertain` and `not_read`. Tried 2026-12-24 in an agent's cloud session from a clone made as the task makes it: a page of `www.nice.org.uk`, one of `gi.org` and a `pmid:` record printed `read:`; a host outside the list, `refused:`. The price: of the 65 web pages the records named as sources that day, 16 lie on hosts the list does not hold, so more tags may end `uncertain` |
 | Library update (the owner's chat on the Mac) | Not applicable: reads no web page | `docs/tasks/README.md` |
 | The owner's Mac (desktop app, terminal): no cloud proxy | Not yet measured | #605 point 3 |
 

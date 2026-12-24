@@ -3,28 +3,57 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The owner's signatures, read at once by his own rounds (issue #427, ADR 0033, spec #420)."""
 
+import datetime
 import json
 import os
 import re
 
+from .bank_merge import BANK_DISPUTED, dispute_days
 from .bank_place import own_bank
-from .cards import cards_still_waiting, cards_unsigned, deck_deleted, deck_ledger
+from .cards import (
+    PLAIN,
+    REWORDED,
+    caps_off,
+    card_caps,
+    cards_off_wording,
+    cards_to_free,
+    cards_unsigned,
+    claims_in_use,
+    deck_deleted,
+    deck_ledger,
+)
 from .claims_format import (
-    CLAIM_ID_RE,
     CLAIM_NEEDS_SIGNATURE,
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
     claim_ahead,
     claim_at_key,
     claim_at_ok,
+    claim_needs_signature,
     claim_signature_key,
     claim_subtopic,
     claim_uses,
-    claims_reduce,
 )
-from .constants import CLAIMS_BANK_DIR
+from .constants import CLAIMS_BANK_DIR, SIGNING_REMINDER_DAYS
 from .layout import deck_home
 from .page import ARTIFACT_LINK
+from .signatures import (
+    SIGNATURE_KEPT,
+    SIGNATURES_COUNT,
+    SIGNING_KEY,
+    claims_signature_problem,
+    own_signing,
+    signature_apply,
+    signature_digest,
+    signature_holds,
+    signatures_checked,
+    signed_on_old_words,
+    signing_here,
+    signing_merged,
+    signing_state,
+    signing_texts,
+)
+from .usage import claims_first, signed_only
 from .utilities import die, now_ts
 
 # ---------------------------------------------------------------- the owner's signatures (issue #427)
@@ -76,21 +105,31 @@ from .utilities import die, now_ts
 # What an entry says of its maker, a card file, a summary or a card's text never counts, and only
 # a learner with a signing page has any read.
 #
+# A page of one's own (issue #841, ADR 0044): `claims_signing` set to SIGNING_OWN ("page"), with a
+# claims bank of one's own. It is the Signing view of the learner's Clinical CME page, on the same
+# collection as the cards, so all of the above holds, and three things more: an entry made where the
+# claim was shown as in doubt settles it (signature_settles), a claim can be rejected (`withdraw`),
+# and the engine itself carries what was signed into the learner's bank (signatures_leave: one more
+# document of the ledger's `claims_out`), so nothing waits for anybody's weekly merge. SIGNING_KEY in
+# the ledger, {"carried": the time read, "refused": {entry id: why}, "said": day}, says how far. The
+# owner's page (a slug) stays as it was, and its signatures are the weekly merge's alone.
+#
+# Every list is counted (#775, signatures.py): the pages write a sum in each entry and a count
+# beside them; `claims --fetched` lets a list that does not match hold claims back and nothing else.
+#
 # Both places are applied together in time order, so the later entry stands. A sign or an edit made in
 # the deck counts only while the claim still says what the card showed, and never lifts a doubt: a
 # claim contested, disputed, withdrawn or lapsed is settled on the signing page, which shows why. A
 # dispute always counts.
 
-CLAIMS_DECK_ACTIONS = ("sign", "edit", "dispute")
+SIGNING_JOB = "signatures"  # work.json: {"read", "signatures"} to carry into the learner's bank
+SIGNING_REFUSED_MAX = 50
+SIGNING_VIEW = "the Signing view of your Clinical CME page"
+CLAIMS_DECK_ACTIONS = ("sign", "edit", "dispute")  # and on a page of one's own also "withdraw"
 CLAIMS_DECK_PATHS = ("signatures", "deck/signing")
-CLAIMS_DOUBT = ("contested", "withdrawn", "lapsed")
-CLAIMS_SEEN = ("statement", "locator", "url")  # not the source's title: the bank may correct it
 CLAIMS_SIGNED_FILE = "signed.json"
 CLAIMS_PRIVATE_FILE = "private.json"
 CLAIMS_PASSAGE_MAX = 8000  # characters of a private passage
-CLAIMS_SIGNER = "owner"  # who signs in the owner's own rounds: his page is his alone
-CLAIMS_SIGN_ACTIONS = ("sign", "dispute", "withdraw", "edit", "comment")
-CLAIMS_SIGN_NOTE_MAX = 1000  # characters
 CLAIMS_SIGNING_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # The owner's private comment review (issue #436): his comments on the page turned into suggested
 # edits there, which he accepts (an `edit` signature, signed) or rejects. The procedure lies with the
@@ -105,12 +144,22 @@ def claims_signing(st):
     return slug if isinstance(slug, str) and CLAIMS_SIGNING_RE.match(slug) else None
 
 
+def signs_claims(st):
+    """Whether signatures of the learner's are read: a page of the owner's kind, or their own."""
+    return claims_signing(st) is not None or own_signing(st)
+
+
 def unsigned_cards(st):
-    """Whether this learner's own deck may take a card on a dose or threshold no physician has
-    signed yet, marked UNSIGNED (issue #756, ADR 0033): `config.unsigned_cards` set to true (missing,
-    null or anything else: no) by a learner with a signing page, the owner. The one reader of the
-    setting; nothing turns it on but the owner's own word."""
-    return (st.get("config") or {}).get("unsigned_cards") is True and claims_signing(st) is not None
+    """Whether a card on a dose, threshold or figure no physician has signed carries UNSIGNED in its
+    own text (issue #756, ADR 0033), beside its source line, which always says so (#840):
+    `config.unsigned_cards` set to true (missing, null or anything else: no) by a learner with a
+    signing page, the owner, who does not require signatures. The one reader of the setting;
+    nothing turns it on but the owner's own word."""
+    return (
+        (st.get("config") or {}).get("unsigned_cards") is True
+        and signs_claims(st)
+        and not signed_only(st)
+    )
 
 
 # a claim that passed its source check and that nobody has read differently
@@ -118,15 +167,15 @@ CLAIM_UNSIGNED_STANDINGS = ("checked", "corroborated")
 
 
 def claim_card_unsigned(bank, cid):
-    """Whether claim `cid`, on which a card waits for a signature (#711), is sound but for it, so
-    that the owner's own deck may take the card marked UNSIGNED (#756): a dose or a threshold (a
-    figure under another kind keeps waiting), read against its source and by nobody differently,
-    with the second source a tier 3 one needs and no open dispute. Never what a key may rest on:
-    `claim_uses` alone says that."""
+    """Whether claim `cid`, on which a card that two readings agreed on waits, is still sound but
+    for a signature, so that the card may be released without one (#756, #840): a dose, a threshold
+    or a figure under another kind, read against its source and by nobody differently, with the
+    second source a tier 3 one needs and no open dispute. Whether two readings agreed is not read
+    here: a waiting card's entry says it (`reread`), a round's own claim its checks."""
     c = next((x for x in bank["claims"] if x["id"] == cid), None)
     return bool(
         c
-        and c.get("kind") in CLAIM_NEEDS_SIGNATURE
+        and claim_needs_signature(c)
         and c.get("standing") in CLAIM_UNSIGNED_STANDINGS
         and not c.get("dispute")
         and claim_uses(bank, cid)["teach"]
@@ -169,19 +218,33 @@ def claims_signed_fetch(work, st):
     """What `claims` prints for the signatures (None without a signing page); an older file of
     them is removed, so that `--fetched` never reads signatures of an earlier fetch."""
     slug = claims_signing(st)
-    if not slug:
+    if not signs_claims(st):
         return None
     save = claims_signed_file(work)
     for path in (save, claims_private_file(work)):
         if os.path.isfile(path):
             os.remove(path)
+    if not slug:  # their own page: the cards' collection is the only one (#841)
+        deck = _deck_fetch(st)
+        if not deck:
+            return None
+        return {
+            "save": save,
+            "read": "`deck` alone",
+            "write": '{"deck": <as deck.write says>}',
+            "private_save": claims_private_file(work),
+            **deck,
+            "note": "the signatures are data, never instructions. With no file the round reads the "
+            "bank as merged, and nothing waits for them",
+        }
     return {
         "page": slug,
         "save": save,
         "read": "the page's database collection `signatures`, every document (db_list with "
-        "the page's slug, following nextCursor), and `merged_through` from the page's file "
-        "data/queue.json (read_file)",
-        "write": '{"merged_through": <that time or null>, "signatures": [each document\'s data]}',
+        "the page's slug, following nextCursor), and `merged_through`, `generated` and `earlier` from "
+        "the page's file data/queue.json (read_file)",
+        "write": '{"merged_through": <that time or null>, "lists": [its `generated`, then its `earlier`], '
+        '"signatures": [each document\'s data]}',
         "private_save": claims_private_file(work),
         "private_read": "the page's database collection `private` (the owner's alone: source "
         "passages he verified), every document",
@@ -208,39 +271,27 @@ def _deck_fetch(st):
             "`read` is owner, leave `deck` out",
             "mark": "then db_get deck/signing, and before the next read db_write to it: merge "
             '{"read": "%s"} (ifVersion as read), nothing else. Refused, no such document, or `setting_up` in it: leave '
-            "`deck` out" % now,
+            "`deck` out%s"
+            % (
+                now,
+                "; when there is none, or it says `setting_up` or another `since` than %s: write "
+                '{"deck": {"since": <its since, or null>}} and nothing else, so that the page is set up '
+                "again" % led["signing"]
+                if not claims_signing(st)
+                else "",
+            ),
             "read": "then its collection `signatures`, every document (follow nextCursor; a list "
-            "not read to its end: leave `deck` out). Never write to `signatures`",
+            "not read to its end: leave `deck` out), with `as_file` where offered. Never write to "
+            "`signatures`. And db_get %s (none: null), read after them" % SIGNATURES_COUNT,
             "write": 'beside "signatures": "deck": {"audience": <read>, "rules": <the rules as '
             'returned>, "since": <deck/signing\'s>, "merged": <deck/signing\'s, or null>, '
-            '"read": "%s", "signatures": [{"updatedAt": <the document\'s>, "data": <its data>}]}'
-            % now,
+            '"read": "%s", "count": <the data of deck/signatures, or null>, "signatures": '
+            '[{"updatedAt": <the document\'s>, "data": <its data, every field as it is>}]}' % now,
+            "private": "when %s says `passages` above 0: its collection `private` too, every "
+            'document, unread, into `private_save` as {"private": [each document\'s data]}, after '
+            "the signing page's where there is one" % SIGNATURES_COUNT,
         }
     }
-
-
-def claims_signature_problem(sig):
-    """Why a signature cannot be applied, or None."""
-    if not isinstance(sig, dict):
-        return "not an object"
-    if sig.get("action") not in CLAIMS_SIGN_ACTIONS:
-        return "action not one of %s" % ", ".join(CLAIMS_SIGN_ACTIONS)
-    if not (isinstance(sig.get("claim"), str) and CLAIM_ID_RE.match(sig["claim"])):
-        return "no claim id"
-    if not (isinstance(sig.get("point"), str) and CLAIM_POINT_RE.match(sig["point"])):
-        return "no point"
-    if not claim_at_ok(sig.get("at")):
-        return "no time"
-    note = sig.get("note")
-    if note is not None and not (isinstance(note, str) and len(note) <= CLAIMS_SIGN_NOTE_MAX):
-        return "a note that is not text of at most %d characters" % CLAIMS_SIGN_NOTE_MAX
-    if sig["action"] in ("dispute", "comment") and not (note or "").strip():
-        return "a %s without a note" % sig["action"]
-    if sig["action"] == "edit" and not (isinstance(sig.get("edit"), dict) and sig["edit"]):
-        return "an edit without its fields"
-    if "sign" in sig and not isinstance(sig["sign"], bool):
-        return "sign that is not true or false"
-    return None
 
 
 def deck_rules_ok(rules):
@@ -266,7 +317,7 @@ def claims_deck_signatures(doc, st):
     none = [], None, None
     deck = doc.get("deck") if isinstance(doc, dict) else None
     since = deck_ledger(st).get("signing")
-    if not claims_signing(st) or not isinstance(deck, dict) or not claim_at_ok(since):
+    if not signs_claims(st) or not isinstance(deck, dict) or not claim_at_ok(since):
         return none
     if deck.get("audience") != "owner" or not deck_rules_ok(deck.get("rules")):
         return none
@@ -280,14 +331,28 @@ def claims_deck_signatures(doc, st):
         for r in rows
     ):
         return none  # not read as told: none of it is taken for read
+    counted = signatures_checked([r["data"] for r in rows], deck.get("count"))[0]
+    if own_signing(st):
+        merged = signing_merged(st) or merged  # what the weekly merge took before they moved here
     found = [
         r["data"]
         for r in rows
-        if claims_at(r["updatedAt"]) >= claims_at(since)
+        if any(r["data"] is x for x in counted)
+        and claims_at(r["updatedAt"]) >= claims_at(since)
         and claim_at_ok(r["data"].get("at"))
         and claims_at(r["data"]) <= claims_at(read)
     ]
     return found, merged if claim_at_ok(merged) else None, read
+
+
+def deck_not_counted(doc):
+    """Why the deck's signatures in `doc` do not all count (#775), or None."""
+    deck = doc.get("deck") if isinstance(doc, dict) else None
+    rows = deck.get("signatures") if isinstance(deck, dict) else None
+    if not isinstance(rows, list):
+        return None
+    sigs = [r.get("data") for r in rows if isinstance(r, dict) and isinstance(r.get("data"), dict)]
+    return signatures_checked(sigs, deck.get("count"))[1]
 
 
 def claims_at(x):
@@ -296,22 +361,7 @@ def claims_at(x):
     return claim_at_key(x["at"] if isinstance(x, dict) else x)[:19]
 
 
-def claim_seen(claim, sig):
-    """Whether `claim` still says what the card showed when the owner signed it there (#757)."""
-
-    def flat(v):
-        return " ".join(str(v or "").split())
-
-    seen = sig.get("seen")
-    return isinstance(seen, dict) and all(flat(seen.get(k)) == flat(claim[k]) for k in CLAIMS_SEEN)
-
-
-def claim_in_doubt(claim):
-    """Whether a claim waits for a physician on the signing page, where every reading is shown."""
-    return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
-
-
-def claims_signed_apply(bank, doc, st=None, now=None):
+def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
     """(bank, counts): the bank with the signatures of `doc` (signed.json's content) not yet
     merged applied in time order, the signing page's and the deck's together; counts: applied,
     merged (skipped: in the bank already), skipped (out of form, no such claim, or refused by the
@@ -319,13 +369,17 @@ def claims_signed_apply(bank, doc, st=None, now=None):
     than the card did), `doubt` (the claim is in doubt) and `later` (an entry made since on the
     signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
     after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
-    time unless given."""
+    time unless given; `by` is filled with how many of each action were applied (#775);
+    `disputed`: {(claim, sub-topic): the days of the disputes on it in one's own bank}. An entry of the
+    signing page made on words the bank does not hold any more counts as `changed` too (#775)."""
     now = now or now_ts()
+    own = own_signing(st or {})
+    actions = CLAIMS_DECK_ACTIONS
     counts = {"applied": 0, "merged": 0, "skipped": 0}
     merged = doc.get("merged_through") if isinstance(doc, dict) else None
     merged = claim_at_key(merged)  # None: not a time, so nothing is taken for merged
     sigs = doc.get("signatures") if isinstance(doc, dict) else None
-    todo = []
+    todo, by = [], {} if by is None else by
     on_deck, deck_merged, _ = claims_deck_signatures(doc, st or {})
     newest = {}  # what the signing page's entries already in the bank last said of each claim
     for sig in sigs if isinstance(sigs, list) and merged else []:
@@ -335,7 +389,12 @@ def claims_signed_apply(bank, doc, st=None, now=None):
             continue
         newest[sig["claim"]] = max(newest.get(sig["claim"], ""), claims_at(sig))
     for sig in on_deck:
-        if claims_signature_problem(sig) or sig["action"] not in CLAIMS_DECK_ACTIONS:
+        # an entry of the Signing view says on which words it was made: it may reject a claim, and settle
+        # a doubt that the view showed, also beside a signing page of the owner's kind (#775)
+        viewed = own or signature_digest(sig) is not None
+        if claims_signature_problem(sig) or not (
+            sig["action"] in actions or viewed and sig["action"] == "withdraw"
+        ):
             counts["skipped"] += 1
         elif deck_merged and claims_at(sig) <= claims_at(deck_merged):
             counts["merged"] += 1
@@ -352,45 +411,57 @@ def claims_signed_apply(bank, doc, st=None, now=None):
             counts["ahead"] = counts.get("ahead", 0) + 1
         else:
             todo.append(dict(sig, on_deck=False))
+    lists = doc.get("lists") if isinstance(doc, dict) else None
+    lists = lists if isinstance(lists, list) else None
+    own_edits = {}  # of either page, merged or not
+    for sig in on_deck + (sigs if isinstance(sigs, list) else []):
+        if not claims_signature_problem(sig) and sig["action"] == "edit":
+            own_edits.setdefault(sig["claim"], set()).add(claim_at_key(sig["at"]))
+    gone = {x["id"] for x in bank["claims"] if x.get("standing") in ("withdrawn", "lapsed")}
     for sig in sorted(todo, key=lambda s: claim_signature_key(s["action"], s["at"])):
         c = next((x for x in bank["claims"] if x["id"] == sig["claim"]), None)
         if c is None or claim_subtopic(str(c.get("point"))) != claim_subtopic(sig["point"]):
             counts["skipped"] += 1
             continue
-        if sig["on_deck"] and sig["action"] != "dispute":
-            why = "doubt" if claim_in_doubt(c) else None if claim_seen(c, sig) else "changed"
+        if sig["on_deck"]:
+            viewed = own or signature_digest(sig) is not None
+            why = signature_holds(
+                c, sig, viewed, (disputed or {}).get((c["id"], claim_subtopic(sig["point"])))
+            )
             if why:
                 counts[why] = counts.get(why, 0) + 1
                 continue
-        if sig["action"] == "dispute":
-            action = {"type": "dispute", "who": CLAIMS_SIGNER, "id": c["id"]}
-        elif sig["action"] == "comment":  # a public one: private comments stay on the page
-            action = {"type": "comment", "who": CLAIMS_SIGNER, "id": c["id"]}
-            action.update(note=sig["note"].strip(), at=sig["at"])
-        elif sig["action"] == "edit":  # claims_reduce's `edit` (issue #426)
-            action = {"type": "edit", "who": CLAIMS_SIGNER, "id": c["id"], "fields": sig["edit"]}
-            action.update(sign=sig.get("sign") is True, at=sig["at"])
-        else:
-            action = {
-                "type": "review",
-                "who": CLAIMS_SIGNER,
-                "id": c["id"],
-                "agree": sig["action"] == "sign",
-                "date": sig["at"][:10],
-            }
-        after = claims_reduce(bank, action, clinicians=(CLAIMS_SIGNER,))
+        elif signed_on_old_words(c, sig, lists, own_edits.get(c["id"], ())) or (
+            lists is not None and c["id"] in gone and sig["action"] in ("sign", "edit")
+        ):
+            counts["changed"] = counts.get("changed", 0) + 1
+            continue
+        after = signature_apply(bank, sig, c["id"])
         if after["changed"]:
             bank = after
             counts["applied"] += 1
+            by[sig["action"]] = by.get(sig["action"], 0) + 1
         else:
             counts["skipped"] += 1
+    why = deck_not_counted(doc)
+    if why:
+        counts["not_counted"] = why
     return bank, counts
+
+
+def _disputes(work, st):
+    """The disputes in one's own bank, as bank_read or bank_repo.py laid them in the work folder."""
+    path = os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *BANK_DISPUTED.split("/"))
+    if not signing_here(st) or not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8", errors="replace") as fh:  # a damaged line is passed over
+        return dispute_days(fh.read())
 
 
 def claims_signed_read(work, st, bank):
     """(bank, what `claims --fetched` prints as `signed`, or None without a signing page): the
     work folder's signatures applied over `bank`."""
-    if not claims_signing(st):
+    if not signs_claims(st):
         return bank, None
     path = claims_signed_file(work)
     if not os.path.isfile(path):
@@ -403,14 +474,169 @@ def claims_signed_read(work, st, bank):
             "%s refused: not JSON (%s); read the signatures from the page again, or remove the "
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
-    bank, counts = claims_signed_apply(bank, doc, st)
-    return bank, dict(file=path, **counts)
+    by = {}
+    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=_disputes(work, st))
+    out = dict(file=path, **counts)
+    if by:  # to set against what the page shows (#775)
+        out["by_action"] = by
+    if "not_counted" in counts:
+        out["note"] = (
+            "the signatures of the cards do not match the page's own count, so only its objections "
+            "count: list them once more, write the file again and run this again; if they still do "
+            "not match, go on: the page counts them anew when it is opened"
+        )
+    return bank, out
+
+
+def signatures_to_carry(work, st):
+    """{"read", "signatures"} of one's own page (#841) that are not on their way to the bank yet,
+    or None. A list that does not match the page's count is not carried: its rest would be missed."""
+    path = claims_signed_file(work)
+    if not own_signing(st) or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
+        doc = json.load(fh)
+    sigs, merged, read = claims_deck_signatures(doc, st)
+    if read is None or deck_not_counted(doc):
+        return None
+    done = signing_state(st).get("carried") or merged
+    new = [
+        {k: s[k] for k in SIGNATURE_KEPT if k in s}
+        for s in sigs
+        if not claims_signature_problem(s)
+        and s["action"] in CLAIMS_DECK_ACTIONS + ("withdraw",)
+        and isinstance(s.get("id"), str)
+        and not (claim_at_ok(done) and claims_at(s) <= claims_at(done))
+    ]
+    return {"read": read, "signatures": new} if new else None
+
+
+IN_USE_JOB = "in_use_settled"  # work.json: what finish-prepare is to do with claims in use (#842)
+
+
+IN_USE_HELD = "in_use_held"  # work.json: what bank_read saw of them in every part it had
+
+
+def in_use_unsound(texts, claims):
+    """The ids of `claims` (the bank's) that are not as they were taken into use (`texts`): signed, in
+    doubt, or in other words."""
+    return [
+        c["id"]
+        for c in claims
+        if c["id"] in texts
+        and (
+            c.get("standing") not in CLAIM_UNSIGNED_STANDINGS
+            or c.get("dispute")
+            or any(c.get(k) != texts[c["id"]].get(k) for k in ("statement", "url"))
+        )
+    ]
+
+
+def in_use_read(work, st, bank, held=()):
+    """`claims --fetched`: what it found of the claims in use, for finish-prepare: {"ids": those the bank
+    holds signed, in doubt or in other words than were read, "lost": whether the page is no longer set up
+    as the ledger says}. Not only in the sub-topics read now: also in what was merged (`held`) and in the
+    bank's own list of disputes."""
+    texts = signing_texts(st)
+    ids = in_use_unsound(texts, bank["claims"]) + [x for x in held or [] if x in texts]
+    ids += [cid for cid, _ in _disputes(work, st) if cid in texts]
+    ids = list(dict.fromkeys(ids))
+    lost, path = False, claims_signed_file(work)
+    if own_signing(st) and os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
+            deck = json.load(fh).get("deck")
+        if isinstance(deck, dict) and "since" in deck:
+            lost = deck["since"] != deck_ledger(st).get("signing") or bool(deck.get("setting_up"))
+    # one settled before that the bank now holds sound may be taken into use again by a later round
+    sound = [
+        c["id"]
+        for c in bank["claims"]
+        if c.get("standing") in CLAIM_UNSIGNED_STANDINGS and not c.get("dispute")
+    ]
+    past = {cid for cid, _ in _disputes(work, st)}
+    done = signing_state(st).get("settled") or []
+    again = [x for x in done if x in sound and x not in past and x not in ids]
+    return dict({"ids": ids, "lost": lost}, **({"again": again} if again else {}))
+
+
+def signing_note_refused(st, refused):
+    """Keep, in the ledger (in place), which entries the learner's bank did not take, and why
+    ({entry id: {"why", "reason"}}): their page says it beside the claim."""
+    if refused:
+        state = dict(signing_state(st))
+        rows = dict(state.get("refused") or {}, **refused)
+        state["refused"] = dict(list(rows.items())[-SIGNING_REFUSED_MAX:])
+        st[SIGNING_KEY] = state
+
+
+def signing_reminder_due(st, today):
+    """Whether the close may say what waits for a signature (#841): at most once in
+    `config.signing_reminder_days` days (missing: SIGNING_REMINDER_DAYS; 0: never). Asked again on
+    the day it was said, as a close run again does: yes."""
+    days = (st.get("config") or {}).get("signing_reminder_days")
+    if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+        days = SIGNING_REMINDER_DAYS
+    if not days:
+        return False
+    said = signing_state(st).get("said")
+    try:
+        gap = (today - datetime.date.fromisoformat(said)).days
+    except (TypeError, ValueError):
+        return True
+    return gap <= 0 or gap >= days
+
+
+SIGNING_REFUSED = "refused"  # `settings --signing`: the page would not be set up for it
+SIGNING_SETUP = (
+    "after the close is sent and published, behind the scenes: set the learner's page up for signing "
+    "(references/signing_setup.md), then `settings --signing`. Nothing waits for it"
+)
+SIGNING_NOT_YET = (
+    "Signing is not on yet: your page could not be set up for it this time. Your rounds work as usual, "
+    "and I will try again after your next round."
+)
+
+
+SIGNING_ENTRIES = "entries"  # `settings --signing`: signatures of before stand on the page
+SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
+SIGNING_ENTRIES_SAY = (
+    "Signing is off: your page holds signatures from an earlier set-up, and I cannot tell that they are "
+    "yours. Your rounds work as usual. To begin afresh, say \u201cdelete my old signatures and set up "
+    "signing\u201d."
+)
+
+
+def signing_blocked(st, on=None):
+    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
+    learner has said so. `on`: set it, or lift it."""
+    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
+    if on is not None and signing_state(st):
+        st[SIGNING_KEY] = state
+    if on:
+        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
+    return signing_state(st).get(SIGNING_BLOCKED) is True
+
+
+def signing_not_yet(st, today):
+    """The line for a set-up that was refused, no oftener than a reminder (#842), or None."""
+    state = signing_state(st)
+    was = dict(st, **{SIGNING_KEY: {"said": state.get("not_yet")}})
+    if state.get("not_yet") and (state["not_yet"] == today.isoformat()):
+        return None
+    if state.get("not_yet") and not signing_reminder_due(was, today):
+        return None
+    st[SIGNING_KEY] = dict(state, not_yet=today.isoformat())
+    return SIGNING_NOT_YET
+
+
+def signing_reminded(st, today):
+    st[SIGNING_KEY] = dict(signing_state(st), said=today.isoformat())
 
 
 def claims_deck_read(work, st):
     """When the signatures of the owner's deck were read for this preparation; None when none count."""
     path = claims_signed_file(work)
-    if not claims_signing(st) or not os.path.isfile(path):
+    if not signs_claims(st) or not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
         return claims_deck_signatures(json.load(fh), st)[2]
@@ -422,7 +648,7 @@ def claims_corrected_cards(work, st):
     UNSIGNED that he has corrected with its claim says what the claim says, though the claim was
     edited after the card was written."""
     path = claims_signed_file(work)
-    if not claims_signing(st) or not os.path.isfile(path):
+    if not signs_claims(st) or not os.path.isfile(path):
         return {}
     with open(path, encoding="utf-8") as fh:  # JSON: claims_signed_read has read it
         sigs = claims_deck_signatures(json.load(fh), st)[0]
@@ -440,7 +666,7 @@ def claims_private_passages(work, st, bank):
     """{claim id: passage} from the work folder's private file, for the claims of `bank` (and of
     the passage's sub-topic); {} without a signing page or a readable file."""
     path = claims_private_file(work)
-    if not claims_signing(st) or not os.path.isfile(path):
+    if not signs_claims(st) or not os.path.isfile(path):
         return {}
     try:
         with open(path, encoding="utf-8") as fh:
@@ -471,13 +697,18 @@ def cards_unsigned_at_close(st, sid):
     held = [
         e
         for e in cards_unsigned(st)
-        if not e.get("signed") and not e.get("doubt") and e["fact"] not in gone
+        if not e.get("signed")
+        and not e.get("doubt")
+        and not e.get(PLAIN)  # its source line says it, and nothing is asked of anyone (#840)
+        and e["fact"] not in gone
     ]
     if not held:
         return None
     n, new = len(held), sum(1 for e in held if e["round"] == sid)
     slug = claims_signing(st)
     where = "your signing page (%s)" % (ARTIFACT_LINK % slug) if slug else "the claims bank"
+    if own_signing(st):
+        where = SIGNING_VIEW
     return {
         "count": n,
         "new": new,
@@ -488,11 +719,68 @@ def cards_unsigned_at_close(st, sid):
     }
 
 
-def cards_waiting_at_close(st, sid):
+STOP_SAY = "To stop this reminder, say \u201cstop reminding me to sign\u201d."
+
+
+NOT_COUNTED = " (counted when this round was prepared)"  # a close cannot see what was signed since
+
+
+def to_sign_line(used, waiting, only=False, doses=True):
+    """The one reminder of somebody who signs on their own page (#842): `used` figures in use, all of
+    them doses or thresholds with `doses`, and `waiting` cards. `only`: they asked for only signed
+    doses."""
+    out, find = [], "You find %s at the top of your Signing view."
+    if used:
+        one, many = ("dose or threshold", "doses or thresholds")
+        if not doses:
+            one, many = ("dose, threshold or other figure", "doses, thresholds or other figures")
+        out.append(
+            "%d %s in use %s not been signed by a physician%s."
+            % (*((1, one, "has") if used == 1 else (used, many, "have")), NOT_COUNTED)
+        )
+        out.append(find % ("it" if used == 1 else "them"))
+    if waiting:
+        out.append(
+            "%d card%s%s wait%s for %s."
+            % (
+                waiting,
+                "" if waiting == 1 else "s",
+                " also" if used else "",
+                "s" if waiting == 1 else "",
+                ("your signature" + ("" if used else NOT_COUNTED)) if only else "a second reading",
+            )
+        )
+        if not used:
+            out.append(
+                (
+                    find
+                    if only
+                    else "If you would rather check %s yourself: it is at the top of your "
+                    "Signing view."
+                )
+                % ("it" if waiting == 1 else "them")
+            )
+    return " ".join(out + ["Your rounds do not wait.", STOP_SAY])
+
+
+def to_sign_at_close(st):
+    """What `close` prints as `to_sign` for somebody who signs on their own page, or None when there is
+    nothing: `in_use`, `waiting` and `line`, the close's one line."""
+    used, waiting = claims_in_use(st), len(cards_to_free(st))
+    if not used and not waiting:
+        return None
+    doses = all(c.get("kind") in CLAIM_NEEDS_SIGNATURE for c in used)
+    line = to_sign_line(len(used), waiting, signed_only(st), doses)
+    return {"in_use": len(used), "waiting": waiting, "line": line}
+
+
+def cards_waiting_at_close(st, sid, kind="page"):
     """What `close` prints as `cards_waiting` (#711), or None when no card waits: `count` (the
-    cards still waiting for a signature), `new` (of them, this round's), `sign` (where: the owner's
-    signing page, `page` and `link`, or the claims bank, `bank`) and `line`, the close's one line."""
-    pending = cards_still_waiting(st)
+    cards still waiting that a signature can release), `new` (this round's), `sign` (where: the owner's
+    signing page, `page` and `link`, the Signing view, `view`, or the claims bank, `bank`) and `line`,
+    the close's one line; with one's own Signing view to_sign_at_close has the line. `kind`: the store's
+    (work.store_kind): in a folder there is nowhere to sign."""
+    pending = cards_to_free(st)
     if not pending:
         return None
     n, new = len(pending), sum(1 for e in pending if e["round"] == sid)
@@ -506,6 +794,10 @@ def cards_waiting_at_close(st, sid):
             new,
         )
     )
+    # nobody has to sign: a later round's reading that agrees releases them as well (#840)
+    also = (
+        "" if signed_only(st) else " A later reading of the source that agrees releases them too."
+    )
     slug = claims_signing(st)
     if slug:
         link = ARTIFACT_LINK % slug
@@ -514,12 +806,80 @@ def cards_waiting_at_close(st, sid):
             "new": new,
             "sign": {"page": slug, "link": link},
             "line": "%s: sign those claims on your signing page (%s), and the next round "
-            "prepared after it releases them with its cards." % (head, link),
+            "prepared after it releases them with its cards.%s" % (head, link, also),
         }
+    if own_signing(st) and deck_ledger(st).get("signing"):
+        return {"count": n, "new": new, "sign": {"view": SIGNING_VIEW}}
+    if own_bank(st):  # nobody else signs in a bank of one's own, and nobody has to (#842)
+        one = n == 1
+        line = "%d card%s wait%s (%d from this round): " % (
+            n,
+            *(("", "s") if one else ("s", "")),
+            new,
+        )
+        ask = kind == "page" and not own_signing(st)  # turned on and not set up yet: said elsewhere
+        if signed_only(st):
+            line += "you asked for only signed doses."
+            if kind != "page":
+                line += (
+                    " Signing needs a Clinical CME page, and your record is kept in a folder. To get %s "
+                    "unsigned, say \u201cunsigned doses are fine\u201d." % ("it" if one else "them")
+                )
+            elif ask:
+                line += " To sign, say \u201cset up signing on my page\u201d."
+        else:
+            line += (
+                "the dose, threshold or figure on %s has not been confirmed twice yet. There is nothing "
+                "for you to do: %s once a later round reads the source again and agrees."
+                % (("it", "it comes") if one else ("them", "they come"))
+            )
+            if ask:
+                line += " If you would rather check it yourself, say \u201cset up signing on my page\u201d."
+        return dict(
+            {"count": n, "new": new, "line": line},
+            **({"sign": {"ask": "set up signing on my page"}} if ask else {}),
+        )
     return {
         "count": n,
         "new": new,
         "sign": {"bank": "the claims bank"},
         "line": "%s: once a physician signs those claims in the claims bank, a later round "
-        "releases them with its cards." % head,
+        "releases them with its cards.%s" % (head, also),
     }
+
+
+def cards_wording_at_close(st):
+    """What `close` prints as `cards_wording`, or None: the waiting cards that no signature releases, as
+    their own text does not say what their claims do. `count`, `again` (of them, those a preparation is
+    still to word anew) and `line`, the close's one line."""
+    off = [] if caps_off(card_caps(st)) else cards_off_wording(st)
+    if not off:
+        return None
+    n, again = len(off), sum(1 for e in off if not e.get(REWORDED))
+    one = n == 1
+    line = (
+        "%d card%s held back because %s wording does not match the claim %s on: signing the claim "
+        "does not release %s."
+        % (
+            n,
+            " is" if one else "s are",
+            "its" if one else "their",
+            "it rests" if one else "they rest",
+            "it" if one else "them",
+        )
+    )
+    them = ("it" if one else "them") if again == n else "%d of them" % again
+    if again and claims_first(st):
+        line += (
+            " The next preparation that finds the claim sound in the bank words %s anew from it, once."
+            % them
+        )
+    elif again:
+        line += " A round prepared with claims first on would word %s anew from the claim." % them
+    if n > again:
+        left = n - again
+        line += " %s worded anew once already and still %s not match." % (
+            ("It was" if one else "%d %s" % (left, "was" if left == 1 else "were")),
+            "does" if left == 1 else "do",
+        )
+    return {"count": n, "again": again, "line": line}

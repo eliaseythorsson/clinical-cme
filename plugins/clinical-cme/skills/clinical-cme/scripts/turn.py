@@ -490,7 +490,12 @@ def run(E, args):
             "--printed goes with --sent alone: a message that is `present`'s text, filed without "
             "being typed again"
         )
-    if args.label or (args.sent and not printed):
+    as_sent = getattr(args, "as_sent", False)  # from the app's copy, nothing typed (#705)
+    if as_sent and (printed or not (args.label or args.sent)):
+        E.die(
+            "--as-sent goes with --label or --sent: the message filed from the app's own copy of it"
+        )
+    if (args.label or (args.sent and not printed)) and not as_sent:
         message = sys.stdin.read()
         if not message.strip():
             E.die(
@@ -503,7 +508,7 @@ def run(E, args):
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
-        if message is not None or args.sent:
+        if message is not None or args.sent or as_sent:
             E.die(
                 "--store starts a round: give the learner's message or the sent text in a later turn"
             )
@@ -524,8 +529,10 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
-        age = store_read_age(E, args)
+        kept, age = None, store_read_age(E, args)
         filed, nxt = None, turn_start(E, args)
+        if read_phase(E, work)["phase"] != START:  # a round is open: not before it is (#705)
+            COPIES.begin(E, work, start=True)
         note_engine(E, work, nxt, start=True)
         if age is not None and age > STORE_READ_MAX_MINUTES:
             nxt["store_age"] = (
@@ -538,14 +545,18 @@ def run(E, args):
             "stopped in this conversation or another, its work folder gone: add `--resume`, store.md §6)"
             % (work, work)
         )
+    else:
+        ph, message, kept = COPIES.before(E, args, ph, message)
+    if args.store:
+        pass
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
         if args.label != "dispute":
             nxt = reply_first(E, work, nxt)
     elif args.sent:
-        if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
-            message = SENT.printed(E, args, ph)
         filed, nxt = turn_sent(E, args, ph, message)
+    elif (kept["mended"] or {}).get("next"):  # after the message just filed; then the next `turn`
+        filed, nxt = None, kept["mended"]["next"]
     else:
         filed, nxt = None, turn_on(E, args, ph)
     if not args.store:
@@ -558,6 +569,7 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         words = len(message.split()) + len((getattr(args, "also_sent", None) or "").split())
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, words)
+    COPIES.after(E, args, now, nxt, kept)
     helper_ids(E, nxt, usage_phase(now))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     if getattr(
@@ -1122,6 +1134,31 @@ def checker(E, work, sealed, scope, model=None):
     }
 
 
+def with_card_readings(E, work, folder, helpers, preparing=False):
+    """The first checker started in `folder` also reads the cards of earlier rounds that state a
+    figure only their own checker has read (#773; figure_readings.md). Paths only."""
+    first = next((h for h in helpers if h["role"] == "checker" and not h.get("go_on")), None)
+    files = card_readings(E, work, folder, preparing) if first else None
+    if files:
+        first["brief"] = first["brief"].replace(
+            ' Reply only "done".',
+            ' Last, the cards of earlier rounds, as %s §1 says: %s -> %s. Reply only "done".'
+            % ((os.path.join(SKILL, "references", "figure_readings.md"),) + files),
+        )
+    return helpers
+
+
+def card_readings(E, work, folder, preparing=False):
+    """(the list, the answers' file) of the cards to read a second time, or None."""
+    try:
+        info = E.work_info(work)
+        st = E.current_ledger(work, info)[0]
+        sid = st.get("next_id") if preparing else info.get("session_id")
+        return E.write_cards_to_read(os.path.abspath(folder), st, sid) if sid else None
+    except (E.CmeError, OSError):
+        return None  # nothing waits on it: the next round's checker reads them
+
+
 # ---------------------------------------------------------------- carrying on: no message
 
 
@@ -1579,6 +1616,8 @@ def closed(E, work, args):
             nxt.update({k: again[k] for k in ("mark", "write", "read", "then")})
         return nxt
     say = []
+    if out.get("bank_moved"):  # an existing learner's own claims bank, said once (#842)
+        say.append({"line": out["bank_moved"], "as": "word for word"})
     if out.get("next_block"):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
     if out.get("time_hint"):
@@ -1591,9 +1630,15 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    to_sign = out.get("to_sign") or {}
+    if to_sign.get("line"):  # figures in use nobody has signed, and cards that wait (#842)
+        say.append({"line": to_sign["line"], "as": "word for word, one line"})
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
+    wording = out.get("cards_wording") or {}
+    if wording.get("line"):  # those that no signature releases as they are worded
+        say.append({"line": wording["line"], "as": "word for word, one line"})
     marked = out.get("cards_unsigned") or {}
     if marked.get("line"):  # the deck's cards no physician has signed (#756)
         say.append({"line": marked["line"], "as": "word for word, one line"})
@@ -1622,6 +1667,16 @@ def closed(E, work, args):
                 "as": "one line, in your words",
             }
         )
+    offer = out.get("websites_offer") or {}
+    if offer.get("line"):  # the websites' setup, once, in the first close (#599)
+        say.append(
+            {
+                "line": offer["line"],
+                "as": "word for word, the message's last line; the next round's preparation does not "
+                "wait for the answer. Yes: `websites_setup.md`. No: `settings --config "
+                "'{\"websites_reminder\": false}'`, publish its `files`, and never ask again",
+            }
+        )
     nxt = {
         "result": trimmed(out),
         "send": "the close, in one message: what was saved (topics tested, score, session ID, the number of "
@@ -1640,6 +1695,9 @@ def closed(E, work, args):
             "; with the file in `attach` attached to this message (it is in the work folder, "
             "which the learner cannot open: never say it is in their folder)"
         )
+    if out.get("signing_setup"):  # the page to be set up for signing (#842)
+        nxt["result"].pop("signing_setup", None)
+        nxt.setdefault("read", []).append(ref("signing_setup.md", out["signing_setup"]))
     if out.get("bank"):  # the learner's own claims bank, in a repository (ADR 0044)
         nxt["bank"] = nxt["result"].pop("bank", out["bank"])
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:
@@ -1722,6 +1780,7 @@ def ledger_flags(E, work):
     page = E.store_kind(info) == "page"
     return {
         "helpers": E.speed_settings(st)["helpers"],
+        "signed_only": E.signed_only(st),
         "testing": E.speed_settings(st)["testing"],
         "listening": E.listening_status(st)["on"],
         "spotify": bool(st["config"]["spotify"]),
@@ -1786,6 +1845,16 @@ def why_not(ph, label):
     return why or "this phase does not take it"
 
 
+# a text the examiner writes that no file shows to be out: sent, perhaps, in a turn that ended before
+# its filing (#705)
+SENT_ALREADY = {
+    STAGE2: "Stage 2 is",
+    QFEEDBACK: "the questions' feedback is",
+    FEEDBACK: "the final feedback is",
+}
+IF_SENT = "if it went out already, give it as sent to `turn --sent` now, and do not send it again"
+
+
 def turn_message(E, args, ph, label, message):
     """File the learner's message under its label, if the phase takes it."""
     p, work = ph["phase"], args.work
@@ -1794,6 +1863,11 @@ def turn_message(E, args, ph, label, message):
         E.die(
             "a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
             % (label, p, why_not(ph, label), ", ".join(allowed) or "no message")
+            + (
+                "; %s not filed as sent: %s" % (SENT_ALREADY[p], IF_SENT)
+                if p in SENT_ALREADY
+                else ""
+            )
         )
     if label == "end-round":
         return "end-round:notes", ending(E, args, ph, message)
@@ -1813,7 +1887,10 @@ def turn_message(E, args, ph, label, message):
     out = step(E, ["answer", "--work", work, "--part", part, "--text=" + message], at=args.at)
     filed = "%s:%s" % (label, part)
     if label == "notes":
-        return filed, {"then": AFTER[p]}
+        nxt = {"then": AFTER[p]}
+        if p in SENT_ALREADY:
+            nxt["fix"] = ["%s not filed as sent: %s" % (SENT_ALREADY[p], IF_SENT)]
+        return filed, nxt
     if label == "reflection":
         nxt = reflecting(E, work, out)
         if p in (LATE, LATE_CLOSING):
@@ -1892,6 +1969,17 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         bank = ": the claims bank first (claims_search.md), then the web"
         nxt["verify"] = "search only for what the answers raise (grading.md §1)%s" % (
             bank if flags["claims_first"] else ""
+        )
+    once = sorted({k for name in sealed for k in E.keys_read_once(work, name)})
+    if once:  # #773: one helper has read it, or none yet
+        nxt["verify"] += (
+            ". The key of %s rests on a dose, a threshold or another figure that is not read twice: "
+            % ", ".join(once)
+        ) + (
+            "before you mark, open the source its evidence names and read the figure yourself, all in one batch "
+            "(grading.md §1, Figures)"
+            if flags["helpers"] and not flags.get("signed_only") and not unchecked
+            else "mark no answer down for that figure alone (grading.md §1, Figures)"
         )
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = [
@@ -2110,6 +2198,10 @@ first_filed = SENT.first_filed
 file_first_late = SENT.file_first_late
 first_late_next = SENT.first_late_next
 
+# In turn_copies.py beside this file (issue #705): the messages as the plugin's hook kept them, filed
+# without being typed again, and the message that went out and was never filed.
+COPIES = beside("turn_copies.py")
+
 
 def behind_the_scenes(E, work, shape, flags):
     """The helpers to start once the first message is out (unprepared.md): a checker for each sealed
@@ -2137,7 +2229,7 @@ def behind_the_scenes(E, work, shape, flags):
                 after="the author above is done",
             )
         )
-    return helpers
+    return with_card_readings(E, work, work, helpers)
 
 
 # ---------------------------------------------------------------- end-round, dispute, set-score, topic-stop,
@@ -3169,7 +3261,7 @@ def prep_checking(E, work, flags):
         for entry in tag_lists(E, work, plan, "review"):
             helpers.append(tag_checker(E, entry, flags["checker"]))
         return {
-            "helpers": helpers,
+            "helpers": with_card_readings(E, work, folder, helpers, preparing=True),
             "fix": [
                 "wait for the helpers marked `wait` (the review sweep's run on), then run "
                 "`turn --prepare`; a session that runs no "
@@ -3190,7 +3282,7 @@ def prep_checking(E, work, flags):
         helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
     for entry in tag_lists(E, work, plan, "review"):
         helpers.append(tag_checker(E, entry, flags["checker"]))
-    nxt = {"helpers": helpers}
+    nxt = {"helpers": with_card_readings(E, work, folder, helpers, preparing=True)}
     if E.learner_library(work):
         nxt["read"] = [
             ref(

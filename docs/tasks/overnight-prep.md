@@ -22,9 +22,10 @@ is published over it and the round the learner would have played next is gone. T
 `preflight` (the first, which starts the file) and `prepare`, and `end` just before the report.
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
-   run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`. On `true` do not stop
+   run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`, and the same for
+   `eliaseythorsson/clinical-cme-stable`. On `true` do not stop
    (#589): note it for the report (step 3) and go on; never push or commit to
-   `clinical-cme` in this run. Then the store, the private artifact page
+   either in this run. Then the store, the private artifact page
    "Clinical CME": its preflight read **is** the preparation's read, made once (#521). Find the
    page in the list of artifacts, then read in one parallel batch, with the artifact tools'
    `read_file` and its `paths`, as saved local files (never into the conversation):
@@ -39,6 +40,13 @@ is published over it and the round the learner would have played next is gone. T
    `next.fix` says of adding a repository; run the fetch `next.fetch.run` all the same, before the
    next `turn --prepare`: the preparation's line then says the round was prepared without the
    library (step 3).
+   Then the claims bank, only when the ledger's `config.claims_bank` names a repository
+   (`owner/name`, #837): `git ls-remote https://github.com/<owner/name> HEAD`, and `gh api
+   repos/<owner/name> --jq .private` prints `true`. When either fails, go on: this is no stop, and
+   the round then writes its own claims. The report ends `bank not reached`, or `bank not private`
+   when the answer was `false`. The task has it for reading only: nothing about the round being
+   prepared is written there before that round is played. What an earlier, played round still has to
+   add waits for the learner's next session, when a write is refused here.
 2. **Prepare, with the installed skill.** Load the skill with the Skill tool
    (`clinical-cme:clinical-cme`): the prompt names it, and the helpers' agent types come with
    it. Its base directory, printed as it loads, holds `scripts/cme.py` and `references/`: run

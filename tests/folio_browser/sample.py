@@ -6,17 +6,20 @@ drawings (three facts) or plainly invented ("examplol", widgets), so no text of 
 
 Variants: rich (default) | setup (no page file yet) | first (set up, no round played) | nodeck (rounds, no
 cards) | own (the cards live on the older deck page) | done (nothing due today) | broke (three days missed)
-| legacy (a store from before the page file)."""
+| legacy (a store from before the page file) | sign (signs claims on this page, for a bank of 1,900)
+| list (the same bank in a private repository, listed beside the page; CME_SAMPLE_CLAIMS=50000: with so many more)."""
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
-VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy")
+VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy", "sign", "list")
 MARK = "[UNSIGNED: no physician has signed this figure] "
 SIGNING = "2026-11-01T08:00:00Z"
 CLINICAL = [
@@ -364,7 +367,7 @@ def page(day, variant, owner, areas):
     subs = {s["id"]: s["label"] for a in areas for t in a["topics"] for s in t["subtopics"]}
     base = {
         "schema": 1,
-        "page_version": "6.0.3",
+        "page_version": "6.1.1",
         "gen": 14,
         "updated": day,
         "who": {
@@ -498,6 +501,10 @@ def page(day, variant, owner, areas):
             }
         ],
         websites=["www.example-society.org", "*.example-journal.com"],
+        bank={
+            "repo": None, "claims": 1284, "full": 5, "waiting": 1, "signing": None, "reminder_days": 7,
+            "only_signed": False,
+        },
         misconceptions=[
             {"id": "M-G0001", "topic": "RENAL-01", "subtopic": "RENAL-01a", "had": "You read a low urine sodium as proof of dehydration.", "right": "It is also low in heart failure and cirrhosis.", "session": "S0042", "item": "Q1", "point": "②"},
             {"id": "M-G0002", "topic": "RENAL-02", "subtopic": "RENAL-02b", "had": "You corrected towards a target sodium.", "right": "The limit is on the rise in 24 hours, not on the level you reach.", "session": "S0043", "item": "Q1", "point": "②"},
@@ -525,7 +532,6 @@ def page(day, variant, owner, areas):
     if owner:
         base["maintainer"] = {
             "signing": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000002",
-            "inbox": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000003",
         }
         base["tools"] = {
             "pages": [{"name": "This page", "what": "Your rounds and cards", "link": "https://claude.ai/artifact/x", "where": "claude.ai"}],
@@ -535,6 +541,140 @@ def page(day, variant, owner, areas):
             "say": [{"phrase": "quiz me", "what": "Starts a round"}],
         }  # fmt: skip
     return base
+
+
+def bank(files, database, day):
+    """A claims bank of the learner's own on the page (#841): cards that rest on its claims, one that decided an
+    answer, and 1,900 others in 64 parts."""
+    kinds = ("dose", "threshold", "recommendation", "epidemiology")
+
+    def claim(n, standing="checked"):
+        point = "WID-%02d%s#%d" % (n % 90 + 1, "abc"[n % 3], n % 5 + 1)
+        text = (
+            "Examplol for a wobbly widget is started at %d mg once a day." % (n % 40 * 5 + 5),
+            "A widget is taken out of use when its wobble is above %d mm on two readings."
+            % (n % 9 + 2),
+            "Offer a new spring before a new widget when the case is sound (made-up claim %d)." % n,
+            "About one widget in %d stops within a year of being oiled." % (n % 12 + 3),
+        )[n % 4]
+        out = {
+            "id": "rnd-%016x" % n,
+            "point": point,
+            "statement": text,
+            "kind": kinds[n % 4],
+            "tier": 1,
+            "source": {"title": "Handbook of widgets", "body": "Sample guild", "year": 2024},
+            "locator": "p. %d, Table %d" % (n % 200 + 1, n % 9 + 1),
+            "url": "https://example.org/handbook#%d" % n,
+            "anchor": "wobble",
+            "standing": standing,
+        }
+        if n % 7 == 0:
+            out["fulltext_url"] = "https://example.org/full/%d.pdf" % n
+        return out
+
+    cards = [c for k, c in sorted(database.items()) if k.startswith("cards/")]
+    for n, c in enumerate(cards[:24]):
+        c["rests_on"] = [
+            claim(n // 2, "contested" if n == 6 else ("checked", "corroborated")[n % 2])
+        ]
+    packed = {}
+    for n in range(1900):
+        c = claim(
+            n,
+            "contested"
+            if n % 97 == 0
+            else "signed"
+            if n % 5 == 4
+            else ("checked", "corroborated")[n % 2],
+        )
+        sub = c["point"].split("#")[0]
+        part = "%02x" % (int(hashlib.sha256(sub.encode()).hexdigest(), 16) % 64)
+        packed.setdefault(part, {}).setdefault("claims/WID/%s.jsonl" % sub, []).append(
+            json.dumps(c)
+        )
+    for part, held in packed.items():
+        files["data/bank/%s.json" % part] = {
+            "kind": "claims_bank_part", "v": 1, "part": part,
+            "files": {rel: "\n".join(lines) + "\n" for rel, lines in held.items()},
+        }  # fmt: skip
+    files["data/bank/bank.json"] = {
+        "kind": "claims_bank_index",
+        "v": 1,
+        "parts": {p: {} for p in packed},
+    }
+    files["cards/index.json"]["signing_own"] = {
+        "bank": "page", "merged": None, "waits": True,
+        "use": True, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
+    }  # fmt: skip
+    # as the engine lists them: the doses and thresholds on cards, one that decided an answer, and a
+    # recommendation that holds a figure
+    on_cards = [n for n in range(12) if n % 4 < 2 and n != 3]
+    files["cards/to_sign.json"] = {
+        "schema": 1,
+        "claims": [dict(claim(60), cards=1)],
+        "use": [dict(claim(n), cards=2, answer=False) for n in on_cards]
+        + [dict(claim(n), cards=0, answer=True) for n in (40, 46)],
+    }
+    files["data/page.json"].update(signing_view=True, maintainer=None)
+    files["data/page.json"]["bank"].update(signing="page", signing_on=True, can_sign=True)
+    return files, database
+
+
+def listed(files, database, day, extra=0):
+    """The same bank in a private repository (#775): the page has no part of it, but the list that the
+    weekly job made of all of it (signing_list.py), the owner's comment and the edit suggested from it.
+    `extra`: so many claims more."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+    import signing_list
+
+    claims, readings = [], {}
+    for rel in [r for r in files if r.startswith("data/bank/")]:
+        for text in (files.pop(rel).get("files") or {}).values():
+            claims += [json.loads(x) for x in text.splitlines()]
+    shape = {c["kind"]: c for c in claims if c["standing"] == "checked"}
+    kinds = sorted(shape)
+    for n in range(extra):
+        c = shape[kinds[n % len(kinds)]]
+        point = "%s-%02d%s" % (
+            ["CARD", "RHEUM", "NEURO", "HEME", "WID"][n % 5],
+            n % 40 + 1,
+            "ab"[n % 2],
+        )
+        more = {"id": "whl-%012x" % n, "point": point, "locator": "p. %d" % n}
+        claims.append(dict(c, statement=c["statement"] + " Made-up claim %d." % n, **more))
+    for n, c in enumerate(claims):
+        sub = c["point"].split("#")[0]
+        rows = [{"date": "2026-12-%02d" % (n % 9 + 1), "verdict": "agree", "exact": "0"}] * (n % 3)
+        if c["standing"] == "contested":
+            rows = rows + [
+                {"date": "2026-12-12", "verdict": "disagree", "says": "The table says 7 mg."}
+            ]
+        if c["standing"] == "signed":
+            c["signed"] = "2026-12-%02d" % (n % 9 + 1)
+        readings[sub, c["id"]] = rows
+    docs = signing_list.build(
+        claims, readings, None, "2026-12-13T22:41:00Z", "2026-12-20T23:10:00Z"
+    )
+    files.update(docs)
+    index = files["cards/index.json"]
+    was = index.pop("signing_own")
+    index["signing_list"] = dict({k: was[k] for k in ("use", "waits", "answers")}, bank="github")
+    c = next(c for c in claims if c["id"] == "rnd-%016x" % 50)
+    note = {"at": "2026-12-15T08:00:00.000Z", "text": "I think this is on another page."}
+    database["private/" + c["id"]] = {
+        "id": c["id"], "claim": c["id"], "point": c["point"], "passage": None, "comments": [note],
+    }  # fmt: skip
+    database["suggestions/%s-1" % c["id"]] = {
+        "claim": c["id"], "point": c["point"], "from": note["at"], "status": "open", "at": day,
+        "old": {"locator": c["locator"]}, "new": {"locator": "p. 77, Table 2"}, "why": "It is in Table 2.",
+    }  # fmt: skip
+    files["data/page.json"].pop("signing_view")
+    files["data/page.json"]["maintainer"] = {
+        "signing": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000002",
+    }  # fmt: skip
+    files["data/page.json"]["bank"].update(repo="made-up/bank", claims=None, signing="own")
+    return files, database
 
 
 def sample(variant="rich", day="2026-12-22", owner=True):
@@ -562,4 +702,7 @@ def sample(variant="rich", day="2026-12-22", owner=True):
         files["cards/index.json"] = {"schema": 1, "sessions": ["S0040", "S0041", "S0042", "S0043"]}
         if owner:
             files["cards/index.json"]["signing"] = SIGNING
-    return files, database(day, variant, owner)
+    held = database(day, variant, owner)
+    if variant == "list":
+        return listed(*bank(files, held, day), day, int(os.environ.get("CME_SAMPLE_CLAIMS") or 0))
+    return bank(files, held, day) if variant == "sign" else (files, held)

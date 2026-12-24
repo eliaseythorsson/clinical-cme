@@ -8,6 +8,7 @@ import json
 import re
 
 from .constants import (
+    BANK_SHARED,
     CAP_ERRATA,
     CAP_HISTORY,
     CAP_PREVIOUS,
@@ -242,6 +243,7 @@ LEDGER_SHAPE = (
 # from the first save that releases a card: the author's list of facts not to write again.
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
+# `deck.waits_sent`: a checksum of cards/to_sign.json as last sent (signatures.py, #841).
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
 LEDGER_OPTIONAL = {
     "content_gen": int,
@@ -274,6 +276,11 @@ LEDGER_OPTIONAL = {
 # made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
 # sets the card aside when one is in doubt; an older engine carries the list and does neither, so
 # the mark stays on the card.
+# `cards_reread`: the cards on a figure that one helper has read in its source (#773,
+# card_readings.py), each {card, round, since, tries, form, form_by, read, released}: a newer engine
+# hands them to the next round's checker and releases those two agree on; an older one carries the list.
+# `figure_forms`: what this learner's rounds read of the figures in bank claims (#840, readings.py),
+# {claim id: {form, said, by, date}}: digests only; an older engine carries it.
 # `cards_to_sign`: the cards released on claims no physician had signed (cards.py), each {fact, claims,
 # round, made, signed, found}: a newer engine tells the page when one is signed; an older one does not.
 # `page_link`: the learner's page's own address, for the page file; an older engine carries it.
@@ -288,12 +295,18 @@ LEDGER_OPTIONAL = {
 # `cards_on_page` (layout.deck_home): {on, url, signing, sent, page_signing, lost}: since when the cards
 # live in the main page, the deck page they were moved from, and what the main page was sent. An older
 # engine drops `deck.home` and carries this; reclaim_cards puts right what it sent elsewhere.
+# `claims_wanted` (#805, claims_wanted.py): {subjects: {label: {n, last}}, dismissed}: how many rounds
+# looked for a subject in the claims bank in vain. An older engine carries it and counts none of its
+# own rounds, which leaves a count too low and nothing else.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
+    "websites_told": dict,  # websites.WEBSITES_TOLD
     "cards_waiting": list,
     "cards_unsigned": list,
+    "cards_reread": list,
+    "figure_forms": dict,
     "listening": dict,
     PAST_NOTES: list,
     BLUEPRINT_FILE: str,
@@ -301,13 +314,17 @@ LEDGER_CARRIED = {
     "cards_to_sign": list,
     PAGE_LINK: str,
     "claims_out": list,  # bank_own.BANK_OUT
-    "claims_page": dict,  # bank_own.BANK_PAGE_KEY
+    "claims_page": dict,  # bank_place.BANK_PAGE_KEY
+    "bank_started": dict,  # bank_start.BANK_STARTED
+    "signing": dict,  # claims_signing.SIGNING_KEY
+    "claims_wanted": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {
     "claims_bank": str,
     "claims_signing": str,
+    "signing_reminder_days": int,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,
@@ -464,7 +481,10 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
-        st["config"].pop("claims_inbox", None)  # the shared bank's (ADR 0032): gone (#839)
+        # the shared bank's inbox (ADR 0032) is gone (#839); one who sent to it is told so at the move
+        cfg = st["config"]
+        if cfg.pop("claims_inbox", None) and cfg["claims_first"] and not cfg["claims_bank"]:
+            st["bank_started"] = dict(st.get("bank_started") or {}, **{BANK_SHARED: True})
         reclaim_cards(st)
         stamp_ledger(st)
     return st

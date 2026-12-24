@@ -44,7 +44,7 @@ filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setu
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
 (setup, a chat, the page: `page_state.md` §7.1).
 
-`claims_bank` (null: none): their own claims bank, `claims_bank.md`.
+`claims_bank`, `claims_signing`, `signing_reminder_days`: `claims_bank.md`
 
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing_policy.md` §4.3,
 issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: `page_state.md` §7.1).

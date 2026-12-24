@@ -10,7 +10,11 @@ import os
 import re
 
 from .bank_own import bank_place_asked
+from .bank_place import bank_status, own_bank
+from .bank_start import bank_at_setup, bank_told, signing_start
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
+from .cards import set_signing, signing_lacks, signing_time
+from .claims_signing import signing_not_yet
 from .clock import usage_problems
 from .constants import (
     DEFAULT_CONFIG,
@@ -35,6 +39,7 @@ from .misconceptions import page_blueprint
 from .page import set_page_link
 from .round_text import publish_page_files
 from .settings import check_setting_changes, round_estimate
+from .signatures import own_signing
 from .spacing import spacing_status
 from .store import ROUND, commit, written
 from .usage import (
@@ -75,6 +80,7 @@ from .work import (
     publish_set,
     refuse_newer,
     store_file,
+    store_kind,
     store_signs,
     work_info,
 )
@@ -89,6 +95,8 @@ def cmd_init(args):
     date: --today, else the learner's date at the UTC offset given in the profile, else UTC
     (never the date of an earlier job in the folder)."""
     work = args.work
+    if args.signing:
+        signing_time(args.signing)
     if args.page_first:
         return _page_first(args)
     profile = load_json_arg(args.profile) or {}
@@ -124,6 +132,7 @@ def cmd_init(args):
     if OTHER_ROUND in cfg_changes:  # the learner's own is whole, never laid over the default
         st["config"].pop(OTHER_ROUND, None)
     deep_merge(st["config"], cfg_changes)
+    bank_at_setup(st, cfg_changes)
     note_set_by_learner(
         st["config"], cfg_changes
     )  # what setup was told counts as the learner's own
@@ -171,6 +180,18 @@ def cmd_init(args):
                 os.remove(os.path.join(work, PUBLISH_DIR, rel))
     save_json(info, os.path.join(work, WORK_FILE))
 
+    # a page: made before the questions, or named by its link
+    kind = "page" if store_kind(info) == "page" or args.link or old.get(PAGE_LINK) else "folder"
+    signing_start(st, kind)
+    bank_told(st)
+    signs = None
+    if own_signing(st) and kind == "page":  # the view opens before there is a card (#842)
+        signs = {"on": set_signing(work, st, args.signing)}
+        if signing_lacks(st):
+            signs["say"] = signing_not_yet(st, today)
+    elif own_bank(st) and kind != "page":
+        signs = {"on": False, "folder": True}
+
     def report():
         out = {
             "ok": True,
@@ -182,6 +203,10 @@ def cmd_init(args):
         out["usage"] = usage_status(st)
         out["extras"] = extras_status(st)
         out["spacing"] = spacing_status(st)
+        if bank_status(st):
+            out["claims_bank"] = bank_status(st)
+        if signs:
+            out["signing"] = signs
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
         return out

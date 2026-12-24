@@ -321,9 +321,12 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
    revision), not today's.
 
+**A card on a figure** you verify: your `reading` of it under its line (`figure_readings.md` §2). Your
+brief names a list of earlier rounds' cards: do its §1 last.
+
 **Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.
 
-`cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
+A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but
 a contradiction sends you back once (the retry pass above: only those cards, by routes not yet
 tried). After that pass the round is kept as it is, and a card still without a `verified` line is

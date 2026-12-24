@@ -8,7 +8,8 @@ import json
 import os
 import re
 
-from .bank_place import own_bank
+from .bank_place import BANK_LARGE_BYTES, BANK_PAGE, bank_status, own_bank
+from .bank_start import SIGNING_OWED, bank_started
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
     ARTIFACT_LINK_RE,
@@ -17,11 +18,13 @@ from .constants import (
     PAGE_VERSION,
     POSITION_LAPSE_DAYS,
     ROUND_LIMITS,
+    SIGNING_REMINDER_DAYS,
     SKILL_REPO,
 )
 from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
 from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
+from .signatures import own_signing, signing_state
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
@@ -321,6 +324,8 @@ def page_doc(st, lists=None):
             st, {e["id"] for e in sessions if e.get("id") and not e.get("url")}
         ),
         "maintainer": page_maintainer(st),
+        **({"bank": page_bank(st)} if own_bank(st) else {}),  # #842
+        **({"signing_view": True} if own_signing(st) else {}),  # #841
         "link": _artifact_link(st.get(PAGE_LINK)),  # this page's own address, when it was given
     }
 
@@ -580,6 +585,31 @@ def page_maintainer(st):
     return {"signing": signing}
 
 
+def page_bank(st):
+    """What Settings show of the learner's own claims bank (#842): counts, the place and what they
+    chose on signing, never a claim or a topic. `claims` and `full` (percent of the size at which the
+    learner is told that it is large for a page) only for a bank on the page: nobody counts a
+    repository's here."""
+    cfg, bank = st["config"], bank_status(st)
+    here, signing = bank["place"] == BANK_PAGE, cfg.get("claims_signing")
+    days = cfg.get("signing_reminder_days")
+    mark, deck = bank_started(st) or {}, st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    return {
+        "repo": None if here else bank["place"],
+        "claims": bank.get("claims"),
+        "full": bank["bytes"] * 100 // BANK_LARGE_BYTES if here else None,
+        "waiting": bank["waiting"],
+        "signing": "page" if signing == BANK_PAGE else "own" if signing else None,
+        # set up on the page itself, and whether there is a page to sign on at all (#842)
+        "signing_on": bool(signing and deck.get("signing")),
+        # entries of an earlier set-up stand on the page (claims_signing.SIGNING_BLOCKED)
+        "signing_old": signing_state(st).get("blocked") is True,
+        "can_sign": mark.get("signing") != SIGNING_OWED,
+        "reminder_days": SIGNING_REMINDER_DAYS if days is None else days,
+        "only_signed": cfg.get("signed_only") is True,
+    }
+
+
 def page_tools(st):
     """What the page's "Your tools" tab shows, or None when the learner has none of them."""
     cfg, prof = st["config"], st["profile"]
@@ -589,7 +619,10 @@ def page_tools(st):
     place = own_bank(st)
     library = prof.get("library") if isinstance(prof.get("library"), str) else None
     tasks = _page_tasks(prof)
-    if not (first or signing or library or tasks):
+    known = (
+        first and place and place.kind == BANK_PAGE
+    )  # every learner's: Settings show it by itself
+    if not (first and not known or signing or library or tasks):
         return None
     pages = [
         {

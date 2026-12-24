@@ -22,6 +22,11 @@ from .utilities import die
 
 BANK_PAGE = "page"
 BANK_GITHUB = "github"
+BANK_OUT = "claims_out"  # the ledger: [{"id", "sum", "parts"}], what is still to be merged
+BANK_PAGE_KEY = "claims_page"  # the ledger: what a page bank holds (bank_own.py)
+# A page bank this large is told of once: measured with made-up banks (ADR 0044), about where a
+# round's files no longer come in one call. It goes on working.
+BANK_LARGE_BYTES = 20000000
 BANK_PLACE_FILE = (
     "place.json"  # in W/claims_bank/: what GitHub said of the place, bank_repo.py check
 )
@@ -74,9 +79,33 @@ def bank_place_value(value):
 def own_bank(st):
     """The learner's own claims bank as a Place; None only while rounds are not written claims
     first. A stored value that is no place never goes into a command: the page stands in."""
-    if not claims_first(st):
+    if not st.get("config") or not claims_first(st):
         return None
-    value = (st.get("config") or {}).get("claims_bank") or BANK_PAGE
+    value = st["config"].get("claims_bank") or BANK_PAGE
     if bank_place_problem(value):
         value = BANK_PAGE
     return Place(BANK_PAGE, None) if value == BANK_PAGE else Place(BANK_GITHUB, value)
+
+
+def bank_listed(st):
+    """The ledger's list of documents still to be merged, those in form."""
+    rows = st.get(BANK_OUT)
+    return [
+        x
+        for x in (rows if isinstance(rows, list) else [])
+        if isinstance(x, dict) and isinstance(x.get("id"), str)
+    ]
+
+
+def bank_status(st):
+    """What settings show of it: {"place", "waiting"} and, of a page bank, {"claims", "bytes"}."""
+    place = own_bank(st)
+    if not place:
+        return None
+    out = {"place": place.repo or BANK_PAGE, "waiting": len(bank_listed(st))}
+    if place.kind == BANK_PAGE:
+        known = st.get(BANK_PAGE_KEY)
+        parts = (known.get("parts") if isinstance(known, dict) else None) or {}
+        for k in ("claims", "bytes"):
+            out[k] = sum(p.get(k) or 0 for p in parts.values() if isinstance(p, dict))
+    return out

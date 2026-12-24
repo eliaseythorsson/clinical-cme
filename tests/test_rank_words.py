@@ -79,7 +79,7 @@ def test_finish_prepare_stops_on_a_key_and_warns_on_teaching(tmp_path):
     cited_round(folder)
     checks(folder)
     sealed = read(folder, "sealed_questions.md").replace(
-        "Tune the widget weekly [qc1].", "Only tune the widget weekly [qc1]."
+        "Tune the widget by hand [qc1].", "Only tune the widget by hand [qc1]."
     )
     write(folder, "sealed_questions.md", sealed)
     _, out = nxt2.finish(ok=False)
@@ -105,7 +105,7 @@ def test_after_the_revision_a_key_rank_word_is_shown_to_the_examiner_never_a_sto
     _, out = nxt.finish()
     assert out["revise"] is True and out["stashed"] is False  # sent back once
     sealed = read(folder, "sealed_questions.md").replace(
-        "Tune the widget weekly [qc1].", "Only tune the widget weekly [qc1]."
+        "Tune the widget by hand [qc1].", "Only tune the widget by hand [qc1]."
     )
     write(folder, "sealed_questions.md", sealed)
     assert any(
@@ -123,4 +123,4 @@ def test_after_the_revision_a_key_rank_word_is_shown_to_the_examiner_never_a_sto
     assert out["checks"]["findings"].get("overstated") == 1
     assert any("key Q1" in w and "shown to the examiner" in w for w in out["warnings"])
     flags = cme.checks_flags(read(folder, "evidence_questions.md"))
-    assert any("Only tune the widget weekly" in f and "(only)" in f for f in flags["Q1 model"])
+    assert any("Only tune the widget by hand" in f and "(only)" in f for f in flags["Q1 model"])

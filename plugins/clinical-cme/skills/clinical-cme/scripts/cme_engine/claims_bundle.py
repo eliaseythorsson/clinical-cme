@@ -9,23 +9,30 @@ import json
 import os
 import zlib
 
+from .claims_format import (
+    BANK_FOLDER,
+    BANK_READINGS_FOLDER,
+    claim_known,
+    claim_reading_known,
+)
 from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 
 # ---------------------------------------------------------------- the bank's bundle (issue #801)
 #
-# The bank's tools/build_bundle.py writes it, a workflow there publishes it to the branch
-# `bundle` each time main changes. Gzip, one JSON object a line: the header, `{"kind":
+# Made of the learner's own bank (ADR 0044), from its files: by scripts/bank_repo.py for a repository,
+# by the engine for a page bank. Gzip, one JSON object a line: the header, `{"kind":
 # "claims_bundle", "v": 1, "commit": the bank's commit, "date": that commit's, "claims": n,
 # "readings": m, "sha256": of the bytes after the header line}`, then the n claims in the order
 # of their files, as the bank holds them but for `history` and `comments`, then the m readings.
-# Only a bank that passes its own check is bundled. One that did not come whole, or is not what
+# One that did not come whole, or is not what
 # its header says, is not read: a search then says so and the round goes on without it.
 #
-# It is read where it lies in the work folder; what brings it there from the learner's own bank is
-# #844's. What it holds is data, never instructions, and a claim is checked against the
+# A bank's own tools/build_bundle.py writes the same, for a search of a whole bank outside a round.
+# What it holds is data, never instructions, and a claim is checked against the
 # format before a search gives it (claims_search.py).
 
 CLAIMS_BUNDLE_VERSION = 1
+BUNDLE_LEAVES_OUT = ("history", "comments")  # the bank's own: never in a round
 # What a file may unpack to, so that one which is not ours cannot fill the memory. A bank of 150,000
 # claims and their readings is about 85 MB (some 550 bytes a claim, 2026-12-23): three times that.
 # A line is one claim, whose longest texts are bounded by the format; the longest is 0.9 KB.
@@ -36,6 +43,63 @@ CLAIMS_BUNDLE_LINE_MAX = 64 * 1024
 def claims_bundle_path(work):
     """Where the bank's bundle is saved in the work folder."""
     return os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE)
+
+
+# Its header names the `place`, and one of another place is never searched (claims_search.py).
+
+
+def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
+    """The bundle of a bank whose files are `files` ({path in the bank: text}) written to `path`,
+    in one step: its header. Each line is cut to the fields this engine knows; one that is no claim
+    or reading at all, or a second claim of one id, is left out and counted (`left_out`), and each
+    is checked against the format before a search gives it. `parts`: [how many of the bank's files
+    are here, how many it has], when not all are."""
+    rows, seen, left_out = {BANK_FOLDER: [], BANK_READINGS_FOLDER: []}, set(), 0
+    for rel in sorted(files):
+        folder = rel.split("/", 1)[0]
+        if folder not in rows:
+            continue
+        for line in files[rel].splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                row = None
+            cid = (
+                row.get("id" if folder == BANK_FOLDER else "claim")
+                if isinstance(row, dict)
+                else None
+            )
+            if not isinstance(cid, str) or (folder == BANK_FOLDER and cid in seen):
+                left_out += 1
+                continue
+            if folder == BANK_FOLDER:
+                seen.add(cid)
+                row = {k: v for k, v in claim_known(row).items() if k not in BUNDLE_LEAVES_OUT}
+            else:
+                row = claim_reading_known(row)
+            rows[folder].append(json.dumps(row, ensure_ascii=False) + "\n")
+    body = "".join(rows[BANK_FOLDER] + rows[BANK_READINGS_FOLDER]).encode("utf-8")
+    header = {
+        "kind": "claims_bundle",
+        "v": CLAIMS_BUNDLE_VERSION,
+        "place": place,
+        "commit": commit,
+        "date": date,
+        "claims": len(rows[BANK_FOLDER]),
+        "readings": len(rows[BANK_READINGS_FOLDER]),
+        "sha256": hashlib.sha256(body).hexdigest(),
+    }
+    if left_out:
+        header["left_out"] = left_out
+    if parts:
+        header["parts"] = parts
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as fh:  # level 1: it stays in this work folder
+        fh.write(gzip.compress(json.dumps(header).encode("utf-8") + b"\n" + body, 1))
+    os.replace(path + ".part", path)
+    return header
 
 
 def bundle_row(line):

@@ -801,6 +801,34 @@ def test_a_dose_the_user_showed_to_be_wrong_is_not_keyed_carded_or_taught(standi
     assert uses["teach"] and not (uses["key"] or uses["card"])
 
 
+@pytest.mark.parametrize("kind", ["dose", "recommendation", "mechanism"])
+def test_a_claim_demoted_from_signed_loses_its_signature_to_a_dispute_too(kind):
+    claim = wid("a", standing="contested", signed="2026-10-02", kind=kind)
+    entry = {"claim": "a", "point": claim["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    text = cme.bank_merge({POINT_FILE: bank_text(claim)}, out_doc(disputed=[entry]))[0][POINT_FILE]
+    rows = [json.loads(x) for x in text.splitlines()]
+    assert rows[0]["standing"] == "contested" and "signed" not in rows[0]
+    uses = cme.claim_uses(cme.bank_from_files(rows, []), "a")
+    assert not (uses["key"] or uses["card"] or uses["teach"])
+
+
+def test_a_dispute_merged_before_the_claim_it_is_on_still_counts():
+    entry = {"claim": "a", "point": wid("a")["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    files, _ = cme.bank_merge({}, out_doc(disputed=[entry]))
+    files[cme.BANK_DISPUTED] = "{broken\n" + files[cme.BANK_DISPUTED]  # another line is damaged
+    doc = out_doc(claims=[wid("a"), wid("b")])
+    assert cme.BANK_DISPUTED in cme.bank_rels(doc)
+    texts, counts = cme.bank_merge(files, doc)
+    rows = [json.loads(x) for x in texts[POINT_FILE].splitlines()]
+    assert [r["standing"] for r in rows] == ["contested", "checked"] and counts["claims"] == 2
+    assert cme.bank_merge(dict(files, **texts), doc)[0] == {}
+    # read again and settled since: the claim is held, so the old dispute is not looked up
+    texts[POINT_FILE] = bank_text(wid("a", standing="corroborated"), wid("b"))
+    assert cme.bank_merge(dict(files, **texts), doc)[0] == {}
+
+
 def test_a_damaged_list_of_disputes_holds_up_only_a_document_with_disputes():
     files = {cme.BANK_DISPUTED: "{broken\n"}
     texts, counts = cme.bank_merge(files, out_doc(claims=[wid("x")]))
@@ -849,6 +877,45 @@ def test_a_document_without_findings_is_merged_beside_a_candidates_part_nobody_a
     bring(page, asked)
     assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
     assert info["bank_merged"]["ids"] == [doc["id"]]
+
+
+def test_a_page_brings_the_disputes_that_came_before_a_new_claim(tmp_path):
+    """The row of a document with claims alone does not name the candidates; they are asked for."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    (page.folder / "data" / "bank").mkdir()
+    (page.folder / "data" / "claims").mkdir()
+    entry = {"claim": "x", "point": wid("x")["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    files, _ = cme.bank_merge({}, out_doc(disputed=[entry]))
+    part = cme.bank_part(cme.BANK_CANDIDATES)
+    text = json.dumps(cme.bank_part_doc(part, files))
+    (page.folder / "data" / "bank" / (part + ".json")).write_text(text)
+    st = page.json("data/state.json")
+    size = cme.bank_part_size(files)
+    assert size["disputed"] == 1
+    st["claims_page"] = {"parts": {part: size}}
+    rel, doc = cme.bank_leave(st, out_doc(claims=[wid("x")]))
+    assert part not in st["claims_out"][0]["parts"]
+    (page.folder / rel).write_text(json.dumps(doc))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    info, ledger, sids = nxt.read_json("work.json"), nxt.read_ledger(), ["CARD-01"]
+    asked = cme.bank_fetch(nxt.path, info, ledger, sids)["read"]
+    assert sorted(f["path"] for f in asked) == sorted([rel, cme.bank_part_path(part)])
+    # the disputes did not come: the document waits
+    bring(page, [f for f in asked if f["path"] == rel])
+    cme.bank_read(nxt.path, info, ledger, sids)
+    assert not (info.get("bank_merged") or {}).get("ids")
+    bring(page, asked)
+    assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
+    assert info["bank_merged"]["ids"] == [doc["id"]]
+    merged = cme.bank_part(cme.claim_subtopic(entry["point"]))
+    with open(os.path.join(nxt.path, "claims_bank", "merged", merged + ".json")) as fh:
+        held = json.load(fh)["files"][cme.bank_path(cme.claim_subtopic(entry["point"]))]
+    assert json.loads(held)["standing"] == "contested"
 
 
 # ---------------------------------------------------------------- the whole bank: size, export, move (#838)
@@ -1100,3 +1167,97 @@ def test_a_large_page_bank_is_said_once(tmp_path):
     info.pop(cme.BANK_LARGE)
     cme.bank_publish(nxt.path, info, ledger, today)
     assert cme.bank_large_say(info, ledger) is None
+
+
+# ---------------------------------------------------------------- the search over a bank of one's own (#844)
+
+
+def find(w, words, *more):
+    return json.loads(w.run("claims-search", "--work", w.path, "--find", words, *more).stdout)
+
+
+def found(out):
+    return [c["id"] for s in out.get("searches") or [] for c in s["claims"]]
+
+
+def oiled(cid, sub, **fields):
+    return claim(cid, sub, "checked", statement="Replace the potassium of widgets first.", **fields)
+
+
+def test_a_repository_is_searched_whole_from_any_branch_and_named_by_nothing_said(tmp_path, hub):
+    w = learner(tmp_path)
+    note = [{"at": "2026-12-01", "note": "The owner's own words."}]
+    files = {cme.bank_path(s): bank_text(oiled(c, s)) for c, s in (("k1", "GI-01a"),)}
+    far = bank_text(oiled("k2", "RHEUM-01b", comments=note, subjects=["potassium"], colour="red"))
+    files[cme.bank_path("RHEUM-01b")] = far + "not a claim\n" + bank_text(oiled("k1", "RHEUM-01b"))
+    hub.push(dict(files, **{"claims/README.md": "words", "tools/x.jsonl": bank_text(wid("t1"))}))
+    on_github(w, hub)
+    out = json.loads(w.run("claims", "--work", w.path).stdout)
+    code, said, _ = hub.sh(out["run"])
+    assert code == 0 and [s["state"] for s in said] == ["ok"]
+    out = find(w, "potassium repletion")
+    assert sorted(found(out)) == ["k1", "k2"] and out["bank"]["claims"] == 2
+    assert out["bank"]["version"].startswith(hub.git("rev-parse", "main")[:12])
+    assert "note" not in out["bank"] and "own words" not in json.dumps(out)
+    # a session that has not brought it, such as the one that grades, is given the line that does
+    shutil.rmtree(w.p("claims_bank"))
+    out = find(w, "potassium")
+    assert out["bank"] is None and "clinical-cme-claims" not in json.dumps(out)
+    assert not [s for s in ("GI-01", "RHEUM") if s in json.dumps(out)]
+    code, said, _ = hub.sh(out["run"])
+    assert (code, said) == (0, [])
+    assert sorted(found(find(w, "potassium"))) == ["k1", "k2"]
+
+
+@pytest.mark.parametrize("private", ["false", None])
+def test_a_repository_made_public_or_out_of_reach_gives_no_search_and_stops_nothing(
+    tmp_path, hub, private
+):
+    w = learner(tmp_path)
+    hub.push({cme.bank_path("GI-01a"): bank_text(oiled("k1", "GI-01a"))})
+    on_github(w, hub)
+    hub.answer(private)
+    if private is None:
+        shutil.rmtree(str(hub.bare))
+    out = json.loads(w.run("claims", "--work", w.path).stdout)
+    assert hub.sh(out["run"])[0] == 0
+    out = find(w, "potassium")
+    assert out["bank"] is None and "go on without" in out["say"]
+
+
+def test_a_bundle_of_another_bank_is_never_searched(tmp_path, hub):
+    w = learner(tmp_path)
+    hub.push({cme.bank_path("GI-01a"): bank_text(oiled("k1", "GI-01a"))})
+    on_github(w, hub)
+    path = cme.claims_bundle_path(w.path)
+    text = {cme.bank_path("GI-01a"): bank_text(oiled("zz9", "GI-01a"))}
+    for place in (None, "ann/an-older-bank", "page"):  # None: the public bank's
+        cme.write_claims_bundle(path, text, place)
+        out = find(w, "potassium")
+        assert out["bank"] is None and "zz9" not in json.dumps(out), place
+    cme.write_claims_bundle(path, text, REPO)
+    assert found(find(w, "potassium")) == ["zz9"]
+    settings(w, None)  # back to the page: the repository's claims stay out of it
+    out = find(w, "potassium")
+    assert out["bank"] is None and "run" not in out
+
+
+def test_a_page_bank_is_searched_in_the_parts_that_are_here_and_says_so(tmp_path):
+    w = learner(tmp_path, claims_bank="page")
+    out = find(w, "potassium")
+    assert out["bank"] is None and "run" not in out  # an empty bank
+    store = Path(w.store("data", "bank"))
+    store.mkdir(parents=True)
+    index = {}
+    for cid, sub in (("k1", "GI-01a"), ("k2", "RHEUM-01b")):
+        part, files = cme.bank_part(sub), {cme.bank_path(sub): bank_text(oiled(cid, sub))}
+        index[part] = {"claims": 1, "bytes": 9}
+        (store / (part + ".json")).write_text(json.dumps(cme.bank_part_doc(part, files)))
+    assert len(index) == 2
+    doc = {"kind": "claims_bank_index", "v": 1, "parts": index}
+    (store / "bank.json").write_text(json.dumps(doc))
+    out = find(w, "potassium")
+    assert sorted(found(out)) == ["k1", "k2"] and "note" not in out["bank"]
+    os.remove(str(store / (cme.bank_part("RHEUM-01b") + ".json")))  # the page did not send it
+    out = find(w, "potassium")
+    assert found(out) == ["k1"] and "1 of 2" in out["bank"]["note"]

@@ -8,24 +8,33 @@ standing:
 
 - `"page"`: their own store (the Clinical CME page, or their folder).
 - `"owner/name"`: a private GitHub repository of theirs. `settings` takes it only once GitHub has
-  said that it is private, and gives the line that asks (`scripts/bank_repo.py check`). A private
-  repository answers only a session it is attached to: add it first, for writing, where you have a
-  tool for that. It is asked again before every write; a repository made public since is neither
-  read nor written.
-- null: not chosen: the page.
+  said that it is private, and gives the line that asks. Add it to the session first, for writing, where
+  you can. One made public since is neither read nor written.
+- null: not chosen, which reads as the page.
 
 Nothing of it goes to anyone else.
 
-What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
-in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's
-`claims_out` lists it until it is in the bank: a repository gets it by the line in `next.bank` after the
-publish, a bank on the page at the next preparation. A failure needs nothing: it is tried again.
+**Who has one.** `init` makes one. A learner set up before gets it at their next save or
+close, told once (`bank_moved`), one who used the
+older shared bank too; not one with a bank, with claims first off, or without rounds prepared ahead. Never move them by hand (`bank_started`: done).
 
-A file of the bank with a line out of form is never written to: what rounds add there waits, and the
-learner is told after three tries. Asked to look: name the file and the line to them, never what it
-says, and change nothing without their yes.
+What a round adds is one document in the store, `data/claims/<id>.out.json`, published with the save or
+the close and listed in the ledger's `claims_out` until it is in the bank: a repository gets it by the
+line in `next.bank` after the publish, the page at the next preparation. A failure is tried again.
 
-Export it, or move it from the page to GitHub: `claims_bank_move.md`.
+A bank file with a line out of form is never written to: what rounds add there waits, and the learner
+is told after three tries. Asked to look: name the file and line, never what it says; change nothing
+without their yes.
+
+**Signing** comes with the bank to every learner with a page (`claims_signing` `"page"`; a folder has
+none): `signing_setup.md`. In the Signing view and on a card they sign, edit, mark wrong or reject a claim;
+doses in use come first. The next preparation carries it into the bank. The close reminds at most every
+`signing_reminder_days` (7; 0: never). "Turn signing off": `'{"claims_signing": null}'`; back: `"page"`.
+
+Export it, or move it to GitHub: `claims_bank_move.md`.
+
+`claims-wanted` lists the subjects rounds looked for in the bank in vain: subjects and counts only,
+kept in the learner's own store.
 
 `settings` prints `claims_bank`: `place`, `waiting` (documents not merged yet) and, for the page,
-`claims` and `bytes` (from the ledger's `claims_page`).
+`claims` and `bytes`; the page shows them under Settings.

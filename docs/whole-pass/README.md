@@ -20,6 +20,8 @@ in it (`whole_pass/layout.py` says what lies where).
 | [sorting.md](sorting.md) | which claims go to the bank now, which wait | a batch is done |
 | [audit.md](audit.md) | judges 100 finished claims, having taken no part | a batch is done |
 | [placing.md](placing.md) | whether each claim answers the point it stands under | a batch is done |
-| [safety.md](safety.md) | reads all claims of a document for a warning left out | a batch is done |
+| [safety.md](safety.md) | reads all claims on a drug beside every warning on it | a batch is done |
+| [conflicts.md](conflicts.md) | judges claims that give one limit in two ways | after the safety reading |
 | [rescue.md](rescue.md) | writes again what three rounds could not settle | a batch is done |
 | [second-reader.md](second-reader.md) | decides on every proposed change | after each of the last five |
+| [comparing.md](comparing.md) | compares each corrected claim with its old text, having written none | after the second readers |

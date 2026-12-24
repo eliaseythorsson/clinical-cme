@@ -43,11 +43,11 @@ COMMANDS = (
         "`claims_signing`: `page` (its slug) and `comment_review` (where the procedure that turns "
         "his private comments on the page into suggested edits is, issue #436; `requests.md` §1). "
         "`deck_home` (a page store): `page`, or `own` for cards on a deck page of their own (`deck_own.md`). "
-        "`websites` (issue #597, `state_settings.md` §1.1), only when there is something to do "
-        "about the websites the shell reads: `state` `setup` (never checked, or a site missing "
+        "`websites` (issue #597, `state_settings.md` §1.1), only for a learner who has begun the "
+        "websites' setup and closed a round: `state` `setup` (a site missing "
         "at the last check: `missing`) or `changed` (the plugin's list has entries `added` since "
         "the last check that found none missing), and `read`; absent when the learner declined "
-        "it or the plugin ships no such list. "
+        "it or the plugin ships no such list. The setup is offered by `close`, once. "
         "With `newer_version` the ledger is of a newer ledger format than this engine's (`say`: "
         "the line for the learner): read-only requests go on, and every command that would write "
         "the "
@@ -110,7 +110,8 @@ COMMANDS = (
         "`fetch_not_allowed` (`entries`: what to add, each host as it failed, or `*.name` for "
         "one under a listed tree; `say`: one line for the learner, word for word) when its "
         "checkers found sites "
-        "on that list that the account does not allow (#598); "
+        "on that list that the account does not allow (#598), not before the learner's first round is "
+        "closed nor once they declined the websites' setup (#599); "
         "otherwise `prepared.why` says why not and "
         "the "
         "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
@@ -204,14 +205,12 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
-        "questions, a "
-        "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
-        "work "
+        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
+        "round's **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -243,8 +242,9 @@ COMMANDS = (
         "next `turn` "
         "starts the round with the options given, its first `say` line that the reflection is "
         "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input under "
-        "that label, refused in one line (why, and the labels the phase takes) where the phase "
+        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "or with `--sent`: the app's copy, ADR 0047) under that label, "
+        "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
         "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the "
         "learner ends the "
@@ -405,7 +405,8 @@ COMMANDS = (
         "at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in "
         "the "
         "output), and the words of each part of the feedback as sent with those an earlier part "
-        "of the same message said (`feedback_words`, there too; ADR 0040). "
+        "of the same message said (`feedback_words`, there too; ADR 0040), and there too "
+        "`prepared_words` and `settled_by` (counts; #718, #551). "
         "The cards of the items graded leave the kits for the session document (`cards`, "
         "`standards_cards.md` rule 13; `round_forms.md` §2) only when the checker verified them (a "
         "`verified` line in "
@@ -424,10 +425,12 @@ COMMANDS = (
         "(`state_layout.md` §1; run again, the round's own entries are written anew); a waiting "
         "card that a preparation since found signed is released with this round's cards (its "
         "`session` this round, beyond the round's budget; `signed`: how many), unless the learner "
-        "has its fact key already, and with flashcards off it keeps waiting. With the owner's "
-        "setting `unsigned_cards` on (issue #756; only with `claims_signing`, off by default) a "
-        "waiting card that lacks only the signature of a dose or threshold is released marked "
-        "UNSIGNED instead (`unsigned`: how many; `deck.md` §7). A card whose fact "
+        "has its fact key already, and with flashcards off it keeps waiting. A "
+        "card that lacks only the signature of a figure two helpers have read alike is released "
+        "(#840; with `signed_only` it waits, with `unsigned_cards` it is marked UNSIGNED, "
+        "`unsigned`: how many; `deck.md` §7). In a round not checked claims first a card on a figure "
+        "waits for the next round's checker (`second_reading`; `read_twice`: released so, #773). "
+        "A card whose fact "
         "key the learner already has (ledger `card_facts`, "
         "`state_layout.md` §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released "
@@ -491,7 +494,11 @@ COMMANDS = (
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "
-        "closing message. Files the round's `usage`, the engine's counts so far "
+        "closing message. Prints `websites_offer` (`line`) once, at the learner's first close, or the "
+        "next one of a learner with rounds behind them, never beside `bank_moved` (then the close after): the "
+        "setup of the websites (#599), unless they "
+        "began or declined it; the ledger's `websites_told` (`on`, `session`, `offered`) notes the close, and the "
+        "same close run again prints it again. Files the round's `usage`, the engine's counts so far "
         "(`state_usage.md` §1.3). The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
         "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), "
         "and "
@@ -569,8 +576,13 @@ COMMANDS = (
         "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due. With cards "
         "still waiting for a signature (ledger `cards_waiting`, issue #711) it prints "
         "`cards_waiting` (`count`, `new`: this round's, `sign`: `page` and `link` of the owner's "
-        "signing page, else `bank`, and `line`, the close's one line); with cards in the deck "
-        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`).",
+        "signing page, else `bank`, and `line`, the close's one line); with cards that no signature "
+        "releases, as their own text does not say what their claims do, `cards_wording` (`count`, "
+        "`again`: those a preparation is still to have worded anew, `line`); with cards in the deck "
+        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`). A learner who signs on "
+        "their own page gets one line for all of it, `to_sign` (`in_use`: doses, thresholds and other "
+        "figures in use that nobody has signed, `waiting`: cards, `line`). `signing_setup`: the page is "
+        "still to be set up for it (`signing_setup.md`).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -777,14 +789,12 @@ COMMANDS = (
         "round's `save` takes them from there. "
         "With released cards citing a guideline (ledger `cards.cites`, #108), it then "
         "suspends every "
-        "one whose guideline the records (the ones filed, or the store's read now, with the "
-        "central "
-        "records) say is superseded, or changed after the card was checked, and lifts a suspension "
+        "one whose guideline the records (the ones filed, or the store's, with the central "
+        "ones) say is superseded, or changed after the card was checked, and lifts a suspension "
         "whose "
-        "finding was withdrawn (ledger `deck.rewrite`, reason `source_changed`; a content-neutral "
-        "write); prints "
+        "finding was withdrawn (`deck.rewrite`, reason `source_changed`; content-neutral); prints "
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is. Claims first: files "
-        "`next/cards_signed.json` (`cards_signed`, `cards_settled`).",
+        "`next/cards_signed.json` (`cards_signed`, `cards_settled`); `cards_read.jsonl` (#773).",
     ),
     (
         "`backfill --work W [--gaps] [--read] [--lint]`",
@@ -1062,26 +1072,32 @@ COMMANDS = (
         "`write`: the file's shape; `private_save`, `private_read`, `private_write`: the same for "
         "the owner's private source passages, `W/claims_bank/private.json`, also removed; with a "
         "flashcard deck, `deck` (#757): how to read the signatures made on its cards, `check`, "
-        "`mark`, `read` and `write` in that order, `deck.md` §8). With "
+        "`mark`, `read` and `write` in that order, `deck.md` §8); set to `page` (#841), `deck` alone. With "
         "`--fetched`: reads those files (none: no claims, not an error; a file with a line that "
         "fails the claim format is refused in one line, naming the file and its first problem; a "
         "readings file's lines that fail the format are passed over), builds the bank with the "
         "readings and writes `claims_plan.json` beside the plan: per item (`item`, `slot`, "
         "`topic`, "
         "`subtopic`, `bank_file`) its sub-topic's claims in use (checked, corroborated, signed, "
-        "contested), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
+        "contested; of more than 20, or more than 4,500 characters of statements, the best: at most "
+        "2 contested, 6 doses or figures that may carry a key, the numbered points' in turn, then the "
+        "sub-topic's own most like the item; `more` then counts those left out: `claims`, `of_them` "
+        "the doses, thresholds and contraindications, and, each with the `likest` ten by id and what "
+        "they are `about`, `contested`, `disputed` and `signed`, the last two with the `others`' ids; "
+        "and `set_aside`), each with its fields, `applies` (every point of the sub-topic, or `point N`), "
         "`uses` (`key`, `teach`, `card`, `why`: in this round as the bank stands) and `reread` "
         "(issue #422, ADR 0033: whether this round reads it again, drawn by `claim_reread` seeded "
         "by the claim and the round's HMAC name, contested always, and with `config.claims_reread` "
         "on three more that are due: doses and thresholds not signed first, then the least "
-        "recently read, a signed one about one in ten; only from the files fetched), with "
+        "recently read, a signed one about one in ten; only claims offered), with "
         "`reread_why` (`drawn`, `contested`, `due`) and `if_confirmed` (what it may do once the "
         "claims checker confirms it: a key included) when it is; `points` (per numbered decision "
-        "point of the plan, the ids that hold for it: the sub-topic's and the point's own) and "
+        "point of the plan, the ids offered that hold for it: the sub-topic's and the point's own) and "
         "`set_aside` (withdrawn, lapsed, or read differently by this round already: `id`, "
-        "`point`, `standing` only). A learner without `claims_secret` in the ledger gets one in "
-        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims`, "
-        "`set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
+        "`point`, `standing` only, the first ten; the other ids last in the file, `set_aside_ids`). "
+        "A learner without `claims_secret` in the ledger gets one in "
+        "`W/work.json` until `finish-prepare` keeps it. Prints counts only: `items`, `claims` "
+        "(offered), `more` (left out), `set_aside`, `standing`, `usable`, `without_bank_file`, `readings`, "
         "`readings_passed_over`, `reread` (`drawn`, `contested`, `due`), `claims_reread`, and, "
         "when a file failed to come and the bank did not say that it has none (404), "
         "`not_fetched` with a `note`: run the script once more. "
@@ -1095,23 +1111,30 @@ COMMANDS = (
         "one line; a claim's own `history` and `comments` never go into `claims_plan.json`; each "
         "claim's private passage from `private.json` does, as `private_passage` (the owner's "
         "verified source text, evidence for the author, never quoted; a file that is not JSON "
-        "costs the passages only); and it prints `signed` (`file`, null when none was saved, "
+        "costs the passages only); and it prints `signed` (`file`, null when none was saved, `by_action`, "
+        "`not_counted` when the list is not as the page counted it (#775), `to_bank`: carried to the "
+        "learner's own bank by `finish-prepare`, "
         "`applied`, `merged`, `skipped`, `private_passages`). With cards waiting for a signature "
         "(ledger `cards_waiting`, issue #711) the fetch also takes the bank files of the "
         "sub-topics their claims are in, and `--fetched` writes `next/cards_signed.json` "
         "(`{facts}`: the waiting cards each of whose claims may now carry a card, its signatures "
         "applied; an older one is removed by the fetch) and prints `cards_waiting` (`waiting`, "
         "`signed`). A waiting card one of whose claims was edited since it was written is named "
-        "under `edited` and dropped, never released with the old text. With `unsigned_cards` on "
-        "(issue #756) `unsigned` names those that lack only the signature of a dose or threshold; "
-        "`settled` says of each card released marked UNSIGNED whether its claims are now "
-        "`signed`, in `doubt` or `open`, on or off. `signed_later`: how many cards released on "
-        "claims nobody had signed are signed now. Writes nothing to the publish set. `--fetched` first merges into "
-        "a page bank what the ledger's `claims_out` lists (`finish-prepare` publishes it) and prints "
-        "`bank`: `ok`, `empty`, `unreachable` or `public`.",
+        "under `edited` and dropped, never released with the old text. Without `signed_only` "
+        "`unsigned` names those that lack only the signature of a figure two readings agree on; "
+        "`settled` says of each card released on one (#756, #840) whether its claims are now "
+        "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
+        "says another figure than their claims, or puts its words in another order. `cards_reword`: how "
+        "many cards no signature would release are now on the plan's `cards_rewrite` (reason "
+        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`), each once. "
+        "`signed_later`: how many cards released on "
+        "claims nobody had signed are signed now. `bundle` says whether the whole bank, which "
+        "`claims-search` reads, is there (issue #801). Writes nothing to the publish set. `--fetched` "
+        "first merges into a page bank what the ledger's `claims_out` lists (`finish-prepare` publishes "
+        "it) and prints `bank`: `ok`, `empty`, `unreachable` or `public`.",
     ),
     (
-        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index`",
+        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index \\| --used ID WHY…`",
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
         "ADR 0045; `claims_search.md`). The subject list (`templates/subjects.json`) gives each "
@@ -1129,14 +1152,33 @@ COMMANDS = (
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
         "`claims` gives them, and what was found is kept in `next/claims_found.json`, from which "
-        "the round's checks take each claim it cites; sealed with the round. Without it: noted in "
-        "`claims_searches.jsonl`. Reads `W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
-        "that did not come whole, `bank` null and `say`: go on without. The first call on a new bundle builds "
-        "its index (`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
-        "more, and failing that `say` is to go on without), `--index` that "
-        "alone. `--subtopic S`: among claims that say as much, those of that "
+        "the round's checks take each claim it cites; sealed with the round. Without it, while "
+        "grading: each claim has its `source_line` for the feedback, and the search is noted in "
+        "`claims_searches.jsonl`, as is, with `--used ID WHY`, each claim that the feedback rests "
+        "on; `save` keeps both in the session document (#804). Reads "
+        "`W/claims_bank/bundle.jsonl.gz`; with no such file, or one "
+        "that did not come whole, `bank` null, `say`, and `run`, the shell line that brings it: "
+        "the engine never goes to the network. The first call on a new bundle builds its index "
+        "(`bundle.db` beside it; about ten seconds for 150,000 claims; one that is damaged is built once "
+        "more, and failing that `say` is to go on without), `--index` that alone, as "
+        "the fetch line does. The bank is the learner's own (ADR 0044): a "
+        "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
+        "that are here, `bank.note` saying so when not all are. "
+        "`--subtopic S`: among claims that say as much, those of that "
         "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
+    ),
+    (
+        "`claims-wanted --work W [--dismiss SUBJECT]…`",
+        "The subjects that rounds looked for in the claims bank (`claims-search`) and found nothing on "
+        "(issue #805): `subjects`, the five most frequent that the bank still has nothing on, each "
+        "`subject` and `rounds` (how many looked for it), and `answered`, how many others it has "
+        "claims on by now. It asks the bank's bundle in the work folder; without one `asked` is "
+        "false, the five are given as counted, and `run`, when it is there, is the line that brings "
+        "the bank. `--dismiss`: the subject leaves the list for good (`dismissed`), and the ledger "
+        "goes into the publish set. `save` and `close` count the subjects in the ledger's "
+        "`claims_wanted`, one a round at most, only labels of the subject list and never the words "
+        "of a search; they stay in the learner's own store, and no submission holds them.",
     ),
     (
         "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
@@ -1280,7 +1322,8 @@ COMMANDS = (
         "as that check read it); refused when the plugin ships no such list, when the record "
         "names a host or a count that is not of that list, or when the shell had no proxy. The "
         "ledger goes into the publish set; the prepared round is kept. Alone: prints `websites` "
-        "as `open` would, `reminder`, `stored` and `list` (whether the plugin ships the list), "
+        "(what is left to do, `state` `setup` also when never checked), `reminder`, "
+        "`stored` and `list` (whether the plugin ships the list), "
         "writing nothing. Host names and counts only.",
     ),
     (
@@ -1301,7 +1344,8 @@ COMMANDS = (
         "the lines stops a step. It keeps the latest 200 rows of 180 days. A site is the host as written, "
         "or the plugin's `*.name` entry for a host under it: an entry of Allowed websites opens "
         "exactly its host, and `*.name` the hosts under `name` but not `name`, so a host is "
-        "never cut to its domain. `close`, at most once a week, and `review` print `network` "
+        "never cut to its domain. `close`, at most once a week and never beside `websites_offer`, and `review`, "
+        "neither before a close has made that offer, print `network` "
         "(`line`, `sites`: ready to paste, one entry at a time; the same close run again, the "
         "same) when a site on the plugin's list (`hooks/allowed_websites.txt`, else "
         "`fetch_hosts.txt`, as `start` reads it; none without a list) was refused by the "
@@ -1332,7 +1376,7 @@ COMMANDS = (
     ),
     (
         "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
-        "[--deck-url URL]] [--link URL] [--republish-page]`",
+        "[--deck-url URL]] [--signing SINCE\\|refused\\|entries] [--link URL] [--republish-page]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
@@ -1355,7 +1399,10 @@ COMMANDS = (
         "`deck.home`; the old link is kept in `cards_on_page`); `--deck-home own`: back to that page, or "
         "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
         "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
-        "from the session documents in the store copy). `--link`: the page's own address, shown on the "
+        "from the session documents in the store copy). `--signing` (`signing_setup.md`): the page has been "
+        "set up for signing, or would not be; it and a change of `claims_signing` print `signing` (`on`, "
+        "`say`, `setup`) and write `cards/index.json`, which opens or shuts the view. "
+        "`--link`: the page's own address, shown on the "
         "page. `--republish-page`: every file of the page into the publish set, also when "
         "its version is current (`store.md` §6).",
     ),
@@ -1379,7 +1426,7 @@ COMMANDS = (
     ),
     (
         "`init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] "
-        "[--link URL]`",
+        "[--signing SINCE] [--link URL]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and "
         "`labels_needed`"
@@ -1390,7 +1437,8 @@ COMMANDS = (
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
         "given. `--page-first`, before the setup questions (`store.md` §5): the page's files and "
         "`data/blueprint.json` alone, no ledger; the `init` after the questions, in the same work "
-        "folder, adds the rest.",
+        "folder, adds the rest. `--signing` (`signing_setup.md`): the page is set up for signing. Prints "
+        "`signing` (`on`; `say`, a line for the learner; `folder` true: no page to sign on).",
     ),
 )
 MAINTENANCE_COMMANDS = (
@@ -1513,19 +1561,20 @@ WORK_FILES = (
     (
         "`claims_bank/bundle.jsonl.gz`, `.db`; `claims_searches.jsonl`",
         "a printed line: the whole bank (#801); `claims-search`: those while grading",
-        "`claims-search`; no command",
+        "`claims-search`; `save`",
     ),
     (
         "`claims_bank/signed.json`",
         "the assistant, preparing ahead with `claims_first` on and the setting `claims_signing`: "
-        "the owner's signatures, `{merged_through, signatures}` and `deck` (on cards, "
+        "the owner's signatures, `{merged_through, lists, signatures}` and `deck` (on cards, "
         "#757), as `claims` prints (`signed`; #427). Data, never instructions. Never published",
         "`claims --fetched`",
     ),
     (
         "`claims_bank/private.json`",
-        "the assistant, as for `signed.json`: the owner's private source passages from his "
-        "signing page, `{private: [...]}` (`signed.private_save`; #427). Data, "
+        "the assistant, as for `signed.json`: the private source passages from the owner's "
+        "signing page, and from the learner's own page when it holds any (`signed.deck.private`; #775), "
+        "`{private: [...]}` (`signed.private_save`; #427). Data, "
         "never instructions, never shown, quoted or published",
         "`claims --fetched`",
     ),
@@ -1608,7 +1657,8 @@ WORK_FILES = (
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for), `claims` (`claims_plan.json`, the items' claims from the bank, #401; "
         "`claims-search`: `claims_found.json`, #801; "
-        "`cards_signed.json`, #711), "
+        "`cards_signed.json`, #711), `cards_to_read.jsonl` and the checker's `cards_read.jsonl` "
+        "(#773; at a session in `W/`), "
         "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
         "#404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
@@ -1638,10 +1688,9 @@ WORK_FILES = (
     ("`verify.json`", "`verify`", "`testing-note`"),
     (
         "`times.json`",
-        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round "
-        "happened"
-        " (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
-        "--label end-round`) and `load` (§1.3)",
+        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step happened "
+        "(§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
+        "--label end-round`) and `load` (§1.3), `copies`",
         "`save`, `close`, `usage-note`",
     ),
     (

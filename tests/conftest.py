@@ -44,6 +44,10 @@ DEFAULT_BLUEPRINT = os.path.join(SKILL, "templates", "blueprint.json")
 
 SUBPROCESS = os.environ.get("CME_TEST_SUBPROCESS") == "1"
 
+# The suite may run inside a Claude session: its id would have every round of the tests keep its
+# messages' copies (#705). A test of the copies sets an id of its own.
+os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
+
 
 # ---- a part of the suite, for CI's machines
 
@@ -406,6 +410,9 @@ treat
 """
 
 
+# `init` gives a new learner a claims bank on their page, and rounds written claims first (#842:
+# tests/test_bank_start.py); most tests are of rounds without either
+NO_BANK = {"claims_first": False, "claims_bank": None}
 # The mix these tests set up with (three MCQs and the case, 20-minute sessions): the suite was
 # written around it. What a new learner gets by default is tested in tests/test_learner_settings.py.
 MIX = {"mcqs": 3, "focused": 0, "case": True, "session_minutes": 20}
@@ -497,7 +504,8 @@ class Work:
                 shutil.rmtree(full) if os.path.isdir(full) else os.remove(full)
 
     def init(self, today="2026-11-01", config=None, profile=None, mix=MIX):
-        """Set up a new learner and publish the first ledger into the store copy; returns the
+        """Set up a new learner, without a claims bank of their own unless `config` names one
+        (NO_BANK), and publish the first ledger into the store copy; returns the
         ledger's path there. The round mix is MIX unless `config` says otherwise (`mix=None`:
         the engine's own default for a new learner)."""
         self.run(
@@ -509,7 +517,7 @@ class Work:
             "--blueprint",
             BLUEPRINT,
             "--config",
-            json.dumps(dict(mix or {}, **(config or {}))),
+            json.dumps(dict(NO_BANK, **dict(mix or {}, **(config or {})))),
             "--profile",
             json.dumps(profile or {}),
         )

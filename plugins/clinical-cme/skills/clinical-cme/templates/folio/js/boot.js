@@ -37,12 +37,14 @@
   }
   F.pageFrom(async () => { take(await fetchPage()); });
 
-  // Signing and Inbox, beside Settings: only for a learner whose page file names them
+  // Signing, beside Settings: only for a learner whose page file names it
   function corner(){
-    const m = (S.page && S.page.maintainer) || {}, links = [["signing", "Signing"], ["inbox", "Inbox"]].filter(([k]) => F.httpsLink(m[k]));
+    const m = (S.page && S.page.maintainer) || {}, links = [["signing", "Signing"]].filter(([k]) => F.httpsLink(m[k]));
+    const here = S.page && S.page.signing_view === true;                 // a signing page of one's own is a view of this one (#841)
     [["corner", "nav"], ["menu-corner", ""]].forEach(([id, cls]) => {
       const box = F.$(id);
       box.querySelectorAll("[data-owner]").forEach(a => a.remove());
+      if (here) box.insertAdjacentHTML("afterbegin", `<a data-owner="signing" data-nav="signing"${cls ? ` class="${cls}"` : ""} href="#signing"${F.router.current && F.router.current.name === "signing" ? ' aria-current="page"' : ""}>Signing</a>`);
       box.insertAdjacentHTML("afterbegin", links.map(([k, name]) => `<a data-owner="${k}"${cls ? ` class="${cls}"` : ""} href="${F.esc(F.httpsLink(m[k]))}" target="_blank" rel="noopener noreferrer">${name}</a>`).join(""));
     });
   }

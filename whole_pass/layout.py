@@ -4,11 +4,17 @@
 the folder that holds the batches and what they share. Both lie outside every repository.
 
     RUN/run.json        {"index": DIR, "bank": DIR, "sources": FILE, "skip": FILE,
-                        "blueprint": FILE, "judged_on": DIR}; paths may be relative to RUN; every
-                        entry may be left out, and the command's own option goes before it
+                        "blueprint": FILE, "judged_on": DIR, "save": DIR}; paths may be relative to RUN; every
+                        entry may be left out, and the command's own option goes before it.
+                        "short_rounds": true gives rounds 2 and 3 only the pages cited (`review.py`);
+                        "rest_words": N words of the document's other pages for a part (`context.py`)
     RUN/BATCHES         the batches in the order they are read, one name a line
     RUN/STOP            while it is there the queue hands nothing out (`stop`)
     RUN/LIMIT.json      [[batch, unit]]: the queue hands out these only (`limit`)
+    RUN/KEPT.json       workers kept back for the end (`keep`)
+    RUN/handed.jsonl    each job handed out: to whom, what, how many words
+    RUN/tokens.jsonl    what each agent used (`tokens`)
+    RUN/saved.json      when the run was last saved, and what went wrong (`save`)
     RUN/notices.jsonl   lines put at the end of a unit's text (`units.py`)
     RUN/idx/<doc>/      the index of one document alone (`split-index`): quick to open
     RUN/pics/           page pictures and their transcriptions (`pictures.py`)
@@ -18,12 +24,16 @@ the folder that holds the batches and what they share. Both lie outside every re
     RUN/safe/ place/ audit/     sheets of the readings after a batch
     RUN/problems/       what went wrong, a file a worker
     RUN/<batch>/        in ref out r1..r4 sheets rev log final left dups sorting filed work,
-                        meta.json, assigned.json, hist.json, amend.jsonl, DONE;
-                        `bank/` where the batch is judged against a copy of the bank of its own
+                        meta.json, assigned.json, hist.json, amend.jsonl, fixes.json,
+                        DONE (all is judged), CLOSED.json (it was filed on trial with no problem);
+                        `bank/` where the batch is judged against a copy of the bank of its own,
+                        `judged/` what `close` kept of the bank the others were judged against
+    RUN/trial/          throwaway copies of the bank, while `close` runs
 
 A folder named `pic...`, or one whose meta.json says {"pictures": true}, is a batch of tables and
 figures. `split-index` writes `idx/`."""
 
+import collections
 import contextlib
 import json
 import os
@@ -45,7 +55,21 @@ def run_of(folder):
 def setting(run, name):
     """A path of run.json, made absolute; None where it is not given."""
     value = read_json(os.path.join(run, CONFIG), {}).get(name)
-    return os.path.normpath(os.path.join(run, value)) if value else None
+    return os.path.normpath(os.path.join(run, value)) if isinstance(value, str) and value else None
+
+
+def short_rounds(folder):
+    """Whether the run's sheets of rounds 2 and 3 hold the pages they need (`review.py`). Off
+    unless run.json says so; never in a batch of tables, whose parts are short."""
+    on = read_json(os.path.join(run_of(folder), CONFIG), {}).get("short_rounds")
+    return on is True and not is_pictures(folder)
+
+
+def rest_words(folder):
+    """Words that a part gets of what the rest of its document says (`context.ROOM`), where the run
+    wants another number; what contraindicates its own drugs keeps its room beside these."""
+    n = read_json(os.path.join(run_of(folder), CONFIG), {}).get("rest_words")
+    return n if type(n) is int and n >= 0 else None
 
 
 def batches(run):
@@ -54,6 +78,17 @@ def batches(run):
         return []
     with open(path, encoding="utf-8") as fh:
         return [x.strip() for x in fh if x.strip()]
+
+
+def limits(run):
+    """{batch: {unit}} of LIMIT.json, or None where there is no limit."""
+    path = os.path.join(run, "LIMIT.json")
+    if not os.path.isfile(path):
+        return None
+    out = collections.defaultdict(set)
+    for batch, unit in read_json(path, []):
+        out[batch].add(unit)
+    return out
 
 
 def add_batch(run, name):
@@ -98,6 +133,15 @@ def bank_for(folder, given=None):
     if not found:
         raise SystemExit("name the bank: --bank, or `bank` in the run's %s" % CONFIG)
     return found
+
+
+def questions_of(folder):
+    """{decision point: its question} of a batch's `ref/points.txt`."""
+    path = os.path.join(folder, "ref", "points.txt")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return dict(x.rstrip("\n").split(" ", 1) for x in fh if " " in x)
 
 
 def references(run):
@@ -185,6 +229,13 @@ def _rows(path, made):
         return None
     finally:
         db.close()
+
+
+def add_lines(path, rows):
+    """Puts JSON lines at the end of a file."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 def write_lines(path, lines):

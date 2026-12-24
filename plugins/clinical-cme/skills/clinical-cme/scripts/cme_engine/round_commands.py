@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The round's commands: answer, save, close."""
 
+import contextlib
 import copy
 import json
 import os
@@ -10,12 +11,15 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
-from .bank_place import own_bank
+from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_place import BANK_OUT, own_bank
+from .bank_start import bank_move_learner, bank_moved_say, signing_start
 from .blueprint import bp_topics, topic_domain
 from .cards import (
+    CARD_RE,
     anki_text,
     card_files,
+    cards_second_reading,
     deck_feedback,
     deck_hold_pulls,
     deck_input,
@@ -31,12 +35,29 @@ from .cards import (
     note_card_sources,
     note_cards_to_sign,
     note_deck_deleted,
+    note_reworded,
+    refresh_signing,
     release_cards,
     requested_at_close,
+    signing_lacks,
     waiting_at_save,
     write_deck,
 )
-from .claims_signing import cards_unsigned_at_close, cards_waiting_at_close, unsigned_cards
+from .claims_checks import checks_key_claims
+from .claims_format import CLAIM_DISPUTED_OUTCOMES
+from .claims_signing import (
+    SIGNING_SETUP,
+    cards_unsigned_at_close,
+    cards_waiting_at_close,
+    cards_wording_at_close,
+    signing_blocked,
+    signing_reminded,
+    signing_reminder_due,
+    to_sign_at_close,
+    unsigned_cards,
+)
+from .claims_used import live_claims, unnamed_sources
+from .claims_wanted import count_wanted, vain_subjects
 from .clock import (
     answer_blocks,
     answer_depth,
@@ -94,7 +115,14 @@ from .lint import (
 )
 from .listen import note_cases
 from .network import suggest_network, take_network
-from .prepared import close_submission, round_paper_notes, round_submission
+from .prepared import (
+    close_submission,
+    round_claims,
+    round_claims_used,
+    round_paper_notes,
+    round_submission,
+    settled_by,
+)
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -105,10 +133,26 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
+from .signatures import (
+    SIGNING_SETTLED,
+    own_signing,
+    signing_answers,
+    signing_here,
+    signing_keep,
+    signing_settled,
+    signing_state,
+)
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
-from .usage import apply_prefs, figures_status, listening_status, podcast_sources
+from .usage import (
+    apply_prefs,
+    claims_first,
+    figures_status,
+    listening_status,
+    podcast_sources,
+    signed_only,
+)
 from .utilities import (
     WORK_FILE,
     CmeError,
@@ -124,12 +168,14 @@ from .utilities import (
     save_text,
     today_from,
 )
+from .websites import websites_offer
 from .work import (
     ANKI_DIR,
     ANKI_FILE,
     ANSWER_MARK_RE,
     ANSWERS_FILE,
     CLOSE_FROM_FILE,
+    EVIDENCE_FOR,
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
     KIT_FOR,
@@ -210,6 +256,26 @@ def prepared_feedback(work, warnings):
             )
         return None
     return out
+
+
+def prepared_words(work, adapted):
+    """How much of the text prepared for the feedback was sent (issue #718): {kind of block:
+    {"blocks", "words", "offered", "sent"}} over the kits, a card apart. `offered`: blocks a draft
+    held; `sent`: the words of those, each by its share in the feedback as sent (block_share), so
+    an estimate. None without a draft (`adapted`) or without blocks."""
+    out = {}
+    for path in (in_work(work, k) for k in KIT_FOR.values()) if adapted else ():
+        for bid, text in parse_blocks(CARD_RE.sub("", read_text(path)))[0].items() if path else ():
+            words, share = len(text.split()), adapted["shares"].get(bid)
+            row = out.setdefault(
+                bid.split()[-1], {"blocks": 0, "words": 0, "offered": 0, "sent": 0}
+            )
+            row["blocks"] += 1
+            row["words"] += words
+            if share is not None:
+                row["offered"] += 1
+                row["sent"] += int(round(words * share))
+    return out or None
 
 
 def under_the_hood_note(work, rnd):
@@ -592,10 +658,20 @@ def cmd_save(args):
         len(figures or []),
         waiting,
     )
+    plan = load_json(plan_path) if plan_path else None
+    cards = cards_second_reading(work, st, sid, today, cards, plan, warnings)  # #773
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
-    made = ((load_json(plan_path) if plan_path else None) or {}).get("prepared") or {}
+    made = (plan or {}).get("prepared") or {}
+    marked = unsigned_cards(st)  # UNSIGNED in the card's text (#756), or on its source line (#840)
     cards = waiting_at_save(
-        st, sid, today, cards, waiting, parse_date(made.get("made")), unsigned_cards(st)
+        st,
+        sid,
+        today,
+        cards,
+        waiting,
+        parse_date(made.get("made")),
+        marked,
+        not marked and not signed_only(st),
     )
     # a case the learner never saw stays out of the log, which the page shows: it comes back
     seen = case_seen(work) or any(is_case(it) for it in rnd.get("items") or [])
@@ -625,8 +701,10 @@ def cmd_save(args):
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    _note_claims_used(doc, work, rnd, warnings, st, sid)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
+    _measured_parts(doc, work, adapted, warnings)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
     sent_deck, fed = _save_deck(deck, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
@@ -690,7 +768,13 @@ def cmd_save(args):
 
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+    if claims_first(st):  # before what the round adds is filed (#842)
+        bank_move_learner(st)
+    settled = signing_state(st).get(SIGNING_SETTLED)
     left = _save_bank(work, st, rnd, saved_at, warnings)
+    _save_answers(work, st)
+    if store_kind(info) == "page" and signing_state(st).get(SIGNING_SETTLED) != settled:
+        refresh_signing(work, st)  # what this round read differently is not in use any more (#842)
     commit(
         work,
         info,
@@ -731,6 +815,48 @@ def _save_bank(work, st, rnd, created, warnings):
         )
         return []
     return [(rel, doc)]
+
+
+def _save_answers(work, st):
+    """The claims the round's keys rest on, for a signing page of the learner's own, which shows
+    them after those behind a card (#841): into the ledger (in place), by id and point."""
+    if not signing_here(st):
+        return
+    parts, cited, figures = round_claims(work) or {}, {}, {}
+    for name in SEALED_FILES:
+        path, part = in_work(work, name), parts.get(name)
+        ids = (part.get("ids") if isinstance(part, dict) else None) or {}  # a key cites by its own
+        keys = (
+            [cid for x in checks_key_claims(read_text(path)).values() for cid in x] if path else []
+        )
+        cited.update(dict.fromkeys(ids.get(cid, cid) for cid in keys))
+        if path and isinstance(part, dict):
+            figures.update((c["id"], c) for c in part.get("figures") or [])
+    points = {c["id"]: c["point"] for c in (_round_points(work) if cited else ())}
+    rows = []
+    for cid in cited:
+        if cid in points:
+            rows.append({"id": cid, "point": points[cid]})
+            if cid in figures:
+                rows[-1]["figure"] = True
+    signing_answers(st, rows)
+    signing_keep(st, [figures[x["id"]] for x in rows if x.get("figure")])
+
+
+def _round_points(work):
+    """The round's own claims, and the bank's that it read again or only cited, as {"id", "point"}."""
+    parts = round_claims(work) or {}
+    for part in parts.values():
+        for kind, key in (("claims", "id"), ("readings", "claim")):
+            for line in (part.get(kind) if isinstance(part, dict) else None) or []:
+                if isinstance(line, dict) and all(
+                    isinstance(line.get(k), str) for k in (key, "point")
+                ):
+                    yield {"id": line[key], "point": line["point"]}
+        held = part.get("held") if isinstance(part, dict) else None
+        for cid, point in (held if isinstance(held, dict) else {}).items():
+            if isinstance(point, str):
+                yield {"id": cid, "point": point}
 
 
 def _for_bank(doc):
@@ -841,6 +967,25 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
             )
 
 
+def _measured_parts(doc, work, adapted, warnings):
+    """Two counts for the choice of how rounds are prepared (issues #718, #551), in the session
+    document only: `prepared_words` and `settled_by`. A fault in them never stops a save, and is
+    said: a missing count would look like a round without a draft."""
+    try:
+        words = prepared_words(work, adapted)
+        if words:
+            doc["prepared_words"] = words
+        paths = [in_work(work, name) for name in EVIDENCE_FOR.values()]
+        steps = settled_by(read_text(p) for p in paths if p)
+        if steps:
+            doc["settled_by"] = steps
+    except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
+        warnings.append(
+            "how much of the prepared text was sent, or what settled the claims, was not counted "
+            "for the log (%s): the round is saved" % type(exc).__name__
+        )
+
+
 def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
     """The parts of the session document beside the transcript, each when the round has it."""
     if reading is not None:
@@ -859,12 +1004,50 @@ def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
         doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
 
 
+def _note_claims_used(doc, work, rnd, warnings, st, sid):
+    """What the round took from the whole claims bank, in the session document alone (#803); of the
+    searches that found nothing, the subjects are counted in the ledger (#805)."""
+    try:
+        used = round_claims_used(work, rnd)
+    except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
+        used = None
+        warnings.append(
+            "what the round took from the claims bank was not noted (%s)" % type(exc).__name__
+        )
+    if not used:
+        return
+    doc["claims_used"] = used
+    with contextlib.suppress(Exception):  # a damaged file stops no save (#612)
+        count_wanted(st, sid, vain_subjects(used))
+    sent = [os.path.join(work, name) for name in (FEEDBACK_QUESTIONS_FILE, FEEDBACK_FILE)]
+    text = "\n".join(read_text(p) for p in sent if os.path.isfile(p))
+    lost = unnamed_sources(used.get("live"), text)
+    if lost:
+        warnings.append(
+            "%d claim(s) used while grading without their source, or its expert-opinion mark, in "
+            "the feedback as sent (claims_search.md): name it to the learner in the next message"
+            % lost
+        )
+
+
+def _note_live_claims(doc, work, info, st, sid):
+    """The searches for a dispute, after the save, join the session document at the close."""
+    if (info.get("saved") or {}).get("session") != sid:
+        return
+    with contextlib.suppress(Exception):  # a damaged file stops no close (#612)
+        live = live_claims(work)
+        if live:
+            doc["claims_used"] = dict(doc.get("claims_used") or {}, live=live)
+            count_wanted(st, sid, vain_subjects({"live": live}))
+
+
 def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
     """What the ledger keeps of the round's released cards: their fact keys, the deck's debts and
     rewrites (a page store), and what each card cites."""
     note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
     plan = load_json(plan_path) if plan_path else None
     note_cards_to_sign(st, sid, cards[0] if cards else [], plan, today)  # signed later (ADR 0042)
+    note_reworded(st, sid, plan)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
     if (
@@ -1001,6 +1184,7 @@ def cmd_close(args):
     elif st["profile"]["podcast_sources"] is None and "listening" in doc:
         st["profile"]["podcast_sources"] = podcast_sources(None)
     _close_doc(doc, md_b, st, sid, res)
+    _note_live_claims(doc, work, info, st, sid)
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]  # one line of the closing message
@@ -1013,12 +1197,32 @@ def cmd_close(args):
     papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
     if papers:
         res["papers"] = papers
-    waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
-    if waiting_cards:
-        res["cards_waiting"] = waiting_cards
-    marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
-    if marked_cards:
-        res["cards_unsigned"] = marked_cards
+    # before the reminder counts and the deck's files are written: a dispute won takes its claim out of
+    # use at once (#842)
+    left = _close_submit(work, st, info, sid, refl, times, today, res)
+    if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
+        signing_settled(st, _claims_lost(work, refl))
+    if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
+        # signing on their own page: one line for what is in use and what waits (#842)
+        set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")
+        to_sign = to_sign_at_close(st) if own_signing(st) and set_up else None
+        if to_sign:
+            res["to_sign"] = to_sign
+        # cards waiting for a signature (#711)
+        waiting_cards = cards_waiting_at_close(st, sid, store_kind(info))
+        if waiting_cards:
+            if to_sign:
+                waiting_cards.pop("line", None)
+            res["cards_waiting"] = waiting_cards
+        # cards marked UNSIGNED in the deck (#756)
+        marked_cards = None if to_sign else cards_unsigned_at_close(st, sid)
+        if marked_cards:
+            res["cards_unsigned"] = marked_cards
+        wording = cards_wording_at_close(st)  # cards no signature releases as they are worded
+        if wording:
+            res["cards_wording"] = wording
+        if to_sign or waiting_cards or marked_cards or wording:
+            signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
@@ -1036,16 +1240,33 @@ def cmd_close(args):
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
-    net = suggest_network(st, today, info)  # sites to add to Allowed websites, at most once a week
-    if net:
-        res["network"] = net
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
     episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
     if episodes_check is not None:
         res["testing_listening"] = episodes_check
-    left = _close_submit(work, st, info, sid, refl, times, today, res)
+    bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
+    signing_start(st, store_kind(info))
+    moved = bank_moved_say(st, store_kind(info))
+    if moved:  # said by a close run again as well
+        info["bank_moved"] = {"session": sid, "line": moved}
+    said = info.get("bank_moved") or {}
+    moved = said.get("line") if said.get("session") == sid else None
+    if moved:
+        res["bank_moved"] = moved
+    # the websites' setup, offered once (#599): at the next close when this one tells of the bank (#842)
+    offer = None if moved else websites_offer(st, today, sid)
+    if offer:
+        res["websites_offer"] = offer
+    # sites to add to Allowed websites, at most once a week, never beside that offer
+    net = None if offer else suggest_network(st, today, info)
+    if net:
+        res["network"] = net
+    if (
+        signing_lacks(st) and store_kind(info) == "page" and not signing_blocked(st)
+    ):  # tried after every round until it is (#842)
+        res["signing_setup"] = SIGNING_SETUP
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
@@ -1107,6 +1328,17 @@ def _item_keys(work, sid):
     if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
         return []
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
+
+
+def _claims_lost(work, refl):
+    """The claims that a dispute the learner won, or that left both views standing, rests on, as the bank
+    knows them: the bank's, and the round's own, which the bank does not list as disputed."""
+    ids = {}
+    for part in (round_claims(work) or {}).values():
+        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
+    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
+    named = [g.get("claim") for g in changes if g.get("outcome") in CLAIM_DISPUTED_OUTCOMES]
+    return [ids.get(cid, cid) for cid in named if isinstance(cid, str)]
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from examples import cme
+from second_reading import verdict_line
 from test_cards import card as kit_card
 from test_claims_checks import bank as plan_claim
 from test_claims_checks import checks, cited_round, folder_with, jsonl, read, write
@@ -826,7 +827,8 @@ def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None
     )  # fmt: skip
     new = [c["id"] for c in claims_ + [new_claim("qc2")] if c["id"].startswith("qc")]
     said = dict(dict.fromkeys(new, "confirmed"), **(verdicts or {}))
-    rows = [dict({"id": i, "verdict": v}, says="other") for i, v in said.items()]
+    by_id = {c["id"]: c for c in claims_ + [new_claim("qc2")] + list(plan)}
+    rows = [verdict_line(by_id[i], v, says="other") for i, v in said.items()]
     write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
@@ -948,7 +950,9 @@ def test_a_released_card_carries_them_to_the_owners_deck_only(tmp_path, config, 
 
 def test_until_the_deck_is_set_up_the_page_shows_no_controls_and_the_step_says_so(tmp_path):
     out, files = carded(tmp_path, ON)
-    assert "signing" not in files["cards/index.json"] and "§8" in out["deck"]["signing"]
+    assert (
+        "signing" not in files["cards/index.json"] and "signing_setup.md" in out["deck"]["signing"]
+    )
     st = {"config": dict(ON), "deck": {"url": URL, "signing": SINCE}}
     for same in (URL + "/", URL + "?x=1", URL + "/#top"):
         cme.write_deck(str(tmp_path), {}, st, "S0002", [{"fact": "w/x/y"}], {"url": same}, DAY)

@@ -82,6 +82,18 @@ Every answer has a sensible default, and everything can be changed later just by
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading
 and settings, and offers the first round.
 
+**Your claims bank.** The page also holds the medical facts behind your rounds, each with its
+source. This bank is yours and private. It starts empty and grows with every round. Settings on the
+page show how many facts it holds and how full it is. If it ever grows large, Claude tells you, and
+can move it to a private GitHub repository of yours.
+
+**Doses and signing.** Two helpers read each dose and threshold in its source, separately, and one
+they agree on is used at once, in answers and on flashcards. No physician has checked it unless you
+sign it. Signing is yours to do, and your responsibility: in the **Signing** view of your page you
+read a fact against its source, then sign it, correct it or reject it. Doses and thresholds in use
+stand first. Your rounds never wait for it. To do without the view, say **turn signing off**. If you
+keep your record in a folder, there is no page to sign on.
+
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each
 answer is graded against the guideline behind it, with the source cited. The round ends with a
@@ -90,6 +102,14 @@ topic comes back. Unless you choose another mix, two kinds of round take turns: 
 questions (about 20 minutes with feedback), then a full case on its own (about 25).
 
 **Next time** just say **quiz me** in a new chat.
+
+**Websites, once, after your first round (six or seven minutes, on a computer).** When your first
+round closes, Claude offers one optional setup: 43 medical websites that a small program in the
+plugin may open to check the facts in your feedback at their source. Say **set up my websites**,
+then or at any time. You add them yourself under **Settings → Capabilities → Allowed websites**,
+one at a time, as Claude shows them; then say **check my websites** and Claude names any you
+missed. The setting lasts. You can skip it: rounds work without it, but more facts may be marked
+"not verified".
 
 ### Full or Economy
 
@@ -116,7 +136,7 @@ mix, always take precedence.
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
 | You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved, and offers the reflection first if it was still to come. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
-| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. The plugin reads its own sources without asking (section 5); a link you give Claude yourself may still be asked about. Preparing rounds overnight (say **prepare my rounds overnight**) keeps the work out of your chat. |
+| Claude stops during or after a round and asks whether it may fetch a web page | Allow it, or deny it: a page that is not read leaves its claim marked not verified. Then say **check my websites**: a site missing from your **Allowed websites** is named, and once you have added it the plugin's own program can read it (section 3). A link you give Claude yourself may still be asked about. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches
@@ -131,9 +151,16 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   own page-fetch tool, so they never stop to ask you about a website. The program asks only
   hosts on the plugin's list, `hooks/fetch_hosts.txt` (regulators, medical societies, journal
   publishers, PubMed), checks every redirect against the same list, and sends no cookies or
-  sign-in; a host your account's network settings do not let through is not read either. A
-  page it cannot read leaves its claim marked not verified. The helpers cannot change that
+  sign-in; a host your account's **Allowed websites** do not let through is not read either
+  (the setup in section 3 adds them). A page it cannot read leaves its claim marked not
+  verified. The helpers cannot change that
   list. Claude reads the sources it checks in your chat itself the same way.
+- **A copy of the messages while a round is open.** So that the log holds your answers and the
+  feedback exactly as they were sent, the plugin keeps each message of that chat in a temporary
+  folder where the chat runs, readable by you alone and sent nowhere, and deletes it when the round
+  is closed. If you leave a round unfinished and go on writing in the same chat, those messages are
+  kept there too, for up to six hours after the round's last step, and stay until a later round
+  starts there; they are never put in the log. In a chat with no round open nothing is kept.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round
@@ -146,9 +173,9 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   and, with flashcards on, your cards are kept. Nobody else sees it unless you share it.
-- **A claims bank of your own**, only if you turned **claims first** on: the medical
-  facts behind your rounds, each with its source, are kept on your Clinical CME page or in a private
-  GitHub repository of yours. Nobody else sees them.
+- **Your own claims bank**: the medical facts behind your rounds, each with its source, are kept on
+  your Clinical CME page, or in a private GitHub repository of yours if you move them there. Nothing
+  of it is sent to the author or to other users. Say **claims first off** to do without it.
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with

@@ -100,7 +100,8 @@ and a file's control characters read as the signs they stand for, `font_signs` a
            whole on the page, so a table the rules cannot read gives no row rather than a wrong
            one; what they miss is for the AI pass (issue #268), which `merge` sets beside them
            (each row then also has `source`, "rule", "ai" or "rule+ai": an agreed reading, and
-           `confirmed`).
+           `confirmed`; one class and level with other figures is no agreement but a disputed
+           row, `dispute_figures`).
            A row that starts inside a sentence is left out, and the abbreviations read on
            after a table's last row are cut (`esc_whole`, issue #321).
     bts    BTS marked statements (issue #263), read by column from pdftotext -layout. strength:
@@ -4797,7 +4798,7 @@ def context_cut(text, context):
     return rest
 
 
-def merge(rule, ai, plain=None, rule_only=True):
+def merge(rule, ai, plain=None, rule_only=True, agreed=None):
     """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
 
     A model row and a rule row are one recommendation when their pages are at most AI_PAGES
@@ -4817,6 +4818,10 @@ def merge(rule, ai, plain=None, rule_only=True):
     words are. `rule_only` False leaves
     out the rule rows the model did not read: where a model read every table, they were found
     to be the rule's misreadings (issues #269, #321); the report counts them all the same.
+
+    `agreed`, a list, is given each agreed row with the model's row it was read alike with. The
+    figures of the two are compared only when both wordings are as the library has them (signs
+    put right, a row read on into another cut): `with_ai` does it with `dispute_figures`.
 
     report: {rule, ai, agree, disagree: [{page, id_text, rule: [class, level], ai: [...]}],
     rule_only, ai_only, ai_unsure, ai_wording, ai_whole}."""
@@ -4868,6 +4873,9 @@ def merge(rule, ai, plain=None, rule_only=True):
         cut = context_cut(row["text"], row.get("context"))
         if cut != row["text"]:  # the sub-heading read into the row's start (issue #348)
             row["heading"], row["text"] = row.get("heading") or row["context"], cut
+        if agreed is not None and row["source"] == "rule+ai":
+            its = context_cut(a["text"], row.get("context"))
+            agreed.append((row, dict(a, text=its)))
         out.append((r["page"], 0, j, row))
     for i, a in enumerate(ai):
         if i in of_ai:
@@ -4921,11 +4929,15 @@ def with_ai(rows, path, family=None, reading=None):
     ai, problems = got.rows, got.problems
     # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
     # stand rather than being left out as unread
-    merged, report = merge(rows, ai, rule_only=not ai)
+    agreed = []
+    merged, report = merge(rows, ai, rule_only=not ai, agreed=agreed)
     report["problems"] = len(problems)
     # the model's rows too; the file is named after the PDF. A rule row with the next one read
     # on is cut where that row starts, now that the model may have read it (issue #334)
-    return tidy(esc_run_on(merged), path, reading), report
+    merged = tidy(esc_run_on(merged), path, reading)
+    tidy([model for _, model in agreed], path, reading)
+    dispute_figures(agreed, report)
+    return merged, report
 
 
 def merge_report(name, report, problems=()):
@@ -4947,6 +4959,10 @@ def merge_report(name, report, problems=()):
         )
     ]
     for d in report["disagree"]:
+        if d.get("kinds"):  # one class and level, other figures (`dispute_figures`)
+            said = (d["page"], ", ".join(d["kinds"]), d["rule"][0], d["rule"][1], d["text"][:70])
+            out.append("  disagree p. %d: %s (%s %s): %s" % said)
+            continue
         out.append(
             "  disagree p. %d: rule %s %s, model %s %s: %s"
             % (d["page"], d["rule"][0], d["rule"][1], d["ai"][0], d["ai"][1], d["text"][:70])
@@ -5234,6 +5250,7 @@ _CERTAINTY_NOISE = re.compile(
 )
 _SQUEEZE_KEEP = re.compile(r"[a-z0-9<>≤≥=±×%μ+]")
 _DASHES = "\u2010-\u2015\u2212-"
+_MINUS = tuple("\u2010\u2011\u2012\u2013\u2014\u2015\u2212-")
 # a wording's figures and signs as `_squeezed` keeps them: a range's dash between two figures
 # ("="), a decimal point ("2.5" is not "25"; "2·5" and "2,5" are "2.5"), a minus before a
 # figure ("-2.5" is not "2.5"); any other character alone, kept or not by _SQUEEZE_KEEP
@@ -5417,6 +5434,76 @@ def wording_differs(rule_text, ai_text, family=None):
             return "figures"
         kind = "words"
     return kind
+
+
+# the figures of an ESC recommendation, and the signs that go with them; a minus only before a
+# figure and after no figure (a range's dash is none)
+_FIGURE = re.compile(r"[<>≤≥=±×%%μ+]|(?<![\w.,·%%])[%s]\s?(?=\d)|\d+(?:[.,·]\d+)*" % _DASHES)
+_REF_LIST = r"\d{1,4}[a-z]?(?:\s?[,.%s]\s?\d{1,4}[a-z]?)*" % _DASHES
+# Reference numbers in the rule's wording of an ESC row: in brackets ("[178, 206, 317-319]");
+# set on a word or a sentence's end ("axles419a", "axles.401,402"); or after their footnote
+# letter ("and c 314-318 loose", "gearsc,12,22"), an "a" only with its comma. A number with a
+# unit after it is a dose or a measure, never a reference; one that stands alone among the words
+# may be either, and is not taken for one.
+ESC_REFS = re.compile(
+    r"\[\s?%(refs)s\s?\]"
+    r"|(?:(?<=[^\W\d_]),?|(?<=[^\W\d_][.,;:)\]])|(?<=\.\.)|(?<=[%%)\]][.,;:])"
+    r"|(?<=[\s.,;)\]])(?:[a-h],|[b-h]\s))%(refs)s(?=[\s.,;:)]|$)"
+    r"(?!\s?(?:%%|°|/|[µμmkn]?(?:g|mol|m|L|l|U|s)\b|IU\b|mm|cm|mEq|bpm|beats|units?\b"
+    r"|(?:min|hour|day|week|month|year)))" % {"refs": _REF_LIST}
+)
+
+
+def _figures(text, refs=None):
+    """[(figure, ref)] of a wording in order: its numbers ("2·5" as "2.5", "10,000" as "10000")
+    and signs, each with whether it stands inside a match of `refs`."""
+    text = _nfkc(text)
+    spans = [m.span() for m in refs.finditer(text)] if refs else []
+    out = []
+    for m in _FIGURE.finditer(text):
+        said = m.group().strip()
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+", said):
+            said = said.replace(",", "")
+        said = "-" if said in _MINUS else re.sub(r"[,·]", ".", said)
+        out.append((said, any(a <= m.start() and m.end() <= b for a, b in spans)))
+    return out
+
+
+def figures_differ(rule_text, ai_text):
+    """Whether two readings of one ESC recommendation differ in a figure: a number, a comparison
+    sign, a plus, a minus or a per cent that stands in one and not in the other, or in another
+    order. Reference numbers in the rule's wording (ESC_REFS) are passed over where the model's
+    has none, as its brief tells it to leave them out; a figure only the model has never is."""
+    theirs = [f for f, _ in _figures(ai_text)]
+    at = {0}  # how many of the model's figures the rule's so far may have used up
+    for figure, ref in _figures(rule_text, ESC_REFS):
+        at = {i + 1 for i in at if theirs[i : i + 1] == [figure]} | (at if ref else set())
+    return len(theirs) not in at
+
+
+def dispute_figures(agreed, report):
+    """The agreed rows of `merge` (`agreed`: [(row, the model's row)], both as the library has
+    them) whose figures differ (`figures_differ`) made what they are: two readings that disagree.
+    Such a row keeps the rule's wording ("rule", unconfirmed) and is **disputed**, its kind
+    "figures" and the model's wording its `second_text`, as `second_merge` disputes one; the
+    report counts it under `disagree`, no longer under `agree`."""
+    for row, model in agreed:
+        if not figures_differ(row["text"], model["text"]):
+            continue
+        grade = [model["class"], model["level"]]
+        row.update(source="rule", confirmed=0, disputed=["figures"], second_text=model["text"])
+        row["second_strength"], row["second_level"] = reading_grade(row, "esc")
+        report["agree"] -= 1
+        report["disagree"].append(
+            {
+                "page": row["page"],
+                "kinds": ["figures"],
+                "text": row["text"],
+                "rule": list(grade),
+                "ai": grade,
+            }
+        )
+    report["disagree"].sort(key=lambda d: d["page"])
 
 
 def _covered(text, others, family, least=SECOND_PIECE):
@@ -7079,7 +7166,10 @@ def main_merge(argv):
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     ai, problems = ai_rows(answer)
-    rows, report = merge(rule, tidy(ai, args.pdf, reading), plain)
+    agreed = []
+    rows, report = merge(rule, tidy(ai, args.pdf, reading), plain, agreed=agreed)
+    esc_run_on(rows)  # as `with_ai` does before the figures are compared
+    dispute_figures(agreed, report)
     report["problems"] = len(problems)
     print(merge_report(os.path.basename(args.pdf), report, problems))
     if args.json:

@@ -10,7 +10,7 @@ import pytest
 from conftest import load_script
 from test_evidence import ei
 from test_passage_claims import filler, make_library
-from whole_pass import alike, base, sorting, state, units
+from whole_pass import alike, base, filing, sorting, state, units
 
 wc = load_script("whole_claims")
 
@@ -42,11 +42,15 @@ def blueprint(tmp_path):
 
 
 @pytest.fixture
-def batch(tmp_path):
+def batch(tmp_path, monkeypatch):
+    # who may be filed into, and the trial that must come first, are test_whole_trial.py's
+    monkeypatch.setattr(filing, "why_not_private", lambda bank: None)
+    monkeypatch.setattr(filing, "not_closed", lambda folder, useful_first: None)
     pages = ["Title page.", "Sprocketol 5 mg daily. " + filler(1), "Lever rust. " + filler(2), ""]
     index = make_library(tmp_path, [(TAG, 2031, pages, {})], []) + "/_index"
     bank = tmp_path / "bank"
     (bank / "claims" / "WID").mkdir(parents=True)
+    (bank / "check.py").write_text("", encoding="utf-8")
     source = {"title": TAG, "body": "WS", "year": 2031}
     sources = tmp_path / "sources.json"
     sources.write_text(json.dumps({TAG: dict(source, url=URL)}), encoding="utf-8")
@@ -162,6 +166,19 @@ def test_a_line_the_bank_or_the_pass_would_refuse_fails(batch, capsys, change, w
     assert not batch.rows("r1/D000-01.jsonl")
 
 
+def test_a_cut_off_whose_sign_is_lost_on_its_page_fails(batch, capsys, monkeypatch):
+    batch.units()
+    lib = base.pc.Library
+    whole = lib.pages
+    line = dict(DOSE, statement="Halve sprocketol where the widget count is under 30.")
+    for sign, code in (("\ufffd", 1), ("<", 0)):
+        page = "The dose is cut at a count %s 30 of them." % sign
+        monkeypatch.setattr(lib, "pages", lambda self, doc, p=page: [whole(self, doc)[0], p])
+        capsys.readouterr()
+        assert batch.read(line) == code
+        assert ("the sign before 30 on page 2" in capsys.readouterr().out) is bool(code)
+
+
 def test_a_checked_line_becomes_a_full_claim(batch):
     batch.to_review(DOSE, PLAIN)
     first = batch.rows("r1/D000-01.jsonl")[0]
@@ -222,7 +239,8 @@ def test_one_reviewers_fault_sends_the_claim_to_new_reviewers_as_rewritten(batch
     batch.to_review(DOSE)
     fixed = "In adults short of widgets, start sprocketol with 5 mg once daily, taken with food."
     batch.votes(1, "A", {"n": 1, "v": "ok"})
-    batch.votes(1, "B", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": fixed}})
+    fix = {"n": 1, "v": "fix", "why": "condition", "to": {"statement": fixed}, "from": 2}
+    batch.votes(1, "B", fix)
     assert batch.settle(1) == 0
     assert not batch.finals()
     assert [c["statement"] for c in batch.rows("r2/D000-01.jsonl")] == [fixed]

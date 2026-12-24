@@ -274,23 +274,26 @@ window.Folio = (function(){
     // for showing only, never for writing from: {data, copy}
     async peek(path){ const d = await db.open(), s = await inTime(d.doc(path).get()); return {data: s && s.exists ? s.data() : null, copy: isCopy(s)}; },
     // All documents of a collection, in the order of their `id` field, in pages (a query gives at most
-    // 1000). The array's `copy` says that some of it came from the copy this device kept.
+    // 1000). The array's `copy` says that some of it came from the copy this device kept. {key: another field
+    // that every document has}; {ids: true}: each with the name it is stored under, as `_id`.
     async list(name, opts){
-      const o = opts || {}, out = [], PAGE = 500, d = await db.open();
-      let after = null;
+      const o = opts || {}, out = [], PAGE = 500, key = o.key || "id", d = await db.open();
+      let after = null, op = key === "id" ? ">" : ">=";   // another field may stand in more than one document
+      const had = new Set();
       out.copy = false;
       for (;;) {
-        let q = d.collection(name).orderBy("id");
-        if (after !== null) q = q.where("id", ">", after);
+        let q = d.collection(name).orderBy(key);
+        if (after !== null) q = q.where(key, op, after);
         const ask = () => q.limit(PAGE).get();
         const snap = o.fresh ? await db.fresh(ask, o.ms) : await inTime(ask(), o.ms);
         if (!isSure(snap)) out.copy = true;
         const docs = snap && snap.docs ? snap.docs : [];
-        for (const x of docs) { const v = x.data(); if (v && typeof v === "object") out.push(v); }
+        for (const x of docs) { const v = x.data(); if (had.has(x.id)) continue; had.add(x.id); if (v && typeof v === "object") out.push(o.ids ? Object.assign({}, v, {_id: x.id}) : v); }
         if (docs.length < PAGE) return out;
         const last = docs[docs.length - 1].data();
-        if (!last || typeof last.id !== "string" || last.id === after) return out;
-        after = last.id;
+        if (!last || typeof last[key] !== "string" || last[key] === after && op === ">") return out;
+        op = key === "id" || last[key] === after ? ">" : ">=";    // a whole page of one value: on past it
+        after = last[key];
       }
     },
     set: (path, data, o) => inTurn(path, () => write(path, data, o)),
@@ -512,7 +515,7 @@ window.Folio = (function(){
   // Addresses: "" (home), a view's name, or <name>-<arg> for the four that show one thing.
   const HOME = "home", PARENT = {deck: "cards", session: HOME, review: "reviews", area: "blueprint", origin: "blueprint"};
   const ONE = ["session", "review", "area", "origin"];
-  const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "preferences"].concat(ONE);
+  const NAMES = [HOME, "cards", "deck", "progress", "blueprint", "library", "reviews", "signing", "preferences"].concat(ONE);
   const allHere = new Promise(res => document.readyState === "complete" ? res() : document.addEventListener("DOMContentLoaded", res, {once: true}));      // every script has run, or could not be had
   const views = Object.create(null);
   function view(name, def){ views[name] = def; }

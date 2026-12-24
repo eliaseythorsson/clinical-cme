@@ -57,15 +57,15 @@ as a round's start has them, and later commands take only `--work <work>`. No le
 
 | Reference | Read when |
 |---|---|
-| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/spotify.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/deck_own.md`, `references/preparing.md`, `references/unprepared.md`, `references/live_findings.md`, `references/claims_search.md`, `references/claims_bank.md`, `references/claims_bank_move.md` | In a round, only when `next.read` names one (`claims_search.md`: when `next.verify` sends you to the claims bank) (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
+| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/coding_cause.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/spotify.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/deck_own.md`, `references/preparing.md`, `references/unprepared.md`, `references/live_findings.md`, `references/claims_search.md`, `references/claims_bank.md`, `references/claims_bank_move.md`, `references/signing_setup.md` | In a round, only when `next.read` names one (`claims_search.md`: when `next.verify` sends you to the claims bank) (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
 | `references/disputes.md` | The learner's words: a disputed grade or teaching point, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; never the learner ending the round). Label the message; `turn` names the section |
 | `references/requests.md`, `references/phone_icon.md` | "Make a card for …" in a round (§4: label it `card-request`); any request that is not a round (§1); testing mode (§2); case first, a topic or a mix for one round (§3); `phone_icon.md` for "put it on my phone": an app, an icon or a home-screen shortcut for the page |
 | `references/store.md` | Before the first message only when a step of "Starting a round" fails or the store is not the page; setup, a failed save, recovery, export |
-| `references/prepare_only.md`, `references/onboarding.md`, `references/phone_icon.md`, `references/missing_tools.md`, `references/backfill.md` | "Prepare only" sessions and overnight preparation; first run, settings at setup, FAQ (`onboarding.md` §5); the page as an icon on the phone; a tool missing (the message to send); cards from past rounds |
+| `references/prepare_only.md`, `references/onboarding.md`, `references/phone_icon.md`, `references/websites_setup.md`, `references/missing_tools.md`, `references/backfill.md` | "Prepare only" sessions and overnight preparation; first run, settings at setup, FAQ (`onboarding.md` §5); the page as an icon on the phone; `websites` printed by `open` or `start`, or "set up my websites", "check my websites" (`websites_setup.md`, never in place of a round); a tool missing (the message to send); cards from past rounds |
 | `references/commands.md`, `references/work_folder.md`, `references/round_clock.md`, `references/spacing.md`, `references/spacing_theme.md`, `references/spacing_policy.md`, `references/round_forms.md`, `references/reflection_form.md`, `references/state_layout.md`, `references/state_settings.md`, `references/state_session.md`, `references/state_usage.md`, `references/page_state.md`, `references/prepared_round.md`, `references/guideline_records.md`, `references/ledger_mapping.md` (index: `references/state_schema.md`) | Only the one file needed: a command (`commands/<command>.md`, as `commands/save.md`; `commands.md` only for every command's options), a work file (`work_folder.md`), the round's clock (`round_clock.md`), spacing (`spacing.md`), a block or the theme (`spacing_theme.md`), a spacing setting (`spacing_policy.md`), a form that is unclear (`round_forms.md` the grading form, `reflection_form.md` the reflection), a ledger field (`state_layout.md`; a setting or the profile `state_settings.md`, a session entry `state_session.md`, its `usage` `state_usage.md`), the page or its settings (`page_state.md`), the prepared round (`prepared_round.md`), guideline tags (`guideline_records.md`); `ledger_mapping.md` is the maintainer's |
 | `references/progress_review.md`, `references/review_guideline_check.md`, `references/analysis_framework.md`, `references/analysis_sources.md` | A review, once the learner takes it up or asks for one (never to offer it): `progress_review.md` with `review_guideline_check.md`; `analysis_framework.md` (the deep review, §2) only once they chose the deep analysis; `analysis_sources.md` only when they ask for a reference |
 | `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_kits_claims.md`, `references/standards_kits_hood.md`, `references/standards_kits_figures.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_basis.md`, `references/standards_cards.md`, `references/standards_cards_writing.md`, `references/standards_cards_rewrite.md`, `references/standards_evidence.md`, `references/standards_lint.md`, `references/standards_lint_claims.md`, `references/standards_checks.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`, `references/author_library.md`, and `references/author_claims.md` for a round prepared ahead with `claims_first` on), `references/case_design.md` (with `references/question_design.md`, `references/case_formats.md`) | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
-| `references/evidence_check.md`, `references/checker_rules.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then the other routes (`checker_rules.md` §2, with the rules every checker works to); figures only with finding lines (`references/evidence_figures.md`); the rows of a learner's library only when `evidence-match` prints `read` (`references/evidence_rows.md`), the scopes `keys` and `cards` only when the brief names one (`references/evidence_scope.md`); how you check evidence yourself (`references/evidence_self_check.md`, with this file); the tag checker's brief. With `claims_first` on, preparing ahead, one checker for the round instead (`references/round_check.md`), which runs the three checks' briefs in order: `references/solver.md`, `references/claims_check.md`, `references/item_check.md` |
+| `references/evidence_check.md`, `references/checker_rules.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then the other routes (`checker_rules.md` §2, with the rules every checker works to); figures only with finding lines (`references/evidence_figures.md`); the rows of a learner's library only when `evidence-match` prints `read` (`references/evidence_rows.md`), the scopes `keys` and `cards` only when the brief names one (`references/evidence_scope.md`); how you check evidence yourself (`references/evidence_self_check.md`, with this file); the tag checker's brief. With `claims_first` on, preparing ahead, one checker for the round instead (`references/round_check.md`), which runs the three checks' briefs in order: `references/solver.md`, `references/claims_check.md`, `references/item_check.md`; a figure read twice: `references/figure_form.md`, `references/figure_readings.md` |
 | `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its small files (topic cards, confirmed rows) into the work folder at the start, its index only on a miss; the papers list at the close |
 
 ## Roles: who writes, who grades, who checks
@@ -133,13 +133,13 @@ folder, files what you give it, takes the engine's steps and prints `phase` and 
 what `next` holds, in its order: start its `helpers`; read its `read`; open its `open`; `verify`;
 mark the form in `mark`; write the files in `write`; correct what `fix` names; send what `send`
 describes (with `say`'s lines as each `as` says, `present` exactly as printed, Stage 2 from
-`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole
-reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
-marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
-message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
---printed` (nothing on standard input: the engine files its own `present` text; only for a message
-that held `present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix`
-fires), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
+`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole reply);
+publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the marks, files or
+fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the message just sent, on
+standard input, exactly as sent, straight after sending), `turn --sent --printed` (no standard input: the
+engine files its own `present` text; only for a message that held `present` unchanged: one you changed goes,
+as sent, to plain `turn --sent`, so its `fix` fires), `turn --sent --as-sent` (no standard input: the app's
+copy is filed; refused, do as it says), `wait` (the learner's next message; `expect`: its labels) or `done`.
 `keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
 `start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
@@ -191,10 +191,10 @@ request → `requests.md`.
 
 ### Every message from the learner: label it, file it first
 
-Read each message and give it one **label**; file it with `turn --label <label>` (the message on
-standard input, exactly as written) before anything else in the turn: it times the round. An
-answer to a first message never filed with `turn --sent` files that message too, at the time it
-was printed: never file it with `turn --sent` once the answer has come.
+Give each message one **label**; file it with `turn --label <label>` (the message on standard input,
+exactly as written; or as the last `next.file` says, nothing typed) before anything else in the turn:
+it times the round. An answer to a first message never filed with `turn --sent` files that message
+too, at the time it was printed: never file it with `turn --sent` once the answer has come.
 
 | Label | The message |
 |---|---|
@@ -254,7 +254,7 @@ that fails or says "update the plugin": never report it saved or retype a ledger
 ## Boundaries
 
 - Cases are fictional. Never request or store patient-identifiable information; if the learner
-  pastes some, do not save it, and write `[removed: identifiable information]` in the log.
+  pastes some, do not save it, and write `[removed: identifiable information]` in the log (typed, never `--as-sent`).
 - Original items only: no copyrighted question banks or case records; paraphrase, quote briefly.
 - Self-directed learning, not accredited CME. Content can contain errors; cite sources.
 - Professional, collegial tone; specific and honest grading rather than flattery.

@@ -56,7 +56,7 @@ def test_the_fetch_says_where_to_save_the_signatures_and_removes_an_older_file(t
 
 
 def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
-    w = learner(tmp_path, claims_signing=SLUG)
+    w = learner(tmp_path, claims_signing=SLUG, signed_only=True)
     sid = plan_subtopics(w)[0][0]
     bank_file(
         w,
@@ -96,6 +96,8 @@ def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
         "merged": 1,
         "skipped": 4,
         "private_passages": 0,
+        "to_bank": 0,  # the weekly task takes those of a separate page
+        "by_action": {"sign": 4, "dispute": 1, "withdraw": 2},  # to set against the page (#775)
     }
     got, aside = plan_claims(w)
     assert got["d1"]["standing"] == "signed" and got["d1"]["signed"] == "2026-12-14"
@@ -184,7 +186,7 @@ def test_a_signature_is_merged_by_the_moment_it_was_made():
 
 
 def test_no_file_reads_the_bank_as_merged_and_a_file_not_json_is_refused(tmp_path):
-    w = learner(tmp_path, claims_signing=SLUG)
+    w = learner(tmp_path, claims_signing=SLUG, signed_only=True)
     sid = plan_subtopics(w)[0][0]
     bank_file(w, sid, [claim("d1", sid, "corroborated", kind="dose")])
     claims(w)
@@ -195,6 +197,7 @@ def test_no_file_reads_the_bank_as_merged_and_a_file_not_json_is_refused(tmp_pat
         "merged": 0,
         "skipped": 0,
         "private_passages": 0,
+        "to_bank": 0,  # the weekly task takes those of a separate page
     }
     assert not plan_claims(w)[0]["d1"]["uses"]["key"]
     signed_file(w, "<html>sign in</html>")

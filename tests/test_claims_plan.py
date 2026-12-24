@@ -13,6 +13,7 @@ import pytest
 
 from conftest import SKILL, load_script
 from examples import cme
+from second_reading import keep_forms
 from test_guideline_tags import Learner
 from test_turn_prepare import DAY, turn
 
@@ -36,8 +37,11 @@ def claim(cid, point, standing, **fields):
     return out
 
 
-def learner(tmp_path, **config):
+def learner(tmp_path, twice=(), **config):
+    """`twice`: bank claims whose figures two readers of earlier rounds have read alike (#840)."""
     w = Learner(tmp_path / "w").setup(tmp_path, config=dict({"claims_first": True}, **config))
+    if twice:
+        keep_forms(w.store("data", "state.json"), *twice)
     w.open(today=DAY)
     w.run_json("--today", DAY, "prepare", "--work", w.path)
     return w
@@ -98,7 +102,8 @@ def two_subtopics(w):
 
 
 def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
-    w = learner(tmp_path)
+    dose = dict(kind="dose", statement="Give 5 mg daily.")
+    w = learner(tmp_path, twice=[claim("c8", "", "corroborated", **dose)])
     first, others, plan = two_subtopics(w)
     rows = [
         claim("c1", first, "checked"),
@@ -109,31 +114,33 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
         claim("c6", first, "lapsed", kind="recommendation"),
         claim("c7", first, "corroborated", kind="dose"),
     ]
+    rows.append(claim("c8", first, "corroborated", **dose))
     bank_file(w, first, rows)
     claims(w)
     out = claims(w, "--fetched")
     assert out["standing"] == {
         "checked": 1,
-        "corroborated": 2,
+        "corroborated": 3,
         "signed": 1,
         "contested": 1,
         "withdrawn": 1,
         "lapsed": 1,
     }
-    assert out["claims"] == 5 and out["set_aside"] == 2  # contested: offered, read again
+    assert out["claims"] == 6 and out["set_aside"] == 2  # contested: offered, read again
     assert out["items"] == 2 and out["without_bank_file"] == 1  # the mcq has no sub-topic
     doc = w.read_json("next", "claims_plan.json")
     assert doc["kind"] == "claims_plan"
     item = next(i for i in doc["items"] if i["subtopic"] == first)
     got = {c["id"]: c for c in item["claims"]}
-    assert set(got) == {"c1", "c2", "c3", "c4", "c7"}
+    assert set(got) == {"c1", "c2", "c3", "c4", "c7", "c8"}
     use = {cid: (c["uses"]["teach"], c["uses"]["key"], c["uses"]["card"]) for cid, c in got.items()}
     assert use == {
         "c1": (True, False, False),  # checked: teach only
         "c2": (True, True, True),  # corroborated, tier 1 mechanism
         "c3": (True, True, True),  # a signed dose
         "c4": (False, False, False),  # contested: nothing until read again
-        "c7": (True, False, False),  # a dose not signed
+        "c7": (True, False, False),  # a dose not signed, of which no two forms are known (#840)
+        "c8": (True, True, True),  # a dose not signed, two readers' forms agreeing (#840)
     }
     # contested: always read again, and once confirmed it may carry the key (issue #422)
     assert got["c4"]["reread"] is True and got["c4"]["reread_why"] == "contested"
@@ -141,7 +148,8 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
     for c in got.values():  # what each may do once confirmed, given only when it is read again
         assert ("if_confirmed" in c) is c["reread"] and ("reread_why" in c) is c["reread"]
     assert any("a later round reads it again" in why for why in got["c1"]["uses"]["why"])
-    assert any("signed" in why for why in got["c7"]["uses"]["why"])
+    assert got["c8"]["uses"]["why"] == []
+    assert any(cme.claim_why_waits(why) for why in got["c7"]["uses"]["why"])
     assert got["c2"]["applies"] == "point 2" and got["c1"]["applies"].startswith("every point")
     assert got["c1"]["statement"] and got["c1"]["url"] == "https://example.org/c1"
     aside = {c["id"]: c["standing"] for c in item["set_aside"]}
@@ -150,16 +158,30 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
     # a sub-topic claim holds for each point, a point's claim for that point only
     pts = {p["point"]: p["claims"] for p in item["points"]}
     assert pts == {
-        first + "#1": ["c1", "c3", "c4", "c7"],
-        first + "#2": ["c1", "c2", "c3", "c4", "c7"],
-        first + "#3": ["c1", "c3", "c4", "c7"],
+        first + "#1": ["c1", "c3", "c4", "c7", "c8"],
+        first + "#2": ["c1", "c2", "c3", "c4", "c7", "c8"],
+        first + "#3": ["c1", "c3", "c4", "c7", "c8"],
     }
     # a sub-topic with no bank file: an empty list, not an error
     for other in others:
         entry = next(i for i in doc["items"] if i["subtopic"] == other)
         assert entry["claims"] == [] and entry["set_aside"] == []
     # the lint knows the ids in use, never those set aside
-    assert cme.folder_claim_ids(w.p("next")) == {"c1", "c2", "c3", "c4", "c7"}
+    assert cme.folder_claim_ids(w.p("next")) == {"c1", "c2", "c3", "c4", "c7", "c8"}
+
+
+def test_a_claim_of_a_point_newer_than_the_ledgers_blueprint_holds_for_the_subtopic(tmp_path):
+    # issue #808: a ledger keeps its own blueprint, and here it has three points
+    w = learner(tmp_path)
+    first = two_subtopics(w)[0]
+    bank_file(
+        w, first, [claim("c1", first + "#4", "checked"), claim("c2", first + "#3", "checked")]
+    )
+    claims(w)
+    claims(w, "--fetched")
+    item = w.read_json("next", "claims_plan.json")["items"][0]
+    assert [c["applies"] for c in item["claims"]] == ["every point of the sub-topic", "point 3"]
+    assert [p["claims"] for p in item["points"]] == [["c1"], ["c1"], ["c1", "c2"]]
 
 
 def test_a_file_that_fails_the_format_is_left_out_whole_and_counted(tmp_path):

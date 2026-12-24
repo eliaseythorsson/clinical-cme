@@ -431,7 +431,7 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    for name in ("turn.py", "turn_sent.py"):  # turn_sent.py: a part of it, loaded from beside it
+    for name in ("turn.py", "turn_sent.py", "turn_copies.py"):  # parts of it, loaded from beside it
         path = os.path.join(SKILL, "scripts", name)
         assert os.path.isfile(path)
         src = Path(path).read_text(encoding="utf-8")
@@ -723,11 +723,28 @@ def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
     assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]
 
 
-def test_nothing_is_fetched_while_the_learner_answers(tmp_path):
-    """#839: the public bank's bundle was, for a search while grading (#801); nothing brings the
-    whole of a bank of one's own yet (#844)."""
+def test_nothing_is_fetched_while_the_learner_answers_but_a_repository(tmp_path):
+    """#839: the public bank's bundle was, for a search while grading (#801). A bank on the page, or
+    none, has nothing to bring; a repository's is below (#844)."""
     for name, on in (("on", True), ("off", False)):
         (tmp_path / name).mkdir()
         t = Turns(tmp_path / name).setup(config={"claims_first": on})
         nxt = play(t, until="asked")["sent_first"]["next"]
         assert "fetch" not in nxt and nxt["then"] == "wait"
+
+
+@pytest.mark.parametrize("bank, want", [("ann/widget-bank", "ann/widget-bank"), ("page", None)])
+def test_a_bank_in_a_repository_is_brought_while_the_learner_answers(tmp_path, bank, want):
+    """#844: after the first message the learner's repository is brought again. A bank on the page is
+    searched as it is here: nothing to fetch."""
+    t = Turns(tmp_path).setup(config={"claims_first": True})
+    path = os.path.join(t.store(), "data", "state.json")
+    st = json.loads(Path(path).read_text(encoding="utf-8"))
+    st["config"]["claims_bank"] = bank  # as `settings` leaves it once the bank was asked about
+    Path(path).write_text(json.dumps(st), encoding="utf-8")
+    nxt = play(t, until="asked")["sent_first"]["next"]
+    assert nxt["then"] == "wait"
+    if want is None:
+        assert "fetch" not in nxt
+    else:
+        assert want in nxt["fetch"]["run"] and "curl" not in nxt["fetch"]["run"]

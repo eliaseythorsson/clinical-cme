@@ -5,6 +5,47 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.2.1
+
+- The link to the inbox of the shared claims bank is gone, as that bank is (#839). It was only ever shown to its owner.
+
+## Page update 6.2.0
+
+- **The whole claims bank in the Signing view when it lies in a private repository** (#775, #841), for a bank
+  whose weekly task puts its list beside the page. Doses in use and unsigned come first, then claims in doubt with
+  every reading, claims that cards wait for, edits suggested from your comments, and the rest, ten at a time.
+- Find any claim by its words, source, area, kind or standing, a signed one too, and correct it with **Edit and
+  sign**. A comment and a source text can be kept with a claim; they stay on your page.
+- A signature counts only for the exact words that were on the screen. When the claim has been changed since, it is
+  shown again as it is now.
+- A signature settles a doubt only when every reading and dispute behind it was on the screen. They are now shown, also
+  for a bank on this page.
+- The page then holds your whole claims bank. The view says what to do before you share it.
+- What you signed and your bank does not hold yet stands at the end of the view, with its Undo.
+
+## Page update 6.1.1
+
+- **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and
+  how signing is set. New learners get a bank at setup; everybody else at the end of their next round, with a
+  message that says so.
+- **Signing** comes with the bank, for everybody with a page. Two helpers read each dose and threshold
+  separately, and one they agree on is used at once; no physician has checked it unless you sign it. Those in
+  use and not signed now stand first in the view, then the claims that cards wait for. The view says what to look for when you check one. Rounds never wait for a
+  signature. The reminder comes at most once in seven days. Say "turn signing off" to do without it.
+- Signing: the view opens as soon as it is set up, before there is a card too. A fact read in one round is called
+  "Checked against its source in one round".
+
+## Page update 6.1.0
+
+- **Signing** (#841): a view where you sign, correct, mark wrong or reject the claims of your own claims bank, those
+  that cards wait for first, then those behind your cards. It is optional; ask "set up signing on my page" to begin. In Deck options,
+  **Sign claims** opens it.
+- What you sign is counted and summed on the page, so that a slip when it is read is noticed (#775).
+
+## Page update 6.0.4
+
+- The Anki file says beside each card's source whether a physician has signed the fact, as the page does (#840).
+
 ## Page update 6.0.3
 
 - **Up to three episodes for each point you missed**, when that many are good (#815). An episode or a reading

@@ -5,7 +5,7 @@
 its library, copy test and duplicate score, and the weekly task its `editions`.
 
 Issue #442 (after the pilot #435 and batch 2 #440). The claims bank
-(`eliaseythorsson/clinical-cme-claims`) holds facts in our own words, each with its source and
+holds facts in our own words, each with its source and
 page. The passage-claims pass writes such claims from the explanatory text of the owner's
 guideline library, near each decision point's topic-card recommendations: doses, timing,
 monitoring, test accuracy, trial results, epidemiology and mechanism, the facts a clinician needs
@@ -15,13 +15,16 @@ every mechanical step; readers write the claims, and an independent checker samp
 any pull request.
 
 It ran as one step of the weekly scheduled task (spec #454), about 60 points a week, until
-2026-12-23. This page is the procedure and the briefs as they were.
+2026-12-23. This page is the procedure and the briefs as they were, but for the bank: it was the public
+one, retired on 2026-12-24 (#846), and is now the owner's private repository, `<private bank>` below. Where a
+step opens a pull request with auto-merge, commit on a branch and push with the bank's own
+`tools/bank_push.py` instead (ADR 0049).
 
 **The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold guideline text, so they are built, read and kept in a work folder in the session's workspace, outside every repository, and never committed. What the tool prints, the gaps report, the reports of readers and checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words; they stay in the work folder until the domain's pull request to the bank.
 
 ## The procedure
 
-The pass runs in a cloud session (a scheduled task or a chat), from the text in the private repository, not from the PDFs. The session needs two repositories: the private `eliaseythorsson/cme-library` (read) and the bank `eliaseythorsson/clinical-cme-claims` (push). Check them as `docs/tasks/README.md`, "Preflight" does (#516): `git ls-remote https://github.com/eliaseythorsson/cme-library index` prints a hash, and `gh api repos/eliaseythorsson/clinical-cme-claims --jq .permissions.push` prints `true`. A scheduled run cannot add a repository (#761): a check that fails stops it. In a chat, a check that fails is retried once after attaching that repo with `add_repo`, if the tool is there. If one is still missing, say which in one line and stop.
+The pass runs in a cloud session (a scheduled task or a chat), from the text in the private repository, not from the PDFs. The session needs two repositories: the private `eliaseythorsson/cme-library` (read) and the bank `<private bank>` (push). Check them as `docs/tasks/README.md`, "Preflight" does (#516): `git ls-remote https://github.com/eliaseythorsson/cme-library index` prints a hash, and `gh api repos/<private bank> --jq .permissions.push` prints `true`. A scheduled run cannot add a repository (#761): a check that fails stops it. In a chat, a check that fails is retried once after attaching that repo with `add_repo`, if the tool is there. If one is still missing, say which in one line and stop.
 
 Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` the batch folder (never inside a clone):
 
@@ -45,14 +48,14 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
   library folder, as before; that is for the owner's Mac.)
 
 1. **The bank, fresh.** Put a checkout of the bank's current `main` at
-   `$B/bank/clinical-cme-claims-main`: clone `eliaseythorsson/clinical-cme-claims` into
-   `$W/clinical-cme-claims` once, then `git -C $W/clinical-cme-claims fetch origin main` and
-   `git -C $W/clinical-cme-claims archive origin/main | tar -x -C $B/bank/clinical-cme-claims-main`
+   `$B/bank/main`: clone `<private bank>` into
+   `$W/bank` once, then `git -C $W/bank fetch origin main` and
+   `git -C $W/bank archive origin/main | tar -x -C $B/bank/main`
    (into an empty folder, made with `mkdir -p`). Every later step reads
    it; refresh it again before step 7.
 2. **Select** the points:
    `python3 $B/tools/passage_claims.py select --from-index $X --bank
-   $B/bank/clinical-cme-claims-main -n 100 --prefer ID,PULM --exclude <earlier batches'
+   $B/bank/main -n 100 --prefer ID,PULM --exclude <earlier batches'
    points.json> --out $B/points.json`.
    It takes points with no passage claim (`pas-`) in the bank and at least one named source in
    the library, the `--prefer` domains first, in the order the seed (`--seed`) draws. A `nbr-`
@@ -90,7 +93,7 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    is not from, and for a point of one source, for good (RHEUM-03b#2).
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
-   $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
+   $B/bank/main [--urls $B/urls.json]`.
    For each point it writes `$B/in/<point>.txt`, and for the batch `meta.json`, `gaps.json` and
    `gaps.md`. An input holds: the decision and its parts; the gaps found; the other decision
    points near this one (its sub-topic's, and others whose decision shares two words); the bank's
@@ -144,12 +147,12 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
      more than a count (`log_notes`), and the batch report names those points, since the folder
      is removed at the end;
    - `python3 $B/tools/passage_claims.py copytest $B --from-index $X --checked <date>`: 0 failing;
-   - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
+   - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
      what the other lacks (one marked "lapsed, same id" took a lapsed claim's exact words: it
      is reworded and kept, never dropped; so is one marked "same id in another claims file",
      whose id another sub-topic's file holds, #689), every NEAR read (`--show` prints the statements, into the work folder's session only);
-   - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/clinical-cme-claims-main`: the
+   - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/main`: the
      points over the 10-claim cap (cut to the ten a clinician needs most; a point of another
      batch that is over it only by this batch's neighbour claims loses those, the bank already
      holding its ten), the points under two claims of their own (each with its reason in the
@@ -181,17 +184,15 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    with claims of their own but none from a named source they were given (#581; recorded
    too, and taken out once each source has given a claim). On a branch
    `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
-   empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
+   empty --from-index $X $B --bank $B/bank/main --write <the clone> --date
    <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
    (clinical-cme#549)", beside the domain PRs (ids, tags and hashes only). `--date` takes
    YYYY-MM-DD only. Points it prints
    under `again` (left empty twice) go on the owner's list in the batch report: the library may
    lack the right document, or the point may need another source.
-10. **Auto-merge, no separate reviewer** (spec #454): the independent checker's sample (step 8),
-    `copytest`, `dups` and the bank's checks on every PR are the gate. Turn on auto-merge for each
-    PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;
-    GitHub merges it when every required check passes. Never call the merge endpoint.
-    `docs/tasks/claims-weekly.md` runs this step.
+10. **No separate reviewer** (spec #454): the independent checker's sample (step 8), `copytest`, `dups`
+    and the bank's checks are the gate. `tools/bank_push.py` runs those checks and pushes nothing when one
+    fails; `--main` only with the owner's word.
 11. **After merging**, the batch's `points.json`, less any point held back (step 8), joins the
     `--exclude` list of the next batch. (`select` already skips a point with a claim in the bank;
     claims weekly passes no `--exclude`.)
@@ -272,7 +273,7 @@ Each claim:
   numbers, units and qualifiers exactly;
 - only what the page says, not what you know: no trial name, population size or arm detail the
   page does not print; a comparison sign (`≥`, `<`, `±`) you cannot read with certainty means the
-  figure is left out;
+  figure is left out (the copy test refuses a cut-off whose sign is lost or doubtful on its page);
 - plain text, at most 500 characters, no markup, links or line breaks, and none of the words the
   bank reads as an instruction to a model (ignore, disregard, instruction(s), you must, you
   should, assistant).
@@ -392,7 +393,9 @@ test in `tests/test_passage_*.py` on generated text.
 8. **The copy test's page rule pushed claims onto the point whose input held the page.** Now the
    eight-word test reads every page of the point's named sources, and a page outside the input is
    a note for the checker, not a fault.
-9. **Duplicates across readers.** Now the duplicate scan runs over the whole batch at once and
+9. **Duplicates across readers.** (An input lists at most 60 of the bank's claims of its sub-topic
+   and 60 of its guidelines, those most like the decision, and says how many there are; the
+   duplicate scan compares with every one.) Now the duplicate scan runs over the whole batch at once and
    against current bank `main`, before any PR.
 10. **Points over the 10-claim cap after a rebuild.** Now `report` lists them (and exits 1).
 11. **Claims filed under a sibling point** (batch 2's reviewer: claims under one point that answer

@@ -21,7 +21,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` |
 | `draft --work W --part questions\|case\|all [--item K]` |
 | `sent --work W --part questions\|questions_feedback\|case\|stage2\|feedback\|close [--at T]` |
-| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece \| --printed] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N]` |
+| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece \| --printed] [--as-sent] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N]` |
 | `request-card --work W` |
 | `save --work W [--deck J]` |
 | `close --work W [--reflection J] [--session ID] [--deck J]` |
@@ -38,7 +38,8 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `bank --work W [--bring \| --export FILE \| --copy-to OWNER/NAME \| --switch OWNER/NAME \| --drop-page]` |
 | `claims --work W [--plan PLAN] [--fetched]` |
-| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index` |
+| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index \| --used ID WHY…` |
+| `claims-wanted --work W [--dismiss SUBJECT]…` |
 | `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |
@@ -53,10 +54,10 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `network --work W [--add [F]] [--decline S]` |
 | `snooze --work W [--days 7]` |
 | `misconceptions --work W --list FILE \| --notes FILE` |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--link URL] [--republish-page]` |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\|own [--deck-url URL]] [--signing SINCE\|refused\|entries] [--link URL] [--republish-page]` |
 | `theme --work W [--set DOMAIN \| --another]` |
 | `blueprint-export --work W --out DIR` |
-| `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] [--link URL]` |
+| `init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] [--signing SINCE] [--link URL]` |
 
 Maintenance tools, outside the protocol; they take their own files and folders:
 

@@ -17,7 +17,7 @@ of the old deck and of the main page.
 
 1. The old deck has been opened once, with a connection, since the last round was saved, by the learner,
    as the owner: it then holds every round and has finished what an entry on a claim still owed its cards.
-2. An owner who signs: the weekly merge (`claims-weekly`) has run since his last entry, and no round
+2. An owner who signs: claims weekly has run since his last entry, and no round
    prepared before that merge still waits to be saved. Signatures are not copied (`references/deck.md` §8).
 3. Tell the learner: "Moving your cards takes about ten minutes. Please close the flashcards on every device
    and review nothing until I say so."

@@ -23,7 +23,7 @@ import random
 from .base import gated, load, read_json, save
 from .context import page_of
 from .layout import put_json, references, write_lines
-from .state import finals, settled, standing
+from .state import settled, standing
 
 SHEET = 900  # claims of a placing sheet at most, unless one sub-topic holds more
 
@@ -51,7 +51,7 @@ def place_sheets(run, name, batches, size=SHEET):
         for _, unit, c in standing(os.path.join(run, b)):
             if unit and "#" in c["point"]:
                 under[c["point"]].append(c)
-                where[c["id"]] = [b, unit]
+                where[c["id"]] = [b, unit, c["statement"]]
     points = collections.defaultdict(list)
     for p in sorted(under):
         points[p.split("#")[0]].append(p)
@@ -82,9 +82,10 @@ def place_moves(run, name):
             if r.get("id") not in where or r.get("to") not in known:
                 bad.append("%s line %d: no such claim or place" % (os.path.basename(path), at))
                 continue
-            batch, unit = where[r["id"]]
+            batch, unit = where[r["id"]][:2]
             why = "place: " + str(r.get("why") or "")
             row = {"batch": batch, "unit": unit, "id": r["id"], "to": {"point": r["to"]}}
+            row["old"] = "".join(where[r["id"]][2:])
             out[r["id"]] = dict(row, why=why)
     return list(out.values()), bad
 
@@ -93,14 +94,18 @@ def place_moves(run, name):
 
 
 def audit_sample(run, batches, n, seed):
-    """[(batch, unit, claim)], half of them claims that two reviewers read, where there are."""
+    """[(batch, unit, claim)], half of them claims that two reviewers read, where there are: each
+    as it would be filed, with its corrections, and the claims that a correction added."""
     twice, once = [], []
     for b in batches:
         folder = os.path.join(run, b)
-        for unit, x in read_json(os.path.join(folder, "meta.json"), {})["units"].items():
-            if settled(folder, unit, x["code"]):
-                for c in finals(folder, unit):
-                    (twice if gated(c) else once).append((b, unit, c))
+        units = read_json(os.path.join(folder, "meta.json"), {})["units"]
+        done = {u for u, x in units.items() if settled(folder, u, x["code"])}
+        home = {(units[u]["doc"], p): u for u in sorted(done) for p in units[u]["pages"]}
+        for doc, unit, c in standing(folder):
+            unit = home.get((doc, page_of(c)), unit)  # a correction may have moved its page
+            if unit in done:
+                (twice if gated(c) else once).append((b, unit, c))
     draw = random.Random(seed)
     out = draw.sample(twice, min(n // 2, len(twice))) + draw.sample(
         once, min(n - n // 2, len(once))

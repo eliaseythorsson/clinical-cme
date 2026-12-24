@@ -19,15 +19,20 @@ from . import (
     bank_move,
     bank_own,
     bank_place,
+    bank_start,
     blueprint,
+    card_readings,
     cards,
     claims,
     claims_bundle,
     claims_checks,
     claims_format,
     claims_index,
+    claims_offer,
     claims_search,
     claims_signing,
+    claims_used,
+    claims_wanted,
     clock,
     constants,
     draft,
@@ -51,11 +56,13 @@ from . import (
     plan,
     podcasts,
     prepared,
+    readings,
     record,
     round_commands,
     round_text,
     scheduling,
     settings,
+    signatures,
     spacing,
     start,
     stats,
@@ -75,6 +82,7 @@ from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_search import cmd_claims_search
 from .claims_signing import claims_signing_status
+from .claims_wanted import cmd_claims_wanted
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
@@ -437,6 +445,8 @@ TURN_LABELS = (
 MODULES = (
     library_format,
     claims_format,
+    readings,
+    claims_offer,
     constants,
     spacing,
     layout,
@@ -444,6 +454,8 @@ MODULES = (
     subjects,
     usage,
     bank_place,
+    bank_start,
+    signatures,
     podcasts,
     blueprint,
     scheduling,
@@ -462,20 +474,23 @@ MODULES = (
     record,
     old_gaps,
     guidelines,
+    card_readings,
     cards,
     lint,
     feedback_text,
     listen,
     evidence,
-    claims_signing,
     bank_merge,
+    claims_signing,
+    claims_bundle,
     bank_own,
     bank_move,
-    claims_bundle,
     claims,
     claims_index,
     claims_search,
     claims_checks,
+    claims_used,
+    claims_wanted,
     clock,
     plan,
     prepared,
@@ -606,6 +621,8 @@ def build_parser():
     s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
+    # with --label or --sent: from the app's own copy, nothing typed (#705)
+    s.add_argument("--as-sent", action="store_true")
     s.add_argument("--store")
     s.add_argument("--version")
     s.add_argument("--prefs")
@@ -675,6 +692,9 @@ def build_parser():
     s.add_argument("--subjects")
     s.add_argument("--subtopic")
     s.add_argument("--index", action="store_true")
+    s.add_argument("--used", action="append", nargs=2, metavar=("ID", "WHY"))
+    s = command("claims-wanted", cmd_claims_wanted)
+    s.add_argument("--dismiss", action="append", metavar="SUBJECT")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")
@@ -727,6 +747,7 @@ def build_parser():
     s = command("settings", cmd_settings)
     s.add_argument("--deck-home", choices=DECK_HOMES)
     s.add_argument("--deck-url")
+    s.add_argument("--signing")
     s.add_argument("--republish-page", action="store_true")
     s.add_argument("--link")
     s.add_argument("--config")
@@ -743,6 +764,7 @@ def build_parser():
     s.add_argument("--blueprint", required=True)
     s.add_argument("--start-over", action="store_true")
     s.add_argument("--page-first", action="store_true")
+    s.add_argument("--signing")
     s.add_argument("--link")
     # maintenance tools, outside the protocol: they take their own files and folders
     s = command("validate", cmd_validate, work=False)

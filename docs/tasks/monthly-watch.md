@@ -33,8 +33,10 @@ write ids, tags, years and links only.
   same (#501): the preflight's first check then has the report say so (#589).
 - `cme-library` (the ledger's `profile.library`): push access, used for three things only: Part C
   step 7 writes `suggested.jsonl`, and Part A step 5 pushes the results files and `results.digest`
-  to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); never `index`. The task is made with it (push); a run cannot attach it
+  to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); `index` is read (step 3a) and never pushed. The task is made with it (push); a run cannot attach it
   (README "Making a task", #761).
+- The owner's private bank, `<private bank>`, named in the prompt of a task made since the move to it
+  (README): push access, for step 3a only. It is asked about there, and a run without it goes on.
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
 
@@ -43,9 +45,10 @@ write ids, tags, years and links only.
 **Times** (README "Times", #507): write a line at the start of steps 1 to 3, named `preflight`
 (the first, which starts the file), `part-c` and `part-a`, and `end` just before the report.
 
-1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`.
+1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`,
+   and the same for `eliaseythorsson/clinical-cme-stable`.
    On `true` do not stop (#589): note it for the report (step 4) and go on; never push, commit,
-   open a PR or comment on `clinical-cme` in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
+   open a PR or comment on either in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (else
    the fix to name is: make the task again from a chat with that repo added, for push); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
@@ -55,9 +58,17 @@ write ids, tags, years and links only.
    started before Part C's step 5 has ended.
 3. **Part A.** Follow "Part A: the check", whole, including its push of the results and its one Claude Doc, with `--searches 150`
    in its step 2 and `--seal` in its step 4: the doc's first block is `results.digest`, without
-   which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
+   which Part B refuses the results (#505). Its checkers search the web, and read a page only with the
+   clone's `fetch_source.py`, as the prompt in its step 3 says, never with `WebFetch`: that can wait
+   for an approval nobody is there to give (#605). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
+   **3a. Corrections, retractions and old reviews** (#807): follow `docs/article-watch.md`. It uses no
+   web search and no helper, and a failure in it stops nothing else. It reads branch `index` of
+   `cme-library` and works in the owner's private bank, the one the prompt names; where it names none, or
+   the task was made without it (`gh api repos/<private bank> --jq '[.private, .permissions.push]'` does not print
+   `[true,true]`), it asks about the library's documents only, changes nothing, and the report names
+   every retracted or corrected one and `not read: the private bank`.
 4. **Report.** First leave the run record (README "Run records"), with `prs` empty, but only if
    the task's prompt names `task-reports` among the library repo's branches: if it does not, push
    nothing to that branch, leave no record and end the report `no run record`. Write the record to
@@ -84,7 +95,7 @@ write ids, tags, years and links only.
 
    `<library>` is the ledger's `profile.library`. The branch starts afresh (`--orphan`) only when
    `ls-remote` answers that it does not exist (exit 2); otherwise a failed read stops the script
-   and the record counts as not written. Never force-push. Then, as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
+   and the record counts as not written. Never force-push. Then, as your final reply, 5 lines or fewer: step 3a (its doc's step 5, on the line of Part C), Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the

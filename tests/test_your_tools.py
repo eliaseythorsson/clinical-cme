@@ -39,7 +39,7 @@ def test_a_learner_with_none_of_them_has_no_tools_and_the_page_file_says_so():
 @pytest.mark.parametrize(
     "config, profile",
     [
-        ({"claims_first": True}, {}),
+        ({"claims_first": True, "claims_bank": "ann/widget-bank"}, {}),
         ({"claims_signing": SLUG}, {}),
         ({}, {"library": "learner/cme-library"}),
         ({}, {"tools": {"tasks": [TASK]}}),
@@ -52,7 +52,10 @@ def test_any_one_of_them_shows_the_tools(config, profile):
     # the learner's own bank, named only while rounds are written from it; no shared one (#839)
     bank = [r for r in t["repos"] if r["name"] == "Claims bank"]
     assert len(bank) == bool(config.get("claims_first"))
-    assert all("Private" in r["what"] and r["where"] == "This page" for r in bank)
+    assert all("Private" in r["what"] and r["where"] == "ann/widget-bank" for r in bank)
+    assert (
+        cme.page_tools(ledger({"claims_first": True})) is None
+    )  # one on the page: Settings show it
 
 
 def test_pages_repositories_settings_tasks_and_phrases():

@@ -154,6 +154,7 @@ MOVED = (
     "apply-mapping",  # issue #135
 )
 NEVER_IN_ENGINE = (
+    "add-point",  # issue #808
     "episode-index",
     "episode-snapshot",
     "fetch-survey",  # issue #593
@@ -162,6 +163,7 @@ NEVER_IN_ENGINE = (
     "move-deck",  # issue #791
     "reading-load",  # docs/reading-load.md
     "search-eval",  # issue #801
+    "stable-copy",  # issue #168
     "subjects-check",  # issue #801
 )  # the maintainer's from the start (issue #238)
 

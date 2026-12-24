@@ -11,13 +11,15 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   library, its rows, paraphrase files, the tester export and the passage-claims inputs: none is
   ever committed here.
 - Never commit learner data (`data/`, `state.json`, session logs) or run folders (`sim/runs/`).
-- Related repos: `clinical-cme-claims` (public claims bank) and `cme-library` (private: the
-  library's text, branch `index`). `clinical-modules`, `fallaskoli` and `phd_thesis` have
+- Related repos: `clinical-cme-stable` (public: the version colleagues install),
+  `cme-library` (private: the library's text, branch `index`) and the owner's private claims bank,
+  whose name is written in no public file. `clinical-cme-claims`, the public bank before it, is
+  retired: nothing reads or writes it (#846). `clinical-modules`, `fallaskoli` and `phd_thesis` have
   nothing to do with this project: never list, query or attach them.
 - Changes reach `main` only by pull request. No release action (release tags, catalog
-  submissions) from an agent session: releasing is the owner's. The one tag a session may move
-  is `index-previous` in `cme-library`, the library update's way back
-  (`docs/tasks/library-update.md` step 6; owner, 2026-12-19, #693).
+  submissions) from an agent session: releasing is the owner's. A session moves no
+  tag: the library update keeps its way back on the branch `index-backup` in `cme-library`
+  (`docs/tasks/library-update.md` step 6; owner, 2026-12-24, #823).
 
 ## Commands
 
@@ -42,9 +44,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   reader, which applies the same list. A host joins that list by its header's four conditions, as
   one host unless marked as a tree; `tests/test_fetch_gate.py` pins the gate, and
   `tests/fetch_gate_inversions.py` inverts each of its conditions, and the shell reader's and
-  the site check's, on a temporary copy. Until #705 is decided it also registers `hook_probe.py`
-  (`docs/hook-probe.md`): off unless switched on, it records event and key names and byte
-  counts only (`tests/test_hook_probe.py`).
+  the site check's, on a temporary copy. And the round's copies (ADR 0047): `round_copy.py`, on every
+  message of every chat, keeps each one in a temporary folder while a round is open there and nothing
+  otherwise (`tests/test_round_copy.py`; `tests/round_copy_inversions.py` inverts its conditions)
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure
@@ -53,8 +55,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `scripts/cme.py` — the engine entry point (Python 3.8+, standard library only); it only
     calls `main` of `scripts/cme_engine/`: one module per part, each importing only from modules
     above it, module map in its `__init__.py` (ADR 0024). `scripts/turn.py` — a round's steps
-    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) from beside it, so
-    the two ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
+    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) and `turn_copies.py`
+    (from the app's copies, #705) from beside it, so the three ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
     outcome line and the page's text out, under the fetch gate's list; it loads
     `hooks/fetch_gate.py` by path and imports nothing from the engine
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
@@ -79,7 +81,7 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `blueprints/` — checked blueprints for other specialties (`blueprints/README.md`)
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
-    `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
+    `add-point` (#808), `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
     `listen-eval` (#751), `move-deck` (#791), `subjects-check` and `search-eval` (#801)
     - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
       one load shared with `maintain.py`), then `central_records.py` (the records' problems,
@@ -94,13 +96,29 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     job runs it on every build. With `--ledger`, what the matching learnt from a learner's
     verdicts
   - `search_eval.py` — the benchmark of the search over the claims bank (#801, ADR 0045):
-    `search_cases.json`, side problems with what a claim worth finding says, and the floor; the
-    bank's `bundle` workflow runs it on every build
+    `search_cases.json`, side problems with what a claim worth finding says, and the floor; run by
+    hand on a bundle of the private bank (ADR 0045)
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
   - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new
     files, asks the session what it cannot tell, links them to points; part of "update the
     library" (`docs/tasks/library-update.md`). It loads `passage_common.py`
+  - `library_names.py` — names those documents and sorts them into folders by specialty, with a
+    record of each run and `undo` (#798); it loads `library_records.py`
+  - `evidence_text.py` — what the library build does to make a PDF's text whole (#823): signs by
+    place, corrections with the page they change, pages where running text is missing; loaded from
+    beside `evidence_index.py`. `sign_survey.py` finds the signs from glyphs and drawings (it alone
+    needs PyMuPDF and fontTools); `evidence_changes.py` compares two indexes and lists the bank's
+    claims on changed pages
+  - `library_articles.py` — the article pass (`docs/article-pass.md`, #799): claims from the library's
+    trials, reviews and teaching articles for the private bank; it loads the `passage_*.py` files
+    and `library_records.py`
+  - `article_watch.py` — the monthly look for corrections, retractions and what is newer than an old
+    review (`docs/article-watch.md`, #807), through PubMed; it loads `library_articles.py`
+  - `library_correct.py` — the owner's word on a document's type or place, its claims changed with
+    it (`docs/article-pass.md`, #800); it loads `article_watch.py`
+  - `signing_list.py` — a private bank written out as the list the Signing view reads (#775, ADR 0044):
+    the weekly task publishes it to the owner's own page; prints counts only
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)
@@ -119,6 +137,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `move_deck.py` — `maintain.py move-deck` (#791): a learner's cards from the old deck's artifact
     into the main page's, on saved lists only, proved with the deck's own scripts in node; it
     prints counts and ids, never a card's text (`docs/moving-the-deck.md`)
+  - `stable_copy.py` — `maintain.py stable-copy` (#168): the plugin of one commit into a clone of
+    `clinical-cme-stable`, with the manifest and README of `stable/`; it neither commits nor pushes
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
   synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change).
   Folio: `test_folio_*.py` open it in node through `folio.py` (`folio_harness.js`, whose top lists
@@ -137,6 +157,10 @@ The repo root is a single-plugin marketplace (`.claude-plugin/marketplace.json`,
 "./plugins/clinical-cme"`). Plugin and skill are both named `clinical-cme`, so old installs
 update in place (#56). `plugin.json` deliberately has **no `version`**: every commit on `main`
 is a new plugin version — do not add one.
+
+From 9.0.0 colleagues install from `clinical-cme-stable`, a public repository that holds a copy of one
+tried version; the owner's install follows `main` here. That copy moves only on the owner's word
+(by him, or by a session he tells to), as `docs/stable-version.md` says.
 
 ## Working rules
 
