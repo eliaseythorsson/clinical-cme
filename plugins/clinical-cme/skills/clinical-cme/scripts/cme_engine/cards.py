@@ -2076,7 +2076,8 @@ def wording_rewrites(st, facts):
             "claims_plan.json, under `for`: cards_rewrite) again and write a new claim, with its `reading`, "
             "of this card's one figure with its patients and what the page ties to it (maximum, adjustment, "
             "route, companion drug, duration); then the card in that claim's words and order, citing it, and "
-            "beside it any claim that a warning in its `context` rests on. The page did not open: write it "
+            "beside it any claim that a warning in its `context` rests on, the warning in that claim's words, "
+            "its drug named. The page did not open: write it "
             "from `claims` and cite them, every figure and patient of one"
         )
         if c["fact"] not in known:

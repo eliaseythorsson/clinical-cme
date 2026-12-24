@@ -555,7 +555,10 @@ def test_the_author_and_the_checker_keep_what_the_page_ties_to_a_figure():
     assert "or leaves out what the page ties to its figure %s" % tied in line
     (new,) = cme.wording_rewrites({"cards_waiting": [waiting(OFF)]}, {FACT})
     assert "what the page ties to it %s" % tied in new["how"]
-    assert "beside it any claim that a warning in its `context` rests on" in new["how"]
+    assert (
+        "any claim that a warning in its `context` rests on, the warning in that claim's words, its drug "
+        "named"
+    ) in new["how"]
 
 
 ADJUST = "Reduce the widgetol dose in kidney impairment."
@@ -565,9 +568,12 @@ NEVER = "Never give widgetol in pregnancy."
 @pytest.mark.parametrize(
     "warned, context, goes",
     [
-        (ADJUST, "Reduce the dose in kidney impairment.", True),
         (ADJUST, ADJUST, True),
-        (NEVER, "Never give it in pregnancy.", True),
+        (ADJUST, "In kidney impairment, reduce the widgetol dose.", True),
+        (NEVER, NEVER, True),
+        # the drug left out: `the dose` and `it` are read as the front's, whoever's they are
+        (ADJUST, "Reduce the dose in kidney impairment.", False),
+        (NEVER, "Never give it in pregnancy.", False),
         # nothing cited says it, or it says something else
         (None, "Reduce the dose in kidney impairment.", False),
         (ADJUST, "Increase the dose in kidney impairment.", False),
@@ -586,3 +592,29 @@ def test_a_warning_that_a_cited_claim_carries_does_not_hold_the_card(warned, con
     on = {"cloze": FITS, "context": context, "date": "2026"}
     assert cme.card_holds(on, dosed + more) is goes
     assert not cme.card_holds(dict(on, cloze=OFF), dosed + more)  # its front is held all the same
+
+
+TWO_DRUGS = "Adults are given widgetol 5 mg twice daily with sprocketol."
+IN_ASTHMA = "In acute asthma, adults are given widgetol 5 mg twice daily."
+MORE = "Increase the sprocketol dose in kidney impairment."
+
+
+@pytest.mark.parametrize(
+    "front, warned, context",
+    [
+        # a word that the front's claim has too is a second drug, or a condition: never left out
+        (TWO_DRUGS, MORE, "Increase the dose in kidney impairment."),
+        (TWO_DRUGS, "Never give sprocketol in pregnancy.", "Never give it in pregnancy."),
+        (IN_ASTHMA, "Increase the dose in acute infection.", "Increase the dose in infection."),
+        (TWO_DRUGS, "Reduce the dose in adults with croup.", "Reduce the dose in croup."),
+        (TWO_DRUGS, "Reduce the dose twice daily in croup.", "Reduce the dose in croup."),
+        (TWO_DRUGS, "Avoid sprocketol with widgetol in croup.", "Avoid widgetol in croup."),
+    ],
+)
+def test_a_warning_leaves_out_no_word_that_the_front_has_too(front, warned, context):
+    claims = held(front, "adults", ("5", "", "mg", "twice daily"))
+    card_on = {"cloze": front.replace("5 mg", "{{c1::5 mg}}"), "date": "2026"}
+    said = claims + [("said", warned)]
+    assert cme.card_holds(dict(card_on, context=""), said)
+    assert cme.card_holds(dict(card_on, context=warned), said)
+    assert not cme.card_holds(dict(card_on, context=context), said)
