@@ -52,9 +52,10 @@ from .layout import (
     is_pictures,
     locked,
     put_json,
+    run_of,
     setting,
 )
-from .review import make_sheets, settle_unit
+from .review import make_sheets, needs_no_reviewer, settle_unit
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
 from .units import linked_subtopics, make_units, subtopics
@@ -132,7 +133,7 @@ def weight(folder, meta, role, name):
     """The words an assignment costs its reader, roughly."""
     if role == "T":
         return (twin_pairs(folder, name) or 0) * 70
-    words = meta["units"][name]["words"]
+    words = meta["units"][name]["words"] + meta["units"][name].get("context_words", 0)
     later = 0.6 if role[-1] in "23" else 1  # the cited pages, not the whole unit
     return words * later * (2 if is_pictures(folder, meta) else 1)
 
@@ -281,6 +282,8 @@ def advance(folder, date, bank=None):
     """Takes a batch as far as its files allow. {(unit, round): [problems]} of verdict files with
     a fault."""
     meta, bad = meta_of(folder), {}
+    limit = limits(run_of(folder))
+    only = None if limit is None else limit.get(os.path.basename(os.path.abspath(folder)), set())
     if bank is None:
         bank = pc.bank_claims(bank_for(folder))
     dedupe_documents(folder, bank)
@@ -297,6 +300,9 @@ def advance(folder, date, bank=None):
             claims = load(rpath(folder, n, unit))
             if n > 1 and not claims:
                 continue
+            if n == 1 and needs_no_reviewer(meta, unit, claims):
+                settle_unit(of(x["doc"]), folder, unit, n)
+                continue
             if not current_sheet(folder, unit, n, claims):
                 need.append(unit)
                 continue
@@ -306,7 +312,7 @@ def advance(folder, date, bank=None):
                 if "problems" in got:
                     bad[(unit, n)] = got["problems"]
         if need:
-            make_sheets(folder, n, units=need)
+            make_sheets(folder, n, units=need, only=only)
     new = [
         d
         for d in meta["docs"]

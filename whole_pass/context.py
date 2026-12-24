@@ -21,7 +21,7 @@ import re
 
 from .base import BEFORE as TAIL
 from .base import pc
-from .doctext import ADVISES, GRAVE, SUMMARY, WARNS, sentences
+from .doctext import ADVISES, CITED, GRAVE, SUMMARY, WARNS, sentences
 from .subjects import family, names_in
 
 # what the headings of a unit's text begin with; `pictures.py` finds its way by the first two
@@ -68,6 +68,8 @@ class Document:
             lines = [("recommendation", x) for x in self.rows.get(page, ())]
             graded = bool(lines)
             for x in sentences(text):
+                if len(CITED.findall(x)) > 1:  # a list of references names titles, not advice
+                    continue
                 strong = [k for k in GRAVE + ("only if",) if WARNS[k].search(x)]
                 if strong:
                     lines.append((strong[0], x))

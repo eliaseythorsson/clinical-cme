@@ -11,12 +11,20 @@ claim it was given, and its rewritten and added claims by the reader's rules.
 `settle` reads both files. A claim every reviewer it needs calls right goes to `final/`; one with
 a fault goes to round N+1 as the reviewer rewrote it, to be judged by others; one dropped is listed
 in `left/`. A fact a reviewer found missing enters round N+1 as a claim. After round 3 what is not
-settled is left out and listed."""
+settled is left out and listed.
+
+In a batch made since #825 (`strict` in `base.py`): a fix for `condition` or `population` names in
+`"from"` the page it was read on, of any part of the document; `not_in_source` names in `"searched"`
+the words that `search` was asked for. The second round waits until every part of the document has
+its first behind it: what a claim of it then says that a finished one says already is set aside in
+`dups/<unit>.2.jsonl`, and its sheet shows the close ones below each claim. A part whose pages are
+lists of references, and in which the reader wrote nothing, is closed without reviewers."""
 
 import collections
 import json
 import os
 
+from .alike import as_full, dropped, near
 from .base import (
     DROPS,
     FAULTS,
@@ -33,13 +41,17 @@ from .base import (
     read_json,
     rpath,
     save,
+    strict,
 )
 from .checker import begin, checkers, checking_args, unquoted
 from .layout import questions_of, write_lines
+from .search import likely_pages, was_searched
+from .state import finals
 
 
-def sheet(claims, which, unit, n, also=(), asked=None):
-    """`asked`: {decision point: its question}, printed below each claim filed there."""
+def sheet(claims, which, unit, n, also=(), asked=None, close=None):
+    """`asked`: {decision point: its question}, printed below each claim filed there. `close`:
+    {claim: [other claims of the document that say much the same]}, printed below it too."""
     lines = ["UNIT %s | round %d | reviewer %s | sheet %s" % (unit, n, which, digest(claims)), ""]
     for i, c in enumerate(claims, 1):
         if which == "B" and not gated(c):
@@ -48,6 +60,8 @@ def sheet(claims, which, unit, n, also=(), asked=None):
         lines.append("%d. [%s | %s | p. %s] %s" % (i, c["point"], c["kind"], page, c["statement"]))
         if "#" in c["point"] and (asked or {}).get(c["point"]):
             lines.append("   the point asks: " + asked[c["point"]])
+        for x in (close or {}).get(c["id"], ()):
+            lines.append("   CLOSE TO IT (p. %s, a claim): %s" % (x["locator"][3:], x["statement"]))
     if also and which == "A":
         lines += ["", "SAID ELSEWHERE (already claims; not missing, do not judge)"]
         lines += ["- " + s for s in also]
@@ -128,6 +142,45 @@ def read_votes(path, claims, which):
     return votes, new, bad
 
 
+def pages_from(vote):
+    """The pages a fix says its condition was read on."""
+    found = vote.get("from")
+    found = found if isinstance(found, list) else [found]
+    return found if found and all(type(p) is int for p in found) else []
+
+
+def unfounded(checker, folder, unit, claim, vote):
+    """[problems]: what a verdict must name so that it rests on the whole document, not on the one
+    part its reviewer holds."""
+    if vote["v"] == "ok":
+        return []
+    name = checker.meta["units"][unit]["doc"]
+    if vote["why"] == "not_in_source" and not was_searched(folder, unit, vote.get("searched")):
+        there = ", ".join(map(str, likely_pages(checker, name, claim)))
+        return [
+            'not_in_source holds for the whole document: run `search`, then give its words as "searched"'
+            + ("; look at p. " + there if there else "")
+        ]
+    if vote["v"] == "fix" and vote["why"] in ("condition", "population"):
+        pages = pages_from(vote)
+        if not pages or not all(1 <= p <= checker.meta["docs"][name]["pages"] for p in pages):
+            return ['name the page the %s was read on: "from": 31' % vote["why"]]
+    return []
+
+
+def not_there(checker, unit, claim, vote):
+    """What a fix added for a condition and none of the pages it names holds: each figure, and the
+    words where not one of them is there (its own words need not be the page's)."""
+    pages, new = pages_from(vote), (vote.get("to") or {}).get("statement")
+    if vote["v"] != "fix" or not pages or not new:
+        return []
+    doc = checker.meta["units"][unit]["doc"]
+    text = " ".join(checker.lib.pages(int(doc[1:]))[p - 1] for p in pages)
+    exact, _, words = dropped(new, claim["statement"])
+    figures, turns, others = dropped(" ".join(exact + words), text)
+    return figures + (others if len(others) == len(words) else [])
+
+
 def verdicts(checker, folder, unit, n, which, claims, quote=False):
     """`read_votes`, and what is wrong with the reviewer's own rewritten and added claims. With
     `quote` (the reviewer's own check) a claim is named by its first words and a copied run is
@@ -136,6 +189,12 @@ def verdicts(checker, folder, unit, n, which, claims, quote=False):
     if not os.path.isfile(path):
         return {}, [], ["no verdicts of reviewer %s" % which]
     votes, new, bad = read_votes(path, claims, which)
+    if strict(checker.meta) and not bad:
+        bad = [
+            "%d: %s" % (i, why)
+            for i, v in sorted(votes.items())
+            for why in unfounded(checker, folder, unit, claims[i - 1], v)
+        ]
     if bad:
         return votes, new, bad
 
@@ -155,6 +214,58 @@ def verdicts(checker, folder, unit, n, which, claims, quote=False):
     return votes, new, bad
 
 
+def needs_no_reviewer(meta, unit, claims):
+    """Whether a part holds references only and its reader wrote nothing."""
+    return bool(not claims and strict(meta) and meta["units"][unit].get("references"))
+
+
+def held_of(folder, meta, doc):
+    """The finished claims of a document: this batch's, and what `units` found held already."""
+    out = [c for u in meta["docs"][doc]["units"] for c in finals(folder, u)]
+    return out + load(os.path.join(folder, "ref", "held", doc + ".jsonl"))
+
+
+def ready_for_two(folder, meta, doc, only=None):
+    """Whether the second round of a document may begin: all its parts (of `only`, where the queue
+    is limited to some) have the first behind them. On the way a claim of it that a finished one
+    says in full is set aside. Two of the same round both go on, since either may yet be dropped:
+    the sheets show them as close."""
+    if not strict(meta):
+        return True
+    units = meta["docs"][doc]["units"]
+    if not all(load(path_of(folder, "log", u, 1)) for u in units if only is None or u in only):
+        return False
+    done = {u: os.path.join(folder, "dups", u + ".2.jsonl") for u in units}
+    todo = [u for u in units if not os.path.isfile(done[u])]
+    todo = [u for u in todo if load(path_of(folder, "log", u, 1))]
+    if not todo:
+        return True
+    there = held_of(folder, meta, doc)
+    for u in todo:
+        kept, gone = [], []
+        for c in load(rpath(folder, 2, u)):
+            twin = next((o for o in there if as_full(o["statement"], c["statement"])), None)
+            if twin:
+                gone.append(dict(c, **{"for": twin["id"], "twin": twin["statement"]}))
+            else:
+                kept.append(c)
+        if gone:
+            save(rpath(folder, 2, u), kept)
+        save(done[u], gone)
+    return True
+
+
+def close_to(folder, meta, doc, claims):
+    """{claim: [close claims of the document, finished or in the same round elsewhere]}."""
+    others = {c["id"]: c for c in held_of(folder, meta, doc)}
+    for u in meta["docs"][doc]["units"]:
+        others.update((c["id"], c) for c in load(rpath(folder, 2, u)))
+    return {
+        c["id"]: near(c["statement"], [o for i, o in others.items() if i != c["id"]])
+        for c in claims
+    }
+
+
 def settle_unit(checker, folder, unit, n):
     """Settles round n of a unit. Returns its counts, or {"problems": [...]}: nothing is then
     written, and the reviewer is asked again. The log is written last: a round without its log
@@ -166,8 +277,11 @@ def settle_unit(checker, folder, unit, n):
         return {"problems": ["round %d is not settled" % (n - 1)]}
     claims = load(path)
     problems, votes, new = [], {}, []
-    # reviewer A reads every unit in round 1, also one in which nothing was written
-    for which in ("A", "B") if any(gated(c) for c in claims) else ("A",):
+    # reviewer A reads every unit in round 1, also one in which nothing was written, but for a
+    # part that holds references only
+    closed = n == 1 and needs_no_reviewer(checker.meta, unit, claims)
+    readers = ("A", "B") if any(gated(c) for c in claims) else ("A",)
+    for which in () if closed else readers:
         votes[which], more, bad = verdicts(checker, folder, unit, n, which, claims)
         problems += ["%s: %s" % (which, b) for b in bad]
         new += more
@@ -175,7 +289,9 @@ def settle_unit(checker, folder, unit, n):
         return {"problems": problems}
     again, final, left = [], [], []
     log = [{"unit": checker.meta["units"][unit].get("code"), "sheet": digest(claims)}]
-    for c, what, against in judge(claims, votes["A"], votes.get("B", {})):
+    if closed:
+        log[0]["closed"] = "references"
+    for c, what, against in judge(claims, votes.get("A", {}), votes.get("B", {})):
         entry = {"id": c["id"], "kind": c["kind"], "what": what, "gated": gated(c)}
         if against:
             entry["why"] = [v["why"] for v in against]
@@ -229,8 +345,9 @@ def _sheets_args(p):
     p.add_argument("--units", nargs="*", default=[])
 
 
-def make_sheets(folder, n, docs=(), units=()):
-    """Writes the sheets of round `n`; [{"unit", "claims", "twice"}] of those written."""
+def make_sheets(folder, n, docs=(), units=(), only=None):
+    """Writes the sheets of round `n`; [{"unit", "claims", "twice"}] of those written. `only`: the
+    units the queue is limited to, if it is."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
     os.makedirs(os.path.join(folder, "rev"), exist_ok=True)
@@ -239,6 +356,8 @@ def make_sheets(folder, n, docs=(), units=()):
         done = os.path.join(folder, "dups", name + ".jsonl")
         if n == 1 and not os.path.isfile(done):
             continue
+        if n > 1 and not ready_for_two(folder, meta, name, only):
+            continue
         dups = load(done)
         for unit in meta["docs"][name]["units"]:
             claims = load(rpath(folder, n, unit))
@@ -246,12 +365,15 @@ def make_sheets(folder, n, docs=(), units=()):
                 continue
             if not os.path.isfile(rpath(folder, n, unit)):
                 continue
+            if n == 1 and needs_no_reviewer(meta, unit, claims):
+                continue
             first, last = meta["units"][unit]["pages"][0], meta["units"][unit]["pages"][-1]
             also = [x["twin"] for x in dups if n == 1 and first <= x["page"] <= last]
+            close = close_to(folder, meta, name, claims) if n > 1 and strict(meta) else {}
             b = sum(gated(c) for c in claims)
             for which in ("A", "B") if b else ("A",):
                 path = os.path.join(folder, "sheets", "%s.%d.%s.txt" % (unit, n, which))
-                write_lines(path, sheet(claims, which, unit, n, also, asked).splitlines())
+                write_lines(path, sheet(claims, which, unit, n, also, asked, close).splitlines())
             out.append({"unit": unit, "claims": len(claims), "twice": b})
     return out
 
@@ -299,6 +421,10 @@ def _verdicts(a):
         for b in bad:
             print("  FAIL " + b)
         if not bad:
+            for i, v in sorted(votes.items()):
+                lost = not_there(checker, unit, claims[i - 1], v)
+                if lost:
+                    print("  note %d: not on the page named: %s" % (i, ", ".join(lost)))
             for note in notes_on(checker, unit, claims, votes, new):
                 print("  note " + note)
         failing += len(bad)

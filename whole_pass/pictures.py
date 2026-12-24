@@ -31,6 +31,7 @@ import time
 
 from . import context
 from .base import RULES, load, pc, read_json
+from .doctext import running_text
 from .layout import add_batch, bank_for, batches, is_pictures, locked, put_json, write_lines
 from .state import standing
 
@@ -185,14 +186,21 @@ def picture_batch(run, name, bank, most=80):
         names = ["%s-%d" % (d, first + i) for i in range(len(cuts))]
         meta["docs"][d] = dict(source, units=names)
         head = head_of(os.path.join(run, home[d]), source["units"][0])
+        text = running_text(run, d)
+        text.update((p, text.get(p, "") + "\n" + t) for p, t in pages.items())
+        texts_of = [text.get(p, "") for p in range(1, source["pages"] + 1)]
+        whole = context.Document(d, source["tag"], texts_of, {}, [], [])
         for unit, nums in zip(names, cuts):
-            body = table_unit(run, d, source["tag"], unit, len(cuts), head, nums, pages, by_page)
+            more = context.whole_document(whole, nums)
+            args = (run, d, source["tag"], unit, len(cuts), head, nums, pages, by_page, more)
+            body = table_unit(*args)
             texts[unit] = body
             meta["units"][unit] = {
                 "code": hashlib.sha256(body.encode("utf-8")).hexdigest()[:12],
                 "doc": d,
                 "pages": nums,
-                "words": len(body.split()),
+                "words": len(body.split()) - len(" ".join(more).split()),
+                "context_words": len(" ".join(more).split()),
                 "rows": 0,
             }
     counts = {
@@ -243,7 +251,8 @@ def head_of(folder, unit):
     return text[start : text.index("\n" + context.HELD, start)].rstrip()
 
 
-def table_unit(run, doc, tag, unit, of, head, nums, pages, by_page):
+def table_unit(run, doc, tag, unit, of, head, nums, pages, by_page, more=()):
+    """`more`: what the rest of the document says of these pages' subjects (`context.py`)."""
     lines = ["UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, of, tag), "", head, ""]
     where = os.path.join(os.path.abspath(run), "pics", doc)
     lines.append(
@@ -257,7 +266,7 @@ def table_unit(run, doc, tag, unit, of, head, nums, pages, by_page):
         for p in nums
         for c in by_page[(doc, p)]
     ]
-    lines += old or ["- none"]
+    lines += (old or ["- none"]) + list(more)
     for p in nums:
         lines += ["", context.PAGE % p, pages[p]]
     return "\n".join(lines) + "\n"

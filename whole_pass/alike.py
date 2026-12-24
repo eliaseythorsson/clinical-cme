@@ -71,6 +71,22 @@ def dropped(old, new):
     return exact, turns, [w for w in gone if w not in exact and w not in turns]
 
 
+def as_full(longer, shorter):
+    """Whether two statements surely say the same and the first lacks no word of the second."""
+    return same_fact(longer, shorter) and compared(shorter)[2] <= compared(longer)[2]
+
+
+def near(statement, others, most=3, share=0.6):
+    """The claims of `others` that hold most of a statement's words, or it most of theirs."""
+    mine, found = set(words_of(statement)) - FILLER, []
+    for c in others:
+        words = set(words_of(c["statement"])) - FILLER
+        small = min(len(mine), len(words))
+        if small and len(mine & words) >= share * small:
+            found.append((-len(mine & words) / small, c["id"], c))
+    return [c for _, _, c in sorted(found, key=lambda x: x[:2])[:most]]
+
+
 def dedupe(claims, bank):
     """(kept, [(claim, the one that stays)]): `claims` of one document, in page order."""
     order = sorted(claims, key=lambda c: (-len(c["statement"]), c["id"]))
