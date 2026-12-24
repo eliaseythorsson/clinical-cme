@@ -51,7 +51,7 @@ from .utilities import (
     save_json,
     start_page_changes,
 )
-from .websites import websites_status
+from .websites import websites_said, websites_to_say
 from .work import (
     EVIDENCE_FOR,
     PLAN_FILE,
@@ -76,7 +76,7 @@ def status_dict(st, path, today):
         1 for s in all_sessions if parse_date(s.get("date")) and parse_date(s["date"]) > week_ago
     )
     rdue, rdate = review_status(st, today)
-    sites = websites_status(st)
+    sites = websites_to_say(st)
     return {
         "ok": True,
         "date": iso(today),
@@ -143,7 +143,8 @@ def status_dict(st, path, today):
         # from before the presets once what their spacing now is (null for everyone else)
         "spacing": spacing_status(st),
         "spacing_new": spacing_notice(cfg) if spacing_preset_new(path) else None,
-        # the websites the shell reads (issue #597): only when there is something to do
+        # the websites the shell reads (issue #597): only when there is something to do, and never
+        # before the learner's first round is closed (#599)
         **({"websites": sites} if sites else {}),
     }
 
@@ -273,9 +274,10 @@ def cmd_start(args):
     if prepared["used"]:
         plan_out = prepared["summary"]
         status["present"] = prepared["present"]
-        # the sites its checkers found the account does not allow (issue #598), said once, here
+        # the sites its checkers found the account does not allow (issue #598), said once, here;
+        # not before the learner's first round is closed, nor once they declined the setup (#599)
         kept = (load_json(plan_path).get("prepared") or {}).get("fetch_not_allowed")
-        line = not_allowed_line(kept)
+        line = not_allowed_line(kept) if websites_said(st) else None
         if line:
             status["fetch_not_allowed"] = line
     else:

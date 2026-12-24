@@ -5,7 +5,10 @@ checkers write it among the routes tried, `finish-prepare` counts it beside `fet
 (`fetch_not_allowed`), and the prepared round names those sites to the learner once, at `start`.
 `not reached: <host> …` (the site's own refusal) is not counted. Made-up text."""
 
+import json
 import os
+
+import pytest
 
 from examples import cme
 from test_fetch_refused import ref, with_tried
@@ -216,11 +219,37 @@ def test_the_line_is_capped(tmp_path):
     assert got["entries"] == hosts[: cme.FETCH_REFUSED_HOSTS_MAX]
 
 
+def set_in_store(nxt, **changes):  # noqa: F811
+    """The published ledger with `websites_told` (null: none) and the learner's word changed."""
+    path = nxt.p("store", "data", "state.json")
+    with open(path, encoding="utf-8") as fh:
+        st = json.load(fh)
+    st["config"]["websites_reminder"] = changes.get("reminder", True)
+    st.pop("websites_told", None)
+    if changes.get("told"):
+        st["websites_told"] = {"on": "2026-11-01", "session": None, "offered": True}
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+
+
+@pytest.mark.parametrize("changes", [{}, {"told": True, "reminder": False}])
+def test_nothing_before_the_first_close_and_nothing_once_declined(nxt, changes):  # noqa: F811
+    """#599, the owner's decision of 2026-12-24."""
+    not_allowed_evidence(nxt)
+    nxt.finish()
+    nxt.publish()
+    nxt.forget_job()
+    set_in_store(nxt, **changes)
+    out = nxt.start("2026-11-03")
+    assert out["prepared"]["used"] is True and "fetch_not_allowed" not in out
+
+
 def test_a_prepared_round_tells_the_learner_once_at_start(nxt):  # noqa: F811
     not_allowed_evidence(nxt)
     nxt.finish()
     nxt.publish()
     nxt.forget_job()
+    set_in_store(nxt, told=True)
     out = nxt.start("2026-11-03")
     assert out["prepared"]["used"] is True
     line = out["fetch_not_allowed"]

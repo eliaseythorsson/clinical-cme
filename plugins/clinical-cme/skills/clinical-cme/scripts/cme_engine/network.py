@@ -12,7 +12,7 @@ import urllib.parse
 
 from .store import _RUN, NEUTRAL, commit, step_now
 from .utilities import die, iso, parse_date, today_from
-from .websites import host_entry, listed_entry, plugin_sites
+from .websites import host_entry, listed_entry, plugin_sites, websites_said
 from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger, job
 
 # ---------------------------------------------------------------- the network log (issue #670)
@@ -55,7 +55,8 @@ from .work import EARLIER_DIR, KEPT_DIR, PUBLISH_DIR, STEPS_DIR, current_ledger,
 # `WebFetch` until #601 (since then they read with the shell reader), so adding the site would
 # change nothing. The suggestion comes when at least one such site was not in
 # the last one, at most once every NETWORK_PERIOD_DAYS at a close (a review: once a day), never
-# while the learner declined the websites' setup (`config.websites_reminder` false). The step
+# while the learner declined the websites' setup (`config.websites_reminder` false), and never
+# before a close has offered that setup, nor in the same message (websites.py, #599). The step
 # that made it (`suggested.step`), run again, says it again.
 #
 # Found later (issue #733): the sites to add, by the same bar, are kept in the ledger as
@@ -388,7 +389,7 @@ def network_due(st, today, review=False, entries=None, token=None):
     """The suggestion due now ({"line", "sites"}), or None (see the section's head). `review`:
     at a progress review, where the period is one day. `token`: the step asking; the suggestion
     it made already (a close run again) is due again, as it was."""
-    if (st.get("config") or {}).get("websites_reminder") is False:
+    if not websites_said(st):  # declined, or no round closed yet (#599)
         return None
     net = st.get("network") if isinstance(st.get("network"), dict) else {}
     last = net.get("suggested") if isinstance(net.get("suggested"), dict) else {}

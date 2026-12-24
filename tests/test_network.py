@@ -22,6 +22,7 @@ from test_store import Device, ledger
 from test_websites import SiteWork, plugin
 
 DAY = "2026-12-01"
+TOLD = {"on": "2026-11-01", "session": None, "offered": True}
 LISTED = ["www.alpha-society.org", "beta-agency.eu", "*.gamma-journal.com"]
 
 
@@ -53,6 +54,8 @@ def learner(tmp_path, websites=True, open_=True):
     w = SiteWork(tmp_path / "w", script)
     os.makedirs(w.path)
     w.init()
+    # a round closed before, which offered the websites' setup (#599): no site is named until then
+    w.write_ledger(dict(w.read_ledger(), websites_told=TOLD))
     if open_:
         w.open(today=DAY)
     return w
@@ -236,6 +239,7 @@ def ledger_with(*objs, today=DAY, suggested=None, declined=(), reminder=True):
     st = {
         "config": {"websites_reminder": reminder},
         "network": {"log": [], "declined": list(declined)},
+        "websites_told": TOLD,
     }
     if suggested:
         st["network"]["suggested"] = suggested
@@ -294,6 +298,13 @@ def test_a_declined_site_is_not_suggested_again():
 
 def test_nothing_while_the_learner_declined_the_websites_setup():
     assert due(ledger_with(*[refused_by_account("beta-agency.eu")] * 2, reminder=False)) is None
+
+
+def test_nothing_before_a_round_is_closed():
+    """#599: until a close has offered the websites' setup (or found it begun), no site is named."""
+    st = ledger_with(*[refused_by_account("beta-agency.eu")] * 2)
+    del st["websites_told"]
+    assert due(st) is None and due(st, review=True) is None
 
 
 def test_at_most_once_a_week_at_a_close_and_only_with_a_new_site():
@@ -522,12 +533,13 @@ def test_bad_inner_types_do_not_crash_the_close(tmp_path):
         "declined": "beta-agency.eu",
         "suggested": {"on": 3, "sites": "beta-agency.eu"},
     }
+    st["websites_told"] = {"on": 7, "session": ["x"], "offered": "no"}
     w.write_ledger(st)
     w.open(today=DAY)
     w.save_round(DAY)
     out = w.close_round(DAY)
     assert out["network"]["sites"] == ["beta-agency.eu"]
-    st = {"network": {"declined": {"a": 1}, "suggested": ["x"], "log": "no"}}
+    st = {"websites_told": {}, "network": {"declined": {"a": 1}, "suggested": ["x"], "log": "no"}}
     assert cme.network_wanted(st, LISTED) == []
     assert cme.network_due(st, dt.date(2026, 12, 1), entries=LISTED) is None
 
