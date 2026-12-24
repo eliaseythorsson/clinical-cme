@@ -19,7 +19,13 @@ from .bank_merge import (
     bank_rels,
 )
 from .bank_place import BANK_GITHUB, BANK_PAGE, BANK_PLACE_FILE, bank_part, own_bank
-from .claims_format import BANK_FOLDER, bank_path, bank_readings_path, read_bank_file
+from .claims_format import (
+    BANK_FOLDER,
+    bank_path,
+    bank_readings_path,
+    bank_text_known,
+    read_bank_file,
+)
 from .constants import CLAIMS_BANK_DIR
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
@@ -479,7 +485,11 @@ def bank_read(work, info, st, sids):
         missing += part in parts and part not in held
         for rel in (bank_path(sid), bank_readings_path(sid)):
             text = (held.get(part) or {}).get(rel)
-            if text and rel == bank_path(sid) and read_bank_file(text, point=sid)[1]:
+            if (
+                text
+                and rel == bank_path(sid)
+                and read_bank_file(bank_text_known(text), point=sid)[1]
+            ):
                 refused += 1  # a damaged file: the round goes on without that sub-topic's claims
                 break
             if text:
@@ -562,10 +572,11 @@ def bank_large_say(info, st):
 def bank_stuck_say(info):
     if not info.get(BANK_STUCK):
         return None
+    whose = "a round" if info[BANK_STUCK] == 1 else "%d rounds" % info[BANK_STUCK]
     return (
-        "A file of your claims bank is damaged, so the claims of %s have not gone into it; they are "
-        "kept, and nothing else is held up. Say \u201clook at my claims bank\u201d to have it "
-        "looked into." % ("a round" if info[BANK_STUCK] == 1 else "%d rounds" % info[BANK_STUCK])
+        "A file of your claims bank cannot be added to: a line of it is damaged, or newer than this "
+        "plugin. The claims of %s wait beside it; they are kept, and nothing else is held up. Say "
+        "\u201clook at my claims bank\u201d to have it looked into." % whose
     )
 
 
