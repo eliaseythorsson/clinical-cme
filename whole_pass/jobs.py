@@ -16,8 +16,14 @@ first. It starts `advance` when none is alive, unless `--no-advance`.
 the next, lists twins; for about 25 minutes, or once with `--once`. A verdict file with a fault
 goes to `bad/` after 15 minutes and its unit back to the queue.
 
-`status RUN` counts. `limit RUN BATCH ... [--docs D001 ...] [--parts N]`: the queue hands out only
-the unsettled parts of these; `limit RUN --clear` lifts it. `stop RUN`: every worker gets
+`keep RUN w98 w99` keeps workers back for the end, since the last parts need reviewers who have not
+seen them: until every part is read `next` tells them `TOO EARLY`, and `status` says when to start
+them. `next` also starts `save` (`saving.py`) when the last one is an hour old, and notes each job in
+`handed.jsonl` (`watch.py`).
+
+`status RUN` counts, and says which jobs show no file 20 minutes after they were handed out.
+`limit RUN BATCH ... [--docs D001 ...] [--parts N]`: the queue hands out only the unsettled parts of
+these, then every worker ends; `limit RUN --clear` lifts it. `stop RUN`: every worker gets
 `FINISHED` when it next asks and ends after the job in hand; `stop RUN --clear` goes on."""
 
 import collections
@@ -45,18 +51,21 @@ from .base import (
 from .checker import checkers
 from .layout import (
     add_batch,
+    add_lines,
     bank_for,
     batches,
     blueprint_for,
     index_for,
     is_pictures,
+    limits,
     locked,
     put_json,
     run_of,
     setting,
 )
-from .pictures import held_back, list_captions, transcribed, wanted_pages
+from .pictures import held_back, list_captions, transcribed, wanted_pages, words_transcribed
 from .review import make_sheets, needs_no_reviewer, settle_unit
+from .saving import is_due, minutes_since, trouble
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
 from .units import linked_subtopics, make_units, subtopics
@@ -64,6 +73,8 @@ from .units import linked_subtopics, make_units, subtopics
 STALE = 45 * 60  # seconds after which an assignment is given again
 FAULTY = 15 * 60  # seconds a verdict file with a fault may wait for its reviewer
 CAP = 20000  # words of one assignment at most: more, and an agent runs out of room
+PICTURE = 2500  # words that opening the picture of a page of tables counts for
+SILENT = 20 * 60  # seconds without a file after which a job is named
 AT_ONCE = 6  # batches open to the queue at a time
 SIZE = 70  # parts of a batch
 ALIVE = 1500  # seconds one `advance` runs
@@ -145,20 +156,13 @@ def weight(folder, meta, role, name):
     """The words an assignment costs its reader, roughly."""
     if role == "T":
         return (twin_pairs(folder, name) or 0) * 70
-    words = meta["units"][name]["words"] + meta["units"][name].get("context_words", 0)
+    x = meta["units"][name]
+    words = x["words"] + x.get("context_words", 0)
+    tables = len(x["pages"]) if is_pictures(folder, meta) else 0
+    if not tables:  # a page of text whose tables are transcribed: the reader opens these too
+        words += words_transcribed(run_of(folder), x)
     later = 0.6 if role[-1] in "23" else 1  # the cited pages, not the whole unit
-    return words * later * (2 if is_pictures(folder, meta) else 1)
-
-
-def limits(run):
-    """{batch: {unit}} of LIMIT.json, or None where there is no limit."""
-    path = os.path.join(run, "LIMIT.json")
-    if not os.path.isfile(path):
-        return None
-    out = collections.defaultdict(set)
-    for batch, unit in read_json(path, []):
-        out[batch].add(unit)
-    return out
+    return (words + PICTURE * tables) * later
 
 
 def open_batches(run):
@@ -171,6 +175,8 @@ def take(run, worker, now=None):
     now = now or time.time()
     if os.path.exists(os.path.join(run, "STOP")):
         return "FINISHED", None, []
+    if worker in kept_back(run) and not at_the_end(run):
+        return "TOO EARLY", None, []
     limit, best, waiting = limits(run), None, False
     wanted = {(r["doc"], r["page"]) for r in wanted_pages(run)}
     for name in open_batches(run):
@@ -199,7 +205,7 @@ def take(run, worker, now=None):
         return ("WAIT" if waiting else "FINISHED"), None, []
     rank, folder, meta, free, given = best
     role = next(r for r, _ in free if RANK[r] == rank)
-    units, n = [], 0
+    units, n, rows = [], 0, []
     for r, u in free:
         if r != role:
             continue
@@ -208,12 +214,52 @@ def take(run, worker, now=None):
             break
         units.append(u)
         n += w
+        job = {"t": int(now), "w": worker, "batch": os.path.basename(folder), "role": role}
+        rows.append(dict(job, name=u, words=int(w)))
     hist = read_json(os.path.join(folder, "hist.json"), {})
     hist.setdefault(worker, []).extend(units)
     put_json(os.path.join(folder, "hist.json"), hist)
     given.update({role + " " + u: {"w": worker, "t": int(now)} for u in units})
     put_json(os.path.join(folder, "assigned.json"), given)
+    add_lines(os.path.join(run, "handed.jsonl"), rows)
     return role, folder, units
+
+
+def kept_back(run):
+    return read_json(os.path.join(run, "KEPT.json"), [])
+
+
+def at_the_end(run):
+    """Whether nothing is left to be read for the first time in the open batches."""
+    limit = limits(run)
+    for name in open_batches(run):
+        folder = os.path.join(run, name)
+        only = None if limit is None else limit.get(name, set())
+        if any(role == "R" for role, _ in every_job(folder, meta_of(folder), only)):
+            return False
+    return True
+
+
+def result_of(folder, role, name):
+    """The file a job ends in."""
+    if role == "R":
+        return os.path.join(folder, "out", name + ".jsonl")
+    if role == "T":
+        return verdicts_of(folder, name)
+    return vote_path(folder, name, int(role[1:]), role[0])
+
+
+def silent_jobs(run, now=None):
+    """["worker: role part, minutes"] of the jobs handed out a while ago that show no file."""
+    now, out = now or time.time(), []
+    for name in open_batches(run):
+        folder = os.path.join(run, name)
+        for job, x in read_json(os.path.join(folder, "assigned.json"), {}).items():
+            role, unit = job.split(" ")
+            gone = now - x["t"]
+            if SILENT < gone < STALE and not os.path.isfile(result_of(folder, role, unit)):
+                out.append("%s: %s %s/%s, %d min" % (x["w"], role, name, unit, gone // 60))
+    return sorted(out)
 
 
 def all_settled(folder, meta):
@@ -261,6 +307,7 @@ def assignment(role, folder, units):
         [
             "ROLE: " + head,
             "BRIEFS, in this order: " + ", ".join(os.path.join(BRIEFS, b) for b in briefs),
+            "$RUN = %s" % run_of(folder),
             "$B = %s" % folder,
             "%s: %s" % (what, " ".join(units)),
             *tables,
@@ -476,15 +523,23 @@ def _next_args(p):
     p.add_argument("--no-advance", action="store_true")
 
 
-def _next(a):
-    if not a.no_advance and not os.path.exists(os.path.join(a.folder, "STOP")):
+def start(command, run):
+    """A command of this tool in the background; what goes wrong is added to errors.log."""
+    with open(os.path.join(run, "errors.log"), "ab") as log:
         subprocess.Popen(
-            [sys.executable, os.path.join(ROOT, "whole_claims.py"), "advance", a.folder],
+            [sys.executable, os.path.join(ROOT, "whole_claims.py"), command, run],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=log,
             start_new_session=True,
         )
+
+
+def _next(a):
+    if not a.no_advance and not os.path.exists(os.path.join(a.folder, "STOP")):
+        start("advance", a.folder)
+    if not a.no_advance and is_due(a.folder):
+        start("save", a.folder)
     with locked(os.path.join(a.folder, "lock")):
         role, folder, units = take(a.folder, a.worker)
     print(role if folder is None else assignment(role, folder, units))
@@ -518,7 +573,8 @@ def _advance(a):
                     where = bank_for(folder)
                     if where not in banks:
                         banks[where] = pc.bank_claims(where)
-                    bad = advance(folder, a.date, banks[where])
+                    with locked(os.path.join(a.folder, "settlelock")):  # `save` waits for it
+                        bad = advance(folder, a.date, banks[where])
                     if bad:
                         with locked(os.path.join(a.folder, "lock")):
                             set_faulty_aside(folder, bad)
@@ -535,7 +591,16 @@ def _advance(a):
 
 def _status(a):
     waits = ["%s: %s p. %d" % (why, d, p) for d, p, why in pages_waited_for(a.folder)]
-    print(json.dumps(dict(status(a.folder), **({"parts wait for": waits} if waits else {}))))
+    got = dict(status(a.folder), **({"parts wait for": waits} if waits else {}))
+    silent, kept = silent_jobs(a.folder), kept_back(a.folder)
+    if silent:
+        got["no file yet"] = silent
+    if kept:
+        got["kept back"] = {"workers": kept, "start them now": at_the_end(a.folder)}
+    if setting(a.folder, "save"):
+        got["minutes since saved"] = minutes_since(a.folder)
+        got.update(trouble(a.folder))
+    print(json.dumps(got))
     return 0
 
 
@@ -580,6 +645,17 @@ def _stop(a):
     return 0
 
 
+def _keep_args(p):
+    p.add_argument("folder", help="the run folder")
+    p.add_argument("workers", nargs="*", help="two or three; none: nobody is kept back")
+
+
+def _keep(a):
+    put_json(os.path.join(a.folder, "KEPT.json"), a.workers)
+    print(json.dumps({"kept back": a.workers}))
+    return 0
+
+
 COMMANDS = {
     "batch": (_batch_args, _batch, "a batch of documents no batch holds yet"),
     "next": (_next_args, _next, "a worker's next assignment"),
@@ -587,4 +663,5 @@ COMMANDS = {
     "status": (lambda p: p.add_argument("folder", help="the run folder"), _status, "counts"),
     "limit": (_limit_args, _limit, "only these parts are handed out"),
     "stop": (_stop_args, _stop, "nothing more is handed out"),
+    "keep": (_keep_args, _keep, "workers kept back for the end"),
 }

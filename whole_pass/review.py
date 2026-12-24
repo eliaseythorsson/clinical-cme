@@ -44,7 +44,7 @@ from .base import (
     strict,
 )
 from .checker import begin, checkers, checking_args, unquoted
-from .layout import questions_of, write_lines
+from .layout import locked, questions_of, run_of, write_lines
 from .search import likely_pages, says_what_about, was_searched
 from .state import finals
 
@@ -453,7 +453,8 @@ def _settle(a):
                 continue
             if a.round > 1 and not load(rpath(a.folder, a.round, unit)):
                 continue
-            got = settle_unit(of(name), a.folder, unit, a.round)
+            with locked(os.path.join(run_of(a.folder), "settlelock")):  # `save` waits for it
+                got = settle_unit(of(name), a.folder, unit, a.round)
             if "problems" in got:
                 bad[unit] = got["problems"]
             else:

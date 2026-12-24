@@ -32,7 +32,9 @@ of it. None of it ships."""
 #   conflicts.py one limit given with two signs, values or units -> conflicts, conflicts-check
 #   pictures.py  tables and figures from the page's picture -> pictures-captions, pictures-next,
 #                pictures-check, pictures-units, pictures-figures, pictures-left
-#   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
+#   saving.py    the run on a private branch, and back -> save, restore
+#   watch.py     what the lead watches -> tokens, problems, strays
+#   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop, keep
 #   report.py    counts by document -> report
 MODULES = (
     "base",
@@ -58,6 +60,8 @@ MODULES = (
     "safety",
     "conflicts",
     "pictures",
+    "saving",
+    "watch",
     "jobs",
     "report",
 )
