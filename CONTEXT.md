@@ -554,6 +554,18 @@ _Avoid_: guideline cache, text bank
 A learner's own guideline documents and what the library build writes from them, in a private place; its format is owned by `cme_engine/library_format.py` (ADR 0029). Never published or committed.
 _Avoid_: library (the page's list), own library, guideline cache
 
+**Document record**:
+What the library knows of one of its documents, in its `library.json`: the file's hash, its type, title, authors, year, journal, identifiers, specialty and the points it answers, and how the type was decided (ADR 0046). Private.
+_Avoid_: metadata file, catalogue entry
+
+**Linked document**:
+A document whose record says it answers a decision point the blueprint does not name it for. A point's **sources** are its cited tags and its linked documents; the blueprint is never rewritten (ADR 0046).
+_Avoid_: attached source, added tag
+
+**Unclear** (of a document):
+Its type could not be told from its first pages and PubMed, so it stands at the lower trust until the owner says.
+_Avoid_: unknown, untyped
+
 **Confirmed row**:
 A recommendation row a checker read against its page and found to say what the page says; settles a later claim alone, goes **stale** when the document or edition changes (ADR 0030).
 _Avoid_: verdict cache, claim cache; confirmed for an agreed reading
@@ -591,8 +603,20 @@ Said of a claim whose document a physician chose for the library. The bank's own
 _Avoid_: approved, signed, trusted
 
 **Claims bank**:
-The public set of claims every learner's rounds read from and add to, one file per sub-topic; claims only (ADR 0032).
+A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044). Until a user has named one, rounds use the older public bank.
 _Avoid_: shared library, knowledge base, central repository (with a learner)
+
+**Subject**:
+What a claim is about, as a label of the one **subject list** the engine ships: with its synonyms, spellings, drug names and broader subjects, by which a search over the whole bank finds it (ADR 0045).
+_Avoid_: tag (a guideline's), keyword, topic (the blueprint's)
+
+**Side problem**:
+A part of a case that belongs to another branch of the blueprint than its item, such as the potassium in a neutropenic enterocolitis; the author searches the whole bank for it before the web (ADR 0045).
+_Avoid_: comorbidity, secondary topic
+
+**Outbox** (of the claims bank):
+What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).
+_Avoid_: inbox (the public bank's page), submission
 
 **Standing** (of a claim):
 How far a claim has been read against its source: **checked**, **corroborated**, **signed** (by a physician; may be **demoted**) or **contested** (ADR 0033).

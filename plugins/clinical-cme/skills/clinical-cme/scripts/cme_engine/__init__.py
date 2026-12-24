@@ -41,6 +41,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #
 #   library_format.py
 #     the library's files
+#     what a document is, and its links
 #     folding text
 #     the full-text index's words
 #     a row
@@ -56,6 +57,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a submission
 #     standing
 #     what a round may do
+#     a bank newer than this engine
 #     reading again
 #   readings.py
 #     two readings of a figure (#840)
@@ -68,8 +70,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     where the cards live (ADR 0042)
 #   utilities.py
 #     utilities
+#   subjects.py
+#     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   bank_place.py
+#     the learner's own claims bank: its place (ADR 0044)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py
@@ -141,8 +147,20 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     papers worth adding (issue #277)
 #   claims_signing.py
 #     the owner's signatures (issue #427)
+#   bank_merge.py
+#     what a round adds, merged into the bank
+#   bank_own.py
+#     a round and the learner's own bank (ADR 0044)
+#   claims_bundle.py
+#     the bank's bundle (issue #801)
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_index.py
+#     the bank's index (issue #801)
+#   claims_search.py
+#     a search's words
+#     the claims found
+#     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
 #   clock.py

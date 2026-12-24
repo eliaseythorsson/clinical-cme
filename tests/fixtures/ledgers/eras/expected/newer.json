@@ -71,6 +71,7 @@
    ]
   },
   "a_setting_from_the_future": true,
+  "claims_bank": null,
   "claims_inbox": null,
   "claims_first": false,
   "claims_reread": true,

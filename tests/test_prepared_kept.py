@@ -33,6 +33,7 @@ NEUTRAL_CONFIG = {
     "round_set_at": "2026-11-01T08:00:00Z",
     "guideline_sweeps": "all",  # which guideline tags are swept, not what is written (#91)
     # the owner's signing page (#427): its signatures are read when a round is prepared
+    "claims_bank": "page",  # where the round's claims go (#837)
     "claims_signing": "92b67beb-00bf-4e49-8954-950883a54373",
     "unsigned_cards": True,  # which waiting cards the save releases (#756), never what was written
     # the websites (#597): the site check's record and the reminder declined; the record is

@@ -1,0 +1,94 @@
+# The whole-guideline pass
+
+Decided by the owner on 2026-12-23 (it extends #799 from articles to guidelines; ADR 0043). Each
+guideline of the owner's library is read cover to cover, once. Every fact a hospital physician could
+act on or learn from becomes a claim in our own words, filed under a decision point where one asks
+it, else under the sub-topic alone, with no cap. **Every claim is read against the text by a reviewer
+who did not write it; every dose, threshold or gated figure by two who do not see each other.**
+Nothing is sampled. The claims go to **the owner's private claims bank, never to a public one**
+(owner, 2026-12-24).
+
+`whole_claims.py` (repository root; it does not ship) does each mechanical step, its parts are in
+`whole_pass/`. What agents do is in their briefs, [whole-pass/](whole-pass/README.md). What earlier
+runs taught is in [whole-guideline-pass-lessons.md](whole-guideline-pass-lessons.md).
+
+It replaces the point-by-point pass (`passage-claims-pass.md`) as the way claims are written.
+Claims weekly writes none in bulk any more: it re-checks.
+
+**Reading is stopped** (owner, 2026-12-24) until the algorithm of #820 is built and its trial (#833)
+has passed. Finished claims are not read again.
+
+**The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private
+`cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold
+guideline text: they stay in a run folder outside every repository. What the tool prints, reports
+and PR bodies carry ids, tags, page numbers and counts only.
+
+## Setting up a run
+
+`$RUN` is the run folder, `$TOOL` is `python3 <this repository>/whole_claims.py`. What lies where in
+a run is at the top of `whole_pass/layout.py`; `$TOOL <command> --help` gives a command's options and
+the top of its part what it does.
+
+1. **Source records.** `sources.json`: for each tag the title, body, year and https address, each
+   address checked to be the guideline itself. `skip.json`: documents a newer edition replaces.
+   `notices.jsonl`: corrections printed elsewhere in a document, and signs that may be lost, each
+   with the page they concern.
+2. `$RUN/run.json`: `index` (the folder with `library.db`, branch `index` of `cme-library`, unpacked),
+   `bank` (a fresh clone of the bank), `sources`, `skip`. Then `$TOOL split-index $RUN`: many agents
+   open one small index each instead of the whole.
+3. `$TOOL batch $RUN b01`, `b02` and so on: about 70 parts each, the documents that most decision
+   points name first.
+
+## Reading
+
+4. **Workers** ([worker.md](whole-pass/worker.md)), each with an id of its own, take their jobs from
+   the queue: reading, reviewing in up to three rounds, judging twins. `next` keeps `advance` going,
+   which sets duplicates aside, settles rounds and prints sheets. About 14 to 18 workers at a time;
+   keep two or three ids back for the end, since the last parts need reviewers who have not seen
+   them.
+5. **Transcribers** ([transcriber.md](whole-pass/transcriber.md)) turn the pages whose tables and
+   figures the text lost into text. `$TOOL pictures-units $RUN pic01` makes a batch of those that are
+   checked, once the documents' text batches are done.
+   `pictures-left` names pages that readers reported and nobody has judged, `pictures-figures`
+   transcriptions to look at again.
+6. `$TOOL status $RUN` shows where it stands: `parts`, `settled`, and the jobs waiting by role.
+   `errors.log` holds what went wrong in `advance`, `heartbeat` when it last ran.
+   `$TOOL limit $RUN b13 --parts 100` hands out these and no more; `$TOOL stop $RUN` ends the run
+   after the jobs in hand.
+
+A unit's round is settled when all its verdicts are in and hold no fault: a claim every reviewer calls
+right is final, one with a fault goes to the next round as rewritten, to be judged by others. After
+three rounds what is not settled is left out and listed.
+
+## When a batch is done
+
+It then holds a file `DONE`. In this order, each with agents who had no part in it before:
+
+7. **Sorting** ([sorting.md](whole-pass/sorting.md)) after `$TOOL sort $RUN/<batch>`. The claims a
+   physician acts on go to the bank first (owner, 2026-12-23): every recommendation, dose, threshold
+   and test accuracy, and of the rest what the sorter calls `bank`. The others are kept, checked and
+   ready, in `filed/<doc>.held.jsonl`.
+8. **Audit** ([audit.md](whole-pass/audit.md)) after `$TOOL audit-sample $RUN <batch> --name <batch>
+   --seed <n>`: it measures what got through. Over 2% wrong: find the cause before anything is filed.
+9. **Placing** ([placing.md](whole-pass/placing.md)) after `$TOOL place-sheets $RUN <batch> --set p1`;
+   then `place-apply`.
+10. **Safety** ([safety.md](whole-pass/safety.md)) after `$TOOL safety-sheets $RUN <batch> --set s1`,
+    picture batches first: warnings are missing in 5 to 8% of claims from figures, about 2% from text.
+11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
+12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
+    proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
+    `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
+13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left, and each `OVERWRITTEN` line is read.
+    Then the same with `--write`.
+14. **A trial filing** into a throwaway clone of the private bank, and its `check.py`: 0 problems.
+
+## Filing
+
+15. `$TOOL file-all $RUN <batches> --useful-first --bank <clone of the private bank> --date
+    YYYY-MM-DD`, `check.py` and the bank's tests, one pull request a batch with counts only. Text
+    batches go before picture batches, by themselves: a claim of a table is left out for its twin
+    only when that twin is in the bank. The pairs of a document answer to the bank they were judged
+    against: where it has changed since, `judged_on` in `run.json` (or `--judged-on`) names a clone of
+    it as it was.
+
+A document is filed only when every unit is settled and every close pair judged.

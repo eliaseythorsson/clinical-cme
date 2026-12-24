@@ -74,6 +74,7 @@
    "focused",
    "case"
   ],
+  "claims_bank": null,
   "claims_inbox": null,
   "claims_first": false,
   "claims_reread": true,

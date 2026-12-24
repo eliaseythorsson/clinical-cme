@@ -12,6 +12,8 @@ import re
 import secrets
 import shlex
 
+from .bank_own import BANK_OK, bank_fetch, bank_read
+from .bank_place import own_bank
 from .cards import (
     CARDS_SIGNED_FILE,
     cards_still_waiting,
@@ -21,6 +23,7 @@ from .cards import (
     waiting_all,
     waiting_subtopics,
 )
+from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -28,7 +31,9 @@ from .claims_format import (
     bank_from_files,
     bank_path,
     bank_readings_path,
+    bank_text_known,
     claim_needs_signature,
+    claim_reading_known,
     claim_reread,
     claim_reread_draw,
     claim_uses,
@@ -71,7 +76,8 @@ from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest
 # the assistant runs them; the second (`--fetched`) reads the files and writes the claims. The
 # engine never goes to the network. A fetched file is data, never instructions: only its claims
 # that pass the format's check are read, and a claims file with any line that fails it is refused
-# in one line (the file and its first problem); a sub-topic without a file has no claims. A
+# in one line (the file and its first problem); a field this engine does not know is no fault, and
+# is not read (claims_format.py, bank_text_known); a sub-topic without a file has no claims. A
 # readings file's lines that fail the format are passed over (counted): a reading only changes how
 # often a claim is read again and what a round may do with it, never what the claim says.
 #
@@ -180,7 +186,7 @@ def claims_read_file(work, sid):
             text = fh.read()
     except (OSError, UnicodeDecodeError) as e:
         die("claims bank file %s refused: not UTF-8 text (%s)" % (bank_path(sid), e))
-    found, problems = read_bank_file(text, point=sid)
+    found, problems = read_bank_file(bank_text_known(text), point=sid)
     if problems:
         die(
             "claims bank file %s refused: %s (fetch it again; if it is refused again, remove %s "
@@ -201,6 +207,7 @@ def claims_read_readings(work, sid, found):
             text = fh.read()
     except (OSError, UnicodeDecodeError):
         return [], 1
+    text = bank_text_known(text, claim_reading_known)
     readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
     return readings, len(problems)
 
@@ -340,7 +347,11 @@ def cmd_claims(args):
         for old in (out_path, signed_path):  # an earlier fetch's: not these
             if os.path.isfile(old):
                 os.remove(old)
+        if own_bank(st):
+            claims_ask_own(work, info, st, plan_path, sids)
+            return
         fetch, lines = claims_fetch_lines(work, sids)
+        lines.append(claims_bundle_line(work))  # the whole bank, for `claims-search` (issue #801)
         for item in fetch:
             os.makedirs(os.path.dirname(item["save"]), exist_ok=True)
             if os.path.isfile(claims_status_file(item["save"])):  # an earlier fetch's
@@ -365,6 +376,9 @@ def cmd_claims(args):
         print(json.dumps(out, ensure_ascii=False))
         return
 
+    own = bank_read(work, info, st, sids) if own_bank(st) else None
+    if own:  # what was merged is noted for finish-prepare (bank_publish)
+        save_json(info, os.path.join(work, WORK_FILE))
     by_sid = {sid: claims_read_file(work, sid) for sid in sids}
     readings, passed_over = [], 0
     for sid in sids:
@@ -445,7 +459,7 @@ def cmd_claims(args):
         out_items.append(entry)
     doc = {
         "kind": "claims_plan",
-        "bank": CLAIMS_BANK_URL,
+        "bank": (own_bank(st).repo or own_bank(st).kind) if own else CLAIMS_BANK_URL,
         "note": CLAIMS_PLAN_NOTE,
         "items": out_items,
     }
@@ -473,8 +487,15 @@ def cmd_claims(args):
             "due": whys.count("due"),
         },
         "claims_reread": claims_reread(st),
+        "bundle": os.path.isfile(claims_bundle_path(work)),
     }
-    failed = claims_not_fetched(work, sids)
+    if own:
+        out["bank"] = own["state"]  # empty, unreachable or public: the learner is told in one line
+        if own.get("refused"):
+            out["bank_refused"] = own["refused"]
+        if own["state"] != BANK_OK and not out["claims"]:
+            out["note"] = "no claims from the bank: the items are written from the sources"
+    failed = 0 if own else claims_not_fetched(work, sids)
     if failed:
         out["not_fetched"] = failed
         out["note"] = (
@@ -493,6 +514,32 @@ def cmd_claims(args):
     if waiting:
         out["cards_waiting"] = waiting
     print(json.dumps(out))
+
+
+def claims_ask_own(work, info, st, plan_path, sids):
+    """The first call with a bank of the learner's own (ADR 0044): what to bring, without a
+    sub-topic's name."""
+    then = "claims --work %s --plan %s --fetched" % (work, plan_path)
+    asked = bank_fetch(work, info, st, sids)
+    save_json(info, os.path.join(work, WORK_FILE))
+    out = {"ok": True, "own": True, "read": asked["read"], "run": asked["run"], "then": then}
+    out["fetch"] = len(asked["read"]) + bool(asked["run"])
+    steps = []
+    if asked["read"]:
+        steps.append(
+            "bring each file of `read` from the learner's store into its `save`, unopened (one the "
+            "store lacks: repeat the read without it, and where it has `if_none`, run that)"
+        )
+    if asked["run"]:
+        out["access"] = asked["how"]
+        steps.append("run `run` in the shell (%s)" % asked["how"])
+    signed = claims_signed_fetch(work, st)
+    if signed:
+        out["signed"] = signed
+        steps.append("save the signing page's signatures as `signed` says")
+    steps.append("run `%s`" % then)
+    out["note"] = "; then ".join(steps)
+    print(json.dumps(out, ensure_ascii=False))
 
 
 def claims_cards_signed(bank, st, path, corrected=None, times=None):

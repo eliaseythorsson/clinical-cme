@@ -9,6 +9,7 @@ import json
 import os
 import re
 
+from .bank_own import bank_place_asked
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
 from .clock import usage_problems
 from .constants import (
@@ -117,6 +118,7 @@ def cmd_init(args):
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}
     check_setting_changes(cfg_changes)
+    bank_place_asked(work, None, cfg_changes.get("claims_bank"))
     if not any(k in cfg_changes for k in MIX_KEYS):  # no mix named: the rounds of a new learner
         st["config"].update(copy.deepcopy(NEW_LEARNER_ROUNDS))
     if OTHER_ROUND in cfg_changes:  # the learner's own is whole, never laid over the default

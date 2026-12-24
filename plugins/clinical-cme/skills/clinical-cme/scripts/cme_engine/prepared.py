@@ -12,6 +12,8 @@ import re
 import sys
 import zlib
 
+from .bank_own import bank_publish
+from .bank_place import own_bank
 from .card_readings import take_card_readings
 from .cards import (
     CARD_OPEN_RE,
@@ -59,6 +61,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .claims_search import claims_found_ok
 from .claims_signing import claims_signing
 from .clock import read_times, stamp
 from .constants import (
@@ -86,6 +89,7 @@ from .guidelines import (
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
+    CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     folder_claim_statements,
     lint_lines,
@@ -615,6 +619,12 @@ def cmd_finish_prepare(args):
             "Nothing was stashed. Run `claims --work %s --fetched` again, then this command"
             % (CLAIMS_PLAN_FILE, folder, work)
         )
+    if plan.get("claims_first") is True and not claims_found_ok(st, info, folder):
+        die(
+            "%s in %s is not as `claims-search` wrote it, so what it says of a claim is not taken. "
+            "Nothing was stashed. Remove it, run the searches again (`claims-search --work %s "
+            "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
+        )
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     checks = (
         checks_compose(
@@ -1016,6 +1026,8 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
+    # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
+    banked = bank_publish(work, info, st, today_from(args))
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
     # what the checker read of earlier rounds' cards on a figure (#773): the next save releases them
@@ -1058,6 +1070,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not marked
         and not settled
         and not twice
+        and not banked
         else NEUTRAL,
         guidelines=doc,
         then=stashed,
@@ -1263,7 +1276,10 @@ SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": 
 
 
 def round_submission(work, st, rnd, created, warnings=None):
-    """Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
+    """With a bank of the learner's own (ADR 0044) the document alone, with its `id`: the caller
+    leaves it in the store (bank_own.bank_leave), and nothing here goes to an inbox. Otherwise:
+
+    Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
     the claims inbox, when claims first is on with an inbox (`claims_inbox`) and the round carries claims or
     readings of its own (the comment above). `rnd`: the round as recorded; only the parts with an
     item in it are taken. `created`: the round's first save, so that a save run again writes the
@@ -1276,8 +1292,8 @@ def round_submission(work, st, rnd, created, warnings=None):
     path = os.path.join(work, CLAIMS_SUBMISSION_FILE)
     if os.path.isfile(path):
         os.remove(path)
-    inbox = claims_inbox(st)
-    parts = _round_claims(work) if inbox else None
+    place, inbox = own_bank(st), claims_inbox(st)
+    parts = _round_claims(work) if place or inbox else None
     if not parts:
         return None
     graded = {
@@ -1318,6 +1334,8 @@ def round_submission(work, st, rnd, created, warnings=None):
     }
     doc["checksum"] = submission_checksum(doc)
     sid = _submission_id(doc)
+    if place:
+        return dict(doc, id=sid)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     return dict(_submit_hint(inbox, path, sid, doc), claims=len(claims), readings=len(readings))
@@ -1376,7 +1394,10 @@ def _finding_text(value):
 
 
 def close_submission(work, st, info, sid, refl, created, today, warnings=None):
-    """The close's submission to the claims inbox (the comment above), when the setting
+    """With a bank of the learner's own (ADR 0044): (the document with its `id`, what was left out
+    by why), as round_submission. Otherwise:
+
+    The close's submission to the claims inbox (the comment above), when the setting
     `claims_inbox` names one, claims first still on, and the round has live findings or disputed claims to send. Writes
     `{round, created, claims, readings, findings, disputed, engine, checksum}` (`findings` and
     `disputed` only when it holds some; `claims` always empty) to CLAIMS_CLOSE_FILE and returns
@@ -1385,8 +1406,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     path = os.path.join(work, CLAIMS_CLOSE_FILE)
     if os.path.isfile(path):
         os.remove(path)
-    inbox = claims_inbox(st)
-    if not inbox:
+    place, inbox = own_bank(st), claims_inbox(st)
+    if not (place or inbox):
         return None
     try:
         held = load_json(os.path.join(work, LIVE_FINDINGS_FILE))
@@ -1498,6 +1519,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
         doc["disputed"] = disputed
     doc["engine"] = SKILL_VERSION
     doc["checksum"] = submission_checksum(doc)
+    if place:
+        return dict(doc, id=_submission_id(doc)), {k: v for k, v in left.items() if v}
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     out = dict(
