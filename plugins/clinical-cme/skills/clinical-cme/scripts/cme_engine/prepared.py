@@ -1262,7 +1262,7 @@ def round_submission(work, st, rnd, created, warnings=None):
                     into.append(line)
     if any(left_out.values()) and warnings is not None:
         warnings.append(
-            "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+            "left out of what goes to the claims bank, from a damaged %s: %d part(s) not an object, "
             "%d claim line(s) without an id, %d reading line(s) without a claim"
             % (ROUND_CLAIMS_FILE, left_out["parts"], left_out["claims"], left_out["readings"])
         )

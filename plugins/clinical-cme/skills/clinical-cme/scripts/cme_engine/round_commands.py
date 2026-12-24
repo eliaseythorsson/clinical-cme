@@ -10,7 +10,7 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
 from .bank_place import own_bank
 from .blueprint import bp_topics, topic_domain
 from .cards import (
@@ -678,6 +678,9 @@ def cmd_save(args):
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
+        if left:  # counts only
+            doc = left[0][1]
+            rec["for_bank"] = {k: len(doc[k]) for k in ("claims", "readings")}
         bank = bank_send(work, info, st)  # a bank of the learner's own, in a repository
         if bank:
             rec["bank"] = bank
@@ -712,6 +715,7 @@ def _save_bank(work, st, rnd, created, warnings):
     nothing to add. The round is saved whatever happens here."""
     if not own_bank(st):
         return []
+    listed = st.get(BANK_OUT)
     try:
         doc = round_submission(work, st, rnd, created, warnings)
         if not doc:
@@ -719,6 +723,8 @@ def _save_bank(work, st, rnd, created, warnings):
         rel, doc = bank_leave(st, _for_bank(doc))
         save_json(doc, os.path.join(work, CLAIMS_SUBMISSION_FILE))  # the close reads it
     except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#612)
+        if st.get(BANK_OUT) is not listed:  # nothing is listed that is not there
+            st[BANK_OUT] = listed or []
         warnings.append(
             "the round's claims were not kept for the claims bank (%s): the round is saved; "
             "nothing else depends on it" % type(exc).__name__

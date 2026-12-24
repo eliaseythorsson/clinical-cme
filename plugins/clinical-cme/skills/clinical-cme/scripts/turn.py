@@ -2765,7 +2765,6 @@ def planning(E, args, flags):
         PREP_LINT,
         PREP_MARK,
         E.CLAIMS_PLAN_FILE,
-        E.CLAIMS_FETCH_FILE,
         E.LIBRARY_REACH,
     ):
         path = os.path.join(folder, name)

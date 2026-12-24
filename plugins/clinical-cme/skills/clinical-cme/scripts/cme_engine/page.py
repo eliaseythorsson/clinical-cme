@@ -528,7 +528,7 @@ TOOLS_SAY = (
 )
 TOOLS_SAY_CLAIMS = (
     ("no re-reading", "each preparation stops reading bank claims again (and back on)"),
-    ("claims first off", "rounds written as before, nothing sent to the bank"),
+    ("claims first off", "rounds written as before; your claims bank is kept"),
 )
 TOOLS_SAY_LIBRARY = (("forget my library", "rounds stop looking in your library first"),)
 TOOLS_SAY_SIGNING = (

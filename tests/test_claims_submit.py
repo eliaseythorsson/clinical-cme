@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""Issue #498 (with #556; #426, ADR 0033): the round's submission to the claims inbox is written
+"""Issue #498 (with #556; ADR 0044): what the round adds to the learner's claims bank is written
 at the **save**, once the round's last answer is in, never when the round is prepared. A prepared
 round carries its own claims and readings packed with it; `start` brings them into the work
 folder with the round, and `save` writes `claims_submission.json` from them alone, with a checksum
-the bank's merge verifies, and prints `submit`.
+the bank's merge verifies, and prints
+counts.
 
 The rule these tests guard is blinding (rule 1). The submission must hold the round just played
 and nothing else: not the round prepared after it, not a preparation of the same round id that
@@ -16,9 +17,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -35,9 +33,8 @@ from test_turn_case import learner as case_learner
 from test_turn_case import prepared as prepared_case
 from test_turn_labels import STOP, advance, finish
 
-INBOX = "bd302120-ead9-426f-a613-81c1eed0bf7d"
 PLAYED_DAY = "2026-11-03"
-ON = {"claims_first": True, "claims_inbox": INBOX}
+ON = {"claims_first": True, "claims_bank": "page"}
 MARKERS = ("ALPHA", "BRAVO", "ZULU")
 BANK_Q, BANK_Q2, BANK_C = ("lib-1-%016x" % n for n in (1, 2, 3))
 
@@ -169,7 +166,7 @@ def assert_holds_only(nxt, r, tag, claims, readings):
     assert len(doc["claims"]) == claims and len(doc["readings"]) == readings
     assert all(tag in c["statement"] for c in doc["claims"])
     assert all(tag in r_.get("says", tag) for r_ in doc["readings"])
-    assert doc["checksum"] == cme.submission_checksum(doc)
+    assert doc["checksum"] == cme.bank_out_checksum(doc)
     return doc
 
 
@@ -180,7 +177,7 @@ def test_the_preparation_writes_no_submission_and_prints_no_submit(tmp_path):
     """#498, #556: at the preparation the round is sealed, so there is nothing for the examiner
     to post: no hint, and no submission file anywhere in the work folder."""
     nxt, out = prepared(tmp_path)
-    assert "submit" not in out
+    assert "for_bank" not in out
     for folder, _, names in os.walk(nxt.path):
         assert cme.CLAIMS_SUBMISSION_FILE not in names, folder
     for word in MARKERS:
@@ -201,15 +198,15 @@ def test_the_prepared_round_carries_its_own_claims_packed_with_it(tmp_path):
 
 
 def test_a_round_prepared_without_claims_first_carries_none(tmp_path):
-    nxt = Next(tmp_path).setup(config={"claims_inbox": INBOX})
+    nxt = Next(tmp_path).setup(config={"claims_bank": "page"})
     _, out = nxt.check().finish()
-    assert out["stashed"] is True and "submit" not in out
+    assert out["stashed"] is True and "for_bank" not in out
     assert "claims" not in nxt.payload()
     start = new_session(nxt)
     assert start["prepared"]["used"] is True
     assert not os.path.exists(nxt.p(cme.ROUND_CLAIMS_FILE))
     _, out = save(nxt)
-    assert "submit" not in out and submission(nxt)[0] is None
+    assert "for_bank" not in out and submission(nxt)[0] is None
 
 
 # ---------------------------------------------------------------- start: the round's own claims
@@ -222,7 +219,7 @@ def test_start_brings_the_rounds_claims_with_the_round_and_prints_nothing_of_the
     r = nxt.run("--today", PLAYED_DAY, "start", "--work", nxt.path, "--store", nxt.store())
     start = json.loads(r.stdout)
     assert start["prepared"]["used"] is True
-    for word in MARKERS + (cme.ROUND_CLAIMS_FILE, "submit"):
+    for word in MARKERS + (cme.ROUND_CLAIMS_FILE, "for_bank"):
         assert word not in r.stdout, word  # before the answers: not even the file's name
     held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
     assert set(held) == {"v", "key", "parts"}
@@ -240,21 +237,15 @@ def test_the_save_writes_the_submission_of_the_round_played_and_prints_submit(tm
     new_session(nxt)
     r, out = save(nxt)
     doc = assert_holds_only(nxt, r, "ALPHA", claims=3, readings=3)
-    submit = out["submit"]
-    assert submit["inbox"] == INBOX and submit["claims"] == 3 and submit["readings"] == 3
-    assert submit["file"] == nxt.p(cme.CLAIMS_SUBMISSION_FILE)  # the work folder, never next/
-    assert submit["path"] == "inbox/<your id>/submissions/" + submit["id"]
-    assert cme.CLAIM_ID_RE.match(submit["id"])
-    assert submit["checksum"] == doc["checksum"]
-    # #588: `created` printed, so the owner's write by path never opens the file
-    assert submit["created"] == doc["created"]
-    assert "db_write_files" in submit["how"] and "db_write" in submit["how"].replace(
-        "db_write_files", ""
-    )
-    assert set(doc) == {"round", "created", "claims", "readings", "engine", "checksum"}
+    assert out["for_bank"] == {"claims": 3, "readings": 3}
+    # what the store is given is the file the close reads, listed in the ledger until it is merged
+    row = nxt.read_json("publish", "data", "state.json")["claims_out"][0]
+    assert row["id"] == doc["id"] and row["sum"] == doc["checksum"]
+    assert nxt.read_json("publish", "data", "claims", doc["id"] + ".out.json") == doc
+    assert cme.bank_out_problem(doc) is None
     assert doc["engine"] == cme.SKILL_VERSION and doc["created"] == "2026-11-03T08:15:00Z"
     # the round's anonymous name, never its id; every line names the same round
-    assert cme.CLAIM_ROUND_RE.match(doc["round"]) and submit["id"].startswith(doc["round"][:16])
+    assert cme.CLAIM_ROUND_RE.match(doc["round"]) and doc["id"].startswith(doc["round"][:16])
     assert {x["round"] for x in doc["claims"] + doc["readings"]} == {doc["round"]}
     assert all(c["standing"] == "checked" and c["origin"] == "round" for c in doc["claims"])
     verdict = sorted(x["verdict"] for x in doc["readings"])
@@ -268,24 +259,15 @@ def test_the_save_writes_the_submission_of_the_round_played_and_prints_submit(tm
 
 
 def test_the_save_run_again_writes_the_same_submission(tmp_path):
-    """One round, one submission document: the same id, time and checksum, so posting it again
-    sets the same document on the inbox page."""
+    """One round, one submission document: the same id, time and checksum, so merging it again
+    adds nothing."""
     nxt, _ = prepared(tmp_path)
     new_session(nxt)
     _, first = save(nxt)
     text = submission(nxt)[1]
     r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z")
-    assert json.loads(r.stdout)["submit"] == first["submit"]
+    assert json.loads(r.stdout)["for_bank"] == first["for_bank"]
     assert submission(nxt)[1] == text
-
-
-@pytest.mark.parametrize("config", [{"claims_inbox": None}, {"claims_inbox": None, "mcqs": 3}])
-def test_without_an_inbox_nothing_is_written_or_printed(tmp_path, config):
-    nxt, _ = prepared(tmp_path, **config)
-    new_session(nxt)
-    assert os.path.isfile(nxt.p(cme.ROUND_CLAIMS_FILE))  # the round still carries its claims
-    _, out = save(nxt)
-    assert "submit" not in out and submission(nxt)[0] is None
 
 
 # ---------------------------------------------------------------- the save: nothing else
@@ -306,7 +288,7 @@ def test_a_round_prepared_in_the_same_job_before_the_save_is_not_in_the_submissi
     assert carried["round"] == sid and "BRAVO" in carried["claims"]
     r, out = save(nxt)
     assert_holds_only(nxt, r, "ALPHA", claims=3, readings=3)
-    assert out["submit"]["claims"] == 3
+    assert out["for_bank"]["claims"] == 3
 
 
 def test_a_round_another_job_prepared_under_the_same_id_is_not_in_the_submission(tmp_path):
@@ -369,7 +351,7 @@ def test_a_round_written_at_the_session_submits_nothing_of_the_preparation_set_a
     for name, text in examples.sealed_files(nxt.read_ledger(), nxt.read_json("plan.json")).items():
         nxt.write(name, text)
     r, out = save(nxt)
-    assert "submit" not in out and submission(nxt)[0] is None
+    assert "for_bank" not in out and submission(nxt)[0] is None
     assert "ZULU" not in r.stdout
 
 
@@ -385,7 +367,7 @@ def test_a_round_started_again_without_the_prepared_round_drops_its_claims(tmp_p
     for name, text in examples.sealed_files(nxt.read_ledger(), nxt.read_json("plan.json")).items():
         nxt.write(name, text)
     _, out = save(nxt)
-    assert "submit" not in out and submission(nxt)[0] is None
+    assert "for_bank" not in out and submission(nxt)[0] is None
 
 
 def test_claims_that_are_not_the_plans_are_not_submitted(tmp_path):
@@ -396,7 +378,7 @@ def test_claims_that_are_not_the_plans_are_not_submitted(tmp_path):
     held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
     nxt.write(cme.ROUND_CLAIMS_FILE, dict(held, key="0" * 64))
     _, out = save(nxt)
-    assert "submit" not in out and submission(nxt)[0] is None
+    assert "for_bank" not in out and submission(nxt)[0] is None
 
 
 def test_a_case_set_aside_keeps_its_claims_and_readings_out(tmp_path):
@@ -408,7 +390,7 @@ def test_a_case_set_aside_keeps_its_claims_and_readings_out(tmp_path):
     doc = assert_holds_only(nxt, r, "ALPHA", claims=2, readings=2)
     assert "CASE" not in submission(nxt)[1]
     assert BANK_C not in [x["claim"] for x in doc["readings"]]
-    assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
+    assert out["for_bank"]["claims"] == 2 and out["for_bank"]["readings"] == 2
 
 
 @pytest.mark.parametrize("writes", cme.SEALED_FILES)
@@ -453,7 +435,7 @@ def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_
     r, out = save(nxt)
     doc = assert_holds_only(nxt, r, "ALPHA", claims=n, readings=1)
     assert doc["readings"][0]["claim"] == BANK_Q and doc["readings"][0]["verdict"] == "agree"
-    assert out["submit"]["claims"] == n and out["submit"]["readings"] == 1
+    assert out["for_bank"]["claims"] == n and out["for_bank"]["readings"] == 1
 
 
 def both_read(folder):
@@ -543,7 +525,7 @@ def test_a_focused_item_is_of_the_questions_and_never_opens_the_case(tmp_path, t
     doc = assert_holds_only(nxt, r, "ALPHA", claims=2, readings=2)
     assert "CASE" not in submission(nxt)[1] and "CASE" not in r.stdout
     assert BANK_C not in [x["claim"] for x in doc["readings"]]
-    assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
+    assert out["for_bank"]["claims"] == 2 and out["for_bank"]["readings"] == 2
 
 
 def test_a_submission_left_by_an_earlier_save_is_removed_when_nothing_is_submitted(tmp_path):
@@ -554,7 +536,7 @@ def test_a_submission_left_by_an_earlier_save_is_removed_when_nothing_is_submitt
     held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
     nxt.write(cme.ROUND_CLAIMS_FILE, dict(held, key="0" * 64))
     r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path)
-    assert "submit" not in json.loads(r.stdout) and submission(nxt)[0] is None
+    assert "for_bank" not in json.loads(r.stdout) and submission(nxt)[0] is None
 
 
 def damage(nxt, how):
@@ -590,26 +572,26 @@ def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, rea
     r, out = save(nxt)
     doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=readings)
     assert all("CASE" in c["statement"] for c in doc["claims"])
-    assert out["submit"]["claims"] == 1 and out["submit"]["readings"] == readings
+    assert out["for_bank"]["claims"] == 1 and out["for_bank"]["readings"] == readings
     # the lines left out make a sound: their count, never their ids or text
-    said = [w for w in out.get("warnings") or [] if "claims submission" in w]
+    said = [w for w in out.get("warnings") or [] if "left out of what" in w]
     assert said == [
-        "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+        "left out of what goes to the claims bank, from a damaged %s: %d part(s) not an object, "
         "%d claim line(s) without an id, %d reading line(s) without a claim"
         % ((cme.ROUND_CLAIMS_FILE,) + counts)
     ]
 
 
 def test_a_fault_in_the_submission_never_stops_the_save(tmp_path):
-    """#612: nothing else waits on the submission (claims_submit.md), so a fault in writing it
-    (here its path is taken by a folder) ends as no `submit` and a warning, never as a failed
+    """#612: nothing else waits on the submission , so a fault in writing it
+    (here its path is taken by a folder) ends as nothing for the bank and a warning, never as a failed
     save."""
     nxt, _ = prepared(tmp_path)
     new_session(nxt)
     os.mkdir(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
     r, out = save(nxt)
-    assert "submit" not in out
-    assert any("claims submission" in w for w in out.get("warnings") or []), out.get("warnings")
+    assert "for_bank" not in out
+    assert any("claims bank" in w for w in out.get("warnings") or []), out.get("warnings")
     for word in MARKERS:
         assert word not in r.stdout
 
@@ -628,7 +610,7 @@ def test_a_submission_that_fails_halfway_is_removed_and_the_save_goes_on(tmp_pat
         fh.write(json.dumps(held))  # ASCII: the surrogate travels escaped
     r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z")
     out = json.loads(r.stdout)
-    assert "submit" not in out
+    assert "for_bank" not in out
     assert not os.path.exists(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
     assert any("UnicodeEncodeError" in w for w in out["warnings"]), out["warnings"]
 
@@ -651,72 +633,19 @@ VECTOR = {
     "readings": [{"claim": "lib-1-0000000000000001", "verdict": "agree"}],
     "engine": "8.13.0",
 }
-# the same vector and digest are in the bank's tests (clinical-cme-claims tests/test_tools.py):
-# the two implementations are held to one answer without importing each other
-VECTOR_SUM = "sha256:669b3f6425e3075d05c9741b3cfab6804a919a4d4fa96183001d0f4c7a00e279"
-
-
-def test_the_checksum_of_the_shared_vector():
-    assert cme.submission_checksum(VECTOR) == VECTOR_SUM
 
 
 def test_the_checksum_moves_with_one_character_and_not_with_layout():
-    base = cme.submission_checksum(VECTOR)
+    base = cme.bank_out_checksum(VECTOR)
     changed = json.loads(json.dumps(VECTOR))
     changed["claims"][0]["statement"] = changed["claims"][0]["statement"].replace("week", "weak")
-    assert cme.submission_checksum(changed) != base
+    assert cme.bank_out_checksum(changed) != base
     for field, value in (("round", "ab" * 7 + "ac"), ("created", "2026-12-16T08:00:01Z")):
-        assert cme.submission_checksum(dict(VECTOR, **{field: value})) != base
-    assert cme.submission_checksum(dict(VECTOR, readings=[])) != base
+        assert cme.bank_out_checksum(dict(VECTOR, **{field: value})) != base
+    assert cme.bank_out_checksum(dict(VECTOR, readings=[])) != base
     # key order, spacing and the checksum field itself are not part of what is summed
     shuffled = json.loads(json.dumps(VECTOR, sort_keys=True, indent=3))
-    assert cme.submission_checksum(dict(shuffled, checksum="sha256:" + "0" * 64)) == base
-    # a field the page's database dropped for being null or empty reads as null or empty
-    none = dict(VECTOR, round=None, readings=[])
-    dropped = {k: v for k, v in none.items() if k not in ("round", "readings")}
-    assert cme.submission_checksum(dropped) == cme.submission_checksum(none)
-
-
-def test_the_banks_merge_takes_the_submission_and_refuses_it_with_one_character_changed(
-    tmp_path,
-):
-    """End to end against a checkout of the claims repository (CLINICAL_CME_CLAIMS; skipped
-    without one): the document `save` wrote passes the bank's merge, checksum and entry checks,
-    and the same document with one character changed is refused whole."""
-    root = os.environ.get("CLINICAL_CME_CLAIMS")
-    merge = os.path.join(root or "", "tools", "merge_inbox.py")
-    if not root or "checksum" not in Path(merge).read_text(encoding="utf-8"):
-        pytest.skip("CLINICAL_CME_CLAIMS is not a claims checkout whose merge reads a checksum")
-    (tmp_path / "w").mkdir()
-    nxt, _ = prepared(tmp_path / "w")
-    new_session(nxt)
-    save(nxt)
-    doc, _ = submission(nxt)
-    slipped = json.loads(json.dumps(doc))
-    slipped["claims"][0]["statement"] = slipped["claims"][0]["statement"].replace("week", "weak")
-    summaries = []
-    for n, data in enumerate((doc, slipped)):
-        bank = tmp_path / ("bank%d" % n)
-        (bank / "claims").mkdir(parents=True)
-        dump = tmp_path / ("dump%d.json" % n)
-        path = "inbox/u_test/submissions/%s" % nxt.read_json("record.json")["log_id"]
-        dump.write_text(json.dumps({"submissions": [{"path": path, "data": data}]}))
-        refusals = tmp_path / ("refusals%d.json" % n)
-        run = subprocess.run(
-            [sys.executable, merge, str(dump), "--root", str(bank), "--no-resolve"]
-            + ["--refusals", str(refusals)],
-            capture_output=True,
-            text=True,
-        )
-        assert run.returncode == 0, run.stdout + run.stderr
-        summaries.append((json.loads(run.stdout), json.loads(refusals.read_text())))
-    (took, took_refusals), (refused, why) = summaries
-    assert took["claims"] == 3 and took["unchecked"] == 0
-    assert not any("checksum" in r["reason"] for r in took_refusals)
-    # the three readings are of bank claims this empty bank does not hold: refused one by one
-    assert len(took_refusals) == 3 and all("not in the bank" in r["reason"] for r in took_refusals)
-    assert refused["claims"] == 0 and refused["written"] == []
-    assert len(why) == 1 and "refused whole: checksum" in why[0]["reason"]
+    assert cme.bank_out_checksum(dict(shuffled, checksum="sha256:" + "0" * 64)) == base
 
 
 # ---------------------------------------------------------------- through `turn`
@@ -749,7 +678,7 @@ def with_claims(t, tag="ALPHA", case=False):
 
 
 def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
-    t = Turns(tmp_path).setup(config={"claims_inbox": INBOX})
+    t = Turns(tmp_path).setup(config={"claims_bank": "page"})
     prepared_store(t)
     with_claims(t)
     outs = {"start": t.begin("--at", at("08:00"))}
@@ -765,17 +694,15 @@ def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
     outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=TURN_FEEDBACK)
     for name, out in outs.items():
         text = json.dumps(out)
-        for word in ("submit", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):
+        for word in ("for_bank", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):
             assert word not in text, (name, word)
     assert not os.path.exists(t.p(cme.CLAIMS_SUBMISSION_FILE))
     saved = t.turn("--at", at("08:15"), "--deck", "{}")
     nxt = saved["next"]
-    assert nxt["submit"]["inbox"] == INBOX and nxt["submit"]["claims"] == 1
-    assert "submit" not in nxt["result"] and "ALPHA" not in json.dumps(saved)
-    assert "claims_submit.md" in [os.path.basename(x["file"]) for x in nxt["read"]]
-    assert nxt["submit"]["file"] == t.p(cme.CLAIMS_SUBMISSION_FILE)
+    assert nxt["result"]["for_bank"]["claims"] == 1
+    assert "ALPHA" not in json.dumps(saved)
     doc, text = submission(t)
-    assert "ALPHA" in text and doc["checksum"] == nxt["submit"]["checksum"]
+    assert "ALPHA" in text and cme.bank_out_problem(doc) is None
 
 
 @pytest.mark.parametrize(
@@ -797,17 +724,17 @@ def test_a_round_with_a_focused_item_ended_before_its_case_submits_no_claim_of_t
     t = case_learner(tmp_path, shape)
     prepared_case(t)
     st = t.read_json("store", "data", "state.json")
-    st["config"]["claims_inbox"] = INBOX
+    st["config"]["claims_bank"] = "page"
     t.write(os.path.join("store", "data", "state.json"), st)
     with_claims(t, case=True)
     out = t.begin()
     assert out["next"]["keep"]["prepared"]["used"] is True
     stopped = False
     for _ in range(60):
-        if "submit" in out["next"]:
+        if "for_bank" in (out["next"].get("result") or {}):
             break
         text = json.dumps(out)
-        for word in ("submit", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):
+        for word in ("for_bank", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):
             assert word not in text, (out["phase"], word)
         assert not os.path.exists(t.p(cme.CLAIMS_SUBMISSION_FILE)), out["phase"]
         if out["phase"] == stop and not stopped:
@@ -822,53 +749,31 @@ def test_a_round_with_a_focused_item_ended_before_its_case_submits_no_claim_of_t
     doc, text = submission(t)
     assert "ALPHA widgets hum." in text
     assert ("CASE" in text) is case_sent
-    assert out["next"]["submit"]["claims"] == len(doc["claims"]) == (2 if case_sent else 1)
-    assert doc["checksum"] == cme.submission_checksum(doc)
+    assert (
+        out["next"]["result"]["for_bank"]["claims"] == len(doc["claims"]) == (2 if case_sent else 1)
+    )
+    assert doc["checksum"] == cme.bank_out_checksum(doc)
     for _, later in finish(t, out):  # to the close: counts and ids only, never a line
         assert "ALPHA" not in json.dumps(later)
-
-
-def test_the_references_say_who_posts_the_submission_and_when():
-    """#556: the step's instructions name the actor and the moment, and no file of the next
-    round's folder."""
-    refs = os.path.join(os.path.dirname(cme.__file__), "..", "references")
-    with open(os.path.join(refs, "claims_submit.md"), encoding="utf-8") as fh:
-        text = " ".join(fh.read().split())
-    for phrase in ("after the publish of the save", "checksum", "exactly as it is", "db_write"):
-        assert phrase in text, phrase
-    with open(os.path.join(refs, "preparing.md"), encoding="utf-8") as fh:
-        preparing = fh.read()
-    assert "**`submit`**" not in preparing and "db_write" not in preparing
-
-
-def test_the_reference_posts_by_path_where_it_can_and_falls_back_to_db_write():
-    """#588: the owner's own page takes the submission by its file's path (`db_write_files`),
-    the bytes not through the model; any refusal, or no such tool, falls back to `db_write`;
-    the `last` merge goes first so the nightly job finds the submitter."""
-    refs = os.path.join(os.path.dirname(cme.__file__), "..", "references")
-    with open(os.path.join(refs, "claims_submit.md"), encoding="utf-8") as fh:
-        text = " ".join(fh.read().split())
-    for phrase in ("`db_write_files`", "`submit.file`", "submit.created", "falls back"):
-        assert phrase in text, phrase
-    assert text.index('{"last"') < text.index("`db_write_files`")
-    # the submission never goes under an inbox/<id> the refused merge did not create
-    assert "Only once step 3 has succeeded (a refusal of it ends the post)" in text
 
 
 # ---------------------------------------------------------------- the setting
 
 
-@pytest.mark.parametrize("value", ["not a slug", "http://claude.ai/x", 3, True])
-def test_settings_refuses_an_inbox_that_is_not_a_slug_or_link(value):
-    with pytest.raises(cme.CmeError):
-        cme.check_setting_changes({"claims_inbox": value})
-
-
-@pytest.mark.parametrize(
-    "value", [INBOX, "https://claude.ai/artifact/QMyu6uru3EurfeL3FnUYBN", None]
-)
-def test_settings_takes_a_slug_a_link_or_null(value):
-    cme.check_setting_changes({"claims_inbox": value})
+def test_a_ledger_that_holds_the_inbox_opens_and_loses_it_at_the_next_save(tmp_path):
+    """#839: the shared bank's setting is gone. An old ledger opens, its next write is without it,
+    and an old hint that names it changes nothing."""
+    w = Next(tmp_path).setup(config={"claims_first": True})
+    w.publish()
+    w.forget_job()
+    st = w.read_ledger()
+    st["config"]["claims_inbox"] = "bd302120-ead9-426f-a613-81c1eed0bf7d"
+    w.write_ledger(st)
+    w.open(today=DAY)
+    given_ = json.dumps({"claims_inbox": None, "spotify": False})
+    out = w.run_json("--today", DAY, "settings", "--work", w.path, "--config", given_)
+    assert "claims_inbox" not in out["config"]
+    assert "claims_inbox" not in w.read_json("publish", "data", "state.json")["config"]
 
 
 def test_the_helpers_of_this_file_write_what_they_say(tmp_path):

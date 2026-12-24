@@ -186,13 +186,9 @@ def fetched(w, sid):
     rows = [claim("k%02d" % i, sid, "checked", checked="2026-01-%02d" % (i + 1)) for i in range(8)]
     rows += [claim("s%02d" % i, sid, "corroborated") for i in range(3)]
     rows += [claim("x00", sid, "contested")]
-    bank_file(w, sid, rows)
     reading = {"claim": "s00", "point": sid, "round": "e" * 32, "date": "2026-02-01"}
     readings = [dict(reading, verdict="agree"), "not a reading"]
-    path = cme.claims_readings_file(w.path, sid)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in readings))
+    bank_file(w, sid, rows, readings)
     return rows, [readings[0]]
 
 
