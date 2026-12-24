@@ -95,21 +95,24 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    `documents_gone` is not 0, look at those pages in `changed.json` and say what each is; text that
    is truly gone stops the push.
 6. **Push to `index`**, keeping the way back. The branch holds one commit with those four
-   files, and the push replaces it, so first move the tag `index-previous` to the commit about
-   to be replaced (one tag, moved each time; the first time it is made):
-   `old=$(gh api repos/eliaseythorsson/cme-library/git/ref/heads/index --jq .object.sha)`, then
-   `gh api -X PATCH repos/eliaseythorsson/cme-library/git/refs/tags/index-previous -f sha=$old
-   -F force=true`, or where that says there is no such tag `gh api
-   repos/eliaseythorsson/cme-library/git/refs -f ref=refs/tags/index-previous -f sha=$old`.
-   Only a `404` to the first command (no branch `index` yet: a first push) goes on without a
-   tag. Any other failure of it (no network, no access, an empty `$old`), or a tag that could
-   be neither moved nor made: report it and stop, nothing is pushed. Then, with no clone of the repo: in a new
-   empty folder, `git init`, copy the four files in, `git add` them, commit ("Library index,
-   built <date>: N documents, P passages, C topic cards"), and `git push --force
-   https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
-   **The way back**, only when the owner asks for it: `gh api -X PATCH
-   repos/eliaseythorsson/cme-library/git/refs/heads/index -f sha=<the tag's commit> -F
-   force=true` puts the branch on the index before this push.
+   files, and the push replaces it, so first put the index about to be replaced on the branch
+   `index-backup` (one branch, overwritten at each update; `git push`, since a session may not move
+   a tag there or write a ref through `gh api`). With `R=https://github.com/eliaseythorsson/cme-library`:
+   - `git ls-remote $R refs/heads/index` gives the commit in place, `old`. Only an answer that
+     succeeds and is empty (no branch `index` yet: a first push) goes on without a backup.
+   - `$T/old` (step 5a) must stand on it: `git -C $T/old rev-parse HEAD` prints `old`, else clone it
+     again and repeat 5a. Then `git -C $T/old push --force $R HEAD:refs/heads/index-backup`.
+   - **Confirm it before going on:** `git ls-remote $R refs/heads/index-backup` prints `old`. If it
+     does not, or any command here failed: report it and stop, `index` is not touched.
+
+   Then in a new empty folder, `git init`, copy the four files in, `git add` them, commit ("Library
+   index, built <date>: N documents, P passages, C topic cards"), and `git push
+   --force-with-lease=refs/heads/index:<old> $R HEAD:refs/heads/index` (a first push: without the
+   lease). Read it back: a fresh clone of `index` holds the same four files (`cmp`), and `verify`
+   (step 5) passes on them. Do not touch `main`.
+   **The way back**, only when the owner asks for it: `git clone --depth 1 --branch index-backup $R
+   $T/back`, then `git -C $T/back push --force $R HEAD:refs/heads/index` puts the branch on the index
+   before the last push; `git ls-remote $R` then shows both branches on one commit.
    **6a. Read the articles just added** (#799), where step 1 found the private bank: follow
    `docs/article-pass.md` with the library folder as `X`, at most 10 documents. The `points` that
    `select` prints are those a new guideline was linked to: they go through
