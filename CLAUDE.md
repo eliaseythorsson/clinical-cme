@@ -62,7 +62,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     standard library and bounded, which runs and follows nothing a PDF holds
     (`tests/test_pdf_text.py`). `scripts/check_sites.py` — the site check (#596): one `HEAD` to
     the front page of each listed host, judged by the gate, and only host names and outcomes
-    printed (`tests/test_check_sites.py`)
+    printed (`tests/test_check_sites.py`). `scripts/bank_repo.py` — a learner's own claims bank in
+    a private GitHub repository (ADR 0044): the one program that reaches it, `check`, `fetch` and `add`;
+    it merges with the engine's `bank_merge.py` (`tests/test_own_bank.py`)
   - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
     `state_schema.md` is only an index of the ledger and command files;

@@ -1,6 +1,6 @@
 # Live findings: what you read while grading, for the claims bank
 
-Read this when the save's `next` names it (claims first on and an inbox set; issue #713). What you
+Read this when the save's `next` names it (claims first on and a bank of their own or an inbox set; issue #713). What you
 read on a page while grading, beyond the evidence file (a stated uncertainty, an unexpected
 answer, a dispute re-checked on the web), is often the round's most useful fact for this learner.
 It reaches the bank as a candidate that the bank's weekly task reads against its page before
@@ -34,5 +34,5 @@ A finding with `claim` becomes a reading of that claim, not a new claim (agreein
 towards its corroboration); one without becomes an `exm-` candidate. Nothing is keyed, taught or
 carded from a candidate until the bank has checked it.
 
-The close writes its submission from this file and the reflection (`claims_submit.md`); a
+The close writes what it sends from this file and the reflection; a
 finding out of the bank's form is left out and counted.
