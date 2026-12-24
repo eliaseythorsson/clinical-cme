@@ -56,7 +56,7 @@ def test_the_fetch_says_where_to_save_the_signatures_and_removes_an_older_file(t
 
 
 def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
-    w = learner(tmp_path, claims_signing=SLUG)
+    w = learner(tmp_path, claims_signing=SLUG, signed_only=True)
     sid = plan_subtopics(w)[0][0]
     bank_file(
         w,
@@ -96,6 +96,7 @@ def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
         "merged": 1,
         "skipped": 4,
         "private_passages": 0,
+        "by_action": {"sign": 4, "dispute": 1, "withdraw": 2},  # to set against the page (#775)
     }
     got, aside = plan_claims(w)
     assert got["d1"]["standing"] == "signed" and got["d1"]["signed"] == "2026-12-14"
@@ -109,8 +110,82 @@ def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
     assert out["standing"]["withdrawn"] == 2 and out["standing"]["signed"] == 3
 
 
+@pytest.mark.parametrize(
+    "signed, objected",
+    [
+        ("2026-12-14T10:00:00Z", "2026-12-14T10:00:00.500Z"),  # "." sorts before "Z"
+        ("2026-12-14T12:00:00+02:00", "2026-12-14T11:00:00Z"),  # 10:00 and 11:00 in UTC
+        ("2026-12-14T10:00Z", "2026-12-14T10:00:30Z"),
+        ("2026-12-14T10:00:00Z", "2026-12-14T10:00:00Z"),  # one moment
+        ("2026-12-14T10:00:00Z", "2026-12-14"),  # some time that day
+    ],
+)
+def test_a_later_objection_stands_however_the_two_times_are_written(signed, objected):
+    for action, at_last in (("withdraw", "withdrawn"), ("dispute", "signed")):
+        bank = cme.bank_from_files([claim("d1", "RHEUM-01b", "checked", kind="dose")])
+        sigs = [
+            sig("d1", "RHEUM-01b", action, at=objected, note="Another value."),
+            sig("d1", "RHEUM-01b", "sign", at=signed),
+        ]
+        bank, counts = cme.claims_signed_apply(bank, {"merged_through": None, "signatures": sigs})
+        assert counts == {"applied": 2, "merged": 0, "skipped": 0}
+        assert bank["claims"][0]["standing"] == at_last
+        assert not cme.claim_uses(bank, "d1")["key"] and not cme.claim_uses(bank, "d1")["card"]
+
+
+NOW = "2026-12-22T12:00:00Z"
+
+
+def test_a_signature_dated_ahead_never_lifts_what_the_bank_holds():
+    """The bank's merge refuses a sign or an edit dated more than a day after it, so it is never
+    merged and `merged_through` never passes it: over a withdrawn dose it made every round of the
+    owner's key on it again. An objection only holds back: it counts whatever its time."""
+
+    def after(standing, *sigs, merged="2026-12-21T02:00:00Z"):
+        bank = cme.bank_from_files([claim("d1", "RHEUM-01b", standing, kind="dose")])
+        doc = {"merged_through": merged, "signatures": list(sigs)}
+        bank, counts = cme.claims_signed_apply(bank, doc, now=NOW)
+        return bank["claims"][0]["standing"], counts
+
+    def one(action, at, **more):
+        return dict(sig("d1", "RHEUM-01b", action, at=at, note="No."), **more)
+
+    far = "2027-06-01T09:00:00Z"
+    out = one("withdraw", "2026-12-20T09:00:00Z")
+    was = {"applied": 0, "merged": 1, "skipped": 0, "ahead": 1}
+    assert after("withdrawn", out, one("sign", far)) == ("withdrawn", was)
+    words = {"edit": {"locator": "Table 3"}, "sign": True}
+    assert after("withdrawn", out, one("edit", far, **words)) == ("withdrawn", was)
+    assert after("signed", one("withdraw", far))[0] == "withdrawn"
+    # a day ahead is another time zone
+    assert after("checked", one("sign", "2026-12-23T11:00:00Z"))[0] == "signed"
+    assert after("checked", one("sign", "2026-12-24T11:00:00Z"))[0] == "checked"
+    # an objection of a day without an hour: not merged until the day is over
+    assert after("signed", one("withdraw", "2026-12-21"))[0] == "withdrawn"
+    assert after("signed", one("withdraw", "2026-12-20"))[0] == "signed"
+
+
+def test_a_signature_is_merged_by_the_moment_it_was_made():
+    """`merged_through` holds seconds and the page's times milliseconds: one made in the same second,
+    after it, was taken for merged and lost to the round; so was one written in another zone."""
+
+    def applied(at, merged):
+        bank = cme.bank_from_files([claim("d1", "RHEUM-01b", "corroborated", kind="dose")])
+        doc = {"merged_through": merged, "signatures": [sig("d1", "RHEUM-01b", "sign", at=at)]}
+        return cme.claims_signed_apply(bank, doc)[1]["applied"]
+
+    assert applied("2026-12-14T02:00:00.500Z", MERGED) == 1
+    assert applied("2026-12-14T01:59:59.900Z", MERGED) == 0
+    assert applied("2026-12-14T01:00:00-02:00", MERGED) == 1  # 03:00 in UTC
+    assert applied("2026-12-14T03:30:00+02:00", MERGED) == 0  # 01:30
+    assert applied("2026-12-14T02:00:00.000Z", MERGED) == 0  # the merge's own moment
+    assert applied("2026-12-14T09:00:00Z", "yesterday") == 1  # not a time: nothing is merged
+    # an hour that is none is no time, as the merge has it
+    assert applied("2026-12-14T25:00:00Z", None) == 0
+
+
 def test_no_file_reads_the_bank_as_merged_and_a_file_not_json_is_refused(tmp_path):
-    w = learner(tmp_path, claims_signing=SLUG)
+    w = learner(tmp_path, claims_signing=SLUG, signed_only=True)
     sid = plan_subtopics(w)[0][0]
     bank_file(w, sid, [claim("d1", sid, "corroborated", kind="dose")])
     claims(w)

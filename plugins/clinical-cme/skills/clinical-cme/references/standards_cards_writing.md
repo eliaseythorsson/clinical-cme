@@ -48,7 +48,7 @@ none, a gap card's first, and the others are released without theirs. With Full 
 are not capped.
 
 `cme.py keys` and `finish-prepare` block a card that is malformed (a key that is not a fact key,
-a statement key included; no blank, or more than one; more than two sentences in `cloze`; an
+a statement key included; no blank, or more than one; more than two sentences in `cloze`; a
 `context` that holds a blank or runs over three sentences; a `status` line included; a `(not in …)` mark in `source` that does not name the card's
 `guideline` tag or stands on a card with `guideline: none`),
 names no item of its kit, lacks its item's topic among its tags, lacks or misnames its

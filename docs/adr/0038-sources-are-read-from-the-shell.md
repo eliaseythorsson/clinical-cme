@@ -1,8 +1,8 @@
 # Sources are read from the shell: `fetch_source.py`, under the fetch gate's list
 
 Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersedes one line of
-ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
-is landed here: no brief, agent or learner-facing text names it yet (#601, #599). Since #601
+ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. The reader
+was landed first; the briefs, the setup text and the tools followed (#599, #601, #603). Since #601
 (the owner's option A, 2026-12-21) it is the helpers' one way to read a page: they have no
 `WebFetch`, and each brief names the reader by its path (`turn.py`, `network_log`). Since #603
 the examiner's own checks in the main chat read by it too: its tools cannot be taken away, so
@@ -314,23 +314,26 @@ for one it composed or was handed.
   `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151, its
-  papers' 121, the PDF reader's 270 and the site check's 47, beside the gate's 89), and each
+  papers' 121, the PDF reader's 270 and the site check's 48, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 
 ## Where it holds (#605)
 
 For each kind of session: whether sources are read without a prompt, measured (with the date) or
-not yet covered (and why). Started 2026-12-21; rows marked open wait for #605's other runs.
+not yet covered (and why). Started 2026-12-21, last changed 2026-12-24; the rows "not yet
+measured" wait for the owner's runs (#605 points 1 and 3).
 
 | Session | Reads without a prompt? | Evidence |
 |---|---|---|
 | Cloud chat started from the app on a computer | Yes, measured 2026-12-16 and 2026-12-19 | this record's sections above; #596's first run, `websites: 43 of 43 allowed` |
 | Cloud chat started from the phone app | Yes, measured 2026-12-21 | `check_sites.py`: `websites: 43 of 43 allowed`, exit 0, at 15:00 UTC; the same account's "Allowed websites" apply |
-| Skill copied alone, without the plugin's `hooks/` | Refuses plainly, fetches nothing; measured 2026-12-21 | `fetch_source.py`: `no gate: the reader works only inside the clinical-cme plugin`, exit 6; `check_sites.py` the same, for the check |
+| The reader started as a plain program, no hook of its plugin registered | Yes, measured 2026-12-24 | an agent's cloud session, the scripts run from a clone that is not an installed plugin: a PubMed abstract by `pmid:` printed `read:`; `check_sites.py`: `websites: 42 of 43 allowed; no answer: dailymed.nlm.nih.gov`, exit 0. The scripts read the gate's file themselves and ask no hook. A session with the setting `disableAllHooks` was not tried; what is lost there is the gate's guard on its own files (ADR 0037) |
+| Skill copied alone, without the plugin's `hooks/` | Refuses plainly, fetches nothing; measured 2026-12-21, again 2026-12-24 | `fetch_source.py`: `no gate: the reader works only inside the clinical-cme plugin`, exit 6; `check_sites.py` the same, for the check |
 | Overnight prep (scheduled, unattended, cloud) | Not yet measured | needs one real run by its schedule, then its report's `fetch_refused` and `fetch_not_allowed` (#605 point 1) |
 | Claims weekly (scheduled) | Not applicable: reads no web page | its readers and checker read the private library's index text (`docs/tasks/claims-weekly.md`, `docs/passage-claims-pass.md`); network only for git |
-| Monthly watch (scheduled) | Not covered: does not use the reader | Part C uses web search only. Part A's tag checkers search, then fetch a page where a result does not settle a tag (`tag_check.md` step 2) with their own fetch tool, not the shell reader; whether that prompts or is refused unattended is not measured (#605 point 2) |
+| Claims weekly on a private bank (scheduled, once made) | Not applicable: reads no web page | `docs/tasks/claims-weekly-private.md`: the same text index, and git |
+| Monthly watch (scheduled) | Not covered: does not use the reader | Part C uses web search only. Part A's tag checkers search, then fetch a page where a result does not settle a tag (`tag_check.md` step 2) with their own fetch tool, not the shell reader; whether that prompts or is refused unattended is not measured. Naming the reader in the brief of `docs/maintaining-guidelines.md`, Part A step 3, would cover it, since the task has a clone with `hooks/`; that changes what a scheduled task does, so it is the owner's call (#605 point 2) |
 | Library update (the owner's chat on the Mac) | Not applicable: reads no web page | `docs/tasks/README.md` |
 | The owner's Mac (desktop app, terminal): no cloud proxy | Not yet measured | #605 point 3 |
 

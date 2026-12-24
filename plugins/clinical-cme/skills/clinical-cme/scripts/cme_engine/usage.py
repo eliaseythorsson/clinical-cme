@@ -265,7 +265,7 @@ USAGE_WORK = {
 }
 CASE_EVERY = {"economy": 2}  # the preset's mix has the case every other round (round_mixes)
 # Flashcards (issue #102, ADR 0017; issue #203): a round's cards are budgeted, not capped per item.
-# The learner sets `cards_per_round` (default 16, Economy's preset 8; CARDS_PER_ROUND_LIMITS); the
+# The learner sets `cards_per_round` (default 40, Economy's preset 20; CARDS_PER_ROUND_LIMITS); the
 # plan carries it to the author, who spreads it over the items, gap items first (rule 13), and the
 # lint and `save` enforce it. The per-item caps (`card_caps`, by item type) follow from it: an item
 # may take up to CARD_SPREAD times its share of the budget, its share weighted by CARD_WEIGHTS over
@@ -389,6 +389,28 @@ def claims_first(st):
     effect, true only when set to true; missing, null or false read as off (the default). The one
     reader of the setting: everything that acts on it asks here."""
     return effective_config(st["config"]).get("claims_first") is True
+
+
+def claims_inbox(st):
+    """The claims inbox the round's claims and findings are posted to (issue #426, ADR 0033), or
+    None: `config.claims_inbox`, only while rounds are written claims first. A learner who turns
+    claims first off has said no to sending, whatever the inbox setting still holds. The one
+    reader of the setting for what is sent."""
+    inbox = (st.get("config") or {}).get("claims_inbox")
+    return inbox if isinstance(inbox, str) and inbox and claims_first(st) else None
+
+
+def helpers_on(st):
+    """Whether helper agents are on (`config.helpers`, on by default). Off, one assistant writes, checks
+    and grades, and nothing it reads twice is two readings (#840)."""
+    return bool(((st or {}).get("config") or {}).get("helpers", True))
+
+
+def signed_only(st):
+    """Whether the learner requires a physician's signature on a dose, a threshold or another gated
+    figure before it is a card or decides an answer (#840): `config.signed_only`, only when set to
+    true. Off, two separate readings that agree are enough. The one reader of the setting."""
+    return ((st or {}).get("config") or {}).get("signed_only") is True
 
 
 def claims_reread(st):

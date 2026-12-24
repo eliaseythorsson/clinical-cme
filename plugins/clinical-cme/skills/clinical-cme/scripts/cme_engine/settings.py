@@ -6,8 +6,12 @@
 import copy
 import datetime as dt
 import json
+import os
 
+from .bank_own import bank_place_asked, bank_status
+from .bank_place import bank_place_value
 from .blueprint import migrate_domains, read_blueprint
+from .cards import seed_cards_to_sign, set_deck_home
 from .claims_signing import CLAIMS_SIGNING_RE
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
@@ -18,8 +22,9 @@ from .constants import (
 )
 from .ledger import fill_defaults, to_previous
 from .network import suggest_network, take_network
-from .page import position_lapses
+from .page import position_lapses, set_page_link
 from .record import lapse_positions, position_for_round, standing_positions
+from .signatures import SIGNING_OWN
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
@@ -62,6 +67,7 @@ from .utilities import (
     iso,
     labels_needed,
     library_place,
+    load_json,
     load_json_arg,
     mix_text,
     now_ts,
@@ -82,15 +88,11 @@ def cmd_review(args):
     work, info = job(args)
     st, _ = current_ledger(work, info)
     rv = load_json_arg(args.review) or {}
+    if not isinstance(rv, dict):
+        die("the review must be a JSON object")
     prof, cfg = st["profile"], st["config"]
-    if rv.get("config_changes"):
-        deep_merge(cfg, rv["config_changes"])
-    if rv.get("profile_changes"):
-        was = copy.deepcopy(prof)
-        deep_merge(prof, rv["profile_changes"])
-        set_paragraphs(prof, was, rv["profile_changes"])
-        check_paragraphs(prof)
-    fill_defaults(st)  # a null given reads as it does in a stored ledger
+    # as `settings` does it: a change the engine cannot plan with is refused, not stored
+    change_settings(st, rv.get("config_changes"), rv.get("profile_changes"))
     for d, r in (rv.get("domain_self_ratings") or {}).items():
         prof["domain_self_ratings"][canon_domain(st, d.upper())] = r
     for d, e in (rv.get("domain_emphasis") or {}).items():
@@ -114,6 +116,31 @@ def cmd_review(args):
         "config_changes": rv.get("config_changes"),
         "key_figures": rv.get("key_figures") or rv.get("stats"),
     }
+    # recorded again by the job that recorded it, on the same day and with no round since: the same
+    # review, corrected. Another job's (another device's, met on a reread) is never touched.
+    entry["job"] = info.get("job")
+    last = st["reviews"][-1] if st["reviews"] else {}
+    again = (
+        bool(entry["job"])
+        and last.get("job") == entry["job"]
+        and last.get("date") == entry["date"]
+        and entry["doc"] in (None, last.get("doc"))
+        and not st["sessions"]
+    )
+    if again:
+        st["reviews"].pop()
+        given = {k: v for k, v in entry.items() if v not in (None, "")}  # the rest stays
+        if rv.get("deep_analysis") is None:
+            del given["deep_analysis"]
+        if entry["config_changes"]:  # both are in force
+            given["config_changes"] = copy.deepcopy(last.get("config_changes") or {})
+            deep_merge(given["config_changes"], entry["config_changes"])
+        entry = {
+            **last,
+            **given,
+            "period_start": last["period_start"],
+            "sessions": last["sessions"],
+        }
     if "drill_targets" in rv:
         drills = []
         for d in rv["drill_targets"] or []:
@@ -123,7 +150,7 @@ def cmd_review(args):
                 {
                     "code": d["code"],
                     "description": d.get("description"),
-                    "rate": max(0.0, min(1.0, float(d.get("rate", 0.33)))),
+                    "rate": max(0.0, min(1.0, float(0.33 if d.get("rate") is None else d["rate"]))),
                     "set": iso(today),
                     "until": d.get("until") or iso(next_due),
                 }
@@ -132,7 +159,7 @@ def cmd_review(args):
         entry["drill_targets"] = drills
     checks = st["teaching_point_checks"]
     n = max([id_num(e.get("id")) for e in st["errata"] + st["pending_errata"]] + [0]) + 1
-    new_errata = []
+    new_errata = list(last.get("errata_found") or []) if again else []
     for c in rv.get("teaching_point_checks") or []:
         if not c.get("id") or c.get("status") not in (
             "current",
@@ -147,6 +174,17 @@ def cmd_review(args):
             "note": clip(c.get("note"), 300),
             "source": clip(c.get("source"), 200),
         }
+        found = next(
+            (
+                x
+                for x in st["pending_errata"]
+                if x.get("id") in new_errata and x.get("point_id") == c["id"]
+            ),
+            None,
+        )
+        if found and c["status"] in ("current", "uncertain"):  # the correction taken back
+            st["pending_errata"].remove(found)
+            new_errata.remove(found["id"])
         if c["status"] in ("changed", "superseded"):
             e = {
                 "id": "E%04d" % n,
@@ -158,33 +196,45 @@ def cmd_review(args):
                 "found": iso(today),
                 "found_at": "review",
             }
+            if found:  # the review recorded again: the correction it made, not a second one
+                found.update(e, id=found["id"])
+                checks[c["id"]]["erratum"] = found["id"]
+                continue
             n += 1
             st["pending_errata"].append(e)
             checks[c["id"]]["erratum"] = e["id"]
             new_errata.append(e["id"])
     entry["errata_found"] = new_errata
     pos = rv.get("positions") or {}
+    gone = (last.get("positions") or {}).get("dropped") or [] if again else []
     if pos:
         held = {p.get("id"): p for p in st["positions"]}
         for pid in list(pos.get("keep") or []) + list(pos.get("drop") or []):
-            if pid not in held:
+            if pid not in held and pid not in gone:
                 die("no position note %s (notes: %s)" % (pid, ", ".join(held) or "none"))
         for pid in pos.get("keep") or []:
+            if pid in gone:
+                die("position note %s was dropped when this review was first recorded" % pid)
             held[pid]["confirmed"] = iso(today)
         st["positions"] = [
             p for p in st["positions"] if p.get("id") not in set(pos.get("drop") or [])
         ]
         entry["positions"] = {
             "kept": list(pos.get("keep") or []),
-            "dropped": list(pos.get("drop") or []),
+            "dropped": list(dict.fromkeys(gone + list(pos.get("drop") or []))),
         }
     lapsed = lapse_positions(st, today)
     if lapsed:
         entry.setdefault("positions", {})["lapsed"] = [p["id"] for p in lapsed]
     st["reviews"].append(entry)
-    # close the period: current sessions become the previous period
-    st["previous"] = [to_previous(s) for s in st["sessions"]]
-    st["sessions"] = []
+    # close the period: its sessions become the previous period, those the cap moved there while it
+    # ran included; a period without one (a review recorded twice) leaves the one before it there
+    if st["sessions"]:
+        start = parse_date(st["review"]["period_start"]) or today
+        st["previous"] = [
+            s for s in st["previous"] if (parse_date(s.get("date")) or dt.date.min) >= start
+        ] + [to_previous(s) for s in st["sessions"]]
+        st["sessions"] = []
     st["unreflected"] = None
     st["review"] = {
         "last": iso(today),
@@ -314,6 +364,7 @@ def settings_in_effect(st, section):
         out["evidence_ladder"] = bool(out["evidence_ladder"])
         out["claims_first"] = out.get("claims_first") is True
         out["claims_reread"] = out.get("claims_reread") is not False
+        out["signed_only"] = out.get("signed_only") is True
         out["unsigned_cards"] = out.get("unsigned_cards") is True
     else:
         out["podcast_sources"] = podcast_sources(out["podcast_sources"], "profile.podcast_sources")
@@ -332,6 +383,7 @@ def check_setting_changes(changes):
         "evidence_ladder",
         "claims_first",
         "claims_reread",
+        "signed_only",
         "unsigned_cards",
         "figures",
         "flashcards",
@@ -346,14 +398,22 @@ def check_setting_changes(changes):
     inbox = changes.get("claims_inbox")
     if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
         die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")
+    if "claims_bank" in changes:
+        changes["claims_bank"] = bank_place_value(changes["claims_bank"])
     v = changes.get("claims_signing")
-    if v is not None and not (isinstance(v, str) and CLAIMS_SIGNING_RE.match(v)):
-        die("config.claims_signing must be the signing page's slug (a UUID) or null")
+    if v not in (None, SIGNING_OWN) and not (isinstance(v, str) and CLAIMS_SIGNING_RE.match(v)):
+        die(
+            "config.claims_signing must be \"page\" (the learner's own page), a signing page's slug "
+            "(a UUID) or null"
+        )
+    v = changes.get("signing_reminder_days")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 365):
+        die("config.signing_reminder_days must be whole days from 0 (never) to 365, or null")
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
         die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
     if "usage" in changes and changes["usage"] not in USAGE_MODES:
         die("config.usage must be one of %s" % ", ".join(USAGE_MODES))
-    if "spacing_preset" in changes and changes["spacing_preset"] not in SPACING_PRESETS:
+    if "spacing_preset" in changes and changes["spacing_preset"] not in tuple(SPACING_PRESETS):
         die("config.spacing_preset must be one of %s" % ", ".join(SPACING_PRESETS))
     v = changes.get("intervals_days")
     if v is not None and (
@@ -380,10 +440,73 @@ def check_setting_changes(changes):
     v = changes.get("session_minutes")
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
         die("config.session_minutes must be a positive number of minutes")
+    v = changes.get("review_interval_days")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 365):
+        die("config.review_interval_days must be a whole number of days from 1 to 365")
     if changes.get("spacing") is not None:
         problems = spacing_problems(changes["spacing"])
         if problems:
             die("; ".join(problems))
+
+
+def change_settings(st, cfg_changes, prof_changes):
+    """Lay changes of the settings and the profile over ledger `st` (`settings`, and a progress
+    review's `config_changes` and `profile_changes`): each checked, a mix or an extra marked as the
+    learner's own (set_by_learner), and the settings the page can change too dated now."""
+    cfg_changes = {} if cfg_changes is None else cfg_changes
+    prof_changes = {} if prof_changes is None else prof_changes
+    if not isinstance(prof_changes, dict):
+        die("profile changes must be a JSON object")
+    was = copy.deepcopy(st["profile"])
+    check_setting_changes(cfg_changes)
+    start_from_preset_mix(st["config"], cfg_changes)
+    deep_merge(st["config"], cfg_changes)
+    note_set_by_learner(st["config"], cfg_changes)
+    if "usage" in cfg_changes and "usage_set_at" not in cfg_changes:
+        st["config"]["usage_set_at"] = (
+            now_ts()
+        )  # a later page setting of the usage is judged against it
+    if (
+        any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes)
+        and "extras_set_at" not in cfg_changes
+    ):
+        st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
+    if "spacing_preset" in cfg_changes and "spacing_preset_set_at" not in cfg_changes:
+        st["config"]["spacing_preset_set_at"] = now_ts()  # and the spacing preset against this
+    if "utc_offset" in prof_changes:
+        utc_offset(prof_changes["utc_offset"])
+    if "library" in prof_changes:
+        prof_changes["library"] = library_place(prof_changes["library"])
+    if "tools" in prof_changes:  # a whole value: it replaces the one before (#439)
+        st["profile"]["tools"] = tools_profile(prof_changes.pop("tools"))
+    deep_merge(st["profile"], prof_changes)
+    fill_defaults(st)  # a null given reads as it does in a stored ledger
+    if prof_changes:  # an odd value stored before stops only a change of the profile
+        set_paragraphs(st["profile"], was, prof_changes)
+        check_paragraphs(st["profile"])
+    if "podcast_sources" in prof_changes:
+        st["profile"]["podcast_sources"] = podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        )
+    if any(k in cfg_changes for k in MIX_KEYS + (OTHER_ROUND,)):
+        check_round_mix(st["config"])
+        check_other_round(st["config"])
+        if "round_set_at" not in cfg_changes:
+            st["config"]["round_set_at"] = (
+                now_ts()
+            )  # a new value: any earlier page setting is now superseded
+
+
+def _session_documents(info):
+    """The session documents in the store copy, as many as were read."""
+    out = []
+    for top in ("data", ""):
+        folder = os.path.join(info.get("store") or "", top, "sessions")
+        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            doc = load_json(os.path.join(folder, n)) if n.endswith(".json") else None
+            if isinstance(doc, dict) and doc.get("id"):
+                out.append(doc)
+    return out
 
 
 def cmd_settings(args):
@@ -397,42 +520,9 @@ def cmd_settings(args):
     was = copy.deepcopy({k: st.get(k) for k in ("config", "profile", "blueprint")})
     cfg_changes = load_json_arg(args.config) if args.config else {}
     prof_changes = load_json_arg(args.profile) if args.profile else {}
-    check_setting_changes(cfg_changes or {})
-    start_from_preset_mix(st["config"], cfg_changes or {})
-    deep_merge(st["config"], cfg_changes or {})
-    note_set_by_learner(st["config"], cfg_changes or {})
-    if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:
-        st["config"]["usage_set_at"] = (
-            now_ts()
-        )  # a later page setting of the usage is judged against it
-    if (
-        any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes or {})
-        and "extras_set_at" not in cfg_changes
-    ):
-        st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
-    if "spacing_preset" in (cfg_changes or {}) and "spacing_preset_set_at" not in cfg_changes:
-        st["config"]["spacing_preset_set_at"] = now_ts()  # and the spacing preset against this
-    if "utc_offset" in (prof_changes or {}):
-        utc_offset(prof_changes["utc_offset"])
-    if "library" in (prof_changes or {}):
-        prof_changes["library"] = library_place(prof_changes["library"])
-    if "tools" in (prof_changes or {}):  # a whole value: it replaces the one before (#439)
-        st["profile"]["tools"] = tools_profile(prof_changes.pop("tools"))
-    deep_merge(st["profile"], prof_changes or {})
-    fill_defaults(st)  # a null given reads as it does in a stored ledger
-    set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})
-    check_paragraphs(st["profile"])
-    if "podcast_sources" in (prof_changes or {}):
-        st["profile"]["podcast_sources"] = podcast_sources(
-            st["profile"]["podcast_sources"], "profile.podcast_sources"
-        )
-    if any(k in (cfg_changes or {}) for k in MIX_KEYS + (OTHER_ROUND,)):
-        check_round_mix(st["config"])
-        check_other_round(st["config"])
-        if "round_set_at" not in cfg_changes:
-            st["config"]["round_set_at"] = (
-                now_ts()
-            )  # a new value: any earlier page setting is now superseded
+    change_settings(st, cfg_changes, prof_changes)
+    if "claims_bank" in (cfg_changes or {}):
+        bank_place_asked(work, was["config"].get("claims_bank"), st["config"]["claims_bank"])
     if "review_interval_days" in (cfg_changes or {}):
         anchor = (
             parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
@@ -443,6 +533,15 @@ def cmd_settings(args):
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
+    if args.republish_page:  # read by the publish step (round_text.page_upgrade)
+        info["republish_page"] = True
+    if args.link:
+        set_page_link(st, args.link)
+    if args.deck_url and not args.deck_home:
+        die("--deck-url goes with --deck-home own")
+    deck = set_deck_home(st, args.deck_home, args.deck_url, today) if args.deck_home else None
+    if deck and deck["home"] == "page" and deck["was"] == "own":
+        deck["cards_to_sign"] = seed_cards_to_sign(st, _session_documents(info), today)
     # what changed decides whether the round prepared ahead still stands: the values, not the
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on
@@ -485,6 +584,10 @@ def cmd_settings(args):
             }
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
+        if deck:
+            out["deck"] = deck
+        if bank_status(st):
+            out["claims_bank"] = bank_status(st)
         out["prepared"] = (
             {
                 "kept": False,

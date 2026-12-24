@@ -79,6 +79,17 @@ def test_command_line_error_is_one_json_line_with_exit_code_2(work):
         assert [json.loads(line) for line in stdout_lines(r)] == [{"ok": False, "error": message}]
 
 
+def test_validate_names_a_gap_or_topic_that_is_not_an_object(work):
+    """A damaged gap ended the check of a damaged ledger in a traceback; a damaged topic passed."""
+    work.init()
+    st = work.read_ledger()
+    st["gaps"], st["topics"] = ["x"], {"CARD-01": "x"}
+    r = work.run("validate", work.write("damaged.json", st), ok=False)
+    assert r.returncode == 1, r.stderr
+    said = json.loads(r.stdout)["problems"]
+    assert "a gap that is not an object" in said and "topic CARD-01 is not an object" in said
+
+
 def test_validate_exits_1_on_problems_and_still_prints_them(work):
     state = work.init()
     assert work.run("validate", state).returncode == 0

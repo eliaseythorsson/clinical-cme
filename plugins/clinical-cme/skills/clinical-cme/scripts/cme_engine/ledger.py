@@ -19,6 +19,8 @@ from .constants import (
     SCHEMA,
     SKILL_VERSION,
 )
+from .layout import CARDS_ON_PAGE, PAGE_LINK
+from .misconceptions import BLUEPRINT_FILE, PAST_NOTES, cut_resolved
 from .scheduling import ensure_topic
 from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
 from .utilities import die, iso
@@ -240,6 +242,7 @@ LEDGER_SHAPE = (
 # from the first save that releases a card: the author's list of facts not to write again.
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
+# `deck.waits_sent`: a checksum of cards/to_sign.json as last sent (signatures.py, #841).
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
 LEDGER_OPTIONAL = {
     "content_gen": int,
@@ -272,22 +275,54 @@ LEDGER_OPTIONAL = {
 # made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
 # sets the card aside when one is in doubt; an older engine carries the list and does neither, so
 # the mark stays on the card.
+# `cards_reread`: the cards on a figure that one helper has read in its source (#773,
+# card_readings.py), each {card, round, since, tries, form, form_by, read, released}: a newer engine
+# hands them to the next round's checker and releases those two agree on; an older one carries the list.
+# `figure_forms`: what this learner's rounds read of the figures in bank claims (#840, readings.py),
+# {claim id: {form, said, by, date}}: digests only; an older engine carries it.
+# `cards_to_sign`: the cards released on claims no physician had signed (cards.py), each {fact, claims,
+# round, made, signed, found}: a newer engine tells the page when one is signed; an older one does not.
+# `page_link`: the learner's page's own address, for the page file; an older engine carries it.
 # `listening`: {cases: the episodes rounds gave, each with the focus it was chosen for, how well
 # it fitted and what the learner said of it (#751, listen.py)}: a newer engine's `save` and
 # `testing-note` write it and its `listen-match` learns from it; an older engine carries it.
+# `past_notes` (ADR 0042, misconceptions.py): what the learner once held wrong and what is right, of
+# gaps no longer in `gaps` or `resolved`; an older engine carries it, and drops the origins of the
+# gaps it closes or writes again itself: those entries are then not shown.
+# `blueprint_file`: the digest of the data/blueprint.json last written; an older engine that changes
+# the blueprint leaves it, and the next write of a newer one sees that it no longer fits.
+# `cards_on_page` (layout.deck_home): {on, url, signing, sent, page_signing, lost}: since when the cards
+# live in the main page, the deck page they were moved from, and what the main page was sent. An older
+# engine drops `deck.home` and carries this; reclaim_cards puts right what it sent elsewhere.
+# `claims_wanted` (#805, claims_wanted.py): {subjects: {label: {n, last}}, dismissed}: how many rounds
+# looked for a subject in the claims bank in vain. An older engine carries it and counts none of its
+# own rounds, which leaves a count too low and nothing else.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
     "cards_waiting": list,
     "cards_unsigned": list,
+    "cards_reread": list,
+    "figure_forms": dict,
     "listening": dict,
+    PAST_NOTES: list,
+    BLUEPRINT_FILE: str,
+    CARDS_ON_PAGE: dict,
+    "cards_to_sign": list,
+    PAGE_LINK: str,
+    "claims_out": list,  # bank_own.BANK_OUT
+    "claims_page": dict,  # bank_own.BANK_PAGE_KEY
+    "signing": dict,  # claims_signing.SIGNING_KEY
+    "claims_wanted": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {
+    "claims_bank": str,
     "claims_inbox": str,
     "claims_signing": str,
+    "signing_reminder_days": int,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,
@@ -321,6 +356,7 @@ CONFIG_NULL = {
     "prepare_ahead": False,
     "prepare_task": False,
     "testing": False,
+    "spotify": False,
     "show_coding": False,
     "reminders": False,
     "round_set_at": None,
@@ -443,8 +479,82 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
+        reclaim_cards(st)
         stamp_ledger(st)
     return st
+
+
+# ---------------------------------------------------------------- cards an older engine sent elsewhere (ADR 0042)
+#
+# An engine that knows no `deck.home` sends a round's cards to the deck page they were moved from (or
+# makes one), notes the round as sent and drops `home`. `cards_on_page` keeps what this engine knows
+# of the main page: `sent`, the round files it holds, and `signing`'s counterpart `page_signing`. A
+# round file in `deck.sessions` that is not in `sent` never reached the page: it is owed again from its
+# session document (the page adds each card once). What no document holds is made again: a rewrite sent
+# on its own (`-rw`, an overnight preparation) is asked for again, its card set aside until then
+# (`lost`), and the cards from past rounds may be made once more.
+
+BACKFILL_ROUNDS = {"backfill": "card_backfill", "backfill-gaps": "fact_gap_pass"}
+
+
+def reclaim_cards(st):
+    """Owe again the cards an older engine sent to another page than the main one (the comment
+    above). Changes `st` in place; nothing on a ledger this engine wrote last."""
+    kept, led = st.get(CARDS_ON_PAGE), st.get("deck")
+    if not isinstance(kept, dict) or not isinstance(led, dict):
+        return
+    if led.get("home") == "page" and not led.get("url"):
+        return
+    led.update(home="page", url=None)
+    # the lists went elsewhere as well: owed again; the page's own signing stands
+    for k in ("suspended", "signed_sent", "replies_sent", "signing", "signing_was"):
+        led.pop(k, None)
+    if kept.get("page_signing"):
+        led["signing"] = kept["page_signing"]
+    if not isinstance(kept.get("sent"), list):
+        return
+    away = [x for x in led.get("sessions") or [] if isinstance(x, str) and x not in kept["sent"]]
+    led["sessions"] = [x for x in led.get("sessions") or [] if x not in away]
+    for x in away:
+        if re.match(r"S\d+(-rq\d*)?\Z", x):
+            if x not in (led.setdefault("owed", []) or []):
+                led["owed"].append(x)
+        elif x in BACKFILL_ROUNDS:
+            _forget_backfill(st, x)
+        else:
+            kept["lost"] = [y for y in kept.get("lost") or [] if y != x] + [x]
+    # one asked for before its rewrite was sent stays asked for, its card aside
+    sent = led.get("rewrite_sent") if isinstance(led.get("rewrite_sent"), dict) else {}
+    asked = {e.get("fact") for e in led.get("rewrite") or [] if isinstance(e, dict)}
+    for fact, rid in sorted(sent.items()):
+        if rid in (kept.get("lost") or []):
+            if isinstance(led.get("suggest_done"), dict):
+                led["suggest_done"].pop(fact, None)
+            if fact not in asked:
+                led["rewrite"] = list(led.get("rewrite") or []) + [
+                    {"fact": fact, "reason": "flagged", "tags": [], "lost": rid}
+                ]
+
+
+def _forget_backfill(st, rid):
+    """Cards from past rounds that went to another page: as if they had not been made yet."""
+    made = st.pop(BACKFILL_ROUNDS[rid], None)
+    facts = st.get("card_facts") if isinstance(st.get("card_facts"), dict) else {}
+    for fact in list(facts):
+        if rid in facts[fact]:
+            facts[fact] = [r for r in facts[fact] if r != rid]
+            if not facts[fact]:
+                del facts[fact]
+    back = {g.get("id"): g for g in (made or {}).get("closed") or [] if isinstance(g, dict)}
+    st["resolved"] = [
+        r for r in st["resolved"] if not (r.get("closed_by") == "cards" and r.get("id") in back)
+    ]
+    open_now = {g.get("topic") for g in st["gaps"]}
+    st["gaps"] += [
+        {k: v for k, v in g.items() if k != "label"}
+        for g in back.values()
+        if g.get("topic") not in open_now
+    ]
 
 
 def upgrades_needed(st):
@@ -470,6 +580,8 @@ def shape_problems(st):
             ok = isinstance(v, types) and not (isinstance(v, bool) and types is int)
         if not ok:
             names = types if isinstance(types, tuple) else (types,)
+            # a type of several is one of a nullable field's two (NUMBER, NONE)
+            names = [t for n in names for t in (n if isinstance(n, tuple) else (n,))]
             out.append(
                 "%s is %s, not %s"
                 % (
@@ -507,7 +619,7 @@ def compact(state):
     while len(s["sessions"]) > CAP_SESSIONS:
         s["previous"].append(to_previous(s["sessions"].pop(0)))
     s["previous"] = s["previous"][-CAP_PREVIOUS:]
-    s["resolved"] = s["resolved"][-CAP_RESOLVED:]
+    cut_resolved(s, CAP_RESOLVED)
     s["reviews"] = s["reviews"][-CAP_REVIEWS:]
     s["errata"] = s["errata"][-CAP_ERRATA:]
     for t in s["topics"].values():
@@ -526,7 +638,7 @@ def to_previous(sess):
             "confidence": it.get("confidence"),
         }
         # `stem`, `retests`, `basis`, `pair` (and the case's `twist`): what a hidden retest goes by
-        for k in ("subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
+        for k in ("key", "subtopic", "recorded_under", "stem", "retests", "basis", "pair"):
             if it.get(k):
                 ci[k] = it[k]
         if it.get("type") == "mcq":
@@ -579,6 +691,8 @@ def to_previous(sess):
             for k in ("topic", "subtopic", "presentation", "diagnosis", "twist")
             if sess["case"].get(k)
         }
+    if sess.get("key_learning"):  # how many: whether each was re-checked (guideline_recheck)
+        out["points"] = len(sess["key_learning"])
     if sess.get("url"):
         out["url"] = sess["url"]
     if sess.get("block"):
@@ -587,4 +701,6 @@ def to_previous(sess):
         out["learner_closed_gaps"] = sess["learner_closed_gaps"]
     if sess.get("stops"):
         out["stops"] = sess["stops"]
+    if sess.get("why"):  # whether the round had new material: the plan after a review reads it
+        out["why"] = sess["why"]
     return out

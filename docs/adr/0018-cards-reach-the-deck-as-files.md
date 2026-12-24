@@ -1,5 +1,10 @@
 # Cards reach the deck as files the deck page adds; Claude reads only its summary
 
+_Amended by ADR 0022: a page store's save sends the round's cards and reads the summary; the close
+sends only what is left. Where this record says "at the close", read "at the save". Amended by ADR 0042:
+the files go into the main page's own artifact, in the store's publish; a separate deck only until it
+is moved._
+
 ADR 0017 put the learner's cards and reviews in a standalone deck artifact (**CME Flashcards**)
 with its own page `db`, read by Claude only at close/save. Building it (issue #104) needed two
 more decisions: how a round's cards get into that `db`, and what Claude reads back for the main
@@ -34,6 +39,10 @@ page's **Review cards (~N due as of <date>)** button.
   round whose document was not read stays owed. No released card is lost to a skipped close.
 - **Created at the first close with cards**, from the skill's template, found again by its title
   like the main page. A folder or carried store has no deck and keeps the Anki file.
+
+_Amended 2026-12-22 (#757, ADR 0033): in the deck of an owner who signs claims Claude also reads the
+collection `signatures`, when a round is prepared, and writes one document, `deck/signing`, that says
+since when only the owner may write them and when they were read. Cards still travel only as files._
 
 Rejected:
 

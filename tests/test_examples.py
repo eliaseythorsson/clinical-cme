@@ -261,6 +261,7 @@ def test_plan_and_due_dates_do_not_depend_on_the_process(name, tmp_path):
         ledgers_after.append(json.dumps(led, sort_keys=True).encode("utf-8"))
     assert ledgers_after[0] == ledgers_after[1] == ledgers_after[2]
     after = json.loads(ledgers_after[0].decode("utf-8"))
+    assert after.pop("blueprint_file")  # written with the file of that name (ADR 0042)
     schedule = read(examples.expected_path(name, "schedule"))["after_record"]
     assert {tid: after["topics"][tid] for tid in schedule} == schedule
     # and the command writes the ledger the core function gives, stamped with the engine's version

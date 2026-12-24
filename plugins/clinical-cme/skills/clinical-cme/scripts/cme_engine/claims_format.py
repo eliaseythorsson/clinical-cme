@@ -26,7 +26,8 @@ import hashlib
 import ipaddress
 import json
 import re
-from urllib.parse import urlsplit
+import unicodedata
+from urllib.parse import unquote, urlsplit
 
 # ---------------------------------------------------------------- a claim's fields
 #
@@ -46,8 +47,21 @@ from urllib.parse import urlsplit
 # signing page replaced ({at: when it was replaced, and the fields of CLAIM_EDITABLE it had}, oldest
 # first; issue #426, owner's decision of 2026-12-14: an edit keeps the claim's id); `comments` the
 # physicians' notes on it ({at, note}, oldest first), shown on the signing page and never in a
-# round. History and comments are the bank's: never in a submission. No other field is allowed,
-# so nothing about a learner reaches a bank file.
+# round. History and comments are the bank's: never in a submission. Three fields say what the
+# claim comes from (#794): `type`, the kind of document (CLAIM_TYPES), which must fit the tier;
+# `rests_on`, the studies or guidelines the statement itself cites, each as `doi:10...`,
+# `pmid:<number>` or, with neither, a guideline's tag (which cannot be compared, so the claim then
+# corroborates no other), an empty list when the source cites none (left out: not known);
+# `endorsed`, true when a physician chose the document for the library: the bank's own, as
+# `signed` is, never in a submission. Two more name the document, so that two claims can be told to
+# come from independent ones (#796): `authors`, each as `Surname AB` (a body only when no person is
+# named), and `ids`, its own `doi:` and `pmid:`. `same_fact`, the bank's own, names the claims that a
+# reader judged to state the same fact, and whether each corroborates this one now ("standing",
+# below). A claim without them reads as before: it never counts as endorsed, nor as independent of
+# another. `subjects`: what the claim is about, one to CLAIM_SUBJECTS_MAX labels of the subject list
+# (templates/subjects.json, which the bank holds as subjects.txt; issue #802), none twice, by which a
+# search over the whole bank finds it; a claim without it reads as before. No other field is
+# allowed, so nothing about a learner reaches a bank file.
 
 CLAIM_FIELDS = (
     "id",
@@ -63,7 +77,21 @@ CLAIM_FIELDS = (
     "origin",
     "checked",
 )
-CLAIM_OPTIONAL = ("fact", "fulltext_url", "round", "signed", "history", "comments")
+CLAIM_OPTIONAL = (
+    "fact",
+    "fulltext_url",
+    "round",
+    "type",
+    "rests_on",
+    "endorsed",
+    "authors",
+    "ids",
+    "same_fact",
+    "signed",
+    "history",
+    "comments",
+    "subjects",
+)
 CLAIM_EDITABLE = ("statement", "source", "locator", "url", "fulltext_url")  # a physician may edit
 CLAIM_COMMENT_FIELDS = ("at", "note")
 CLAIM_SOURCE_FIELDS = ("title", "body", "year")  # year: an integer, or null when the page has none
@@ -81,12 +109,26 @@ CLAIM_TIERS = {
     2: "trial or systematic review",
     3: "review, open textbook, society page",
 }
+CLAIM_TYPES = {  # the kind of document a claim comes from, and the one tier it may have
+    "guideline": 1,
+    "product text": 1,
+    "trial": 2,
+    "systematic review": 2,
+    "review": 3,
+    "teaching": 3,
+}
+CLAIM_EXPERT_TIER = 3  # what rests on it is shown as expert opinion, signed or not
+CLAIM_AUTHORS_MAX = 200
+CLAIM_SAME_FACT_FIELDS = ("claim", "point", "round", "date", "counts")
+CLAIM_RESTS_ON_MAX = 30  # studies and guidelines one statement cites
 CLAIM_STANDINGS = ("checked", "corroborated", "signed", "contested", "withdrawn", "lapsed")
 CLAIM_SUBMISSION_STANDINGS = ("checked",)  # a submission enters as checked at most
 CLAIM_ORIGINS = ("round", "library")
 CLAIM_STATEMENT_MAX = 500  # characters (the owner raised it from 300 on 2026-12-13)
 CLAIM_ANCHOR_MAX_WORDS = 12
 CLAIM_FACT_MAX = 80  # characters
+CLAIM_SUBJECTS_MAX = 6  # labels a claim
+CLAIM_SUBJECT_MAX = 80  # characters a label
 CLAIM_TEXT_MAX = 300  # characters, for the locator and the source's title and body
 CLAIM_NEEDS_SIGNATURE = ("dose", "threshold")  # facts a physician acts on by number
 CLAIM_SIGNED_STANDINGS = ("signed", "contested")  # may hold `signed`: signed, or demoted
@@ -460,6 +502,186 @@ def claim_needs_signature(claim):
     return claim.get("kind") in CLAIM_NEEDS_SIGNATURE or claim_figure_flag(claim)
 
 
+# The figures of two statements that a reader judged to state the same fact (#796) are compared
+# here, whatever the reader said: figures that differ are never one fact. Each statement is cut to
+# its run, in the order written: every number, every sign, the word after a number (its unit),
+# and every word of comparison, negation, amount, time and frequency (CLAIM_RUN_WORD). The two runs
+# are the same or they are not. Before that only what the small tables below hold is written alike;
+# another way of saying the same (`twice daily` and `bid`, `5 to 10` and `5-10`) counts as different,
+# the safe side. What is no figure stays the reader's to judge: the drug, the route, whether a dose
+# is raised or lowered by it.
+
+CLAIM_NUMBER_WORDS = {
+    w: str(n)
+    for n, w in enumerate(
+        re.findall(
+            r"\w+",
+            "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+            "fifteen sixteen seventeen eighteen nineteen twenty",
+        )
+    )
+}
+CLAIM_AMOUNT_WORDS = (
+    r"hal(?:f|ves?|ved|ving)|thirds?|quarters?|fifths?|tenths?|once|twice|thrice|singl\w+|doubl\w+"
+    r"|tripl\w+|quadrupl\w+|dozen|couple|few|several|twent\w+|thirt\w+|fort(?:y|ies)|fift(?:y|ies)"
+    r"|sixt(?:y|ies)|sevent(?:y|ies)|eight(?:y|ies)|ninet(?:y|ies)|hundreds?|thousands?|millions?"
+    r"|billions?|\w*(?:hour|dai|night|week|month|quarter|year|annual)ly|fortnight|annual|alternate"
+    r"|nocte|mane|bedtime|mornings?|evenings?|nights?|noon|od|om|bd|bid|tid|tds|qid|qds|qd|qod"
+    r"|q[ah]?[ap]m|qhs|stat"
+)
+CLAIM_AMOUNT_WORD = re.compile(r"(?:%s)\Z" % CLAIM_AMOUNT_WORDS)
+CLAIM_RUN_WORD = re.compile(
+    r"(?:%s"
+    % CLAIM_AMOUNT_WORDS
+    # comparison and negation
+    + r"|not?|nor|never|cannot|without|except|unless|only|greater|greatest|larger|largest|bigger"
+    r"|smaller|smallest|longer|longest|shorter|shortest|heavier|lighter|more|most|less|lesser|least"
+    r"|fewer|fewest|high|higher|highest|low|lower|lowest|old|older|young|younger|early|earlier|late"
+    r"|later|above|below|beneath|over|under|beyond|past|exceed\w*|surpass\w*|minim\w+|maxim\w+|min"
+    r"|max|equal\w*|same|up|down|until|till|within|after|before|between|outside|inside|since|during"
+    r"|about|around|approx\w*|roughly|nearly|almost|or|either|plus|minus|negative|positive|upper"
+    r"|limit\w*"
+    # time and frequency
+    r"|every|each|per|other|first|second|fourth|sixth|seventh|eighth|ninth|last|next|consecutive"
+    r"|\w*(?:day|week|month|year|hour|minute|night)(?:s|time)?|seconds|hrs?|mins?|wks?|yrs?|q|am|pm"
+    r"|ac|pc|hs|prn|times"
+    # amounts, wherever they stand
+    r"|mg|mcg|ug|kg|ng|ml|mmol|meq|iu|mmhg|bpm|units?|(?:milli|micro|nano|pico|kilo)?grams?"
+    r"|(?:milli)?lit(?:re|er)s?|tablets?|capsules?|puffs?|drops?|sprays?|ampoules?|vials?|sachets?"
+    r"|pills?|suppositor(?:y|ies)|patch(?:es)?)\Z",
+    re.I,
+)
+CLAIM_AFTER_NUMBER = frozenset(  # words that may follow a number and are no unit
+    re.findall(r"\w+", "a an and as at for if in is it of on the to when with was are be by from")
+)
+CLAIM_UNIT_NAMES = {
+    name: unit
+    for unit, names in (
+        ("mg", "milligram milligrams"),
+        ("ug", "mcg \u03bcg microgram micrograms"),
+        ("g", "gram grams"),
+        ("kg", "kilogram kilograms"),
+        ("ml", "mL millilitre millilitres milliliter milliliters"),
+        ("l", "L litre litres liter liters"),
+        ("minute", "min mins minutes"),
+        ("hour", "h hr hrs hours"),
+        ("day", "d days"),
+        ("week", "wk wks weeks"),
+        ("month", "months"),
+        ("year", "yr yrs years"),
+    )
+    for name in names.split()
+}
+CLAIM_EACH = {"day": "daily", "week": "weekly", "month": "monthly", "year": "yearly"}
+CLAIM_HOW_OFTEN = re.compile(
+    r"\b(?:(once|twice|thrice)(?:\s+(?:an?|per|each|every)\s+|[\s-]+)|(?:every|each)\s+)"
+    r"(day|week|month|year|daily|weekly|monthly|yearly)\b",
+    re.I,
+)
+CLAIM_RUN_TOKEN = re.compile(
+    r"(?P<num>\d+(?:[.,]\d+)*)|(?P<word>[^\W\d_]+(?:-[^\W\d_]+)*)|(?P<minus>-)(?=\s?\d)|(?P<sign>[^\w\s])"
+)
+CLAIM_RUN_LEAD = re.compile(  # small words that count only before a number, or before `a day`
+    r"\b(and|by|for|from|in|to|x)(?=\s+(?:[^\w\s]*\s?\d|an?\s+(?:minute|hour|day|week|month|year)\b))",
+    re.I,
+)
+
+
+def _claim_how_often(m):
+    """`once a day`, `once daily` and `every day` as one word, `daily`; `twice a week` as `twice
+    weekly`."""
+    times, each = (m.group(1) or "once").casefold(), m.group(2).casefold()
+    each = CLAIM_EACH.get(each, each)
+    return each if times == "once" else times + " " + each
+
+
+def _claim_unit(text):
+    """A unit as two are compared. Case is kept in a symbol: mU is not MU."""
+    text = text if len(text) <= 3 else text.casefold()
+    return CLAIM_UNIT_NAMES.get(text, text)
+
+
+def _claim_number(text):
+    """A number as two are compared: 1,500 is 1500; 0,5 is 0.5; 5.0 is 5."""
+    if re.match(r"^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?\Z", text):
+        text = text.replace(",", "")
+    elif text.count(",") == 1 and "." not in text:
+        text = text.replace(",", ".")
+    if re.match(r"^\d+(?:\.\d+)?\Z", text):
+        whole, _, part = text.partition(".")
+        part = part.rstrip("0")
+        text = (whole.lstrip("0") or "0") + ("." + part if part else "")
+    return text
+
+
+def _claim_run_text(statement):
+    """A statement with what the tables hold written one way."""
+    s = re.sub(
+        "[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+",
+        lambda m: "^" + unicodedata.normalize("NFKC", m.group(0)),
+        statement or "",
+    )
+    s = re.sub("([\u00bc-\u00be\u2150-\u215e])", r" \1 ", s)
+    s = re.sub("[\u2010-\u2015\u2212]", "-", unicodedata.normalize("NFKC", s))
+    s = re.sub("[\u00b7\u2022\u2219\u22c5\u066b](?=\\d)", ".", s.replace("\u2044", "/"))
+    s = re.sub(r"(?<!\d)[.,](?=\d)", " 0.", s)  # .5 is 0.5, never 5
+    # b.i.d. is bid, a.m. is am
+    s = re.sub(r"\b(?:[^\W\d_]\.\s?){2,}", lambda m: re.sub(r"[.\s]", "", m.group(0)) + " ", s)
+    s = re.sub(r"n['\u2019]t\b", " not", " ".join(s.split()), flags=re.I)
+    s = re.sub(r"\bper\s?cent\b", "%", s, flags=re.I)
+    s = CLAIM_HOW_OFTEN.sub(_claim_how_often, s)
+    s = re.sub(
+        r"\b(?:%s)\b" % "|".join(CLAIM_NUMBER_WORDS),
+        lambda m: CLAIM_NUMBER_WORDS[m.group(0).casefold()],
+        s,
+        flags=re.I,
+    )
+    s = re.sub(r"\bper\b|\ban?(?=\s+(?:minute|hour|day|week|month|year)\b)", "/", s, flags=re.I)
+    s = re.sub("\u2265|\u2267|\u2a7e|>\\s?=|\\bat least\\b", " \u2265 ", s, flags=re.I)
+    return re.sub("\u2264|\u2266|\u2a7d|<\\s?=|\\bat most\\b", " \u2264 ", s, flags=re.I)
+
+
+def claim_figures_said(statement):
+    """The run of a statement's figures, in the order written (see above); empty when it holds no
+    figure: no number and no word of amount or frequency."""
+    s = _claim_run_text(statement)
+    lead = {m.start(1) for m in CLAIM_RUN_LEAD.finditer(s)}
+    out, figure, unit_next = [], False, False
+    for m in CLAIM_RUN_TOKEN.finditer(s):
+        kind, text = m.lastgroup, m.group(0)
+        if kind == "num":
+            out.append(_claim_number(text))
+            figure, unit_next = True, True
+        elif kind == "minus":
+            # a range has its dash between two figures; anywhere else it is a sign of the number
+            out.append("-" if m.start() and s[m.start() - 1].isalnum() else "minus")
+        elif kind == "sign":
+            # a full stop, a comma or a bracket says nothing of a figure; any other sign does
+            if text in "%\u2030\u00b0/^" or unicodedata.category(text) == "Sm":
+                out.append(text)
+                unit_next = text in "/\u00b0"
+            elif text != "-":
+                unit_next = False
+        else:
+            after, unit_next = unit_next, False
+            folded = text.casefold()
+            if folded in CLAIM_AFTER_NUMBER and m.start() not in lead:
+                continue
+            # `bi-weekly` and `low-dose` count whole when a part of them does
+            said = any(CLAIM_RUN_WORD.match(part) for part in folded.split("-"))
+            if m.start() in lead or after or said:
+                out.append(_claim_unit(text if after else folded))
+            figure = figure or any(CLAIM_AMOUNT_WORD.match(part) for part in folded.split("-"))
+    return out if figure or CLAIM_SPELLED_FIGURE.search(statement or "") else []
+
+
+def claim_figures_agree(a, b):
+    """Whether two claims give the same figures. A dose or threshold in which none is found cannot
+    be compared, so it agrees with nothing."""
+    one, two = claim_figures_said(a.get("statement")), claim_figures_said(b.get("statement"))
+    return one == two and bool(one or not (claim_needs_signature(a) or claim_needs_signature(b)))
+
+
 # ---------------------------------------------------------------- the entry check
 #
 # What every claim must keep, in a bank file and in a submission: a source and a url; a
@@ -479,12 +701,21 @@ def claim_needs_signature(claim):
 CLAIM_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 CLAIM_POINT_RE = re.compile(r"^([A-Z][A-Z0-9]*-[0-9]+[a-z]*)(?:#([1-9][0-9]*))?\Z")
 CLAIM_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")  # the shape; claim_date_ok the day
-CLAIM_AT_RE = re.compile(  # a date, or an ISO time (the shape; claim_at_ok checks the day)
-    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?)?\Z"
+CLAIM_AT_RE = re.compile(  # a date, or an ISO time (the shape; claim_at_key checks day and hour)
+    r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?"
+    r"(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?\Z"
 )
+# a subject's label as the list writes it: lower case, words one space apart (claim_subject_ok)
+CLAIM_SUBJECT_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%])*\Z")
 # what no text holds: a line end, another control character, a lone surrogate
 CLAIM_UNWRITABLE = r"\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff"
 CLAIM_URL_RE = re.compile(r"^https://[^\s<>\"" + CLAIM_UNWRITABLE + r"]+\Z")
+CLAIM_CITED_RE = re.compile(  # an entry of `rests_on` that is no tag
+    r"^(?:doi:10\.[0-9]{4,9}/[^\s<>\"" + CLAIM_UNWRITABLE + r"]+|pmid:[1-9][0-9]{0,8})\Z"
+)
+CLAIM_UNMARKED_RE = re.compile(  # a DOI, a PubMed id or an address not written in that form
+    r"^\s*(?:doi\b|pmid\b|pmc|10\.[0-9]{4}|[0-9]+\s*\Z)|://", re.I
+)
 CLAIM_ROUND_RE = re.compile(r"^[0-9a-f]{16,64}\Z")  # an anonymous hash, never a name
 CLAIM_HOST_RE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
 CLAIM_PRIVATE_HOSTS = ("localhost", "local", "internal", "intranet", "lan", "home", "arpa", "test")
@@ -526,6 +757,24 @@ def _claim_string(value):
     return isinstance(value, str) and value.strip() != ""
 
 
+def claims_signed_on(claims):
+    """The day a physician had signed what a card on the bank's `claims` states, or None: every
+    claim that needs a signature or states a figure is signed or, when none does, every claim. The
+    latest of their days."""
+
+    def figure(c):
+        src = c.get("source") if isinstance(c.get("source"), dict) else {}
+        return claim_figures(c.get("statement"), src.get("year"))
+
+    need = [c for c in claims if claim_needs_signature(c) or figure(c)] or list(claims)
+    if not need or any(
+        c.get("standing") != "signed" or c.get("dispute") or not claim_date_ok(c.get("signed"))
+        for c in need
+    ):
+        return None
+    return max(c["signed"] for c in need)
+
+
 def claim_date_ok(value):
     """True for a day of the calendar written YYYY-MM-DD: 2026-99-99 has the shape and is none."""
     if not (isinstance(value, str) and CLAIM_DATE_RE.match(value)):
@@ -538,8 +787,78 @@ def claim_date_ok(value):
 
 
 def claim_at_ok(value):
-    """True for a date or an ISO time (CLAIM_AT_RE) whose date is a day of the calendar."""
-    return isinstance(value, str) and bool(CLAIM_AT_RE.match(value)) and claim_date_ok(value[:10])
+    """True for a date or an ISO time (CLAIM_AT_RE) that names a moment: a day of the calendar and,
+    when it gives one, an hour of it."""
+    return claim_at_key(value) is not None
+
+
+def claim_at_key(value):
+    """A date or an ISO time as text that sorts by the moment it names: in UTC, to the microsecond
+    (`2026-12-13T09:00:00.500000`; a time without a zone is UTC, a date alone its first moment);
+    None when it names none. Two times are compared by this, never as they are written:
+    `10:00:00.5Z` is written before `10:00:00Z` and comes after it, and a zone moves the hour."""
+    match = CLAIM_AT_RE.match(value) if isinstance(value, str) else None
+    if not match or not claim_date_ok(match.group(1)):
+        return None
+    day, hour, minute, second, part, sign, zone_hour, zone_minute = match.groups()
+    zone = int(zone_hour or 0), int(zone_minute or 0)
+    if zone[0] > 23 or zone[1] > 59:
+        return None
+    try:
+        at = datetime.datetime(
+            int(day[:4]),
+            int(day[5:7]),
+            int(day[8:10]),
+            int(hour or 0),
+            int(minute or 0),
+            int(second or 0),
+            int(((part or "") + "000000")[:6]),
+        )
+        shift = datetime.timedelta(hours=zone[0], minutes=zone[1])
+        at = at + shift if sign == "-" else at - shift
+    except (ValueError, OverflowError):
+        return None
+    return at.isoformat(timespec="microseconds")
+
+
+def claim_ahead(value, now):
+    """Whether a date or a time is more than a day after `now` (a day: a time zone's date may be
+    tomorrow's). A signature of a day to come would keep every reading from counting, and stand
+    over an objection made before that day: the bank and a round's own reading refuse it alike."""
+    at, now = claim_at_key(value), claim_at_key(now)
+    if at is None or now is None:
+        return False
+    day = datetime.date(int(now[:4]), int(now[5:7]), int(now[8:10])) + datetime.timedelta(days=1)
+    return at[:10] > day.isoformat()
+
+
+CLAIM_OBJECTIONS = ("withdraw", "dispute")  # a physician's entries that hold a claim back
+
+
+def claim_signature_key(action, at):
+    """The order a physician's entries (`sign`, `edit`, `withdraw`, `dispute`, `comment`) are
+    applied in: by their times (claim_at_key; one that names none first), and at one moment an
+    objection last, so that no signature stands over it. An objection with a date alone counts
+    from the end of its day, any other entry from its start."""
+    objects = action in CLAIM_OBJECTIONS
+    key = claim_at_key(at) or ""
+    if objects and key and "T" not in at:
+        key = at + "T23:59:59.999999"
+    return key, objects
+
+
+CLAIM_URL_SHELL = re.compile(r"['`]|\$\(")
+
+
+def claim_url_shell_problems(claim):
+    """The addresses of a claim that enters the bank which hold what a shell reads as a command: a
+    submitter wrote them, and the weekly audit hands them to a reader in the shell. Only at entry:
+    a claim the bank holds already stays readable."""
+    return [
+        "%s: no quote, backtick or $( in an address (write it percent-encoded, %%27 for ')" % name
+        for name in ("url", "fulltext_url")
+        if isinstance(claim.get(name), str) and CLAIM_URL_SHELL.search(claim[name])
+    ]
 
 
 def claim_url_problems(name, url):
@@ -575,11 +894,38 @@ def claim_url_problems(name, url):
     return []
 
 
-def claim_problems(claim, points=None, submission=False):
+def claim_subject_ok(label):
+    """Whether `label` is written as a label of the subject list is: text of at most
+    CLAIM_SUBJECT_MAX characters, lower case, letters, digits and a few marks, one space apart."""
+    return (
+        isinstance(label, str)
+        and len(label) <= CLAIM_SUBJECT_MAX
+        and label == label.lower()
+        and bool(CLAIM_SUBJECT_RE.match(label))
+    )
+
+
+def _claim_subjects_problems(labels, subjects):
+    """What is wrong with a claim's `subjects`; `subjects` as in `claim_problems`."""
+    if not isinstance(labels, list) or not 1 <= len(labels) <= CLAIM_SUBJECTS_MAX:
+        return ["subjects: a list of one to %d labels of the subject list" % CLAIM_SUBJECTS_MAX]
+    if not all(claim_subject_ok(x) for x in labels):
+        return ["subjects: each a label of the subject list, in lower case"]
+    out = []
+    if len(set(labels)) != len(labels):
+        out.append("subjects: a label twice")
+    unknown = [x for x in labels if subjects is not None and x not in subjects]
+    if unknown:
+        out.append("subjects not on the subject list: %s" % ", ".join(unknown))
+    return out
+
+
+def claim_problems(claim, points=None, submission=False, subjects=None):
     """What is wrong with one claim, as a list of lines (empty when nothing is). `points`: the
     blueprint's sub-topics, {id: how many numbered decision points it has} (`bank_points`), or
     only their ids (then a point's number is not checked); None skips that check. `submission`:
-    the claim is submitted, so its standing may be checked at most."""
+    the claim is submitted, so its standing may be checked at most. `subjects`: the subject
+    list's labels, which the claim's own must be among; None (no list at hand) skips that."""
     if not isinstance(claim, dict):
         return ["a claim is a JSON object"]
     out = []
@@ -628,6 +974,44 @@ def claim_problems(claim, points=None, submission=False):
     tier = claim.get("tier")
     if "tier" in claim and not (type(tier) is int and tier in CLAIM_TIERS):  # not 1.0, True, []
         out.append("tier: 1, 2 or 3")
+    if "type" in claim:
+        named = claim["type"]
+        if not isinstance(named, str) or named not in CLAIM_TYPES:
+            out.append("type: one of %s" % ", ".join(CLAIM_TYPES))
+        elif type(tier) is int and tier in CLAIM_TIERS and tier != CLAIM_TYPES[named]:
+            out.append(
+                "type %s is tier %d, not tier %d: a claim has the tier of its document"
+                % (named, CLAIM_TYPES[named], tier)
+            )
+    if "rests_on" in claim:
+        out.extend(_claim_rests_on_problems(claim["rests_on"]))
+    if "authors" in claim:
+        named = claim["authors"]
+        if not isinstance(named, list) or not 1 <= len(named) <= CLAIM_AUTHORS_MAX:
+            out.append("authors: a list of one to %d names" % CLAIM_AUTHORS_MAX)
+        elif not all(_claim_string(x) and len(x) <= CLAIM_FACT_MAX for x in named):
+            out.append("authors: each a name, at most %d characters" % CLAIM_FACT_MAX)
+        elif any(re.search(r"\bet\s+al\b|\bothers\b", x, re.I) for x in named):
+            out.append("authors: every one, never `et al.`; left out when the page does not say")
+        else:
+            for x in named:
+                out.extend(_claim_text_problems("authors", x))
+    if "ids" in claim:
+        named = claim["ids"]
+        if (
+            not isinstance(named, list)
+            or not 1 <= len(named) <= 2
+            or not all(isinstance(x, str) and CLAIM_CITED_RE.match(x) for x in named)
+            or len({x.split(":")[0] for x in named}) < len(named)
+        ):
+            out.append("ids: the document's own doi:10... and pmid:<number>, one of each at most")
+    if "same_fact" in claim:
+        out.extend(_claim_same_fact_problems(claim, submission))
+    if "endorsed" in claim:
+        if submission:
+            out.append("endorsed: the bank's own; never in a submission")
+        elif claim["endorsed"] is not True:
+            out.append("endorsed: true, or left out")
 
     if "source" in claim:
         source = claim["source"]
@@ -656,6 +1040,8 @@ def claim_problems(claim, points=None, submission=False):
         out.extend(found)
     if "fulltext_url" in claim:
         out.extend(claim_url_problems("fulltext_url", claim["fulltext_url"]))
+    if submission:
+        out.extend(claim_url_shell_problems(claim))
     if "round" in claim and not (
         isinstance(claim["round"], str) and CLAIM_ROUND_RE.match(claim["round"])
     ):
@@ -688,6 +1074,8 @@ def claim_problems(claim, points=None, submission=False):
             out.append("fact: a short label, at most %d characters" % CLAIM_FACT_MAX)
         else:
             out.extend(_claim_text_problems("fact", fact))
+    if "subjects" in claim:
+        out.extend(_claim_subjects_problems(claim["subjects"], subjects))
 
     if "standing" in claim:
         standing = claim["standing"]
@@ -711,6 +1099,78 @@ def claim_problems(claim, points=None, submission=False):
             out.append("signed: only on a signed claim, or one demoted from signed to contested")
     out.extend(_claim_history_problems(claim, submission))
     return out
+
+
+def _claim_rests_on_problems(cited):
+    """What is wrong with a claim's `rests_on`."""
+    if not isinstance(cited, list) or len(cited) > CLAIM_RESTS_ON_MAX:
+        return ["rests_on: a list of at most %d, empty when none" % CLAIM_RESTS_ON_MAX]
+    out = []
+    for entry in cited:
+        if isinstance(entry, str) and CLAIM_CITED_RE.match(entry):
+            continue
+        if (
+            not _claim_string(entry)
+            or len(entry) > CLAIM_FACT_MAX
+            or CLAIM_UNMARKED_RE.search(entry)
+        ):
+            out.append("rests_on: each as doi:10..., pmid:<number> or a guideline's tag")
+        else:
+            out.extend(_claim_text_problems("rests_on", entry))
+    if not out and len({x.casefold() for x in cited}) < len(cited):
+        out.append("rests_on: the same one twice")
+    return out
+
+
+def _claim_same_fact_problems(claim, submission):
+    """What is wrong with a claim's `same_fact` (the bank's own field)."""
+    if submission:
+        return ["same_fact: the bank's own; never in a submission"]
+    entries = claim["same_fact"]
+    if not isinstance(entries, list) or not entries:
+        return ["same_fact: a list of the claims that state the same fact, or left out"]
+    out, seen = [], {claim.get("id")}
+    for n, e in enumerate(entries, 1):
+        ok = (
+            isinstance(e, dict)
+            and set(e) == set(CLAIM_SAME_FACT_FIELDS)
+            and isinstance(e["claim"], str)
+            and CLAIM_ID_RE.match(e["claim"])
+            and isinstance(e["point"], str)
+            and CLAIM_POINT_RE.match(e["point"])
+            and isinstance(e["round"], str)
+            and CLAIM_ROUND_RE.match(e["round"])
+            and claim_date_ok(e["date"])
+            and isinstance(e["counts"], bool)
+        )
+        if not ok:
+            out.append("same_fact %d: claim, point, round, date and counts" % n)
+        elif e["claim"] in seen:
+            out.append("same_fact %d: another claim, once" % n)
+        else:
+            seen.add(e["claim"])
+    return out
+
+
+CLAIM_ABOUT_SOURCE = ("type", "rests_on", "authors", "ids")  # an author may write them
+
+
+def claim_sound_source(claim):
+    """A claim that a round's author wrote, without `endorsed` and `same_fact` (never an author's to
+    say) and without a field about its document that is out of form: the claim is then one whose
+    source is not known that well, which only ever counts for less."""
+    out = {k: v for k, v in claim.items() if k not in ("endorsed", "same_fact")}
+    for k in CLAIM_ABOUT_SOURCE:
+        alone = {f: out[f] for f in (k, "tier") if f in out}
+        if k in out and any(p.startswith(k) for p in claim_problems(alone)):
+            del out[k]
+    return out
+
+
+def claim_expert(claim):
+    """Whether what rests on `claim` is shown as expert opinion: a review, a teaching article or
+    another tier 3 source, whatever its standing (a signature does not change what it rests on)."""
+    return isinstance(claim, dict) and claim.get("tier") == CLAIM_EXPERT_TIER
 
 
 def _claim_history_problems(claim, submission):
@@ -799,9 +1259,9 @@ def claim_line(claim):
     return json.dumps({k: claim[k] for k in keys}, ensure_ascii=False)
 
 
-def read_bank_file(text, points=None, point=None, submission=False):
+def read_bank_file(text, points=None, point=None, submission=False, subjects=None):
     """(claims, problems) of a bank file's or a submission's text. `point`: the file's own
-    sub-topic, which every claim's point must name; `points` and `submission` as in
+    sub-topic, which every claim's point must name; `points`, `submission` and `subjects` as in
     `claim_problems`. Each problem is a line "line N: …"; a claim with any problem is left out."""
     claims, problems, seen = [], [], set()
     for n, line in enumerate(text.splitlines(), 1):
@@ -812,7 +1272,7 @@ def read_bank_file(text, points=None, point=None, submission=False):
         except ValueError as e:
             problems.append("line %d: not JSON (%s)" % (n, e))
             continue
-        found = claim_problems(claim, points=points, submission=submission)
+        found = claim_problems(claim, points=points, submission=submission, subjects=subjects)
         if isinstance(claim, dict):
             mine = claim.get("point")
             if point is not None and not (isinstance(mine, str) and claim_subtopic(mine) == point):
@@ -833,13 +1293,24 @@ def read_bank_file(text, points=None, point=None, submission=False):
 # A reading is one round's reading of a bank claim against its source, fetched afresh (ADR 0033):
 # the claim's id and point, the round (an anonymous hash of the learner's store and round id,
 # never a name), the date, the verdict (agree or disagree) and, only when it disagrees, what the
-# reader read there, in its own words (`says`). The bank holds them beside the claims, one file
+# reader read there, in its own words (`says`). One that agrees may name another claim of the bank,
+# from another document, that the reader judged to state the same fact: `same_as`, as `<id>@<point>`
+# (#796). The bank holds them beside the claims, one file
 # per sub-topic: readings/<DOMAIN>/<sub-topic>.jsonl, one reading a line, each of a claim in the
 # sub-topic's claims file. A round reads a claim once; the round that wrote a claim does not
 # read it.
+#
+# CLAIM_READING_MARK (#840) says that the reader was one of the two reviewers of the whole-library
+# run who, blind to each other, called exactly this wording right on its page. It holds a digest of
+# what the claim then said (claim_exact, below), so it is worth nothing for any other wording. The
+# bank's own: only the run's filing (whole_pass/filing.py) writes it, and claim_reading_problems
+# refuses it unless its caller reads the bank's own files (`own`). A submission, an audit's readings
+# and `claims_reduce` are therefore refused one, without having to ask.
 
 CLAIM_READING_FIELDS = ("claim", "point", "round", "date", "verdict")
-CLAIM_READING_OPTIONAL = ("says",)
+CLAIM_READING_OPTIONAL = ("says", "same_as")
+CLAIM_READING_MARK = "exact"
+CLAIM_MARK_RE = re.compile(r"^[0-9a-f]{32}\Z")
 CLAIM_VERDICTS = ("agree", "disagree")
 BANK_READINGS_FOLDER = "readings"
 
@@ -850,16 +1321,31 @@ def bank_readings_path(point):
     return BANK_READINGS_FOLDER + bank_path(point)[len(BANK_FOLDER) :]
 
 
-def claim_reading_problems(reading, points=None, claim=None):
+def claim_reading_problems(reading, points=None, claim=None, own=False):
     """What is wrong with one reading, as a list of lines (empty when nothing is). `points` as in
     `claim_problems`; `claim`: the claim it reads, when known (its id and sub-topic must match,
-    and the round that wrote it does not read it)."""
+    and the round that wrote it does not read it). `own`: it stands in the bank's own file, the
+    one place where it may hold CLAIM_READING_MARK."""
     if not isinstance(reading, dict):
         return ["a reading is a JSON object"]
     out = []
-    unknown = sorted(set(reading) - set(CLAIM_READING_FIELDS) - set(CLAIM_READING_OPTIONAL))
+    known = CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL + (CLAIM_READING_MARK,)
+    unknown = sorted(set(reading) - set(known))
     if unknown:
         out.append("fields not in the format: %s" % ", ".join(unknown))
+    if CLAIM_READING_MARK in reading:
+        mark = reading[CLAIM_READING_MARK]
+        if not own:
+            out.append(
+                "%s: the bank's own, written by the whole-library run's filing alone"
+                % CLAIM_READING_MARK
+            )
+        elif not (isinstance(mark, str) and CLAIM_MARK_RE.match(mark)):
+            out.append("%s: 32 hex digits" % CLAIM_READING_MARK)
+        elif reading.get("verdict") != "agree":
+            out.append("%s: only on a reading that agrees" % CLAIM_READING_MARK)
+        elif isinstance(claim, dict) and claim.get("origin") != "library":
+            out.append("%s: only on a claim from the library" % CLAIM_READING_MARK)
     missing = [f for f in CLAIM_READING_FIELDS if f not in reading]
     if missing:
         out.append("missing: %s" % ", ".join(missing))
@@ -895,6 +1381,12 @@ def claim_reading_problems(reading, points=None, claim=None):
             if len(says) > CLAIM_STATEMENT_MAX:
                 out.append("says is %d characters: at most %d" % (len(says), CLAIM_STATEMENT_MAX))
             out.extend(_claim_text_problems("says", says))
+    if "same_as" in reading:
+        other = claim_same_as(reading["same_as"])
+        if verdict != "agree":
+            out.append("same_as: only on a reading that agrees")
+        elif other is None or other[0] == reading.get("claim"):
+            out.append("same_as: another claim of the bank, as <id>@<point>")
     if isinstance(claim, dict):
         if claim.get("id") != reading.get("claim"):
             out.append("claim %s is not the claim it names" % reading.get("claim"))
@@ -907,17 +1399,25 @@ def claim_reading_problems(reading, points=None, claim=None):
     return out
 
 
+def claim_same_as(text):
+    """(id, point) of a reading's `same_as`, or None."""
+    cid, _, point = text.partition("@") if isinstance(text, str) else ("", "", "")
+    return (cid, point) if CLAIM_ID_RE.match(cid) and CLAIM_POINT_RE.match(point) else None
+
+
 def claim_reading_line(reading):
     """A reading as its line in a readings file: its fields in the format's order."""
-    keys = [k for k in CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL if k in reading]
+    fields = CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL + (CLAIM_READING_MARK,)
+    keys = [k for k in fields if k in reading]
     return json.dumps({k: reading[k] for k in keys}, ensure_ascii=False)
 
 
-def read_readings_file(text, points=None, point=None, claims=None):
+def read_readings_file(text, points=None, point=None, claims=None, own=False):
     """(readings, problems) of a readings file's or a submission's text. `point`: the file's own
     sub-topic, which every reading's point must name; `points` as in `claim_problems`; `claims`:
     {id: claim} of the claims the readings may read (the sub-topic's claims file), or None to skip
-    that check. Each problem is a line "line N: …"; a reading with any problem is left out."""
+    that check; `own`: the bank's own file, as in `claim_reading_problems`. Each problem is a line
+    "line N: …"; a reading with any problem is left out."""
     readings, problems, seen = [], [], set()
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip():
@@ -927,7 +1427,7 @@ def read_readings_file(text, points=None, point=None, claims=None):
         except ValueError as e:
             problems.append("line %d: not JSON (%s)" % (n, e))
             continue
-        found = claim_reading_problems(reading, points=points)
+        found = claim_reading_problems(reading, points=points, own=own)
         if isinstance(reading, dict) and not found:
             mine, cid = reading["point"], reading["claim"]
             if point is not None and claim_subtopic(mine) != point:
@@ -938,7 +1438,7 @@ def read_readings_file(text, points=None, point=None, claims=None):
                         "claim %s is not in the bank file of %s" % (cid, claim_subtopic(mine))
                     )
                 else:
-                    found.extend(claim_reading_problems(reading, claim=claims[cid]))
+                    found.extend(claim_reading_problems(reading, claim=claims[cid], own=own))
             key = (claim_subtopic(mine), cid, reading["round"])
             if key in seen:
                 found.append("round %s reads claim %s twice" % (reading["round"], cid))
@@ -999,7 +1499,7 @@ CLAIM_FINDING_FIELDS = (
     "locator",
     "date",
 )
-CLAIM_FINDING_OPTIONAL = ("round", "fulltext_url")
+CLAIM_FINDING_OPTIONAL = ("round", "fulltext_url", "type", "rests_on", "authors", "ids")
 CLAIM_DISPUTED_FIELDS = ("claim", "point", "round", "date", "outcome")
 CLAIM_DISPUTED_OUTCOMES = ("learner_right", "both_defensible")
 
@@ -1072,7 +1572,8 @@ def claim_disputed_problems(entry, points=None):
 # "done" or "refused", "text"}…] newest first, "changed": [ids the last action changed], "n":
 # submissions so far}. A record is a claim with the private fields CLAIM_PRIVATE: the round that
 # wrote it (`by`), the rounds whose readings agree (`corroborated_by`), every reading counted
-# ({"who", "verdict", "says" when it disagrees, "date" when given}, in order), an open dispute,
+# ({"who", "verdict", "says" when it disagrees, "date" when given, and the bank's own
+# CLAIM_READING_MARK when its file has it}, in order), an open dispute,
 # whether a signed claim is marked for a second look, how many readings came before its latest
 # signature (`signed_at`) and whether it was demoted from signed. They never go into a bank file
 # (`claim_line` drops them).
@@ -1085,6 +1586,19 @@ def claim_disputed_problems(entry, points=None):
 # claim, the one whose session wrote it included; the weekly demote action makes a signed claim
 # contested (demoted) when at least CLAIM_DEMOTE_READERS rounds since its signature read it
 # differently and the disagreeing readings outnumber the agreeing ones.
+#
+# Two sources (#796). That two claims state the same fact is a reader's judgement (`same_as` of its
+# reading), kept on both claims as `same_fact`: [{"claim", "point", "round" and "date" of that
+# reading, "counts"}]. The two corroborate each other when each has been confirmed by a reading that
+# did not write it (corroborated or signed, no open dispute), their figures are the same
+# (claim_figures_agree) and their documents are shown to be independent (claim_not_independent).
+# What a claim may do is worked out from the two claims themselves each time (claim_uses): a claim
+# that is not at hand corroborates nothing. `counts` is the bank's note of it for a reader, worked
+# out again (claims_same_fact) whenever both are at hand; nothing is decided by it. A physician's
+# edit of either claim ends the judgement, whatever day the edit is dated: the text it was made on
+# is gone, so it is taken off both, and one that is left on one claim alone counts for nothing. It
+# releases what waits for a second source, never a contested claim, and it is no reading of a
+# dose, threshold or figure.
 #
 # The actions, each a dict with "type" (and "who": the round acting, or the physician signing):
 # submit (claim), read (reading: a reading record, as in a readings file), corroborate (id;
@@ -1151,7 +1665,7 @@ def bank_from_files(claims, readings=()):
             r["corroborated_by"].append(who)
         if r.get("signed") and str(reading.get("date")) <= r["signed"]:
             r["signed_at"] = len(r["readings"])
-    return new_bank(records)
+    return {**new_bank(), "claims": records}  # each made fresh above: not copied again
 
 
 def _claim_reading_entry(who, reading):
@@ -1160,6 +1674,8 @@ def _claim_reading_entry(who, reading):
         entry["says"] = reading.get("says")
     if reading.get("date"):
         entry["date"] = reading["date"]
+    if reading.get(CLAIM_READING_MARK):
+        entry[CLAIM_READING_MARK] = reading[CLAIM_READING_MARK]
     return entry
 
 
@@ -1176,8 +1692,18 @@ def _bank_refuse(bank, text):
     return {**bank, "changed": [], "log": log}
 
 
-def _bank_put(bank, cid, **patch):
-    claims = [{**c, **patch} if c["id"] == cid else c for c in bank["claims"]]
+def _bank_put(bank, ids, **patch):
+    """The bank with `patch` on claim `ids`, or on each of a list of them. A claim that is no longer
+    signed or contested loses the date of its signature with that standing: the entry check takes
+    `signed` on no other."""
+    ids = {ids} if isinstance(ids, str) else set(ids)
+    claims = []
+    for c in bank["claims"]:
+        if c["id"] in ids:
+            c = {**c, **patch}
+            if c["standing"] not in CLAIM_SIGNED_STANDINGS:
+                c.pop("signed", None)
+        claims.append(c)
     return {**bank, "claims": claims}
 
 
@@ -1190,25 +1716,290 @@ def _claim_title(claim):
     return " ".join(re.sub(r"[^\w]+", " ", str(title or "").casefold()).split())
 
 
-def _claim_same_source(a, b):
-    return _claim_title(a) == _claim_title(b) or (a.get("url") and a.get("url") == b.get("url"))
+# Whether two documents are independent (#796) is decided on what is shown, never on what is not
+# found: every step below that cannot compare says "not shown", and the two count as one source.
+
+# letters that no accent folding takes to ASCII
+CLAIM_LETTERS = str.maketrans(
+    {
+        **{"ø": "o", "đ": "d", "ð": "d", "ł": "l", "ı": "i", "ħ": "h", "ŋ": "n"},
+        **{"Ø": "O", "Đ": "D", "Ð": "D", "Ł": "L", "Ħ": "H", "Ŋ": "N"},
+        **{"æ": "ae", "œ": "oe", "þ": "th", "ß": "ss", "Æ": "AE", "Œ": "OE", "Þ": "TH"},
+    }
+)
+CLAIM_NAME_BEFORE = re.compile(r"^(?:(?:dr|prof|professor|mr|mrs|ms|sir|dame)\b[.\s]*)+", re.I)
+CLAIM_NAME_AFTER = re.compile(
+    r"[\s,]+(?:jr|sr|junior|senior|ii|iii|iv|2nd|3rd|ph\.?\s?d|d\.?phil|m\.?sc|b\.?sc|dr\.?med)\.?\Z",
+    re.I,
+)
+# degrees and places that may be taken for initials: what stands alone after a surname is then no
+# known initial
+CLAIM_NOT_INITIALS = frozenset(re.findall(r"\w+", "MD DO MA BA BS MS MB BM DM RN PA MPH MBA"))
+CLAIM_NOT_PERSON = frozenset(re.findall(r"\w+", "UK US USA EU UN NHS WHO"))  # a body's, or a place
+CLAIM_NAME_PARTICLES = frozenset(
+    re.findall(
+        r"\w+",
+        "von van der den de del della di da dos das do du la le el al bin ibn ter ten zu af av y e",
+    )
+)
+CLAIM_BODY_WORD = re.compile(  # a word of a body's name, folded: never taken for a surname
+    r"^(?:cochrane|diseas|societ|associat|academ|colleg|committ|council|commission|organi[sz]|minist|institut"
+    r"|agenc|foundation|federat|network|collaborat|consorti|universit|hospital|department|panel"
+    r"|board|investigator|trialist|working|group|task|force|union|authorit|administrat|office"
+    r"|leag|initiat|program|guideline|centre|center|national|international|european|american"
+    r"|british|nordic|world|health|medic|gesellschaft|sociedad|writing|stud(?:y|ies)|trial|the\Z"
+    r"|of\Z|and\Z|for\Z)"
+)
 
 
-def _claim_twins(bank, claim):
-    """The other claims of the same sub-topic, corroborated or signed, stating the same fact from
-    another source."""
-    fact = " ".join(str(claim.get("fact") or "").casefold().split())
-    if not fact:
-        return []
-    return [
-        x
-        for x in bank["claims"]
-        if x["id"] != claim["id"]
-        and claim_subtopic(str(x.get("point"))) == claim_subtopic(str(claim.get("point")))
-        and " ".join(str(x.get("fact") or "").casefold().split()) == fact
-        and not _claim_same_source(x, claim)
-        and x["standing"] in CLAIMS_LIVE
-    ]
+def _claim_ascii(text):
+    """`text` with its accents and special letters folded to ASCII, its case kept."""
+    text = unicodedata.normalize("NFKD", text.translate(CLAIM_LETTERS))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _claim_surname(word):
+    """A surname's word as it is compared: Muller, Mueller and Müller are one."""
+    word = re.sub(r"^mac(?=[a-z]{3})", "mc", word.casefold()).replace("dj", "d")
+    return re.sub(r"th", "t", re.sub(r"([aou])e", r"\1", word).replace("aa", "a"))
+
+
+def _claim_person(name):
+    """({the surname's words}, {the initials}) of an author written `Surname AB`; the initials are
+    empty when what stands there may be a degree. None for a name in any other form (written in
+    full, a body, letters that do not fold): it cannot be compared."""
+    text = CLAIM_NAME_BEFORE.sub("", re.sub("['\u2018\u2019\u02bc`\u00b4]", "", name).strip())
+    while CLAIM_NAME_AFTER.search(text):
+        text = CLAIM_NAME_AFTER.sub("", text)
+    text = re.sub("[\u2010-\u2015]", "-", _claim_ascii(text)).replace(".-", "-")
+    if not re.match(r"^[A-Za-z .,-]+\Z", text):
+        return None
+    words, initials = re.sub(r"[.,]", " ", text).split(), []
+    while words and re.match(r"^[A-Z]{1,3}(?:-[A-Z])*-?\Z", words[-1]):
+        initials.insert(0, words.pop().replace("-", ""))
+    parts = [w for word in words for w in word.split("-") if w]
+    if (
+        not initials
+        or CLAIM_NOT_PERSON & set(initials)
+        or not any(re.search("[a-z]", w) for w in parts)
+    ):
+        return None
+    if any(CLAIM_BODY_WORD.match(w.casefold()) for w in parts):
+        return None
+    own = [w for w in parts if w.casefold() not in CLAIM_NAME_PARTICLES] or parts
+    surname = {_claim_surname(w) for w in own if len(w) > 1} | {_claim_surname("".join(parts))}
+    known = [x for x in initials if x not in CLAIM_NOT_INITIALS]
+    return surname, set("".join(known)) if known else set()
+
+
+def _claim_authors_apart(a, b):
+    """Why two documents are not shown to have no author in common, or None."""
+    mine, theirs = ([_claim_person(x) for x in c.get("authors") or []] for c in (a, b))
+    if not mine or not theirs:
+        return "authors not known"
+    if None in mine or None in theirs:
+        return "authors cannot be compared"
+    for names, letters in mine:
+        for others, initials in theirs:
+            if names & others and (not letters or not initials or letters & initials):
+                return "an author in common"
+    return None
+
+
+def _claim_cited(entries):
+    """`rests_on` or `ids` as they are compared: [(doi, pmid or tag, the folded text)]. A DOI is
+    kept by its letters and digits alone, whatever encoded it."""
+    out = []
+    for x in entries:
+        if not CLAIM_CITED_RE.match(x):
+            out.append(("tag", _claim_title({"source": x})))
+        elif x.startswith("pmid:"):
+            out.append(("pmid", x[5:]))
+        else:
+            out.append(("doi", _claim_doi(x[4:])))
+    return out
+
+
+def _claim_doi(text):
+    for _ in range(3):  # an address may be encoded more than once
+        text = unquote(text)
+    text = unicodedata.normalize("NFKC", text).casefold()
+    # an edition of one document: `.pub3` of a Cochrane review, `v2` of a preprint
+    text = re.sub(r"(?<=[a-z0-9])(?:\.pub\d+|\.?v\d+)(?=\Z|[./?#])", "", text)
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+
+def _claim_own_ids(claim):
+    """What a claim's own document may be cited as: its ids, and a DOI or PubMed id in its
+    addresses."""
+    out = _claim_cited(claim.get("ids") or [])
+    for url in (claim.get("url"), claim.get("fulltext_url")):
+        url = unquote(str(url or ""))
+        doi = re.search(r"\b10\.\d{4,9}/[^\s?#]+", url)
+        pmid = re.search(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d+)|ncbi\.nlm\.nih\.gov/pubmed/(\d+)", url)
+        if doi:
+            out.append(("doi", _claim_doi(doi.group(0))))
+        if pmid:
+            out.append(("pmid", (pmid.group(1) or pmid.group(2)).lstrip("0")))
+    return out
+
+
+def _claim_ids_meet(one, two):
+    """Whether two lists of ids name one document. A DOI that only goes on where another ends (a
+    version, a part, `/full`) is taken for the same."""
+    return any(
+        k == j and (x == y or (k == "doi" and (x.startswith(y) or y.startswith(x))))
+        for k, x in one
+        for j, y in two
+    )
+
+
+def _claim_addresses(claim):
+    urls = [urlsplit(str(claim.get(k) or "")) for k in ("url", "fulltext_url")]
+    return {
+        (re.sub(r"^www\.", "", u.netloc.casefold()), u.path.rstrip("/").casefold(), u.query)
+        for u in urls
+        if u.netloc
+    }
+
+
+def claim_not_independent(a, b):
+    """Why the documents of two claims count as one source (#796), or None when they are shown to be
+    independent: both name their authors, what they rest on and an id of one kind (a DOI, or a
+    PubMed id), and it is another document, with no author in common, neither resting on the other
+    and nothing that both rest on. What is missing on either side, or cannot be compared (a body or
+    a name in another form, a DOI against a PubMed id, a study or guideline named without an id),
+    is not shown."""
+    own = _claim_own_ids(a), _claim_own_ids(b)
+    if (
+        _claim_title(a) == _claim_title(b)
+        or _claim_addresses(a) & _claim_addresses(b)
+        or _claim_ids_meet(*own)
+    ):
+        return "the same document"
+    why = _claim_authors_apart(a, b)
+    if why:
+        return why
+    if "rests_on" not in a or "rests_on" not in b:
+        return "what they rest on is not known"
+    cited = _claim_cited(a["rests_on"]), _claim_cited(b["rests_on"])
+    if any(
+        _claim_ids_meet(x, ids + [("tag", _claim_title(c))])
+        for x, ids, c in ((cited[0], own[1], b), (cited[1], own[0], a))
+    ):
+        return "one rests on the other"
+    if _claim_ids_meet(*cited):
+        return "a study or guideline in common"
+    kinds = [{k for k, _ in x} for x in own]
+    if not kinds[0] or not kinds[1]:
+        return "the id of a document is not known"
+    if not kinds[0] & kinds[1]:
+        return "the ids of the documents cannot be compared"
+    said = [{k for k, _ in x} for x in cited]
+    if (
+        said[0] - kinds[1]  # no document has a tag of its own, so one is never compared
+        or said[1] - kinds[0]
+        or (said[0] and said[1] and len(said[0] | said[1]) > 1)
+    ):
+        return "what they rest on cannot be compared"
+    return None
+
+
+def claim_no_second_source(a, b):
+    """Why two claims that a reader judged to state the same fact do not corroborate each other,
+    whatever their standing, or None."""
+    if not claim_figures_agree(a, b):
+        return "their figures differ"
+    return claim_not_independent(a, b)
+
+
+def _claim_judged_before_edit(entry, *claims):
+    """Whether a claim was edited on or after the day of the judgement that `entry` holds."""
+    return any(
+        str(h.get("at"))[:10] >= entry["date"] for c in claims for h in c.get("history") or []
+    )
+
+
+def _claim_judged(entry, claim, other):
+    """Whether the judgement `entry` of `claim` still holds: `other`, the claim it names, holds it
+    too, and neither was edited since."""
+    return any(e["claim"] == claim["id"] for e in other.get("same_fact") or []) and not (
+        _claim_judged_before_edit(entry, claim, other)
+    )
+
+
+def _claim_lends(claim, other, round=None):
+    """Whether `other` is a second source of `claim` now, once they are judged to state one fact."""
+    return (
+        other.get("standing") in CLAIMS_LIVE
+        and not other.get("dispute")
+        and not any(
+            round and x.get("who") == round and x.get("verdict") == "disagree"
+            for x in other.get("readings") or []
+        )
+        and claim_no_second_source(claim, other) is None
+    )
+
+
+def claims_same_fact(bank, only=None):
+    """(the bank with `same_fact` worked out again, [ids of the claims it changed]): `counts` as the
+    two claims stand now, and a judgement that no longer holds taken out. One whose other claim is
+    not at hand is left as it is noted, unless this claim fell. `only`: the ids that changed (they
+    and the claims they name are looked at); None: every claim."""
+    index = {c["id"]: c for c in bank["claims"]}
+    look = {
+        c["id"] for c in bank["claims"] if c.get("same_fact") and (only is None or c["id"] in only)
+    }
+    look |= {e["claim"] for cid in look for e in index[cid]["same_fact"] if e["claim"] in index}
+    changed = {}
+    for cid in look:
+        c, rows = index[cid], []
+        live = c.get("standing") in CLAIMS_LIVE and not c.get("dispute")
+        for e in c.get("same_fact") or []:
+            x = index.get(e["claim"])
+            if x is None:
+                if not _claim_judged_before_edit(e, c):
+                    rows.append({**e, "counts": e["counts"] and live})
+            elif _claim_judged(e, c, x):
+                rows.append({**e, "point": x["point"], "counts": live and _claim_lends(c, x)})
+        if rows != (c.get("same_fact") or []):
+            changed[cid] = rows
+    return _claims_put_same_fact(bank, changed), [c for c in index if c in changed]
+
+
+def _claims_put_same_fact(bank, rows):
+    """The bank with `same_fact` as `rows` ({claim id: entries}) says; no entry, no field."""
+    if not rows:
+        return bank
+    claims = []
+    for c in bank["claims"]:
+        if c["id"] in rows:
+            c = {k: v for k, v in c.items() if k != "same_fact"}
+            if rows[c["id"]]:
+                c["same_fact"] = rows[c["id"]]
+        claims.append(c)
+    return {**bank, "claims": claims}
+
+
+def _claims_unjudged(bank, cid):
+    """(the bank, [ids of the other claims it changed]) once claim `cid` says something else: every
+    judgement made on its text goes, from it and from the claims that name it."""
+    rows = {cid: []}
+    for c in bank["claims"]:
+        if c["id"] != cid and any(e["claim"] == cid for e in c.get("same_fact") or []):
+            rows[c["id"]] = [e for e in c["same_fact"] if e["claim"] != cid]
+    return _claims_put_same_fact(bank, rows), [x for x in rows if x != cid]
+
+
+def _claim_second_source(bank, claim, round=None):
+    """Whether another claim at hand, from an independent source, corroborates `claim` now. The
+    claim's own standing is the caller's to judge (a round's own reading may raise it). One that is
+    not in `bank` counts for nothing: nobody can say here how it stands."""
+    for e in claim.get("same_fact") or []:
+        x = _bank_find(bank, e["claim"])
+        if x is not None and _claim_judged(e, claim, x) and _claim_lends(claim, x, round):
+            return True
+    return False
 
 
 def _claim_read_refusal(c, who):
@@ -1307,7 +2098,10 @@ def _claims_edit(bank, c, who, action, clinicians, points):
         edited["signed"] = at[:10]
     elif c["standing"] != "withdrawn":
         edited["standing"] = "checked"
-    why = claim_problems(edited, points=points)
+    if edited["url"] != c.get("url") or _claim_title(edited) != _claim_title(c):
+        for k in ("endorsed", "authors", "ids", "rests_on"):  # said of the document it named before
+            edited.pop(k, None)
+    why = claim_problems(edited, points=points) + claim_url_shell_problems(fields)
     if why:
         return _bank_refuse(bank, "; ".join(why) + ". The claim is as it was.")
     before = {"at": at}
@@ -1323,10 +2117,10 @@ def _claims_edit(bank, c, who, action, clinicians, points):
         signed_at=len(c["readings"]),
     )
     claims = [record if x["id"] == c["id"] else x for x in bank["claims"]]
-    bank = {**bank, "claims": claims}
+    bank, others = _claims_unjudged({**bank, "claims": claims}, c["id"])
     return _bank_done(
-        bank,
-        [c["id"]],
+        {**bank, "alike": sorted(set(bank.get("alike") or []) | set(others))},
+        [c["id"]] + others,
         "%s edited %s (%s)%s."
         % (
             who,
@@ -1339,7 +2133,47 @@ def _claims_edit(bank, c, who, action, clinicians, points):
 
 def claims_reduce(bank, action, clinicians=(), points=None):
     """The bank after one action (a new dict; `bank` is not changed). `clinicians`: the
-    physicians who may sign; `points` as in `claim_problems`, for a submission."""
+    physicians who may sign; `points` as in `claim_problems`, for a submission. The claims that
+    state the same fact as one it changed are worked out again (claims_same_fact): `changed` names
+    those too, and `alike` all that were changed so since the bank was read, whose files a tool must
+    write as well."""
+    bank = _claims_step(bank, action, clinicians, points)
+    if not bank["changed"]:
+        return bank
+    bank, more = claims_same_fact(bank, bank["changed"])
+    if not more:
+        return bank
+    return {
+        **bank,
+        "changed": bank["changed"] + [x for x in more if x not in bank["changed"]],
+        "alike": sorted(set(bank.get("alike") or []) | set(more)),
+    }
+
+
+def claims_judged(bank, reading):
+    """The bank with the judgement of a counted reading that names another claim (`same_as`), kept on
+    both. None is kept when the other claim is not at hand, lies elsewhere than the reading says, or
+    is one that the reader's round wrote."""
+    who, (other, point) = reading["round"], claim_same_as(reading["same_as"])
+    c, x = _bank_find(bank, reading["claim"]), _bank_find(bank, other)
+    if (
+        x is None
+        or who in (x.get("by"), x.get("round"))
+        or claim_subtopic(x["point"]) != claim_subtopic(point)
+    ):
+        return bank
+    entry = {"round": who, "date": reading["date"], "counts": False}
+    rows = {
+        one["id"]: [e for e in one.get("same_fact") or [] if e["claim"] != two["id"]]
+        + [{"claim": two["id"], "point": two["point"], **entry}]
+        for one, two in ((c, x), (x, c))
+    }
+    bank = _claims_put_same_fact(bank, rows)
+    return {**bank, "alike": sorted(set(bank.get("alike") or []) | set(rows))}
+
+
+def _claims_step(bank, action, clinicians, points):
+    """claims_reduce, but for the claims of the same fact."""
     who = action.get("who")
     kind = action.get("type")
     if kind == "read":
@@ -1351,6 +2185,14 @@ def claims_reduce(bank, action, clinicians=(), points=None):
             "corroborate" if reading["verdict"] == "agree" else "contradict",
             reading["round"],
         )
+        if reading.get("same_as"):
+            bank = _claims_step(
+                bank,
+                {"type": "read", "reading": {k: v for k, v in reading.items() if k != "same_as"}},
+                clinicians,
+                points,
+            )
+            return claims_judged(bank, reading) if bank["changed"] else bank
         action = {"id": reading["claim"], "says": reading.get("says"), "date": reading["date"]}
     c = _bank_find(bank, action["id"]) if action.get("id") else None
     if kind in ("corroborate", "contradict", "review", "dispute", "edit", "comment") and c is None:
@@ -1444,8 +2286,7 @@ def claims_reduce(bank, action, clinicians=(), points=None):
                 [],
                 "A new edition of %s appeared. No claim depended on it." % action["source"],
             )
-        for cid in hit:
-            bank = _bank_put(bank, cid, standing="lapsed")
+        bank = _bank_put(bank, hit, standing="lapsed")
         return _bank_done(
             bank,
             hit,
@@ -1455,8 +2296,7 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 
     if kind == "demote":
         hit = [x["id"] for x in bank["claims"] if claim_demote_due(x)]
-        for cid in hit:
-            bank = _bank_put(bank, cid, standing="contested", demoted=True, reread=False)
+        bank = _bank_put(bank, hit, standing="contested", demoted=True, reread=False)
         if not hit:
             return _bank_done(bank, [], "The weekly demote rule took no signed claim.")
         return _bank_done(
@@ -1474,31 +2314,74 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 # ---------------------------------------------------------------- what a round may do
 #
 # A round may teach from a claim, rest a key on it, or put it on a card (ADR 0033). Checked: teach
-# only. Corroborated or signed: a key rests on tier 1 or 2; a dose or threshold (or a figure under
-# another kind, claim_needs_signature, #513) carries a key or a card only when signed; a tier 3 dose
-# or threshold is taught only with a second independent
-# source (`fact`); a tier 3 claim carries a key only with that second source and a signature
-# (expert opinion). Contested: nothing until it is read again; demoted (contested after a
-# signature): what a corroborated claim may, until it is signed again. A round that read the claim
-# again and agrees (`round`) may do with it what a corroborated claim may, contested or not; one
+# only. Corroborated or signed: a key rests on tier 1 or 2, a dose or threshold (or a figure under
+# another kind, claim_needs_signature, #513) too, since two separate readings agree on it (#840; the
+# owner, 2026-12-24); for a learner who has chosen to require signatures (`signed_only`) such a
+# claim carries a key or a card only when signed; a tier 3 dose
+# or threshold is taught only with a second independent source, and any tier 3 claim carries a key
+# (as expert opinion) only with one: another claim that a reader judged to state the same fact,
+# with the same figures, from a document shown to be independent, itself at hand and corroborated
+# or signed (`same_fact`, #796; a shared `fact` label or another title settles nothing). A second
+# source is no second reading: a tier 3 dose, threshold or figure needs both. A tier 3 claim whose
+# document a physician chose for the library (`endorsed`, #795) needs no second source: it carries
+# a key and a card once corroborated or signed, a dose, threshold or figure of it by the rule for
+# figures and nothing more, and is not taught before that.
+# Contested: nothing until it is read again; demoted (contested after a signature): what a
+# corroborated claim may, until it is signed again. A round that read the claim again and agrees
+# (`round`) may do with it what a corroborated claim may, contested or not, but a
+# dose, threshold or figure that is contested or demoted carries no key and no card until a
+# physician has settled it, whoever reads it again; one
 # that read it differently may do nothing with it. An open dispute suspends keys and cards;
 # teaching goes on.
+
+
+# ---- a figure two reviewers of the whole-library run read (#840)
+
+CLAIM_EXACT = (
+    "kind",
+) + CLAIM_EDITABLE  # what a mark is of: all that says what was read, and where
+
+
+def claim_exact(claim):
+    """The digest a mark holds (CLAIM_READING_MARK): of the claim's words, kind, page and source,
+    letter for letter, so that a claim changed in any way has no marked reading left."""
+    said = json.dumps([claim.get(k) for k in CLAIM_EXACT], sort_keys=True)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
+
+
+def claim_read_in_run(record):
+    """Whether two reviewers of the whole-library run called the claim right as it now stands
+    (`record`: as `bank_from_files` gives it), and nothing has ended that since: an edit (also one
+    that was taken back), a reading that disagrees, a dispute, a lapse or a withdrawal."""
+    readings = record.get("readings") or []
+    if (
+        record.get("standing") not in CLAIMS_LIVE
+        or record.get("history")
+        or record.get("dispute")
+        or any(x.get("verdict") != "agree" for x in readings)
+    ):
+        return False
+    exact = claim_exact(record)
+    return len({x.get("who") for x in readings if x.get(CLAIM_READING_MARK) == exact}) > 1
 
 
 CLAIM_DISPUTE_WHY = "open dispute"
 CLAIM_DEMOTED_WHY = "demoted from signed: only what a corroborated claim may, until signed again"
 CLAIM_REREAD_WHY = "marked for a second look"
 CLAIM_UNSIGNED_WHY_END = "keyed and carded only once a physician has signed it"
+CLAIM_UNSETTLED_WHY = (  # ends as CLAIM_UNSIGNED_WHY_END: a signature settles it
+    "a dose, threshold or figure read differently: " + CLAIM_UNSIGNED_WHY_END
+)
 # a reason that holds back a key only, never a card (a card's verdict names another, #711)
 CLAIM_KEY_ONLY_WHY = (
-    "a key rests on a tier 3 claim only with a second independent source and a "
-    "physician's signature"
+    "a key rests on a tier 3 claim only with a second independent source that states the same fact"
 )
 
 
-def claim_uses(bank, cid, round=None):
+def claim_uses(bank, cid, round=None, signed_only=False):
     """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
-    the round asking, whose own reading of the claim (in the record's readings) counts for it."""
+    the round asking, whose own reading of the claim (in the record's readings) counts for it.
+    `signed_only`: the learner requires a signature on a dose, threshold or figure (#840)."""
     c = _bank_find(bank, cid)
     out = {"key": False, "teach": False, "card": False, "why": []}
     if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE:
@@ -1517,17 +2400,23 @@ def claim_uses(bank, cid, round=None):
             out["why"].append(CLAIM_DEMOTED_WHY)
         else:
             out["why"].append(
-                "contested: read differently by a later round; read it again before any use"
+                "contested: read differently by a later round, or put in doubt by a dispute; read it "
+                "again before any use"
             )
             return out
     elif level == "checked" and mine:
         level = "corroborated"
-    twin = True
     gated = claim_needs_signature(c)
-    if gated and c["tier"] == 3:
-        twin = bool(_claim_twins(bank, c))
-        if not twin:
-            out["why"].append("a dose from a review article needs a second, independent source")
+    # a figure: signed, or two separate readings agree on it and nobody read it differently (#840)
+    agreed = level != "checked" and c["standing"] != "contested" and not signed_only
+    signed = not gated or level == "signed" or agreed
+    # a review that a physician chose for the library needs no second source (#795): its claim, read by
+    # a second reader, keys as a guideline's does, and its figure is taught once the figure may be used
+    chosen = claim_expert(c) and c.get("endorsed") is True
+    second = claim_expert(c) and _claim_second_source(bank, c, round)
+    twin = not (gated and claim_expert(c)) or second or (chosen and signed)
+    if not twin and not (chosen and level != "checked"):
+        out["why"].append("a dose from a review article needs a second, independent source")
     out["teach"] = twin
     if level == "checked":
         out["why"].insert(
@@ -1536,15 +2425,16 @@ def claim_uses(bank, cid, round=None):
             "and agrees",
         )
         return out
-    signed = not gated or level == "signed"
-    if not signed:
+    if not signed and not signed_only:
+        out["why"] = [w for w in out["why"] if w != CLAIM_DEMOTED_WHY] + [CLAIM_UNSETTLED_WHY]
+    elif not signed:
         out["why"].append(
             "a dose or threshold is keyed and carded only once a physician has signed it"
             if c["kind"] in CLAIM_NEEDS_SIGNATURE
             else "a figure in a %s claim (a possible dose or cut-off) is keyed and carded only "
             "once a physician has signed it" % c["kind"]
         )
-    expert = c["tier"] == 3 and level == "signed" and bool(_claim_twins(bank, c))
+    expert = second or chosen
     if c["tier"] == 3 and not expert:
         out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
@@ -1566,26 +2456,78 @@ def claim_why_waits(why):
 
 
 def claim_card_waits(bank, cid, round=None):
-    """True when claim `cid` may not carry a card now only for want of a physician's signature
-    (#711): a dose, threshold or figure, corroborated (or demoted, or read again by `round`), with
-    the second source a tier 3 one needs and no open dispute, so that signing it alone lets it
-    carry a card. A claim that is checked only, contested and unread, withdrawn, or read
-    differently waits for more than a signature."""
+    """True when claim `cid` lacks only a physician's signature for a card, where one is required
+    (#711; `signed_only`, or a contested claim): a dose, threshold or figure, corroborated (or
+    demoted, or read again by `round`), with the second source a tier 3 one needs and no open
+    dispute, so that signing it alone lets it carry a card. A claim that is checked only, contested
+    and unread, withdrawn, or read differently waits for more than a signature."""
     c = _bank_find(bank, cid)
     if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
         return False
-    now = claim_uses(bank, cid, round)
-    if now["card"] or not now["teach"]:
+    now = claim_uses(bank, cid, round, signed_only=True)
+    # an endorsed review's figure is not taught before it is signed, and needs nothing else (#795)
+    alone = c.get("endorsed") is True and (c["standing"] == "corroborated" or c.get("demoted"))
+    if now["card"] or not (now["teach"] or alone):
         return False
     signed = dict(c, standing="signed", demoted=False)
     after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
-    return claim_uses(after, cid, round)["card"]
+    return claim_uses(after, cid, round, signed_only=True)["card"]
+
+
+# ---------------------------------------------------------------- a bank newer than this engine
+#
+# The bank's format may gain a field before a learner's plugin knows it. What is read from the bank
+# (its files, claims.py; its bundle, claims_search.py) is therefore first cut to the fields this
+# engine knows, and then checked as ever: a new field costs nobody the claims of a file. So a
+# field that restricts what a claim may do is never enough by itself: an older plugin does not see
+# it, and the claim's standing must say it too. A submission is not cut: there an unknown field is
+# refused, as it may be about a learner. The bank has no use for this, so it is not in the copy
+# its check.py keeps.
+
+
+def claim_known(claim):
+    """A claim of the bank with the fields this engine knows; anything but an object as it is."""
+    if not isinstance(claim, dict):
+        return claim
+    out = {k: v for k, v in claim.items() if k in CLAIM_FIELDS + CLAIM_OPTIONAL}
+    if isinstance(out.get("source"), dict):
+        out["source"] = {k: v for k, v in out["source"].items() if k in CLAIM_SOURCE_FIELDS}
+    for name, known in (
+        ("history", ("at",) + CLAIM_EDITABLE),
+        ("comments", CLAIM_COMMENT_FIELDS),
+    ):
+        if isinstance(out.get(name), list):
+            out[name] = [
+                {k: v for k, v in x.items() if k in known} if isinstance(x, dict) else x
+                for x in out[name]
+            ]
+    return out
+
+
+def claim_reading_known(reading):
+    """A reading of the bank with the fields this engine knows."""
+    if not isinstance(reading, dict):
+        return reading
+    known = CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL + (CLAIM_READING_MARK,)
+    return {k: v for k, v in reading.items() if k in known}
+
+
+def bank_text_known(text, known=claim_known):
+    """The text of a bank file with each line cut to the fields this engine knows (`known`:
+    claim_known, or claim_reading_known for a readings file); a line that is not JSON as it is."""
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.dumps(known(json.loads(line))))
+        except ValueError:
+            out.append(line)
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- reading again
 #
 # A round reads a bank claim again by chance, less often the more it is corroborated (ADR 0033):
-# checked 50%, corroborated once 10%, corroborated twice or more or signed 2.5%, contested 100%
+# checked 15% (#452), corroborated once 10%, corroborated twice or more or signed 2.5%, contested 100%
 # (demoted included); withdrawn and lapsed are not read. The draw is seeded by claim and round
 # (SHA-256 of the claim's id, a line break and the round, its first 16 hex digits over 16**16), so
 # the same round draws the same for the same claim, and a test can name the outcome.

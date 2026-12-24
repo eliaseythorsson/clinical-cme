@@ -135,7 +135,7 @@ def test_a_successor_suspends_every_card_citing_the_guideline_and_a_change_after
     assert sorted(got) == ["a/b/one", "a/b/two", "c/d/three"]  # four was checked after the change
     assert got["a/b/one"]["now"] == NEW and got["a/b/one"]["tags"] == ["HEME-01"]
     assert got["c/d/three"]["now"] == "ESC X 2020" and got["c/d/three"]["session"] == "S0001"
-    # a later check that takes the finding back lifts it; a flag (#106) stays whatever the records say
+    # a superseded tag checked `current` lifts it; a flag (#106) stays whatever the records say
     st["deck"]["rewrite"].append({"fact": "e/f/five", "reason": "flagged", "tags": ["HEME-01"]})
     out = cme.record_card_suspensions(
         st, idx(rec(OLD), rec("ESC X 2020", "changed", since="2026-11-20"))
@@ -145,6 +145,48 @@ def test_a_successor_suspends_every_card_citing_the_guideline_and_a_change_after
     # without the learner's records (not read) nothing is lifted
     assert cme.record_card_suspensions(st, {}, complete=False)["lifted"] == 0
     assert cme.record_card_suspensions(ledger(), {}) is None  # no card cites a guideline
+
+
+def test_a_later_current_does_not_bring_back_a_card_until_it_is_rewritten_or_the_finding_withdrawn():
+    """`current` at the next check says nothing is newer since the last one: a card set aside for
+    an amendment came back unrewritten. It stays until its rewrite or an explicit withdrawal."""
+    st = ledger(**{"a/b/one": (OLD, "2026-10-01"), "a/b/two": (OLD, "2026-11-10")})
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+
+    def filed(day, status, note):
+        line = {"status": status, "superseded_by": None, "source": "https://x.org", "note": note}
+        cme.file_tag_results(st, doc, {OLD: line}, cme.parse_date(day))
+        return cme.record_card_suspensions(st, cme.guideline_records(doc))
+
+    assert filed("2026-11-01", "changed", "amended") == {"suspended": 1, "new": 1, "lifted": 0}
+    was = sus(st)
+    assert filed("2026-12-05", "current", "latest") == {"suspended": 1, "new": 0, "lifted": 0}
+    assert sus(st) == was and was["a/b/one"]["status"] == "changed"
+    assert was["a/b/one"]["since"] == "2026-11-01"
+    kept = json.dumps([st, doc])
+    # rewritten and checked against the guideline as it now is
+    cme.note_card_sources(st, [{"fact": "a/b/one", "guideline": OLD}], None, cme.parse_date(DAY))
+    st["cards"]["cites"]["a/b/one"]["checked"] = "2026-12-06"
+    assert cme.record_card_suspensions(st, cme.guideline_records(doc))["suspended"] == 0
+    # or the finding was made in error
+    st, doc = json.loads(kept)
+    out = filed("2026-12-07", "current", "finding withdrawn: another document")
+    assert out == {"suspended": 0, "new": 0, "lifted": 1} and sus(st) == {}
+
+
+def test_the_rewrite_is_told_of_the_amendment_not_of_the_check_after_it():
+    """The author's entry gave the latest check's note ("latest edition") for a card set aside for
+    an amendment found before it; a superseded tag's entry gives its own."""
+    found = {"since": "2026-11-01", "source": "https://x.org/amended", "note": "amended 2026"}
+    records = idx(
+        dict(rec(OLD), note="latest edition", changed=found),
+        dict(rec("ESC X 2020", "superseded", "ESC X 2026"), note="new edition", changed=found),
+    )
+    st = ledger(**{"a/b/one": (OLD, "2026-10-01"), "c/d/two": ("ESC X 2020", "2026-10-01")})
+    moved = cme.changed_card_sources(st, records)
+    one, two = (cme.source_rewrite(f, moved[f], {}, records) for f in ("a/b/one", "c/d/two"))
+    assert (one["note"], one["record_source"]) == ("amended 2026", "https://x.org/amended")
+    assert (two["note"], two["record_source"]) == ("new edition", "https://x.org")
 
 
 def test_the_central_records_shipped_with_the_plugin_suspend_too(tmp_path, monkeypatch):
@@ -296,7 +338,8 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     # the close sends the rewrite with the round, and the (now empty) list of suspensions
     out = close(rnd, {"url": URL, "summary": None})
     files = {f["as"]: f["path"] for f in out["deck"]["files"]}
-    assert json.loads(Path(files["cards/suspended.json"]).read_text()) == {"schema": 1, "cards": []}
+    doc = json.loads(Path(files["cards/suspended.json"]).read_text())
+    assert doc["cards"] == [] and [r["session"] for r in doc["rewritten"]] == ["S0003"]
     assert "suspended" not in rnd.read_json("publish", "data", "state.json")["deck"]
     # the deck page, on the deck as it was left: the old card (suspended, reviewed) restarts as new
     # with the rewritten text, and is no longer set aside

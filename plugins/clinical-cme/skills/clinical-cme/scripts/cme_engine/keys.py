@@ -9,7 +9,7 @@ import re
 from .constants import FOCUSED_ASPECTS
 from .hidden_retests import mark_pair
 from .round_text import BANK_RE, PRESENT_RE, key_id, present_blocks
-from .utilities import clip, die, domain_of, is_case, read_text
+from .utilities import die, domain_of, is_case, read_text
 
 # ---------------------------------------------------------------- structured keys
 #
@@ -39,6 +39,10 @@ from .utilities import clip, die, domain_of, is_case, read_text
 # missed (issue #76). After " :: " an element carries its step (issue #749): the line the learner
 # reads for it in the feedback, an action in at most RUBRIC_STEP_MAX_WORDS words. The element is
 # what the examiner marks against and is never printed; a rubric written before steps has none.
+
+# An element that a guideline and an endorsed review answer differently (issue #795) opens with the two
+# claims, `- either [qc1, b3]: the decision, reasoned from one of them`: either answer is a hit when
+# the learner reasons for it. The ids are taken off the element (`either`, the two).
 
 KEY_RE = re.compile(
     r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->",
@@ -79,6 +83,10 @@ RUBRIC_STAGE_RE = re.compile(
 )
 RUBRIC_STEP_SEP = " :: "  # the element, then the step the learner reads (issue #749)
 RUBRIC_STEP_MAX_WORDS = 20
+RUBRIC_EITHER_RE = re.compile(
+    r"^either[ \t]*\[[ \t]*([\w.-]+)[ \t]*,[ \t]*([\w.-]+)[ \t]*\][ \t]*:", re.I
+)
+RUBRIC_EITHER_OPEN_RE = re.compile(r"^either[ \t]*\[", re.I)
 RUBRIC_TYPES = ("focused", "case")  # an MCQ's key is its correct option: it has no rubric
 RUBRIC_MARKS = ("hit", "partial", "missed")  # ✓ ◐ ✗ in the feedback
 
@@ -182,6 +190,19 @@ def key_headers(paths):
     return headers, problems, by_file
 
 
+TITLE_CHARS = 160
+
+
+def round_title(text):
+    """The title of a round made from what its case or question is about: a capital first, and, when it
+    is too long, cut after a whole word."""
+    text = " ".join(str(text or "").split())
+    if len(text) > TITLE_CHARS:
+        text = text[: TITLE_CHARS - 1].rsplit(" ", 1)[0].rstrip(" ,;:—–-(") + "…"
+    # a name written with a small letter first stays ("pH 7.1", "mRNA")
+    return text if re.match(r"\w*[A-Z]", text.split(" ")[0]) else text[:1].upper() + text[1:]
+
+
 def fill_round_from_keys(rnd, sealed, plan=None):
     """Build the round record in place: every item of `rnd` that names a key ("key": "Q1") gets
     its topic, label, domain, stem summary, aspect and `retests` from that key's header, and the
@@ -274,13 +295,10 @@ def fill_round_from_keys(rnd, sealed, plan=None):
     case = rnd.get("case") if any(is_case(it) for it in items) else None
     if not rnd.get("title"):
         if case and case.get("presentation"):
-            rnd["title"] = clip(
-                " — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x), 90
-            )
+            title = " — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x)
         else:
-            rnd["title"] = clip(
-                next((it["stem_summary"] for it in items if it.get("stem_summary")), None), 90
-            )
+            title = next((it["stem_summary"] for it in items if it.get("stem_summary")), None)
+        rnd["title"] = round_title(title)
     if not rnd.get("tags"):
         rnd["tags"] = sorted({it["topic"] for it in items if it.get("topic")})
     if not rnd.get("summary"):
@@ -374,7 +392,7 @@ def _stems_again(headers, plan):
 
 
 def parse_rubrics(text, where="sealed file"):
-    """The rubric blocks of one sealed file: ({id: [{"element", "step"?, "stage"?}]}, [problems]),
+    """The rubric blocks of one sealed file: ({id: [{"element", "step"?, "either"?, "stage"?}]}, [problems]),
     the elements in the order written. An element's step is what follows its last " :: " (issue
     #749); a line that only starts or ends with the separator is an element. The problems name
     the file, the key and an element's number, never its words."""
@@ -412,6 +430,16 @@ def parse_rubrics(text, where="sealed file"):
                         "most %d (references/standards.md rule 9)"
                         % (where, kid, len(elements) + 1, words, RUBRIC_STEP_MAX_WORDS)
                     )
+            two = RUBRIC_EITHER_RE.match(entry["element"])
+            rest = entry["element"][two.end() :].strip() if two else ""
+            if rest and two.group(1) != two.group(2):
+                entry.update(element=rest, either=[two.group(1), two.group(2)])
+            elif RUBRIC_EITHER_OPEN_RE.match(entry["element"]):
+                problems.append(
+                    "%s, key %s: rubric element %d opens with 'either [' and not with two claims and "
+                    "the decision, 'either [qc1, qc2]: …' (author_claims.md §3)"
+                    % (where, kid, len(elements) + 1)
+                )
             if stage:
                 entry["stage"] = stage
             elements.append(entry)

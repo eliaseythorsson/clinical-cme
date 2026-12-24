@@ -3,8 +3,12 @@
 ## When this applies
 
 - **New learner**: no store found (`store.md` §3) and the learner confirms they have not
-  used the skill before. Run the setup (about five minutes): welcome (§1) → settings (§2) →
-  create the ledger and the page (§3) → reminders and first round (§4).
+  used the skill before. Run the setup (about five minutes): welcome (§1) → the page (`store.md`
+  §5 step 1) → settings (§2) → the ledger (§3) → reminders and first round (§4).
+- **Setup stopped half-way**: a page **Clinical CME** whose file list shows neither
+  `data/state.json` nor `data/page.json` (its button says "Set up"): say so in one line and go on
+  from the questions, into that same page. With either of them the learner is set up: never run the
+  setup; read again (`store.md` §6).
 - **On request**: "set up", "how does this work", "FAQ", "change my settings".
 - **A tool missing** (code execution, Python, artifact tools, web search): `missing_tools.md`.
 
@@ -53,7 +57,7 @@ are in, or attach your `state.json`."
 > - **Regular reviews, with a deep analysis.** Every one to three months (you choose) a progress
 >   review, optionally with a candid analysis of your reasoning across the period.
 >
-> Setup takes about five minutes: a few questions, then I create your page.
+> Setup takes about five minutes: I create your page, then ask a few questions.
 >
 > This is self-directed learning, not accredited CME. AI-generated content can contain errors —
 > check anything before you apply it to patient care. Never enter information that could
@@ -136,8 +140,7 @@ theirs. Against the session-length table below, Economy's round is "2 MCQs + 1 f
 one-step one): it fits a session of 25 minutes or more on most rounds; for a shorter session, or
 the case in every round, offer the table's cell instead, and a mix chosen from the table becomes
 the learner's own (passed to `init`, kept whatever the usage). Do not offer deeper
-evidence (Economy has none) unless they ask; one they ask for is passed and stays theirs too. The
-podcast picks come unticked in the checklist below.
+evidence (Economy has none) unless they ask; one they ask for is passed and stays theirs too.
 
 Then, once, **the extras** as one checklist, each with its cost, ticked as the usage answer has
 them (all four, with Full and with Economy); the learner unticks what they do not
@@ -204,25 +207,8 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
-Claims first, only for a learner the claims bank's owner invited (they say so, or give the inbox
-page he shared with them; otherwise do not ask; off is the default): show this, as its own
-paragraph:
-
-> **Claims first** (off unless you say yes). Each round is written from short claims, in our own
-> words with their sources, checked against those sources. With it on, every round's checked
-> claims, and what its re-reads found, always go to the public claims bank, through the inbox
-> page you were invited to; this cannot be turned off while claims first is on. Nothing about you
-> goes into the bank: no answers, scores or profile. The bank's owner sees who submitted what.
->
-> **Reading the bank again** (on): each preparation also reads up to three bank claims again
-> against their sources. It helps keep the bank right and costs about a minute. Say "no
-> re-reading" to turn it off.
->
-> Turn claims first on?
-
-Yes → `claims_first` true and `claims_inbox` the inbox page's slug or link; "no re-reading" →
-`claims_reread` false. Not invited, claims first is not offered here; asked for later, see
-`requests.md` (Claims first).
+Claims first is not offered here (off is the default); asked for later, see `requests.md` (Claims
+first).
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
 in, and the questions and grading are only as good as that model: rounds are meant for Claude
@@ -280,7 +266,6 @@ pick other numbers, here or on the page.
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Cards per round named (1 to 100) | `cards_per_round` n (default 40, Economy 20) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
-| Claims first, invited (inbox page given); no re-reading | `claims_first` true, `claims_inbox` the page's slug or link; `claims_reread` false (default true) |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_settings.md` §1.1); later `start`/`open --utc-offset` keep it current |
 
@@ -291,10 +276,8 @@ and their labels; the config holds `usage`, and `mcqs`, `focused`, `case`, `othe
 chose instead of the recommended rounds: the default passed as `mcqs` 0, `focused` 2, `case` false
 is two focused questions in every round and never a case). Pass only what the learner chose or answered: `init` counts every setting a
 usage preset decides that it is given as the learner's own, kept whatever the usage (`usage.kept`
-in its output). Then create the store from the `files` it prints: where the
-app can host a private page with files, publish `templates/page.html` with the ledger
-files as the page "Clinical CME" and pin it; otherwise a folder the learner names or files
-they keep. Ask which only if more than one is possible and the learner has a preference;
+in its output). Then publish the `files` it prints to the page made before the questions, or put
+them in a folder the learner names or files they keep. Ask which only if more than one is possible and the learner has a preference;
 default to the page. Blueprint: `templates/blueprint.json` for internal/hospital medicine (two
 levels: 16 areas, 144 topics, 347 sub-topics with their decision points); for another
 specialty, first a checked one from `blueprints/` whose specialty matches, else draft one in the same shape (domains with weights, topics with stable IDs such as
@@ -308,8 +291,9 @@ Tell the learner (show this):
 > Your ledger and log are in your private **Clinical CME** page. Rounds work from any device where
 > you are signed in; nothing to download or attach. Please keep the page's title as it is — that
 > is how the skill finds it. Everything in it can be exported at any time.
+> You can put it on your phone's home screen as an icon: I can show you how.
 
-(For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
+(How: `phone_icon.md`, read only when they want it. For a folder or files you keep, say where they are and, for files they keep, to attach `state.json` and
 `page.json` at the start of each session.)
 
 ## 4. Finish setup
@@ -333,8 +317,7 @@ Tell the learner (show this):
 
 **What is the difference between Full and Economy?** How much of your Claude usage the rounds
 take. Full: every claim the feedback rests on is
-checked against its source, each round ends with podcast picks, and repeat topics you answer
-well get the studies behind the recommendation. Economy uses noticeably less: only the
+checked against its source, and repeat topics you answer well get the studies behind the recommendation. Economy uses noticeably less: only the
 facts the answer keys turn on are checked, there is no deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
 lower, as fewer sources are checked. The helpers run on Opus either way; the rest runs on the

@@ -160,6 +160,9 @@
     "gap": "Confident but incorrect answer on 2026-11-20; re-test the same decision point.",
     "id": "G0002",
     "opened": "2026-11-20",
+    "origin": {
+     "session": "S0007"
+    },
     "self": null,
     "source": [
      "misconception"
@@ -525,6 +528,9 @@
     "gap": "Confident but incorrect answer on 2026-11-20; re-test the same decision point.",
     "id": "G0002",
     "opened": "2026-11-20",
+    "origin": {
+     "session": "S0007"
+    },
     "self": null,
     "source": [
      "misconception"

@@ -123,3 +123,29 @@ ladder gave 17 and 27. Decided with the owner on 2026-12-21:
 - What "good" means is the learner's own: with testing mode off nobody is asked, and the
   matching learns only from verdicts the learner volunteers.
 - `rung` is no longer written; a session of an earlier version keeps it.
+
+## Amended 2026-12-23: up to three episodes a point, and they may come again (#815)
+
+Decided with the owner. One episode a focus threw away good second and third candidates, and an
+episode given once was gone for good, listened to or not.
+
+- **Up to three a focus**, each a clear fit by itself, best first; one or none stays normal. The first
+  is named as its focus (`case.1`), the others `case.1b` and `case.1c`, so each has its own verdict.
+- **What rests is what the learner marked as done**, not what was given: for six weeks from the mark, in
+  the page's Library. Unmarked, an episode may be given again at any time. The same holds for further
+  reading, which has no shortlist: `listen-match --done` names what not to point to.
+- **An episode judged weak or wrong does not come back.**
+- **The marks reach the round as a small document** (`cme/library-recent`: a day and an eight-digit code a
+  mark), since the list of all marks grows for good and would be read into the conversation. The page's
+  library, which turns a code back into its entry, now holds 400 entries, more than six weeks of rounds.
+- Past 200 cases the ledger drops those without a verdict first: three times the episodes would
+  otherwise push the verdicts out.
+
+## Amended 2026-12-23: a round's episodes in the learner's Spotify (#817)
+
+The learner wanted one tap that plays a round's episodes in a row. The page cannot (it may play no audio
+from another site), a podcast feed of one's own needs a public address, and the Spotify connector refuses a
+podcast playlist; but it saves single episodes, and Spotify plays that list on. So, with `config.spotify`
+on, the examiner saves the picks there after the round's save, the first pick last. Off by default: it
+writes into an account of the learner's. Played episodes are left to Spotify's own setting. The links
+in the feedback stay: they work without an account.

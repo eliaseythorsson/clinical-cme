@@ -288,6 +288,19 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
     assert "evidence_depth.md" not in named  # every item at depth 1 on a fresh ledger
 
 
+def test_the_episodes_go_to_spotify_only_where_the_learner_asked(tmp_path):
+    # issue #817: off unless turned on, and nothing without listening
+    for n, (config, named) in enumerate(
+        (({}, False), ({"spotify": True}, True), ({"spotify": True, "listening": False}, False))
+    ):
+        (tmp_path / str(n)).mkdir()
+        t = Turns(tmp_path / str(n)).setup(config=config)
+        play(t, until="asked")
+        o = t.turn("--label", "answer", input=ANSWERS)["next"]
+        assert ("spotify.md" in files(o)) is named, config
+        assert ("listening.md" in files(o)) is (config.get("listening") is not False)
+
+
 def test_listening_off_drops_its_reference(tmp_path):
     t = Turns(tmp_path).setup(config={"listening": False})
     play(t, until="asked")
@@ -418,7 +431,7 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    for name in ("turn.py", "turn_sent.py"):  # turn_sent.py: a part of it, loaded from beside it
+    for name in ("turn.py", "turn_sent.py", "turn_copies.py"):  # parts of it, loaded from beside it
         path = os.path.join(SKILL, "scripts", name)
         assert os.path.isfile(path)
         src = Path(path).read_text(encoding="utf-8")
@@ -537,9 +550,9 @@ def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store
         t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}
     )
     saved = o["save"]["next"]
-    assert saved["publish"]["deck"] and any(
-        "deck" in s["line"] for s in saved["say"]
-    )  # sent at the save
+    assert "deck" not in saved["publish"]  # with the store's files, not in a publish of their own
+    assert "cards/S0001.json" in [f["as"] for f in saved["publish"]["files"]]
+    assert any("deck" in s["line"] for s in saved["say"])  # sent at the save
     assert "deck" not in o["close"]["next"]["publish"]  # nothing left for the close to send
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
@@ -603,13 +616,12 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
         "--at",
         at("08:15"),
         "--deck",
-        json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}),
+        json.dumps({"summary": None}),
     )
     assert out["phase"] == "reflection"
     sent = out["next"]["result"]["deck"]
-    assert sent["cards"] == len(Q_CARDS) and any(
-        f["as"] == "cards/S0001.json" for f in sent["files"]
-    )
+    assert sent["cards"] == len(Q_CARDS) and sent["home"] == "page" and sent["files"] == []
+    assert "cards/S0001.json" in [f["as"] for f in out["next"]["publish"]["files"]]
     led = json.loads(Path(t.pub("data", "state.json")).read_text())["deck"]
     assert (
         led["owed"] == [] and "S0001" in led["sessions"]
@@ -709,3 +721,36 @@ def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
     out = t2.begin()
     assert out["next"]["keep"]["library"] == "someone/their-library"
     assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]
+
+
+def test_claims_first_brings_the_whole_bank_while_the_learner_answers(tmp_path):
+    """#801: the line that fetches the claims bank goes with the examiner's reading, so that a
+    search while grading costs no wait; without the setting there is none."""
+    for name in ("on", "off"):
+        (tmp_path / name).mkdir()
+    t = Turns(tmp_path / "on").setup(config={"claims_first": True})
+    nxt = play(t, until="asked")["sent_first"]["next"]
+    assert (
+        "/bundle/claims.jsonl.gz" in nxt["fetch"]["run"] and "go on without" in nxt["fetch"]["why"]
+    )
+    assert nxt["then"] == "wait"
+    t = Turns(tmp_path / "off").setup()
+    assert "fetch" not in play(t, until="asked")["sent_first"]["next"]
+
+
+@pytest.mark.parametrize("bank, want", [("ann/widget-bank", "ann/widget-bank"), ("page", None)])
+def test_with_a_bank_of_ones_own_the_public_one_is_not_brought_in_its_place(tmp_path, bank, want):
+    """#844: the preparation left the learner's own bundle in the work folder; after the first
+    message their repository is brought again, never the public bank over it. A bank on the page is
+    searched as it is here: nothing to fetch."""
+    t = Turns(tmp_path).setup(config={"claims_first": True})
+    path = os.path.join(t.store(), "data", "state.json")
+    st = json.loads(Path(path).read_text(encoding="utf-8"))
+    st["config"]["claims_bank"] = bank  # as `settings` leaves it once the bank was asked about
+    Path(path).write_text(json.dumps(st), encoding="utf-8")
+    nxt = play(t, until="asked")["sent_first"]["next"]
+    assert "clinical-cme-claims" not in json.dumps(nxt) and nxt["then"] == "wait"
+    if want is None:
+        assert "fetch" not in nxt
+    else:
+        assert want in nxt["fetch"]["run"] and "curl" not in nxt["fetch"]["run"]

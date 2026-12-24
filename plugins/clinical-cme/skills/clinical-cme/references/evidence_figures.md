@@ -20,8 +20,8 @@ embedded, and the items never show an image (ADR 0016).
 
    | Source | Use |
    |---|---|
-   | Open-access case reports and reviews | PubMed Central (`pmc.ncbi.nlm.nih.gov`), Europe PMC: the figure and its legend |
-   | Teaching collections | Radiopaedia (imaging), the LITFL ECG library (ECGs), DermNet (skin), Wikimedia Commons, NLM Open-i (figures from open-access papers) |
+   | Open-access case reports and reviews | PubMed Central: read with `pmc:PMC<digits>` (its address often gives a browser check); that text, legends included, counts as the figure's own page; its link: `https://pmc.ncbi.nlm.nih.gov/articles/PMC<digits>/` |
+   | Teaching collections | DermNet (skin). The reader refuses Radiopaedia, LITFL, Wikimedia Commons and Open-i: do not try them |
    | A page behind a sign-in | NEJM Images in Clinical Medicine and the like: **only** when no freely viewable figure is found, or the free one is poor (the finding hard to see) |
 
 3. **Verify each from its own page**, all in one parallel batch: fetch the page and keep the

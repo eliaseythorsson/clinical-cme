@@ -1,6 +1,6 @@
 # The round's claims, posted to the claims inbox
 
-Read this when the save's or the close's `next` has `submit` (the setting `claims_inbox`: the
+Read this when the save's or the close's `next` has `submit` (claims first on and an inbox set: the
 save's for a prepared round that wrote claims or readings, issues #426 and #498, ADR 0033; the
 close's for the live findings and disputed claims, `live_findings.md`, #713 and #719). Each is
 a document of its own with its own `id`: post each the same way.

@@ -8,6 +8,7 @@ import os
 import shutil
 
 from .blueprint import bp_live_topics, bp_topics
+from .card_readings import hold_unread
 from .cards import (
     CARD_SHAPE,
     anki_text,
@@ -26,12 +27,14 @@ from .cards import (
     write_deck,
 )
 from .layout import session_path
+from .misconceptions import closed_gap
 from .network import take_network
+from .round_text import TRANSCRIPT_HEADINGS, heading_name
 from .scheduling import fact_miss_kind, number_gaps
 from .spacing import spacing_policy
-from .store import NEUTRAL, commit, store_kind
+from .store import NEUTRAL, commit
 from .usage import backfill_card_caps, caps_off, guideline_context, usage_mode
-from .utilities import clip, die, is_case, iso, load_json, read_text, save_json, today_from
+from .utilities import die, is_case, iso, load_json, read_text, save_json, today_from
 from .work import (
     ANKI_DIR,
     ANKI_FILE,
@@ -45,6 +48,7 @@ from .work import (
     job,
     refuse_newer,
     store_file,
+    store_kind,
 )
 
 # ---------------------------------------------------------------- cards from past rounds (#110)
@@ -171,12 +175,15 @@ def backfill_candidates(st):
 
 
 def transcript_parts(text):
-    """{heading in lower case: its text} of a session document's transcript (`### ` headings)."""
+    """{heading as heading_name spells it: its text} of a session document's transcript, by the
+    transcript's own `### ` headings (TRANSCRIPT_HEADINGS and the two feedback sections'): any
+    other `### ` heading is the text's own and stays in its section (the feedback's "### Case")."""
     out, key = {}, None
     for line in str(text or "").splitlines():
-        if line.startswith("### "):
-            key = line[4:].strip().lower()
-            out[key] = []
+        name = heading_name(line) if line.startswith("### ") else ""
+        if name.startswith(TRANSCRIPT_HEADINGS + ("feedback (as sent)", "feedback — questions")):
+            key = name
+            out.setdefault(key, [])
         elif key is not None:
             out[key].append(line)
     return {k: "\n".join(v).strip() for k, v in out.items()}
@@ -558,6 +565,11 @@ def _release_warnings(problems, counts, twice):
             "%d card(s) not released: dropped by the source check or without a verdict"
             % (counts["dropped"] + counts["unchecked"])
         )
+    if counts.get("second_reading"):
+        warnings.append(
+            "%d card(s) on a dose, a threshold or another figure wait for a second helper to read it "
+            "in its source, with the next round" % counts["second_reading"]
+        )
     if twice:
         warnings.append(
             "%d card(s) were not released: their fact key is on a card released earlier in this "
@@ -565,6 +577,12 @@ def _release_warnings(problems, counts, twice):
             "rule 13)" % twice
         )
     return warnings
+
+
+def _read_twice(st, sid, released, counts, today):
+    """(the cards that may go, the counts): one on a figure waits for a second reader (#773)."""
+    released, held = hold_unread(st, sid, released, lambda c: False, today, again=False)
+    return released, dict(counts, second_reading=held, released=len(released)) if held else counts
 
 
 def _send_cards(work, info, st, sid, released, deck, today, out):
@@ -625,6 +643,7 @@ def cmd_finish_backfill(args):
         die(
             "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
         )
+    released, counts = _read_twice(st, BACKFILL_ID, released, counts, today)
     warnings = _release_warnings(problems, counts, twice)
     st["card_backfill"] = {
         "date": iso(today),
@@ -969,6 +988,7 @@ def finish_fact_gaps(args, today, work, info, st, plan):
         die(
             "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
         )
+    released, counts = _read_twice(st, FACT_GAPS_ID, released, counts, today)
     # a gap closes when it is still open as the plan saw it, still fact-only, and every item the
     # plan gave for it has a card released now
     carded = {}
@@ -985,18 +1005,7 @@ def finish_fact_gaps(args, today, work, info, st, plan):
         if not all(carded.get(i) for i in pg.get("items") or []):
             continue
         st["gaps"].remove(g)
-        st["resolved"].append(
-            {
-                "id": g["id"],
-                "topic": g["topic"],
-                "note": clip(g.get("gap"), 200),
-                "opened": g.get("opened") or g.get("date"),
-                "resolved": iso(today),
-                "partial": False,
-                "closed_by": "cards",
-                "reason": FACT_GAPS_REASON,
-            }
-        )
+        st["resolved"].append(closed_gap(g, iso(today), closed_by="cards", reason=FACT_GAPS_REASON))
         label = (bpt.get(g["topic"]) or st["topics"].get(g["topic"]) or {}).get("label")
         closed.append(dict(g, label=label))
     st["fact_gap_pass"] = {

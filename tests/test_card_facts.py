@@ -202,8 +202,7 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
         "dropped": 0,
         "unchecked": 0,
         "repeated": 1,
-        "updated": 1,
-        "deck": True,
+        "updated": 1,  # and no `deck`: the cards went with the save, to the main page (ADR 0042)
     }
     assert any(
         "1 card(s) of the items graded were not released: the learner already has" in w
@@ -233,12 +232,12 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
         "--deck",
         json.dumps({"url": "https://claude.ai/x", "summary": None}),
     )
-    sent = json.loads(Path(os.path.join(rnd.path, "deck", "cards", "S0002.json")).read_text())
+    sent = json.loads(Path(os.path.join(rnd.path, "publish", "cards", "S0002.json")).read_text())
     lp = next(c for c in sent["cards"] if c["fact"].startswith("lumbar"))
     assert lp["update"] is True and lp["id"] == cme.deck_card_id(
         "lumbar-puncture/thunderclap-headache/timing"
     )
-    assert closed["deck"]["cards"] >= 2
+    assert out["deck"]["cards"] >= 2 and "deck" not in closed["cards"]  # sent at the save
 
 
 def test_start_never_reads_the_deck_for_the_index(tmp_path):

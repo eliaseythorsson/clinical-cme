@@ -9,6 +9,7 @@ import json
 import os
 import re
 
+from .bank_own import bank_place_asked
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
 from .clock import usage_problems
 from .constants import (
@@ -19,7 +20,7 @@ from .constants import (
     SKILL_REPO,
     SKILL_VERSION,
 )
-from .layout import PAGE_PATH, STATE_PATH
+from .layout import BLUEPRINT_PATH, PAGE_LINK, PAGE_PATH, STATE_PATH
 from .ledger import (
     blank,
     check_schema,
@@ -30,7 +31,9 @@ from .ledger import (
     shape_problems,
     upgrades_needed,
 )
-from .round_text import PAGE_TEMPLATE
+from .misconceptions import page_blueprint
+from .page import set_page_link
+from .round_text import publish_page_files
 from .settings import check_setting_changes, round_estimate
 from .spacing import spacing_status
 from .store import ROUND, commit, written
@@ -57,7 +60,6 @@ from .utilities import (
     load_json_arg,
     now_ts,
     parse_date,
-    read_text,
     save_json,
     today_from,
     tools_profile,
@@ -65,12 +67,15 @@ from .utilities import (
 )
 from .work import (
     PUBLISH_DIR,
+    PUBLISH_FILE,
     current_ledger,
     in_work,
     job,
-    publish_text,
+    publish_json,
+    publish_set,
     refuse_newer,
     store_file,
+    store_signs,
     work_info,
 )
 
@@ -84,6 +89,8 @@ def cmd_init(args):
     date: --today, else the learner's date at the UTC offset given in the profile, else UTC
     (never the date of an earlier job in the folder)."""
     work = args.work
+    if args.page_first:
+        return _page_first(args)
     profile = load_json_arg(args.profile) or {}
     if isinstance(profile, dict) and "utc_offset" in profile:
         utc_offset(profile["utc_offset"])
@@ -93,19 +100,25 @@ def cmd_init(args):
         or dt.date.today()
     )
     os.makedirs(work, exist_ok=True)
-    info = work_info(work)
+    info, old = work_info(work), {}
+    if not args.start_over:
+        refuse_unread_store(work, info)
     if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
         die(
             "the store read into this work folder already holds a ledger: change it with `settings`, "
             "or pass --start-over if the learner asked to start again from nothing"
         )
     if info.get("state") and os.path.isfile(info["state"]):
-        refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
+        old = current_ledger(work, info)[0]
+        refuse_newer(old)  # never a way around the refusal
     st = new_state(today)
+    if args.link or old.get(PAGE_LINK):  # started over in the same page
+        set_page_link(st, args.link or old[PAGE_LINK])
     deep_merge(st["profile"], profile)
     st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}
     check_setting_changes(cfg_changes)
+    bank_place_asked(work, None, cfg_changes.get("claims_bank"))
     if not any(k in cfg_changes for k in MIX_KEYS):  # no mix named: the rounds of a new learner
         st["config"].update(copy.deepcopy(NEW_LEARNER_ROUNDS))
     if OTHER_ROUND in cfg_changes:  # the learner's own is whole, never laid over the default
@@ -152,7 +165,7 @@ def cmd_init(args):
     if (
         args.start_over
     ):  # nothing of the old ledger is carried on: not its page file, not this job's files
-        info["state"] = None
+        info["state"], info["start_over"] = None, True
         for rel in (STATE_PATH, PAGE_PATH):
             if in_work(work, os.path.join(PUBLISH_DIR, rel)):
                 os.remove(os.path.join(work, PUBLISH_DIR, rel))
@@ -174,16 +187,75 @@ def cmd_init(args):
         return out
 
     def then(out, path):
-        if not store_file(
-            work, info, "index.html"
-        ):  # a new store: the page goes with the first ledger
-            publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
+        if not store_file(work, info, "index.html"):  # no page yet: it goes with the first ledger
+            publish_page_files(work)
         out = written(out, path)
         out["work"] = os.path.abspath(work)
+        if not args.start_over:
+            out["before_publish"] = BEFORE_PUBLISH
         return out
 
     # the first write of the ledger: generation 1, no prepared round
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
+
+
+def refuse_unread_store(work, info):
+    """Setup never lays a fresh ledger over a learner's own: when the store copy (the job's, or
+    `<work>/store`) holds anything a round or a finished setup left, but no job read a ledger there, the
+    ledger was not read, or not found. A page made before the questions has none of it."""
+    if info.get("state") and os.path.isfile(info["state"]):
+        return
+    signs = [
+        s
+        for folder in dict.fromkeys([info.get("store"), os.path.join(work, "store")])
+        for s in store_signs(folder)
+    ]
+    if signs:
+        die(
+            "this store was set up before: its copy holds %s, but no ledger was opened. Nothing was "
+            "written. Read data/state.json again and run `open`; if it cannot be read, store.md "
+            "section 6. Only when the learner asks to start again from nothing: --start-over"
+            % ", ".join(sorted(signs)[:3])
+        )
+
+
+BEFORE_PUBLISH = (
+    "into an artifact that exists already: only when its file list shows neither data/state.json nor "
+    "data/page.json; else the learner is set up, and the ledger must be read (store.md section 6)"
+)
+
+
+def _page_first(args):
+    """`init --page-first`: the page before the questions of setup, so that one stopped half-way
+    leaves a page that says how to go on (ADR 0042): the page's files and the blueprint to browse, no
+    ledger and no page file. The `init` that follows in the same work folder puts the ledger beside
+    them, for the same artifact."""
+    work = args.work
+    info = work_info(work)
+    if info.get("state") and os.path.isfile(info["state"]):
+        die(
+            "the store read into this work folder already holds a ledger: there is nothing to set up"
+        )
+    refuse_unread_store(work, info)
+    os.makedirs(work, exist_ok=True)
+    info = dict(info or {"store": None, "state": None, "version": None, "prefs": None}, kind="page")
+    save_json(info, os.path.join(work, WORK_FILE))
+    publish_page_files(work)
+    publish_json(
+        work, BLUEPRINT_PATH, page_blueprint({"blueprint": read_blueprint(args.blueprint)})
+    )
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "page_first": True,
+                "before_publish": BEFORE_PUBLISH,
+                "work": os.path.abspath(work),
+                "files": publish_set(work, info),
+                "publish": os.path.abspath(os.path.join(work, PUBLISH_FILE)),
+            }
+        )
+    )
 
 
 BLUEPRINT_REPO = SKILL_REPO
@@ -297,10 +369,15 @@ def cmd_validate(args):
             "unreflected names session %s, which is not in the ledger" % st["unreflected"]
         )
     for tid, t in st["topics"].items():
-        if isinstance(t, dict) and t.get("due") and not parse_date(t["due"]):
+        if not isinstance(t, dict):
+            problems.append("topic %s is not an object" % tid)
+        elif t.get("due") and not parse_date(t["due"]):
             problems.append("topic %s has a bad due date" % tid)
     gap_ids = set()
     for g in st["gaps"]:
+        if not isinstance(g, dict):
+            problems.append("a gap that is not an object")
+            continue
         if g.get("topic") not in st["topics"]:
             problems.append("gap for unknown topic %s" % g.get("topic"))
         if g.get("id") and g["id"] in gap_ids:

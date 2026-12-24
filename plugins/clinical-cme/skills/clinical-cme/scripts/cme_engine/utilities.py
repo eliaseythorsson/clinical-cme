@@ -66,6 +66,19 @@ def iso(d):
 UTC_OFFSET_RANGE = (-12, 14)
 
 
+ASKED_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[T ]((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)")
+
+
+def split_asked(args):
+    """`--today` may carry the time of the learner's message as the app shows it, their local time
+    (`2026-12-23T10:37`): the date stays in `today`, the time goes to `asked`, which only the start
+    of a round reads (`note_opening`)."""
+    m = ASKED_RE.fullmatch((getattr(args, "today", None) or "").strip())
+    args.asked = m.group(2) if m else None
+    if m:
+        args.today = m.group(1)
+
+
 def given_today(args):
     """The date given with --today, else None."""
     t = getattr(args, "today", None)
@@ -244,6 +257,20 @@ def save_json(obj, path):
             os.remove(tmp)
         raise
     return os.path.getsize(path)
+
+
+def save_text(text, path):
+    """Write `text` as given (no newline translated), beside the file and then moved over it: an
+    interrupted write leaves `path` as it was."""
+    fd, tmp = tempfile.mkstemp(prefix=".cme-", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 
 
 def clip(text, n):

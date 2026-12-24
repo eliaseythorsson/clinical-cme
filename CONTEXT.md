@@ -69,7 +69,7 @@ The feedback message as the state engine assembles it from the marked grading fo
 _Avoid_: template
 
 **Live part**:
-What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling line, gap summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
+What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling and record lines, the round summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
 
 **Turn**:
 One call of the state engine for one step of a round (`cme.py turn`, ADR 0020): it files what it is given, runs the commands the step needs and prints `next`.
@@ -180,6 +180,14 @@ A round recorded before a mapping moved its items; it can no longer be applied a
 **Gap**:
 A specific point the learner got wrong or flagged as shaky, linked to a blueprint topic; open until a retest is answered well or the learner closes it.
 
+**Origin** (of a gap):
+The round and item a gap came from, with a sentence each on what the learner believed and what is right; kept when the gap closes.
+_Avoid_: source (`graded`, `self`, `deck`: how it was opened)
+
+**Past misconception**:
+An origin as the page shows it: something the learner once held wrong, never whether its gap is open (ADR 0042).
+_Avoid_: open gap, weakness
+
 **Retest**:
 An item written on an open gap's decision point in a new clinical context; only a retest answered well closes the gap.
 
@@ -207,7 +215,7 @@ What the engine writes for the page (`data/page.json`): exactly what it may show
 _Avoid_: index
 
 **Page**:
-The learner's own view of their store: past sessions, scores, reviews, topics tested, reading and listening, settings. Never names what a coming round will test.
+The learner's own view of their store, **Folio**: sessions, cards, progress, blueprint, library, reviews, settings, in one artifact made of several files (ADR 0042). Never names what a coming round will test.
 _Avoid_: dashboard
 
 **Work folder**:
@@ -251,7 +259,7 @@ The prepared block (`deeper`) holding the checked studies for an item planned be
 _Avoid_: Deeper notes
 
 **Listening pick**:
-The podcast episode the examiner chose for one **focus**, given in the final feedback with a one-line reason.
+A podcast episode the examiner chose for one **focus** (up to three each, #815), given in the final feedback with a one-line reason.
 _Avoid_: recommendation, podcast link
 
 **Focus**:
@@ -259,7 +267,7 @@ One point of an item that mattered, for which an episode is looked for: its **co
 _Avoid_: gap keywords, ladder
 
 **Shortlist**:
-The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses one or none.
+The few episodes the engine lists for a focus, best first by **fit**; the examiner chooses up to three, or none.
 
 **Verdict**:
 What the learner said of an episode they were given: good, weak or wrong, and a better one if they know it. Kept with the pick as a **case** in the ledger; the ranking learns from it.
@@ -323,8 +331,18 @@ A card the learner asks for in a round, written by the examiner once its item is
 _Avoid_: custom card, learner card
 
 **Deck**:
-The learner's cards and reviews, in a standalone artifact (**CME Flashcards**); Claude reads only its **deck summary**, and only at close or save (`deck.md`, ADR 0018, ADR 0022).
-_Avoid_: deck tab, card store
+The learner's cards and reviews, in the page's own database; Claude reads only its **deck summary**, and only at close or save (`deck.md`, ADR 0018, ADR 0022).
+_Avoid_: card store
+
+**Deck home**:
+Where a learner's deck lives: the page, or a deck page of its own (**CME Flashcards**) made before the page held cards (`deck.home`, ADR 0042).
+
+**CME day**:
+The day as the page counts it: it ends at 04:00 local time, for what is due, a review's date and the chain.
+
+**Chain**:
+The line the page draws for each CME day on which a card was reviewed or nothing was waiting (ADR 0042).
+_Avoid_: streak
 
 **Cards from past rounds**:
 Cards written once, on request, for items played before cards existed (`cme.py backfill`), on open gaps and **recurring decisions**.
@@ -335,7 +353,7 @@ A card failed about four times or more (`STRUGGLING_LAPSES`); at the close it be
 _Avoid_: leech (fine with an Anki user), weak card
 
 **Suspended card**:
-A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, or `claim_doubt`: an **unsigned card** whose claim is now in doubt.
+A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, `claim_doubt`: an **unsigned card** whose claim is now in doubt, or `claim_aside`: one resting on a claim the owner edited or disputed on another card (#757).
 _Avoid_: retired card, deleted card
 
 **Retired card**:
@@ -351,10 +369,20 @@ Going through every card of one tag on the deck page, due or not (before a shift
 _Avoid_: review (a review is rated and scheduled), study session
 
 **Unsigned card**:
-A card in the owner's own deck on a dose or threshold that passed its source check and that no
-physician has signed, marked UNSIGNED wherever it is shown (#756). Only with his setting on; never
-what a key rests on.
+A card on a dose, threshold or gated figure that two separate readings agree on and no physician has
+signed (#840): its source line says so, and with the owner's setting it is marked UNSIGNED too (#756).
 _Avoid_: draft card, provisional card
+
+**Second reading**:
+A figure's form (number, sign, unit, how often, who it applies to) filled in from its source by a helper
+that has not seen the first one, its writer's or an earlier reader's; the engine compares the two (#840).
+_Avoid_: confirmation, double check
+
+**Marked reading**:
+The agreeing reading of a claim by one of the two reviewers of the whole-library run, written by that
+run's filing with a digest of exactly what the claim said (`exact`); two of them count as two separate
+readings while the claim stands unchanged and undoubted (#840).
+_Avoid_: signature, confirmed claim
 
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.
@@ -398,7 +426,7 @@ _Avoid_: deleted topic (ids are never removed)
 The learner's list of where past items and gaps go on a two-level blueprint, applied once with `maintain.py apply-mapping`. Learner data: never committed.
 
 **Block**:
-A run of rounds (default 12) with one domain as its theme (ADR 0003).
+A run of rounds (6 with every spacing preset) with one domain as its theme (ADR 0003).
 
 **Short block**:
 The block of a domain with fewer than four topics: two rounds per topic.
@@ -532,6 +560,18 @@ _Avoid_: guideline cache, text bank
 A learner's own guideline documents and what the library build writes from them, in a private place; its format is owned by `cme_engine/library_format.py` (ADR 0029). Never published or committed.
 _Avoid_: library (the page's list), own library, guideline cache
 
+**Document record**:
+What the library knows of one of its documents, in its `library.json`: the file's hash, its type, title, authors, year, journal, identifiers, specialty and the points it answers, and how the type was decided (ADR 0046). Private.
+_Avoid_: metadata file, catalogue entry
+
+**Linked document**:
+A document whose record says it answers a decision point the blueprint does not name it for. A point's **sources** are its cited tags and its linked documents; the blueprint is never rewritten (ADR 0046).
+_Avoid_: attached source, added tag
+
+**Unclear** (of a document):
+Its type could not be told from its first pages and PubMed, so it stands at the lower trust until the owner says.
+_Avoid_: unknown, untyped
+
 **Confirmed row**:
 A recommendation row a checker read against its page and found to say what the page says; settles a later claim alone, goes **stale** when the document or edition changes (ADR 0030).
 _Avoid_: verdict cache, claim cache; confirmed for an agreed reading
@@ -560,9 +600,37 @@ _Avoid_: evidence card, row card
 One fact in our own words, with the source and place it was read from, for one decision point; never from memory, and holding no wording of the source (ADR 0031).
 _Avoid_: summary card, knowledge card, fact, row
 
+**Document type**:
+The kind of document a claim comes from: guideline or product text (tier 1), trial or systematic review (tier 2), review or teaching article (tier 3). It decides the claim's tier; what rests on tier 3 is shown as **expert opinion**, signed or not (ADR 0033).
+_Avoid_: source quality, evidence level
+
+**Independent source** (of a claim):
+Another document shown to share no author with the claim's own, no study or guideline that both rest on, and neither resting on the other. What is not known on either side, or cannot be compared, is not shown, so the two count as one source (ADR 0033).
+_Avoid_: second source (alone: another title is not enough), different source
+
+**Endorsed**:
+Said of a claim whose document a physician chose for the library. The bank's own word, never a submission's; it says who chose the source, not that anyone checked the claim.
+_Avoid_: approved, signed, trusted
+
+**Two positions** (of a key):
+Where a guideline and an endorsed review disagree on a decision, the key holds both answers; either is a hit when the learner reasons for it, and the feedback sets out both (`either` in the rubric). Never for a dose, threshold or figure (ADR 0033).
+_Avoid_: position note (the learner's own), second answer (an item check's finding), disagreement of readings (contested)
+
 **Claims bank**:
-The public set of claims every learner's rounds read from and add to, one file per sub-topic; claims only (ADR 0032).
+A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044). Until a user has named one, rounds use the older public bank.
 _Avoid_: shared library, knowledge base, central repository (with a learner)
+
+**Subject**:
+What a claim is about, as a label of the one **subject list** the engine ships: with its synonyms, spellings, drug names and broader subjects, by which a search over the whole bank finds it (ADR 0045).
+_Avoid_: tag (a guideline's), keyword, topic (the blueprint's)
+
+**Side problem**:
+A part of a case that belongs to another branch of the blueprint than its item, such as the potassium in a neutropenic enterocolitis; the author searches the whole bank for it before the web (ADR 0045).
+_Avoid_: comorbidity, secondary topic
+
+**Outbox** (of the claims bank):
+What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).
+_Avoid_: inbox (the public bank's page), submission
 
 **Standing** (of a claim):
 How far a claim has been read against its source: **checked**, **corroborated**, **signed** (by a physician; may be **demoted**) or **contested** (ADR 0033).

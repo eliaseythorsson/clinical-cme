@@ -15,12 +15,23 @@ import sys
 
 from . import (
     backfill,
+    bank_merge,
+    bank_move,
+    bank_own,
+    bank_place,
     blueprint,
+    card_readings,
     cards,
     claims,
+    claims_bundle,
     claims_checks,
     claims_format,
+    claims_index,
+    claims_offer,
+    claims_search,
     claims_signing,
+    claims_used,
+    claims_wanted,
     clock,
     constants,
     draft,
@@ -37,20 +48,25 @@ from . import (
     lint,
     listen,
     logs,
+    misconceptions,
     network,
+    old_gaps,
     page,
     plan,
     podcasts,
     prepared,
+    readings,
     record,
     round_commands,
     round_text,
     scheduling,
     settings,
+    signatures,
     spacing,
     start,
     stats,
     store,
+    subjects,
     tables,
     testing,
     themed_blocks,
@@ -60,19 +76,23 @@ from . import (
     work,
 )
 from .backfill import cmd_backfill, cmd_finish_backfill
+from .bank_move import cmd_bank
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
+from .claims_search import cmd_claims_search
 from .claims_signing import claims_signing_status
-from .clock import SENT_PARTS, cmd_sent, cmd_usage_note
+from .claims_wanted import cmd_claims_wanted
+from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
-from .layout import STATE_PATH
+from .layout import DECK_HOMES, STATE_PATH, deck_home
 from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
 from .network import cmd_network
+from .old_gaps import cmd_misconceptions
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -86,7 +106,6 @@ from .store import (
     open_work,
     rebase_line,
     renumber_round,
-    store_kind,
     write_folder,
 )
 from .testing import cmd_testing_note, cmd_verify
@@ -100,6 +119,7 @@ from .utilities import (
     load_json_arg,
     parse_date,
     save_json,
+    split_asked,
 )
 from .websites import cmd_websites
 from .work import (
@@ -112,6 +132,8 @@ from .work import (
     current_ledger,
     job,
     publish_set,
+    store_kind,
+    store_signs,
     work_info,
 )
 
@@ -144,6 +166,8 @@ def cmd_open(args):
     signing = claims_signing_status(st)
     if signing:  # the owner's signing page: "process my comments" (issue #436)
         status["claims_signing"] = signing
+    if store_kind(info) == "page":  # which file holds the steps for the cards: deck.md, deck_own.md
+        status["deck_home"] = deck_home(st)
     if args.reread:
         status["files"] = publish_set(args.work, info)
         status["publish"] = os.path.abspath(os.path.join(args.work, PUBLISH_FILE))
@@ -221,12 +245,19 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
                 shutil.copyfile(src, dst)
     pending = steps[landed + 1 :]
     if extra.get("newer_version") or not pending:
+        if not extra.get("newer_version"):
+            if saved:  # all of the job is in the store: its round is as it was
+                info["saved"] = dict(saved, gen=None)
+            if old.get("closed"):
+                info["closed"] = old["closed"]
+            keep_round(work, info, old, st)
         for s in steps:
             result["steps"].append({"cmd": s.get("cmd"), "applied": "already in the store"})
         return info, st, extra
     skip, renumbered = set(), None
     sid = saved.get("session")
-    entry = next((s for s in st["sessions"] if s.get("id") == sid), None) if sid else None
+    log = st["previous"] + st["sessions"]  # another device may have done the review since
+    entry = next((s for s in log if s.get("id") == sid), None) if sid else None
     in_store = {s.get("cmd") for s in steps[: landed + 1] if not s.get("aside")}
     if entry is not None and "save" in in_store:
         skip.add("save")  # this job's round is in the store: never recorded twice
@@ -302,8 +333,26 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
     if renumbered:
         result["renumbered"] = renumbered
     done = current_ledger(work, info)[0]
+    keep_round(work, info, old, done)
     result["say"] = rebase_line(base, st, done, renumbered, replayed)
     return info, done, extra
+
+
+def keep_round(work, info, old, st):
+    """After a reread, the round open in the work folder is this job's still: `session_id`, which
+    `open` sets to the ledger's next id, is the round's own again (the phase of `turn` is read by
+    it). Saved, it keeps its id; not saved yet, it takes the next id of the ledger `st`, which
+    another device may have moved on."""
+    mine = read_times(work).get("session")
+    if not mine:
+        return
+    if (info.get("saved") or {}).get("session") != mine:
+        if old.get("session_id") != mine:
+            return
+        renumber_round(work, mine, st.get("next_id"))
+        mine = st.get("next_id")
+    info["session_id"] = mine
+    save_json(info, os.path.join(work, WORK_FILE))
 
 
 def publish_job(work, info, folder=None):
@@ -328,6 +377,15 @@ def publish_job(work, info, folder=None):
         die(
             "publish: this job has no store folder (a new learner: `publish --work %s --to <folder>`)"
             % work
+        )
+    ledger = os.path.isfile(os.path.join(folder, *STATE_PATH.split("/")))
+    if not (ledger or info.get("read") or info.get("wrote") or info.get("start_over")) and (
+        signs := store_signs(folder)
+    ):
+        die(
+            "the folder %s was set up before (it holds %s) and this job did not read it: open the job on it "
+            "(`open --work %s --store %s`), or set up elsewhere. Nothing was written"
+            % (folder, ", ".join(sorted(signs)[:3]), work, folder)
         )
     out = {"ok": True, "store": "folder", "folder": folder}
     written = write_folder(work, info, folder)
@@ -386,15 +444,21 @@ TURN_LABELS = (
 MODULES = (
     library_format,
     claims_format,
+    readings,
+    claims_offer,
     constants,
     spacing,
     layout,
     utilities,
+    subjects,
     usage,
+    bank_place,
+    signatures,
     podcasts,
     blueprint,
     scheduling,
     hidden_retests,
+    misconceptions,
     ledger,
     themed_blocks,
     page,
@@ -406,15 +470,25 @@ MODULES = (
     websites,
     network,
     record,
+    old_gaps,
     guidelines,
+    card_readings,
     cards,
     lint,
     feedback_text,
     listen,
     evidence,
+    bank_merge,
     claims_signing,
+    claims_bundle,
+    bank_own,
+    bank_move,
     claims,
+    claims_index,
+    claims_search,
     claims_checks,
+    claims_used,
+    claims_wanted,
     clock,
     plan,
     prepared,
@@ -545,6 +619,8 @@ def build_parser():
     s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
+    # with --label or --sent: from the app's own copy, nothing typed (#705)
+    s.add_argument("--as-sent", action="store_true")
     s.add_argument("--store")
     s.add_argument("--version")
     s.add_argument("--prefs")
@@ -607,10 +683,21 @@ def build_parser():
     s = command("claims", cmd_claims)
     s.add_argument("--plan")
     s.add_argument("--fetched", action="store_true")
+    s = command("claims-search", cmd_claims_search)
+    s.add_argument("--find", action="append")
+    s.add_argument("--item", type=int)
+    s.add_argument("--plan")
+    s.add_argument("--subjects")
+    s.add_argument("--subtopic")
+    s.add_argument("--index", action="store_true")
+    s.add_argument("--used", action="append", nargs=2, metavar=("ID", "WHY"))
+    s = command("claims-wanted", cmd_claims_wanted)
+    s.add_argument("--dismiss", action="append", metavar="SUBJECT")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")
     s.add_argument("--doubt", action="append")
+    s.add_argument("--done")  # the page's cme/library-recent (#815)
     s = command("keys", cmd_keys, work=False)
     s.add_argument("paths", nargs="+")
     s.add_argument("--plan")
@@ -638,6 +725,13 @@ def build_parser():
     s = command("position", cmd_position)
     s.add_argument("--drop")
     s.add_argument("--reopened")
+    s = command("bank", cmd_bank)
+    what = s.add_mutually_exclusive_group()
+    what.add_argument("--bring", action="store_true")
+    what.add_argument("--export", metavar="FILE")
+    what.add_argument("--copy-to", metavar="OWNER/NAME")
+    what.add_argument("--switch", metavar="OWNER/NAME")
+    what.add_argument("--drop-page", action="store_true")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
     s = command("network", cmd_network)
@@ -645,7 +739,14 @@ def build_parser():
     s.add_argument("--decline")
     s = command("snooze", cmd_snooze)
     s.add_argument("--days", type=int, default=7)
+    s = command("misconceptions", cmd_misconceptions)
+    s.add_argument("--list")
+    s.add_argument("--notes")
     s = command("settings", cmd_settings)
+    s.add_argument("--deck-home", choices=DECK_HOMES)
+    s.add_argument("--deck-url")
+    s.add_argument("--republish-page", action="store_true")
+    s.add_argument("--link")
     s.add_argument("--config")
     s.add_argument("--profile")
     s.add_argument("--blueprint")
@@ -659,6 +760,8 @@ def build_parser():
     s.add_argument("--config", default="{}")
     s.add_argument("--blueprint", required=True)
     s.add_argument("--start-over", action="store_true")
+    s.add_argument("--page-first", action="store_true")
+    s.add_argument("--link")
     # maintenance tools, outside the protocol: they take their own files and folders
     s = command("validate", cmd_validate, work=False)
     s.add_argument("state", nargs="?")
@@ -695,6 +798,7 @@ def main(argv=None):
     _RUN.update(argv=argv, cmd=args.cmd)
     if getattr(args, "today_sub", None):
         args.today = args.today_sub
+    split_asked(args)
     try:
         return args.fn(args) or 0
     except CmeError as e:

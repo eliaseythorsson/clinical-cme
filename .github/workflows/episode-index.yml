@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - episode_index.py
+      - maintain.py
+      - maintain_engine.py
       - listen_eval.py
       - listen_cases.json
       - plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/listen.py
@@ -19,23 +21,38 @@ on:
       - .github/workflows/episode-index.yml
 permissions:
   contents: read
+# with pipefail: a command that fails before `| tee` fails its step
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build the index
         run: |
           mkdir out
-          # the build before this one: its episodes that the feeds no longer give are kept
-          # (issue #751). Without it (the first build, or the branch not reached) nothing is.
-          curl -fsSL --max-time 120 -o previous.jsonl.gz \
-            "https://raw.githubusercontent.com/${{ github.repository }}/episode-index/episodes.jsonl.gz" \
-            || rm -f previous.jsonl.gz
+          # the build before this one: its episodes that the feeds no longer give are kept (#751).
+          # Only a 404 with no such branch says there is none (the first build): any other failure
+          # would publish an index that has lost what only that build holds, so the job stops and
+          # the old one stays
+          code=$(curl -sSL --retry 3 --max-time 120 -o previous.jsonl.gz -w '%{http_code}' \
+            "https://raw.githubusercontent.com/${{ github.repository }}/episode-index/episodes.jsonl.gz") || code=000
+          if [ "$code" != 200 ]; then
+            rm -f previous.jsonl.gz
+            branch=0  # git ls-remote answers 2 where the repository has no such branch
+            git ls-remote --exit-code "https://github.com/${{ github.repository }}" \
+              refs/heads/episode-index > /dev/null || branch=$?
+            if [ "$code $branch" != "404 2" ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+              echo "::error::the build before this one could not be fetched (HTTP $code): not built"
+              exit 1
+            fi
+          fi
           python maintain.py episode-index --out out/episodes.jsonl.gz --verbose \
             $([ -f previous.jsonl.gz ] && echo "--previous previous.jsonl.gz") \
             ${{ github.event_name == 'pull_request' && '--apple-max 6 --apple-pause 2' || '' }} \
@@ -57,7 +74,7 @@ jobs:
           python maintain.py listen-eval --index out/episodes.jsonl.gz \
             ${{ github.event_name != 'pull_request' && '--min-first 24 --min-listed 28' || '' }} \
             | tee out/listen_eval.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: episode-index
           path: out/
@@ -69,7 +86,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: episode-index
           path: out

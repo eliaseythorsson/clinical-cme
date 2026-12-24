@@ -412,7 +412,9 @@ def test_a_card_without_a_verdict_sends_the_checker_back_once(tmp_path):
 
 
 def test_a_page_store_sends_them_to_the_deck_marked_backfill(tmp_path):
-    w = Backfill(tmp_path).setup(page_store=True)
+    w = Backfill(tmp_path).setup(
+        dict(examples.load_ledger(LEDGER), deck={"home": "own"}), page_store=True
+    )
     w.backfill()
     plan = w.plan()
     w.write_cards(cards_for(plan))
@@ -529,3 +531,20 @@ def test_a_second_job_on_an_older_read_adds_nothing_when_applied_again(tmp_path)
     r = b.run("publish", "--work", b.path, "--to", a.store(), ok=False)
     assert r.returncode != 0 and "adds nothing" in r.stdout + r.stderr
     assert json.loads(Path(a.store("data", "state.json")).read_text())["card_backfill"] == made
+
+
+def test_a_feedback_that_opens_with_a_heading_of_its_own_still_counts_as_stored():
+    """The feedback's own `### ` heading ended its section before it began: the round's items were
+    passed over as if the log did not hold their key."""
+
+    doc = {
+        "transcript": "### Questions — as presented\n\nQ1.\n\n### Your answers — questions (verbatim)\n\n"
+        "### Feedback (as sent)\nmy words\n\n### Case - as presented\n\nA patient.\n\n"
+        "### Feedback (as sent)\n\n### Case\n\nThe key.\n\n### Notes\n"
+    }
+    assert cme.stored_key_and_stem(doc, "mcq") and cme.stored_key_and_stem(doc, "case")
+    parts = cme.transcript_parts(doc["transcript"])
+    assert parts["feedback (as sent)"].endswith("### Case\n\nThe key.") and parts["notes"] == ""
+    assert parts["feedback (as sent)"].startswith("my words")  # a heading met twice: both kept
+    doc["transcript"] = doc["transcript"].replace("Q1.", "None.").replace("The key.", "")
+    assert not cme.stored_key_and_stem(doc, "mcq")

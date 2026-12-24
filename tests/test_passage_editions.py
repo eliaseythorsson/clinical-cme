@@ -5,6 +5,7 @@ tests/test_passage_claims.py with the functions).
 Every text here is generated in a guideline's shape ("widgets", "sprockets", "gizmos"); none is
 a guideline's."""
 
+import hashlib
 import json
 import os
 import re
@@ -422,7 +423,9 @@ PARITY = [
 ]
 BANK = os.environ.get("CLAIMS_BANK", "")
 AUDIT = os.path.join(BANK, "tools", "audit.py")
-# A run that names a bank is the parity job: there, a skip would pass it unseen (#568's review)
+# CLAIMS_BANK is set by the bank's own check (its tools/bank_push.py, ADR 0049), which runs the tests
+# named `banks_lapse` and `banks_check` from here before it pushes: this repository's CI fetches no
+# bank. There, a skip would pass unseen (#568's review)
 if BANK and not (os.path.isfile(AUDIT) and ei.has_fts5()):
     raise RuntimeError(
         "CLAIMS_BANK is set, but %s is missing or this sqlite3 has no FTS5: "
@@ -464,7 +467,7 @@ def both_readers(tmp_path, first, second, text):
 @pytest.mark.parametrize("first,second,rows", PARITY + [([], [], [("C 2020", "c/2020")])])
 def test_the_pass_follows_the_successors_the_banks_lapse_reads(tmp_path, first, second, rows):
     # #561: the rule "superseded in every set" is held here and in the bank's tools/audit.py
-    # (`lapse`); CLAIMS_BANK names a checkout of the bank (the parity job sets it)
+    # (`lapse`); CLAIMS_BANK names a checkout of the bank
     text = json.dumps([{"tag": t, "successor": s} for t, s in rows])
     mine, theirs = both_readers(tmp_path, first, second, text)
     assert ("refused" in mine) == ("refused" in theirs), (mine, theirs)
@@ -502,6 +505,18 @@ def test_the_banks_lapse_holds_the_readers_word_for_word():
         pytest.skip("the bank's audit.py holds no copy of the readers yet")
     here = copied_section(pe.__file__, COPY_HERE % "begin" + "\n", COPY_HERE % "end")
     assert here == there, "paste passage_editions.py's section into the bank's tools/audit.py"
+
+
+SHARED = "d8f2d88f4690dcc73b7148af5c540874b3fa3665d0015d72946338038685489d"  # the sha256
+
+
+def test_a_change_to_the_text_shared_with_the_bank_is_seen_here():
+    # CI has no bank to compare with (ADR 0049): whoever changes the section is told of the copy
+    here = copied_section(pe.__file__, COPY_HERE % "begin" + "\n", COPY_HERE % "end")
+    assert hashlib.sha256(here.encode("utf-8")).hexdigest() == SHARED, (
+        "the section the bank's tools/audit.py copies has changed: paste it there too, and set "
+        "SHARED to its new sha256"
+    )
 
 
 def test_a_successors_file_that_is_not_json_is_refused_by_its_name(tmp_path):
@@ -721,7 +736,7 @@ CHECK = os.path.join(BANK, "check.py")
 @pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
 def test_the_record_the_pass_writes_passes_the_banks_check(tmp_path, capsys):
     # #549: the bank's check.py validates the record this tool writes; a copy of it runs over
-    # a bank of made-up points (the parity job sets CLAIMS_BANK)
+    # a bank of made-up points
     folder = empty_library(tmp_path)
     batch, _ = empty_batch(tmp_path, pc.Library(folder))
     root = tmp_path / "bank"

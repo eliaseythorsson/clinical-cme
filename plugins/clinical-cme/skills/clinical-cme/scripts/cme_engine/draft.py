@@ -7,8 +7,9 @@ import json
 import os
 import re
 
+from .card_readings import card_has_figure
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
-from .claims_checks import CHECKS_HEADER, checks_flags
+from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_flags
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
@@ -27,6 +28,7 @@ from .lint import (
     figure_section,
     final_kit,
     is_hood_block,
+    key_prose,
     kit_section,
     parse_blocks,
     strip_citations,
@@ -103,6 +105,20 @@ def evidence_flags(text):
     return flags
 
 
+def keys_read_once(work, sealed):
+    """The keys of a part whose prose states a dose, a threshold or another figure, when no claims check
+    vouches for two readings of it (#773): a part without the three checks of a round prepared claims
+    first, whose own findings name such keys (claims_checks.py). Item ids only."""
+    path, evidence = in_work(work, sealed), in_work(work, EVIDENCE_FOR[sealed])
+    if not path or (evidence and read_text(evidence).startswith(CHECKS_HEADER)):
+        return []
+    return [
+        kid
+        for kid, prose in key_prose(read_text(path)).items()
+        if card_has_figure({"cloze": prose})
+    ]
+
+
 def flag_line(flag):
     """A flag above a block: a claims-first check line as written (`checks_flags`), or the evidence
     checker's (claim number, status)."""
@@ -146,6 +162,14 @@ REPEAT_LINE = (
     "<!-- repeat: %d of this block's %d cited sentences rest on claims already stated in %s "
     "(%s): say here only what is new -->"
 )
+# an element a guideline and an endorsed review answer differently (#795)
+EITHER_LIVE = (
+    "the two positions: which one the answer took, that both are defended, each with its source, and "
+    "why they differ (the block above holds the facts)"
+)
+# the last line of a prepared block that rests on a review or another tier 3 source (#794): written
+# here, from the claims, so that no author can leave it out
+EXPERT_LINE_RE = re.compile(r"\n+\*%s: [^*\n]+\*\Z" % EXPERT_MARK)
 MODEL_ANSWER_WORDS = 60  # an answer line is shorter; a block prepared as a full plan is cut
 MODEL_LONG_LIVE = (
     "the block below was prepared as a full model answer: send only the %s in one or two "
@@ -401,9 +425,12 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         groups = teaching_points(it, cites if claims_first else None)
         points = {n: i for i, g in enumerate(groups, 1) for n in g}
         out.append(live(VERDICT_LIVE))
-        if len((blocks.get(block_id(kid, None, "model")) or "").split()) > MODEL_ANSWER_WORDS:
+        answer = EXPERT_LINE_RE.sub("", blocks.get(block_id(kid, None, "model")) or "")
+        if len(answer.split()) > MODEL_ANSWER_WORDS:
             out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
         put("model")
+        if any(isinstance(e, dict) and e.get("either") for e in rubric):
+            out.append(live(EITHER_LIVE))
         out.extend(answer_steps(typ, rubric, points))
         if not rubric:
             out.append(live("no rubric block in the key: mark the elements the key holds"))
@@ -506,7 +533,8 @@ DRAFT_HEAD = (
     "answer calls for goes there. Send each finished block as it stands unless a check line "
     "flags it, the key was corrected, the cause of the miss needs it cut, or it says again what "
     "an earlier part of this message says (a repeat line names it): then only what is new; drop "
-    "one whole where the answer already showed what it says. Each rule is explained once, in its "
+    "one whole where the answer already showed what it says. Keep a block's Expert opinion line "
+    "with whatever you send of it. Each rule is explained once, in its "
     "numbered point; elsewhere it is named by that number. Send it without these comment lines "
     "(grading.md section 2.3). -->"
 )
@@ -570,20 +598,28 @@ def write_draft(work, part, at=None):
     rnd, items, plan, blocks, flags = c["rnd"], c["items"], c["plan"], c["blocks"], c["flags"]
     set_aside, final = c["set_aside"], c["final"]
     _require_marks(items)
-    told = set_aside and bool(
-        in_work(work, FEEDBACK_QUESTIONS_FILE)
-    )  # the questions' feedback went out already
     name = DRAFT_FILES["final" if final else "questions"]
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
     glossary = len(lines)
     lines.append("")
-    # stopped after the questions' feedback: the closing parts of the final feedback only
-    items_shown = [] if told else items
+    # stopped after the questions' feedback: the closing parts of the final feedback only; stopped
+    # between its pieces: the items no piece held, too (the first piece had every reveal)
+    left = items_unsent(work, _feedback_order(items, part, plan, rnd)) if set_aside else items
     carried = {}  # the claims the message's blocks carry so far (issue #749)
     lines += _draft_feedback(
-        work, rnd, plan, part, items_shown, blocks, flags, used, c["cites"], carried
+        work,
+        rnd,
+        plan,
+        part,
+        left,
+        blocks,
+        flags,
+        used,
+        c["cites"],
+        carried,
+        reveals=len(left) == len(items),
     )
     lines.append("")
     if not final:
@@ -610,6 +646,7 @@ def write_draft(work, part, at=None):
     out["sent_as"] = DRAFT_SENT[name]
     if set_aside:
         out["case_set_aside"] = True
+        out["questions_left"] = [it["key"] for it in left]  # their feedback goes in this message
     return _cards_owed(work, items, out)
 
 
@@ -785,6 +822,20 @@ def _require_marks(items):
             for n, e in enumerate(it.get("rubric") or [], 1)
             if isinstance(e, dict) and e.get("mark") in ("partial", "missed") and _unshown(e)
         ]
+        # two positions the key accepts (#795): a hit is for the reasoning, never for the side alone
+        bare = [
+            "%s.%d" % (it["key"], n)
+            for n, e in enumerate(it.get("rubric") or [], 1)
+            if isinstance(e, dict)
+            and e.get("either")
+            and e.get("mark") == "hit"
+            and not str(e.get("reason") or "").strip()
+        ]
+        if bare:
+            unmarked.append(
+                "the learner's `reason` for the side taken on %s, or the mark partial"
+                % ", ".join(bare)
+            )
     if unshown:
         unmarked.append(
             "a `note` quoting where the knowledge was shown, for the slip or synthesis of %s"
@@ -835,6 +886,9 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
             # claims first (issue #404): the three checks' findings, each in full, for the examiner;
             # a file the evidence checker wrote (no checks ahead, checked at the session): its flags
             ours = cited and text.startswith(CHECKS_HEADER)
+            for k, said in (checks_experts(text) if ours else {}).items():
+                if blocks.get(k):
+                    blocks[k] = "%s\n\n*%s*" % (blocks[k].rstrip(), said)
             for k, v in (checks_flags(text) if ours else evidence_flags(text)).items():
                 if not (case_part and set_aside) or k in blocks:
                     flags.setdefault(k, []).extend(v)
@@ -914,11 +968,12 @@ def _draft_item_lines(
 
 
 def _draft_feedback(
-    work, rnd, plan, part, items_shown, blocks, flags, used, cites=None, carried=None
+    work, rnd, plan, part, items_shown, blocks, flags, used, cites=None, carried=None, reveals=True
 ):
-    """The items' feedback: the reveals first, for every item of the part, then each item in the
-    feedback's order, with the figures' notes beside it. Returns its lines."""
-    lines = _draft_reveals(items_shown, blocks, used)
+    """The items' feedback: the reveals first, for every item of the part (`reveals`: not when an
+    earlier piece held them), then each item in the feedback's order, with the figures' notes
+    beside it. Returns its lines."""
+    lines = _draft_reveals(items_shown, blocks, used) if reveals else []
     for it in _feedback_order(items_shown, part, plan, rnd):
         invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
         lines += _draft_item_lines(
@@ -968,7 +1023,7 @@ def _draft_closing(
                 lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
         lines.append(
             live(
-                "Listening: an episode for each point that mattered, from listen-match (listening.md)"
+                "Listening: up to three episodes for each point that mattered, from listen-match (listening.md)"
             )
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
@@ -993,7 +1048,7 @@ def _glossary_line(blocks, used):
     common = common_abbreviations() or set()
     seen = []
     for b in used:
-        for m in ABBREVIATION_RE.finditer(blocks.get(b) or ""):
+        for m in ABBREVIATION_RE.finditer(EXPERT_LINE_RE.sub("", blocks.get(b) or "")):
             if (
                 m.group(1) not in common
                 and not ROMAN_RE.match(m.group(1))
@@ -1012,12 +1067,89 @@ def round_ended(work):
     return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
 
 
+def pieces_sent(times):
+    """How many pieces of the questions' feedback have gone out while the one that holds the case
+    has not (`turn --sent --piece`: the stamp is `open`); None when it did not go out in pieces, or
+    is complete."""
+    return next(
+        (
+            e.get("pieces") or 0
+            for e in times["stamps"]
+            if e.get("what") == "sent:questions_feedback" and e.get("open")
+        ),
+        None,
+    )
+
+
+ITEM_HEADING_RE = re.compile(r"^[ \t>#*_-]*\*\*(Q[1-9][0-9]?)\b", re.M)
+
+
+def feedback_unsent(work, keys):
+    """The short questions of `keys` whose feedback is not in what was sent, by the heading its draft
+    opens with (`**Q2`, at the start of a line of feedback_questions.md): never by the count of
+    pieces, which need not hold one item each. An item never drafted was never sent. The reveals
+    that open the feedback name every item, and may do so in bold: those lines are no item's
+    heading (_after_reveals)."""
+    path = in_work(work, FEEDBACK_QUESTIONS_FILE)
+    text = read_text(path) if path else ""
+    whole = in_work(work, DRAFT_FILES["questions"])
+    first = next(
+        (
+            e.get("first")
+            for e in read_times(work)["stamps"]
+            if e.get("what") == "sent:questions_feedback"
+        ),
+        None,
+    )
+    at = len(text) if first is None else first
+    sent = set(_after_reveals(work, text[:at], first is not None))
+    sent.update(ITEM_HEADING_RE.findall(text[at:]))
+    return [
+        k
+        for k in keys
+        if k not in sent or not (whole or in_work(work, os.path.join(DRAFT_ITEMS_DIR, "%s.md" % k)))
+    ]
+
+
+def _after_reveals(work, text, piece):
+    """The items headed in `text`, the opening of the questions' feedback (its first piece, or the
+    whole message), after its reveals. A prepared reveal is known by its words. One written live is
+    known by its place: the headings before the first that comes again, or, in a first piece that
+    names every item once, all of them (in doubt an item is given again, never lost)."""
+    kit = in_work(work, KIT_FOR[SEALED_FILES[0]])
+    for bid, block in (parse_blocks(read_text(kit))[0] if kit else {}).items():
+        if bid.endswith(" reveal"):
+            for line in strip_citations(VERIFY_MARK_RE.sub("", block)).splitlines():
+                text = text.replace(line.strip(), "", 1) if line.strip() else text
+    named = ITEM_HEADING_RE.findall(text)
+    again = next((i for i, k in enumerate(named) if k in named[:i]), None)
+    if again is not None:
+        return named[again:]
+    order = question_order(work)
+    return [] if piece and len(order) > 1 and set(named) >= set(order) else named
+
+
+def items_unsent(work, order):
+    """The items of `order` (the feedback's order) whose feedback the final draft of an ended round
+    still owes: all before any went out, none once it is complete, and in between those whose
+    piece has not gone out."""
+    if not in_work(work, FEEDBACK_QUESTIONS_FILE):
+        return order
+    if pieces_sent(read_times(work)) is None:
+        return []
+    owed = feedback_unsent(work, [it["key"] for it in order])
+    return [it for it in order if it["key"] in owed]
+
+
 def case_seen(work):
     """Has the learner seen the case of the round open in `work` (Stage 1 at least)? It went out with
-    the questions' feedback, or first (case_first, or the case alone), or the learner answered it."""
+    the questions' feedback (its last piece, when in pieces), or first (case_first, or the case
+    alone), or the learner answered it."""
     times = read_times(work)
     have = {e.get("what") for e in times["stamps"]}
-    if in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have:
+    if pieces_sent(times) is None and (
+        in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have
+    ):
         return True
     if times.get("first_block") == "case" and "sent:case" in have:
         return True

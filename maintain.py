@@ -14,6 +14,9 @@ maintainer live here, at the repo root, and import the engine by path:
   reading-load    the reference text each role reads in a round, against its ceiling
                   (docs/reading-load.md)
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
+  add-point       one decision point more at the end of a sub-topic of the default blueprint, the
+                  total its tests hold raised with it, and nothing else changed (issue #808;
+                  docs/tasks/point-proposals.md)
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   apply-mapping   move a ledger with history onto a two-level blueprint, once (ledger_mapping.md §9)
   monthly-papers  the monthly job's papers newer than the cited guideline (issue #278; Part C of
@@ -22,8 +25,12 @@ maintainer live here, at the repo root, and import the engine by path:
   episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl)
   listen-eval     the listening benchmark, or a learner's verdicts, against an episode index
                   (listen_eval.py, issue #751)
+  subjects-check  what is wrong with the subject list, and the synonyms two labels share (#801)
+  search-eval     the benchmark of the search over the claims bank (search_eval.py, issue #801)
   fetch-survey    which of the fetch gate's hosts answer the shell reader with content, and the
                   list a learner enters (fetch_survey.py, issue #593; docs/fetch-survey.md)
+  move-deck       a learner's flashcards from the old deck's artifact into the main page's, on files
+                  only (move_deck.py, issue #791; docs/moving-the-deck.md)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.
@@ -261,6 +268,8 @@ CHECKER_OPTIONAL = (
     "evidence_rows.md",
     "standards_evidence.md",
     "evidence_scope.md",
+    "figure_form.md",  # #840, #773: a card on a figure, or cards of earlier rounds
+    "figure_readings.md",
 )
 # the author reads these always (author.md §1) ...
 AUTHOR_ALWAYS = (
@@ -290,6 +299,8 @@ ROUND_CHECK = (
     "round_check.md",
     "solver.md",
     "claims_check.md",
+    "figure_form.md",  # #840: the second reading of a dose, threshold or figure
+    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
     "item_check.md",
     "standards_region.md",
     "standards_kits.md",
@@ -312,7 +323,8 @@ READING_LOAD = (
         # +2,500 (#716): the cause rules moved here from coding.md (turn 2), read before marking
         # +1,000 (#749): one home per point, the steps, the numbered points, the round summary;
         # every row that reads feedback_guide.md rises by the same
-        43500,
+        # +500 (#840, #773): a figure decides an answer once read twice
+        44000,
     ),
     (
         "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
@@ -327,10 +339,16 @@ READING_LOAD = (
             "publishing_page_update.md",
             "grading_verify.md",
         ),
-        48000,  # +2,500 as turn 1 (#716), +1,000 (#749)
+        48500,  # +500 (#840), +2,500 as turn 1 (#716), +1,000 (#749)
     ),
     # -2,000 (#716): the cause rules went to turn 1
-    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13000),
+    # +750 (#815): up to three episodes a point, and what the learner marked as done lately
+    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13750),
+    (
+        "Examiner, turn 2, the episodes to Spotify too",
+        ("coding.md", "listening.md", "spotify.md"),
+        15750,
+    ),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",
@@ -354,7 +372,7 @@ READING_LOAD = (
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
-        ("author.md", "author_claims.md", "standards_kits_claims.md")
+        ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
@@ -365,23 +383,24 @@ READING_LOAD = (
     (
         "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        62500,
+        65500,  # +3,000 (#773): the second reading of a figure
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 24500),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 28000),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        31500,
+        35000,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
-    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4500),
+    # +150 (#838): the command `bank`
+    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4650),
     (
         "Lookup: one command (the largest of the generated files, one per command)",
         (LARGEST_COMMAND_FILE,),
         COMMAND_FILE_CEILING,
     ),
-    ("Lookup: the work folder", ("work_folder.md",), 12000),
+    ("Lookup: the work folder", ("work_folder.md",), 12250),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
     ("Lookup: a block or the theme", ("spacing_theme.md",), 6500),
@@ -389,9 +408,11 @@ READING_LOAD = (
     ("Lookup: the grading form", ("round_forms.md",), 16500),
     ("Lookup: the reflection form", ("reflection_form.md",), 6000),
     # +250 (#751): the ledger's `listening` record
-    ("Lookup: a field of the ledger", ("state_layout.md",), 17250),
+    ("Lookup: a field of the ledger", ("state_layout.md",), 17500),
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
-    ("Lookup: a session entry", ("state_session.md",), 6000),
+    ("Lookup: the learner's own claims bank", ("claims_bank.md",), 2500),
+    ("Request: the claims bank exported or moved", ("claims_bank_move.md",), 2250),
+    ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
@@ -466,11 +487,24 @@ def cmd_reading_load(args):
     sys.stdout.write("%s\n%s\n%s\n" % (READING_LOAD_OPEN, reading_load_table(), READING_LOAD_CLOSE))
 
 
+def load_object(path):
+    """A JSON file that holds an object; a file missing, broken or of another shape is refused."""
+    try:
+        doc = cme.load_json(path)
+    except UnicodeDecodeError:
+        cme.die("%s is not UTF-8 text" % path)
+    if not isinstance(doc, dict):
+        cme.die("%s is not a JSON object" % path)
+    return doc
+
+
 # ---------------------------------------------------------------- blueprint-md
 
 
 def cmd_blueprint_md(args):
     bp = cme.blueprint_from_md(Path(args.file).read_text(encoding="utf-8"))
+    if not bp:
+        cme.die("%s holds no area (`## Name (weight: high)`) with topics: not written" % args.file)
     cme.save_json(bp, args.out)
     print(
         json.dumps(
@@ -482,6 +516,73 @@ def cmd_blueprint_md(args):
             }
         )
     )
+
+
+# ---------------------------------------------------------------- add-point (issue #808)
+
+MOST_POINTS = 5  # a sub-topic's (tests/test_default_blueprint.py)
+POINT_LINE_RE = re.compile(r"\S \[[^\[\]]+\]$")
+POINTS_PIN = "tests/test_default_blueprint.py"  # holds how many points the blueprint has
+POINTS_PIN_RE = re.compile(r"^(POINTS = )(\d+)\b", re.M)
+
+
+def md_with_point(text, sid, point):
+    """The Markdown blueprint with `point` as the last one of the sub-topic `sid`."""
+    lines, at = text.split("\n"), None
+    for n, line in enumerate(lines):
+        if at is None:
+            if re.match(r"\s+- %s\s" % re.escape(sid), line):
+                at, deep = n, len(line) - len(line.lstrip())
+        elif len(line) - len(line.lstrip()) > deep and line.strip().startswith("- "):
+            at = n
+        else:
+            break
+    if at is None:
+        cme.die("the blueprint has no sub-topic %s" % sid)
+    lines.insert(at + 1, "%s- %s" % (" " * (deep + 2), point))
+    return "\n".join(lines)
+
+
+def cmd_add_point(args):
+    """One decision point more, always the last of its sub-topic: a claim names a point by its
+    number, so none may move. Writes the Markdown, the JSON and the number of points the tests hold
+    the blueprint to, or none of them: the three must have agreed, and the new blueprint less this
+    point must be the old one, weights and aspects included."""
+    js = os.path.join(args.root, os.path.relpath(cme.DEFAULT_BLUEPRINT_PATH, ROOT))
+    md = os.path.splitext(js)[0] + ".md"
+    pin = os.path.join(args.root, *POINTS_PIN.split("/"))
+    try:
+        text, tests = (Path(p).read_text(encoding="utf-8") for p in (md, pin))
+    except (OSError, UnicodeDecodeError) as e:
+        cme.die("the blueprint or its tests cannot be read (%s)" % e)
+    old = cme.blueprint_from_md(text)
+    if load_object(js) != old:
+        cme.die("%s and %s do not agree: mend that first" % (md, js))
+    point, sid = " ".join(args.point.split()), args.subtopic
+    subs = cme.bp_subtopics({"blueprint": old})
+    total = sum(len(i.get("points") or []) for i in subs.values())
+    if [int(m.group(2)) for m in POINTS_PIN_RE.finditer(tests)] != [total]:
+        cme.die("%s does not hold POINTS = %d, the blueprint's: mend that first" % (pin, total))
+    if sid not in subs:
+        cme.die("the blueprint has no sub-topic %s" % sid)
+    if not POINT_LINE_RE.search(point):
+        cme.die("a point ends in what it rests on, in brackets: Which widget to use [Widget 2030]")
+    points = subs[sid].get("points") or []
+    if point.partition(" [")[0].casefold() in {p.partition(" [")[0].casefold() for p in points}:
+        cme.die("%s has this point already" % sid)
+    if len(points) >= MOST_POINTS:
+        cme.die("%s has %d points, the most a sub-topic may have" % (sid, len(points)))
+    text = md_with_point(text, sid, point)
+    new = cme.blueprint_from_md(text)
+    less = copy.deepcopy(new)
+    mine = less[subs[sid]["domain"]]["subtopics"][subs[sid]["topic"]][sid]
+    if (mine.get("points") or [None]).pop() != point or less != old:
+        cme.die("the point would change more than its own line: nothing was written")
+    Path(md).write_text(text, encoding="utf-8")
+    cme.save_json(new, js)
+    tests = POINTS_PIN_RE.sub(lambda m: m.group(1) + str(total + 1), tests)
+    Path(pin).write_text(tests, encoding="utf-8")
+    print(json.dumps({"ok": True, "point": "%s#%d" % (sid, len(points) + 1), "text": point}))
 
 
 # ---------------------------------------------------------------- central-checks (issue #91, ADR 0013)
@@ -508,11 +609,13 @@ def cmd_central_checks(args):
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),
     each list naming its part of N (at most 1.5 a tag, #559); `held_back` counts the checks left for the next run.
+    Results files an earlier run left in DIR are moved into DIR/earlier-<n> (`set_aside`), never deleted.
     --results F (repeatable): the checkers' `Tag:` lines filed, each checked today: an edition line
-    into every set citing the tag, a region line into its set (its `region_*` fields; `superseded`
-    there replaces the tag in that set alone), a set's line into that set (a region's or a set's
-    `superseded` lapses nothing: the readers leave it out of the every-set vote, #583); the file is
-    then validated and written. notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
+    into every set citing the tag, then a region line into its set (its `region_*` fields; `superseded`
+    there replaces the tag, or the new edition just filed for it, in that set
+    alone), a set's line into that set (a region's or a set's `superseded` lapses nothing: the
+    readers leave it out of the every-set vote, #583); the file is then validated and written.
+    notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
     for the owner's review; each file is first checked against the hash Part A sealed (#505: the
     results.digest beside it, or --digest; --unverified files a run sealed before #505).
     --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).
@@ -521,7 +624,9 @@ def cmd_central_checks(args):
     --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED
-    doc = cme.load_json(path)
+    doc = load_object(path)
+    if sum(map(bool, (args.validate, args.list, args.results, args.seal))) > 1:
+        cme.die("give one of --validate, --list, --results and --seal: each is a run of its own")
     st = {"blueprint": cme.read_blueprint(args.blueprint or cme.DEFAULT_BLUEPRINT_PATH)}
     marked = not_checkable(doc)
     tags = sorted(set(cme.blueprint_tags(st)) - marked)  # a tag marked not checkable: never listed
@@ -1310,8 +1415,9 @@ def cmd_monthly_papers(args):
     if args.ledger:
         if not args.targets:
             cme.die("--ledger needs --targets OUT")
-        with open(args.ledger, encoding="utf-8") as fh:
-            st = json.load(fh)
+        st = load_object(args.ledger)
+        if not all(isinstance(st.get(k), dict) for k in ("profile", "config", "blueprint")):
+            cme.die("%s is not a ledger (no profile, config or blueprint)" % args.ledger)
         doc = dict(monthly_targets(st, today, args.days, args.blueprint), month=month)
         doc["left"] = papers_left(records, month)
         doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
@@ -1325,9 +1431,7 @@ def cmd_monthly_papers(args):
             )
         ]
         os.makedirs(os.path.dirname(os.path.abspath(args.targets)), exist_ok=True)
-        with open(args.targets, "w", encoding="utf-8") as fh:
-            json.dump(doc, fh, ensure_ascii=False, indent=1)
-            fh.write("\n")
+        cme.save_json(doc, args.targets)
         print(
             json.dumps(
                 {
@@ -1351,8 +1455,9 @@ def cmd_monthly_papers(args):
     for p in (args.found, args.targets):
         if not os.path.isfile(p):
             cme.die("file not found: %s" % p)
-    with open(args.targets, encoding="utf-8") as fh:
-        targets = json.load(fh).get("targets") or []
+    targets = load_object(args.targets).get("targets") or []
+    if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
+        cme.die("%s: targets is not the list --targets wrote" % args.targets)
     of = min(MONTHLY_TARGETS, len(targets))
     if args.searched is None or not 0 <= args.searched <= of or args.refused < 0:
         cme.die(
@@ -1420,6 +1525,28 @@ def cmd_listen_eval(args):
     return module.cmd_listen_eval(args, cme)
 
 
+def cmd_subjects_check(args):
+    """What is wrong with the subject list (or with the files given, read as one), and the
+    synonyms more than one label has, which a search reads as each (issue #801)."""
+    paths = args.files or cme.subject_files()
+    subjects, problems = cme.read_subject_files(paths)
+    problems += cme.subject_problems(subjects)
+    out = {"ok": not problems, "files": [os.path.basename(p) for p in paths]}
+    out.update(labels=len(subjects), problems=problems, shared=cme.subject_shared(subjects))
+    print(json.dumps(out, ensure_ascii=False))
+    return 1 if problems else 0
+
+
+def cmd_search_eval(args):
+    """The search's benchmark (search_eval.py, beside this file, loaded by its path)."""
+    spec = importlib.util.spec_from_file_location(
+        "search_eval", os.path.join(ROOT, "search_eval.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.cmd_search_eval(args, cme)
+
+
 def fetch_survey_module():
     """fetch_survey.py, beside this file, loaded by its path (as the episode index is)."""
     spec = importlib.util.spec_from_file_location(
@@ -1432,7 +1559,22 @@ def fetch_survey_module():
 
 def cmd_fetch_survey(args):
     """Ask every host of the fetch gate's list through the shell reader (issue #593)."""
+    if args.bank and not os.path.isdir(os.path.join(args.bank, "claims")):
+        cme.die("--bank %s holds no claims folder: not a clone of the bank" % args.bank)
     return fetch_survey_module().cmd_fetch_survey(args, ROOT)
+
+
+def move_deck_module():
+    """move_deck.py, beside this file, loaded by its path (as the episode index is)."""
+    spec = importlib.util.spec_from_file_location("move_deck", os.path.join(ROOT, "move_deck.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cmd_move_deck(args):
+    """The flashcards into the main page's artifact, with nothing lost (issue #791)."""
+    return move_deck_module().cmd_move_deck(args.step, args.today, cme)
 
 
 # ---------------------------------------------------------------- main
@@ -1460,6 +1602,10 @@ def build_parser():
     s = command("blueprint-md", cmd_blueprint_md)
     s.add_argument("file")
     s.add_argument("--out", required=True)
+    s = command("add-point", cmd_add_point)
+    s.add_argument("--subtopic", required=True)
+    s.add_argument("--point", required=True, help="the line, what it rests on in brackets")
+    s.add_argument("--root", default=ROOT, help="the checkout to write in (this one)")
     s = command("central-checks", cmd_central_checks)
     s.add_argument("--file")
     s.add_argument("--blueprint")
@@ -1505,6 +1651,12 @@ def build_parser():
     s.add_argument("--ledger")
     s.add_argument("--min-first", type=int)
     s.add_argument("--min-listed", type=int)
+    s = command("subjects-check", cmd_subjects_check)
+    s.add_argument("files", nargs="*")
+    s = command("search-eval", cmd_search_eval)
+    s.add_argument("--bundle", required=True)
+    s.add_argument("--cases")
+    s.add_argument("--subjects")
     s = command("fetch-survey", cmd_fetch_survey)
     s.add_argument("--out", required=True)
     s.add_argument("--bank")
@@ -1512,6 +1664,8 @@ def build_parser():
     s.add_argument("--note")
     s.add_argument("--dois", type=int, default=90)
     s.add_argument("--pause", type=float, default=1.0)
+    s = command("move-deck", cmd_move_deck)
+    s.add_argument("step", nargs=argparse.REMAINDER)
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
     return ap
@@ -1527,6 +1681,9 @@ def main(argv=None):
     except cme.CmeError as e:
         print(json.dumps({"ok": False, "error": e.msg}, ensure_ascii=False))
         return e.code
+    except (OSError, UnicodeDecodeError) as e:  # a file missing, not writable or not UTF-8
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        return 2
 
 
 if __name__ == "__main__":

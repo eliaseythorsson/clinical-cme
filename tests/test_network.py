@@ -151,6 +151,19 @@ def test_network_add_takes_the_work_folders_and_a_helpers_folders_lines(w):
     assert len(kept) == 3  # the mark, and one a helper's folder
 
 
+def test_a_line_of_a_helpers_own_folder_is_of_its_round_and_one_for_the_next_is_not(monkeypatch):
+    line = lines(asked("www.alpha-society.org"))
+    found = [("", line), ("checker", line), ("next", line), ("backfill", line)]
+    monkeypatch.setattr(cme.network, "step_lines", lambda work, info, given: ("t.1", found))
+    st = {}
+    cme.take_network("", {}, st, dt.date(2026, 12, 1), "round", "R-7")
+    assert [(r["round"], r["phase"], r["n"]) for r in rows(st)] == [
+        ("R-7", "round", 2),
+        (None, "prepare", 1),
+        (None, "backfill", 1),
+    ]
+
+
 def test_network_add_of_a_file(w, tmp_path):
     path = tmp_path / "mine.jsonl"
     path.write_text(lines(asked("beta-agency.eu", "not_allowed")), encoding="utf-8")

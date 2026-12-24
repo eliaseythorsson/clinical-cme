@@ -3,77 +3,92 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
+# a new commit on a pull request stops the run of the one before; a run on main is never stopped
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+# GitHub's own actions stand at their major version, which GitHub moves; anyone else's at a full
+# commit, with its release beside it (setup-uv has had no moving major since v8)
 jobs:
   # ruff, the linter and formatter (issue #162; settings in pyproject.toml). Pinned: a new ruff
   # release can add findings, so bump it here and in pyproject.toml's comment together
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uvx ruff@0.16.9 check --output-format=github .
       - run: uvx ruff@0.16.9 format --check --diff .
   # the fast suite: engine calls run in the test process (tests/conftest.py), on the newest Python
-  # CI uses and on 3.8, the oldest the engine promises
-  test:
+  # CI uses and on 3.8, the oldest the engine promises; each in three parts, a machine a part
+  # (`--shard`, tests/conftest.py: every test falls in exactly one)
+  suite:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.8"]
+        shard: ["1/3", "2/3", "3/3"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # uv, not setup-python: the runner image (Ubuntu 26.04) has no Python 3.8 for setup-python,
       # while uv's standalone builds still include it
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
           activate-environment: true
       # the page render tests (tests/test_page.py) run the page's script with node; without it
       # they fail here rather than skip
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: node --version
-      - run: python -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py plugins/clinical-cme/skills/clinical-cme/scripts/turn.py plugins/clinical-cme/skills/clinical-cme/scripts/turn_sent.py plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py maintain_engine.py central_*.py episode_index.py evidence_index.py evidence_rows.py evidence_export.py
+      # every Python file of the repository, so that a new one cannot be left out
+      - run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+        env:  # the bytecode elsewhere: nothing may lie beside the fetch gate (tests/test_fetch_gate.py)
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports
       # the job's Python (3.6.x on 3.8)
       - run: python --version
-      - run: uv pip install pytest pytest-xdist && python -m pytest -q -n auto tests
-  # the successors on record the passage-claims pass follows, against the bank's own reader in
-  # tools/audit.py (`lapse`): the rule "superseded in every set" is held in both repositories
-  # (#561). The bank's parity job checks this repository the other way round
-  parity:
+      - run: uv pip install pytest pytest-xdist && python -m pytest -q -n auto --shard ${{ matrix.shard }} tests
+  # the checks that main's ruleset requires, by these names: "test (3.12)" and "test (3.8)". Each
+  # passes only when every part of the suite did. `always()`: without it a failed part would leave
+  # this job skipped, and GitHub counts a skipped required check as passed
+  test:
+    if: always()
+    needs: suite
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.8"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: eliaseythorsson/clinical-cme-claims
-          path: clinical-cme-claims
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # a checkout without the reader would skip the test and pass: refuse that first
-      - run: test -f clinical-cme-claims/tools/audit.py
-      - run: pip install pytest && python -m pytest -q -rs tests/test_passage_editions.py -k "banks_lapse or banks_check"
+      - run: test "$RESULT" = success
         env:
-          CLAIMS_BANK: clinical-cme-claims
-  # on main: every engine call as a real process, as the assistant runs cme.py (the slow job: about
-  # 14 minutes on one core, hence -n auto)
+          RESULT: ${{ needs.suite.result }}
+  # no job here fetches a claims bank (ADR 0049): what this repository shares with the bank's tools
+  # is compared by the bank's own check, `tools/bank_push.py`, in the session that writes there;
+  # tests/test_passage_editions.py holds the shared text here
+  # on main: every engine call as a real process, as the assistant runs cme.py (the slow job: 35
+  # minutes on one machine on 2026-12-23, hence four)
   subprocess:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
     env:
       CME_TEST_SUBPROCESS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports
       # the job's Python (3.6.x on 3.8)
-      - run: pip install pytest pytest-xdist && python -m pytest -q -n auto tests
+      - run: pip install pytest pytest-xdist && python -m pytest -q -n auto --shard ${{ matrix.shard }} tests

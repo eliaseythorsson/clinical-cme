@@ -154,12 +154,16 @@ MOVED = (
     "apply-mapping",  # issue #135
 )
 NEVER_IN_ENGINE = (
+    "add-point",  # issue #808
     "episode-index",
     "episode-snapshot",
     "fetch-survey",  # issue #593
     "listen-eval",  # issue #751
     "monthly-papers",  # issue #278
+    "move-deck",  # issue #791
     "reading-load",  # docs/reading-load.md
+    "search-eval",  # issue #801
+    "subjects-check",  # issue #801
 )  # the maintainer's from the start (issue #238)
 
 
@@ -184,3 +188,13 @@ def test_the_maintenance_script_lives_outside_the_plugin():
     assert not os.path.abspath(MAINTAIN).startswith(os.path.abspath(plugin))
     for _, _, files in os.walk(os.path.dirname(os.path.dirname(SKILL))):
         assert "maintain.py" not in files
+
+
+def test_the_deck_row_names_every_command_and_file_that_writes_it():
+    """The row named only `close` and `finish-backfill`; the save and the preparation write the
+    deck's files too (`--deck`), and three of its files are written only at times."""
+    row = next(r for r in cme.WORK_FILES if r[0] == "`deck/`")
+    for command in ("`save --deck`", "`close`", "`finish-prepare --deck`", "`finish-backfill`"):
+        assert command in row[1]
+    for name in (cme.DECK_SUSPENDED_FILE, cme.DECK_REPLIES_FILE, cme.DECK_SIGNED_FILE):
+        assert "`%s`" % name in row[1]

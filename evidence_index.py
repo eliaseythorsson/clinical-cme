@@ -41,11 +41,17 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `rows_settled` counts what the answers did, and which were stale.
         The build screens what it read (issues #684 to #686, `screen_passages`): a control
         character (what a PDF font without a mapping leaves where a sign stood) becomes the
-        mark `LOST`, never a guess at the sign; a passage that is mostly such text is left
-        out; so is a passage that repeats another of its document. The summary counts them
+        mark `LOST`, never a guess at the sign; of a passage with much such text what is
+        readable is kept (`readable_part`), and one that is mostly such text is left out; so is a
+        passage that repeats another of its document. The summary counts them
         (`screen`) and lists under `check` the documents with lost characters before a
         number, the documents with a tag and no year, and two documents that share a large
-        part of their long passages (`shared_passages`). The summary names its files without
+        part of their long passages (`shared_passages`).
+        `evidence_text.py` beside this file makes a PDF's text whole (issue #823): the signs its
+        fonts lost, by the library folder's `_rows/_signs.jsonl` (`sign_survey.py` writes it),
+        the corrections printed elsewhere in the document, shown with the page they change, and
+        the pages where the PDF has running text that no passage holds (the summary's `text`;
+        `docs/personal-library.md`). The summary names its files without
         their folders.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
@@ -112,6 +118,7 @@ same file. Python 3.8+, standard library only.
 import argparse
 import datetime as dt
 import fnmatch
+import functools
 import gzip
 import hashlib
 import html
@@ -180,22 +187,72 @@ def is_heading(line, numbered_only=False):
     line = line.strip()
     if not line or len(line) > 90 or line.endswith((",", ";", ":")) and not NUMBERED_RE.match(line):
         return False
+    if line.endswith("-"):  # a word or a range goes on in the next line
+        return False
     if numbered_only and not NUMBERED_RE.match(line):
         return False
     return bool(HEADING_RE.match(line)) and len(line.split()) <= 14
 
 
+# How a sentence opens and what only a sentence has: a numbered recommendation whose first line
+# is short ("3. In workshops with a stalled widget" / "ABC cogs are oiled"), not a heading
+OPENS_RE = re.compile(
+    r"^[\w.]+\s+(?:In|For|If|When|Among|We|During|After|Before|With|Patients|People|Persons|"
+    r"Individuals|Adults|Children|Women|Men|All)\s(?:\S+\s+){4}"
+)
+VERB_RE = re.compile(
+    r"\b(?:is|are|was|were|be|has|have|should|may|can|must|recommend(?:s|ed)?|suggest(?:s|ed)?)\b"
+)
+
+
+SECTION_RE = re.compile(r"^\d+\.\d")
+TITLE_WORDS = 4  # a numbered line of at most so many words (its number one) is a title alone
+
+
+def opens_sentence(line):
+    """Whether a numbered line that another follows is a sentence's first line, not a heading: one
+    of a numbered list ("3."), as a section's number ("4.2") or a table's stands before a title."""
+    if LABEL_RE.match(line) or SECTION_RE.match(line):
+        return False
+    return bool(OPENS_RE.match(line + " ") or VERB_RE.search(line))
+
+
+GOES_ON_RE = re.compile(
+    r"(?:[,;]|\b(?:and|or|a|an|the|of|for|to|in|on|with|by|from|as|that|which))$"
+)
+
+
+def goes_on(line):
+    """Whether a numbered line alone in its paragraph is a sentence's first, by how it opens or
+    ends: the page set the rest apart."""
+    return opens_sentence(line) or bool(not LABEL_RE.match(line) and GOES_ON_RE.search(line))
+
+
+HYPHEN_RE = re.compile(r"(?<=(\w))- (?!(?:and|or|to)\b)(?=(\w))")
+
+
+def join_hyphens(text):
+    """`text`, its lines joined by a space, with each word broken across a line end whole. A
+    hyphen beside a figure is printed, not the line's: it stays ("75-", "100" is "75-100", never
+    "75100"), and so does one the next word hangs on to ("pre- and post-", "10- to 20-day")."""
+    return HYPHEN_RE.sub(lambda m: "" if (m[1] + m[2]).isalpha() else "-", text)
+
+
 def paragraphs(text, numbered_only=False):
     """[(heading or None, paragraph)] of plain text: paragraphs are separated by blank lines, a
-    word hyphenated across a line end is joined, and a heading line stands for what follows."""
+    word hyphenated across a line end is joined (`join_hyphens`), and a heading line stands for
+    what follows."""
     out, heading, lines = [], None, []
+    # the headings since the last paragraph; whether the last of them runs on in the next text
+    waiting, runs_on = [], False
 
     def close():
         if lines:
-            para = " ".join(lines)
-            para = re.sub(r"(\w)- (\w)", r"\1\2", para) if "- " in para else para
-            out.append((heading, " ".join(para.split())))
-            del lines[:]
+            # a heading with nothing under it, and a longer one whose text goes on in the next
+            # line, may be no heading: they stand in the text too
+            lines[:0] = waiting if runs_on else waiting[:-1]
+            out.append((heading, " ".join(join_hyphens(" ".join(lines)).split())))
+            del lines[:], waiting[:]
 
     raws = text.splitlines()
     for at, raw in enumerate(raws):
@@ -203,13 +260,24 @@ def paragraphs(text, numbered_only=False):
         after = raws[at + 1].strip() if at + 1 < len(raws) else ""
         if not line:
             close()
-        elif not lines and is_heading(line, numbered_only) and not after[:1].islower():
+        elif (
+            not lines
+            and is_heading(line, numbered_only)
             # a numbered line that runs on in lower case is a sentence ("17. For adults with
             # sepsis" / "we recommend …"), not a heading
+            and not after[:1].islower()
+            and not (numbered_only and after and opens_sentence(line))
+        ):
             heading = " ".join(line.split())
+            if numbered_only:
+                waiting.append(heading)
+                runs_on = goes_on(heading) or (bool(after) and len(heading.split()) > TITLE_WORDS)
         else:
             lines.append(line)
     close()
+    if waiting and not opens_sentence(waiting[-1]):
+        waiting.pop()  # the heading of what the next page opens with
+    out.extend((h, h) for h in waiting)
     return out
 
 
@@ -219,12 +287,49 @@ REFERENCES_HEAD_RE = re.compile(
 )
 
 
+# What an entry of a reference list has and a citation in running text ("Cogman et al., 2019")
+# has not: a year with its volume ("2014;370:", "2019. 38:", "2018. 403(5):"), an identifier or
+# address, an author by surname and initials in either order, or a range of pages
+ENTRY_RE = re.compile(
+    r"\b(?:19|20)\d{2}[a-z]?[.;,]?\s?(?:[A-Z][a-z]{2}[\s;]*)?\d{1,4}\s?(?:\([^()]{1,12}\))?\s?:"
+    r"|\bdoi\b|\bPMID\b|https?://|pubmed/"
+    r"|\b[A-Z][\w\u2019'-]+,?\s(?:[A-Z]\.?\s?-?){1,3}(?=[,;.]|\set\sal|\sand\b)"
+    r"|\b(?:[A-Z]\.[\s-]?){1,3}[A-Z][\w\u2019'-]+,"
+    r"|:\s?[A-Z]?\d+\s?[-\u2013\u2014]+\s?\d+"
+)
+ENTRY_SHARE = 0.03  # of a paragraph's words: a list has 0.05 or more, running text next to none
+# The words of a sentence, which a table's column of study names has not ("Cogman et al. (2019)")
+SAID_RE = re.compile(r"(?<![\w.-])(?!(?:et|al|and|van|von|de|der)\b)[a-z]{2,}")
+SAID_SHARE = 0.35
+LIST_STARTS_RE = re.compile(
+    r"\b(?:References?|REFERENCES?|Bibliography):?\s+[\[(]?1[\])]?\.?\s+(?=[A-Z])"
+)
+
+
 def is_references(heading, text):
     """Whether a paragraph belongs to a reference list (under such a heading, or dense with
-    citations): it names trials and drugs without saying anything of them, and is not indexed."""
+    citations and not running text that cites author and year): it names trials and drugs
+    without saying anything of them, and is not indexed."""
     if heading and REFERENCES_HEAD_RE.match(heading.strip()):
         return True
-    return len(REFERENCE_RE.findall(text)) >= max(4, len(text) // 250)
+    if len(REFERENCE_RE.findall(text)) < max(4, len(text) // 250):
+        return False
+    words = len(text.split())
+    return (
+        len(ENTRY_RE.findall(text)) >= ENTRY_SHARE * words
+        or len(SAID_RE.findall(text)) < SAID_SHARE * words
+    )
+
+
+def before_references(heading, text):
+    """The part of a paragraph that is indexed: all of it, nothing of a reference list
+    (`is_references`), and of a paragraph a list runs on from ("... References 1. Cogman A"),
+    what stands before the list."""
+    if not is_references(heading, text):
+        return text
+    m = LIST_STARTS_RE.search(text)
+    head = text[: m.start()].strip() if m else ""
+    return "" if not head or is_references(heading, head) else head
 
 
 def passages(blocks, size=PASSAGE):
@@ -241,8 +346,7 @@ def passages(blocks, size=PASSAGE):
             del parts[:]
 
     for page, heading, para in blocks:
-        if is_references(heading, para):
-            continue
+        para = before_references(heading, para)
         for piece in _pieces(para, size):
             if parts and ((page, heading) != where or length + len(piece) > size):
                 close()
@@ -274,7 +378,7 @@ def _pieces(para, size):
 
 # ---------------------------------------------------------------- screening what was read
 
-SCREEN_VERSION = 1  # in the folder's fingerprint: a changed screen rebuilds
+SCREEN_VERSION = 3  # in the folder's fingerprint: a changed screen rebuilds
 # What a PDF font without a mapping to Unicode leaves in the text: C0 and C1 control characters
 # and DEL; U+0009 to U+000D (tab, line feed, vertical tab, form feed, carriage return) are
 # white space and page breaks, not these (issue #684).
@@ -289,6 +393,7 @@ LOST_BEFORE_NUMBER_RE = re.compile("(?:" + CONTROL + "|" + LOST + r") ?(?=\d)")
 UNREADABLE_COUNT = 10  # a passage with at least this many lost characters ...
 UNREADABLE_SHARE = 0.03  # ... that are over this share of it is unmapped text: left out
 SHORT_PASSAGE = 40  # characters: shorter passages are counted (issue #686), not left out
+CHECK_SIGNS = 3  # signs read as another character that list a document under `check`
 CHECK_LOST = 10  # lost characters before a number that list a document under `check`
 SHARED_LONG = 300  # characters: a passage longer than this counts for `shared_passages`
 SHARED_SHARE = 0.3  # of the long passages of the document with fewer of them
@@ -296,8 +401,16 @@ SHARED_MIN = 5  # shared long passages below this are never a pair
 SHARED_DOCUMENTS = 4  # a long passage in more documents than this is boilerplate, not counted
 SHARED_LISTED = 40  # pairs the summary lists at most
 CHECK_LISTED = 60  # entries of one kind `check` lists at most; `check_not_listed` counts the rest
+NOT_INDEXED_LISTED = 40  # documents without their text the summary lists at most
 BIG_DB = 45 * 1024 * 1024  # bytes: `verify` notes a packed database over this (GitHub: 50 MB)
 REFUSED_DB = 100 * 1024 * 1024  # bytes: GitHub refuses a file of this size
+
+
+LOST_RUN_RE = re.compile("%s(?:[^\\w%s]*%s)+" % (LOST, LOST, LOST))
+LOST_LETTER_RE = re.compile(LOST + r"(?!\d)")
+UNREADABLE_WORD = 0.2  # of a word's characters: over this, lost, the word is unmapped text
+READ_WORD_RE = re.compile(r"[^\W\d_]{3,}")
+READ_WORDS = 8  # an unreadable passage with fewer whole words beside its unmapped text is left out
 
 
 def mark_lost(text):
@@ -318,21 +431,40 @@ def is_unreadable(text):
     return n >= UNREADABLE_COUNT and n > UNREADABLE_SHARE * len(text)
 
 
+def readable_part(text):
+    """What stands beside the unmapped text of an unreadable passage (`is_unreadable`), each
+    stretch of it as one LOST, or "" where that is next to nothing. Unmapped text is lost characters
+    side by side, or a word with several among its letters; one alone, or before a figure, is a
+    lost sign or bullet, and stays."""
+    text = LOST_RUN_RE.sub(LOST, mark_lost(text))
+    words = [
+        LOST if len(LOST_LETTER_RE.findall(w)) > max(1, UNREADABLE_WORD * len(w)) else w
+        for w in text.split(" ")
+    ]
+    text = LOST_RUN_RE.sub(LOST, " ".join(words)).strip()
+    said = len(READ_WORD_RE.findall(text))
+    return text if said >= max(READ_WORDS, lost_count(text)) else ""
+
+
 def screen_passages(found):
     """(kept, counts) of a document's passages [(locator, text)] (issues #684, #686). A passage
-    that is unreadable (`is_unreadable`) is left out. In any other, each control character
+    that is unreadable (`is_unreadable`) keeps what is readable of it (`readable_part`), and is
+    left out where that is next to nothing. In any other, each control character
     becomes LOST (`mark_lost`): which sign it stood for is never guessed. A passage that then
     repeats, word for word, one already kept of this document is left out. `counts` holds only
     what is not zero: `lost` (`characters`, the `passages` that hold them and how many stand
-    directly `before_number`), `unreadable_dropped`, `repeats_dropped`, `short` (kept passages
+    directly `before_number`), `unreadable_dropped`, `unreadable_cut` (kept in part), `repeats_dropped`,
+    `short` (kept passages
     under SHORT_PASSAGE characters). Counts only, never wording."""
     kept, seen = [], set()
     lost = {"characters": 0, "passages": 0, "before_number": 0}
-    counts = {"unreadable_dropped": 0, "repeats_dropped": 0, "short": 0}
+    counts = {"unreadable_dropped": 0, "unreadable_cut": 0, "repeats_dropped": 0, "short": 0}
     for locator, text in found:
         if is_unreadable(text):
-            counts["unreadable_dropped"] += 1
-            continue
+            text = readable_part(text)
+            counts["unreadable_cut" if text else "unreadable_dropped"] += 1
+            if not text:
+                continue
         locator, text = mark_lost(locator), mark_lost(text)
         if text in seen:
             counts["repeats_dropped"] += 1
@@ -448,46 +580,291 @@ def strip_running_lines(pages):
     ]
 
 
+# Signs put among a document's words while it is read and gone from its text (`settled`), as in
+# the plugin's shell reader (fetch_source.py): characters Unicode keeps for a program's own use.
+# A raised part, a lowered part, the end of either; the edge of a link or of a formula's number;
+# the brackets round a part of a formula.
+SUP, SUB, END, EDGE, OPEN, SHUT = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5"
+SIGNS_RE = re.compile("[\ufdd0-\ufdd5]")
+RAISED_FRACTION_RE = re.compile(  # 1<sup>1</sup>/<sub>2</sub>
+    r"(\d?)%s[\s%s]*(\d{1,3})[\s%s]*%s\s*(?:[/\u2215\u2044]\s*%s|\u2044)\s*(\d{1,3})(?!\d)"
+    % (SUP, EDGE, EDGE, END, SUB)
+)
+ONE_SIGN_RE = re.compile("%s%s*([0-9.]+|\\w)%s*%s" % (OPEN, EDGE, EDGE, SHUT))
+FIGURES_TOUCH_RE = re.compile(r"(?<=\d)[%s%s%s]+(?=\.?\d)" % (SUB, END, EDGE))
+SETTLED = {ord(c): None for c in SUB + END + EDGE + "\u00ad\u200b\u2060\ufeff"}
+SETTLED.update({ord(SUP): "^", ord(OPEN): "(", ord(SHUT): ")"})
+STRUCK = ("del", "s", "strike")  # a dose struck out is not the dose
+EMPTY, ABOVE, LEFT = "[empty]", "[as above]", "[as left]"  # what stands in a table's empty cell
+IMAGE = "[image]"  # a picture in a cell, or in the words of a journal's XML
+# an image that stands for a sign: its other text is that sign, or names it
+SIGN_ALT_RE = re.compile(
+    r"(?:[^\w\s]{1,3}|(?:is )?(?:(?:less|greater|more|fewer) than(?: or equal(?: to)?)?|equals?(?: to)?"
+    r"|at least|at most|approximately|plus|minus|plus or minus|times|micro|mu|alpha|beta|gamma))\Z",
+    re.I,
+)
+CELL_LONG, SPANNED = 2000, 20000  # a cell too long for a row; cells spans may add to a table
+
+
+def settled(text):
+    """`text` on one line with the signs above settled: "1 1/2" for a fraction of raised and
+    lowered figures, "^" before any other raised part, a space where two figures touch that are
+    not one number (a note's number and a dose), and characters that show nothing gone."""
+    if SIGNS_RE.search(text):
+        text = RAISED_FRACTION_RE.sub(
+            lambda m: "%s%s/%s%s" % (m.group(1) and m.group(1) + " ", m.group(2), m.group(3), EDGE),
+            text,
+        )
+        text = FIGURES_TOUCH_RE.sub(" ", ONE_SIGN_RE.sub(EDGE + r"\1" + EDGE, text))
+    return " ".join(text.translate(SETTLED).split())
+
+
+def image_sign(alt):
+    """What an image says in place of a sign (its other text), or None when it is a picture."""
+    alt = " ".join(str(alt or "").split())
+    if not SIGN_ALT_RE.match(alt):
+        return None
+    return alt if len(alt) < 4 else " %s " % alt
+
+
+def struck_by_style(style):
+    return "line-through" in str(style or "").lower()
+
+
+def cell_span(value):
+    """How many columns or rows a cell takes, as the document writes it."""
+    value = str(value or "").strip()
+    return min(int(value) or 1000, 1000) if re.match(r"[0-9]{1,5}\Z", value) else 1
+
+
+def table_lines(rows):
+    """The lines of a table, " | " between cells, from its rows [(group, [(text, columns, rows
+    it takes)])] (group: its head, a body or its foot, which no cell reaches out of): a cell
+    with nothing in it, and one that a cell above or to the left stretches over, say so, so
+    that a dose stays under its own heading; "" for a row without a word. None for a table of one
+    column, which only lays out the page, one with a cell too long for a row, and one stretched
+    past SPANNED."""
+    if all(len(cells) < 2 for _, cells in rows):
+        return None
+    if any(len(text) > CELL_LONG for _, cells in rows for text, _, _ in cells):
+        return None
+    out, held, group, added = [], {}, None, 0
+    for now, cells in rows:
+        if now != group:
+            group, held = now, {}
+        line = []
+        # a cell across the whole of a table ("Adults") is said once
+        alone = len(cells) == 1 and not held and cells[0][2] == 1
+        for text, wide, down in cells:
+            while len(line) in held:
+                line.append(ABOVE)
+            for step in range(1 if alone else wide):
+                if down > 1:
+                    held[len(line)] = down
+                line.append(LEFT if step else text.replace(" | ", " \u00a6 ") or EMPTY)
+                added += bool(step)
+                if added > SPANNED:
+                    return None
+        while len(line) in held:
+            line.append(ABOVE)
+        added += line.count(ABOVE)
+        if added > SPANNED:
+            return None
+        held = {at: left - 1 for at, left in held.items() if left > 1}
+        out.append(" | ".join(line) if any(text for text, _, _ in cells) else "")
+    return out
+
+
 class _Html(HTMLParser):
     SKIP = ("script", "style", "nav", "footer", "header", "noscript", "svg", "form")
+    NO_WORDS = ("script", "style", "noscript", "svg")  # of these, what is skipped in a cell too
     BLOCK = ("p", "li", "td", "th", "div", "section", "article", "blockquote", "tr", "br", "dd")
     HEAD = ("h1", "h2", "h3", "h4", "h5")
+    PARTS = ("table", "thead", "tbody", "tfoot", "caption")
+    VOID = ("img", "br", "hr", "input", "wbr", "col", "area", "link", "meta", "source")
+    NEXT_ENDS = ("p", "li", "td", "th", "tr", "dd")  # the next of its kind ends one left open
+    HEADING = "heading"  # in a block's place for a page: a heading in a table's cell
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.blocks, self.heading, self.text, self.skip, self.in_head = [], None, [], 0, False
+        self.blocks, self.heading, self.text, self.in_head = [], None, [], False
+        self.skip = []  # the open elements that are not read
+        self.tables = []  # the open ones: {"start", "rows", "cell", "group", "plain"}
+        self.formula = []  # the open elements of a formula, read whole when it ends
+        self.struck = []  # elements struck out by their style: [name, how many of it are open]
+
+    def in_cell(self):
+        return bool(self.tables) and self.tables[-1]["cell"] is not None
 
     def close_block(self):
-        text = " ".join("".join(self.text).split())
+        self.end_formula()
+        text = settled("".join(self.text))
         self.text = []
-        if text and self.in_head:
+        if text == MARKS["del"][0].strip():  # a row or a part struck out: of its first words
+            self.text = [MARKS["del"][0]]
+        elif text and self.in_head and self.in_cell():
+            # the words of the cell, or, where the table only lays out the page, a heading
+            self.blocks.append((self.HEADING, self.heading, text))
+        elif text and self.in_head:
             self.heading = text[:120]
         elif text:
             self.blocks.append((None, self.heading, text))
 
+    def end_cell(self):
+        """The cell that is open ends: its blocks' texts are its text."""
+        table = self.tables[-1]
+        if table["cell"] is not None:
+            at, wide, down = table["cell"]
+            text = "; ".join(b[2] for b in self.blocks[at:])
+            table["rows"][-1]["cells"].append((text, wide, down))
+            table["rows"][-1]["blocks"].append((at, len(self.blocks)))
+            table["cell"] = None
+
+    def table(self, tag, attrs):
+        """A table, a part of one, a row or a cell begins."""
+        if tag == "table":
+            if self.tables:
+                self.tables[-1]["plain"] = True  # it lays out the page
+            self.tables.append(
+                {"start": len(self.blocks), "rows": [], "cell": None, "group": 0, "plain": False}
+            )
+            return
+        if not self.tables:
+            return
+        table = self.tables[-1]
+        self.end_cell()
+        if tag == "tr" or tag in ("td", "th") and not table["rows"]:
+            row = {"group": table["group"], "heading": self.heading, "cells": [], "blocks": []}
+            table["rows"].append(row)
+        if tag in ("td", "th"):
+            told = dict(attrs)
+            spans = cell_span(told.get("colspan")), cell_span(told.get("rowspan"))
+            table["cell"] = (len(self.blocks),) + spans
+        elif tag in self.PARTS:
+            table["group"] += 1
+
+    def end_table(self):
+        """The table that ends is one block a row, in the place of its cells' blocks; what stands
+        in no cell (its caption) stays where it is."""
+        self.end_cell()
+        table = self.tables.pop()
+        rows, at = table["rows"], table["start"]
+        lines = None if table["plain"] else table_lines([(r["group"], r["cells"]) for r in rows])
+        out = []
+        if lines is not None:
+            for row, line in zip(rows, lines):
+                for start, end in row["blocks"]:
+                    out += self.blocks[at:start]
+                    at = end
+                if line:
+                    out.append((None, row["heading"], line))
+        elif not self.tables:  # the headings in its cells are the page's
+            seen = False
+            for page, heading, text in self.blocks[at:]:
+                if page == self.HEADING:
+                    self.heading, seen = text[:120], True
+                else:
+                    out.append((page, self.heading if seen else heading, text))
+            at = len(self.blocks)
+        self.blocks[table["start"] :] = out + self.blocks[at:]
+
+    def end_formula(self):
+        if self.formula:
+            self.text.append(shown_text(self.formula[0]))
+            self.formula = []
+
+    def end_struck(self):
+        self.struck[-1][1] -= 1
+        if not self.struck[-1][1]:
+            self.struck.pop()
+            self.text.append("]")
+
+    def image(self, alt):
+        """An image: the sign it stands for, and in a cell, where a tick may be the whole of
+        it, that there is one. Any other shows nothing."""
+        sign = image_sign(alt)
+        if sign:
+            self.text.append(sign)
+        elif self.in_cell():
+            alt = re.sub(r"[\[\]]", "", " ".join((alt or "").split())[:60])
+            self.text.append(" [image: %s] " % alt if alt else " %s " % IMAGE)
+
     def handle_starttag(self, tag, attrs):
+        tag = tag.rpartition(":")[2]
+        if self.struck and tag == self.struck[-1][0]:
+            if tag in self.NEXT_ENDS:
+                self.end_struck()
+            else:
+                self.struck[-1][1] += 1
         if tag in self.SKIP:
-            self.skip += 1
-        elif tag in self.BLOCK or tag in self.HEAD:
+            if self.skip or tag in self.NO_WORDS or not self.in_cell():
+                if tag == "svg" and not self.skip:
+                    self.image("")
+                self.skip.append(tag)
+        elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = tag in self.HEAD
+            if tag in self.PARTS + ("tr", "td", "th"):
+                self.table(tag, attrs)
+        elif self.skip:
+            pass
+        elif self.formula or tag == "math":
+            el = ET.Element(tag, {k: v or "" for k, v in attrs})
+            if self.formula:
+                self.formula[-1].append(el)
+            self.formula.append(el)
+        elif tag == "img":
+            self.image(dict(attrs).get("alt"))
+        elif tag in MARKS:
+            self.text.append(MARKS[tag][0])
+        if not self.skip and tag not in self.VOID and struck_by_style(dict(attrs).get("style")):
+            self.struck.append([tag, 1])
+            self.text.append("[struck out: ")
 
     def handle_endtag(self, tag):
+        tag = tag.rpartition(":")[2]
+        if self.struck and tag == self.struck[-1][0]:
+            self.end_struck()
         if tag in self.SKIP:
-            self.skip = max(0, self.skip - 1)
-        elif tag in self.BLOCK or tag in self.HEAD:
+            if tag in self.skip:
+                while self.skip.pop() != tag:
+                    pass
+        elif tag in self.BLOCK or tag in self.HEAD or tag in self.PARTS:
             self.close_block()
             self.in_head = False
+            if self.tables and tag == "table":
+                self.end_table()
+            elif self.tables and tag in ("td", "th", "tr"):
+                self.end_cell()
+        elif self.skip:
+            pass
+        elif self.formula:
+            if tag == "math":
+                self.end_formula()
+            elif tag in [el.tag for el in self.formula]:
+                while self.formula.pop().tag != tag:
+                    pass
+        elif tag in MARKS:
+            self.text.append(MARKS[tag][1])
 
     def handle_data(self, data):
-        if not self.skip:
+        if self.skip:
+            return
+        if not self.formula:
             self.text.append(data)
+        elif len(self.formula[-1]):
+            self.formula[-1][-1].tail = (self.formula[-1][-1].tail or "") + data
+        else:
+            self.formula[-1].text = (self.formula[-1].text or "") + data
 
 
 def html_blocks(text):
     p = _Html()
     p.feed(text)
+    p.close()
     p.close_block()
+    while p.tables:  # a table the page never ends
+        p.end_table()
     return p.blocks
 
 
@@ -495,10 +872,112 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
+# what stands before and after the words of an element
+MARKS = {
+    "sup": (SUP, END),  # 10^9/L: a raised figure is not the next digit
+    "sub": (SUB, END),
+    "a": (EDGE, EDGE),  # a reference's number is not the dose before it
+    "xref": (EDGE, EDGE),
+    "mn": (EDGE, EDGE),
+    "msqrt": ("\u221a" + OPEN, SHUT),
+    "mroot": ("", ")"),  # the third root of 8 is 8^(1/3)
+}
+MARKS.update((name, ("[struck out: ", "]")) for name in STRUCK)
+# in a formula (MathML), what stands before the second or third part of each of these
+FORMULA_SIGNS = {
+    "mfrac": {2: "/"},
+    "msup": {2: "^"},
+    "msubsup": {3: "^"},
+    "mroot": {2: "^(1/"},
+}
+FORMULA_GROUPS = ("mrow", "mstyle", "mpadded", "mfrac")  # may hold several signs: in brackets
+FORMULA_AGAIN = ("annotation", "annotation-xml")  # the formula written a second time
+# elements of a journal's XML that stand apart from the words beside them
+APART = (
+    "p",
+    "title",
+    "list-item",
+    "def-item",
+    "term",
+    "def",
+    "break",
+    "td",
+    "th",
+    "tr",
+    "row",
+    "entry",
+)
+SHOWN_DEPTH = 100  # elements inside each other whose signs are read; deeper, the bare text
+
+
+def shown_text(el, depth=0):
+    """An element's text with the signs its layout stands for, as the plugin's shell reader
+    writes them (fetch_source.py), still to be settled (`settled`): `^` before a raised part,
+    `/` in a fraction, a root's sign, brackets round a part of several signs, a space between a
+    whole number and its fraction. A formula given in several forms is read once."""
+    if depth > SHOWN_DEPTH:
+        return "".join(el.itertext())
+    name = _local(el.tag)
+    signs = FORMULA_SIGNS.get(name)
+    before, after = MARKS.get(name, (" ", " ") if name in APART else ("", ""))
+    if name == "mfenced":
+        before, after = el.get("open", "("), el.get("close", ")")
+    if struck_by_style(el.get("style")):
+        before, after = before + MARKS["del"][0], MARKS["del"][1] + after
+    kinds = {_local(x.tag) for x in el.iter()} if name == "alternatives" else ()
+    again = ("tex-math",) if "math" in kinds else ()
+    again += ("inline-graphic",) if "math" in kinds or "tex-math" in kinds else ()
+    out = [before, el.text or ""]
+    for n, child in enumerate(el, 1):  # the parser leaves comments out
+        kind = _local(child.tag)
+        if kind not in FORMULA_AGAIN and kind not in again:
+            if kind == "inline-graphic":
+                text = image_sign("".join(child.itertext())) or " %s " % IMAGE
+            else:
+                text = shown_text(child, depth + 1)
+            if signs:
+                text = signs.get(n, "") + (OPEN + text + SHUT if kind in FORMULA_GROUPS else text)
+            elif name == "mfenced" and n > 1:
+                text = "," + text
+            out.append(text)
+        out.append(child.tail or "")
+    return "".join(out + [after])
+
+
+def jats_cell(cell, text_of):
+    """(text, columns, rows it takes) of a cell of a journal's table, HTML's or OASIS's."""
+    text = text_of(cell)
+    if not text and any(_local(x.tag) == "graphic" for x in cell.iter()):
+        text = IMAGE
+    more = cell.get("morerows") or ""  # OASIS counts the rows beyond its own
+    down = int(more) + 1 if re.match(r"[0-9]{1,3}\Z", more) else cell_span(cell.get("rowspan"))
+    return text, cell_span(cell.get("colspan")), down
+
+
+def jats_table(table, text_of):
+    """The rows of a journal's table (`table_lines`), or, where it is not laid out (a table in
+    it, cells placed by a column's name), each row's cells as they come."""
+    rows, group, plain = [], 0, False
+    for part in table.iter():
+        name = _local(part.tag)
+        group += name in ("thead", "tbody", "tfoot")
+        plain = plain or name == "table" and part is not table or part.get("namest") is not None
+        if name in ("tr", "row"):
+            cells = [c for c in part if _local(c.tag) in ("td", "th", "entry")]
+            rows.append((group, [jats_cell(c, text_of) for c in cells]))
+    lines = None if plain else table_lines(rows)
+    if lines is None:
+        lines = [
+            " | ".join(text or EMPTY for text, _, _ in cells) if any(c[0] for c in cells) else ""
+            for _, cells in rows
+        ]
+    return lines
+
+
 def jats_blocks(data):
     """[(None, heading, paragraph)] of a JATS article (the full text Europe PMC gives): its
-    abstract and body by section, the section titles joined as the heading; tables as one line
-    per row. Raises ValueError on XML that is not read (entities, not well formed)."""
+    abstract and body by section, the section titles joined as the heading; tables and lists of
+    terms as one line per row. Raises ValueError on XML that is not read (entities, not well formed)."""
     if re.search(rb"<!ENTITY", data, re.I):
         raise ValueError("the XML declares entities: not read")
     try:
@@ -508,7 +987,7 @@ def jats_blocks(data):
     out = []
 
     def text_of(el):
-        return " ".join("".join(el.itertext()).split())
+        return settled(shown_text(el))
 
     def walk(el, trail):
         for child in el:
@@ -520,13 +999,17 @@ def jats_blocks(data):
                 text = text_of(child)
                 if text:
                     out.append((None, " › ".join(trail[-2:]) or None, text))
-            elif name in ("table-wrap", "boxed-text", "list", "disp-quote"):
+            elif name in ("table-wrap", "boxed-text", "list", "def-list", "disp-quote"):
                 label = next((text_of(c) for c in child if _local(c.tag) in ("label", "title")), "")
-                rows = [
-                    " ".join(t for t in (text_of(c) for c in r) if t) or text_of(r)
-                    for r in child.iter()
-                    if _local(r.tag) in ("tr", "list-item")
-                ]
+                rows, laid = [], set()  # laid: what stands in a table, read with its row
+                for r in child.iter():
+                    if id(r) in laid:
+                        continue
+                    if _local(r.tag) == "table":
+                        laid.update(id(x) for x in r.iter())
+                        rows += jats_table(r, text_of)
+                    elif _local(r.tag) in ("list-item", "def-item"):
+                        rows.append(text_of(r))
                 where = " › ".join((trail + [label] if label else trail)[-2:]) or None
                 for row in rows or [text_of(child)]:
                     if row:
@@ -538,15 +1021,19 @@ def jats_blocks(data):
     return out
 
 
-def document_blocks(path, run=subprocess.run, module=None, reading=None):
+def document_blocks(path, run=subprocess.run, module=None, reading=None, as_read=None):
     """[(page or None, heading or None, paragraph)] of one document, by its file type (a PDF's
     pages read by `pdf_pages`, with `module`'s sign fixes where it is given). A control
-    character in a page or a text file is read as LOST (`mark_lost`, issue #684)."""
+    character in a page or a text file is read as LOST (`mark_lost`, issue #684). `as_read`, a
+    list, gets a PDF's pages as they were read: (whole, without their running lines)."""
     kind = os.path.splitext(path)[1].lower()
     if kind == ".pdf":
         out = []
         pages = [mark_lost(page) for page in pdf_pages(path, run, module, reading)]
-        for n, page in enumerate(strip_running_lines(pages), 1):
+        bare = strip_running_lines(pages)
+        if as_read is not None:
+            as_read[:] = zip(pages, bare)
+        for n, page in enumerate(bare, 1):
             heading = out[-1][1] if out else None
             for h, para in paragraphs(page, numbered_only=True):
                 heading = h or heading
@@ -637,6 +1124,25 @@ def rows_module():
     return _ROWS[path]
 
 
+TEXT_FILE = "evidence_text.py"  # signs, corrections and missing text (issue #823)
+TEXT_KEPT = ("_signs.jsonl", "_corrections.jsonl")  # what it reads in the library's _rows
+_TEXT = {}
+
+
+def text_module():
+    """evidence_text.py from beside this file, or None when it is not there: the build then
+    reads a page as it did before (the summary's `text_note` says so)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), TEXT_FILE)
+    if path not in _TEXT:
+        module = None
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("evidence_text", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _TEXT[path] = module
+    return _TEXT[path]
+
+
 SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 EDITIONS_FILE = "passage_editions.py"  # the successors on record, as the passage pass reads them
 _EDITIONS = {}
@@ -707,6 +1213,11 @@ def has_fts5():
         return False
 
 
+def is_signs_note(locator):
+    module = text_module()
+    return module is not None and str(locator or "").endswith(" \u00b7 " + module.SIGNS_NOTE)
+
+
 def write_db(path, header, rows, abbreviations=()):
     """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
     the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
@@ -756,7 +1267,11 @@ def write_db(path, header, rows, abbreviations=()):
         )
         db.executemany(
             "insert into passages_fts(rowid, folded) values(?, ?)",
-            [(n + 1, lf.fold_text(r[2])) for n, r in enumerate(lines)],
+            # a note on a page's signs is read with its page, and is no answer to a search
+            [
+                (n + 1, "" if is_signs_note(r[1]) else lf.fold_text(r[2]))
+                for n, r in enumerate(lines)
+            ],
         )
         db.execute("insert into passages_fts(passages_fts) values('optimize')")
         db.executemany(
@@ -835,10 +1350,10 @@ def blueprint_path(given=None):
     return None
 
 
-def blueprint_points(blueprint):
+def blueprint_points(blueprint, every=False):
     """[(subtopic, n, point, tags)] of a blueprint in its JSON form ({domain: {"subtopics":
     {topic: {subtopic: {"label", "points"}}}}}), in its order; a sub-topic marked retired is
-    left out, and so is a point that cites no guideline."""
+    left out, and so is a point that cites no guideline (with `every` it is listed, no tags)."""
     out = []
     for domain in blueprint.values():
         if not isinstance(domain, dict):
@@ -852,7 +1367,7 @@ def blueprint_points(blueprint):
                 for n, point in enumerate(sub.get("points") or [], 1):
                     m = POINT_TAGS_RE.search(point or "")
                     tags = [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
-                    if tags:
+                    if tags or every:
                         out.append((sid, n, point, tags))
     return out
 
@@ -872,7 +1387,12 @@ def point_words(point):
 
 def tag_key(tag):
     """A guideline tag as the engine compares it (evidence.py's `_tag_key`)."""
-    return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
+    return _tag_key(str(tag or ""))
+
+
+@functools.lru_cache(maxsize=None)  # a few hundred tags, asked of every claim of the bank
+def _tag_key(tag):
+    return " ".join(re.sub(r"[^\w]+", " ", tag.casefold()).split())
 
 
 def _sections_holding(db, within, words):
@@ -1065,9 +1585,10 @@ def build_cards(
     editions = editions or {}
     db = sqlite3.connect(db_path)
     try:
-        by_tag = {}
+        by_tag, entries = {}, []
         for n, data in db.execute("select id, json from documents order by id"):
             doc = json.loads(data)
+            entries.append(doc)
             for t in [doc.get("tag")] + list(doc.get("also") or []):
                 if t:
                     by_tag.setdefault(tag_key(t), []).append(n)
@@ -1091,7 +1612,13 @@ def build_cards(
                 rows.append(lf.card_row(fields, text, rank=rank, matched=matched))
             return rows
 
-        listed = blueprint_points(blueprint)
+        # a point's guidelines: those it cites and those its records link to it (issue #797)
+        sources = lf.PointSources(entries, lambda tag: editions.get(tag_key(tag)))
+        listed = [
+            (sid, n, point, sources.guidelines("%s#%d" % (sid, n), tags))
+            for sid, n, point, tags in blueprint_points(blueprint, every=True)
+        ]
+        listed = [x for x in listed if x[3]]
         # issue #364: the points of a sub-topic that cite a guideline, and the candidates each
         # is offered (made when a neighbour's answer wants them), for widening
         neighbours, offered = {}, {}
@@ -1202,7 +1729,8 @@ def build_cards(
                     report["no_document"] += 1
                     missing[newest or tag] = missing.get(newest or tag, 0) + 1
                     continue
-                documents = [d for d in documents if d in with_rows]
+                # of the documents under one tag, only those that may stand for it (#797)
+                documents = [d for d in documents if d in with_rows and sources.gives_guidance(d)]
                 if not documents:
                     report["no_rows"] += 1
                     continue
@@ -1636,8 +2164,10 @@ def library_fingerprint(folder):
     told.update(("screen %d\n" % SCREEN_VERSION).encode())
     # the row parsers as they are now: a new family, or a parser that reads better, rebuilds
     rows_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
-    # and the library's format as it is now (ADR 0029): a row that holds more rebuilds
-    for path in (rows_path, lf.__file__):
+    # and what mends a page's text (issue #823); and the library's format as it is now (ADR
+    # 0029): a row that holds more rebuilds
+    text_path = os.path.join(os.path.dirname(rows_path), TEXT_FILE)
+    for path in (rows_path, text_path, lf.__file__):
         if os.path.isfile(path):
             with open(path, "rb") as f:
                 told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
@@ -1647,7 +2177,8 @@ def library_fingerprint(folder):
         dirs.sort()
         for name in sorted(files):
             # the paraphrases (evidence_export.py) build nothing; the settled rows do (#358)
-            if not name.endswith(lf.AI_SUFFIX) and name != lf.SETTLED_FILE:
+            # and so do the signs and corrections kept there (#823)
+            if not name.endswith(lf.AI_SUFFIX) and name not in (lf.SETTLED_FILE,) + TEXT_KEPT:
                 continue
             st = os.stat(os.path.join(base, name))
             rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
@@ -1666,6 +2197,40 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
+def whole_text(whole, blocks, found, notes, as_read, doc, kept, told):
+    """A PDF's passages `found` with what `whole` (evidence_text.py) adds to them (issue #823):
+    each page's note on its doubtful signs and the corrections printed elsewhere for it, after
+    the page's own. `told` gets the counts of both and the pages where running text is
+    `missing`: in the PDF's own reading and in no passage."""
+    printed = whole.raw_blocks([bare for _, bare in as_read], join_hyphens)
+    signs = (kept.get("signs") or {}).get(doc.get("sha")) or []
+    if signs:
+        printed = whole.mend_blocks(printed, signs)[0]
+    missing = whole.missing_text(
+        printed,
+        [(page_of(loc), text) for loc, text in found]
+        + [(page, title) for page, title, _ in blocks if title and not opens_sentence(title)],
+    )
+    if missing:
+        told["missing"] = [[page, words] for page, words in sorted(missing.items())]
+    mine = (kept.get("corrections") or {}).get(doc.get("sha")) or []
+    added, shown = whole.correction_passages(blocks, mine, [page for page, _ in as_read])
+    if shown:
+        told["corrections"] = shown
+    added += [(page, "p. %d \u00b7 %s" % (page, whole.SIGNS_NOTE), text) for page, text in notes]
+    if not added:
+        return found
+    out = [(page_of(loc) or 0, 0, n, loc, text) for n, (loc, text) in enumerate(found)]
+    out += [(page, 1, n, loc, text) for n, (page, loc, text) in enumerate(added)]
+    return [(loc, text) for _, _, _, loc, text in sorted(out)]
+
+
+def page_of(locator):
+    """The PDF page a passage's locator names ("p. 12 \u00b7 4.2 Oiling"), or None."""
+    m = re.match(r"p\. (\d+)", locator or "")
+    return int(m.group(1)) if m else None
+
+
 def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     """(doc, passages, rows, abbreviations) of one document of a library folder, the `n`th of
     the header: `doc` (its header entry, with its `sha`) with what its reading found, its
@@ -1677,12 +2242,22 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     `build_library` runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
     reading = module.Reading(run) if module is not None else None
+    whole, as_read = text_module(), []
+    lines_kept = (kept.get("text") or {}) if whole is not None else {}
+    signs = (lines_kept.get("signs") or {}).get(doc.get("sha")) or []
     try:
-        blocks = document_blocks(path, run, module, reading)
+        blocks = document_blocks(path, run, module, reading, as_read)
+        told, notes, before = {}, [], blocks
+        if signs:
+            blocks, told["signs"], notes = whole.mend_blocks(blocks, signs)
         found, screen = screen_passages(passages(blocks))
+        if as_read and whole is not None:
+            found = whole_text(whole, before, found, notes, as_read, doc, lines_kept, told)
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]
         return doc, [], [], []
+    if told:
+        doc["text"] = told
     if screen:
         doc["screen"] = screen
     doc["passages"] = len(found)
@@ -1699,14 +2274,25 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     texts = [[n, locator, text] for locator, text in found]
     if module is None:
         return doc, texts, [], []
+    garbled = {
+        "flat_powers": sum(module.flat_powers(text) for _, text in found),
+        "odd_signs": sum(module.odd_signs(text) for _, text in found),
+    }
     lines, report = module.read_guideline(path, doc["tag"], kept, reading, doc["sha"], n)
     entries = report.pop("abbreviations")
     doc.update(report)
+    if signs:  # after everything that is kept by a row's wording has been done by it
+        mended = whole.mend_rows(lines, signs)
+        if mended:
+            doc["text"]["signs"]["rows"] = mended
     # a row keeps its wording (its answers are kept by it): one with a lost character is
     # counted, for the person to read on its page (issue #684)
-    lost = sum(1 for line in lines if lost_count(line[2]))
-    if lost:
-        doc.setdefault("screen", {})["rows_lost"] = lost
+    garbled["rows_lost"] = sum(1 for line in lines if lost_count(line[2]))
+    garbled["rows_garbled"] = sum(
+        1 for line in lines if module.flat_powers(line[2]) or module.odd_signs(line[2])
+    )
+    if any(garbled.values()):
+        doc.setdefault("screen", {}).update((k, n) for k, n in garbled.items() if n)
     return doc, texts, lines, entries
 
 
@@ -1748,8 +2334,12 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     each in a process of its own (`index_document`); the index is the same as read in turn."""
     module = rows_module() if rows is False else rows
     kept, problems = module.kept_answers(folder) if module is not None else ({}, {})
+    whole, text_problems = text_module(), []
+    if whole is not None:
+        kept = dict(kept)
+        kept["text"], text_problems = whole.kept_lines(os.path.join(folder, lf.AI_FOLDER))
     settled, settled_problems = kept.get("settled") or {}, problems.get("settled") or []
-    listed, ignore = {}, []
+    listed, ignore, dated = {}, [], False
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
         with open(manifest, encoding="utf-8") as f:
@@ -1758,10 +2348,14 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             if isinstance(d, dict) and d.get("file"):
                 listed[str(d["file"]).replace(os.sep, "/")] = d
         ignore = [str(p) for p in told.get("ignore") or []]
+        dated = bool(told.get(lf.RECORDS_MARK))
+    recorded = {d["sha"]: d for d in listed.values() if isinstance(d.get("sha"), str)}
     # the documents in their order, each file once (by its hash): what is to be read, and the
     # second copies of a file, put on the first's entry once it has been read
     documents, tasks, copies, by_sha = [], [], [], {}
-    for rel in library_files(folder, ignore):
+    # of two copies of a file, the one its record names comes first (#797)
+    files = sorted(library_files(folder, ignore), key=lambda x: not listed.get(x, {}).get("sha"))
+    for rel in files:
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
         # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list
@@ -1782,6 +2376,7 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             documents.append(doc)
             doc["error"] = (str(e) or type(e).__name__)[:160]
             continue
+        lf.record_onto(doc, recorded.get(doc["sha"], told), dated)  # type and links (#797)
         first = by_sha.get(doc["sha"])
         if first is not None:  # one document under two tags: indexed once, found by either
             copies.append((first, doc["tag"], rel))
@@ -1825,6 +2420,19 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             # answers for a file no longer in the folder (a new edition): stale
             "no_document": sorted(k for k in settled if k.split(":", 1)[0] not in shas),
         }
+    if whole is None:
+        header["text_note"] = "%s is not beside evidence_index.py: no signs mended" % TEXT_FILE
+    else:
+        header["text"] = {
+            "problems": text_problems[:20],
+            # PDFs no one has looked at for signs that the text lacks (sign_survey.py)
+            "unsurveyed": sorted(
+                d["file"]
+                for d in documents
+                if d["file"].lower().endswith(".pdf")
+                and d.get("sha") not in kept["text"]["surveyed"]
+            ),
+        }
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
     else:
@@ -1849,6 +2457,8 @@ def looks_wrong(doc, found):
     m = NOT_THE_GUIDELINE_RE.search(start)
     if m:
         return "its first page reads as %s: is it the full document?" % m.group(0).lower()
+    if lf.LIBRARY_TYPES.get(doc.get("type"), 1) > 1:  # an article is short (issue #797)
+        return None
     if doc.get("tag") and doc.get("pages") and doc["pages"] < SHORT_GUIDELINE:
         return "%d pages under a guideline tag: is it the full document?" % doc["pages"]
     return None
@@ -1925,6 +2535,19 @@ def fold(text):
     return t
 
 
+TITLE_NOTE_RE = re.compile(r"<sup>[^\w<]*</sup>|<sup\s*/>", re.I)  # a title's footnote marks
+TITLE_TAG_RE = re.compile(
+    r"</?(?:i|b|u|em|strong|sub|sup|sc|italic|bold|underline|span)(?:\s[^<>]*)?/?>", re.I
+)
+
+
+def title_text(title):
+    """A title as Europe PMC gives it, without its markup ("<i>Widgetia</i>", "H<sub>2</sub>",
+    a footnote's mark raised after it): as it is shown and as `expect` words are looked for."""
+    text = TITLE_NOTE_RE.sub("", html.unescape(str(title or "")))
+    return " ".join(TITLE_TAG_RE.sub("", text).split())
+
+
 def find_record(source, get):
     """(record, candidates) for a source given by the words its title holds (`expect`) and its
     year: Europe PMC is searched by title within a year of it, and the record taken is one whose
@@ -1955,7 +2578,7 @@ def find_record(source, get):
             break
     fits = []
     for r in results:
-        title = " ".join(html.unescape(str(r.get("title") or "")).split())
+        title = title_text(r.get("title"))
         if NOT_THE_DOCUMENT_RE.search(title) or not all(fold(w) in fold(title) for w in words):
             continue
         y = str(r.get("pubYear") or "")
@@ -1978,17 +2601,112 @@ def licence_of(record):
     return " ".join(str(record.get("license") or "").lower().replace("_", " ").split())
 
 
+def no_answer(error):
+    """Whether a source's failure is Europe PMC not answering (a dropped or slow connection, a
+    busy server, a page that is not its JSON), not an answer about the source (HTTP 404)."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return isinstance(error, (OSError, json.JSONDecodeError))
+
+
+def kept_document(source, previous, licences):
+    """(document, [[locator, text]]) of the build before (`previous`: its header and rows) for a
+    source that gave no answer this time, or None: the same tag and identifiers (a source
+    corrected since is another one), a title that holds its `expect` words, and any text under a
+    licence this build allows. `kept_from` is the day of the build that read it."""
+    header, rows = previous
+    for n, doc in enumerate(header["documents"]):
+        if doc.get("tag") != source.get("tag"):
+            continue
+        # no answer then either, and nothing kept from before it: there is nothing to keep
+        if doc.get("error") and doc.get("unanswered") and not doc.get("kept_from"):
+            continue
+        if any(source.get(k) and source[k] != doc.get(k) for k in ("doi", "pmcid")):
+            continue
+        if any(
+            fold(w) not in fold(title_text(doc.get("title"))) for w in source.get("expect") or []
+        ):
+            continue
+        if doc.get("passages") and doc.get("licence") not in licences:
+            continue
+        return (
+            dict(doc, kept_from=doc.get("kept_from") or header.get("built"), unanswered=True),
+            [r[1:3] for r in rows if r[0] == n],
+        )
+    return None
+
+
+def ask_europe_pmc(source, doc, get, pause, sleep, licences):
+    """What Europe PMC says of one source, written into its `doc`; returns its passages. Its
+    text is kept only under a licence of `licences`, and only when the record's title holds
+    every word of the source's `expect`. Raises OSError or ValueError when it cannot be asked."""
+    if source.get("doi") or source.get("pmcid"):
+        record = europe_pmc_record(source, get)
+    else:
+        record, doc["candidates"] = find_record(source, get)
+        doc["resolved"] = "search"
+        found = {k: record[k] for k in ("doi", "pmcid") if record and record.get(k)}
+        if found:  # the search's light record names no licence: ask for the full one
+            record = europe_pmc_record(found, get) or record
+    sleep(pause)
+    if not record:
+        doc["error"] = "not found at Europe PMC"
+        if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
+            doc["url"] = "https://doi.org/%s" % doc["doi"]
+        return []
+    title = title_text(record.get("title"))
+    missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
+    if missing:
+        doc["error"] = "another paper by its title (%s): %s" % (", ".join(missing), title[:90])
+        return []
+    doc["title"] = title or doc["title"]
+    year = str(record.get("pubYear") or "")
+    doc["year"] = int(year) if year.isdigit() else doc["year"]
+    doc["doi"] = record.get("doi") or doc["doi"]
+    doc["pmcid"] = record.get("pmcid") or doc["pmcid"]
+    doc["licence"] = licence_of(record) or None
+    doc["pmid"] = record.get("pmid")
+    doc["journal"] = ((record.get("journalInfo") or {}).get("journal") or {}).get("title")
+    if doc["doi"]:
+        doc["url"] = "https://doi.org/%s" % doc["doi"]
+    elif doc["pmcid"]:
+        doc["url"] = "https://europepmc.org/article/PMC/%s" % doc["pmcid"]
+    if doc["licence"] not in licences:
+        doc["error"] = "licence %s: listed without its text" % (doc["licence"] or "unknown")
+        return []
+    if not doc["pmcid"]:
+        doc["error"] = "no full text at Europe PMC"
+        return []
+    found = passages(jats_blocks(get("%s/%s/fullTextXML" % (EUROPE_PMC, doc["pmcid"]))))
+    sleep(pause)
+    return found
+
+
 def build_open(
-    sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_LICENCES, until=None, log=None
+    sources,
+    get,
+    today,
+    pause=0.0,
+    sleep=time.sleep,
+    licences=OPEN_LICENCES,
+    until=None,
+    log=None,
+    previous=None,
 ):
     """(header, rows) of the open-text index for `sources`. Each is listed with what Europe PMC
-    says of it; its text is kept only under a licence of `licences`, and only when the record's
-    title holds every word of the source's `expect` (so that a wrong identifier does not put
+    says of it (`ask_europe_pmc`: whose text is kept, and that a wrong identifier does not put
     another paper under the tag). A source with neither a doi nor a pmcid is looked for by those
-    words and its year (`find_record`), and listed as `resolved` by search."""
-    documents, rows = [], []
-    for source in sources:
-        doc = {
+    words and its year (`find_record`), and listed as `resolved` by search. A source that gives
+    no answer (`no_answer`) is marked `unanswered` and asked once more after the others; one
+    still without an answer is listed as the build before had it (`previous`, `kept_document`),
+    so that a bad day at Europe PMC takes no text out of the index. A source whose text the
+    build before had and this one has not, for whatever reason, is marked `text_lost`."""
+    documents = [None] * len(sources)
+    texts = [[] for _ in sources]
+
+    def ask(n):
+        source = sources[n]
+        doc = documents[n] = {
             "tag": source.get("tag"),
             "title": source.get("title"),
             "year": source.get("year"),
@@ -1998,62 +2716,71 @@ def build_open(
             "pmcid": source.get("pmcid"),
             "passages": 0,
         }
-        documents.append(doc)
         if until is not None and time.time() > until:
-            doc["error"] = "not asked: the build's time ran out"
-            continue
+            doc.update(error="not asked: the build's time ran out", unanswered=True)
+            return
         try:
-            if source.get("doi") or source.get("pmcid"):
-                record = europe_pmc_record(source, get)
-            else:
-                record, doc["candidates"] = find_record(source, get)
-                doc["resolved"] = "search"
-                found = {k: record[k] for k in ("doi", "pmcid") if record and record.get(k)}
-                if found:  # the search's light record names no licence: ask for the full one
-                    record = europe_pmc_record(found, get) or record
-            sleep(pause)
-            if not record:
-                doc["error"] = "not found at Europe PMC"
-                if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
-                    doc["url"] = "https://doi.org/%s" % doc["doi"]
-                continue
-            title = " ".join(html.unescape(str(record.get("title") or "")).split())
-            missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
-            if missing:
-                doc["error"] = "another paper by its title (%s): %s" % (
-                    ", ".join(missing),
-                    title[:90],
-                )
-                continue
-            doc["title"] = title or doc["title"]
-            year = str(record.get("pubYear") or "")
-            doc["year"] = int(year) if year.isdigit() else doc["year"]
-            doc["doi"] = record.get("doi") or doc["doi"]
-            doc["pmcid"] = record.get("pmcid") or doc["pmcid"]
-            doc["licence"] = licence_of(record) or None
-            doc["pmid"] = record.get("pmid")
-            doc["journal"] = ((record.get("journalInfo") or {}).get("journal") or {}).get("title")
-            if doc["doi"]:
-                doc["url"] = "https://doi.org/%s" % doc["doi"]
-            elif doc["pmcid"]:
-                doc["url"] = "https://europepmc.org/article/PMC/%s" % doc["pmcid"]
-            if doc["licence"] not in licences:
-                doc["error"] = "licence %s: listed without its text" % (doc["licence"] or "unknown")
-                continue
-            if not doc["pmcid"]:
-                doc["error"] = "no full text at Europe PMC"
-                continue
-            found = passages(jats_blocks(get("%s/%s/fullTextXML" % (EUROPE_PMC, doc["pmcid"]))))
-            sleep(pause)
+            texts[n] = ask_europe_pmc(source, doc, get, pause, sleep, licences)
         except (OSError, ValueError) as e:
             doc["error"] = (str(e) or type(e).__name__)[:160]
-            continue
-        finally:
-            if log:
-                log("%s: %s" % (doc["tag"] or doc["pmcid"], doc.get("error") or doc["licence"]))
-        doc["passages"] = len(found)
-        rows += [[len(documents) - 1, locator, text] for locator, text in found]
+            if no_answer(e):
+                doc["unanswered"] = True
+        doc["passages"] = len(texts[n])
+        if log:
+            log("%s: %s" % (doc["tag"] or doc["pmcid"], doc.get("error") or doc["licence"]))
+
+    for n in range(len(sources)):
+        ask(n)
+    for n in [n for n, doc in enumerate(documents) if doc.get("unanswered")]:
+        if until is not None and time.time() > until:
+            break
+        ask(n)
+    for n, doc in enumerate(documents):
+        kept = kept_document(sources[n], previous, licences) if previous else None
+        if doc.get("unanswered") and kept:
+            documents[n], texts[n] = kept
+    had = {d.get("tag") for d in previous[0]["documents"] if d.get("passages")} if previous else ()
+    for doc in documents:
+        if doc["tag"] in had and not doc["passages"]:
+            doc["text_lost"] = True
+    rows = [[n, locator, text] for n, found in enumerate(texts) for locator, text in found]
     return header_of("open", today, documents), rows
+
+
+KEPT_DAYS = 60  # days a source may go on with an earlier build's text before someone is told
+
+
+def publish_check(header, previous=None):
+    """What an open build says of its own publishing, for the workflow: {"problems": [why it must
+    not replace the build before], "text_before": sources with text in `previous` (None: no
+    earlier build was read), "text_lost": [their tags that have none now], "kept_old": [tags
+    whose text is from a build over KEPT_DAYS days old]}. Europe PMC giving no answer is no
+    problem by itself: the source keeps what it had, or, new on the list, waits. A problem is
+    an index without any text; more than a tenth of the sources with text (and more than
+    one) without it now, though Europe PMC answered (an empty result on a bad day reads as "not
+    found"); or, with no earlier build to keep anything from, half the sources unanswered."""
+    docs, problems = header["documents"], []
+    before = sum(1 for d in previous[0]["documents"] if d.get("passages")) if previous else None
+    lost = [d["tag"] for d in docs if d.get("text_lost")]
+    if not any(d["passages"] for d in docs):
+        problems.append("no source has its text")
+    if before is None and 2 * sum(1 for d in docs if d.get("unanswered")) > len(docs):
+        problems.append("Europe PMC did not answer for half the sources, and no earlier build")
+    if before is not None and len(lost) > max(1, before // 10):
+        problems.append(
+            "%d of %d sources lost their text (if it is gone for good, correct the sources list)"
+            % (len(lost), before)
+        )
+    today = dt.date.fromisoformat(header["built"])
+    old = []
+    for d in docs:
+        try:
+            since = dt.date.fromisoformat(str(d.get("kept_from") or header["built"]))
+        except ValueError:
+            continue
+        if d["passages"] and (today - since).days > KEPT_DAYS:
+            old.append(d["tag"])
+    return {"problems": problems, "text_before": before, "text_lost": lost, "kept_old": old}
 
 
 def smoke_sources(get, count=4):
@@ -2088,9 +2815,11 @@ def screen_summary(docs, shared):
     (`screen`, the entries it adds to `check`, how many it found before the cut to CHECK_LISTED
     of a kind). `screen`: the characters lost at extraction
     (`lost`: documents, passages, characters, how many directly before a number, and the rows
-    that hold one), the unreadable passages left out per document, the repeats left out, the
-    short passages kept. `check` gets a document with CHECK_LOST or more lost characters before
-    a number, unreadable passages or a row with one; a document with a guideline tag and no
+    that hold one), the unreadable passages left out per document, those kept without their
+    unreadable part (`unreadable_cut`, where there are any), the repeats left out, the figures that
+    read as another (`garbled`), the short passages kept. `check` gets a document
+    with CHECK_LOST or more lost characters before a number, unreadable passages, a power of ten
+    read flat, CHECK_SIGNS odd signs or a row with any of these; a document with a guideline tag and no
     year; and each pair of `shared` (`shared_passages`). Counts and file names, never wording."""
     told = [(d, d["screen"]) for d in docs if d.get("screen")]
     lost = [(d, s["lost"]) for d, s in told if s.get("lost")]
@@ -2111,8 +2840,19 @@ def screen_summary(docs, shared):
             ],
         },
         "repeats_dropped": sum(s.get("repeats_dropped", 0) for _, s in told),
+        # figures that read as another: a power of ten without its exponent raised, a sign as
+        # another character (evidence_rows.py's `flat_powers`, `odd_signs`)
+        "garbled": {
+            "documents": sum(1 for _, s in told if s.get("flat_powers") or s.get("odd_signs")),
+            "powers": sum(s.get("flat_powers", 0) for _, s in told),
+            "signs": sum(s.get("odd_signs", 0) for _, s in told),
+            "rows": sum(s.get("rows_garbled", 0) for _, s in told),
+        },
         "short": sum(s.get("short", 0) for _, s in told),
     }
+    cut = sum(s.get("unreadable_cut", 0) for _, s in told)
+    if cut:
+        screen["unreadable_cut"] = cut
     listed = []
     for d, s in told:
         c = s.get("lost") or {}
@@ -2125,6 +2865,17 @@ def screen_summary(docs, shared):
             )
         if s.get("unreadable_dropped"):
             why.append("%d unreadable passages left out" % s["unreadable_dropped"])
+        if s.get("unreadable_cut"):
+            why.append("%d passages kept without their unreadable part" % s["unreadable_cut"])
+        if s.get("flat_powers"):
+            why.append(
+                "%d powers of ten read without their exponent raised (10 and a small 9 as 109)"
+                % s["flat_powers"]
+            )
+        if s.get("odd_signs", 0) >= CHECK_SIGNS:
+            why.append("%d signs read as another character of their font" % s["odd_signs"])
+        if s.get("rows_garbled"):
+            why.append("%d rows hold such a figure" % s["rows_garbled"])
         if s.get("rows_lost"):
             why.append("%d rows hold a lost character" % s["rows_lost"])
         if why:
@@ -2170,6 +2921,8 @@ def summary(header, lines, out, data):
         for d in docs
         if d.get("flag") or d.get("checked_error")
     ]
+    # those without an answer first: the others are the same every week
+    absent = sorted((d for d in docs if d.get("error")), key=lambda d: not d.get("unanswered"))
     said = {
         "ok": True,
         # a library's summary is pushed with its index: the file's name, not the path of the
@@ -2183,14 +2936,15 @@ def summary(header, lines, out, data):
         "bytes": len(data),
         "not_indexed": [
             {"document": d.get("file") or d.get("tag") or d.get("doi"), "why": d["error"]}
-            for d in docs
-            if d.get("error")
-        ][:40],
-        "not_indexed_count": sum(1 for d in docs if d.get("error")),
-        # sources Europe PMC gave no answer for (timed out, or the build's time ran out)
-        "unanswered": sum(
-            1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
-        ),
+            for d in absent[:NOT_INDEXED_LISTED]
+        ],
+        # all of them; `not_indexed` lists the first NOT_INDEXED_LISTED, an open build's
+        # --report every one
+        "not_indexed_count": len(absent),
+        # sources Europe PMC gave no answer for (`no_answer`, or the build's time ran out), and
+        # those of them listed as an earlier build had them
+        "unanswered": sum(1 for d in docs if d.get("unanswered")),
+        "kept": sum(1 for d in docs if d.get("kept_from")),
         "check": flagged[:CHECK_LISTED],
         # files the person said are the full document (issue #285), while their hash holds
         "checked": [d.get("file") for d in docs if d.get("checked")][:60],
@@ -2243,9 +2997,56 @@ def summary(header, lines, out, data):
         ][:40]
         if header.get("rows_note"):
             said["rows_note"] = header["rows_note"]
+        said.update(text_summary(header))
         said.update(settled_summary(header))
         said.update(abbrev_summary(header))
     return said
+
+
+def text_summary(header):
+    """Issue #823: `text`, what was done to make the documents' text whole: the signs (`mended`,
+    already `right`, `marked` in place or `noted` on their page as doubtful, `left`, `overlapped`,
+    `clashed`, `rows` changed), the corrections shown with the page they change (`corrections`: per document the
+    pages, [page, printed on]; `unplaced`: pages of a notice that names no page the build could
+    find, to read and add to `_rows/_corrections.jsonl`), the pages where running text of the
+    PDF is in no passage (`missing`: per document [page, words]), the PDFs not yet looked at for
+    signs, and the problems of the two files. File names, pages and counts only."""
+    if header.get("text_note"):
+        return {"text_note": header["text_note"]}
+    if not header.get("text"):
+        return {}
+    docs = [d for d in header["documents"] if d.get("text")]
+    signs = {}
+    for d in docs:
+        for k, n in (d["text"].get("signs") or {}).items():
+            signs[k] = signs.get(k, 0) + n
+
+    def of(key):
+        return [
+            {"document": d.get("file"), "pages": d["text"][key]} for d in docs if d["text"].get(key)
+        ]
+
+    notices = [(d, d["text"]["corrections"]) for d in docs if d["text"].get("corrections")]
+    unsurveyed = header["text"]["unsurveyed"]
+    return {
+        "text": {
+            "signs": dict(sorted(signs.items())),
+            "corrections": [
+                {"document": d.get("file"), "pages": c["shown"]}
+                for d, c in notices
+                if c.get("shown")
+            ],
+            "unplaced": [
+                {"document": d.get("file"), "pages": c["unplaced"]}
+                for d, c in notices
+                if c.get("unplaced")
+            ],
+            "missing": of("missing"),
+            "unsurveyed": len(unsurveyed),
+            "unsurveyed_first": unsurveyed[:20],
+            "problems": header["text"]["problems"],
+        }
+    }
 
 
 def settled_summary(header):
@@ -2329,10 +3130,11 @@ def _count(values):
 
 def report(header):
     """The documents of an index as tab-separated lines, for a person to read through: tag,
-    year, licence, passages, identifier, title or why it is not there."""
-    lines = ["tag\tyear\tlicence\tpassages\tidentifier\ttitle or reason"]
+    year, licence, passages, identifier, title, and why its text is not there (or from which
+    build it is kept)."""
+    lines = ["tag\tyear\tlicence\tpassages\tidentifier\ttitle\treason"]
     for d in header["documents"]:
-        found = d.get("doi") or d.get("pmcid")
+        why = [d.get("error"), d.get("kept_from") and "kept from the build of %s" % d["kept_from"]]
         lines.append(
             "\t".join(
                 str(x if x is not None else "")
@@ -2341,8 +3143,9 @@ def report(header):
                     d.get("year"),
                     d.get("licence"),
                     d.get("passages"),
-                    found,
-                    (d.get("title") if found else None) or d.get("error") or "",
+                    d.get("doi") or d.get("pmcid"),
+                    d.get("title"),
+                    "; ".join(x for x in why if x),
                 )
             )
         )
@@ -2625,6 +3428,7 @@ def main(argv=None):
     s.add_argument("--smoke", action="store_true")
     s.add_argument("--licences", choices=("open", "nc"), default="open")
     s.add_argument("--minutes", type=float, default=100.0)
+    s.add_argument("--previous", help="the build before: what a source without an answer keeps")
     s.add_argument("--report")
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
@@ -2701,6 +3505,25 @@ def main(argv=None):
         def log(text):
             print(text, file=sys.stderr, flush=True)
 
+        previous = None
+        if args.previous:
+            try:
+                with open(args.previous, "rb") as f:
+                    previous = read_index(f.read())
+                previous[0]["documents"][:0], previous[0]["built"]  # an index has both
+            except (
+                OSError,
+                ValueError,
+                EOFError,
+                IndexError,
+                KeyError,
+                TypeError,
+                zlib.error,
+            ) as e:  # going on without it would drop what only it holds
+                error = "the build before was not read (%s): nothing built" % e
+                print(json.dumps({"ok": False, "error": error}))
+                return 1
+
         header, rows = build_open(
             sources,
             get,
@@ -2709,6 +3532,7 @@ def main(argv=None):
             licences=allowed,
             until=time.time() + 60 * args.minutes,
             log=log,
+            previous=previous,
         )
         if args.report:
             with open(args.report, "w", encoding="utf-8") as f:
@@ -2717,6 +3541,8 @@ def main(argv=None):
     with open(args.out, "wb") as f:
         f.write(data)
     said = summary(header, rows, args.out, data)
+    if args.command == "open":
+        said["publish"] = publish_check(header, previous)
     if args.command == "library":
         with open(mark, "w", encoding="utf-8") as f:
             f.write(now + "\n")

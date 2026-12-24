@@ -41,6 +41,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #
 #   library_format.py
 #     the library's files
+#     what a document is, and its links
 #     folding text
 #     the full-text index's words
 #     a row
@@ -56,6 +57,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a submission
 #     standing
 #     what a round may do
+#     a bank newer than this engine
 #     reading again
 #   constants.py
 #     the defaults and the constants
@@ -63,10 +65,19 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the spacing policy (issue #194)
 #   layout.py
 #     store layout, fast path
+#     where the cards live (ADR 0042)
 #   utilities.py
 #     utilities
+#   subjects.py
+#     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   readings.py
+#     two readings of a figure (#840)
+#   bank_place.py
+#     the learner's own claims bank: its place (ADR 0044)
+#   signatures.py
+#     an entry on a claim (#775, #841)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py
@@ -78,9 +89,13 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     nearness in the blueprint (issue #198)
 #   hidden_retests.py
 #     hidden retests (issue #755)
+#   misconceptions.py
+#     past misconceptions (ADR 0042)
+#     the blueprint as the page shows it
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)
+#     cards an older engine sent elsewhere (ADR 0042)
 #   themed_blocks.py
 #     themed blocks (ADR 0003)
 #   page.py
@@ -105,8 +120,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a round in the ledger: record, amend, undo
 #     position notes (issue #75)
 #     what the learner sets themselves -> override
+#   old_gaps.py
+#     notes for old gaps (ADR 0042) -> misconceptions
 #   guidelines.py
 #     guideline tags (issue #90)
+#   card_readings.py
+#     a card's second reading (#773)
 #   cards.py
 #     cards (rule 13; issue #102, ADR 0017)
 #     cards the learner asks for (#109) -> request-card
@@ -128,12 +147,32 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     confirmed rows (issue #267) -> evidence-confirm
 #     topic cards (issue #272) -> topic-cards
 #     papers worth adding (issue #277)
+#   bank_merge.py
+#     what a round adds, merged into the bank
 #   claims_signing.py
 #     the owner's signatures (issue #427)
+#   claims_bundle.py
+#     the bank's bundle (issue #801)
+#   bank_own.py
+#     a round and the learner's own bank (ADR 0044)
+#   bank_move.py
+#     the claims bank as a whole (ADR 0044) -> bank
+#   claims_offer.py
+#     the best claims of a sub-topic
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_index.py
+#     the bank's index (issue #801)
+#   claims_search.py
+#     a search's words
+#     the claims found
+#     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
+#   claims_used.py
+#     what a round took from the whole bank (issue #803)
+#   claims_wanted.py
+#     subjects the bank lacks (issue #805) -> claims-wanted
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #     a round's usage (issue #669) -> usage-note

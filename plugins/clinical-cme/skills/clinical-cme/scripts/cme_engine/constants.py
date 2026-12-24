@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "5.14.0"  # page.html carries <meta name="cme-page-version" content="5.14.0">
+PAGE_VERSION = "6.1.0"  # folio/index.html: <meta name="cme-page-version" content="6.1.0">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -30,15 +30,23 @@ DEFAULT_CONFIG = {
     # each round's claims and readings are posted there once it is saved (issue #498,
     # prepared.round_submission); null:
     # none, nothing is posted
+    "claims_bank": None,  # the learner's own, private claims bank (ADR 0044): "page" or
+    # "owner/name"; null: none named, the shared bank and its inbox; read through bank_place.own_bank
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
     # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
+    "signing_reminder_days": None,  # days between the close's lines on what waits for a signature
+    # (#841; null: SIGNING_REMINDER_DAYS, 0: never), through claims_signing.signing_reminder_due
     "claims_signing": None,  # the owner's signing page (its slug), whose signatures not yet
     # merged into the claims bank his own rounds read at once (issue #427); null: none
-    "unsigned_cards": False,  # the owner's own deck (issue #756, ADR 0033): a card held back only
-    # for a signature on a dose or threshold is released marked UNSIGNED. Off unless he turned it
-    # on, and without a signing page it does nothing; read through claims_signing.unsigned_cards
+    "signed_only": False,  # the learner requires a physician's signature on a dose, threshold or
+    # figure before it is a card or decides an answer (issue #840, ADR 0033); off: two separate
+    # readings of the source that agree are enough; read through usage.signed_only
+    "unsigned_cards": False,  # the owner's own deck (issue #756, ADR 0033): a card on a figure no
+    # physician has signed opens with UNSIGNED in its text, not only on its source line. Off unless
+    # he turned it on, and without a signing page or with `signed_only` it does nothing; read
+    # through claims_signing.unsigned_cards
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
@@ -63,6 +71,8 @@ DEFAULT_CONFIG = {
     "show_coding": True,
     "reminders": False,
     "listening": True,  # up to two podcast episodes per topic at the end of a round (#50, #209)
+    "spotify": False,  # a round's episodes also go into the learner's Spotify library, through
+    # Claude's Spotify connector (#817, references/spotify.md): only where they asked for it
     "figures": True,  # links to real figures of the visual findings the feedback teaches
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
@@ -161,6 +171,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 CONTENT_NEUTRAL_CONFIG = (
     "claims_reread",
     "testing",
+    "spotify",
     "reminders",
     "prepare_task",
     "prepare_ahead",
@@ -176,8 +187,10 @@ CONTENT_NEUTRAL_CONFIG = (
     "cards_per_round",
     "extras_set_at",
     "spacing_preset_set_at",
+    "claims_bank",
     "claims_inbox",
     "claims_signing",
+    "signing_reminder_days",
     "unsigned_cards",
     "websites",
     "websites_reminder",
@@ -211,6 +224,10 @@ CONTENT_NEUTRAL_PROFILE = (
 # matched again at each testing note. LISTEN_LINK_RE: a pick's links (the any-app link, the
 # episode's own page, Apple Podcasts; a Spotify episode page in a session of an older version).
 LISTEN_FOCI = 4
+LISTEN_EACH = 3  # episodes a focus may get, each a clear fit by itself (#815)
+# An episode or a reading pointer the learner marked as done on the page comes back only once more
+# than this many days have passed since the mark (#815); library.js dates the marks by the same number
+DONE_REST_DAYS = 42
 LISTEN_SHORTLIST = 5
 LISTEN_LEAD = 500
 LISTEN_NEAR = 80
@@ -327,13 +344,31 @@ SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
 # `profile.tools.tasks` (issue #439): at most this many, each field's text at most this long
 TOOLS_TASKS_MAX = 20
 TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
+SIGNING_REMINDER_DAYS = 7
 CLAIMS_BANK_DIR = "claims_bank"
+# The whole bank in one file (issue #801, ADR 0045): published to the bank's `bundle` branch each
+# time its main changes, fetched into CLAIMS_BANK_DIR by a line the engine prints, searched by
+# `claims-search`
+CLAIMS_BUNDLE_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/bundle/claims.jsonl.gz"
+)
+CLAIMS_BUNDLE_FILE = "bundle.jsonl.gz"
+CLAIMS_INDEX_FILE = "bundle.db"  # beside it: its index (claims_index.py)
 CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads
 # this many due bank claims of the plan's sub-topics again beyond those drawn, a signed one only
 # when its own draw falls under CLAIMS_SIGNED_SAMPLE
 CLAIMS_EXTRA_REREADS = 3
 CLAIMS_SIGNED_SAMPLE = 0.1
+# What of a sub-topic's claims a plan item is offered (claims_offer.py): this many at most, their
+# statements this many characters together, of them this many contested and this many doses,
+# thresholds or figures that may carry a key; `more` says what this many of the contested, signed
+# or disputed ones left out are about
+CLAIMS_OFFER_MAX = 20
+CLAIMS_OFFER_CHARS = 4500
+CLAIMS_OFFER_CONTESTED = 2
+CLAIMS_OFFER_FIRM = 6
+CLAIMS_OFFER_NAMED = 10
 # The claims inbox (issue #426): an artifact's slug or its claude.ai link
 CLAIMS_INBOX_RE = re.compile(
     r"^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https://claude\.ai/[^\s<>\"']+)$"
@@ -348,6 +383,10 @@ CLAIMS_SUBMISSION_FILE = "claims_submission.json"
 # claims a dispute put in doubt, #719), which `close` writes from it and the reflection.
 LIVE_FINDINGS_FILE = "live_findings.json"
 CLAIMS_CLOSE_FILE = "claims_close.json"
+# The searches of the whole bank while grading, and which claims were used and why (issues #801,
+# #804): of this round alone, dropped when the next begins; `save` and `close` read them
+CLAIMS_SEARCHES_FILE = "claims_searches.jsonl"
+EXPERT_MARK = "Expert opinion"  # what rests on a tier 3 claim is shown under it (#794)
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).
@@ -535,6 +574,10 @@ GENERIC_WORDS = {
 
 # Caps that keep the state small (it is read and written whole every session).
 PREPARED_MAX_AGE_DAYS = 30
+# The header of every Anki file: the close's and the deck page's export (filled into the page's
+# script as it is published, round_text.publish_page_files, or the deck page; #137), so the two cannot drift apart.
+ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n"
+
 CAP_SESSIONS = 50  # current-period sessions kept in full
 CAP_PREVIOUS = 60  # older sessions kept in compact form
 CAP_HISTORY = 8  # per-topic history rows

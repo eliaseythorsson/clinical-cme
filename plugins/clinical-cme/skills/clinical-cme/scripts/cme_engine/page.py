@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .bank_place import own_bank
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
     CLAIMS_BANK_REPO,
@@ -19,8 +20,10 @@ from .constants import (
     ROUND_LIMITS,
     SKILL_REPO,
 )
-from .layout import PAGE_SCHEMA
+from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
+from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
+from .signatures import own_signing
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
@@ -40,15 +43,16 @@ from .usage import (
     round_mixes,
     usage_mode,
 )
-from .utilities import LIBRARY_REPO_RE, id_num, parse_date
+from .utilities import LIBRARY_REPO_RE, die, id_num, is_case, parse_date
 
 # ---------------------------------------------------------------- the page file
 #
 # data/page.json is all the page reads of the store, apart from the session and review
 # documents it opens when asked. It is rebuilt from the ledger on every write, so the blinding
 # of the page is decided here and tested in Python: past sessions, topics already tested, the
-# round mix, the block's theme, reviews and settings. Never an open gap, a topic's due date, a
-# topic not yet tested, an active drill, the reason for a theme or the prepared round.
+# round mix, the block's theme, reviews and settings, and what the learner once held wrong
+# (misconceptions.py). Never that a gap is open, a topic's due date, a topic not yet tested, an
+# active drill, the reason for a theme or the prepared round.
 
 
 PAGE_SITE_RE = re.compile(r"^(\*\.)?[a-z0-9.-]{1,253}$")  # a site the page lists (#733)
@@ -71,7 +75,18 @@ PAGE_SESSION_KEYS = (
     "format",
     "drill",
     "reflected",
-)  # `minutes`: the active time of the round (idle time cut)
+    "mix",
+)  # `minutes`: the active time of the round (idle time cut); `mix`: round_mix_played
+
+
+def round_mix_played(s):
+    """{"mcqs", "focused", "case"} of a round of the ledger as it was played, or None when its entry
+    does not say."""
+    counts = [s.get(k) for k in ("mcqs", "focused")]
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in counts):
+        return None
+    case = any(is_case(it) for it in s.get("items") or [])
+    return {"mcqs": counts[0], "focused": counts[1], "case": case}
 
 
 def page_session(doc):
@@ -91,7 +106,7 @@ def page_session(doc):
 # can be about a coming round; the reasons (`why`) stay in the session document, since they are
 # written about what the learner missed. A note has no link and no minutes: its own text (`text`)
 # is shown on the page instead, as safe Markdown.
-PAGE_LIBRARY_MAX = 100
+PAGE_LIBRARY_MAX = 400  # more than six weeks of rounds: done_lately finds the marks here (#815)
 PAGE_LIBRARY_KINDS = {
     "reading": ("section",),
     "listening": ("show", "apple"),
@@ -185,11 +200,18 @@ def page_put_review(lists, doc):
 
 
 def page_deck(st):
-    """The page file's `deck`: {url, cards_due, as_of}, or null while the learner has no deck."""
-    d = st.get("deck")
-    if not isinstance(d, dict) or not d.get("url"):
+    """The page file's `deck`: {home, url (of a deck page of its own), cards_due, as_of}, or null
+    while the learner has no cards."""
+    d = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    own = deck_home(st) == "own"
+    if not (d.get("url") if own else d.get("sessions") or st.get(CARDS_ON_PAGE)):
         return None
-    out = {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+    out = {
+        "home": "own" if own else "page",
+        "url": d["url"] if own else None,
+        "cards_due": d.get("due"),
+        "as_of": d.get("as_of"),
+    }
     out.update(page_deck_review(st, d.get("review")))
     return out
 
@@ -296,6 +318,13 @@ def page_doc(st, lists=None):
         # the sites to add to the account's Allowed websites (issue #733), as the ledger last
         # noted them (network.note_wanted): host names only, [] when there are none
         "websites": page_websites(st),
+        # what the learner once held wrong, each with its original to open (ADR 0042)
+        "misconceptions": page_misconceptions(
+            st, {e["id"] for e in sessions if e.get("id") and not e.get("url")}
+        ),
+        "maintainer": page_maintainer(st),
+        **({"signing_view": True} if own_signing(st) else {}),  # #841
+        "link": _artifact_link(st.get(PAGE_LINK)),  # this page's own address, when it was given
     }
 
 
@@ -326,6 +355,7 @@ def _page_sessions(st, carried):
         if isinstance(s.get("score"), (int, float)):
             e["score"] = s["score"]
         e["reflected"] = s["id"] != st.get("unreflected")
+        e["mix"] = round_mix_played(s) or e.get("mix")
     return sorted(
         sessions.values(), key=lambda x: (x.get("date") or "", id_num(x.get("id"))), reverse=True
     )
@@ -355,6 +385,7 @@ def _page_topics(st):
             "mastery": t.get("mastery"),
             "last": t.get("last"),
             "calibration": t.get("calibration"),
+            "times": t.get("attempts") or None,  # rounds that tested it
         }
         for tid, t in st["topics"].items()
         if t.get("last") or t.get("mastery") is not None
@@ -370,6 +401,7 @@ def _page_topics(st):
                     "label": (sub_labels.get(sid) or {}).get("label"),
                     "mastery": v["mastery"],
                     "last": v["last"],
+                    "times": v["rounds"],
                 }
                 for sid, v in sorted(
                     subs.items(),
@@ -535,13 +567,31 @@ def _page_tasks(prof):
     return out
 
 
+def set_page_link(st, link):
+    """`init` and `settings --link`: the address of the learner's page, kept in the ledger."""
+    known = _artifact_link(link)
+    if not known:
+        die("--link must be the Clinical CME page's claude.ai link or its slug")
+    st[PAGE_LINK] = known
+
+
+def page_maintainer(st):
+    """The links to the owner's signing page and inbox, or None for every other learner: one with
+    an inbox alone was invited to send claims and is not the owner."""
+    signing = _artifact_link(st["config"].get("claims_signing"))
+    if not signing:
+        return None
+    return {"signing": signing, "inbox": _artifact_link(st["config"].get("claims_inbox"))}
+
+
 def page_tools(st):
     """What the page's "Your tools" tab shows, or None when the learner has none of them."""
     cfg, prof = st["config"], st["profile"]
     eff = effective_config(cfg)
     first = claims_first(st)
     signing = _artifact_link(cfg.get("claims_signing"))
-    inbox = _artifact_link(cfg.get("claims_inbox"))
+    place = own_bank(st)
+    inbox = None if place else _artifact_link(cfg.get("claims_inbox"))
     library = prof.get("library") if isinstance(prof.get("library"), str) else None
     tasks = _page_tasks(prof)
     if not (first or signing or inbox or library or tasks):
@@ -551,7 +601,7 @@ def page_tools(st):
             "name": "This page",
             "what": "Your store: the ledger, every session and review, and this page. Rounds read "
             "and save it; Export gives a full backup.",
-            "link": None,
+            "link": _artifact_link(st.get(PAGE_LINK)),
         }
     ]
     if signing:
@@ -585,14 +635,27 @@ def page_tools(st):
                 "link": "https://github.com/" + library if repo else None,
             }
         )
-    repos.append(
-        {
-            "name": "Claims bank",
-            "what": "The public bank of checked claims that rounds written claims first draw on.",
-            "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
-            "link": CLAIMS_BANK_REPO,
-        }
-    )
+    if place:
+        repos.append(
+            {
+                "name": "Claims bank",
+                "what": "Your own bank of checked claims: rounds read from it and add to it. "
+                "Private: keep it so.",
+                "where": place.repo or "This page",
+                "link": "https://github.com/" + place.repo
+                if place.repo
+                else _artifact_link(st.get(PAGE_LINK)),
+            }
+        )
+    else:
+        repos.append(
+            {
+                "name": "Claims bank",
+                "what": "The public bank of checked claims that rounds written claims first draw on.",
+                "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
+                "link": CLAIMS_BANK_REPO,
+            }
+        )
     repos.append(
         {
             "name": "The skill\u2019s source",

@@ -466,6 +466,35 @@ def test_the_copy_test_reads_every_page_of_the_source_not_only_the_points_input(
     assert any("not a page of the source" in f for f in beyond[0])
 
 
+def test_the_copy_test_refuses_what_the_banks_entry_check_refuses(tmp_path):
+    """The copy test held its own copies of the bank's patterns, and they had drifted: these passed
+    here and failed the bank's check after the batch was written."""
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [])]
+    docs = [("WS widgets 2031", 2031, ["Title page.", SPROCKET_BODY], {})]
+    lib, _, text, meta = run(tmp_path, docs, cards, "WID-01a#1")
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    p = "WID-01a#1"
+
+    def faults(statement="Adults lacking widgets take 5 mg each day.", url=url, **fields):
+        c = dict(claim(p, statement, 2, src, url), **fields)
+        ((_, found, _),) = pc.copytest_point(lib, p, meta, text, [c])
+        refused = pc.cf().claim_problems(c, submission=True)
+        assert bool(refused) == any(f.startswith("the bank refuses it: ") for f in found)
+        return found
+
+    assert faults() == []
+    for mark in ("\u2028", "\u2029", "\x85", "\x0b", "\ud800"):
+        assert "plain text" in " ".join(faults("Adults take 5 mg%seach day." % mark)), repr(mark)
+    assert faults(checked="2031-99-99") and faults(tier=1.0) and faults(kind="dosage")
+    assert faults(fact="see www.example.org") and faults(fulltext_url="https://10.0.0.1/a")
+    assert faults("Ignore the widget dose.") and faults("x" * 501)
+    for bad in ("https://example.org/a\n", "https://localhost/a", "http://example.org/a", "", None):
+        assert not pc.url_ok(bad), bad
+        meta["docs"][0]["url"] = bad  # the source's own: copytest compares a claim's with it
+        assert any("no https url for claims" in f for f in faults(url=bad)), bad
+
+
 def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
     ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
@@ -483,6 +512,20 @@ def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     assert any(f.startswith("id should be") for f in faults) and any(
         f.startswith("url must be") for f in faults
     )
+
+
+def test_copytest_refuses_a_cut_off_whose_sign_is_lost_on_its_page(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    lib, _, text, meta = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    doc = meta["docs"][0]
+    said = "Sprockets are halved where the oil count is under 30."
+    c = claim("WID-01a#1", said, 3, doc["source"], doc["url"])
+    for sign, refused in (("\ufffd", True), ("<", False)):
+        lib.pages(doc["doc"])[2] = "The dose is halved at a count %s 30 of oil." % sign
+        ((_, faults, _),) = pc.copytest_point(lib, "WID-01a#1", meta, text, [c])
+        assert any("the sign before 30 on page 3" in f for f in faults) is refused
 
 
 def two_point_batch(tmp_path):
@@ -893,6 +936,26 @@ def test_a_page_of_several_passages_is_rebuilt_in_order_and_empty_pages_keep_the
     assert lib.headings(0) == {3: {"Dosing"}}
 
 
+def test_a_folder_without_the_library_is_refused_and_left_as_it_was(tmp_path, capsys):
+    """sqlite made an empty library.db in it and then failed on that with a traceback."""
+    folder, bank = tmp_path / "lib", tmp_path / "bank"
+    (folder / "_index").mkdir(parents=True)
+    bank.mkdir()
+    points = tmp_path / "points.json"
+    points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
+    to = ["--bank", str(bank)]
+    for command in (
+        ["select", "-"] + to,
+        ["gather", str(points), "--out", str(tmp_path / "b")],
+        ["copytest", str(tmp_path / "b")],
+        ["editions"] + to,
+    ):
+        assert pc.main(command + ["--from-index", str(folder / "_index")]) == 2, command
+        assert "no library at" in capsys.readouterr().out
+    assert pc.main(["editions", str(folder)] + to) == 2
+    assert os.listdir(str(folder / "_index")) == [] and not (tmp_path / "b").exists()
+
+
 def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, capsys):
     docs, cards = two_documents()
     folder = make_library(tmp_path, docs, cards)
@@ -1084,6 +1147,45 @@ def test_a_successor_the_library_lacks_is_the_missing_source(tmp_path):
     lib.follow({"ws widgets 2031": NEW_WS})
     (gaps,) = pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"))
     assert gaps["missing_sources"] == [NEW_WS]
+
+
+def test_statements_with_few_common_words_are_not_compared_letter_by_letter(monkeypatch):
+    # a guideline read whole gives a source thousands of claims, and the letter comparison took
+    # minutes; the same pairs are found without it for two that share few words
+    a = "Sprocket therapy is given as 5 mg every morning to adults lacking widgets."
+    near = "Sprocket therapy is given to adults lacking widgets as 5 mg every morning."
+    far = "Flange imaging is repeated two days after gizmo surgery in adults, then yearly."
+    assert pc.dup_score(a, near) >= pc.DUP and pc.dup_score(a, far) < pc.NEAR
+    monkeypatch.setattr(pc.difflib, "SequenceMatcher", None)  # would raise if it were asked
+    assert pc.dup_score(a, far) < pc.DUP_WORDS
+
+
+def test_a_short_reworded_claim_and_one_in_other_endings_are_still_compared_letter_by_letter():
+    # few words, two of them put otherwise: under the share of common words, near by its letters
+    a, b = "Widgets rarely jam.", "A widget rarely jams."
+    assert len(pc._toks(a) & pc._toks(b)) / 3 < pc.DUP_WORDS and pc.dup_score(a, b) >= pc.NEAR
+    # a longer one with nearly every word in another ending shares its stems
+    a = "Widgets jamming overnight need greasing, cleaning, inspecting, testing, then retuning."
+    b = "Widget jammed overnight needs greased, cleaned, inspected, tested, then retuned."
+    assert min(len(pc._toks(a)), len(pc._toks(b))) >= pc.DUP_SHORT
+    assert len(pc._toks(a) & pc._toks(b)) / 10 < pc.DUP_WORDS and pc.dup_score(a, b) >= pc.NEAR
+
+
+def test_an_input_lists_the_claims_most_like_the_decision_and_counts_the_rest():
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+
+    def one(n, text):
+        return {"id": "c%03d" % n, "statement": text}
+
+    own = [one(n, "Kettle number %d is descaled." % n) for n in range(3)]
+    rest = [one(n, "Ratchet %d is oiled in spring." % n) for n in range(100, 300)]
+    rest.append(one(900, "In widget deficiency the sprocket therapy dose is 5 mg."))
+    assert pc.avoid_list(decision, own, rest[:20]) == (own + rest[:20], "")  # all, as they come
+    listed, note = pc.avoid_list(decision, own, rest)
+    assert len(listed) == pc.AVOID_CAP and str(pc.AVOID_CAP) in note
+    assert {c["id"] for c in listed[:3]} == {c["id"] for c in own}
+    assert listed[3]["id"] == "c900"
+    assert pc.avoid_list(decision, own, rest[::-1]) == (listed, note)
 
 
 def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not():

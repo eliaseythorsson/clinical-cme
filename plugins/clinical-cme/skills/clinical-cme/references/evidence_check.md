@@ -166,8 +166,7 @@ recommendation) exactly as the source gives them.
 **Source:** society or authors, title, year, the section / table / recommendation number —
 link (DOI, PubMed or the society's page).
 **Tried:** the routes attempted, in order, each with its outcome — required when the status is
-"not verified", e.g. `PMC (browser check); PubMed abstract (no figure); Europe PMC (abstract
-only); publisher page (paywall)`. The library first, per tag: `library: NICE NG1 2030, 0 hits`,
+"not verified", e.g. `pmid:123 (abstract, no figure); pmc:PMC456 (no open text)`. The library first, per tag: `library: NICE NG1 2030, 0 hits`,
 or `not held`; never "no passage".
 **Blocks:** the block ids at the end of the list line, copied as they are (`Q1 missed, Q4.2 missed`).
 **Settled by:** the step of the ladder that settled it (below).
@@ -290,9 +289,7 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    body that region's guidance names first (for a drug, the SmPC from the EMA or on eMC, a
    national formulary; for Europe and an antimicrobial, EUCAST or ESCMID; otherwise the society's
    guideline), not only the source the author cites. The routes are those of §3 for the kind of
-   source (a drug fact: the regulator's product text, then the national formulary; a guideline
-   recommendation: the society's document, then its PubMed record and the routes for its text;
-   a paper: PubMed abstract, Europe PMC, the publisher's open-access copy, the DOI page).
+   source.
 5. **Decide**, one verdict per card:
    - **verified**: a source you reached states the fact as the filled-in sentence gives it, and
      it is current guidance in the learner's region. Record **that** source and its date: they
@@ -324,9 +321,12 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
    revision), not today's.
 
+**A card on a figure** you verify: your `reading` of it under its line (`figure_readings.md` §2). Your
+brief names a list of earlier rounds' cards: do its §1 last.
+
 **Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.
 
-`cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
+A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but
 a contradiction sends you back once (the retry pass above: only those cards, by routes not yet
 tried). After that pass the round is kept as it is, and a card still without a `verified` line is

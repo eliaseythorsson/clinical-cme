@@ -324,6 +324,9 @@ def is_own_agent(agent_type):
 
 
 def _inside(path, folder):
+    """Whether a path lies in a folder; in any case, as a Mac's disk and Windows' tell none
+    apart (`Hooks` is `hooks` there, and a long s an s)."""
+    path, folder = path.casefold(), folder.casefold()
     try:
         return os.path.commonpath([path, folder]) == folder
     except ValueError:  # different drives
@@ -351,18 +354,18 @@ def guarded(tool, tool_input, places, cwd=None):
         command = tool_input.get("command")
         if not isinstance(command, str):
             return False
-        text = command.lower().replace("\\", "/")
+        text = command.casefold().replace("\\", "/")
         if "fetch_hosts" in text or "fetch_gate" in text or "plugins/data" in text:
             return True
         # the variables that name the folders (issue #573), written in the command unexpanded
         if "claude_plugin_data" in text or ("claude_plugin_root" in text and "hooks" in text):
             return True
         marks = [os.path.join(form, "hooks") for form in root] + data
-        return any(mark.lower().replace("\\", "/") in text for mark in marks)
+        return any(mark.casefold().replace("\\", "/") in text for mark in marks)
     path = tool_input.get("file_path")
     if not isinstance(path, str) or not path:
         return False
-    if os.path.basename(path).lower() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):
+    if os.path.basename(path).casefold() in (HOSTS_NAME, LOG_NAME, "fetch_gate.py"):
         return True
     path = os.path.expanduser(path)
     if not os.path.isabs(path):

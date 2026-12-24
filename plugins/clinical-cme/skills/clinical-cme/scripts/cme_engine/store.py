@@ -16,6 +16,8 @@ from .layout import (
     GUIDELINES_KIND,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
+    PAGE_FILE_ENDS,
+    PAGE_FOLDERS,
     PAGE_PATH,
     PREPARED_PATH,
     STATE_PATH,
@@ -31,6 +33,7 @@ from .ledger import (
     note_utc_offset,
     stamp_ledger,
 )
+from .misconceptions import drop_overruled
 from .round_text import PAGE_VERSION_RE, page_upgrade
 from .usage import guideline_context
 from .utilities import (
@@ -103,12 +106,13 @@ def publish_ledger(
     refuse_newer(st, work)  # before any file goes into the publish set
     stamp_ledger(st)
     add_token(st, info)
-    path = publish_json(work, STATE_PATH, st)
+    drop_overruled(st)  # a note the learner's version stands against leaves its gap
     publish_page(work, info, st, session=session, review=review, fresh=fresh_page)
+    path = publish_json(work, STATE_PATH, st)  # after the page: it notes which blueprint file went
     if empty_prepared:
         publish_json(work, PREPARED_PATH, emptied_prepared(work, info))
     warnings = []
-    up = page_upgrade(work, info, warnings)
+    up = page_upgrade(work, info, warnings, again=info.pop("republish_page", False))
     if up:
         out["page_upgraded"] = up
     if warnings:
@@ -297,7 +301,7 @@ def set_aside_round(work):
 #
 # - Recognise. `open` (and `start --store`) finds every store document in the store copy by its
 #   place, its bare name or, whatever name the read tool saved it under, its content
-#   (store_documents). Where two files hold the same document, the one written last counts.
+#   (store_documents). It also says which of two files holding the same document counts.
 # - Publish. One seam, two adapters (publish_job). The page: the publish set is emitted
 #   (`files`, publish.json) and the assistant carries it to the artifact in one publish call,
 #   which the artifact refuses when another device saved first. A folder: `publish` writes the
@@ -333,6 +337,8 @@ STEP_COMMANDS = (
     "tag-checks",
     "finish-backfill",
     "network",
+    "misconceptions",
+    "bank",
 )
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 
@@ -401,13 +407,15 @@ def store_role(path):
     return None
 
 
-def store_documents(store):
+def store_documents(store, by_gen=False):
     """{store path: local file} for every store document in the store copy `store`: a file at its
     store path or under its bare name, else, whatever its name, by its content (store_role). Where
     two files hold the same document (a fresh read copied in beside an earlier one under other
     names, a sync tool's "conflicted copy"), the file at its store path wins, then one under its bare
     name, then one found by content; between files of the same kind, the higher `gen` (never the
-    time a file was written). The log's
+    time a file was written). `by_gen` (a page store, whose copy is a read into a folder and never
+    holds a sync tool's copies): the higher `gen` wins wherever the files lie, so that a fresh read
+    laid beside an earlier one is the one that counts. The log's
     folders (sessions/, reviews/, testing/) are not walked: their documents are found by path. Returns
     (documents, {store path: file name} of those found by content alone)."""
     found, by_content = {}, {}
@@ -423,9 +431,11 @@ def store_documents(store):
             for d in dirs
             if not d.startswith(".")
             and not (here in (".", "data") and d in ("sessions", "reviews", "testing"))
+            # nor the page's own files: cards/S0042.json is no session document
+            and not (here == "." and d in PAGE_FOLDERS)
         )
         for n in sorted(names):
-            if n.startswith(".") or n.endswith(".cme-tmp"):
+            if n.startswith(".") or n.endswith((".cme-tmp",) + PAGE_FILE_ENDS):
                 continue
             path = os.path.join(folder, n)
             rel = os.path.relpath(path, store).replace(os.sep, "/")
@@ -435,12 +445,13 @@ def store_documents(store):
                 role, how = store_role(path), 0
             if role is None:
                 continue
-            key = (how, doc_gen(path) if how < 2 else 0, rel)
-            if role not in best or key[:2] > best[role][0][:2]:
-                best[role] = (key, os.path.abspath(path))
-    for role, (key, path) in best.items():
+            gen = doc_gen(path) if by_gen or how < 2 else 0
+            key = (gen, how) if by_gen else (how, gen)
+            if role not in best or key > best[role][0]:
+                best[role] = (key, os.path.abspath(path), how)
+    for role, (_, path, how) in best.items():
         found[role] = path
-        if key[0] == 0:
+        if how == 0:
             by_content[role] = os.path.relpath(path, store).replace(os.sep, "/")
     return found, by_content
 
@@ -486,6 +497,7 @@ STEP_FILE_ARGS = (
     "--profile",
     "--blueprint",
     "--results",
+    "--notes",
 )
 
 
@@ -734,12 +746,6 @@ def write_folder(work, info, folder):
     return [f["as"] for f in files]
 
 
-def store_kind(info):
-    """The job's store: "page" (read with a version: the assistant carries the publish set) or
-    "folder" (the engine writes it)."""
-    return info.get("kind") or ("page" if info.get("version") else "folder")
-
-
 def open_work(work, store, version, prefs, today=None, reread=False, at=None, offset=None):
     """Set up the work folder for one job from `store`, the local copy of the learner's store
     as it was just read (the store's layout, or its files side by side). Returns (what was
@@ -755,7 +761,7 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
     store = os.path.abspath(store)
     if not os.path.isdir(store):
         die("the store copy %s is not a folder: read the store's files into a folder first" % store)
-    found, by_content = store_documents(store)
+    found, by_content = store_documents(store, by_gen=bool(version))
     ledger = found.get(STATE_PATH)
     if not ledger:
         die(

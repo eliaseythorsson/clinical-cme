@@ -129,7 +129,7 @@ mix, always take precedence.
 
 ## 5. What it sends and fetches
 
-The plugin holds no personal data and sends nothing to its author. It uses only these:
+The plugin holds no personal data and sends nothing about you to its author. It uses only these:
 
 - **Web search and page fetching**, to check the guidelines and studies the feedback cites
   against their sources, and that each figure it suggests is on the page it links to. The
@@ -143,6 +143,12 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   (the setup in section 3 adds them). A page it cannot read leaves its claim marked not
   verified. The helpers cannot change that
   list. Claude reads the sources it checks in your chat itself the same way.
+- **A copy of the messages while a round is open.** So that the log holds your answers and the
+  feedback exactly as they were sent, the plugin keeps each message of that chat in a temporary
+  folder where the chat runs, readable by you alone and sent nowhere, and deletes it when the round
+  is closed. If you leave a round unfinished and go on writing in the same chat, those messages are
+  kept there too, for up to six hours after the round's last step, and stay until a later round
+  starts there; they are never put in the log. In a chat with no round open nothing is kept.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round
@@ -154,9 +160,16 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   plugin's GitHub repository, the list of episodes of about a hundred medical podcasts, and
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
-  is kept. Nobody else sees it unless you share it.
-- **Your own CME Flashcards page**, with flashcards on: a second private page in your account
-  that holds your cards.
+  and, with flashcards on, your cards are kept. Nobody else sees it unless you share it.
+- **A claims bank of your own**, only if you turned **claims first** on and named one: the medical
+  facts behind your rounds, each with its source, are kept on your Clinical CME page or in a private
+  GitHub repository of yours. Nobody else sees them.
+- **The older shared claims bank**, only if you were invited to it earlier and have not named a bank of
+  your own (nobody is invited any more):
+  the medical facts behind your rounds and those read while grading, each with its source, what
+  reading the bank's facts again found, and which of them a dispute of yours put in doubt (you
+  were right, or both views hold), go to a page he reads. He sees that they came from you, never
+  your answers, scores or profile.
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with

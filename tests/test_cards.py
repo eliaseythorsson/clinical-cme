@@ -20,7 +20,8 @@ def card(item="Q1", fact="ferritin/iron-deficiency/threshold", topic="HEME-01", 
     lines = {
         "fact": fact,
         "cloze": "In a patient without inflammation, a ferritin below {{c1::CARD-SECRET-%s}} confirms iron "
-        "deficiency." % fact.replace("/", "-"),
+        # letters for its digits: a card that states a figure waits for a second reader (#773)
+        "deficiency." % fact.replace("/", "-").translate(str.maketrans("0123456789", "abcdefghij")),
         "context": "CARD-CONTEXT the first test in microcytic anaemia.",
         "tags": "%s, extra-tag" % topic,
         "source": "BSG guideline on iron deficiency anaemia",

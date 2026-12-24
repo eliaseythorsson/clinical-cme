@@ -53,6 +53,13 @@ def test_the_lint_asks_for_teaching_blocks_only_with_the_setting_on():
     )
     long = kit.replace("The facts for Q2.1 [qc1].", " ".join(["word"] * 95))
     assert any("at most 90" in p for p in lint(kit=long, plan={"claims_first": True}))
+    # the limit is on the facts: the claim ids, which nobody reads, are not words of the block
+    for words, fits in ((90, True), (91, False)):
+        text = " ".join(["word"] * (words - 1)) + " 5 [qc1, qc2]."
+        flagged = lint(
+            kit=kit.replace("The facts for Q2.1 [qc1].", text), plan={"claims_first": True}
+        )
+        assert bool(flagged) is not fits, flagged
 
 
 @pytest.mark.parametrize("on", [False, True])

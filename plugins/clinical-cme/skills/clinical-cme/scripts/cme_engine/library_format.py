@@ -56,6 +56,213 @@ def document_tag(rel, told=None):
     return year, tag
 
 
+# ---------------------------------------------------------------- what a document is, and its links
+#
+# Issue #797, ADR 0046. A library folder's `library.json` holds one record a document, written by
+# `library_records.py`; the build copies the RECORD_FIELDS onto the document's entry of the
+# index's header. A document's type is held there and nowhere else, and so are the sub-topics
+# (`WID-01a`) and decision points (`WID-01a#2`) it answers beyond those whose bracket names it.
+
+LIBRARY_TYPES = {  # each kind of document, with the tier its claims get
+    "guideline": 1,
+    "product text": 1,
+    "trial": 2,
+    "systematic review": 2,
+    "review": 3,
+    "teaching": 3,
+}
+NO_SOURCE = ("expert review", "no guideline")  # a bracket's words for a point with no guideline
+RECORDS_MARK = "records"  # in library.json: the documents have records since this date
+RECORD_FIELDS = (
+    "type",
+    "unclear",
+    "specialty",
+    "subtopics",
+    "points",
+    "authors",
+    "journal",
+    "doi",
+    "pmid",
+    "duplicate_of",
+    "corrected",  # when the owner last said what (`later_words`)
+)
+
+
+def source_key(tag):
+    """A guideline tag as two of them are compared: case and punctuation apart."""
+    return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
+
+
+def cited_keys(tags):
+    """The keys of the tags a blueprint cites that name a guideline."""
+    return {source_key(t) for t in tags} - set(NO_SOURCE)
+
+
+def record_onto(doc, told, dated):
+    """Puts the record `told` (an entry of library.json, or {}) of a document onto `doc`, its
+    entry of the header, which has its `sha`. A record is for one file: where the file has
+    been replaced since, or a folder with records (`dated`) has none for it yet, `doc` is marked
+    `unrecorded` and its type is not known. An entry with no `sha` is what the owner wrote by
+    hand: a type there is his word."""
+    if told.get("type") and not told.get("sha"):
+        doc["type"] = told["type"]
+    elif told.get("sha") and told["sha"] == doc.get("sha"):
+        doc.update((k, told[k]) for k in RECORD_FIELDS if told.get(k))
+    elif dated or told.get("sha"):
+        doc["unrecorded"] = True
+
+
+CORRECTIONS_FILE = "passes/corrections.jsonl"  # in the owner's private bank: his word on a document
+
+
+def later_words(doc, x):
+    """What of the correction `x` still counts for a document or its record: {"type", "specialty",
+    "link", "unlink"}, without what has been said later. `corrected` of the document holds when
+    each thing was last said, at the folder or in the bank: "type", "specialty", an id linked or
+    unlinked, and "WID-01a#" for all points of a sub-topic unlinked."""
+    have, at = doc.get("corrected") or {}, str(x.get("at") or "")
+
+    def new(what):
+        return at > have.get(what, "")
+
+    out = {k: x[k] for k in ("type", "specialty") if x.get(k) and new(k)}
+    link = [i for i in x.get("link") or [] if new(i) and new(i.split("#")[0] + "#")]
+    unlink = []
+    for i in x.get("unlink") or []:
+        if "#" in i:
+            unlink += [i] if new(i) else []
+        elif new(i + "#"):
+            under = [p for p in doc.get("points") or [] if p.startswith(i + "#")]
+            gone = [p for p in under if new(p)]
+            # linked since, itself or a point of it: the sub-topic stays
+            unlink += [i] if new(i) and gone == under else gone
+    out.update((k, v) for k, v in (("link", link), ("unlink", unlink)) if v)
+    return out
+
+
+def said_at(doc, x, at):
+    """`corrected` of a document once `x` ({"type", "specialty", "link", "unlink"}) was said `at`
+    that time. A time never goes back: a clock may be wrong."""
+    unlink = x.get("unlink") or []
+    what = [k for k in ("type", "specialty") if x.get(k)] + list(x.get("link") or []) + unlink
+    have = dict(doc.get("corrected") or {})
+    for k in what + [i + "#" for i in unlink if "#" not in i]:
+        have[k] = max(at, have.get(k, ""))
+    return have
+
+
+def link_onto(doc, link, unlink):
+    """The links of a document or its record changed: a point's sub-topic is linked with it, and
+    goes with its points."""
+    points = {p for p in doc.get("points") or [] if not {p, p.split("#")[0]} & set(unlink)}
+    points |= {i for i in link if "#" in i}
+    subs = (set(doc.get("subtopics") or []) - set(unlink)) | {i for i in link if "#" not in i}
+    subs |= {p.split("#")[0] for p in points}
+    for k, v in (("points", points), ("subtopics", subs)):
+        if v:
+            doc[k] = sorted(v)
+        else:
+            doc.pop(k, None)
+
+
+def correct_onto(doc, lines):
+    """The owner's corrections (`lines` of CORRECTIONS_FILE; issue #800) put onto a document's
+    entry of the header, the oldest first: he makes them in any chat, and the index is built
+    later. What its record was told later stands."""
+    for x in sorted(lines, key=lambda x: str(x.get("at") or "")):
+        if x.get("sha") != doc.get("sha"):
+            continue
+        word = later_words(doc, x)
+        if word.get("type"):
+            doc["type"] = word["type"]
+            doc.pop("unclear", None)
+            doc.pop("unrecorded", None)
+        if word.get("specialty"):
+            doc["specialty"] = word["specialty"]
+        if word.get("link") or word.get("unlink"):
+            link_onto(doc, word.get("link") or [], word.get("unlink") or [])
+        if word:
+            doc["corrected"] = said_at(doc, x, x["at"])
+    return doc
+
+
+class PointSources:
+    """The documents a decision point rests on: the one place that says so (issue #797).
+    `documents` are the entries of an index's header, in order; `newest(tag)` gives the tag
+    of the newest edition on record, or None."""
+
+    def __init__(self, documents, newest=None):
+        self.documents, self.newest = list(documents), newest or (lambda tag: None)
+        self.by_tag, self.by_point = {}, {}
+        for n, doc in enumerate(self.documents):
+            for tag in [doc.get("tag")] + list(doc.get("also") or []):
+                if tag:
+                    self.by_tag.setdefault(source_key(tag), []).append(n)
+            if doc.get("tag") and not doc.get("duplicate_of"):
+                for point in doc.get("points") or []:
+                    self.by_point.setdefault(point, []).append(n)
+
+    def kind(self, n, cited=False):
+        """The type of document `n`: its record's; else, where a decision point cites it and
+        it is not waiting for a record, "guideline"; else None (not known)."""
+        doc = self.documents[n]
+        if doc.get("type"):
+            return doc["type"] if doc["type"] in LIBRARY_TYPES else None
+        named = source_key(doc.get("tag")) not in NO_SOURCE
+        return "guideline" if cited and named and not doc.get("unrecorded") else None
+
+    def under(self, tag):
+        """The document that stands for the tag `tag`: the first under it that is guideline or
+        product text, else the first; None where there is none."""
+        found = self.by_tag.get(source_key(tag)) or [None]
+        return next((n for n in found if self.gives_guidance(n)), found[0])
+
+    def gives_guidance(self, n):
+        """Whether document `n`, found by a tag a decision point cites, may stand as tier 1."""
+        return n is not None and LIBRARY_TYPES.get(self.kind(n, cited=True)) == 1
+
+    def _replaced(self, tag):
+        """Whether the library also holds the edition on record that replaced `tag`."""
+        new = self.newest(tag)
+        return bool(new) and source_key(new) in self.by_tag
+
+    def of(self, point, cited):
+        """[{"tag", "document" (its place, None: not in the library), "type", "tier",
+        "linked"}] of the point `point` ("WID-01a#2"), whose bracket cites the tags `cited`:
+        these first, then the documents its records link to it. `tier` is None where the type
+        is not known."""
+        out, seen = [], set()
+        found = [
+            (
+                tag,
+                None if source_key(tag) in NO_SOURCE else self.under(self.newest(tag) or tag),
+            )
+            for tag in cited
+        ]
+        linked = [(self.documents[n]["tag"], n) for n in self.by_point.get(point, [])]
+        for k, (tag, n) in enumerate(found + linked):
+            if k >= len(found) and (n in seen or self._replaced(tag)):
+                continue
+            seen.add(n)
+            kind = None if n is None else self.kind(n, cited=k < len(found))
+            out.append(
+                {
+                    "tag": tag,
+                    "document": n,
+                    "type": kind,
+                    "tier": LIBRARY_TYPES.get(kind),
+                    "linked": k >= len(found),
+                }
+            )
+        return out
+
+    def guidelines(self, point, cited):
+        """The tags of `of` a pass over guidelines reads: every cited one, but for a document
+        its record says is no guideline or whose type is not known, and the linked ones that
+        are guideline or product text."""
+        return [s["tag"] for s in self.of(point, cited) if s["document"] is None or s["tier"] == 1]
+
+
 # ---------------------------------------------------------------- folding text
 #
 # The database's full-text index holds text folded, and a claim's keywords are folded by the same
@@ -269,9 +476,14 @@ def _fts_stem(word):
     return stem
 
 
+def fts_split(folded):
+    """The words of folded text (`fold_text`), not yet stemmed."""
+    return folded.translate(_FTS_CHARS).split()
+
+
 def fts_words(folded):
     """The words of folded text (`fold_text`) as the database's full-text index holds them."""
-    return [_fts_stem(w) for w in folded.translate(_FTS_CHARS).split()]
+    return [_fts_stem(w) for w in fts_split(folded)]
 
 
 # ---------------------------------------------------------------- a row

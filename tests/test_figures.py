@@ -16,10 +16,8 @@ from conftest import ROUND
 from examples import cme
 from test_finish_prepare import DAY, Next, edit, nxt  # noqa: F401  (the fixture)
 from test_forms import answered, form
-from test_library import library, page_store, session
-from test_page import render
+from test_library import library, session
 from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, marked, read
-from test_standards import read as read_file
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 FIG = {
@@ -240,27 +238,6 @@ FIGURES = [
         "look": "l",
     },
 ]
-
-
-def test_the_page_shows_figures_as_web_links_with_a_viewed_toggle(tmp_path):
-    out = render(page_store(tmp_path, lib=FIGURES), "--click", "lib-done-0")
-    view = out["ids"]["lib-list"] + out["text"]
-    for shown in (
-        "FIGURE-FINDING &lt;i&gt;",
-        "SOURCE-NAME (sign-in)",
-        "look at: LOOK-HERE",
-        "See",
-        "BAD-FIGURE",
-    ):
-        assert shown in view, shown
-    assert (
-        '<a href="https://radiopaedia.org/cases/x?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">'
-        in view
-    )
-    assert "javascript:" not in view and "<img" not in view
-    assert out["ids"]["lib-done-0"] == "✓ Viewed" and out["ids"]["lib-done-1"] == "Mark viewed"
-    assert out["ids"]["lib-count"] == "1 of 2 to do"
-    assert "Reading, listening &amp; figures" in read_file(cme.PAGE_TEMPLATE)
 
 
 def test_rebuild_page_reads_the_figures_from_the_session_files(work):

@@ -335,47 +335,6 @@ def test_the_page_file_shows_the_usage_and_the_preset_mix_with_its_case():
 # ---------------------------------------------------------------- the page's control
 
 
-def test_the_page_offers_full_or_economy_and_saves_the_choice_beside_the_mix(tmp_path):
-    from test_page import STATE, render, store_with
-
-    had = tmp_path / "prefs.json"
-    mix = {
-        "round": {"mcqs": 2, "focused": 1, "case": True},
-        "base": "2020-01-01T10:00:00Z",
-        "updated": "2020-03-06T08:00:00.000Z",
-    }
-    had.write_text(json.dumps(mix))
-    store = store_with(tmp_path / "store")
-    shown = render(store, "--db")
-    assert shown["hidden"]["usage"] is False and "Usage" in shown["ids"]["settings"]
-    assert "Full" in shown["ids"]["settings"] and shown["db"] == []
-    out = render(store, "--db", str(had), "--click", "us-economy,usage-save")
-    assert len(out["db"]) == 1 and out["db"][0]["path"] == "cme/prefs"
-    doc = out["db"][0]["data"]
-    assert doc["usage"]["value"] == "economy" and cme.parse_stamp(doc["usage"]["updated"])
-    assert {k: doc[k] for k in mix} == mix  # the mix saved earlier is kept
-    assert "Economy (from your next round)" in out["ids"]["settings"]
-    # and the engine takes that document as it is
-    st = cme.make_current(copy.deepcopy(STATE))
-    assert cme.apply_prefs(st, {"usage": doc["usage"]})["usage"] == "economy"
-    # without its database the page shows the setting and says how to change it
-    plain = render(store)
-    assert (
-        plain["hidden"]["usage-save"] is True and "ask your assistant" in plain["ids"]["usage-lead"]
-    )
-
-
-def test_the_page_shows_the_economy_mix_with_its_case_every_other_round(tmp_path):
-    from test_page import STATE, render, store_with
-
-    st = copy.deepcopy(STATE)
-    st["config"].update(usage="economy", set_by_learner=[])
-    out = render(store_with(tmp_path, st), "--db")
-    assert "2 MCQs + 1 focused question + 1 case every other round" in out["ids"]["settings"]
-    assert "Economy" in out["ids"]["settings"] and out["hidden"]["mix-b"] is False
-    assert "Next round: " in out["ids"]["mix-est"]
-
-
 # ---------------------------------------------------------------- a page usage change and the prepared round
 
 

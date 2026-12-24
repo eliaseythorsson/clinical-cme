@@ -1,5 +1,9 @@
 # Feedback is assembled from prepared, checked text and adapted live to the answer
 
+_Amended by ADR 0034 (teaching blocks with claims first) and ADR 0040: rule 1 below is replaced by
+the answer step by step; no block for an element answered well, and no pearls. See also the
+amendment of 2026-12-18 at the end._
+
 In round S0035 the learner waited two minutes for the short questions' feedback and could not
 tell whether a rubric lay under the grading. Writing every briefing after the answers arrive is
 slow, and the learner never saw the marks the grading rested on. Decided with the learner on

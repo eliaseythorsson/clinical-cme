@@ -13,7 +13,6 @@ import pytest
 import examples
 from conftest import Work
 from examples import cme
-from test_page import STATE, render, store_with
 
 DAY, NEXT_DAY = "2026-11-01", "2026-11-02"
 QUESTIONS = {"mcqs": 0, "focused": 2, "case": False}
@@ -429,43 +428,3 @@ def test_the_page_file_says_which_round_is_next():
     st["sessions"] = [played(focused=2, id="S0001", date=DAY)]
     r = cme.page_doc(st)["round"]
     assert (r["mix"], r["next"], r["minutes"]) == (QUESTIONS, "other", 20)
-
-
-def page_state(**config):
-    st = copy.deepcopy(STATE)
-    st["config"].update(config)
-    return st
-
-
-def test_the_page_shows_the_two_rounds_and_the_next_one(tmp_path):
-    out = render(store_with(tmp_path, page_state(**QUESTIONS, other_round=CASE)), "--db")
-    ids = out["ids"]
-    assert "2 focused questions, then 1 case, taking turns; next: " in ids["settings"]
-    assert "About 20 and 25 minutes with feedback, in turn" in ids["mix-est"]
-    assert "Next round: " in ids["mix-est"] and ids["mix-a-h"] == "One round"
-    assert out["hidden"]["mix-b"] is False
-    plain = render(store_with(tmp_path / "2", page_state(**QUESTIONS, other_round=CASE)))
-    assert "taking turns; next: " in plain["ids"]["mix-lead"]
-
-
-def test_the_switch_adds_a_second_round_and_saving_it_reaches_the_engine(tmp_path):
-    st = page_state(**dict(QUESTIONS, case=True))
-    store = store_with(tmp_path, st)
-    assert render(store, "--db")["hidden"]["mix-b"] is True
-    out = render(store, "--db", "--toggle", "sw-two,sw-case", "--click", "dn-foc-b,mix-save")
-    doc = out["db"][0]["data"]
-    assert doc["round"] == dict(QUESTIONS, other={"mcqs": 0, "focused": 1, "case": False})
-    assert "taking turns (from your next round)" in out["ids"]["settings"]
-    assert "Next round" not in out["ids"]["mix-est"]  # not known until a round has applied it
-    st = cme.make_current(st)
-    cme.apply_prefs(st, doc)
-    assert cme.round_mixes(st)[1] == {"mcqs": 0, "focused": 1, "case": False}
-
-
-def test_two_rounds_alike_are_one_and_an_empty_one_cannot_be_saved(tmp_path):
-    store = store_with(tmp_path, page_state(**QUESTIONS, other_round=CASE))
-    # the other round's case off and its two focused questions on: the same as the first
-    out = render(store, "--db", "--toggle", "sw-case-b,sw-foc-b", "--click", "mix-save")
-    assert out["db"][0]["data"]["round"] == dict(QUESTIONS, other=None)
-    out = render(store, "--db", "--toggle", "sw-case-b", "--click", "mix-save")
-    assert out["db"] == [] and "for each round" in out["ids"]["mix-est"]

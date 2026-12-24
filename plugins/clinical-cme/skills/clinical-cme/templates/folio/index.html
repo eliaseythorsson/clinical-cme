@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- clinical-cme: Folio, the learner's page. Content licence: CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/), Elias Eythorsson. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clinical CME</title>
+<meta name="claude:search" content="A physician's own page for continuing medical education. It keeps past case rounds with answers and feedback, daily flashcards with spaced repetition, results by topic, a blueprint of what is covered, and a reading and listening list. The rounds themselves are played in a chat with Claude. The look is plain, in dark green on white, with a night version; other names for it are CME log, question bank record and flashcard deck.">
+<meta name="description" content="Your clinical rounds, cards, progress and reading in one place.">
+<meta name="cme-page-version" content="6.1.0">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171b1a" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clinical CME">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="folio.css">
+<script>
+// the look chosen in Settings, before anything is painted (js/base.js, Folio.theme, writes it)
+try { var look = JSON.parse(localStorage.getItem("cme-look")); if (look === "day" || look === "night") document.documentElement.setAttribute("data-look", look); } catch (e) {}
+// what home shows is asked for at once, not after the scripts have come (js/base.js, Folio.files, takes it)
+try { window.folioPage = fetch("data/page.json", {cache: "no-store"}); window.folioPage.catch(() => {}); } catch (e) {}
+// one of the scripts that draw home did not come: say so, not an empty page
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.Folio && window.Folio.router.current) return;
+  document.getElementById("home-root").innerHTML = '<div class="fail" role="alert"><h1 class="h1">The page did not load.</h1><p class="lead">Check the connection and try again. Nothing you have saved is lost.</p><button class="link" type="button" id="load-again">Try again</button></div>';
+  document.getElementById("load-again").addEventListener("click", () => location.reload());
+});
+</script>
+</head>
+<body>
+<div class="page" id="page">
+  <header class="head">
+    <a class="skip" id="skip" href="#">Skip to the content</a>
+    <div class="head-top">
+      <a class="brand" id="brand" href="#">
+        <svg class="nib" aria-hidden="true" width="20" height="27" viewBox="14 3 72 96"><clipPath id="nib-front"><rect x="44" y="0" width="12" height="100"/></clipPath><path d="M27 5H73C74 23 84 31 84 47C84 65 62 78 50 97C38 78 16 65 16 47C16 31 26 23 27 5Z" fill="var(--acc)"/><g fill="none" stroke="var(--bg)" stroke-linecap="round"><path d="M68 45C68 55 34 50 34 60" stroke-width="7.5"/><path d="M50 14V88" stroke-width="5.5"/><g clip-path="url(#nib-front)" stroke="var(--acc)" stroke-width="15" stroke-linecap="butt"><path d="M33 31C33 41 68 35 68 46"/></g><path d="M44 22C36 21 33 25 33 31C33 41 68 35 68 46" stroke-width="8"/><path d="M34 59.5C34 67 48 66 62 69" stroke-width="7"/></g></svg>
+        <span>Clinical CME</span>
+      </a>
+      <nav class="corner wide" id="corner" aria-label="Settings and more">
+        <a class="nav" data-nav="preferences" href="#preferences">Settings</a>
+      </nav>
+      <button class="menu-button narrow" id="menu-button" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+    </div>
+    <nav class="views wide" id="views" aria-label="Views">
+      <a class="nav" data-nav="home" href="#">Sessions</a>
+      <a class="nav" data-nav="cards" href="#cards">Cards</a>
+      <a class="nav" data-nav="progress" href="#progress">Progress</a>
+      <a class="nav" data-nav="blueprint" href="#blueprint">Blueprint</a>
+      <a class="nav" data-nav="library" href="#library">Library</a>
+      <a class="nav" data-nav="reviews" href="#reviews">Reviews</a>
+    </nav>
+  </header>
+
+  <!-- the page's own notice line (Folio.notice): one at a time, said once -->
+  <div class="notices">
+    <div class="notice" id="notice" role="status"></div>
+    <div class="notice" id="notice-error" role="alert"></div>
+  </div>
+  <p class="sr" id="say" role="status"></p>
+
+  <!-- One section a view. Each view's script fills its root; nothing else here needs editing. -->
+  <main id="main">
+    <nav class="menu narrow" id="menu" aria-label="Menu" hidden>
+      <h1 class="sr" tabindex="-1">Menu</h1>
+      <ul>
+        <li><a data-nav="home" href="#">Sessions</a></li>
+        <li><a data-nav="cards" href="#cards">Cards</a></li>
+        <li><a data-nav="progress" href="#progress">Progress</a></li>
+        <li><a data-nav="blueprint" href="#blueprint">Blueprint</a></li>
+        <li><a data-nav="library" href="#library">Library</a></li>
+        <li><a data-nav="reviews" href="#reviews">Reviews</a></li>
+      </ul>
+      <div class="menu-corner" id="menu-corner">
+        <a data-nav="preferences" href="#preferences">Settings</a>
+      </div>
+    </nav>
+    <section class="view" id="v-home"><div class="root" id="home-root"></div></section>
+    <section class="view" id="v-session" hidden><div class="root" id="session-root"></div></section>
+    <section class="view" id="v-cards" hidden><div class="root" id="cards-root"></div></section>
+    <section class="view" id="v-deck" hidden><div class="root" id="deck-root"></div></section>
+    <section class="view" id="v-progress" hidden><div class="root" id="progress-root"></div></section>
+    <section class="view" id="v-blueprint" hidden><div class="root" id="blueprint-root"></div></section>
+    <section class="view" id="v-area" hidden><div class="root" id="area-root"></div></section>
+    <section class="view" id="v-origin" hidden><div class="root" id="origin-root"></div></section>
+    <section class="view" id="v-library" hidden><div class="root" id="library-root"></div></section>
+    <section class="view" id="v-reviews" hidden><div class="root" id="reviews-root"></div></section>
+    <section class="view" id="v-review" hidden><div class="root" id="review-root"></div></section>
+    <section class="view" id="v-signing" hidden><div class="root" id="signing-root"></div></section>
+    <section class="view" id="v-preferences" hidden><div class="root" id="preferences-root"></div></section>
+    <noscript><p>This page needs JavaScript to show your sessions and cards.</p></noscript>
+  </main>
+</div>
+
+<dialog class="dialog" id="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-text">
+  <h2 class="h2" id="dialog-title"></h2>
+  <p id="dialog-text"></p>
+  <div class="actions" id="dialog-actions"></div>
+</dialog>
+
+<!-- In this order. The first four draw home as soon as they are there; the other views wait for the rest
+     (js/base.js, `allHere`), which may come last over a slow connection. -->
+<script defer src="js/base.js"></script>
+<script defer src="js/home.js"></script>
+<script defer src="js/sessions.js"></script>
+<script defer src="js/boot.js"></script>
+<script defer fetchpriority="low" src="js/marked.js"></script>
+<script defer fetchpriority="low" src="js/fsrs.js"></script>
+<script defer fetchpriority="low" src="js/deck-core.js"></script>
+<script defer fetchpriority="low" src="js/deck-comforts.js"></script>
+<script defer fetchpriority="low" src="js/deck-figures.js"></script>
+<script defer fetchpriority="low" src="js/deck-signing.js"></script>
+<script defer fetchpriority="low" src="js/deck-count.js"></script>
+<script defer fetchpriority="low" src="js/signing.js"></script>
+<script defer fetchpriority="low" src="js/chain.js"></script>
+<script defer fetchpriority="low" src="js/progress.js"></script>
+<script defer fetchpriority="low" src="js/library.js"></script>
+<script defer fetchpriority="low" src="js/reviews.js"></script>
+<script defer fetchpriority="low" src="js/settings.js"></script>
+<script defer fetchpriority="low" src="js/blueprint.js"></script>
+<script defer fetchpriority="low" src="js/cards.js"></script>
+</body>
+</html>

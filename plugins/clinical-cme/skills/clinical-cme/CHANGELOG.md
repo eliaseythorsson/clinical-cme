@@ -5,6 +5,103 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.1.0
+
+- **Signing** (#841): a view where you sign, correct, mark wrong or reject the claims of your own claims bank, those
+  that cards wait for first, then those behind your cards. It is optional; ask "set up signing on my page" to begin. In Deck options,
+  **Sign claims** opens it.
+- What you sign is counted and summed on the page, so that a slip when it is read is noticed (#775).
+
+## Page update 6.0.4
+
+- The Anki file says beside each card's source whether a physician has signed the fact, as the page does (#840).
+
+## Page update 6.0.3
+
+- **Up to three episodes for each point you missed**, when that many are good (#815). An episode or a reading
+  suggested before may come again; one you **mark as done** in the Library rests for six weeks first. Marks you
+  made before this update count from the day the page first opens your Library.
+- The Library keeps the last 400 entries, not 100.
+
+## Page update 6.0.2
+
+- After a rating the page says "**Last card rated** Easy. Back in 32 days.", so that it is not read as being about the
+  card on the screen.
+
+## Page update 6.0.1
+
+- **"Quiz me" on an iPhone or iPad** copies the request, to be pasted into a new chat: a link to a chat
+  opens in Safari there, not in the Claude app. The link is still beside it. A computer opens the chat as before.
+
+## Page update 6.0.0
+
+- **One page, Folio**: your sessions, cards, progress, blueprint, library, reviews and settings in
+  one place, in one design, by day and by night. It takes the place of the page you have, at the
+  same address.
+- **Your cards are on the page.** A new learner's always were; if you have a CME Flashcards page, your
+  cards stay there until they are moved.
+- **Take back a rating.** After a rating the page says when the card comes back, with Undo until you
+  rate the next one.
+- **A rating without a connection is kept.** The next card comes, the page says that one is not saved
+  yet, and tries again by itself. It counts once, however often it is tried.
+- **The end of the day.** When today's cards are done the page says so, with what comes tomorrow and a
+  line for each day you have reviewed. A missed day is a dip, not a break; after three a new line
+  begins. A day ends at 04:00, so a review after midnight belongs to the evening before.
+- **Signed or not.** Under a card's answer, the source line says whether a physician has signed the
+  fact, and when.
+- **An icon on your phone**: ask Claude how, or look in Settings.
+- **What you once held wrong is kept with its case.** The blueprint can show, beside a topic, what you
+  believed and what is right, and opens the question it came from. It never says whether the point
+  will come back.
+
+## Page update 5.15.0
+
+- **A setting saved here never undoes another.** Each save changes its own part of the settings as
+  they stand, so one made on another device, or before a slow start of the page, stays.
+- **A mark of done made without a connection is kept** and goes to your other devices with the next
+  sync; two taps in a row both count.
+- A session that could not be read says so and opens at the next try, instead of "only the summary is
+  stored"; a backup that would lack a session is not saved (one damaged file is named, and does not stop
+  it); the session you opened last is the one shown.
+- A search says when it could not read every session. By keyboard, opening and closing a session or
+  marking an entry keeps your place; small grey text is darker. Dates are shown as text whatever they
+  hold. In Settings the arrow keys move between the choices.
+
+## Flashcard deck 1.7.2
+
+- **A card changed elsewhere is never written over.** A deck left open in another window or on
+  another device could put the old text back over a rewritten card, or undo a deletion: it now shows
+  the card as it is and writes nothing, also when you sign, undo or bring a card back. A statement
+  split into cards always makes way for them. Without a
+  connection, or when no answer comes, it says that a rating was not saved.
+- **Only a rating is a rating.** Ctrl, Cmd or Alt with a digit (another tab) no longer rates the
+  card, nor does a key when no card is on the screen.
+- A rating waits while you are writing a suggestion, which was lost before. By keyboard the focus goes
+  on with the review; links in a source end where the address ends; Hard is easier to read, and the
+  ratings wrap when your text is large.
+
+## Flashcard deck 1.7.1
+
+- **A deck left open keeps up.** Back on the page after five minutes or more, the cards are read
+  again: a review made meanwhile on another device is no longer written over, and a new round's
+  cards arrive without opening the deck anew.
+- **An outdated card never comes back before its rewrite.** A card set aside because its guideline
+  changed stays aside until the deck has read the rewritten one. A round prepared a second time
+  sends its rewrites in a file of their own (the deck reads each file once), and cards whose file
+  never reached the deck are sent or asked for again.
+- An update of a card that waits for a signature is released once it is signed; a card you ask for
+  in the reflection is set aside too when its guideline changes; an old card split into single ones
+  is not asked for again; a rewritten card that fails again opens a gap again.
+
+## Flashcard deck 1.7.0
+
+- **Sign, edit or reject a claim on its card (#757).** For a physician with a signing page. The
+  back of a new card shows each claim it rests on, with its source: Sign, Edit and sign (the card
+  is corrected at once), or Wrong (the claim is disputed with a note, and the cards on it leave
+  review). Each takes two taps, with Undo until it is read. It reaches the claims bank with the
+  weekly merge. A claim in doubt is still settled on the signing page. A new card on a claim you
+  rejected stays out of review. No other learner's deck shows it.
+
 ## Flashcard deck 1.6.0
 
 - **Cards marked UNSIGNED (#756).** A physician who signs claims may let cards on doses and

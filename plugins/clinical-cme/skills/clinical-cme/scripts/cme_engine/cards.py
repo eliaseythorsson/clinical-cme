@@ -11,10 +11,20 @@ import io
 import json
 import os
 import re
+from urllib.parse import urlsplit
 
 from .blueprint import bp_live_topics, bp_topics
+from .card_readings import (
+    CARDS_REREAD_KEY,
+    UNLIKE,
+    cards_reread,
+    hold_unread,
+    release_reread,
+    signing_frees,
+    take_card_readings,
+)
 from .claims_format import CLAIM_ID_RE, CLAIM_POINT_RE
-from .constants import CLIP_GAP, FIGURE_SIGN_IN
+from .constants import ANKI_HEADER, CLIP_GAP, FIGURE_SIGN_IN
 from .guidelines import (
     NOT_READ,
     SWEEP_DIVISORS,
@@ -24,6 +34,7 @@ from .guidelines import (
     clear_tag_lists,
     current_tag,
     due_tags,
+    earlier_change,
     effective_guidelines,
     file_tag_results,
     guideline_records,
@@ -38,17 +49,34 @@ from .guidelines import (
     write_tag_lists,
 )
 from .keys import RUBRIC_MARKS, parse_key_headers
-from .layout import session_path
+from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
 from .record import gap_id_for
-from .round_text import figure_line_flaws, key_id, version_tuple
+from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
+from .signatures import (
+    SIGNING_OWN,
+    SIGNING_WAITS_FILE,
+    SIGNING_WAITS_SENT,
+    own_signing,
+    signing_for_page,
+    signing_waits_doc,
+)
 from .spacing import spacing_policy
-from .store import NEUTRAL, commit, store_kind
-from .usage import caps_off, card_caps, card_figure_room, cards_per_round, flashcards_on
+from .store import NEUTRAL, commit
+from .usage import (
+    caps_off,
+    card_caps,
+    card_figure_room,
+    cards_per_round,
+    flashcards_on,
+    helpers_on,
+    signed_only,
+)
 from .utilities import (
     CmeError,
     clip,
     die,
+    id_num,
     iso,
     load_json,
     load_json_arg,
@@ -68,8 +96,10 @@ from .work import (
     current_ledger,
     in_work,
     job,
+    publish_text,
     refuse_newer,
     store_file,
+    store_kind,
     work_info,
 )
 
@@ -110,8 +140,10 @@ from .work import (
 #     signature: rnd-0123456789abcdef@NEURO-04b#2 | claims: rnd-0123456789abcdef@NEURO-04b#2
 #     (one line in the file)
 #
-# with ` | unsigned: ok` after it when the only thing its claims lack is the signature of a dose or
-# threshold (#756): the owner's own deck may then take it marked UNSIGNED, if his setting is on
+# with ` | unsigned: ok` after it when two readings agree on each of those claims, so that nothing
+# but the signature is lacking (#840): `save` then releases it, its source line saying that no
+# physician has signed it (with `unsigned_cards`, #756, marked UNSIGNED too), unless the learner
+# requires signatures (`signed_only`)
 # (each claim as `<id>@<point>`: its sub-topic is the bank file its signature is read from;
 # `signature` the claims it waits for, `claims` every claim of the card the bank holds, all of
 # which must carry a card when it is released)
@@ -157,6 +189,60 @@ FIGURE_NONE = "none found"
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one; a
 # `waiting` one (the engine's, #711) waits in the ledger for its claims' signature
 CARD_VERDICTS = ("verified", "dropped", "waiting")
+# The claims a card rests on, for the owner's own deck (#757): he signs, edits or rejects each on
+# the card's back. `finish-prepare` writes them in the evidence file, only for a learner with a
+# signing page (claims_checks.card_claim_lines), one JSON line a card under CARD_CLAIMS_HEAD:
+#
+#   {"card_claims": "<fact key>", "claims": [{<CARD_CLAIM_FIELDS>}, ...], "read": <time or null>,
+#    "bank": <time or null>}
+#
+# and a released card carries them as CARD_CLAIMS, outside CARD_SHAPE like CARD_FIGURE, with `read`
+# (CARD_CLAIMS_READ): when the signatures of his deck were last read for the preparation that wrote
+# the card, so that an entry he made after it is known not to be in the card (claims_moved). A
+# checker and the examiner write in that file too, so a line counts only when the plan holds its
+# digest under the card's (CARDS_CLAIMS_KEY, as CARDS_GATED_KEY). A card
+# without them (older, or another learner's) has no signing controls in the deck: none is matched to
+# a claim by its text. `id` is null for a claim the bank does not hold (a library's): shown, not
+# signed.
+CARD_CLAIMS = "rests_on"
+CARD_CLAIMS_READ = "claims_read"
+CARD_CLAIMS_BANK = (
+    "claims_bank"  # when the bank's claims were read for it: what the merge had put there
+)
+CLAIMS_MERGE_HOURS = (
+    3  # from the time a merge is named by until its claims are in the bank, at most
+)
+CARDS_CLAIMS_KEY = "cards_claims"  # the plan's {card_digest: line_digest of its claims line}
+# Whether a physician has signed the fact on a card (ADR 0042), for every learner whose round knows
+# the claims it rests on: the claims check notes it in the plan by the card's digest, {"on": the day
+# or null, "claims": [`<id>@<point>`]}, and a released card carries `signed`, {"on": day} or false,
+# outside CARD_SHAPE; a card whose claims are not known carries nothing. One released `false` is
+# kept in the ledger's CARDS_TO_SIGN_KEY, and when a later preparation reads its claims signed the day
+# goes to the page in DECK_SIGNED_FILE, for SIGNED_SENT_DAYS. It adds to the UNSIGNED mark (#756) and
+# never replaces it.
+CARD_SIGNED = "signed"
+CARDS_SIGNATURES_KEY = "cards_signatures"
+CARDS_TWICE_KEY = (
+    "figures_read_twice"  # the plan's: its claims check compared second readings (#840)
+)
+CARDS_TO_SIGN_KEY = "cards_to_sign"
+CARDS_TO_SIGN_MAX = 300  # beyond it the oldest go: their cards go on saying that nobody signed
+SIGNED_SENT_DAYS = 90
+TO_SIGN_READ = 4  # sub-topics whose bank files one preparation reads for them
+CARD_CLAIMS_HEAD = "## Card claims"
+CARD_CLAIM_FIELDS = (
+    "id",
+    "point",
+    "kind",
+    "tier",
+    "standing",
+    "statement",
+    "source",
+    "locator",
+    "url",
+    "fulltext_url",
+    "anchor",
+)
 # the plan's record of the round's cards that passed the claims gate on signed figures (or on none),
 # {card_digest: the ids of the claims it rests on}: `finish-prepare` writes it from the claims check
 # into the plan it stashes (claims_checks.py), and only such a card may take the place of one marked
@@ -981,6 +1067,217 @@ def card_verdict(text, fact, card=None):
     return {"verdict": None, "problem": "out of form"}
 
 
+def unsigned_plain(st, plan, today):
+    """Whether `save` releases a card of the round of `plan` on a dose, threshold or figure that two
+    readings agree on and nobody has signed, as any card, its source line saying so (#840): not for a
+    learner who requires signatures, nor where such a card is marked UNSIGNED (`unsigned_cards`, #756:
+    waiting_at_save releases it), nor once what the round's check found is older than
+    UNSIGNED_OK_DAYS: it then waits for the next preparation to judge it again."""
+    config = (st or {}).get("config") or {}
+    if signed_only(st) or (config.get("unsigned_cards") is True and deck_signing(st)):
+        return False
+    made = plan.get("prepared") if isinstance(plan, dict) else None
+    made = parse_date((made or {}).get("made")) if isinstance(made, dict) else None
+    return unsigned_ok_stands({"unsigned_ok": iso(made or today)}, today)
+
+
+def card_released_as(v, plain, card, plan):
+    """The verdict `v` (card_verdict) of a card `save` may release: a verified one, or, with `plain`
+    (unsigned_plain), one that lacks only the signature, by the claims check of this very round
+    (read_twice); None for any other."""
+    if v["verdict"] == "verified":
+        # the claims check itself had it wait: the line was changed since
+        return None if (card_signature(card, plan) or {}).get("waits") else v
+    lacks = v["verdict"] == "waiting" and v.get("unsigned") and read_twice(card, plan)
+    return v if plain and lacks else None
+
+
+def read_twice(card, plan):
+    """Whether the claims check of a round prepared claims first judged `card` as it stands and compared
+    its figures' second readings (#840). An evidence file says it too, but a checker and the examiner
+    write there, and an older engine compared nothing."""
+    return card_vouched(card, plan) and plan.get(CARDS_TWICE_KEY) is True
+
+
+def line_digest(line):
+    return hashlib.sha256(line.encode("utf-8")).hexdigest()[:16]
+
+
+def card_claims(text, card, plan):
+    """(claims, {CARD_CLAIMS_READ, CARD_CLAIMS_BANK}) of the kit card `card` as the evidence file
+    `text` gives them (CARD_CLAIMS), from the line whose digest the plan holds for the card as it is
+    written; ([], {}) when it does not. Only the fields of CARD_CLAIM_FIELDS, of a claim with a
+    statement and, when it names one, an id and a point in form."""
+    known = plan.get(CARDS_CLAIMS_KEY) if isinstance(plan, dict) else None
+    known = known.get(card_digest(card)) if isinstance(known, dict) else None
+    at = (text or "").find("\n%s\n" % CARD_CLAIMS_HEAD)
+    if at < 0 or not known:
+        return [], {}
+    for line in text[at:].splitlines():
+        if not line.startswith('{"card_claims"') or line_digest(line) != known:
+            continue
+        doc = json.loads(line)
+        found = [
+            {k: c[k] for k in CARD_CLAIM_FIELDS if k in c}
+            for c in doc["claims"]
+            if isinstance(c, dict)
+            and isinstance(c.get("statement"), str)
+            and (c.get("id") is None or signature_claim("%s@%s" % (c["id"], c.get("point"))))
+        ]
+        return found, {CARD_CLAIMS_READ: doc.get("read"), CARD_CLAIMS_BANK: doc.get("bank")}
+    return [], {}
+
+
+def with_claims(out, text, st, card, plan):
+    """A released card `out` with the claims it rests on, for a learner with a signing page (#757)."""
+    found, when = card_claims(text, card, plan) if deck_signing(st) else ([], {})
+    if found:
+        out.update({CARD_CLAIMS: found}, **when)
+    known = card_signature(card, plan)
+    if known:
+        out[CARD_SIGNED] = {"on": known["on"]} if known.get("on") else False
+    return out
+
+
+def card_signature(card, plan):
+    """What the claims check noted of the signature of `card` as it is written, or None."""
+    known = plan.get(CARDS_SIGNATURES_KEY) if isinstance(plan, dict) else None
+    known = known.get(card_digest(card)) if isinstance(known, dict) else None
+    return known if isinstance(known, dict) and plan.get("prepared") else None
+
+
+def cards_to_sign(st):
+    got = st.get(CARDS_TO_SIGN_KEY) if isinstance(st, dict) else None
+    return [
+        e
+        for e in (got if isinstance(got, list) else [])
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and isinstance(e.get("round"), str)
+        and isinstance(e.get("claims"), list)
+        and e["claims"]
+        and all(signature_claim(x) for x in e["claims"])
+    ]
+
+
+def note_cards_to_sign(st, sid, released, plan, today):
+    """`save`: the cards round `sid` released on claims nobody has signed yet; one released again
+    takes the place of the one before. A card released unsigned on a dose, threshold or figure has
+    its own list (cards_unsigned)."""
+    new = []
+    listed = {e["fact"] for e in cards_unsigned(st) if e["round"] == sid}
+    for c in released or []:
+        known = card_signature(c, plan) if c.get(CARD_SIGNED) is False else None
+        if known and known.get("claims") and not c.get(CARD_UNSIGNED) and c["fact"] not in listed:
+            new.append(
+                {"fact": c["fact"], "claims": known["claims"], "round": sid, "made": iso(today)}
+            )
+    gone = {f for c in released or [] for f in (c.get("fact"), c.get(CARD_REPLACES))}
+    keep = [e for e in cards_to_sign(st) if e["round"] != sid and e["fact"] not in gone]
+    if keep or new or CARDS_TO_SIGN_KEY in st:
+        st[CARDS_TO_SIGN_KEY] = (keep + new)[-CARDS_TO_SIGN_MAX:]
+
+
+def seed_cards_to_sign(st, docs, today):
+    """`settings --deck-home page`: the cards of earlier rounds that name the claims they rest on
+    (`rests_on`, #757), from the session documents `docs`, so that
+    their signatures, those made on the old deck's cards too, reach the page once the bank has them.
+    Returns how many were added."""
+    held = {e["fact"] for e in cards_to_sign(st) + cards_unsigned(st)}
+    new = {}
+    for doc in sorted(docs, key=lambda d: id_num(d.get("id"))):
+        for c in doc.get("cards") or []:
+            if not isinstance(c, dict) or c.get("fact") in held:
+                continue
+            new.pop(c.get("fact"), None)  # a later card on the fact takes its place
+            on = c.get(CARD_CLAIMS) if isinstance(c.get(CARD_CLAIMS), list) else []
+            refs = ["%s@%s" % (x.get("id"), x.get("point")) for x in on if isinstance(x, dict)]
+            if refs and all(signature_claim(x) for x in refs):
+                new[c["fact"]] = {
+                    "fact": c["fact"],
+                    "claims": refs,
+                    "round": c.get("session") or doc.get("id"),
+                    "made": c.get("released") or doc.get("date") or "",
+                }
+                said = c.get(CARD_SIGNED)  # a deck page of its own did not keep this field
+                if isinstance(said, dict) and parse_date(said.get("on")):
+                    new[c["fact"]].update(signed=said["on"], found=iso(today))
+    if new:
+        st[CARDS_TO_SIGN_KEY] = (list(new.values()) + cards_to_sign(st))[-CARDS_TO_SIGN_MAX:]
+    return len(new)
+
+
+def settle_signed_later(st, doc, today):
+    """`finish-prepare`: the days on which the claims of cards already released were signed, as
+    `claims --fetched` found them (`later`). Returns how many cards were found signed now."""
+    later = doc.get("later") if isinstance(doc.get("later"), dict) else {}
+    entries, n = [], 0
+    for e in cards_to_sign(st):
+        said = parse_date(e.get("found"))
+        if said and (today - said).days > SIGNED_SENT_DAYS:
+            continue
+        day = later.get(e["fact"])
+        if not e.get("signed") and parse_date(day):
+            e, n = dict(e, signed=day, found=iso(today)), n + 1
+        entries.append(e)
+    if CARDS_TO_SIGN_KEY in st:
+        st[CARDS_TO_SIGN_KEY] = entries
+    return n
+
+
+def claims_moved(st, card):
+    """Whether the owner has disputed or edited, on another card, a claim that `card` rests on since
+    the preparation that wrote it read his deck (#757): it says what he rejected or corrected, so it is
+    not released. His deck names those claims in its summary (note_deck_claims)."""
+    led = st.get("deck") if isinstance(st, dict) and isinstance(st.get("deck"), dict) else {}
+    moved = led.get("claims_moved") if isinstance(led.get("claims_moved"), dict) else {}
+    return deck_signing(st) and any(
+        c.get("id") in moved and not knew_entry(card, *moved[c["id"]])
+        for c in card.get(CARD_CLAIMS) or []
+    )
+
+
+def knew_entry(card, at, merged=None):
+    """Whether the preparation that wrote `card` knew the owner's entry made at `at` (#757): it had
+    read his deck since, or the bank after the merge (`merged`) that carried the entry there. The deck
+    page judges a card in the same way (DeckSigning.knew)."""
+    if str(card.get(CARD_CLAIMS_READ) or "")[:19] >= at[:19]:
+        return True
+    if not merged or at[:19] > merged[:19]:
+        return False
+    there = dt.datetime.fromisoformat(merged[:19]) + dt.timedelta(hours=CLAIMS_MERGE_HOURS)
+    return str(card.get(CARD_CLAIMS_BANK) or "")[:19] >= there.isoformat()
+
+
+def note_deck_claims(st, summary):
+    """`--deck`: the claims the owner disputed or edited on his cards (the summary's `claims_moved`:
+    [{id, at, merged}]) into the ledger's `deck.claims_moved`, before a card is released. They only ever hold a
+    card back; nothing here signs one. No list (another learner's deck, or an older one): unchanged."""
+    raw = summary.get("claims_moved") if isinstance(summary, dict) else None
+    if not isinstance(raw, list) or not isinstance(st.get("deck"), dict) or not deck_signing(st):
+        return
+    st["deck"]["claims_moved"] = {
+        e["id"]: [e["at"]] + ([e["merged"]] if _deck_time(e.get("merged")) else [])
+        for e in raw[:DECK_LIST_MAX]
+        if isinstance(e, dict)
+        and isinstance(e.get("id"), str)
+        and CLAIM_ID_RE.match(e["id"])
+        and _deck_time(e.get("at"))
+    }
+
+
+def _deck_time(x):
+    return isinstance(x, str) and bool(DECK_AT_RE.match(x))
+
+
+def deck_signing(st):
+    """Whether the learner's deck may sign claims (#757): a signing page is set (`claims_signing`,
+    a slug by settings.py's check), so he is the owner whose signatures count, or the learner's own
+    page for a bank of their own (#841)."""
+    set_to = ((st or {}).get("config") or {}).get("claims_signing")
+    return own_signing(st) if set_to == SIGNING_OWN else bool(set_to)
+
+
 def signature_claim(text):
     """(id, point) of a waiting card's claim written `<id>@<point>` (#711), or None."""
     cid, _, point = str(text).partition("@")
@@ -989,18 +1286,21 @@ def signature_claim(text):
     return None
 
 
-def card_checks(cards, text):
+def card_checks(cards, text, signed_only=False):
     """How the checker's evidence file `text` settled the cards `cards` (one part's): counts only,
     {"cards", "verified", "dropped", "waiting", "missing", "out_of_form", "untried", "unreached"},
     where `unreached` counts the drops for any reason but a contradiction (their source not
-    reached) and `waiting` the cards that wait for a signature (#711)."""
+    reached) and `waiting` the cards that wait for a signature (#711), or for a second reading; one
+    that two readings agree on counts as verified unless the learner requires signatures (#840)."""
     out = dict.fromkeys(
         ("verified", "dropped", "waiting", "missing", "out_of_form", "untried", "unreached"), 0
     )
     out["cards"] = len(cards)
     for c in cards:
         v = card_verdict(text, c.get("fact"), c)
-        if v["verdict"]:
+        if v["verdict"] == "waiting" and v.get("unsigned") and not signed_only:
+            out["verified"] += 1
+        elif v["verdict"]:
             out[v["verdict"]] += 1
             if v["verdict"] == "dropped" and not v["contradicted"]:
                 out["unreached"] += 1
@@ -1026,7 +1326,10 @@ def cards_line(name, counts):
     """A warning on a part's cards that will not be released: counts only."""
     held = []
     for key, words in (
-        ("waiting", "waiting for a physician's signature"),
+        (
+            "waiting",
+            "waiting for a physician's signature, a second reading that agrees or a text that says its claim's figure",
+        ),
         ("dropped", "dropped by the source check"),
         ("missing", "without a verdict"),
         ("out_of_form", "with a verdict out of form"),
@@ -1059,7 +1362,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     the cards of a round prepared before stay sealed in the kit, none is released (a warning says
     how many), and the deck is untouched; a card the learner asked for (#109) is not released
     either (its own warning). A requested card is released by the same rules (verdict, fact key),
-    and not when its fact is already one of the round's released cards. With a figure cap on the
+    and not when its fact is already one of the round's released cards, or the fact of a card that
+    waits for a signature (#711). With a figure cap on the
     round (Economy, #232) a card keeps its figure only as far as the cap leaves room after the
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
     without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
@@ -1113,11 +1417,16 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "waiting",
             "deleted",
             "mark_kept",
+            "moved",
+            "asked_waiting",
         ),
         0,
     )
     deleted, marked = deck_deleted(st), marked_unsigned(st)
+    # the facts whose card waits for a signature (#711), this round's added as they are met
+    unsigned = {e["card"]["fact"] for e in cards_still_waiting(st or {})}
     gated = cards_gated(plan)
+    plain = unsigned_plain(st, plan, today)  # #840
     for c in cards:
         # #758: the learner deleted it, and did not ask for it
         if is_deleted_card(c, deleted) and (c["item"] == REWRITE_ITEM or c["item"] in graded):
@@ -1132,10 +1441,21 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         # a round written live reaches `save` unchecked); counted in `repeated`
         twin = not c["_flaws"] and c.get("fact") in facts_out
         if c["item"] == REWRITE_ITEM:
-            out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated)
+            out = _released_rewrite(c, twin, evidence, sid, today, n, marked, gated, plain, plan)
             if out is not None:
+                out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
+                if claims_moved(st, out):
+                    n["moved"] += 1
+                    continue
+                verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
+                out = held_claims(out, verdict, plan)  # its claims may lack a signature still
                 released.append(out)  # counted in `updated`
                 facts_out.add(c["fact"])
+            elif not twin and waiting is not None:
+                again = _reworded_waits(c, evidence, sid, today, st, plan)
+                if again:
+                    n["unchecked"], n["waiting"] = n["unchecked"] - 1, n["waiting"] + 1
+                    waiting.append(again)
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
@@ -1143,31 +1463,44 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
             continue
-        if verdict["verdict"] == "waiting" and not c.get("requested"):
+        goes = card_released_as(verdict, plain, c, plan) and not c.get("requested")
+        if verdict["verdict"] == "waiting" and not c.get("requested") and not goes:
             n["waiting"] += 1
+            unsigned.add(c["fact"])
             if waiting is not None:
                 held = _released_card(
                     c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today
                 )
+                with_claims(held, evidence.get(c["kit"]), st, c, plan)
                 waiting.append(
                     dict(
                         held,
                         claims=verdict["claims"],
                         all=verdict["all"],
-                        may_go_unsigned=bool(verdict.get("unsigned")),
+                        may_go_unsigned=bool(verdict.get("unsigned")) and read_twice(c, plan),
+                        **_worded_unlike(c, plan),
                     )
                 )
             continue
-        if verdict["verdict"] != "verified":
+        if not goes and not (verdict["verdict"] == "verified" and c.get("requested")):
             n["unchecked"] += 1
             continue
         if keeps_mark(c, marked, gated):
             n["mark_kept"] += 1
             continue
+        if c.get("requested") and c["fact"] in unsigned:
+            # asked for or not, a dose or threshold no physician has signed is no card (ADR 0033): the
+            # checker of a request reads a page and knows no signature. The card that waits comes
+            # when it is signed
+            n["asked_waiting"] += 1
+            continue
+        out = _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
+        out = held_claims(with_claims(out, evidence.get(c["kit"]), st, c, plan), verdict, plan)
+        if claims_moved(st, out):
+            n["moved"] += 1
+            continue
         facts_out.add(c["fact"])
-        released.append(
-            _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
-        )
+        released.append(out)
     released.sort(key=lambda c: not c["from_gap"])
     # the round's budget (issue #203): beyond it, the last of the items' cards are left out, so
     # the gap cards (first) are kept; a budget lowered after the round was prepared applies here
@@ -1242,8 +1575,110 @@ def _cards_held_off(files, warnings):
         )
 
 
-def _released_rewrite(c, twin, evidence, sid, today, n, marked=(), gated=()):
-    """A suspended card rewritten (#106): released with the round, verified only, as an update; one
+# without helpers one assistant writes, checks and would read again: never two readings (#840)
+WAITS_FOR_HELPER = (
+    "are kept back: helper agents are off, and it takes a second helper to read it in its source. "
+    "They come once a round has run with helpers on"
+)
+
+
+def cards_second_reading(work, st, sid, today, cards, plan, warnings):
+    """`save` (#773): of the cards `release_cards` gave (`cards`, or None), those on a figure that
+    this round's checker alone has read wait for the next round's (card_readings.py); what this
+    round's checker read of earlier rounds' cards is taken, and those two helpers have read alike go
+    out with the round's. Returns the cards and counts, with `second_reading` the number held back
+    and `read_twice` the number released, when any."""
+    take_card_readings(work, st, sid, today)
+    if caps_off(card_caps(st)):
+        return cards
+    released, counts = cards or ([], None)
+    go, held = hold_unread(
+        st,
+        sid,
+        released,
+        lambda c: HELD in c or card_vouched(c, plan),
+        today,
+        evidence=evidence_text(work),
+    )
+    if held:
+        why = (
+            "were not released: the learner requires a physician's signature on one, and it rests on "
+            "no claim that could be signed"
+            if signed_only(st)
+            else WAITS_FOR_HELPER
+            if not helpers_on(st)
+            else "wait for a second helper to read it in its source, with the next round"
+        )
+        warnings.append("%d card(s) on a dose, a threshold or another figure %s" % (held, why))
+    facts = {c["fact"] for c in go} | deck_deleted(st)
+    more = release_reread(
+        st, sid, today, lambda e: e["card"]["fact"] in facts or waited_past(st, e, sid)
+    )
+    if counts is None and not more:
+        return cards
+    counts = counts or {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 0}
+    counts = dict(counts, released=len(go) + len(more))
+    if held:
+        counts["second_reading"] = held
+    if more:
+        counts["read_twice"] = len(more)
+    return go + more, counts
+
+
+def evidence_text(work):
+    """The round's evidence files as one text, a requested card's last."""
+    paths = [in_work(work, name) for name in list(EVIDENCE_FOR.values()) + [REQUEST_EVIDENCE]]
+    return "\n".join(read_text(p) for p in paths if p)
+
+
+def card_vouched(card, plan):
+    """Whether the claims check of a round written claims first has judged `card` as it stands: its
+    figures have the two readings they need (#840)."""
+    return card_signature(card, plan) is not None
+
+
+def held_claims(out, verdict, plan):
+    """A released card with the claims whose signature it lacks (HELD, #840), for take_held."""
+    if verdict["verdict"] == "waiting":
+        made = plan.get("prepared") if isinstance(plan, dict) else None
+        made = made.get("made") if isinstance(made, dict) else None
+        out.setdefault(CARD_SIGNED, False)
+        out[HELD] = {"claims": verdict["claims"], "all": verdict["all"], "made": made or ""}
+    return out
+
+
+def _rewrite_card(c, v, sid, today, plan):
+    """A rewrite in CARD_SHAPE, by its verdict `v`."""
+    out = {
+        "fact": c["fact"],
+        "item": REWRITE_ITEM,
+        "type": None,
+        "topic": c.get("topic"),
+        "subtopic": c.get("subtopic"),
+        "tags": list(c["tags"]),
+        "context": c["context"],
+        "cloze": c["cloze"],
+        "source": v["source"],
+        "date": v["date"],
+        "guideline": card_guideline(c),
+        "status": "verified",
+        "from_gap": False,
+        "gap": None,
+        "session": sid,
+        "released": iso(today),
+        # a card split from a statement (#664) is a new card (the statement is laid to rest), and so
+        # is one worded anew that no deck ever had
+        "update": not c.get("_replaces") and not (_wording_entry(plan, c["fact"]) or {}).get("new"),
+        "requested": False,
+    }
+    return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+
+
+def _released_rewrite(
+    c, twin, evidence, sid, today, n, marked=(), gated=(), plain=False, plan=None
+):
+    """A suspended card rewritten (#106): released with the round, as an update, when verified or
+    (`plain`, card_released_as) lacking only a signature; one
     in place of a card marked UNSIGNED (`marked`) only when it passed the claims gate (keeps_mark).
     Returns the card released, or None (counted in `n`)."""
     if twin:
@@ -1254,32 +1689,12 @@ def _released_rewrite(c, twin, evidence, sid, today, n, marked=(), gated=()):
         if not c["_flaws"]
         else {"verdict": None}
     )
-    if v["verdict"] == "verified" and keeps_mark(c, marked, gated):
+    goes = card_released_as(v, plain, c, plan)
+    if goes and keeps_mark(c, marked, gated):
         n["mark_kept"] += 1
         return None
-    if v["verdict"] == "verified":
-        out = {
-            "fact": c["fact"],
-            "item": REWRITE_ITEM,
-            "type": None,
-            "topic": c.get("topic"),
-            "subtopic": c.get("subtopic"),
-            "tags": list(c["tags"]),
-            "context": c["context"],
-            "cloze": c["cloze"],
-            "source": v["source"],
-            "date": v["date"],
-            "guideline": card_guideline(c),
-            "status": "verified",
-            "from_gap": False,
-            "gap": None,
-            "session": sid,
-            "released": iso(today),
-            # a card split from a statement (#664) is a new card; the statement is laid to rest
-            "update": not c.get("_replaces"),
-            "requested": False,
-        }
-        return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+    if goes:
+        return _rewrite_card(c, v, sid, today, plan)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -1381,11 +1796,22 @@ def _release_warnings(n, warnings):
             "%d card(s) were not released: the learner deleted the card on that fact "
             "(references/deck.md §3)" % n["deleted"]
         )
+    if n["moved"]:
+        warnings.append(
+            "%d card(s) were not released: the owner has since disputed or edited a claim they rest "
+            "on, on another card of his deck (references/deck.md §8)" % n["moved"]
+        )
     if n["mark_kept"]:
         warnings.append(
             "%d card(s) were not released: the learner's card on that fact is marked UNSIGNED, and "
             "only a card checked claims first may take its place (references/deck.md §7)"
             % n["mark_kept"]
+        )
+    if n["asked_waiting"]:
+        warnings.append(
+            "%d requested card(s) were not released: the card on that fact waits for a second "
+            "reading of its dose, threshold or figure that agrees, or for a physician's signature; say so in one "
+            "line" % n["asked_waiting"]
         )
     if n["twice"]:
         warnings.append(
@@ -1422,11 +1848,16 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     got = release_cards(work, rec, graded, sid, today, [], st, given)
     if not got:
         return None
+    for c in got[0]:  # the round's own cards: `save` has noted theirs
+        c.pop(HELD, None)
     have = {c.get("fact") for c in doc.get("cards") or []}
     new = [c for c in got[0] if c["requested"] and c["fact"] not in have]
+    new = _asked_read_twice(work, st, sid, today, new, warnings)
     if new:
         doc["cards"] = list(doc.get("cards") or []) + new
         note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
+        plan_path = in_work(work, PLAN_FILE)  # and what they cite, for a changed source (#108)
+        note_card_sources(st, new, load_json(plan_path) if plan_path else None, today)
     have |= {c["fact"] for c in new}
     asked = {c.get("fact") for c in parse_cards(read_text(in_work(work, REQUEST_FILE)))[0]}
     if asked - have:
@@ -1437,9 +1868,31 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     return len(new)
 
 
-# The header of every Anki file: the close's and the deck page's export (filled into the deck page
-# when the close writes it, deck_page; #137), so the two cannot drift apart.
-ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n"
+def _asked_read_twice(work, st, sid, today, new, warnings):
+    """Of the cards asked for after `save`, those that may go; one on a figure waits (#773), beside
+    those of the round that wait already."""
+    before = cards_reread(st)
+    waits = {e["card"]["fact"] for e in before if e["round"] == sid}
+    new = [c for c in new if c["fact"] not in waits]
+    evidence = evidence_text(work)
+    go, held = hold_unread(st, sid, new, lambda c: False, today, evidence=evidence)
+    if before or CARDS_REREAD_KEY in st:
+        st[CARDS_REREAD_KEY] = before + [e for e in cards_reread(st) if e not in before]
+    if held:
+        warnings.append(
+            "%d requested card(s) on a dose, a threshold or another figure wait for a second helper "
+            "to read it in its source, with the next round: say so in one line" % held
+        )
+    return go
+
+
+def signed_words(c):
+    """Whether a physician has signed the fact of a card, as its source line says it in the Anki file
+    and in a deck of its own (#840); nothing for a card of which that is not known."""
+    if CARD_SIGNED not in c:
+        return ""
+    on = c[CARD_SIGNED].get("on") if isinstance(c[CARD_SIGNED], dict) else None
+    return " — Signed by a physician, %s." % on if on else " — No physician has signed this fact."
 
 
 def anki_text(cards):
@@ -1475,6 +1928,7 @@ def anki_text(cards):
             flat(c.get("source")),
             flat(c.get("date")),
         )
+        back += signed_words(c)
         fig = c.get(CARD_FIGURE) if isinstance(c.get(CARD_FIGURE), dict) else {}
         link, source, look = (flat(fig.get(k)) for k in ("link", "source", "look"))
         if re.match(r"https?://\S+\Z", link, re.I) and source and look:  # the deck's figureOf
@@ -1535,32 +1989,154 @@ def waiting_all(e):
     return list(got) if isinstance(got, list) and got else list(e.get("claims") or [])
 
 
+def waited_past(st, e, sid=None):
+    """Whether the learner has a card meanwhile on the fact of the waiting card `e`, from a round
+    other than `sid`. A card that updates one (`update`) waits on over the card it is to replace:
+    only a card from its own round or a later one has taken its place."""
+    rounds = [x for x in card_fact_index(st).get(e["card"]["fact"], []) if x != sid]
+    if e["card"].get("update") is True:
+        rounds = [x for x in rounds if id_num(x) >= id_num(e["round"])]
+    return bool(rounds)
+
+
 def cards_still_waiting(st):
     """The waiting cards whose claims are not yet found signed, but for a fact the learner has a
     card for meanwhile (dropped from the list at the next save)."""
-    known = card_fact_keys(st)
-    return [e for e in cards_waiting(st) if not e.get("signed") and e["card"]["fact"] not in known]
+    return [e for e in cards_waiting(st) if not e.get("signed") and not waited_past(st, e)]
+
+
+def cards_to_free(st):
+    """Those of them that a signature can release: what the close counts and the Signing view lists."""
+    return [e for e in cards_still_waiting(st) if signing_frees(st, e)]
+
+
+# A waiting card that no signature releases, as its own text does not say what its claims do, goes
+# back to the author once: `claims --fetched` finds it (`reword`, claims_cards_signed), puts it on the
+# plan's `cards_rewrite` (reason WORDING) and its claims into claims_plan.json. The round's checks judge
+# the new text as any card's: it is released with the round's rewrites, or takes the old one's place in
+# the list when it lacks only a signature. Either way, and when nothing came of it, the entry is marked
+# REWORDED (the round), and is not worded a second time.
+WORDING = "wording"
+REWORDED = "reworded"
+
+
+def cards_off_wording(st):
+    """The waiting cards that no signature releases as they are worded."""
+    gone = deck_deleted(st)
+    return [
+        e
+        for e in cards_still_waiting(st)
+        if e["card"]["fact"] not in gone and not signing_frees(st, e)
+    ]
+
+
+def wording_rewrites(st, facts):
+    """The entries of `cards_rewrite` for the waiting cards on `facts`."""
+    out, known = [], card_fact_keys(st)
+    for e in cards_still_waiting(st):
+        c = e["card"]
+        if c["fact"] not in facts or e.get(REWORDED) or c["fact"] in deck_deleted(st):
+            continue
+        entry = {"fact": c["fact"], "reason": WORDING}
+        entry.update({k: c[k] for k in ("tags", "topic", "subtopic") if c.get(k)})
+        entry["guideline"] = c.get("guideline") or "none"
+        entry["claims"] = list(dict.fromkeys(signature_claim(x)[0] for x in waiting_all(e)))
+        entry["how"] = (
+            "never released: its text did not say what its claims do. Write it anew from `claims` (in "
+            "claims_plan.json, under `for`: cards_rewrite) and cite them: every figure and patient of one, "
+            "in that claim's words and order"
+        )
+        if c["fact"] not in known:
+            entry["new"] = True  # no deck has a card on it: the rewrite is no update there
+        out.append(entry)
+    return out
+
+
+def _wording_entry(plan, fact):
+    """The plan's entry for a waiting card worded anew, or None."""
+    asked = plan.get("cards_rewrite") if isinstance(plan, dict) else None
+    for e in asked if isinstance(asked, list) else []:
+        if isinstance(e, dict) and e.get("fact") == fact and e.get("reason") == WORDING:
+            return e
+    return None
+
+
+def _reworded_waits(c, evidence, sid, today, st, plan):
+    """A card worded anew that lacks only a signature or a second reading, as note_waiting_cards takes
+    it, or None."""
+    if c["_flaws"] or not _wording_entry(plan, c.get("fact")):
+        return None
+    text = evidence.get(c["kit"])
+    v = card_verdict(text, c["fact"], c)
+    if v["verdict"] != "waiting":
+        return None
+    out = _rewrite_card(c, v, sid, today, plan)
+    with_claims(out, text, st, c, plan)
+    ok = bool(v.get("unsigned")) and read_twice(c, plan)
+    return dict(
+        out,
+        claims=v["claims"],
+        all=v["all"],
+        may_go_unsigned=ok,
+        **{REWORDED: sid},
+        **_worded_unlike(c, plan),
+    )
+
+
+def _worded_unlike(c, plan):
+    """What the round's claims check found of a card that waits: whether no signature releases it."""
+    return {UNLIKE: True} if (card_signature(c, plan) or {}).get(UNLIKE) else {}
+
+
+def note_reworded(st, sid, plan):
+    """Round `sid`, whose rewrites are settled now: the waiting cards its plan had worded anew have had
+    their turn, whatever came of it."""
+    entries = cards_waiting(st)
+    mine = [e for e in entries if _wording_entry(plan, e["card"]["fact"]) and not e.get(REWORDED)]
+    for e in mine:
+        e[REWORDED] = sid
+    if mine:
+        st[CARDS_WAITING_KEY] = entries
 
 
 def waiting_subtopics(st):
     """The sub-topics whose bank files hold the claims the waiting cards wait for, and those the
     cards released marked UNSIGNED rest on until they are signed (#756)."""
     out = []
-    for e in cards_still_waiting(st) + [e for e in cards_unsigned(st) if not e.get("signed")]:
+    unsigned = [e for e in cards_unsigned(st) if not e.get("signed")]
+    for e in cards_still_waiting(st) + [e for e in unsigned if not e.get(PLAIN)]:
         for x in waiting_all(e):
             sid = signature_claim(x)[1].split("#", 1)[0]
             if sid not in out:
                 out.append(sid)
+    # and a few of those behind the other cards nobody had signed, in turn from round to round
+    more = [
+        signature_claim(x)[1].split("#", 1)[0]
+        for e in cards_to_sign(st)
+        if not e.get("signed")
+        for x in e["claims"]
+    ]
+    # of the cards released on a figure nobody has signed (#840) more each time: a claim found wrong
+    # since sets its card aside
+    plain = [
+        signature_claim(x)[1].split("#", 1)[0]
+        for e in unsigned
+        if e.get(PLAIN)
+        for x in waiting_all(e)
+    ]
+    for sids, n in ((plain, PLAIN_READ), (more, TO_SIGN_READ)):
+        sids = [sid for sid in dict.fromkeys(sids) if sid not in out]
+        at = id_num(st.get("next_id")) * n % len(sids) if sids else 0
+        out += (sids[at:] + sids[:at])[:n]
     return out
 
 
 def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
     """`save`: round `sid`, prepared on `made` (default: today), holds back the cards `waiting`
-    (CARD_SHAPE, each with `claims`) for a signature; with `unsigned` (the owner's setting, #756)
+    (CARD_SHAPE, each with `claims`) for a signature; with `unsigned` (such cards may be released)
     those that lack nothing else are marked so (`unsigned_ok`). A save run again first takes out the
     round's own entries; a card on a fact already waiting takes its place; a card released by an
     earlier round's save leaves the list."""
-    known = card_fact_keys(st, exclude=sid)  # a fact the learner has meanwhile waits no more
     # the round's own cards an earlier save of it released marked UNSIGNED (#756)
     gone = {e["fact"] for e in cards_unsigned(st) if e["round"] == sid}
     keep = [
@@ -1568,13 +2144,14 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         for e in cards_waiting(st)
         if e["round"] != sid
         and e.get("released") in (None, sid)
-        and (e.get("released") or e["card"]["fact"] not in known)
+        and (e.get("released") or not waited_past(st, e, sid))  # a fact had meanwhile waits no more
     ]
     for c in waiting or []:
         if any(e["card"]["fact"] == c["fact"] and e.get("signed") for e in keep):
             continue  # one already signed is released first; this one is not kept twice
         keep = [e for e in keep if e["card"]["fact"] != c["fact"]]
-        card = {k: c.get(k) for k in CARD_SHAPE + (CARD_FIGURE, CARD_REPLACES) if k in c}
+        extra = (CARD_FIGURE, CARD_REPLACES, CARD_CLAIMS, CARD_CLAIMS_READ, CARD_CLAIMS_BANK)
+        card = {k: c.get(k) for k in CARD_SHAPE + extra if k in c}
         card.update(status="waiting", released=None)
         entry = {
             "card": card,
@@ -1584,8 +2161,17 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
             "since": iso(today),
             "made": iso(min(made or today, today)),
         }
-        if unsigned and c.get("may_go_unsigned"):
+        if c.get(REWORDED):
+            entry[REWORDED] = c[REWORDED]
+        if c.get(UNLIKE):
+            entry[UNLIKE] = entry["made"]
+        if not c.get("may_go_unsigned"):
+            entry["reread"] = (
+                True  # its claim needs a later reading that agrees, or a signature (#840)
+            )
+        elif unsigned:
             entry["unsigned_ok"] = entry["made"]  # the day its check was made
+            entry[TWICE] = True
             if c["fact"] in gone:
                 entry["released"] = sid
         keep.append(entry)
@@ -1594,7 +2180,15 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
         st[CARDS_WAITING_KEY] = keep
 
 
-def mark_signed_cards(st, facts, today):
+def judged_with(e, doc):
+    """A waiting card's entry, its claims judged again by a preparation (#757): `doc`, what it found,
+    says when it had read the owner's deck (`deck_read`) and the bank (`bank_read`)."""
+    when = {CARD_CLAIMS_READ: doc.get("deck_read"), CARD_CLAIMS_BANK: doc.get("bank_read")}
+    if e["card"].get(CARD_CLAIMS):
+        e["card"] = dict(e["card"], **{k: v for k, v in when.items() if v})
+
+
+def mark_signed_cards(st, facts, today, doc=None):
     """`finish-prepare`: the waiting cards on `facts` (what `claims --fetched` found signed) are
     marked signed, for the next `save` to release. Returns how many were marked now."""
     facts, n = set(facts or ()), 0
@@ -1602,6 +2196,10 @@ def mark_signed_cards(st, facts, today):
     for e in entries:
         if not e.get("signed") and e["card"]["fact"] in facts:
             e["signed"] = iso(today)
+            day = ((doc or {}).get("on") or {}).get(e["card"]["fact"])
+            if parse_date(day):  # the day of the signature, not the day it was read
+                e["signed_on"] = day
+            judged_with(e, doc or {})
             n += 1
     if n:
         st[CARDS_WAITING_KEY] = entries
@@ -1612,15 +2210,31 @@ def release_signed_cards(st, sid, today, have=()):
     """`save` of round `sid`: the waiting cards marked signed (or released by this round's save
     before, when it runs again), released as the round's cards; a card on a fact the learner has
     from another round, or among `have` (this round's), leaves the list unreleased."""
-    known = card_fact_keys(st, exclude=sid) | set(have) | deck_deleted(st)
+    known = set(have) | deck_deleted(st)
     out, keep = [], []
     for e in cards_waiting(st):
-        if not e.get("signed") or e.get("released") not in (None, sid):
-            keep.append(e)
+        if (
+            not e.get("signed")
+            or e.get("released") not in (None, sid)
+            or claims_moved(st, e["card"])  # #757: it waits for the next preparation
+        ):
+            keep.append(
+                {k: v for k, v in e.items() if k != "signed"}
+                if e.get("signed") and not e.get("released")
+                else e
+            )
             continue
-        if e["card"]["fact"] in known:
+        if e["card"]["fact"] in known or waited_past(st, e, sid):
             continue  # the learner has it already: nothing to release
         card = dict(e["card"], status="verified", session=sid, released=iso(today))
+        card[CARD_SIGNED] = {"on": e.get("signed_on") or e["signed"]}
+        if isinstance(card.get(CARD_CLAIMS), list):  # #757: those it waited for are signed now
+            waited = {signature_claim(x)[0] for x in e["claims"]}
+            card[CARD_CLAIMS] = [
+                dict(c, standing="signed") if c.get("id") in waited else c
+                for c in card[CARD_CLAIMS]
+                if isinstance(c, dict)
+            ]
         out.append(card)
         keep.append(dict(e, released=sid))
     if out or CARDS_WAITING_KEY in st:
@@ -1630,10 +2244,12 @@ def release_signed_cards(st, sid, today, have=()):
 
 # ---------------------------------------------------------------- cards marked UNSIGNED (#756)
 #
-# The owner's own deck, with his setting on (claims_signing.unsigned_cards; off by default, and
-# nothing here turns it on): a waiting card whose claims lack nothing but the signature of a dose or
-# threshold is released marked UNSIGNED instead of waiting. ADR 0033 stands for everything else: no
-# key rests on such a claim, no other learner's deck takes the card, and reviews, however many
+# Since #840 a card whose claims lack nothing but the signature of a dose, threshold or figure that
+# two readings agree on is released as any card, `signed` false: its source line says that no
+# physician has signed it (`plain` in the list below). Only a learner who requires signatures
+# (`signed_only`) lets it wait. With the owner's setting `unsigned_cards` on
+# (claims_signing.unsigned_cards; off by default, and nothing here turns it on) it is marked UNSIGNED
+# too, and reviews, however many
 # succeed, never take the mark off. A card may go when the check of its own round says so (its
 # verdict line, UNSIGNED_OK) or, for one already waiting when the setting came on, when the next
 # preparation finds it so in the bank (`claims --fetched`): `unsigned_ok` on its entry, judged
@@ -1655,6 +2271,10 @@ CARDS_UNSIGNED_MAX = 500  # beyond it the oldest go, and keep their mark
 UNSIGNED_OK_DAYS = 7  # the weekly audit reads the bank again
 CARD_UNSIGNED = "unsigned"  # on a released card, outside CARD_SHAPE like CARD_FIGURE
 UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] "  # deck.html holds the same
+TWICE = "twice"  # on a waiting card with `unsigned_ok`: two forms of its figures were equal (#840)
+PLAIN = "plain"  # on an entry of `cards_unsigned`: its card carries no mark (#840)
+PLAIN_READ = 12  # sub-topics whose bank files one preparation reads for the entries that are PLAIN
+HELD = "_held"  # on a card within `save` alone: the claims whose signature it lacks (take_held)
 
 
 def cards_unsigned(st):
@@ -1685,9 +2305,35 @@ def put_cards_unsigned(st, entries):
         st[CARDS_UNSIGNED_KEY] = entries[-CARDS_UNSIGNED_MAX:]
 
 
-def release_unsigned_cards(st, sid, today, have=()):
-    """`save` of round `sid`, only with the owner's setting on: the waiting cards that may go
-    unsigned, released as the round's cards with the mark, and noted in `cards_unsigned`."""
+def unsigned_entry(card, held, sid, plain=False):
+    """What `cards_unsigned` keeps of a card released unsigned."""
+    out = {
+        "fact": card["fact"],
+        "claims": list(held["claims"]),
+        "all": waiting_all(held),
+        "made": held.get("made") or "",
+        "round": sid,
+        "tags": list(card.get("tags") or []),
+        "topic": card.get("topic"),
+        "subtopic": card.get("subtopic"),
+    }
+    return dict(out, **{PLAIN: True}) if plain else out
+
+
+def take_held(st, sid, released):
+    """The round's cards released on claims nobody has signed (HELD) into `cards_unsigned`, so that a
+    claim found wrong later sets the card aside, and a signature reaches its source line (#840)."""
+    new = [unsigned_entry(c, c.pop(HELD), sid, plain=True) for c in released if HELD in c]
+    gone = {e["fact"] for e in new}
+    if sid not in deck_ledger(st)["sessions"]:  # a save run again, before the deck had its cards
+        gone |= {e["fact"] for e in cards_unsigned(st) if e["round"] == sid and e.get(PLAIN)}
+    put_cards_unsigned(st, [e for e in cards_unsigned(st) if e["fact"] not in gone] + new)
+
+
+def release_unsigned_cards(st, sid, today, have=(), plain=False):
+    """`save` of round `sid`, unless the learner requires signatures: the waiting cards that may go
+    unsigned, released as the round's cards, with the mark (#756) or `plain` without it (#840), and
+    noted in `cards_unsigned`."""
     known = card_fact_keys(st, exclude=sid) | set(have) | deck_deleted(st)
     out, keep, noted = [], [], []
     for e in cards_waiting(st):
@@ -1698,28 +2344,30 @@ def release_unsigned_cards(st, sid, today, have=()):
             # the deck
             or not (e.get("released") == sid or unsigned_ok_stands(e, today))
             or e["card"]["fact"] in known
+            or claims_moved(st, e["card"])
+            # an older engine's word for it compared no forms: only the owner's mark goes on it
+            or (plain and e.get(TWICE) is not True)
         ):
             keep.append(e)
             continue
         card = dict(e["card"], status="unsigned", session=sid, released=iso(today))
-        card.update({"cloze": UNSIGNED_MARK + str(card.get("cloze") or ""), CARD_UNSIGNED: True})
+        if plain:
+            card["status"] = "verified"
+        else:
+            card.update(
+                {"cloze": UNSIGNED_MARK + str(card.get("cloze") or ""), CARD_UNSIGNED: True}
+            )
+        card[CARD_SIGNED] = False
         out.append(card)
         keep.append(dict(e, released=sid))
-        noted.append(
-            {
-                "fact": card["fact"],
-                "claims": list(e["claims"]),
-                "all": waiting_all(e),
-                "made": e.get("made") or "",
-                "round": sid,
-                "tags": list(card.get("tags") or []),
-                "topic": card.get("topic"),
-                "subtopic": card.get("subtopic"),
-            }
-        )
+        noted.append(unsigned_entry(card, e, sid, plain))
     if out:
         st[CARDS_WAITING_KEY] = keep
-    before = [e for e in cards_unsigned(st) if e["round"] != sid]  # a save run again
+    before = [  # a save run again; the round's own cards are take_held's
+        e
+        for e in cards_unsigned(st)
+        if e["round"] != sid or (e.get(PLAIN) and e["fact"] in set(have))
+    ]
     put_cards_unsigned(st, before + noted)
     return out
 
@@ -1752,17 +2400,27 @@ def settle_unsigned_cards(st, doc, today):
         return {f for f in got if isinstance(f, str)} if isinstance(got, list) else set()
 
     n, ok, stale, keep = 0, facts("unsigned"), facts("edited"), []
+    off, like = (doc[k] if isinstance(doc.get(k), dict) else {} for k in (UNLIKE, "like"))
     for e in cards_waiting(st):
         if not e.get("signed") and not e.get("released"):
+            # judged anew each time, but for a card this very preparation worded anew (another round's)
+            fact, was = e["card"]["fact"], bool(e.get(UNLIKE))
+            if (off if not was else like).get(fact) == e["round"]:
+                n += 1
+                e = {k: v for k, v in e.items() if k != UNLIKE}
+                if not was:
+                    e[UNLIKE] = iso(today)
             if e["card"]["fact"] in stale:
                 n += 1
                 continue
             now = iso(today) if e["card"]["fact"] in ok else None
-            if now != e.get("unsigned_ok"):  # judged anew: a day later is a later date
+            # judged anew: a day later is a later date
+            if now != e.get("unsigned_ok") or bool(now) != bool(e.get(TWICE)):
                 n += 1
-                e = {k: v for k, v in e.items() if k != "unsigned_ok"}
+                e = {k: v for k, v in e.items() if k not in ("unsigned_ok", TWICE)}
                 if now:
-                    e["unsigned_ok"] = now
+                    e["unsigned_ok"], e[TWICE] = now, True
+                    judged_with(e, doc)
         keep.append(e)
     if n:
         st[CARDS_WAITING_KEY] = keep
@@ -1779,6 +2437,11 @@ def settle_unsigned_cards(st, doc, today):
         e.pop("doubt", None)
         if state != "open":
             e[state] = iso(today)
+            if state == "signed" and e.get(PLAIN):
+                e["found"] = iso(today)
+        day = (doc.get("on") or {}).get(e["fact"])
+        if state == "signed" and parse_date(day):
+            e["signed"] = day
     if moved:
         put_cards_unsigned(st, entries)
     return n + moved
@@ -1786,7 +2449,7 @@ def settle_unsigned_cards(st, doc, today):
 
 def marked_unsigned(st):
     """The facts of the cards whose UNSIGNED mark stands: released so, and not found signed."""
-    return {e["fact"] for e in cards_unsigned(st) if not e.get("signed")}
+    return {e["fact"] for e in cards_unsigned(st) if not e.get("signed") and not e.get(PLAIN)}
 
 
 def card_digest(card):
@@ -1822,22 +2485,35 @@ def forget_unsigned_cards(st, released):
         if not c.get(CARD_UNSIGNED)
         for f in (c.get("fact"), c.get(CARD_REPLACES))
     }
+    # one released unsigned by this very round (take_held) is the card itself (#840)
+    own = {(c.get("fact"), c.get("session")) for c in released or []}
     entries = cards_unsigned(st)
-    if any(e["fact"] in new for e in entries):
-        put_cards_unsigned(st, [e for e in entries if e["fact"] not in new])
+    keep = [
+        e
+        for e in entries
+        if e["fact"] not in new or e.get(PLAIN) and (e["fact"], e["round"]) in own
+    ]
+    if len(keep) != len(entries):
+        put_cards_unsigned(st, keep)
 
 
 def deck_signed(st):
-    """What the deck takes the mark off, as DECK_SIGNED_FILE lists it: per card its deck id and the
-    round that released it, and the day its claims were found signed."""
+    """The cards signed since they were released, as DECK_SIGNED_FILE lists them: per card its deck id,
+    the round that released it and the day of the signature. The deck takes the UNSIGNED mark off
+    one that has it."""
     return [
         {"id": deck_card_id(e["fact"]), "session": e["round"], "signed": e["signed"]}
-        for e in cards_unsigned(st)
+        for e in cards_unsigned(st) + cards_to_sign(st)
         if e.get("signed")
     ]
 
 
-def note_deck_signed(st, summary):
+def _found_lately(e, today):
+    said = parse_date(e.get("found"))
+    return bool(said and today) and (today - said).days <= SIGNED_SENT_DAYS
+
+
+def note_deck_signed(st, summary, today=None):
     """`close --deck`: the entries whose mark the deck has taken off leave the ledger: signed, their
     round merged, and their fact no longer in the summary's `unsigned`."""
     left, merged = summary.get("unsigned"), summary.get("merged")
@@ -1845,7 +2521,12 @@ def note_deck_signed(st, summary):
         return
     entries = cards_unsigned(st)
     keep = [
-        e for e in entries if not e.get("signed") or e["fact"] in left or e["round"] not in merged
+        e
+        for e in entries
+        if not e.get("signed")
+        or e["fact"] in left
+        or e["round"] not in merged
+        or (e.get(PLAIN) and _found_lately(e, today))  # the page has no list of these to tell by
     ]
     if len(keep) != len(entries):
         put_cards_unsigned(st, keep)
@@ -1853,24 +2534,26 @@ def note_deck_signed(st, summary):
         st["deck"]["signed_sent"] = [x for x in st["deck"].get("signed_sent") or [] if x in now]
 
 
-def waiting_at_save(st, sid, today, cards, waiting, made=None, unsigned=False):
+def waiting_at_save(st, sid, today, cards, waiting, made=None, unsigned=False, plain=False):
     """`save` (#711): the round's cards that wait for a signature (`waiting`) go into the ledger,
     and the earlier rounds' cards found signed since are released with the round's (`cards`, as
     `release_cards` returned it, or None); with flashcards off none is released and they keep
     waiting. With `unsigned` (the owner's setting, #756) those that lack only the signature of a
     dose or threshold are released marked UNSIGNED (`unsigned` in the counts, taken out of
-    `waiting`). Returns the round's cards and counts, `released` with them and `signed` their number
-    when any."""
-    if not unsigned:
+    `waiting`); with `plain` (#840) without the mark. Returns the round's cards and counts,
+    `released` with them and `signed` their number when any."""
+    if not unsigned and not plain:
         unrelease_unsigned_cards(st, sid)
-    note_waiting_cards(st, sid, waiting, today, made, unsigned)
+    note_waiting_cards(st, sid, waiting, today, made, unsigned or plain)
     if caps_off(card_caps(st)):
         return cards
     have = [c["fact"] for c in (cards or ([],))[0]]
+    take_held(st, sid, (cards or ([],))[0])
     signed = release_signed_cards(st, sid, today, have)
     marked = []
-    if unsigned:
-        marked = release_unsigned_cards(st, sid, today, have + [c["fact"] for c in signed])
+    if unsigned or plain:
+        done = have + [c["fact"] for c in signed]
+        marked = release_unsigned_cards(st, sid, today, done, plain=not unsigned)
     if not signed and not marked:
         return cards
     released, counts = cards or ([], {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 0})
@@ -1889,15 +2572,19 @@ def waiting_at_save(st, sid, today, cards, waiting, made=None, unsigned=False):
 
 # ---------------------------------------------------------------- the deck (#104, ADR 0017)
 #
-# A page-store learner's cards go into a standalone artifact, CME Flashcards
-# (templates/deck.html), which schedules them with FSRS and keeps them and every review in its
-# own page `db`. Claude reads the deck only at the close, never at `start`: the small summary
-# the deck page writes (`deck/summary`: counts, no card text) comes in with `close --deck`, and
-# the due count it gives is kept in the ledger (`deck`) for the main page's Review cards button.
-# `close` writes the round's cards as files for the deck artifact (`W/deck/`: `index.html`,
-# `cards/index.json`, `cards/<id>.json`); the deck page adds a card it does not hold yet, keyed on
-# its id (from the fact key), so a close run again, or a file read twice, adds nothing. A
-# folder or carried store has no deck: the Anki file only.
+# Where a page-store learner's cards live is `layout.deck_home` (ADR 0042). At home "page" the main
+# page schedules them and keeps them and every review in its database: a round's card files join the
+# publish set as cards/..., one publish with the store, and no second page is made or written. At
+# home "own" they still live in a standalone artifact, CME Flashcards (templates/deck.html), made
+# before page 6.0.0, whose files go to `W/deck/` for a publish of their own, until
+# `settings --deck-home page` says that they have been moved. All else is the same for both.
+#
+# The page schedules the cards with FSRS and keeps every review in its database. Claude reads of it
+# only the small summary the page writes (`deck/summary`: counts, no card text), at a save or a
+# close and never at `start`: it comes in with `--deck`, and the due count it gives is kept in the
+# ledger (`deck`) for the page. The files are `cards/index.json` and `cards/<id>.json`; the page
+# adds a card it does not hold yet, keyed on its id (from the fact key), so a close run again, or
+# a file read twice, adds nothing. A folder or carried store has no deck: the Anki file only.
 
 DECK_TITLE = "CME Flashcards"
 DECK_DIR = "deck"  # in the work folder: what close writes for the deck artifact
@@ -1906,14 +2593,14 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.6.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.6.0">
+DECK_VERSION = "1.7.2"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.2">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
-DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
 DECK_SESSIONS_KEPT = (
     60  # round files the deck's index lists (a deck not opened for longer misses the oldest)
 )
 DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
+DECK_AT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}(?:\.[0-9]+)?Z$")
 
 
 def deck_card_id(fact):
@@ -1925,9 +2612,9 @@ def deck_card_id(fact):
 def deck_page():
     """The deck page as the close publishes it: the template with the Anki header filled in."""
     text = read_text(DECK_TEMPLATE)
-    if text.count(DECK_ANKI_SLOT) != 1:
-        die("templates/deck.html: no single %s to fill" % DECK_ANKI_SLOT)
-    return text.replace(DECK_ANKI_SLOT, json.dumps(ANKI_HEADER))
+    if text.count(ANKI_SLOT) != 1:
+        die("templates/deck.html: no single %s to fill" % ANKI_SLOT)
+    return text.replace(ANKI_SLOT, json.dumps(ANKI_HEADER))
 
 
 def deck_page_current(summary):
@@ -1951,10 +2638,15 @@ def deck_card(c):
         out[CARD_FIGURE] = dict(c[CARD_FIGURE])
     if c.get(CARD_UNSIGNED):  # #756: its cloze opens with UNSIGNED_MARK
         out[CARD_UNSIGNED] = True
+    if CARD_SIGNED in c:  # ADR 0042: {"on": day} or false; none when its claims are not known
+        out[CARD_SIGNED] = c[CARD_SIGNED]
     if isinstance(c.get(CARD_REPLACES), str) and c[CARD_REPLACES]:  # #664: a statement split
         out[CARD_REPLACES] = c[CARD_REPLACES]
     if c.get(CARD_AGAIN) is True:  # #758: only in place of a deleted card
         out[CARD_AGAIN] = True
+    if isinstance(c.get(CARD_CLAIMS), list) and c[CARD_CLAIMS]:  # #757: the owner's deck only
+        out[CARD_CLAIMS] = c[CARD_CLAIMS]
+        out.update({k: c.get(k) for k in (CARD_CLAIMS_READ, CARD_CLAIMS_BANK)})
     return out
 
 
@@ -1963,7 +2655,10 @@ def deck_due(summary, today, sid=None, added=0):
     due by then from the deck page's summary (`due_from`, `due_cum`: cumulative counts per day),
     plus new cards up to the day's allowance, with this round's `added` cards while the summary
     does not count them yet (`merged` lacks `sid`); `sid` may instead be {round: cards added} for
-    several rounds sent at once. No summary (a deck just made): the new cards alone."""
+    several rounds sent at once. No summary (a deck just made): the new cards alone. A page that
+    says what waits on each coming day (`queue_ahead`: {from, n: [that day, the next, …]}, one card
+    of a group a day, #664) is taken at its word for the days it names; only the cards it does not
+    count yet are added."""
     if not isinstance(summary, dict):
         return min(
             sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0),
@@ -1993,6 +2688,12 @@ def deck_due(summary, today, sid=None, added=0):
         if not start or today > start
         else min(per_day, num(summary.get("new_left"), per_day))
     )
+    ahead = summary.get("queue_ahead") if isinstance(summary.get("queue_ahead"), dict) else {}
+    first, days = parse_date(ahead.get("from") or ""), ahead.get("n")
+    at = (today - first).days if first else -1
+    if isinstance(days, list) and 0 <= at < len(days) and num(days[at], -1) >= 0:
+        counted = min(num(summary.get("new")), allowance)
+        return num(days[at]) + min(fresh, allowance) - counted
     return reviews + min(fresh, allowance)
 
 
@@ -2009,11 +2710,36 @@ def deck_input(raw):
     url = d.get("url")
     if url is not None and not (isinstance(url, str) and DECK_URL_RE.match(url.strip())):
         die("--deck: url must be the deck artifact's https link")
-    summary = d.get("summary")
+    if d.get("signing") is not None and not (
+        isinstance(d["signing"], str) and DECK_AT_RE.match(d["signing"])
+    ):
+        die(
+            "--deck: signing is the time written into deck/signing as `since` (references/deck.md §8)"
+        )
+    summary = d.get("summary")  # the main page's own database holds it at home "page"
     return {
         "url": url.strip() if url else None,
         "summary": summary if isinstance(summary, dict) else None,
+        "signing": d.get("signing"),
     }
+
+
+def deck_nothing_sent(st):
+    """What a step prints as `deck` when it read the summary and had nothing to send."""
+    if deck_home(st) == "page":
+        return {"home": "page", "files": []}
+    return {"home": "own", "title": DECK_TITLE, "url": deck_ledger(st).get("url"), "files": []}
+
+
+def deck_id(url):
+    """The id in a deck's link, whatever stands after it (a slash, a query, a title): its UUID, else
+    what follows `artifact`."""
+    path = urlsplit(url or "").path
+    found = re.search(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", path, re.I)
+    if found:
+        return found.group(0).lower()
+    parts = [""] + path.strip("/").split("/")
+    return next((b for a, b in zip(parts, parts[1:]) if a in ("artifact", "artifacts")), parts[-1])
 
 
 def deck_ledger(st):
@@ -2031,12 +2757,57 @@ def deck_ledger(st):
         "due": led.get("due"),
         "as_of": led.get("as_of"),
     }
+    if led.get("home") in DECK_HOMES:
+        out["home"] = led["home"]
     out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})  # #106
     if ids(
         led.get("suspended")
     ):  # #108: the suspensions last sent (`<id>@<round>`), see deck_suspend_owed
         out["suspended"] = ids(led.get("suspended"))
     return out
+
+
+def deck_there(st):
+    """Whether there is a deck to send a list to: the main page, or a deck page with a known link."""
+    return deck_home(st) == "page" or bool(deck_ledger(st)["url"])
+
+
+def set_deck_home(st, home, url, today):
+    """`settings --deck-home`: the cards have been moved to the main page ("page"), or go back to
+    the deck page they came from ("own", its link `url` or the one kept at the move). What was sent
+    to the old home only as a list (set aside, signed, replies) is owed again to the new one, and
+    signing is set up afresh there (deck.md §8). Returns what the command prints of it."""
+    was = deck_home(st)
+    led = deck_ledger(st)
+    kept = st.get(CARDS_ON_PAGE) if isinstance(st.get(CARDS_ON_PAGE), dict) else {}
+    if url is not None and not DECK_URL_RE.match(url):
+        die("--deck-url must be the deck page's https link")
+    if home == "page":
+        if url:
+            die("--deck-url goes with --deck-home own")
+        if led["url"] or not kept:
+            kept = {
+                "on": iso(today),
+                "url": led["url"],
+                "signing": led.get("signing"),
+                "sent": list(led["sessions"]),
+            }
+        st[CARDS_ON_PAGE] = kept
+        led["url"] = None
+    else:
+        url = url or kept.get("url") or led["url"]
+        if not url:
+            die("--deck-home own needs --deck-url: no deck page is known")
+        led["url"] = url
+        st.pop(CARDS_ON_PAGE, None)
+    if was != home:
+        for k in ("suspended", "signed_sent", "replies_sent", "signing", "signing_was"):
+            led.pop(k, None)
+        if home == "own" and kept.get("signing"):
+            led["signing"] = kept["signing"]
+    led["home"] = home
+    st["deck"] = led
+    return {"was": was, "home": home, "url": led["url"], "owed": len(led["owed"])}
 
 
 def deck_owe(st, sid):
@@ -2048,11 +2819,19 @@ def deck_owe(st, sid):
     st["deck"] = led
 
 
+def round_of_file(fid):
+    """The round whose session document holds the cards of the deck's round file `fid`: `S0007` for
+    `S0007` and for the later files of cards asked for (`S0007-rq`, `-rq2`); None for another file."""
+    m = re.match(r"(S\d+)(?:-rq\d*)?\Z", str(fid))
+    return m.group(1) if m else None
+
+
 def deck_owed(st, sid):
     """The earlier rounds (not `sid`) whose cards have not reached the deck."""
-    return (
-        [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
-    )
+    if not isinstance(st.get("deck"), dict):
+        return []
+    rounds = dict.fromkeys(round_of_file(x) or x for x in deck_ledger(st)["owed"])
+    return [x for x in rounds if x != sid]
 
 
 def deck_parts(info, sid, cards, by):
@@ -2097,31 +2876,38 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     refresh. `late`: this round's later files (deck_parts), written with them. `again`:
     [(file id, cards)] the save has sent already, written whenever anything else is, in case its
     publish failed (a deck that has read a file skips it)."""
-    led = deck_ledger(st)
+    led, own = deck_ledger(st), deck_home(st) == "own"
+    if not own:  # every round's cards stay with the main page from now on
+        led["home"] = "page"
+        led["url"] = None
+    known = deck_there(st)
     rounds, still = [], []
     suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
-    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(
-        led["url"] or cards or late
-    )
+    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(known or cards or late)
+    rewritten = deck_rewrites_sent(st)  # the cards that stay aside until the deck has their rewrite
     signed = deck_signed(st)  # #756: the marks that go, sent until the deck has taken them off
-    unmarked = sent_suspensions(signed) != (led.get("signed_sent") or []) and bool(led["url"])
+    unmarked = sent_suspensions(signed) != (led.get("signed_sent") or []) and known
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
-    replied = (
-        bool(replies)
-        and sent_replies(replies) != (led.get("replies_sent") or [])
-        and bool(led["url"])
-    )
+    replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and known
+    # #841: the claims that cards wait for, wherever the bank lies, for the Signing view
+    waits, waits_sum = signing_waits_doc(st, cards_to_free(st))
+    asked = waits is not None and waits_sum != led.get(SIGNING_WAITS_SENT)
+    asked = asked and known and bool(led.get("signing"))
     if cards:
         rounds.append((sid, cards))
     rounds.extend(late)
     for o in led["owed"]:
         if o == sid:
             continue
-        path = store_file(work, info, session_path(o))
+        path = store_file(work, info, session_path(round_of_file(o) or o))
         if not path:
             still.append(o)
             continue
         got = load_json(path).get("cards")
+        if isinstance(got, list) and o != round_of_file(
+            o
+        ):  # a later file: the cards asked for alone
+            got = [c for c in got if isinstance(c, dict) and c.get("requested")]
         if isinstance(got, list) and got:
             rounds.append((o, got))
     if (
@@ -2129,6 +2915,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         and not moved
         and not unmarked
         and not replied
+        and not asked
         and (deck is None or not isinstance(st.get("deck"), dict))
     ):
         if isinstance(
@@ -2143,39 +2930,58 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
             led["sessions"].append(o)
     led["sessions"] = led["sessions"][-DECK_SESSIONS_KEPT:]
     led["owed"] = still
-    if deck and deck.get("url"):
+    if rounds and not own:
+        st.setdefault(CARDS_ON_PAGE, {"on": iso(today), "url": None, "signing": None})
+    if own and deck and deck.get("url"):
+        if deck_id(deck["url"]) != deck_id(led["url"]):
+            was = led.pop("signing", None)  # another deck, or a link not known for the same one
+            if was:
+                led["signing_was"] = was  # so that a set-up of ours is known again (deck.md §8)
         led["url"] = deck["url"]
-    if deck is not None:
+    if deck and deck.get("signing") and deck_signing(st):
+        led["signing"] = deck["signing"]
+        led.pop("signing_was", None)
+    # no summary read, with the cards on the main page: the count read last stands
+    if deck is not None and (own or deck.get("summary") or not led["as_of"]):
         led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
         led["as_of"] = iso(today)
+    if not own and isinstance(st.get(CARDS_ON_PAGE), dict):  # ledger.reclaim_cards goes by it
+        st[CARDS_ON_PAGE].update(sent=list(led["sessions"]), page_signing=led.get("signing"))
     st["deck"] = led
     files = []
-    if rounds or moved or unmarked or replied:
+    if rounds or moved or unmarked or replied or asked:
         root = os.path.join(work, DECK_DIR)
-        os.makedirs(os.path.join(root, "cards"), exist_ok=True)
+        os.makedirs(os.path.join(root, "cards"), exist_ok=True) if own else None
 
         def put(rel, text):
+            if not own:  # in the publish set, one publish with the store: not in `files` again
+                publish_text(work, rel, text)
+                return
             path = os.path.abspath(os.path.join(root, rel))
             with open(path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
             files.append({"path": path, "as": rel})
 
-        if not deck_page_current(
-            (deck or {}).get("summary")
-        ):  # #137: a deck already current is left alone
+        # #137: a deck page already current is left alone
+        if own and not deck_page_current((deck or {}).get("summary")):
             put("index.html", deck_page())
-        put(
-            "cards/index.json",
-            json.dumps(
-                {"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1
-            )
-            + "\n",
-        )
+        index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
+        if deck_signing(st) and led.get("signing"):
+            index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
+            index.update(signing_for_page(st, cards_to_free(st)))  # #841
+            if waits_sum or asked:  # an empty list too, once it had one
+                put(SIGNING_WAITS_FILE, waits)
+                led[SIGNING_WAITS_SENT] = waits_sum
+        put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
+            sent = [deck_card(x) for x in c]
+            for x in sent if own else []:  # the old deck page shows no `signed`: its source says it
+                if x.get(CARD_SIGNED) is False and not x.get(CARD_UNSIGNED):
+                    x["source"] = "%s%s" % (x.get("source") or "", signed_words(x))
             put(
                 "cards/%s.json" % o,
                 json.dumps(
-                    {"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
+                    {"schema": DECK_SCHEMA, "session": o, "cards": sent},
                     ensure_ascii=False,
                     indent=1,
                 )
@@ -2201,7 +3007,12 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
             put(
                 DECK_SUSPENDED_FILE,
                 json.dumps(
-                    {"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1
+                    dict(
+                        {"schema": DECK_SCHEMA, "cards": suspended},
+                        **({"rewritten": rewritten} if rewritten else {}),
+                    ),
+                    ensure_ascii=False,
+                    indent=1,
                 )
                 + "\n",
             )
@@ -2209,9 +3020,8 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         if suspended:
             led["suspended"] = sent_suspensions(suspended)
     out = {
-        "title": DECK_TITLE,
-        "url": led["url"],
-        "create": not led["url"],
+        "home": "own" if own else "page",
+        **({"title": DECK_TITLE, "url": led["url"], "create": not led["url"]} if own else {}),
         "cards": sum(len(c) for _, c in rounds),
         "due": led["due"],
         "as_of": led["as_of"],
@@ -2220,7 +3030,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     if len(rounds) > 1 or rounds and rounds[0][0] != sid:
         out["rounds"] = [o for o, _ in rounds]
     if still:
-        out["owed"] = still
+        out["owed"] = list(dict.fromkeys(round_of_file(o) or o for o in still))
     shown = sum(
         1 for x in suspended if x["fact"] not in deck_deleted(st)
     )  # #758: not a deleted one
@@ -2230,6 +3040,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         out["replies"] = len(replies)
     if signed:
         out["signed"] = len(signed)
+    if deck_signing(st) and not led.get("signing"):
+        out["signing"] = "not set up: references/deck.md §8, then pass `signing` in --deck"
+        if led.get("signing_was"):
+            out["signing"] += "; a `since` of %s is ours" % led["signing_was"]
     return out
 
 
@@ -2271,7 +3085,12 @@ DECK_FEEDBACK_KEYS = (
     "suggest_replies",
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
+    "signing",  # #757: since when only the owner can write a signature in his deck
+    SIGNING_WAITS_SENT,  # #841
+    "signing_was",  # that of the deck known before by another link
+    "claims_moved",
     "signed_sent",  # #756
+    "resent",  # the rounds owed again because the deck never got their file (deck_lost)
 )
 DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
 SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
@@ -2312,6 +3131,11 @@ def deck_deleted(st):
 
 
 def note_deck_deleted(st, summary):
+    note_deck_claims(st, summary)  # #757: read at the same moments, for the same reason
+    _note_deleted(st, summary)
+
+
+def _note_deleted(st, summary):
     """`--deck`: the summary's deleted cards into the ledger's `deck.deleted`, before the job's
     cards are released (`save`, `close`, `finish-prepare`), so that none goes out on a card deleted
     since. No summary, one without the list (a deck page older than 1.5.0) or no deck in the
@@ -2544,6 +3368,17 @@ def deck_flagged_since(led, suspended, rewritten, sid):
     return sum(1 for f in now if seen[f] == sid)
 
 
+def deck_lost(led, merged):
+    """The round files the deck was sent and never got (a publish that failed): the deck reads the
+    files in the order of its index, so one it has not read (`merged`) between two it has was not
+    there. One after the last read is only not read yet, and a deck made anew has read none of the
+    rounds before its first."""
+    read = [i for i, x in enumerate(led.get("sessions") or []) if x in merged]
+    if not read:
+        return set()
+    return {x for x in led["sessions"][read[0] : read[-1]] if x not in merged}
+
+
 def deck_feedback(st, summary, today, sid=None):
     """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
     become candidate gaps (and, with card_pullback_days, pull their topic back, #197), suspended
@@ -2554,12 +3389,33 @@ def deck_feedback(st, summary, today, sid=None):
         return None
     led = st["deck"]
     merged = set(x for x in summary.get("merged") or [] if isinstance(x, str))
-    rewritten = {f: r for f, r in (led.get("rewrite_sent") or {}).items() if r not in merged}
+    sent = led.get("rewrite_sent") or {}
+    rewritten = {f: r for f, r in sent.items() if r not in merged}
+    for f in set(sent) - set(rewritten):  # rewritten, so new again: its struggles start over too
+        for k in ("struggled", "pulled"):
+            if isinstance(led.get(k), dict):
+                led[k].pop(f, None)
     suspended = deck_fact_list(summary.get("suspended"))
+    # a round's cards the deck never got are owed again, once, those asked for since its own file
+    # went (`-rq`) too; a rewrite sent on its own (no session document holds it) is asked for again
+    on_page = st[CARDS_ON_PAGE] if isinstance(st.get(CARDS_ON_PAGE), dict) else {}
+    lost = deck_lost(led, merged) | set(on_page.get("lost") or [])
+    again = [x for x in sorted(lost) if round_of_file(x) and x not in (led.get("resent") or [])]
+    if again:
+        led["owed"] = list(dict.fromkeys(list(led.get("owed") or []) + again))
+        led["resent"] = (list(led.get("resent") or []) + again)[-DECK_SESSIONS_KEPT:]
+    gone = {f for f, r in rewritten.items() if r in lost and not round_of_file(r)}
+    aside = {e["fact"] for e in suspended}
+    rewritten = {f: r for f, r in rewritten.items() if f not in gone or f in aside}
+    for f in gone:
+        if isinstance(led.get("suggest_done"), dict):
+            led["suggest_done"].pop(f, None)
     flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
     note_deck_deleted(st, summary)
-    note_deck_signed(st, summary)
+    note_deck_signed(st, summary, today)
     led["rewrite_sent"] = rewritten
+    if on_page.get("lost"):  # a rewrite written again, or dropped, leaves the list
+        on_page["lost"] = [x for x in on_page["lost"] if x in rewritten.values()]
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
     changed = [
@@ -2569,17 +3425,24 @@ def deck_feedback(st, summary, today, sid=None):
     ]
     have = {e.get("fact") for e in changed}
     led["rewrite"] = changed + [
-        {
-            "fact": e["fact"],
-            "reason": FLAGGED,
-            "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
-        }
+        dict(
+            {
+                "fact": e["fact"],
+                "reason": FLAGGED,
+                "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+            },
+            **({"lost": rewritten[e["fact"]]} if e["fact"] in gone else {}),
+        )
         for e in suspended
-        if e["fact"] not in rewritten
-        and e.get("reason") not in (SOURCE_CHANGED, CLAIM_DOUBT)
+        if (
+            e["fact"] in gone
+            or e["fact"] not in rewritten
+            and e.get("reason") not in (SOURCE_CHANGED, CLAIM_DOUBT)
+        )
         and e["fact"] not in have
     ]
-    suggested = deck_suggestions(led, summary, rewritten)
+    on_its_way = {f: r for f, r in rewritten.items() if f not in gone}
+    suggested = deck_suggestions(led, summary, on_its_way)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
     pulled = deck_struggling_pullback(st, struggling, today)
@@ -2713,10 +3576,11 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
     out += doubted
     have |= {e["fact"] for e in doubted}
     out += [
-        dict(e)
+        {k: v for k, v in e.items() if k != "lost"}
         for e in led.get("rewrite") or []
         if isinstance(e, dict)
-        and e.get("fact") not in done
+        # its rewrite is on its way, unless that is the one the deck never got (deck_lost)
+        and (e.get("fact") not in done or done[e["fact"]] == e.get("lost"))
         and e.get("fact") not in have
         and e.get("reason") != SOURCE_CHANGED
     ]
@@ -2757,9 +3621,24 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
             for f, v in sug.items()
             if not (isinstance(v, dict) and handed.get(f) == v.get("text"))
         }
-    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
+    # a card split from a statement answers for the statement (#664)
+    facts = [
+        c.get(CARD_REPLACES) or c["fact"]
+        for c in cards or []
+        if c.get(CARD_REPLACES) or c.get("update") and c.get("item") == REWRITE_ITEM
+    ]
     if facts:
         led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
+
+
+def deck_rewrites_sent(st):
+    """The rewrites the deck has not been seen to read, as `cards/suspended.json` lists them
+    (`rewritten`: the card's deck id and the round of its rewrite). A card that is no longer set
+    aside because it was rewritten comes back only as that rewrite: were its file missing or not yet
+    read, the outdated text would be reviewed again."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    sent = led.get("rewrite_sent") if isinstance(led.get("rewrite_sent"), dict) else {}
+    return [{"id": deck_card_id(f), "fact": f, "session": r} for f, r in sorted(sent.items())]
 
 
 # The rewrites of a round prepared ahead go to the deck when it is stashed, not when it is played
@@ -2771,7 +3650,9 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
 # and the plan stashed keep neither the rewrites nor the declined suggestions, so the save does not
 # release or answer them again.
 
-REWRITES_ID = "%s-rw"  # the deck's round file of the rewrites sent at finish-prepare
+# the deck's round file of the rewrites sent at finish-prepare; a round id prepared for again
+# (set aside meanwhile) with other rewrites: `-rw2`, `-rw3`, since the deck reads a file once
+REWRITES_ID = "%s-rw%s"
 REQUESTED_ID = "%s-rq%s"  # the deck's round file of cards added after its own went (deck_parts)
 
 
@@ -2785,6 +3666,37 @@ def strip_rewrites(files):
         files[kit] = re.sub(r"\n{3,}", "\n\n", SUGGESTION_RE.sub("", text))
 
 
+def rewrites_id(info, st, facts):
+    """The id of the round file for the rewrites of `facts`: a new one, unless this job sent the
+    very same before (`finish-prepare` run again; `rewrites_sent` in work.json)."""
+    nxt, mine = st.get("next_id") or "next", info.get("rewrites_sent")
+    if isinstance(mine, dict) and mine.get("next") == nxt and mine.get("facts") == facts:
+        return mine["id"]
+    used = set(deck_ledger(st)["sessions"]) | {
+        x for rounds in card_fact_index(st).values() for x in rounds
+    }
+    n = 1
+    while REWRITES_ID % (nxt, n if n > 1 else "") in used:
+        n += 1
+    info["rewrites_sent"] = {
+        "next": nxt,
+        "facts": facts,
+        "id": REWRITES_ID % (nxt, n if n > 1 else ""),
+    }
+    return info["rewrites_sent"]["id"]
+
+
+def _put_reworded(st, rid, again, plan, today):
+    """The cards of `again` (_reworded_waits) into the ledger, each in the place of the one it words
+    anew, and every card the plan had worded anew marked so."""
+    fresh = {}
+    note_waiting_cards(fresh, rid, again, today, None, unsigned_plain(st, plan, today))
+    new = {e["card"]["fact"]: e for e in cards_waiting(fresh)}
+    if new:
+        st[CARDS_WAITING_KEY] = [new.get(e["card"]["fact"], e) for e in cards_waiting(st)]
+    note_reworded(st, rid, plan)
+
+
 def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     """`finish-prepare --deck` (a page store, flashcards on, the plan asked for rewrites): release
     the verified rewrites of the round prepared now into the deck and answer the suggestions the
@@ -2794,14 +3706,19 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     asked = plan.get("cards_rewrite")
     if not isinstance(asked, list) or not asked:
         return None
-    rid = REWRITES_ID % (st.get("next_id") or "next")
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     cards, _ = round_cards(files, caps=plan.get("card_caps"), rewrite=asked)
-    n = dict.fromkeys(
-        ("left_out", "dropped", "unchecked", "repeated", "twice", "deleted", "mark_kept"), 0
+    rid = rewrites_id(
+        info,
+        st,
+        sorted({card_digest(c) for c in cards if c["item"] == REWRITE_ITEM}),
     )
-    marked = marked_unsigned(st)
-    released, facts = [], set()
+    n = dict.fromkeys(
+        ("left_out", "dropped", "unchecked", "repeated", "twice", "deleted", "mark_kept", "moved"),
+        0,
+    )
+    marked, plain = marked_unsigned(st), unsigned_plain(st, plan, today)
+    released, facts, again = [], set(), []
     note_deck_deleted(st, (deck or {}).get("summary"))
     deleted = deck_deleted(st)
     for c in cards:
@@ -2811,25 +3728,47 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
             n["deleted"] += 1
             continue
         twin = not c["_flaws"] and c.get("fact") in facts
-        out = _released_rewrite(c, twin, evidence, rid, today, n, marked, cards_gated(plan))
+        out = _released_rewrite(
+            c, twin, evidence, rid, today, n, marked, cards_gated(plan), plain, plan
+        )
         if out is not None:
+            out = with_claims(out, evidence.get(c["kit"]), st, c, plan)
+            held_claims(out, card_verdict(evidence.get(c["kit"]), c["fact"], c), plan)
+            if claims_moved(st, out):
+                n["moved"] += 1
+                continue
             released.append(out)
             facts.add(out["fact"])
+        elif not twin:
+            waits = _reworded_waits(c, evidence, rid, today, st, plan)
+            again += [waits] if waits else []
+    _put_reworded(st, rid, again, plan, today)
     replies_before = len(deck_replies(st))
+    released, unread = hold_unread(
+        st, rid, released, lambda c: HELD in c or card_vouched(c, plan), today
+    )
     if released:
+        take_held(st, rid, released)
         note_card_facts(st, rid, released)
+        note_cards_to_sign(st, rid, released, plan, today)
         note_card_sources(st, released, plan, today)
     deck_rewritten(st, rid, released, plan, files)
     plan.pop("cards_rewrite", None)
     plan["cards_rewrite_sent"] = rid
     strip_rewrites(files)
     sent = write_deck(work, info, st, rid, released, deck, today)
-    out = dict(sent or {"title": DECK_TITLE, "url": deck_ledger(st).get("url"), "files": []})
+    out = dict(sent or deck_nothing_sent(st))
     out.update(
         {
             "rewrites": len(released),
             "replies": max(0, len(deck_replies(st)) - replies_before),
-            "not_sent": n["dropped"] + n["unchecked"] + n["left_out"] + n["twice"] + n["mark_kept"],
+            "not_sent": n["dropped"]
+            + n["unchecked"]
+            + n["left_out"]
+            + n["twice"]
+            + n["mark_kept"]
+            + n["moved"]
+            + unread,
         }
     )
     if n["deleted"]:
@@ -3157,17 +4096,25 @@ def note_card_sources(st, released, plan, today):
     """`save`: the released cards into the ledger's index of what each cites (a card without a
     guideline leaves it); a card released again (a rewrite) is no longer suspended. `checked`: the
     day the round was prepared, when its checker verified the cards (the day of the save for a round
-    written at the session)."""
+    written at the session). A card that waited for a signature was checked when its own round was
+    prepared, not this one: a change found while it waited is a change after its check."""
     if not released:
         return
     made = parse_date(((plan or {}).get("prepared") or {}).get("made")) or today
+    waited = {
+        (e["card"]["fact"], e.get("released")): parse_date(e.get("made") or e.get("since"))
+        for e in cards_waiting(st)
+    }
     led = card_ledger(st)
     for c in released:
         led["suspended"].pop(c["fact"], None)
+        if c.get(CARD_REPLACES):  # the statement it was split from is laid to rest (#664)
+            led["suspended"].pop(c[CARD_REPLACES], None)
+            led["cites"].pop(c[CARD_REPLACES], None)
         if c.get("guideline"):
             led["cites"][c["fact"]] = {
                 "guideline": c["guideline"],
-                "checked": iso(min(made, today)),
+                "checked": iso(min(waited.get((c["fact"], c.get("session"))) or made, made, today)),
                 "session": c.get("session"),
                 "topic": c.get("topic"),
                 "subtopic": c.get("subtopic"),
@@ -3181,22 +4128,25 @@ def note_card_sources(st, released, plan, today):
 def changed_card_sources(st, idx):
     """The cards whose guideline the records `idx` (effective: central and the learner's) say has
     moved on: superseded (a successor down the chain), or changed in place after the card was
-    checked (the finding's `since`). {fact: what the suspension records}. A card the learner deleted
-    is among them (#758): no rewrite is asked for (cards_rewrite), and brought back it is set aside."""
+    checked (the finding's `since`; also when a later check says `current`: earlier_change, so the
+    card stays aside until it is rewritten or the finding is taken back). {fact: what the
+    suspension records}. A card the learner deleted is among them (#758): no rewrite is asked for
+    (cards_rewrite), and brought back it is set aside."""
     out = {}
     for fact, e in card_ledger(st)["cites"].items():
         tag = e.get("guideline")
         r = idx.get(tag) or {}
-        since = r.get("since") or r.get("last_checked")
         if r.get("status") == "superseded" and r.get("superseded_by"):
-            pass
-        elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
-            continue
+            status, since = "superseded", r.get("since") or r.get("last_checked")
+        else:
+            status, since = "changed", (earlier_change(r) or {}).get("since")
+            if not (since and since > str(e.get("checked") or "")):
+                continue
         out[fact] = {
             "reason": SOURCE_CHANGED,
             "session": e.get("session"),
             "guideline": tag,
-            "status": r["status"],
+            "status": status,
             "now": current_tag(tag, idx),
             "since": since,
             "topic": e.get("topic"),
@@ -3261,6 +4211,8 @@ def source_rewrite(fact, v, e, recs=None):
     """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
     `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
     r = (recs or {}).get(v.get("guideline")) or {}
+    if r.get("status") != "superseded":  # the amendment's own note, not a later check's
+        r = earlier_change(r) or r
     out = {
         "fact": fact,
         "reason": v.get("reason") or SOURCE_CHANGED,
@@ -3307,7 +4259,7 @@ def deck_suspend_owed(st):
     """`save`, page store with a deck: how many suspensions (or lifts) the deck has not been sent
     yet; the close then has a deck step even without cards (deck.md)."""
     led = deck_ledger(st)
-    if not led["url"]:
+    if not deck_there(st):
         return 0
     now, sent = set(sent_suspensions(deck_suspensions(st))), set(led.get("suspended", []))
     replies = set(sent_replies(deck_replies(st))) - set(led.get("replies_sent") or [])

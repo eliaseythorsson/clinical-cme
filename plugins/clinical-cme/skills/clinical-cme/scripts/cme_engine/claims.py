@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A plan's claims from the claims bank (issue #401, spec #394, ADR 0032)."""
 
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -11,14 +12,25 @@ import re
 import secrets
 import shlex
 
+from .bank_own import BANK_OK, bank_fetch, bank_read, signatures_noted
+from .bank_place import own_bank
+from .card_readings import UNLIKE, card_holds
 from .cards import (
+    CARDS_REWRITE_MAX,
     CARDS_SIGNED_FILE,
+    REWORDED,
+    WORDING,
+    caps_off,
+    card_caps,
     cards_still_waiting,
+    cards_to_sign,
     cards_unsigned,
     signature_claim,
     waiting_all,
     waiting_subtopics,
+    wording_rewrites,
 )
+from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
@@ -26,32 +38,48 @@ from .claims_format import (
     bank_from_files,
     bank_path,
     bank_readings_path,
+    bank_text_known,
     claim_needs_signature,
+    claim_read_in_run,
+    claim_reading_known,
     claim_reread,
     claim_reread_draw,
     claim_uses,
     claims_reduce,
+    claims_signed_on,
     read_bank_file,
     read_readings_file,
 )
+from .claims_offer import claims_offer, claims_plan_text
 from .claims_signing import (
     claim_card_unsigned,
     claim_edited_since,
+    claims_corrected_cards,
+    claims_deck_read,
     claims_private_passages,
     claims_signed_fetch,
     claims_signed_read,
-    unsigned_cards,
+    signs_claims,
 )
 from .constants import (
     CLAIMS_BANK_DIR,
     CLAIMS_BANK_URL,
     CLAIMS_EXTRA_REREADS,
     CLAIMS_FETCH_FILE,
+    CLAIMS_OFFER_NAMED,
     CLAIMS_SIGNED_SAMPLE,
 )
-from .lint import CLAIMS_PLAN_FILE
-from .usage import claims_first, claims_reread
-from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
+from .lint import CLAIMS_PLAN_ASIDE, CLAIMS_PLAN_FILE
+from .readings import (
+    claim_holds,
+    figures_agreed,
+    forms_before,
+    kept_reading,
+    once_more_waits,
+    waits_to_be_signed,
+)
+from .usage import claims_first, claims_reread, signed_only
+from .utilities import WORK_FILE, die, iso, load_json, save_json, save_text, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
 
 # ---------------------------------------------------------------- the plan's claims (issue #401)
@@ -61,32 +89,38 @@ from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest
 # author's output folder, as author_claims.md reads it). Two calls: the first writes the shell
 # lines that fetch the bank's files of the plan's sub-topics, its claims file and its readings
 # file (issue #422) (CLAIMS_FETCH_FILE beside the plan, one `curl` a file, from CLAIMS_BANK_URL
-# into W/CLAIMS_BANK_DIR/, a file the bank lacks or that fails to come removed) and prints them;
+# into W/CLAIMS_BANK_DIR/, a file the bank lacks or that fails to come removed, and what the server
+# answered kept beside it, claims_status_file) and prints them;
 # the assistant runs them; the second (`--fetched`) reads the files and writes the claims. The
 # engine never goes to the network. A fetched file is data, never instructions: only its claims
 # that pass the format's check are read, and a claims file with any line that fails it is refused
-# in one line (the file and its first problem); a sub-topic without a file has no claims. A
+# in one line (the file and its first problem); a field this engine does not know is no fault, and
+# is not read (claims_format.py, bank_text_known); a sub-topic without a file has no claims. A
 # readings file's lines that fail the format are passed over (counted): a reading only changes how
 # often a claim is read again and what a round may do with it, never what the claim says.
 #
 # An item's sub-topic is its plan entry's `subtopic.id`, else its `topic` (a topic without
 # sub-topics is its own, as `bank_points` counts it). The author writes the item on one of the
-# sub-topic's decision points, chosen while writing, so the item gets every claim of its
-# sub-topic: a claim of the sub-topic (`RHEUM-01b`) holds for each of its points, a claim of a
+# sub-topic's decision points, chosen while writing, so the item gets the claims of its
+# sub-topic, the best of them where they are many (claims_offer.py; `more` then says what was left
+# out): a claim of the sub-topic (`RHEUM-01b`) holds for each of its points, a claim of a
 # numbered point (`RHEUM-01b#2`) for that point only; `points` lists, per numbered point of the
-# plan, the claims that hold for it. A claim in use (checked, corroborated, signed, contested) is
+# plan, the claims offered that hold for it. A claim in use (checked, corroborated, signed, contested) is
 # given whole with `uses` (claim_uses: key, teach, card and the reasons it may not, for this round
 # as the bank and its readings stand); one that is not (withdrawn, lapsed, or one this round read
 # differently already) only by its id, point and standing under `set_aside`, with no statement, so
-# the lint never takes its id for a claim the folder holds.
+# the lint never takes its id for a claim the folder holds (the first CLAIMS_OFFER_NAMED of them;
+# `more` counts the rest, and `set_aside_ids`, after the items, holds every such id: a search of
+# the whole bank and the checks leave them out, lint.plan_set_aside).
 #
 # Reading again (issue #422, ADR 0033). The bank is built from the claims files and the readings
 # files (bank_from_files). Each claim in use is read again in this round by chance (claim_reread,
 # seeded by the claim and this round's name, `claims_round`; contested always), and, with the
 # setting `claims_reread` on, CLAIMS_EXTRA_REREADS more that are due (claims_due: of the claims
-# already fetched for the plan's sub-topics, never another file; doses and thresholds not signed
+# offered, never another; doses and thresholds not signed
 # first, then the least recently read; a signed claim only when its own draw falls under
-# CLAIMS_SIGNED_SAMPLE). A claim this round has read already is not read again. A claim to read
+# CLAIMS_SIGNED_SAMPLE). Only a claim offered is read again: the checker's work follows what
+# the author is given, not the size of the bank. A claim this round has read already is not read again. A claim to read
 # again carries `reread` true, `reread_why` (drawn, contested or due) and `if_confirmed`: what it
 # may do once the claims checker confirms it on its page, which is a later session's agreeing
 # reading (a key included, ADR 0033). The claims checker is given those claims
@@ -117,9 +151,28 @@ def claims_readings_file(work, sid):
     return os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *bank_readings_path(sid).split("/"))
 
 
+def claims_status_file(save):
+    """Where a fetch keeps the status the server answered for the file saved at `save` ("404",
+    "000" when none answered): what tells a file the bank lacks from one that failed to come."""
+    return save + ".http"
+
+
+def claims_not_fetched(work, sids):
+    """How many of the bank's files of `sids` were asked for and did not come: no file, and a
+    status other than 404. A file without a status (fetched in another way) is not counted."""
+    n = 0
+    for item in claims_fetch_lines(work, sids)[0]:
+        status = claims_status_file(item["save"])
+        if os.path.isfile(item["save"]) or not os.path.isfile(status):
+            continue
+        with open(status, encoding="utf-8", errors="replace") as fh:
+            n += fh.read().strip() != "404"
+    return n
+
+
 def claims_fetch_lines(work, sids):
     """The fetch, two entries a sub-topic (its claims file, then its readings file): {"url",
-    "save"}, and the shell line of each."""
+    "save"}, and the shell line of each (its folder is there: `claims` makes it)."""
     fetch, lines = [], []
     for sid in sids:
         for rel, save in (
@@ -129,10 +182,19 @@ def claims_fetch_lines(work, sids):
             url = CLAIMS_BANK_URL + rel
             fetch.append({"url": url, "save": save})
             lines.append(
-                "curl -fsSL --max-time 60 --create-dirs -o %s %s || rm -f %s"
-                % (shlex.quote(save), shlex.quote(url), shlex.quote(save))
+                "curl -fsSL -w '%%{http_code}' --max-time 60 --create-dirs -o %s %s > %s || rm -f %s"
+                % tuple(shlex.quote(x) for x in (save, url, claims_status_file(save), save))
             )
     return fetch, lines
+
+
+def claims_fetched_at(work, sids):
+    """When the oldest of the bank's files of `sids` in the work folder was fetched (UTC), or None."""
+    files = [p for p in (claims_bank_file(work, sid) for sid in sids) if os.path.isfile(p)]
+    if not files:
+        return None
+    at = dt.datetime.fromtimestamp(min(os.path.getmtime(p) for p in files), dt.timezone.utc)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def claims_read_file(work, sid):
@@ -146,7 +208,7 @@ def claims_read_file(work, sid):
             text = fh.read()
     except (OSError, UnicodeDecodeError) as e:
         die("claims bank file %s refused: not UTF-8 text (%s)" % (bank_path(sid), e))
-    found, problems = read_bank_file(text, point=sid)
+    found, problems = read_bank_file(bank_text_known(text), point=sid)
     if problems:
         die(
             "claims bank file %s refused: %s (fetch it again; if it is refused again, remove %s "
@@ -167,7 +229,9 @@ def claims_read_readings(work, sid, found):
             text = fh.read()
     except (OSError, UnicodeDecodeError):
         return [], 1
-    readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
+    text = bank_text_known(text, claim_reading_known)
+    held = {c["id"]: c for c in found}
+    readings, problems = read_readings_file(text, point=sid, claims=held, own=True)
     return readings, len(problems)
 
 
@@ -245,13 +309,24 @@ def claims_rereads(bank, rnd, extra=True):
     return out
 
 
-def claims_if_confirmed(bank, cid, rnd, today):
+def claim_offered(c, rnd, rereads):
+    """Whether the round may be offered claim `c` (a bank record): in use, not read differently by
+    this round already, and, contested, one that this round reads again or has read."""
+    if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE:
+        return False
+    mine = next((x for x in c["readings"] if x.get("who") == rnd), None)
+    if mine:
+        return mine.get("verdict") != "disagree"
+    return c["standing"] != "contested" or c["id"] in rereads
+
+
+def claims_if_confirmed(bank, cid, rnd, today, signed_only=False):
     """What claim `cid` may do in this round once the claims checker confirms it: claim_uses after
     this round's agreeing reading."""
     c = next(x for x in bank["claims"] if x["id"] == cid)
     reading = {"claim": cid, "point": c["point"], "round": rnd, "date": iso(today)}
     read = claims_reduce(bank, {"type": "read", "reading": dict(reading, verdict="agree")})
-    return claim_uses(read, cid, rnd)
+    return claim_uses(read, cid, rnd, signed_only)
 
 
 def claims_entry(claim, applies, uses):
@@ -268,7 +343,13 @@ CLAIMS_PLAN_NOTE = (
     "`reread` true is read again against its page in this round by the claims checker: once it is "
     "confirmed it may do what `if_confirmed` says, which for most is to carry this round's key, "
     "so write the key on it and cite it by its id (a lib- or rnd- id). A topic card's row and a "
-    "bank claim may state the same fact: cite the bank claim's id."
+    "bank claim may state the same fact: cite the bank claim's id. An item with `more` is offered "
+    "only its best claims: `more` counts those left out and says what the likest of three kinds among them are "
+    "about: `contested` (a reader read the source differently) and `disputed` (a physician doubts it): "
+    "never teach that as settled; `signed`: what a physician has signed. Every other disputed or signed one is "
+    "in its `others` by id; of the contested past the likest there is only the `count`. None of them can "
+    "be cited from here: search the whole bank for what the item needs of them, by what it is about. "
+    "`set_aside_ids`, last in this file, is for the engine alone."
 )
 
 
@@ -306,7 +387,15 @@ def cmd_claims(args):
         for old in (out_path, signed_path):  # an earlier fetch's: not these
             if os.path.isfile(old):
                 os.remove(old)
+        if own_bank(st):
+            claims_ask_own(work, info, st, plan_path, sids)
+            return
         fetch, lines = claims_fetch_lines(work, sids)
+        lines.append(claims_bundle_line(work))  # the whole bank, for `claims-search` (issue #801)
+        for item in fetch:
+            os.makedirs(os.path.dirname(item["save"]), exist_ok=True)
+            if os.path.isfile(claims_status_file(item["save"])):  # an earlier fetch's
+                os.remove(claims_status_file(item["save"]))
         script = os.path.join(folder, CLAIMS_FETCH_FILE)
         with open(script, "w", encoding="utf-8") as fh:
             fh.write("".join(line + "\n" for line in lines))
@@ -327,6 +416,9 @@ def cmd_claims(args):
         print(json.dumps(out, ensure_ascii=False))
         return
 
+    own = bank_read(work, info, st, sids) if own_bank(st) else None
+    if own:  # what was merged is noted for finish-prepare (bank_publish)
+        save_json(info, os.path.join(work, WORK_FILE))
     by_sid = {sid: claims_read_file(work, sid) for sid in sids}
     readings, passed_over = [], 0
     for sid in sids:
@@ -335,6 +427,9 @@ def cmd_claims(args):
         passed_over += skipped
     bank = bank_from_files([c for found in by_sid.values() for c in found], readings)
     bank, signed = claims_signed_read(work, st, bank)  # issue #427: signatures not yet merged
+    if signed is not None and own:
+        signed["to_bank"] = signatures_noted(work, info, st)  # #841: finish-prepare carries them
+        save_json(info, os.path.join(work, WORK_FILE))
     records = {r["id"]: r for r in bank["claims"]}
     private = claims_private_passages(work, st, bank)  # the owner's own verified passages
     had = st.get("claims_secret")
@@ -342,15 +437,34 @@ def cmd_claims(args):
     if not had:  # kept in the work file until finish-prepare puts it in the ledger
         save_json(info, os.path.join(work, WORK_FILE))
     today = today_from(args)
-    rereads = claims_rereads(bank, rnd, extra=claims_reread(st))
+    rereads = claims_rereads(bank, rnd, extra=False)
+    # a claim is judged beside its sub-topic's claims alone: a second source of a fact is there
+    beside = {sid: dict(bank, claims=[records[c["id"]] for c in by_sid[sid]]) for sid in sids}
+    uses_of, offers = {}, []
     out_items, standing, usable, without = [], {}, {"key": 0, "teach": 0, "card": 0}, 0
-    uses_of, confirmed_of = {}, {}
+    # a figure may do what a signed one may only once two readers' forms agree on it (#840), and never
+    # where the learner requires signatures
+    forms = forms_before(st, st.get("next_id"))
     for n, item, sid in items:
         if not sid:
             continue
-        found = by_sid[sid]
-        if not found:
-            without += 1
+        without += not by_sid[sid]
+        in_use, aside = [], []
+        for c in beside[sid]["claims"]:
+            standing[c["standing"]] = standing.get(c["standing"], 0) + 1
+            if claim_offered(c, rnd, rereads):
+                in_use.append(c)
+                if c["id"] not in uses_of:
+                    uses_of[c["id"]] = claim_uses(
+                        beside[sid], c["id"], rnd, waits_to_be_signed(st, c)
+                    )
+            else:
+                aside.append({k: c[k] for k in ("id", "point", "standing")})
+        offers.append((n, item, sid, aside) + claims_offer(item, in_use, uses_of))
+    if claims_reread(st):
+        offered = {c["id"]: c for o in offers for c in o[4]}
+        rereads.update((cid, "due") for cid in claims_due(offered.values(), rnd, set(rereads)))
+    for n, item, sid, aside, chosen, more in offers:
         sub = item.get("subtopic") if isinstance(item.get("subtopic"), dict) else {}
         labels = [str(p) for p in sub.get("points") or []]
         entry = {
@@ -360,57 +474,72 @@ def cmd_claims(args):
             "subtopic": sid,
             "bank_file": bank_path(sid),
             "claims": [],
-            "set_aside": [],
+            "set_aside": aside[:CLAIMS_OFFER_NAMED],
         }
+        if len(aside) > CLAIMS_OFFER_NAMED:
+            more = dict(more or {}, set_aside=len(aside) - CLAIMS_OFFER_NAMED)
+        if more:
+            entry["more"] = more
         if labels:
             entry["points"] = [
                 {"point": "%s#%d" % (sid, i), "text": t, "claims": []}
                 for i, t in enumerate(labels, 1)
             ]
-        for c in (records.get(c["id"], c) for c in found):
-            standing[c["standing"]] = standing.get(c["standing"], 0) + 1
+        for c in chosen:
             cid = c["id"]
-            if cid not in uses_of:
-                uses_of[cid] = claim_uses(bank, cid, rnd)
-                if cid in rereads:
-                    confirmed_of[cid] = claims_if_confirmed(bank, cid, rnd, today)
-            uses = uses_of[cid]
-            mine = [x for x in records[cid]["readings"] if x.get("who") == rnd]
-            if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE or (
-                c["standing"] == "contested" and cid not in rereads and not mine
-            ):
-                entry["set_aside"].append(
-                    {"id": cid, "point": c["point"], "standing": c["standing"]}
-                )
-                continue
-            if mine and mine[0].get("verdict") == "disagree":  # read differently by this round
-                entry["set_aside"].append(
-                    {"id": cid, "point": c["point"], "standing": c["standing"]}
-                )
-                continue
             number = c["point"].partition("#")[2]
+            if number and int(number) > len(labels) > 0:
+                number = ""  # a point newer than this ledger's own blueprint (issue #808)
             applies = "point %s" % number if number else "every point of the sub-topic"
             for p in entry.get("points") or []:
                 if not number or p["point"] == c["point"]:
                     p["claims"].append(cid)
             for k in usable:
-                usable[k] += bool(uses[k])
-            one = claims_entry(c, applies, uses)
+                usable[k] += bool(uses_of[cid][k])
+            one = claims_entry(c, applies, uses_of[cid])
             one["reread"] = cid in rereads
             if cid in rereads:
                 one["reread_why"] = rereads[cid]
-                one["if_confirmed"] = confirmed_of[cid]
+                once_more = once_more_waits(st, c, forms)
+                one["if_confirmed"] = claims_if_confirmed(beside[sid], cid, rnd, today, once_more)
             if cid in private:
                 one["private_passage"] = private[cid]
             entry["claims"].append(one)
         out_items.append(entry)
     doc = {
         "kind": "claims_plan",
-        "bank": CLAIMS_BANK_URL,
+        "bank": (own_bank(st).repo or own_bank(st).kind) if own else CLAIMS_BANK_URL,
         "note": CLAIMS_PLAN_NOTE,
         "items": out_items,
     }
-    save_json(doc, out_path)
+    rest = sorted({c["id"] for o in offers for c in o[3][CLAIMS_OFFER_NAMED:]})
+    if rest:
+        doc[CLAIMS_PLAN_ASIDE] = rest
+    # #757: when the owner's deck and the bank were read, which his round's cards then say
+    times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
+    times = {k: v for k, v in times.items() if v and signs_claims(st)}
+    doc.update(times)
+    cards = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
+    ask = _ask_rewording(st, plan, plan_path, signed_path)
+    given = {c["id"]: c for i in out_items for c in i["claims"]}
+    entries = []
+    for cid in dict.fromkeys(cid for e in ask for cid in e["claims"]):
+        near = beside.get(records[cid]["point"].partition("#")[0]) or bank
+        one = given.get(cid)
+        if one is None:
+            uses = claim_uses(near, cid, rnd, waits_to_be_signed(st, records[cid]))
+            one = dict(claims_entry(records[cid], "a card to word anew", uses), reread=False)
+            entries.append(one)
+        if records[cid]["standing"] == "checked" and not one["reread"]:
+            # read in one session only: no new card goes out on it unless this round reads it again
+            once_more = once_more_waits(st, records[cid], forms)
+            one.update(reread=True, reread_why="due")
+            one["if_confirmed"] = claims_if_confirmed(near, cid, rnd, today, once_more)
+    if entries:  # for no item of the round
+        doc["items"] = out_items + [
+            {"for": "cards_rewrite", "item": None, "slot": None, "claims": entries, "set_aside": []}
+        ]
+    save_text(claims_plan_text(doc), out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
     out = {
@@ -418,7 +547,8 @@ def cmd_claims(args):
         "file": out_path,
         "items": len(out_items),
         "claims": sum(len(i["claims"]) for i in out_items),
-        "set_aside": sum(len(i["set_aside"]) for i in out_items),
+        "more": sum((i.get("more") or {}).get("claims", 0) for i in out_items),
+        "set_aside": sum(len(o[3]) for o in offers),
         "standing": standing,
         "usable": usable,
         "without_bank_file": without,
@@ -430,37 +560,101 @@ def cmd_claims(args):
             "due": whys.count("due"),
         },
         "claims_reread": claims_reread(st),
+        "bundle": os.path.isfile(claims_bundle_path(work)),
     }
+    if own:
+        out["bank"] = own["state"]  # empty, unreachable or public: the learner is told in one line
+        if own.get("refused"):
+            out["bank_refused"] = own["refused"]
+        if own["state"] != BANK_OK and not out["claims"]:
+            out["note"] = "no claims from the bank: the items are written from the sources"
+    failed = 0 if own else claims_not_fetched(work, sids)
+    if failed:
+        out["not_fetched"] = failed
+        out["note"] = (
+            "%d of the bank's files did not come, so claims the bank holds may be missing here: run "
+            "`sh %s` again, then this command; if they fail again, go on without them"
+            % (failed, shlex.quote(os.path.join(folder, CLAIMS_FETCH_FILE)))
+        )
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    waiting = claims_cards_signed(bank, st, signed_path)
     # both go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
         os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
     }
     save_json(info, os.path.join(work, WORK_FILE))
-    if waiting:
-        out["cards_waiting"] = waiting
+    if cards:
+        out["cards_waiting"] = cards
+    if ask:
+        out["cards_reword"] = len(ask)
     print(json.dumps(out))
 
 
-def claims_cards_signed(bank, st, path):
+def _ask_rewording(st, plan, plan_path, signed_path):
+    """The waiting cards that `claims --fetched` found worded unlike their claims (`reword` in
+    CARDS_SIGNED_FILE), on the plan's `cards_rewrite`, as many as it has room for; written anew at each
+    fetch. Returns their entries."""
+    before = [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    rest = [e for e in before if e.get("reason") != WORDING]
+    found = (load_json(signed_path) or {}).get("reword") if os.path.isfile(signed_path) else None
+    ask = [] if caps_off(card_caps(st)) else wording_rewrites(st, set(found or []))
+    have = {e.get("fact") for e in rest}
+    ask = [e for e in ask if e["fact"] not in have][: max(CARDS_REWRITE_MAX - len(rest), 0)]
+    if rest + ask != before:
+        plan.pop("cards_rewrite", None)
+        if rest + ask:
+            plan["cards_rewrite"] = rest + ask
+        save_json(plan, plan_path)
+    return ask
+
+
+def claims_ask_own(work, info, st, plan_path, sids):
+    """The first call with a bank of the learner's own (ADR 0044): what to bring, without a
+    sub-topic's name."""
+    then = "claims --work %s --plan %s --fetched" % (work, plan_path)
+    asked = bank_fetch(work, info, st, sids)
+    save_json(info, os.path.join(work, WORK_FILE))
+    out = {"ok": True, "own": True, "read": asked["read"], "run": asked["run"], "then": then}
+    out["fetch"] = len(asked["read"]) + bool(asked["run"])
+    steps = []
+    if asked["read"]:
+        steps.append(
+            "bring each file of `read` from the learner's store into its `save`, unopened (one the "
+            "store lacks: repeat the read without it, and where it has `if_none`, run that)"
+        )
+    if asked["run"]:
+        out["access"] = asked["how"]
+        steps.append("run `run` in the shell (%s)" % asked["how"])
+    signed = claims_signed_fetch(work, st)
+    if signed:
+        out["signed"] = signed
+        steps.append("save the signing page's signatures as `signed` says")
+    steps.append("run `%s`" % then)
+    out["note"] = "; then ".join(steps)
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def claims_cards_signed(bank, st, path, corrected=None, times=None):
     """The waiting cards (#711) all of whose claims (`all`: not only those it waited for) may carry
     a card in `bank` (its signatures applied; a round's own claim it did not wait for, entered as
     checked, needs only to stand): their fact keys into `path` (CARDS_SIGNED_FILE,
     which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits.
 
     A waiting card one of whose claims a physician has edited since it was written says the old
-    text: it is never released (`edited`, dropped from the list). With the owner's setting on
-    (`unsigned_cards`, #756), `unsigned` names the waiting cards whose claims lack nothing but the
-    signature of a dose or threshold. `settled` says of each card already released marked UNSIGNED
+    text: it is never released (`edited`, dropped from the list); nor is one whose own text states a
+    figure or patients that no claim of it holds (readings.text_holds; `unlike`, a count; in the file,
+    `unlike` names those that no signature releases, their claims ready or not, and `reword` those the
+    author is to word anew: their claims are sound, and it has not been done). Unless the learner requires
+    signatures (`signed_only`, #840), `unsigned` names the waiting cards whose claims lack nothing but
+    the signature of a dose, threshold or figure that two readings agree on. `settled` says of each
+    card already released unsigned (#756)
     whether its claims are now all `signed`, one is in `doubt` (contested, disputed, withdrawn,
     lapsed or edited), or neither (`open`); one whose claims the bank does not hold is not named.
+    `corrected` (claims_corrected_cards, #757): a card the owner corrected with its claim is judged by
+    what it says now, not by the day it was written.
     Each is written and counted only when there is any."""
     pending = cards_still_waiting(st)
     released = [e for e in cards_unsigned(st) if not e.get("signed")]
-    if not pending and not released:
-        return None
     have = {c["id"]: c for c in bank["claims"]}
 
     def carries(cid, waited):
@@ -468,7 +662,7 @@ def claims_cards_signed(bank, st, path):
             return False
         c = have[cid]
         if waited or not cid.startswith("rnd-") or claim_needs_signature(c):
-            return claim_uses(bank, cid)["card"]
+            return claim_uses(bank, cid, signed_only=True)["card"]
         # a round's own claim it did not wait for, and needing no signature (one that has become
         # a dose, threshold or figure since takes the full gate): corroborated within its round,
         # it enters the bank only as checked, so it needs only to stand (not withdrawn, lapsed,
@@ -477,7 +671,36 @@ def claims_cards_signed(bank, st, path):
 
     def edited(e, ids):
         made = e.get("made") if isinstance(e.get("made"), str) else ""
-        return any(cid in have and claim_edited_since(have[cid], made) for cid in ids)
+        fixed = {cid: (corrected or {}).get((e.get("fact"), cid)) for cid in ids}
+        return any(
+            cid in have
+            and (
+                any(have[cid].get(k) != v for k, v in fixed[cid].items())
+                if fixed[cid]
+                else claim_edited_since(have[cid], made)
+            )
+            for cid in ids
+        )
+
+    def agreed(cid):
+        """Whether a claim holds without a signature (#840): sound, and two readers' forms of it as
+        it stands are equal."""
+        return claim_card_unsigned(bank, cid) and figures_agreed(st, have[cid])
+
+    def holds(e, ids, signed=()):
+        """Whether the card's own text says what its claims do (#840): why it waits may be that.
+        `signed`: those of them taken as signed."""
+        held = [
+            x
+            for cid in ids
+            if cid in have
+            for x in claim_holds(
+                dict(have[cid], standing="signed") if cid in signed else have[cid],
+                kept_reading(st, have[cid]),
+                claim_read_in_run(have[cid]),
+            )
+        ]
+        return card_holds(e["card"], held)
 
     def claims_of(e):
         return (
@@ -485,16 +708,51 @@ def claims_cards_signed(bank, st, path):
             [signature_claim(x)[0] for x in waiting_all(e)],
         )
 
-    facts, stale, unsigned, settled = [], [], [], {}
+    def signed_on(ids):
+        return claims_signed_on([have[cid] for cid in ids if cid in have])
+
+    # the cards released on claims nobody had signed then (ADR 0042), those signed on a card included
+    later = {}
+    for e in cards_to_sign(st):
+        ids = claims_of(e)[1]
+        known = not e.get("signed") and all(cid in have for cid in ids) and not edited(e, ids)
+        if known and signed_on(ids):
+            later[e["fact"]] = signed_on(ids)
+    if not pending and not released and not later:
+        return None
+
+    facts, stale, unsigned, settled, on, unlike = [], [], [], {}, {}, 0
+    # {fact: round}: those no signature releases, those of them one does now; and those the author
+    # words anew
+    never, like, reword = {}, {}, []
     for e in pending:
         waited, ids = claims_of(e)
         if edited(e, ids):
             stale.append(e["card"]["fact"])
-        elif all(carries(cid, cid in waited) for cid in ids):
+            continue
+        signed = all(carries(cid, cid in waited) for cid in ids)
+        ready = signed or (
+            not signed_only(st) and all(carries(cid, cid in waited) or agreed(cid) for cid in ids)
+        )
+        if all(cid in have for cid in ids):
+            frees = holds(e, ids, waited)
+            if not frees:
+                never[e["card"]["fact"]] = e["round"]
+            elif e.get(UNLIKE):
+                like[e["card"]["fact"]] = e["round"]
+            sound = all(
+                carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
+            )
+            if sound and not e.get(REWORDED) and not (frees and (not ready or holds(e, ids))):
+                reword.append(e["card"]["fact"])
+        if not ready:
+            continue
+        if not holds(e, ids):
+            unlike += 1
+        elif signed:
             facts.append(e["card"]["fact"])
-        elif unsigned_cards(st) and all(
-            carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
-        ):
+            on[e["card"]["fact"]] = signed_on(ids)
+        else:
             unsigned.append(e["card"]["fact"])
     for e in released:
         waited, ids = claims_of(e)
@@ -511,12 +769,27 @@ def claims_cards_signed(bank, st, path):
             settled[e["fact"]] = (
                 "signed" if all(carries(cid, cid in waited) for cid in ids) else "open"
             )
-    doc = {"facts": facts}
+            if settled[e["fact"]] == "signed":
+                on[e["fact"]] = signed_on(ids)
+    doc = dict(times or {}, facts=facts)
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)
+    if unlike:  # ready but for their own text, which says a figure or patients its claims do not
+        out["unlike"] = unlike
+    if like:
+        doc["like"] = like
+    if never:
+        doc[UNLIKE] = never
+    if reword:
+        doc["reword"] = reword
     if unsigned:
         doc["unsigned"], out["unsigned"] = unsigned, len(unsigned)
+    on = {f: day for f, day in on.items() if day}
+    if on:
+        doc["on"] = on
+    if later:
+        doc["later"], out["signed_later"] = later, len(later)
     if settled:
         doc["settled"] = settled
         for state in ("signed", "doubt"):

@@ -76,11 +76,13 @@ another file).
 - **A character lost at extraction.** Where a PDF's font has no mapping for a symbol (often a
   comparison sign), the text holds a control character. The build writes each as one visible
   mark, U+FFFD (`�`), and never guesses which sign it was: a threshold beside the mark is read
-  from the page, not from the passage. A passage that is mostly such text (10 or more, and
-  over 3% of it) is left out. A row keeps its wording and is counted. The summary's `screen`
+  from the page, not from the passage. A passage with much such text (10 or more, and
+  over 3% of it: often a figure beside good text) keeps its readable part, the rest one mark
+  (`screen.unreadable_cut`); with next to nothing readable it is left out. A row keeps its wording and is counted. The summary's `screen`
   has the counts; `check` lists a document with 10 or more lost characters directly before a
   number, with unreadable passages left out, or with a row that holds one. Another copy of
   the document (the publisher's HTML) may read whole.
+- **Signs put back, corrections and missing text** (issue #823): the next section.
 - **A tag and no year.** A document with a guideline tag and no year (none in the file's name
   or in `library.json`) is listed under `check`: edition matching skips it until it has one.
 - **Two documents sharing passages.** Two documents that share at least 5 and at least 30% of
@@ -102,6 +104,46 @@ another file).
   files>` reads each archive to its end, runs SQLite's integrity check and the full-text
   indexes' own, and compares the counts with `summary.json`; it exits 1 on a problem.
 
+### A page's text made whole (issue #823)
+
+`evidence_text.py`, beside `evidence_index.py`, does this to each PDF. Without it the build goes on
+and the summary says so (`text_note`). The summary's `text` holds counts, file names and pages.
+
+- **Signs.** Comparison and minus signs vanish, or read as another character, where a font names
+  no character for them or the sign is drawn. `python3 sign_survey.py <folder>` (it needs
+  `pip install pymupdf fonttools`; a few hundred guidelines take about two minutes) reads the glyphs and drawings of the
+  PDFs it has not seen and writes one line for each place to `_rows/_signs.jsonl`: the file's hash,
+  the page, the characters around the place, what the text reads and the sign. The next build puts
+  a sure sign where those characters stand, or fewer of them with the whole figure beside the sign:
+  never beside another figure. A sign that is not sure changes nothing: its place gets
+  the mark U+FFFD, or the page a note ("Signs to read on the page itself"), and no claim's cut-off
+  may stand on it (`passage_claims.py copytest` and `whole_claims.py check` refuse it). A
+  recommendation row gets the sure signs too, and the mark before a figure, and keeps its id; a topic card's answer on such a row
+  is asked for again by the card pass, since the wording it answered to has changed. `text.signs`
+  counts `mended`, `right` (read well already), `marked`, `noted` and `left` (a sure line whose
+  place is no longer told by its text: noted on its page), `overlapped` (another line changes the same
+  characters: nothing done) and `clashed` (lines that disagree on one place: no sign put, the page
+  notes them), `text.unsurveyed` the PDFs not looked at.
+- **Corrections.** An erratum printed at the end of a PDF changes an earlier page. The build finds
+  the notices, and each page they name (by page, table, figure or recommendation) gets a passage
+  "p. 14 · Correction printed on p. 39". `text.unplaced` lists notices that name no page it could
+  find: read each and add a line to `_rows/_corrections.jsonl`, `{"sha": <the file's hash, 16
+  characters>, "from_page": 39, "page": 14, "what": "..."}`, or with `"page": null` where it changes
+  nothing a reader uses. A document with a line there is told by its lines alone.
+- **Missing text.** The build compares its passages with the PDF's own text and lists in
+  `text.missing` the pages, with the number of words, where running text is in no passage. A few
+  words are a caption or a line of a reference list; more is a fault of the build to report.
+
+Both files hold guideline text or what a guideline says: they stay in the library folder. A changed
+one rebuilds the index.
+
+**Before a rebuilt index replaces another**, `python3 evidence_changes.py <old> <new> --bank <clone
+of the bank> --out changed.json` tells the pages that differ and why (`correction`, `signs`,
+`figures`, `lost`, `gained`) and lists the claims that stand on them, those with a figure by the
+change first (`closer`). Read these claims again. `lost` names pages where words of the old text are
+gone: each must be explained (a word that a hyphen joined before, a running head) before the new
+index is used.
+
 ### Updating an existing library (8.13.0)
 
 From version 8.13.0 the build reads the library's format from a third file,
@@ -117,6 +159,25 @@ curl -fsSL -o /tmp/library_format.py \
 
 A library built on your computer from a copy of this repository needs nothing: the scripts
 find the file in the plugin's folder. Copied elsewhere, put the file beside them.
+
+### What each document is (issue #797)
+
+`python3 library_records.py update <folder>` (with `evidence_index.py`, `library_format.py` and
+`passage_common.py` beside it) keeps a record of each document in `library.json`: what kind it is
+(guideline, product text, trial, systematic review, review, teaching article), its title,
+authors, year, journal and link, and the decision points it answers besides those that name it.
+It asks PubMed by the document's DOI or title, and needs a reader of the first pages (the
+assistant), whose texts it puts under `_records/`, which stays on your computer. Where the two
+disagree or neither says, the document counts for less and is listed as unclear; `library_records.py
+set` takes your word for it.
+
+`python3 library_names.py plan <folder>` then shows how it would sort the folder: each document
+into the folder of its specialty, new articles named `<journal> <short title> <year>`, files you
+had before under the names they have. `library_names.py sort` does it (the first time with the
+mark of the plan you saw, `--shown`), `library_names.py undo` puts it back. Nothing is overwritten or
+deleted, and a file you move yourself afterwards stays where you put it.
+
+Both are optional: a library with no records builds as it always did.
 
 ## What a round does with it
 

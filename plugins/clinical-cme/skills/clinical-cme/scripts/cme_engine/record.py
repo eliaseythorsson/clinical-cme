@@ -30,6 +30,7 @@ from .constants import (
 from .hidden_retests import count_pair, fill_pairs
 from .layout import session_path
 from .ledger import fill_defaults
+from .misconceptions import carry_origin, closed_gap, gap_note
 from .page import position_lapses
 from .scheduling import (
     adjusted_item_mastery,
@@ -108,6 +109,7 @@ def validate_round(rnd):
                     "%s: focused question needs 'aspect', one of %s"
                     % (tag, ", ".join(FOCUSED_ASPECTS))
                 )
+        if is_case(it):  # a score off its scale would count in the reasoning profile
             for k, v in (c.get("idea") or {}).items():
                 if (
                     k not in IDEA_MAX
@@ -155,6 +157,7 @@ def compact_item(it):
         "confidence": it.get("confidence"),
     }
     for k in (
+        "key",  # Q2, case: the item a gap's origin names (misconceptions.py)
         "subtopic",
         "recorded_under",
     ):  # issue #81: the sub-topic it tested; the topic a mapping moved it from
@@ -352,6 +355,8 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             rdate,
             summary,
             warnings,
+            rnd["items"],
+            rnd.get("log_id") or rnd.get("id") or state["next_id"],
         )
     changes, closed = _learner_closures(state, rnd, closures, stops, rdate, summary)
     ratings_before = _rate_domains(state, summary)
@@ -464,8 +469,8 @@ def _gap_inputs(new_gaps_by_topic):
     return {
         tid: [
             {
-                k: (clip(g[k], CLIP_GAP) if k == "gap" else g[k])
-                for k in ("gap", "source", "auto", "domain", "label", "subtopic")
+                k: (clip(g[k], CLIP_GAP) if k == "gap" else gap_note(g[k]) if k == "note" else g[k])
+                for k in ("gap", "source", "auto", "domain", "label", "subtopic", "item", "note")
                 if g.get(k) is not None
             }
             for g in gs
@@ -665,6 +670,8 @@ def _apply_gap(
     rdate,
     summary,
     warnings,
+    items,
+    sid,
 ):
     """The open gap on `tid` after the round: written (or written again) from the round's new
     gaps `new`, closed by a retest answered well, or kept; `notes` (what is now clear) are
@@ -687,7 +694,7 @@ def _apply_gap(
         )
     if new:
         gap_index[tid] = _write_gap(
-            state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate
+            state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate, items, sid
         )
         _partial_notes(state, tid, notes, rdate)
     elif existing and tid in by_topic:
@@ -697,16 +704,7 @@ def _apply_gap(
         if _retest_closes(existing, retests, calibration, rdate):
             state["gaps"].remove(existing)
             del gap_index[tid]
-            state["resolved"].append(
-                {
-                    "id": existing["id"],
-                    "topic": tid,
-                    "note": clip(existing.get("gap"), 200),
-                    "opened": existing.get("opened") or existing.get("date"),
-                    "resolved": iso(rdate),
-                    "partial": False,
-                }
-            )
+            state["resolved"].append(closed_gap(existing, iso(rdate)))
             summary.setdefault(tid, {})["gap_resolved"] = True
         else:
             if retests:
@@ -716,7 +714,7 @@ def _apply_gap(
         _partial_notes(state, tid, notes, rdate)
 
 
-def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate):
+def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate, items, sid):
     """Write the open gap on `tid` from the round's new gaps, in place of `existing` (keeping
     its id and the date it opened), at the end of the ledger's gaps. Returns the gap."""
     graded = [g["gap"] for g in new if g.get("source") != "self"]
@@ -753,6 +751,7 @@ def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids,
         state["gaps"].remove(existing)
     else:
         entry["id"] = gap_id_for(state, tid, gap_ids)
+    carry_origin(state, entry, existing, new, items, sid)
     state["gaps"].append(entry)
     return entry
 
@@ -797,10 +796,10 @@ def _learner_closures(state, rnd, closures, stops, rdate, summary):
                 )
             )
             continue
-        if req.get("again") and not any(
+        if (req.get("again") or req.get("had")) and not any(
             req["gap"] in (g.get("id"), g.get("topic")) for g in state["gaps"]
         ):
-            continue  # its retest, answered well this time, closed it
+            continue  # its retest, answered well this time, closed it, or it never opened
         ch = learner_close_gap(
             state,
             req,
@@ -1060,13 +1059,16 @@ def gap_id_for(state, tid, gap_ids=None):
     want = (gap_ids or {}).get(tid)
     if want and all(g.get("id") != want for g in state["gaps"] + state["resolved"]):
         return want
-    return "G%04d" % (number_gaps(state) + 1)
+    # never an id another gap of the round is to have back
+    kept = [id_num(i) for i in (gap_ids or {}).values()]
+    return "G%04d" % (max([number_gaps(state)] + kept) + 1)
 
 
 def closure_topics(state, reqs, tested, gap_ids=None):
     """The gaps a round's `learner_closed_gaps` name, each with its topic: [(req, topic)], `req`
     as {"gap": ref, "note", "date", "again"}. A gap counts if it is open or the round may open it
-    (on a topic it tests or writes a gap on; by the id it had when the round was applied before).
+    (on a topic it tests or writes a gap on; by the id it had when the round was applied before,
+    marked `had`: with a score changed in the same breath the round may no longer open it).
     `again` marks a closure the round already had: if its gap is no longer there to close (it
     was closed elsewhere), the topic is None and the closure is kept as it was."""
     out = []
@@ -1091,6 +1093,8 @@ def closure_topics(state, reqs, tested, gap_ids=None):
                     or "none",
                 )
             )
+        if tid and (gap_ids or {}).get(tid) and ref in (tid, gap_ids[tid]):
+            req["had"] = True
         out.append((req, tid))
     return out
 
@@ -1379,9 +1383,15 @@ def apply_round_again(st, sess, rnd, today):
     ratings_now = copy.deepcopy(st["profile"]["domain_self_ratings"])
     # the gaps it opened keep their ids when it opens them again
     gap_ids = {g["topic"]: g["id"] for g in st["gaps"] if g.get("topic") in owned and g.get("id")}
-    for r in st["resolved"]:
+    for r in reversed(st["resolved"]):  # the latest: a topic may have had a gap before this one
         if r.get("topic") in owned and r.get("id"):
             gap_ids.setdefault(r["topic"], r["id"])
+    # a stop on a topic a later round owns is only on record: said again here it would close the
+    # later round's gap and take the topic out of its schedule
+    stops = [{"topic": s} if isinstance(s, str) else s for s in rnd.get("stops") or []]
+    held = [s for s in stops if s.get("topic") in later_t]
+    if held:
+        rnd = dict(rnd, stops=[s for s in stops if s.get("topic") not in later_t])
     old = undo_round(st, pos, u)
     tail, st["sessions"] = st["sessions"][pos:], st["sessions"][:pos]
     try:
@@ -1393,6 +1403,17 @@ def apply_round_again(st, sess, rnd, today):
     for k in ("block", "url"):
         if old.get(k):
             entry[k] = old[k]
+    if held:
+        entry["stops"] = list(entry.get("stops") or []) + [
+            {k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None} for s in held
+        ]
+        shut = [
+            c
+            for c in old.get("learner_closed_gaps") or []
+            if c.get("stop") and c.get("topic") in {s["topic"] for s in held}
+        ]
+        if shut:
+            entry["learner_closed_gaps"] = list(entry.get("learner_closed_gaps") or []) + shut
     outright = [s for s in old.get("stops") or [] if s.get("outright")]
     if outright:
         entry["stops"] = list(entry.get("stops") or []) + outright
@@ -1501,12 +1522,14 @@ def report(out, size, result):
     return dict({"ok": True, "out": out, "bytes": size}, **result)
 
 
-def reflect_round(st, refl, today, session=None, measured=None, base=None):
+def reflect_round(st, refl, today, session=None, measured=None, base=None, keys=()):
     """Apply the reflection `refl` to the unreflected session of ledger `st` (or to `session`):
     the round is undone and applied again with the reflection (apply_round_again), changing `st`
     in place. `base`: the round as it stood before its reflection (round_from_entry), when `close`
     runs again on a round it closed. Returns what reflect and close report about it. `measured`:
-    the round's time now that the reflection has arrived (round_timing), replacing what `save` had."""
+    the round's time now that the reflection has arrived (round_timing), replacing what `save` had.
+    `keys`: the key ids of the round's items in the order recorded, where the job knows them, so
+    that two items of one type on one topic are told apart by `item`."""
     sid = session or st.get("unreflected")
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
     if not sess or (base is None and sid != st.get("unreflected")):
@@ -1521,22 +1544,63 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     for k in ("grade_changes", "errata", "key_learning", "resolved"):
         if refl.get(k):
             rnd[k] = list(rnd.get(k) or []) + list(refl[k])
+    ambiguous = []
     if refl.get("items"):  # grade changes expressed as new item scores
-        by = {(i.get("type"), i.get("topic")): i for i in rnd["items"]}
+        if not isinstance(refl["items"], list) or not all(
+            isinstance(ch, dict) for ch in refl["items"]
+        ):
+            die("the reflection's `items` must be a list of objects. Nothing was recorded")
         for ch in refl["items"]:
-            it = by.get((ch.get("type"), ch.get("topic")))
-            if it:
-                it.update({k: v for k, v in ch.items() if k not in ("type", "topic")})
+            hits = [
+                i
+                for i in rnd["items"]
+                if (i.get("type"), i.get("topic")) == (ch.get("type"), ch.get("topic"))
+            ]
+            it = item_named(rnd["items"], keys, ch) if len(hits) > 1 else (hits or [None])[0]
+            if len(hits) > 1 and not it:
+                if any(keys):  # the wrong one would be given the score
+                    die(
+                        "the reflection's `items` names %s %s, and round %s has %d such items: give "
+                        "its `item` (%s). Nothing was recorded"
+                        % (
+                            ch.get("type"),
+                            ch.get("topic"),
+                            sid,
+                            len(hits),
+                            ", ".join(
+                                k for k, i in zip(keys, rnd["items"]) if any(i is h for h in hits)
+                            ),
+                        )
+                    )
+                ambiguous.append(  # a later job, without the key's ids: no score rather than a wrong one
+                    "round %s has %d items %s %s and this job cannot tell them apart: neither score "
+                    "was changed. Tell the learner, and put the dispute in part B"
+                    % (sid, len(hits), ch.get("type"), ch.get("topic"))
+                )
+                continue
+            if not it:  # never dropped: it may be the score a dispute the learner won gave
+                die(
+                    "the reflection's `items` names %s %s, which round %s does not hold (items: "
+                    "%s): correct its type or topic. Nothing was recorded"
+                    % (
+                        ch.get("type"),
+                        ch.get("topic"),
+                        sid,
+                        ", ".join("%s %s" % (i.get("type"), i.get("topic")) for i in rnd["items"]),
+                    )
+                )
+            it.update({k: v for k, v in ch.items() if k not in ("type", "topic", "item", "key")})
+    unscored = ambiguous + unscored_changes(rnd["items"], refl.get("grade_changes"), keys)
     # what the learner set themselves: after any dispute, so `graded` is the examiner's last word
     rdate = iso(parse_date(rnd.get("date")) or today)
     changes = []
     for req in refl.get("learner_scores") or []:
-        ch = learner_score(find_item(rnd["items"], req, sid), req, rdate)
+        ch = learner_score(find_item(rnd["items"], req, sid, keys), req, rdate)
         rnd["grade_changes"] = list(rnd.get("grade_changes") or []) + [ch.pop("grade_change")]
         changes.append(ch)
     said = []
     for req in refl.get("learner_stops") or []:
-        stop, gc, ch = learner_stop(rnd["items"], req, sid, rdate)
+        stop, gc, ch = learner_stop(rnd["items"], req, sid, rdate, keys)
         rnd["grade_changes"] = list(rnd.get("grade_changes") or []) + [gc]
         rnd["stops"] = list(rnd.get("stops") or []) + [stop]
         said.append((req, ch))
@@ -1558,6 +1622,7 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     ):  # a later round still waiting for its own reflection keeps waiting
         st["unreflected"] = None
     count_write(st, today, ROUND, log=True)
+    warnings += unscored
     out = {
         "gen": st["gen"],
         "session_id": entry["id"],
@@ -1569,6 +1634,38 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     }
     if changes:
         out["learner_changes"] = changes
+    return out
+
+
+def unscored_changes(items, changes, keys=()):
+    """A warning for each dispute settled with a new score (`grade_changes`, the last one on its
+    item) that the round does not hold: on no item of its topic, or on a topic the round has no
+    item on. The outcome would stand in the log and the old score in the schedule. `items` as
+    amended by the disputes, before any score the learner sets; `keys` as in reflect_round."""
+    last = {}
+    for g in changes or []:
+        if isinstance(g, dict):
+            one = item_named(items, keys, g)
+            last[(g.get("topic"), id(one) if one else None)] = (g, one)
+    out = []
+    for (tid, _), (g, one) in last.items():
+        held = [i.get("mastery") for i in ([one] if one else items) if i.get("topic") == tid]
+        to = g.get("to")
+        if not isinstance(to, (int, float)) or to == g.get("from") or to in held:
+            continue
+        name = g.get("item") or tid
+        if not held:
+            out.append(
+                "the dispute on %s was settled at %s on topic %s, which no item of the round is on: "
+                "correct its topic, give the new score in the reflection's `items` and close again "
+                "(disputes.md)" % (name, to, tid)
+            )
+            continue
+        out.append(
+            "the dispute on %s was settled at %s, but the round still scores it %s: give the "
+            "new score in the reflection's `items` and close again (disputes.md)"
+            % (name, to, ", ".join(str(m) for m in held))
+        )
     return out
 
 
@@ -1652,9 +1749,19 @@ def position_for_round(p):
 # ---------------------------------------------------------------- what the learner sets themselves
 
 
-def find_item(items, req, sid):
-    """The item of a round a learner-set score names: by topic, and by type where the round has
-    more than one item on that topic."""
+def item_named(items, keys, req):
+    """The item of a round `req` names by its key id (`item`: "Q2"), given the items' `keys` in
+    order; None when it names none, or one on another topic."""
+    want = str((req or {}).get("item") or "").strip().lower()
+    for k, it in zip(keys, items):
+        if want and str(k).lower() == want and it.get("topic") == req.get("topic"):
+            return it
+    return None
+
+
+def find_item(items, req, sid, keys=()):
+    """The item of a round a learner-set score names: by topic, and where the round has more than
+    one item on that topic by its key id (item_named) or by type."""
     if not isinstance(req, dict) or not req.get("topic"):
         die(
             "a learner-set score needs 'topic' (and 'type' when the round has two items on it) and 'score'"
@@ -1666,6 +1773,8 @@ def find_item(items, req, sid):
         if i.get("topic") == req["topic"]
         and (not typ or ("case" if is_case(i) else i.get("type")) == typ)
     ]
+    if len(hits) > 1 and item_named(items, keys, req):
+        return item_named(items, keys, req)
     if len(hits) != 1:
         die(
             "learner-set score: %s in round %s (items: %s)"
@@ -1723,7 +1832,7 @@ def learner_score(it, req, date):
     }
 
 
-def learner_stop(items, req, sid, date):
+def learner_stop(items, req, sid, date, keys=()):
     """ "I know this, stop bringing it back", said of one item of round `sid` (issue #75): the
     learner's score on it (STOP_SCORE when they name none), a learner-set score marked `stop`.
     Returns (stop, grade_change, change): the stop for the round's input (`stops`: apply_round
@@ -1736,7 +1845,7 @@ def learner_stop(items, req, sid, date):
         )
     req = dict(req, score=STOP_SCORE if req.get("score") is None else req["score"])
     position_input(req)  # a malformed note stops here, before anything is applied
-    ch = learner_score(find_item(items, req, sid), req, date)
+    ch = learner_score(find_item(items, req, sid, keys), req, date)
     gc = dict(ch.pop("grade_change"), stop=True)
     ch["kind"] = "stop"
     return {"topic": req["topic"], "date": date, "item": ch["item"]}, gc, ch
@@ -1775,19 +1884,7 @@ def learner_close_gap(st, req, date, sess=None, sid=None):
     st["gaps"].remove(g)
     note = clip(req.get("note"), 200)
     sid = (sess or {}).get("id") or sid
-    st["resolved"].append(
-        {
-            "id": g.get("id"),
-            "topic": g.get("topic"),
-            "note": clip(g.get("gap"), 200),
-            "opened": g.get("opened") or g.get("date"),
-            "resolved": date,
-            "partial": False,
-            "closed_by": "learner",
-            "learner_note": note,
-            "session": sid,
-        }
-    )
+    st["resolved"].append(closed_gap(g, date, closed_by="learner", learner_note=note, session=sid))
     stop = bool(req.get("stop"))
     if stop:  # closed by the learner's stop on the topic, not by a request of its own
         st["resolved"][-1]["stop"] = True

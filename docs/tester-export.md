@@ -81,8 +81,8 @@ the guidelines' own wording) is built from your own copies, as the owner's is:
    named after its tag needs no further description. Downloading a guideline for your own reading
    is yours to do under its publisher's terms; some (ESC, NICE) have terms about AI use of their
    content.
-2. **Build**: put `evidence_index.py` and `evidence_rows.py` (from the repository's root) side by
-   side, install `pdftotext` (poppler-utils), and run `python3 evidence_index.py library <folder>
+2. **Build**: put `evidence_index.py` and `evidence_rows.py` (from the repository's root) and
+   `library_format.py` (`personal-library.md`, "Set up, with a folder") side by side, install `pdftotext` (poppler-utils), and run `python3 evidence_index.py library <folder>
    --out <folder>/_index/library.jsonl.gz`. It writes the passages and the rows as JSON lines and
    as the database `library.db`, and with a blueprint (`blueprint.json` beside the script, or
    `--blueprint`) the topic cards. `summary.json`-style counts are printed: what was read, what

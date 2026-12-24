@@ -724,7 +724,8 @@ def test_the_banks_merge_takes_the_submission_and_refuses_it_with_one_character_
 
 def with_claims(t, tag="ALPHA", case=False):
     """The store's prepared round, repacked with claims of its own, as a claims-first
-    preparation packs them: one of the questions and, with `case`, one of the case."""
+    preparation packs them: one of the questions and, with `case`, one of the case. The setting is
+    then on, as a claims-first preparation leaves it: with it off nothing is submitted."""
     doc = t.read_json("store", "data", "prepared.json")
     inner = cme.unpack(doc["payload"])
     rnd = "cd" * 8
@@ -742,6 +743,9 @@ def with_claims(t, tag="ALPHA", case=False):
     inner["claims"] = {"v": 1, "parts": parts}
     doc["payload"] = cme.pack(inner)
     t.write(os.path.join("store", "data", "prepared.json"), doc)
+    st = t.read_json("store", "data", "state.json")
+    st["config"]["claims_first"] = True
+    t.write(os.path.join("store", "data", "state.json"), st)
 
 
 def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):

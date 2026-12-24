@@ -1,5 +1,9 @@
 # The passage-claims pass
 
+**No longer run (owner, 2026-12-23).** Claims are written by the whole-guideline pass
+([whole-guideline-pass.md](whole-guideline-pass.md)). `passage_claims.py` stays: that pass uses
+its library, copy test and duplicate score, and the weekly task its `editions`.
+
 Issue #442 (after the pilot #435 and batch 2 #440). The claims bank
 (`eliaseythorsson/clinical-cme-claims`) holds facts in our own words, each with its source and
 page. The passage-claims pass writes such claims from the explanatory text of the owner's
@@ -10,9 +14,8 @@ points. `passage_claims.py` at the repository root (a maintainer tool; it does n
 every mechanical step; readers write the claims, and an independent checker samples them before
 any pull request.
 
-It runs as one step of the weekly scheduled task `docs/tasks/claims-weekly.md` (spec #454), about
-60 points a week; that file sets the batch size, the helpers and the models. This page is the
-procedure and the briefs.
+It ran as one step of the weekly scheduled task (spec #454), about 60 points a week, until
+2026-12-23. This page is the procedure and the briefs as they were.
 
 **The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold guideline text, so they are built, read and kept in a work folder in the session's workspace, outside every repository, and never committed. What the tool prints, the gaps report, the reports of readers and checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words; they stay in the work folder until the domain's pull request to the bank.
 
@@ -269,7 +272,7 @@ Each claim:
   numbers, units and qualifiers exactly;
 - only what the page says, not what you know: no trial name, population size or arm detail the
   page does not print; a comparison sign (`≥`, `<`, `±`) you cannot read with certainty means the
-  figure is left out;
+  figure is left out (the copy test refuses a cut-off whose sign is lost or doubtful on its page);
 - plain text, at most 500 characters, no markup, links or line breaks, and none of the words the
   bank reads as an instruction to a model (ignore, disregard, instruction(s), you must, you
   should, assistant).
@@ -287,7 +290,11 @@ choose `dose` or `threshold`.
 Fields, exactly: `id`, `point`, `statement`, `kind`, `tier` (1), `source` (the `SOURCE FOR
 CLAIMS` object of the guideline it came from), `url` (its `URL FOR CLAIMS`), `locator` (`p. N`,
 the PDF page of the `---- PDF p. N` header, or another page of the same PDF where the fact is),
-`standing` (`checked`), `origin` (`library`), `checked` (the batch's date). No `anchor`. A source
+`standing` (`checked`), `origin` (`library`), `checked` (the batch's date), and, only where
+the input has a `TYPE FOR CLAIMS` line for the source, `type` as that line gives it and, optionally,
+`rests_on` (without the line, neither: an older engine refuses a file that holds them): a list of the
+studies or guidelines the passage itself cites for the fact, each as `doi:10...`, `pmid:<number>`
+or a guideline's tag; empty when it cites none, left out when you cannot tell. No `anchor`. A source
 marked `(derived ...)`: check its `body` against the document's first page in the index and correct it in every
 claim of the point if wrong (noted in the log); title, year and url stay as given.
 
@@ -385,7 +392,9 @@ test in `tests/test_passage_*.py` on generated text.
 8. **The copy test's page rule pushed claims onto the point whose input held the page.** Now the
    eight-word test reads every page of the point's named sources, and a page outside the input is
    a note for the checker, not a fault.
-9. **Duplicates across readers.** Now the duplicate scan runs over the whole batch at once and
+9. **Duplicates across readers.** (An input lists at most 60 of the bank's claims of its sub-topic
+   and 60 of its guidelines, those most like the decision, and says how many there are; the
+   duplicate scan compares with every one.) Now the duplicate scan runs over the whole batch at once and
    against current bank `main`, before any PR.
 10. **Points over the 10-claim cap after a rebuild.** Now `report` lists them (and exits 1).
 11. **Claims filed under a sibling point** (batch 2's reviewer: claims under one point that answer

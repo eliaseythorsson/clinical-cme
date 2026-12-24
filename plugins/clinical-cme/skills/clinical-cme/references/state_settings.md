@@ -44,9 +44,12 @@ filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setu
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
 (setup, a chat, the page: `page_state.md` §7.1).
 
+`claims_bank`, `claims_signing`, `signing_reminder_days`: `claims_bank.md`
+
 `claims_inbox` (issue #426, ADR 0033) is the slug or claude.ai link of the claims inbox page the
-bank's owner shared with the learner, or null (none, the default): with `claims_first` on, each
-prepared round's claims and readings are posted there once it is saved (`claims_submit.md`). Settable only to
+bank's owner shared with the learner, or null (none, the default): only with
+`claims_first` on too, a save sends the round's claims and readings there, a close its live findings
+and claims in doubt (`claims_submit.md`). Settable only to
 a slug, a `https://claude.ai/` link or null.
 
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing_policy.md` §4.3,
@@ -149,8 +152,7 @@ print `extras`: `{"flashcards", "cards_per_round", "card_caps", "listening", "un
 as they take effect (`start` does not, so its output never names basis questions).
 `extras_set_at` is when an extra was last set (setup, a chat, the page: `page_state.md` §7.1).
 
-Cards to rewrite (#106, `deck.md` §5): when the learner's deck has suspended cards (the deck
-card's `suspended` holds the reason, `flagged` or `source_changed`), the plan carries
+Cards to rewrite (#106, `deck.md` §5): when the learner's deck has suspended cards (the reasons: `state_layout.md` §1, `deck`), the plan carries
 `cards_rewrite` (absent otherwise, and with flashcards off): at most 6, each `{fact, reason,
 tags}`; the author writes each again as `<!-- card: rewrite -->` under `## Cards`, marked
 `update: yes` (`standards_cards_rewrite.md`, Rewrites). A rewrite is an update of its fact key (#105):
@@ -200,7 +202,7 @@ checked), written only by `websites --result` (`commands/websites.md`).
 `config.websites_reminder` (true or false) false: the learner declined that setup for good.
 Both keep the prepared round.
 
-`profile.tools` (issue #439): what the page's **Your tools** tab lists that the page cannot see
+`profile.tools` (issue #439): what the page lists under **Your tools** that the page cannot see
 for itself, the learner's scheduled tasks: `{"tasks": [{"name": "Overnight preparation", "when":
 "daily 03:10", "what": "prepares the next round", "needs_mac": false}]}`; null: none. `name` and
 `when` are one line of text (at most 80 characters), `what` one line or empty (at most 300),

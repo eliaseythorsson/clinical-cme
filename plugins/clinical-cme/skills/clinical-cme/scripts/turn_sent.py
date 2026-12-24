@@ -82,15 +82,15 @@ def turn_sent(E, args, ph, message):
     if ahead and getattr(args, "piece", False):
         return "sent:questions_feedback", feedback_piece(E, work, args, message, marking=True)
     if p == T.STAGE2:
-        write(work, E.STAGE2_FILE, message)
+        write(E, work, E.STAGE2_FILE, message)
         T.step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
         return "sent:stage2", {"end": "Answer when ready.", "then": "wait"}
     if p == T.FEEDBACK:
-        write(work, E.FEEDBACK_FILE, message)
+        write(E, work, E.FEEDBACK_FILE, message)
         T.step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
         nxt = {"mark": T.completing(work), "then": "turn"}
         if T.deck_at_save(E, work):  # the save sends the cards to the deck (deck.md §2)
-            nxt.update(T.deck_step(), mark=T.completing(work))
+            nxt.update(T.deck_step(E, work), mark=T.completing(work))
         return "sent:feedback", nxt
     if p == T.CLOSED and not any(
         e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]
@@ -106,14 +106,34 @@ def turn_sent(E, args, ph, message):
             nxt["then"] = "turn --prepare"
         return "sent:close", nxt
     E.die(
-        "nothing is waiting to be sent in this phase (%s): `turn --sent` follows a message `next` asked for"
-        % p
+        "nothing is waiting to be sent in this phase (%s): `turn --sent` follows a message `next` asked for. "
+        "A message filed already stays filed; %s"
+        % (
+            p,
+            "the learner's next message goes in with `turn --label`"
+            if T.AFTER[p] == "wait"
+            else "`turn`, with nothing given, says what comes next",
+        )
     )
 
 
-def write(work, name, text):
-    with open(os.path.join(work, name), "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
+def write(E, work, name, text):
+    """The log's copy, whole or not at all: its file is what moves the round on, so half a message
+    left by a write cut short could never be filed again."""
+    E.save_text(text, os.path.join(work, name))
+
+
+def add_piece(E, work, text, e):
+    """Add a piece to the questions' feedback, unless it is the last one given again (the command run
+    twice). `e`: the feedback's stamp, whose `words` count the file as it was last filed. Returns
+    whether the piece is still to count: a piece whose filing was cut short before its stamp is in
+    the file, and not counted yet."""
+    path = os.path.join(work, E.FEEDBACK_QUESTIONS_FILE)
+    have, piece = E.read_text(path), text.rstrip() + "\n"
+    if ("\n\n" + have).endswith("\n\n" + piece):
+        return e.get("words") != len(have.split())
+    write(E, work, E.FEEDBACK_QUESTIONS_FILE, have + "\n" + piece)
+    return True
 
 
 def printed(E, args, ph):
@@ -181,8 +201,7 @@ def questions_feedback_sent(E, work, args, message):
         ]
     pieces = pieces_open(E, work)
     if pieces:  # the last piece, with the case: the feedback complete
-        with open(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE), "a", encoding="utf-8") as fh:
-            fh.write("\n" + feedback.rstrip() + "\n")
+        add_piece(E, work, feedback, pieces)
         doc = E.read_times(work)
         e = pieces_open(E, work, doc)
         e.pop("open", None)
@@ -191,9 +210,9 @@ def questions_feedback_sent(E, work, args, message):
         e["words"] = len(E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE)).split())
         E.save_json(doc, os.path.join(work, E.TIMES_FILE))
     else:
-        write(work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
+        write(E, work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
         T.step(E, ["sent", "--work", work, "--part", "questions_feedback"], at=args.at)
-    lost = lost_items(E, work, (pieces or {}).get("pieces", 0) + 1)
+    lost = lost_items(E, work)
     if lost:
         nxt.setdefault("fix", []).append(
             "the feedback on %s was drafted (%s) but is not in what was sent: send it now, in a "
@@ -213,17 +232,11 @@ def questions_feedback_sent(E, work, args, message):
     return nxt
 
 
-def lost_items(E, work, pieces):
-    """Items drafted alone (#717) whose feedback is not in what was sent: fewer pieces went out than
-    items were drafted, and the item's heading (`**Q2`, as its draft writes it) is not in
-    feedback_questions.md: the first piece's reveals name every item, so the bare id says nothing."""
+def lost_items(E, work):
+    """Items drafted alone (#717) whose feedback is not in what was sent (feedback_unsent)."""
     if not os.path.isdir(os.path.join(work, E.DRAFT_ITEMS_DIR)):
         return []
-    drafted = [k for k in E.question_order(work) if os.path.isfile(T.item_path(E, work, k))]
-    if pieces >= len(drafted):
-        return []
-    text = E.read_text(os.path.join(work, E.FEEDBACK_QUESTIONS_FILE))
-    return [k for k in drafted if not re.search(r"\*\*%s\b" % re.escape(k), text)]
+    return T.unsent_items(E, work)
 
 
 def pieces_open(E, work, doc=None):
@@ -244,18 +257,15 @@ def feedback_piece(E, work, args, message, marking=False):
     doc = E.read_times(work)
     e = pieces_open(E, work, doc)
     if e is None:
-        write(work, E.FEEDBACK_QUESTIONS_FILE, message.rstrip() + "\n")
+        write(E, work, E.FEEDBACK_QUESTIONS_FILE, message.rstrip() + "\n")
         doc["stamps"] = [x for x in doc["stamps"] if x.get("what") != "sent:questions_feedback"]
         e = {"what": "sent:questions_feedback", "at": E.stamp_time(args.at), "by": "sent"}
-        e.update(open=True, pieces=0)
+        # `first`: where the first piece, which opens with the reveals, ends (feedback_unsent)
+        e.update(open=True, pieces=0, first=len(message.rstrip()))
         doc["stamps"].append(e)
         new = True
     else:
-        # the last piece given again (the command run twice) is filed already
-        new = not ("\n\n" + E.read_text(path)).endswith("\n\n" + message.rstrip() + "\n")
-        if new:
-            with open(path, "a", encoding="utf-8") as fh:
-                fh.write("\n" + message.rstrip() + "\n")
+        new = add_piece(E, work, message, e)
     if new:
         e["pieces"] += 1
         e["words"] = len(E.read_text(path).split())
@@ -329,6 +339,14 @@ def first_sent(E, work, args, ph, message):
     if helpers:
         nxt["helpers"] = helpers
     nxt["read"] = first_reads(E, work, flags)
+    run = E.bank_fetch_line(work) if flags["claims_first"] else None
+    if run:  # the whole bank, so that a search while grading costs no wait (#801, #804)
+        nxt["fetch"] = {
+            "run": run,
+            "files": 1,
+            "why": "run it in the shell while the learner answers: it brings the claims bank for "
+            "`claims-search` while grading; if it does not come, go on without",
+        }
     nxt["end"] = "Answer when ready."
     nxt["then"] = "wait"
     return nxt

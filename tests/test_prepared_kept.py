@@ -22,6 +22,7 @@ PAGE_MIX = {"mcqs": 3, "focused": 1, "case": True}  # what the page says instead
 NEUTRAL_CONFIG = {
     "claims_reread": False,  # which bank claims a later preparation reads again (#422)
     "testing": True,
+    "spotify": True,  # where a round's episodes are also saved (#817)
     "reminders": True,
     "prepare_task": True,
     "prepare_ahead": False,
@@ -32,6 +33,8 @@ NEUTRAL_CONFIG = {
     "round_set_at": "2026-11-01T08:00:00Z",
     "guideline_sweeps": "all",  # which guideline tags are swept, not what is written (#91)
     # the owner's signing page (#427): its signatures are read when a round is prepared
+    "claims_bank": "page",  # where the round's claims go (#837)
+    "signing_reminder_days": 0,
     "claims_signing": "92b67beb-00bf-4e49-8954-950883a54373",
     "unsigned_cards": True,  # which waiting cards the save releases (#756), never what was written
     # the websites (#597): the site check's record and the reminder declined; the record is
@@ -67,6 +70,7 @@ CONTENT_CONFIG = {
     "listening": False,  # no "## Listening" in the kits (issue #50)
     "figures": False,  # no "## Figures" in the kits (issue #95)
     "evidence_ladder": False,  # no "Deeper" notes in the kits
+    "signed_only": True,  # what a key may rest on, and which cards it carries (#840)
     "claims_first": True,  # items written from checked claims first (#394)
     "under_the_hood": False,  # no Under the hood note in the last kit (#113)
     "basis_questions": False,  # no basis question drawn (#113)

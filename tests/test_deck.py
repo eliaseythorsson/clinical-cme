@@ -18,13 +18,12 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from folio import node
 from test_cards import C_CARDS, Q_CARDS, checked, kit_c, kit_q
 from test_keys import CASE_KEY, GRADES, Q_KEYS
-from test_page import node
 from test_work_folder import DAY, Round
 
 DECK = os.path.join(SKILL, "templates", "deck.html")
-PAGE = os.path.join(SKILL, "templates", "page.html")
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deck_harness.js")
 
 
@@ -479,10 +478,14 @@ def test_done_for_the_day_says_what_comes_tomorrow(tmp_path):
 # ---- the engine: the close sends the cards to the deck ------------------------------------------
 
 
-def page_round(tmp_path, config=None, **in_ledger):
+def page_round(tmp_path, config=None, home="own", **in_ledger):
+    """A round on a page store whose cards live on a deck page of their own (`home`: "own", what
+    these tests were written for; None or "page": on the main page, ADR 0042)."""
     rnd = Round(tmp_path).setup(config=config)
-    if in_ledger:
-        rnd.write_ledger(dict(rnd.read_ledger(), **in_ledger))
+    st = dict(rnd.read_ledger(), **in_ledger)
+    if home:
+        st["deck"] = dict({"home": home}, **(st.get("deck") or {}))
+    rnd.write_ledger(st)
     rnd.start(DAY, "--version", "5")
     rnd.play_to_feedback(GRADES, start=False)
     rnd.write("sealed_questions.md", Q_KEYS)
@@ -563,6 +566,7 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
     assert rnd.read_json("publish", "data", "page.json")[
         "deck"
     ] == {  # #106: the reviews' snapshot beside it
+        "home": "own",
         "url": URL,
         "cards_due": 14,
         "as_of": DAY,
@@ -733,7 +737,7 @@ def test_the_anki_header_is_written_once_and_both_files_carry_it(tmp_path):
     text = Path(DECK).read_text(encoding="utf-8")
     assert (
         not [line for line in cme.ANKI_HEADER.splitlines() if line in text]
-        and text.count(cme.DECK_ANKI_SLOT) == 1
+        and text.count(cme.ANKI_SLOT) == 1
     )
     rnd = page_round(tmp_path)
     rnd.save()
@@ -869,6 +873,23 @@ def test_the_due_snapshot(summary, today, sid, added, due):
     assert cme.deck_due(summary, cme.parse_date(today), sid, added) == due
 
 
+@pytest.mark.parametrize(
+    "ahead, today, added, due",
+    [
+        ([5, 6, 8], DAY, 0, 5),  # what the page will show, not the 7 + 4 that are due
+        ([5, 6, 8], "2026-11-02", 0, 6),  # the next day
+        ([5, 6, 8], DAY, 3, 5 + 3),  # and the round's cards, which it does not count yet
+        ([5, 6, 8], DAY, 30, 5 + 11),  # up to the day's allowance: 4 of the 15 are counted
+        ([5, 6, 8], "2026-11-04", 0, 12 + 4),  # past its days: as before
+        ("x", DAY, 0, 7 + 4),
+        ([-1], DAY, 0, 7 + 4),
+    ],
+)
+def test_the_due_snapshot_goes_by_what_the_page_will_show(ahead, today, added, due):
+    summary = dict(SUMMARY, queue_ahead={"from": DAY, "n": ahead})
+    assert cme.deck_due(summary, cme.parse_date(today), "S0001", added) == due
+
+
 # ---- start never reads the deck -------------------------------------------------------------------
 
 
@@ -909,23 +930,3 @@ def test_start_never_reads_the_deck(tmp_path, monkeypatch):
 
 
 # ---- the main page's Review cards button ----------------------------------------------------------
-
-
-def test_the_main_page_links_to_the_deck_with_the_snapshot(tmp_path):
-    from test_page import render, store_with
-
-    store = store_with(tmp_path / "with")
-    pf = os.path.join(store, "data", "page.json")
-    data = json.loads(Path(pf).read_text())
-    data["deck"] = {"url": URL, "cards_due": 14, "as_of": "2026-11-20"}
-    Path(pf).write_text(json.dumps(data))
-    out = render(store)
-    assert (
-        out["ids"]["deck"].startswith("Review cards (~14 due as of ") and not out["hidden"]["deck"]
-    )
-    data["deck"] = {"url": "javascript:alert(1)", "cards_due": 1, "as_of": "2026-11-20"}
-    Path(pf).write_text(json.dumps(data))
-    assert render(store)["hidden"]["deck"]
-    data["deck"] = None
-    Path(pf).write_text(json.dumps(data))
-    assert render(store)["hidden"]["deck"]

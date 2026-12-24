@@ -7,6 +7,7 @@ import os
 
 import pytest
 
+from conftest import SUBPROCESS
 from examples import cme as cme_engine
 from test_forms import fill
 from test_keys import Q_KEYS
@@ -373,3 +374,61 @@ def test_a_piece_given_again_is_logged_and_counted_once(tmp_path):
     t.turn("--sent", "--piece", input="right.")  # the end of the last piece is not that piece
     assert feedback_log(t) == "**Q1** right.\n\n**Q2** right.\n\nright.\n"
     assert stamps(t)["sent:questions_feedback"]["pieces"] == 3
+
+
+def cut_short(t, name, *args, text):
+    """`turn` with `args`, stopped by a full disk while it writes `name`."""
+    if SUBPROCESS:
+        pytest.skip("the disk is full only in this process")
+    real = os.replace
+
+    def full(src, dst):
+        if os.path.basename(dst) == name:
+            raise OSError(28, "No space left on device")
+        return real(src, dst)
+
+    os.replace = full
+    try:
+        assert t.turn(*args, input=text, ok=False).returncode != 0
+    finally:
+        os.replace = real
+
+
+@pytest.mark.parametrize("name", ["feedback_questions.md", "times.json"])
+def test_a_message_whose_filing_was_cut_short_is_filed_whole_when_given_again(tmp_path, name):
+    """The feedback's file moves the round on: written half, it could never be filed again; a piece
+    in the file and not yet counted was named as never sent."""
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    t.turn("--sent", "--piece", "--at", at("08:12"), input="**Q1** right.")
+    cut_short(t, name, "--sent", "--piece", text="**Q2** wrong.")
+    assert not [n for n in os.listdir(t.path) if n.startswith(".cme-")]
+    for _ in range(2):
+        t.turn("--sent", "--piece", input="**Q2** wrong.")
+    piece = stamps(t)["sent:questions_feedback"]
+    assert feedback_log(t) == "**Q1** right.\n\n**Q2** wrong.\n" and piece["pieces"] == 2
+
+
+def test_an_answer_cut_short_leaves_the_answers_as_they_were(t):
+    play(t, until="asked")
+    cut_short(t, "answers.md", "--label", "answer", text="Q1 B")
+    assert not os.path.exists(t.p("answers.md")) and t.turn()["phase"] == "asked"
+    assert t.turn("--label", "answer", input="Q1 B")["phase"] == "marking"
+
+
+def test_a_message_given_twice_is_told_it_is_filed_and_what_comes_next(t):
+    play(t, until="asked")
+    r = t.turn("--sent", input="again", ok=False)
+    assert "stays filed" in r.stdout and "turn --label" in r.stdout
+    r = (t.turn("--label", "answer", input="Q1 B"), t.turn("--sent", input="x", ok=False))[1]
+    assert "`turn`, with nothing given" in r.stdout
+
+
+def test_the_last_piece_cut_short_before_its_stamp_is_logged_once(tmp_path):
+    t = learner(tmp_path, "questions_one_step")
+    to_questions_feedback(t)
+    t.turn("--sent", "--piece", input="**Q2** right.")
+    last = "**Q1** right.\n\nThe case follows."
+    cut_short(t, "times.json", "--sent", text=last)
+    assert t.turn("--sent", input=last)["phase"] == "case"
+    assert feedback_log(t) == "**Q2** right.\n\n%s\n" % last

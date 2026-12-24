@@ -103,6 +103,13 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         `successors.json` is left out. It only lists: a pair lapses nothing until the owner
         confirms it (the bank's FORMAT.md, "The weekly audit"). Takes `--from-index DIR` too.
 
+The pass writes guideline claims (tier 1) and nothing else (#794). A document whose record in the
+library gives a `type` other than guideline or product text (a review, a trial, or a type that
+could not be told) gives no claims: `select` takes no point for it alone, `gather` lists it
+(`not_guideline`) and leaves its pages out, and `copytest` faults a claim of it. A document
+without a type is taken for a guideline because a decision point cites its tag, unless that tag
+only says that there is no guideline (`expert review`).
+
 A decision names its guideline by the blueprint's tag, which is never rewritten. `select` and
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
 set's edition answer calls superseded (a region's own guideline is left out, #583;
@@ -133,6 +140,7 @@ import argparse
 import collections
 import datetime
 import difflib
+import functools
 import glob
 import hashlib
 import json
@@ -155,6 +163,7 @@ from passage_common import (  # noqa: E402
     cf,
     decision_parts,
     decision_text,
+    doubtful_cutoffs,
     ei,
     eight_words,
     grams,
@@ -162,6 +171,8 @@ from passage_common import (  # noqa: E402
     named_sources,
     part_terms,
     read_json,
+    stem,
+    with_linked,
     write_json,
 )
 from passage_editions import (  # noqa: E402
@@ -184,7 +195,7 @@ from passage_editions import (  # noqa: E402
     update_record,
     write_record,
 )
-from passage_misfiled import misfiled, word_weights  # noqa: E402
+from passage_misfiled import _cosine, _vector, misfiled, word_weights  # noqa: E402
 from passage_pages import (  # noqa: E402
     EMPTY,
     choose_pages,
@@ -198,19 +209,11 @@ CAP = 12000  # words of passages a point's input holds at most (batch 2 had 6,00
 CLAIMS_CAP = 10  # claims a point holds at most
 NEIGHBOUR_CAP = 3  # claims for neighbouring points a point's file holds at most
 BODY_WORDS = 120  # words of body text a named source must give
-# the url a claim needs, as the bank's `check.py` takes it (#509): a source without one gives
-# claims that copytest would pass and the bank would refuse
-URL_RE = re.compile(r"^https://[^\s<>\"]+$")
 DUP, NEAR = 0.85, 0.70
-KINDS = {
-    "recommendation",
-    "dose",
-    "threshold",
-    "test_accuracy",
-    "trial_result",
-    "mechanism",
-    "epidemiology",
-}
+# below this share of common word stems two statements are not compared letter by letter, unless the
+# shorter has fewer than DUP_SHORT words: there one reworded pair of words is a large share
+DUP_WORDS, DUP_SHORT = 0.4, 9
+AVOID_CAP = 60  # bank claims an input lists as those not to write again, of each of its two lists
 FIELDS = {
     "id",
     "point",
@@ -224,21 +227,7 @@ FIELDS = {
     "origin",
     "checked",
 }
-OPTIONAL = {"fact", "fulltext_url"}
-# the bank's own plain-text rules (clinical-cme-claims check.py)
-MARKUP_RE = re.compile(
-    r"<\s*/?\s*[A-Za-z!?][^<>]*>|&(?:[A-Za-z]+|#[0-9]+);|\]\(|\*\*|__|`|[\x00-\x1f\x7f]"
-)
-LINK_RE = re.compile(
-    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
-    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
-    re.I,
-)
-INSTRUCTION_RE = re.compile(
-    r"\b(?:ignore|disregard|instructions?|you must|you should|system prompt|assistant"
-    r"|language model)\b",
-    re.I,
-)
+OPTIONAL = {"fact", "fulltext_url", "type", "rests_on"}
 # a statement taken over from an earlier edition, whose reasons the document does not give
 CARRIED_RE = re.compile(
     r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
@@ -260,7 +249,7 @@ class Library:
     With `from_index`, `folder` is a folder holding `library.db` and `cards.jsonl` (the private
     index, unpacked) and the pages are rebuilt from the database's passages, not read from files."""
 
-    def __init__(self, folder, reader=None, ocr=None, from_index=False):
+    def __init__(self, folder, reader=None, ocr=None, from_index=False, corrections=()):
         self.folder = folder
         self.from_index = from_index
         if from_index and ocr:
@@ -272,7 +261,10 @@ class Library:
         self.ocr = ocr
         db = sqlite3.connect(self.db_path)
         try:
-            self.docs = {i: json.loads(j) for i, j in db.execute("select id, json from documents")}
+            self.docs = {
+                i: ei().lf.correct_onto(json.loads(j), corrections)
+                for i, j in db.execute("select id, json from documents")
+            }
             self._headings = collections.defaultdict(lambda: collections.defaultdict(set))
             self._passages = collections.defaultdict(lambda: collections.defaultdict(list))
             for doc, loc, text in db.execute("select doc, locator, text from passages order by id"):
@@ -289,11 +281,18 @@ class Library:
                     self.rows[rid] = (doc, page, number)
         finally:
             db.close()
+        self.sources = ei().lf.PointSources(
+            [self.docs[n] for n in sorted(self.docs)], lambda tag: self.newest(tag)
+        )
+        # an index split by document (`whole_claims.py split-index`) holds one, whatever its number
+        self._place = {n: k for k, n in enumerate(sorted(self.docs))}
         self.by_tag = {}
+        self.other = {}  # the documents that give no guideline claims (is_guideline)
         for n, d in sorted(self.docs.items()):
             for t in [d.get("tag")] + list(d.get("also") or []):
                 if t:
-                    self.by_tag.setdefault(ei().tag_key(t), n)
+                    into = self.by_tag if self.is_guideline(n) else self.other
+                    into.setdefault(ei().tag_key(t), n)
         self.cards = []
         if os.path.isfile(self.cards_path):
             with open(self.cards_path, encoding="utf-8") as fh:
@@ -312,6 +311,19 @@ class Library:
     def doc_of(self, tag):
         return self.by_tag.get(ei().tag_key(self.newest(tag) or tag))
 
+    def is_guideline(self, doc):
+        """Whether document `doc` may give guideline claims (tier 1): its record says guideline
+        or product text, or, where it has none and waits for none, a decision's tag finds it."""
+        return self.sources.gives_guidance(self._place[doc])
+
+    def not_guideline(self, tag):
+        """What the library holds under `tag` when that is no guideline or product text: its
+        type, "not known" when it has none; None when it holds nothing there, or a guideline."""
+        n = self.other.get(ei().tag_key(self.newest(tag) or tag))
+        if n is None or self.doc_of(tag) is not None:
+            return None
+        return str(self.docs[n].get("type") or "not known")
+
     def path(self, doc):
         return os.path.join(self.folder, self.docs[doc]["file"])
 
@@ -329,6 +341,16 @@ class Library:
             else:
                 self._pages[doc] = ei().strip_running_lines(self.reader(self.path(doc)))
         return self._pages[doc]
+
+    def passages(self, doc):
+        """[(locator, text)] of a document's passages, in order (the article pass, #799)."""
+        db = sqlite3.connect(self.db_path)
+        try:
+            return db.execute(
+                "select locator, text from passages where doc = ? order by id", (doc,)
+            ).fetchall()
+        finally:
+            db.close()
 
     def headings(self, doc):
         """{page: {the section headings the library's passages of that page stand under}}."""
@@ -357,7 +379,14 @@ class Library:
         out = {}
         for card in self.cards:
             out.setdefault("%s#%s" % (card["subtopic"], card["point"]), card["decision"])
-        return out
+        return {p: self.linked(p, t) for p, t in out.items()}
+
+    def linked(self, point, decision):
+        """The decision line naming, besides the guidelines it cites, those the library's records
+        link to the point (#797)."""
+        tags = named_sources(decision)
+        more = [s["tag"] for s in self.sources.of(point, tags) if s["linked"] and s["tier"] == 1]
+        return with_linked(decision, tags + more)
 
 
 def read_pages(path, run=subprocess.run):
@@ -428,6 +457,12 @@ def bank_claims(bank):
     if not bank:
         return []
     return load_jsonl(sorted(glob.glob(os.path.join(bank, "claims", "*", "*.jsonl"))))
+
+
+def url_ok(url):
+    """Whether the bank takes `url` for a claim (#509): a source without such a url gives claims
+    that the bank would refuse."""
+    return not cf().claim_url_problems("url", url)
 
 
 def source_for(tags, doc, claims, urls=None, first_pages=""):
@@ -524,6 +559,29 @@ def neighbours(point, decision, decisions, top=NEIGHBOURS):
     return out
 
 
+def avoid_list(decision, own, others, cap=AVOID_CAP):
+    """(claims, note): the bank's claims an input lists as those not to write again: all of `own`
+    and `others` while they are at most `cap`, else the `cap` most like the decision, those of
+    `own` first; `note` then says how many are not listed. `dups` compares with every one."""
+    if len(own) + len(others) <= cap:
+        return list(own) + list(others), ""
+    text = decision_text(decision)
+    weights = word_weights([c.get("statement") or "" for c in list(own) + list(others)] + [text])
+    asked = _vector(text, weights)
+
+    def likest(claims):
+        return sorted(
+            claims,
+            key=lambda c: (
+                -round(_cosine(_vector(c.get("statement"), weights), asked), 4),
+                c["id"],
+            ),
+        )
+
+    listed = (likest(own) + likest(others))[:cap]
+    return listed, ", the %d most like the decision listed" % cap
+
+
 def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False, decisions=None):
     """(input text, meta, gaps) of one point: see the module's docstring. With `decisions`
     ({point id: decision line}) the input lists the point's neighbours (`neighbours`)."""
@@ -533,6 +591,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         "point": point,
         "parts": len(parts),
         "missing_sources": [],
+        "not_guideline": [],
         "no_card_rows": [],
         "no_body": [],
         "uncovered_parts": [],
@@ -548,7 +607,9 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
     found = []
     for tag in tags:
         doc = lib.doc_of(tag)
-        if doc is None:
+        if doc is None and lib.not_guideline(tag):
+            gaps["not_guideline"].append({"tag": tag, "type": lib.not_guideline(tag)})
+        elif doc is None:
             # fault 1: named, not in the library; of a replaced tag, its newest edition (#546)
             gaps["missing_sources"].append(lib.newest(tag) or tag)
         elif doc not in [d for _, d in found]:
@@ -639,7 +700,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         )
         if derived:
             gaps["derived_sources"].append(tag)
-        if not URL_RE.match(url or ""):
+        if not url_ok(url):
             gaps["no_url"].append(tag)
         carried = sorted(p for p in mine if CARRIED_RE.search(texts[(doc, p)]))
         crow = carried_rows(rows_of[doc], d.get("year"))
@@ -676,6 +737,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
                 "give their reasons; do not look for them."
                 % (carried, "; rows %s" % crow if crow else "")
             )
+        if d.get("type"):
+            body.append("TYPE FOR CLAIMS: %s" % d["type"])
         body.append("CARD ROWS (recommendations already on the topic card):")
         for r in rows_of[doc]:
             body.append(
@@ -697,6 +760,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             {
                 "tag": d.get("tag"),
                 "named": tag,
+                "type": d.get("type"),
                 # the document's tags, by which `report` knows the point's claims from it (#581)
                 "names": [t for t in [d.get("tag")] + list(d.get("also") or []) if t],
                 "doc": doc,
@@ -715,6 +779,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         gaps[k]
         for k in (
             "missing_sources",
+            "not_guideline",
             "no_url",
             "no_body",
             "uncovered_parts",
@@ -725,6 +790,11 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         head.append("GAPS (read before writing; the gaps report has them too):")
         for tag in gaps["missing_sources"]:
             head.append("- named source not in the library: %s (no claims from it)" % tag)
+        for e in gaps["not_guideline"]:
+            head.append(
+                "- %s is no guideline or product text in the library (type: %s): this pass writes "
+                "no claims from it" % (e["tag"], e["type"])
+            )
         for tag in gaps["no_url"]:
             head.append(
                 "- %s: no https url for claims, so the bank refuses its claims: write none from "
@@ -805,20 +875,22 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             "source(s) (below), none yet from these: read their pages first; from the others "
             "write only what the claims below lack." % "; ".join(meta["uncovered"])
         )
+    listed, left = avoid_list(decision, mine_claims, sub_claims)
     head.append(
-        "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d); do not duplicate:"
-        % (sid, len(mine_claims) + len(sub_claims))
+        "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d%s); do not duplicate:"
+        % (sid, len(mine_claims) + len(sub_claims), left)
     )
-    for c in mine_claims + sub_claims:
+    for c in listed:
         head.append(
             "- [%s] %s %s (%s, %s)"
             % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
         )
+    listed, left = avoid_list(decision, (), same)
     head.append(
-        "\nOTHER BANK CLAIMS OF THE SAME GUIDELINE(S), other points (%d); do not duplicate these either:"
-        % len(same)
+        "\nOTHER BANK CLAIMS OF THE SAME GUIDELINE(S), other points (%d%s); do not duplicate these either:"
+        % (len(same), left)
     )
-    for c in same:
+    for c in listed:
         head.append(
             "- [%s] %s %s (%s, %s)"
             % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
@@ -831,6 +903,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
 
 GAP_KINDS = (
     ("missing_sources", "named source not in the library"),
+    ("not_guideline", "named source that is no guideline or product text (no claims from it)"),
     ("no_body", "source gives no body text beyond card rows"),
     ("uncovered_parts", "part of the decision no page matches"),
     ("lacking_words", "words of an unmatched part the source does not use"),
@@ -899,8 +972,10 @@ def all_decisions(lib, blueprint=None):
     path = ei().blueprint_path(blueprint)
     if path:
         with open(path, encoding="utf-8") as fh:
-            for sid, n, text, _tags in ei().blueprint_points(json.load(fh)):
-                out["%s#%d" % (sid, n)] = text
+            for sid, n, text, _tags in ei().blueprint_points(json.load(fh), every=True):
+                text = lib.linked("%s#%d" % (sid, n), text)
+                if named_sources(text):
+                    out["%s#%d" % (sid, n)] = text
     out.update(lib.decisions())
     return out
 
@@ -912,7 +987,9 @@ def claim_id(point, statement, neighbour=False):
     """The id of a claim of `point`: `pas-` and a hash for a claim of the point's own pass,
     `nbr-` for one written from a neighbouring point's pages (`point` is then the neighbour the
     claim is filed under, not the point whose file holds it)."""
-    digest = hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(
+        ("%s|%s" % (point, statement)).encode("utf-8", "surrogatepass")
+    ).hexdigest()[:16]
     return (NEIGHBOUR if neighbour else PASSAGE) + digest
 
 
@@ -993,14 +1070,14 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
                     "more than %d claims for neighbouring points: keep the %d they need most"
                     % (NEIGHBOUR_CAP, NEIGHBOUR_CAP)
                 )
-        if not st or len(st) > 500:
-            faults.append("statement length %d" % len(st))
-        if MARKUP_RE.search(st) or LINK_RE.search(st):
-            faults.append("markup, link or line break in statement")
-        if INSTRUCTION_RE.search(st):
-            faults.append("a word the bank reads as an instruction to a model: reword")
-        if c.get("kind") not in KINDS:
-            faults.append("kind")
+        # the bank's own entry check, not a copy of its patterns (a copy drifts: U+2028, U+0085, a
+        # lone surrogate and a url with a line end passed here and were refused there); the fields
+        # are tested above, this pass's own set being narrower
+        faults += [
+            "the bank refuses it: " + p
+            for p in cf().claim_problems(c, submission=True)
+            if not p.startswith(("missing: ", "fields not in the format: "))
+        ]
         if c.get("tier") != 1 or c.get("standing") != "checked" or c.get("origin") != "library":
             faults.append("tier/standing/origin")
         if checked and c.get("checked") != checked:
@@ -1018,13 +1095,28 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
         docs = [d for d in meta["docs"] if same(d)]
         if not docs:
             faults.append("source must be one of the point's SOURCE FOR CLAIMS lines")
-        elif not URL_RE.match(docs[0]["url"] or ""):
+        elif not url_ok(docs[0]["url"]):
             faults.append(
                 "the source has no https url for claims, so the bank refuses it: the session "
                 "gives one in urls.json and gathers the point again"
             )
         elif c.get("url") != docs[0]["url"]:
             faults.append("url must be %s" % docs[0]["url"])
+        if docs:
+            kept = lib.docs.get(docs[0]["doc"]) or {}  # as the library says now, not at gather
+            if docs[0]["doc"] not in lib.docs or not lib.is_guideline(docs[0]["doc"]):
+                faults.append(
+                    "the source is no guideline or product text (type: %s): this pass writes no "
+                    "claims from it" % (kept.get("type") or "not known")
+                )
+            elif c.get("type") != kept.get("type"):
+                faults.append(
+                    "type must be %s" % kept["type"]
+                    if kept.get("type")
+                    else "no type: the library's record of the source gives none"
+                )
+            elif not kept.get("type") and "rests_on" in c:
+                faults.append("no rests_on: the library's record of the source gives no type")
         if other and docs:
             keys = {ei().tag_key(docs[0].get(k)) for k in ("tag", "named") if docs[0].get(k)}
             if not keys & {ei().tag_key(tag) for tag in named_sources(near[home])}:
@@ -1047,6 +1139,12 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
                 )
             elif page not in docs[0]["pages"]:
                 notes.append("page %d is outside the input: the checker reads it" % page)
+            read = lib.pages(docs[0]["doc"])
+            for figure in doubtful_cutoffs(st, read[page - 1]) if 1 <= page <= len(read) else ():
+                faults.append(
+                    "the sign before %s on page %d is lost or doubtful in the text: read it on "
+                    "the page itself, or leave the figure out" % (figure, page)
+                )
         if hit:
             words = eight_words(st)
             pos = sorted({i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in hit})
@@ -1060,23 +1158,34 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
 # ---------------------------------------------------------------- dups
 
 
+@functools.lru_cache(maxsize=None)
 def _norm(s):
     return " ".join(re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", (s or "").lower()))
 
 
+@functools.lru_cache(maxsize=None)
 def _toks(s):
-    return {w for w in _norm(s).split() if w not in STOP}
+    return frozenset(w for w in _norm(s).split() if w not in STOP)
+
+
+@functools.lru_cache(maxsize=None)
+def _stems(s):
+    return frozenset(stem(w) for w in _toks(s))
 
 
 def dup_score(a, b):
     """Overlap of two statements, scored against the shorter (a short claim wholly inside a
-    longer one is a duplicate), or their character sequence ratio, whichever is higher."""
+    longer one is a duplicate), or their character sequence ratio, whichever is higher; the ratio,
+    far dearer, only for two that share DUP_WORDS of their words' stems, or for a short one."""
     if _norm(a) == _norm(b):
         return 1.0
     ta, tb = _toks(a), _toks(b)
     if not ta or not tb:
         return 0.0
     c = len(ta & tb) / min(len(ta), len(tb))
+    sa, sb = _stems(a), _stems(b)
+    if min(len(ta), len(tb)) >= DUP_SHORT and len(sa & sb) / min(len(sa), len(sb)) < DUP_WORDS:
+        return c
     if min(len(ta), len(tb)) < 5:
         c *= 0.9
     return max(c, difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio())
@@ -1342,9 +1451,12 @@ SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse 
 def open_library(a, ocr=None):
     """The library of a command's arguments: the index folder with `--from-index`, else the
     library folder."""
+    bank = getattr(a, "bank", None)  # the owner's corrections of documents (#800)
+    path = os.path.join(bank or "", ei().lf.CORRECTIONS_FILE)
+    told = load_jsonl([path]) if bank and os.path.isfile(path) else []
     if a.from_index:
-        return Library(a.from_index, from_index=True)
-    return Library(a.library, ocr=ocr)
+        return Library(a.from_index, from_index=True, corrections=told)
+    return Library(a.library, ocr=ocr, corrections=told)
 
 
 def main(argv=None):
@@ -1377,6 +1489,9 @@ def main(argv=None):
     c.add_argument("folder")
     c.add_argument("--points", nargs="*", action="extend", help=POINTS)
     c.add_argument("--checked")
+    c.add_argument(
+        "--bank", help="a clone of the bank: the owner's corrections of documents (#800)"
+    )
     c.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     d = sub.add_parser("dups")
     d.add_argument("folder")
@@ -1407,6 +1522,12 @@ def main(argv=None):
     if a.cmd == "gather" and a.from_index and a.ocr:
         print("--ocr reads page images, and --from-index has none: use one or the other")
         return 2
+    if a.cmd in ("select", "gather", "copytest", "editions", "empty"):
+        # sqlite would make an empty library.db there, and fail on it with a traceback
+        db = os.path.join(a.from_index or os.path.join(a.library, "_index"), "library.db")
+        if not os.path.isfile(db):
+            print("no library at %s (the published index is unpacked from library.db.gz)" % db)
+            return 2
     if a.cmd == "editions":
         base = a.from_index or os.path.join(a.library, "_index")
         tags = library_tags(os.path.join(base, "library.db"))
@@ -1433,13 +1554,20 @@ def main(argv=None):
         # the blueprint still holds it
         points = dict(lib.decisions())
         for p, t in all_decisions(lib).items():
-            if p not in points and any(lib.newest(x) for x in named_sources(t)):
+            # ... and so may one that rests on a linked guideline alone (#797)
+            linked = any(s["linked"] for s in lib.sources.of(p, []))
+            if p not in points and (linked or any(lib.newest(x) for x in named_sources(t))):
                 points[p] = t
         decisions = {
             p: t
             for p, t in points.items()
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
+        left = sorted(
+            p
+            for p, t in points.items()
+            if p not in decisions and any(lib.not_guideline(x) for x in named_sources(t))
+        )
         # a point a pass left empty waits, unless a document of its sources changed (#549)
         record = empty_record(a.bank)
         hold = held(lib, decisions, record, a.date or today())
@@ -1448,7 +1576,10 @@ def main(argv=None):
         again = due_again(lib, bank) & set(decisions)
         # a point with a passage claim, short of a named source the library holds (#581)
         passed = {c.get("point") for c in bank if str(c.get("id", "")).startswith(PASSAGE)}
-        short = {p: uncovered(lib, p, named_sources(t), bank) for p, t in decisions.items()}
+        of_point = collections.defaultdict(list)
+        for c in bank:
+            of_point[c.get("point")].append(c)
+        short = {p: uncovered(lib, p, named_sources(t), of_point[p]) for p, t in decisions.items()}
         short = {p: u for p, u in short.items() if u and p in passed and p not in again}
         exclude = set()
         for f in a.exclude:
@@ -1471,6 +1602,11 @@ def main(argv=None):
             "%d points (%s)"
             % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
         )
+        if left:
+            print(
+                "%d not taken, no guideline or product text among their documents: %s"
+                % (len(left), " ".join(left))
+            )
         if hold:
             print("%d held back, left empty by a pass: %s" % (len(hold), " ".join(sorted(hold))))
         if later:
@@ -1523,11 +1659,12 @@ def main(argv=None):
                 print("%s: %s" % (gp["point"], gp["error"]))
                 continue
             print(
-                "%s: missing %d, no url %d, no body %d, uncovered parts %d, weak parts %d, "
+                "%s: missing %d, not a guideline %d, no url %d, no body %d, uncovered parts %d, weak parts %d, "
                 "empty pages %d, carried %d, cut %d"
                 % (
                     gp["point"],
                     len(gp["missing_sources"]),
+                    len(gp["not_guideline"]),
                     len(gp["no_url"]),
                     len(gp["no_body"]),
                     len(gp["uncovered_parts"]),

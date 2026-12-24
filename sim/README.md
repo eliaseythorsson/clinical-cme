@@ -231,7 +231,7 @@ python3 sim/schedule_sim.py $(for i in 0 1 2 3 4 5 6 7 8; do echo --strategy S$i
 
 - **Strategies** are JSON files in `sim/strategies/` (or any path): `{"name", "label", "note",
   "config"}`; `config` is laid over the ledger's settings (`intervals_days`, `spacing` with the
-  spacing policy's fields, `cme_engine/spacing.py`). `S0.json` (today's rules) has an empty config.
+  spacing policy's fields, `cme_engine/spacing.py`). `S0.json` is the rules before the presets (the base).
   A new switch of the policy is one more key under `config.spacing`. `S0`-`S8` are the nine
   strategies of #191, with their results and the recommended default and presets in
   `sim/reports/spacing-strategies-2026-12/summary.md` (#199; the table and notes are the tool's,
@@ -245,7 +245,7 @@ python3 sim/schedule_sim.py $(for i in 0 1 2 3 4 5 6 7 8; do echo --strategy S$i
   the returns) and, beside it, diseases (blueprint topics) back within 8 weeks; share of the
   blueprint's topics touched by 3, 12 and 24 months; cards released per week (each round held to its
   cards-per-round budget) beside the deck's new-cards-per-day setting; and topics pulled back by
-  struggling cards (0 under today's rules; #197 adds the switch); and what the learner knows of
+  struggling cards (#197; 0 under S0); and what the learner knows of
   the sub-topics tested a week after the last round, with the rise summed per sub-topic of the
   blueprint (`blueprint_gain`), so that a wider spread is not bought with forgetting.
 - **Output**: `results.json` (one record per strategy x learner x run length, `--weeks 52,104`;

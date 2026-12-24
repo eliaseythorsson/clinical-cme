@@ -7,6 +7,7 @@ import json
 import os
 import re
 
+from .card_readings import card_holds
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
@@ -19,6 +20,7 @@ from .cards import (
     round_cards,
     suggestion_problems,
 )
+from .claims_format import claim_needs_signature
 from .keys import (
     KEY_RE,
     RUBRIC_MARKS,
@@ -28,6 +30,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
+from .readings import claim_holds, reading_digest, text_has_number, text_holds
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
@@ -180,8 +183,9 @@ D_DIMER_VALUE_RE = re.compile(
 
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
-# claims it rests on, in square brackets, "[qc3]" or "[qc3, 4471]", and every card names them on
-# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-'). A sentence is
+# claims it rests on, in square brackets, "[qc3]" or "[qc3, cc1]", and every card names them on
+# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-', a letter in it:
+# "[12]" is no marker). A sentence is
 # factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
 # CITATION_WORDS_RE; a heading, a source line and a reveal block are not checked. The draft strips
 # the markers, so the examiner and the learner never see them; none may stand in a present block
@@ -509,26 +513,41 @@ def citation_problems(files, plan=None, known=None):
         if unknown:
             problems.append(
                 "%d claim id%s cited that no claims file in the folder holds (claims_plan.json, "
-                "claims_<part>.jsonl)" % (len(unknown), "" if len(unknown) == 1 else "s")
+                "claims_found.json, claims_<part>.jsonl)"
+                % (len(unknown), "" if len(unknown) == 1 else "s")
             )
     return problems
 
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
+CLAIMS_PLAN_ASIDE = "set_aside_ids"  # its key for the ids set aside that no item names
+CLAIMS_FOUND_FILE = "claims_found.json"  # from the whole bank, by a search (issue #801)
 CLAIMS_PART_RE = re.compile(r"^claims_[a-z]+\.jsonl$")  # the author's new claims, per part
 
 
+def plan_set_aside(plan):
+    """The ids of the bank's claims that a claims_plan.json's document set aside: those its items
+    name, and the rest (CLAIMS_PLAN_ASIDE)."""
+    if not isinstance(plan, dict):
+        return set()
+    out = {x for x in plan.get(CLAIMS_PLAN_ASIDE) or [] if isinstance(x, str)}
+    for item in plan.get("items") or []:
+        out.update(c.get("id") for c in (item or {}).get("set_aside") or [])
+    return out
+
+
 def folder_claim_ids(folder):
-    """The claim ids of a folder's claims files: the plan's claims (CLAIMS_PLAN_FILE, any object
-    with an `id` and a `statement` inside it) and the author's (`claims_<part>.jsonl`, one claim
-    per line). None when the folder holds neither. A line that is not JSON is skipped here."""
+    """The claim ids of a folder's claims files: the bank's claims (CLAIMS_PLAN_FILE and
+    CLAIMS_FOUND_FILE, any object with an `id` and a `statement` inside them) and the
+    author's (`claims_<part>.jsonl`, one claim per line). None when the folder holds
+    none of them. A line that is not JSON is skipped here."""
     found = folder_claim_statements(folder)
     return None if found is None else set(found)
 
 
 def repeated_claim_ids(folder):
     """The ids under which the author's files (`claims_<part>.jsonl`) hold a claim that is not the
-    one already held under it, there or among the plan's (CLAIMS_PLAN_FILE): a correction added as a
+    one already held under it, there or among the bank's (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE): a correction added as a
     second line, or an id of the bank's given to another claim. Such an id carries no key and no card
     (claims_checks.py). The same claim written twice is no fault."""
     held, out = {}, set()
@@ -537,16 +556,15 @@ def repeated_claim_ids(folder):
         return [c.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator")]
 
     names = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
-    try:
-        plan = (
-            load_json(os.path.join(folder, CLAIMS_PLAN_FILE)) if CLAIMS_PLAN_FILE in names else {}
-        )
-    except CmeError:
-        plan = {}
-    for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
-        for c in (item.get("claims") if isinstance(item, dict) else None) or []:
-            if isinstance(c, dict):
-                held.setdefault(c.get("id"), says(c))
+    for name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
+        try:
+            plan = load_json(os.path.join(folder, name)) if name in names else {}
+        except CmeError:
+            plan = {}
+        for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
+            for c in (item.get("claims") if isinstance(item, dict) else None) or []:
+                if isinstance(c, dict):
+                    held.setdefault(c.get("id"), says(c))
     for name in names:
         if not CLAIMS_PART_RE.match(name):
             continue
@@ -576,6 +594,75 @@ def repeated_claims_problem(folder, plan):
     ]
 
 
+_NO_FIGURE = re.compile(  # the only numbers of a key that are no figure: the paper's own
+    r"\bQ\d+\b|\b(?:topic|question|option|part)\s+\d+(?=\s*(?:[.,;:)](?!\d)|\Z|(?:is|and)\b))"
+    r"|\A\s*\d\d?[.)]\s+(?=\S)",
+    re.I,
+)
+
+
+def key_beyond(prose, held_to):
+    """The first sentence of a key's prose that states a figure or patients that no claim it cites
+    holds (#840), or turns round what they say, or None; one that cites none is held to all of the key's."""
+    every = citation_ids(prose)
+    for sentence in block_sentences(prose) if every else ():
+        ids = citation_ids(sentence)
+        said = _NO_FIGURE.sub(" ", strip_citations(sentence))
+        held = [x for cid in ids or every for x in held_to.get(cid, [])]
+        if (ids or text_has_number(said)) and not text_holds(said, held):
+            return sentence
+    return None
+
+
+def forms_note(folder, plan):
+    """Lines, or [], that `keys` alone says and that stop nothing (readings.py, #840): the ids of the
+    author's claims on a figure whose `reading` is missing or is not what the statement says, and the
+    cards and keys on his claims that state another figure or other patients than those do."""
+    names = sorted(os.listdir(folder)) if (plan or {}).get("claims_first") and folder else []
+    ids, held = [], {}
+    for name in (n for n in names if CLAIMS_PART_RE.match(n)):
+        for line in read_text(os.path.join(folder, name)).splitlines():
+            try:
+                c = json.loads(line)
+            except ValueError:
+                continue
+            if not (isinstance(c, dict) and re.match(r"[qc]c\d+\Z", str(c.get("id")))):
+                continue
+            held[c["id"]] = claim_holds(dict(c, standing="checked"), c.get("reading"))
+            if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
+                ids.append(c["id"])
+    out = []
+    if ids:
+        out.append(
+            "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that "
+            "the statement says of figures and people (figure_form.md)" % ", ".join(ids)
+        )
+    unlike = _unlike_claims(folder, names, held)
+    if unlike:
+        out.append(
+            "%s: not in the words of one claim cited there, with its figures and patients, so it will wait "
+            "or be marked unsigned (author_claims.md §3)" % ", ".join(unlike)
+        )
+    return out
+
+
+def _unlike_claims(folder, names, held):
+    """The cards and keys (`card <fact>`, `key <id>`) that rest on the author's claims alone (`held`,
+    {id: readings.claim_holds}; a bank claim's form is not known here) and say another figure."""
+    out = []
+    for name in (n for n in names if n in KIT_FOR.values()):
+        for card in parse_cards(read_text(os.path.join(folder, name)), name)[0]:
+            ids = citation_ids("[%s]" % (card.get("claims") or ""))
+            known = ids and all(cid in held for cid in ids)
+            if known and not card_holds(card, [x for cid in ids for x in held[cid]]):
+                out.append("card %s" % card.get("fact"))
+    for name in (n for n in names if n in SEALED_FILES):
+        for kid, prose in key_prose(read_text(os.path.join(folder, name))).items():
+            if all(cid in held for cid in citation_ids(prose)) and key_beyond(prose, held):
+                out.append("key %s" % kid)
+    return out
+
+
 def folder_claim_statements(folder):
     """{claim id: statement} of a folder's claims files (as `folder_claim_ids` reads them); None
     when the folder holds neither file."""
@@ -594,7 +681,7 @@ def folder_claim_statements(folder):
     if not folder or not os.path.isdir(folder):
         return None
     for name in sorted(os.listdir(folder)):
-        if name == CLAIMS_PLAN_FILE:
+        if name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
             texts = [read_text(os.path.join(folder, name))]
         elif CLAIMS_PART_RE.match(name):
             texts = read_text(os.path.join(folder, name)).splitlines()
@@ -1108,14 +1195,11 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         )
         if BLOCK_TEACH in kit_marks(plan):  # claims first: a teaching block stays short
             for b in want:
-                if (
-                    b.endswith(" " + BLOCK_TEACH)
-                    and len((blocks.get(b) or "").split()) > TEACH_MAX_WORDS
-                ):
+                words = len(strip_citations(blocks.get(b)).split())  # its claim ids are no words
+                if b.endswith(" " + BLOCK_TEACH) and words > TEACH_MAX_WORDS:
                     problems.append(
                         "%s: block %s is %d words: a teaching block holds the facts in at most %d "
-                        "(references/standards_kits.md rule 8)"
-                        % (kit, b, len(blocks[b].split()), TEACH_MAX_WORDS)
+                        "(references/standards_kits.md rule 8)" % (kit, b, words, TEACH_MAX_WORDS)
                     )
         missing = [b for b in want if not blocks.get(b)]
         if missing:
@@ -1775,8 +1859,9 @@ def cmd_keys(args):
         details = write_lint_details(folder, lint)
         if details:
             out["details"] = details
-    if lint["notes"]:
-        out["warnings"] = lint["notes"]
+    notes = lint["notes"] + forms_note(folder, plan)
+    if notes:
+        out["warnings"] = notes
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0 if not problems else 1
 

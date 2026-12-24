@@ -1,7 +1,7 @@
 # Item check: every sentence against its claims, and the solver against the key
 
-The item checker's brief, for a round prepared ahead with `claims_first` on (ADR 0031). You are
-started with this file's path, the **folder**, the **part** (`questions` or `case`) and an output
+The item checker's brief, for a round prepared ahead with `claims_first` on (ADR 0031). You get
+this file's path, the **folder**, the **part** (`questions` or `case`) and an output
 path, after the part's solver. No web: no search, no fetch.
 
 ## Rules
@@ -16,7 +16,7 @@ path, after the part's solver. No web: no search, no fetch.
 
 `sealed_<part>.md` (keys, rubric, text to present), `kit_<part>.md` (prepared blocks, rule 8
 in `standards_kits.md` and `standards_kits_claims.md`; cards), the claims (`claims_<part>.jsonl`,
-the author's; `claims_plan.json`, the bank's, with `uses`), the author's log
+the author's; `claims_plan.json` and `claims_found.json`, the bank's, with `uses`), the author's log
 `claims_log_<part>.md` (facts "still to be found"), and `solver_<part>.jsonl`.
 Every factual sentence ends with the ids of the claims it rests on (`[qc3, cc1]`; what counts as
 factual: `standards_lint_claims.md`); a card names them on its `claims:` line.
@@ -37,8 +37,8 @@ One finding per fault, each with its `kind`:
 - `undefined_term`: a term the learner would act on (a panel, a work-up) whose content neither
   the text nor its claims name, nor say the source leaves open;
 - `not_clinical`: an item that asks how a document is written, not for a clinical choice;
-- `teach_only_key`: a key that cites a claim whose `uses.key` is false (a dose or threshold not
-  signed; tier 3 without a second source and a signature): the key is marked "expert opinion,
+- `teach_only_key`: a key that cites a claim whose `uses.key` is false (a figure read once or read
+  differently; tier 3 without a second source): the key is marked "expert opinion,
   not yet signed" for the examiner. The engine finds these too;
 - from the solver's file, by item, against the key and the rubric:
   `solver_disagrees` (its answer is not the key's best answer, nor an answer the key accepts),

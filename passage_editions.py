@@ -71,8 +71,9 @@ def _key(tag):
 
 # The two readers of the successors on record (#561, #569) are held word for word in the bank's
 # tools/audit.py, which `lapse` runs: change them here, then paste them there between its COPY
-# lines; the parity jobs of both repositories compare the two. Standard library, Python 3.8;
-# `_key` is each file's own.
+# lines; the bank's parity check compares the two (ADR 0049), and SHARED in
+# tests/test_passage_editions.py says when they changed. Standard library, Python 3.8; `_key` is
+# each file's own.
 # ==== COPY to clinical-cme-claims tools/audit.py: begin ====
 SUCCESSOR_KEYS = frozenset(("tag", "successor", "confirmed"))
 
@@ -217,7 +218,9 @@ def library_tags(db_path):
         docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
     finally:
         db.close()
-    return sorted({d["tag"] for d in docs if d.get("tag")})
+    # an article is no edition of a guideline (#797)
+    tier = ei().lf.LIBRARY_TYPES
+    return sorted({d["tag"] for d in docs if d.get("tag") and tier.get(d.get("type"), 1) == 1})
 
 
 def editions(tags, claims, recorded=()):
