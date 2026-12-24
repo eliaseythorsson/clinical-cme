@@ -58,7 +58,10 @@ from .signatures import (
     SIGNING_WAITS_FILE,
     SIGNING_WAITS_SENT,
     own_signing,
+    signing_figures,
     signing_for_page,
+    signing_keep,
+    signing_texts,
     signing_waits_doc,
 )
 from .spacing import spacing_policy
@@ -2124,6 +2127,10 @@ def waiting_subtopics(st):
         if e.get(PLAIN)
         for x in waiting_all(e)
     ]
+    texts = signing_texts(st)  # and those that decided an answer (#842)
+    plain += [
+        str(texts[c].get("point")).split("#", 1)[0] for c in signing_figures(st) if c in texts
+    ]
     for sids, n in ((plain, PLAIN_READ), (more, TO_SIGN_READ)):
         sids = [sid for sid in dict.fromkeys(sids) if sid not in out]
         at = id_num(st.get("next_id")) * n % len(sids) if sids else 0
@@ -2292,6 +2299,42 @@ def cards_unsigned(st):
     ]
 
 
+def claims_in_use(st):
+    """The claims that need a signature (a dose, a threshold or a figure under another kind), that two
+    readings agree on, that are in use and that nobody has signed (#842), in full (signing_texts), with
+    `cards`, how many cards rest on it, and `answer`, whether an answer did: those behind a card first,
+    the newest first. This alone says what is in use: the close counts it and the Signing view shows it.
+    None with a card set aside, or found in doubt: it is not in use."""
+    texts, gone, cards, aside = signing_texts(st), deck_deleted(st), {}, set()
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    away = {
+        e.get("fact")
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") in SUSPEND_REASONS
+    }
+    for e in reversed(cards_unsigned(st)):
+        ids = [signature_claim(x)[0] for x in e["claims"]]
+        if e.get("doubt") or e["fact"] in away:
+            aside.update(ids)
+        elif not e.get("signed") and e["fact"] not in gone:
+            for cid in ids:
+                cards[cid] = cards.get(cid, 0) + 1
+    answers = signing_figures(st)
+    return [
+        dict(texts[cid], cards=cards.get(cid, 0), answer=cid in answers)
+        for cid in dict.fromkeys(list(cards) + answers)
+        if cid in texts and cid not in aside
+    ]
+
+
+def keep_in_use(st, card, claims):
+    """A card released on `claims` (`<id>@<point>`), figures that two readings agree on: kept in full
+    for signing, when the learner signs on their own page."""
+    ids = {signature_claim(x)[0] for x in claims}
+    if own_signing(st):
+        signing_keep(st, [c for c in card.get(CARD_CLAIMS) or [] if c.get("id") in ids])
+
+
 def unsigned_ok_stands(e, today):
     """Whether what the last preparation (or the round's own check) said of a waiting card still
     holds at `today`: a claim can be contested after it, and a save reads no bank, so after
@@ -2323,6 +2366,9 @@ def unsigned_entry(card, held, sid, plain=False):
 def take_held(st, sid, released):
     """The round's cards released on claims nobody has signed (HELD) into `cards_unsigned`, so that a
     claim found wrong later sets the card aside, and a signature reaches its source line (#840)."""
+    for c in released:
+        if HELD in c:
+            keep_in_use(st, c, c[HELD]["claims"])
     new = [unsigned_entry(c, c.pop(HELD), sid, plain=True) for c in released if HELD in c]
     gone = {e["fact"] for e in new}
     if sid not in deck_ledger(st)["sessions"]:  # a save run again, before the deck had its cards
@@ -2361,6 +2407,8 @@ def release_unsigned_cards(st, sid, today, have=(), plain=False):
         out.append(card)
         keep.append(dict(e, released=sid))
         noted.append(unsigned_entry(card, e, sid, plain))
+        if e.get(TWICE) is True:
+            keep_in_use(st, card, e["claims"])
     if out:
         st[CARDS_WAITING_KEY] = keep
     before = [  # a save run again; the round's own cards are take_held's
@@ -2714,7 +2762,7 @@ def deck_input(raw):
         isinstance(d["signing"], str) and DECK_AT_RE.match(d["signing"])
     ):
         die(
-            "--deck: signing is the time written into deck/signing as `since` (references/deck.md §8)"
+            "--deck: signing is the time written into deck/signing as `since` (references/signing_setup.md)"
         )
     summary = d.get("summary")  # the main page's own database holds it at home "page"
     return {
@@ -2776,7 +2824,7 @@ def set_deck_home(st, home, url, today):
     """`settings --deck-home`: the cards have been moved to the main page ("page"), or go back to
     the deck page they came from ("own", its link `url` or the one kept at the move). What was sent
     to the old home only as a list (set aside, signed, replies) is owed again to the new one, and
-    signing is set up afresh there (deck.md §8). Returns what the command prints of it."""
+    signing is set up afresh there (signing_setup.md). Returns what the command prints of it."""
     was = deck_home(st)
     led = deck_ledger(st)
     kept = st.get(CARDS_ON_PAGE) if isinstance(st.get(CARDS_ON_PAGE), dict) else {}
@@ -2808,6 +2856,75 @@ def set_deck_home(st, home, url, today):
     led["home"] = home
     st["deck"] = led
     return {"was": was, "home": home, "url": led["url"], "owed": len(led["owed"])}
+
+
+def signing_index(st, led):
+    """cards/index.json's text: the round files and, once the page is set up for it, signing."""
+    index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
+    if deck_signing(st) and led.get("signing"):
+        index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
+        used = claims_in_use(st) if own_signing(st) else []
+        index.update(signing_for_page(st, cards_to_free(st), used))  # #841, #842
+    return json.dumps(index, ensure_ascii=False, indent=1) + "\n"
+
+
+def signing_time(since):
+    """`--signing`: the time the session wrote into deck/signing. Dies on anything else."""
+    if not (isinstance(since, str) and DECK_AT_RE.match(since)):
+        die(
+            "--signing is the time written into deck/signing as `since` (references/signing_setup.md), "
+            "or `refused`"
+        )
+    return since
+
+
+def set_signing(work, st, since=None):
+    """The Signing view of the learner's own page, on or off as `claims_signing` says, before there
+    is a card and between rounds too (#842): cards/index.json into the publish set, which is what opens
+    or shuts it. `since`: the page has just been set up (signing_setup.md). Whether signing is on."""
+    if deck_home(st) != "page":
+        return False
+    led = deck_ledger(st)
+    if since:
+        led.update(home="page", signing=since)
+        led.pop("signing_was", None)
+        if isinstance(st.get(CARDS_ON_PAGE), dict):
+            st[CARDS_ON_PAGE]["page_signing"] = since
+    if not led.get("signing"):
+        return False
+    publish_text(work, "cards/index.json", signing_index(st, led))
+    text, asked = signing_waits_doc(st, cards_to_free(st), claims_in_use(st))
+    if text and (asked or led.get(SIGNING_WAITS_SENT)):  # an empty list too, once it had one
+        publish_text(work, SIGNING_WAITS_FILE, text)
+        led[SIGNING_WAITS_SENT] = asked
+    st["deck"] = led
+    return own_signing(st)
+
+
+def refresh_signing(work, st):
+    """After a preparation has read the bank: the lists the Signing view shows, when they changed (#842).
+    Whether they did."""
+    asked = signing_waits_doc(st, cards_to_free(st), claims_in_use(st))[1]
+    led = deck_ledger(st)
+    if not own_signing(st) or not led.get("signing") or asked == led.get(SIGNING_WAITS_SENT):
+        return False
+    return set_signing(work, st)
+
+
+def signing_lost(st):
+    """The page's own word (`deck/signing`) is not the time the ledger holds, as after a publish that
+    was refused: signing is to be set up again (#842)."""
+    led = deck_ledger(st)
+    if own_signing(st) and deck_home(st) == "page" and led.get("signing"):
+        led["signing_was"] = led.pop("signing")
+        st["deck"] = led
+        if isinstance(st.get(CARDS_ON_PAGE), dict):
+            st[CARDS_ON_PAGE].pop("page_signing", None)
+
+
+def signing_lacks(st):
+    """Whether signing is turned on for the learner's own page and the page not set up for it yet."""
+    return own_signing(st) and deck_home(st) == "page" and not deck_ledger(st).get("signing")
 
 
 def deck_owe(st, sid):
@@ -2890,9 +3007,13 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
     replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and known
     # #841: the claims that cards wait for, wherever the bank lies, for the Signing view
-    waits, waits_sum = signing_waits_doc(st, cards_to_free(st))
+    waits, waits_sum = signing_waits_doc(st, cards_to_free(st), claims_in_use(st))
     asked = waits is not None and waits_sum != led.get(SIGNING_WAITS_SENT)
     asked = asked and known and bool(led.get("signing"))
+    # signing just set up on the page (signing_setup.md) after the save sent the cards: without its time in
+    # the index the page offers no signing (#842)
+    since = deck.get("signing") if deck and own_signing(st) else None
+    asked = asked or bool(known and since and since != led.get("signing"))
     if cards:
         rounds.append((sid, cards))
     rounds.extend(late)
@@ -2936,7 +3057,9 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         if deck_id(deck["url"]) != deck_id(led["url"]):
             was = led.pop("signing", None)  # another deck, or a link not known for the same one
             if was:
-                led["signing_was"] = was  # so that a set-up of ours is known again (deck.md §8)
+                led["signing_was"] = (
+                    was  # so that a set-up of ours is known again (signing_setup.md)
+                )
         led["url"] = deck["url"]
     if deck and deck.get("signing") and deck_signing(st):
         led["signing"] = deck["signing"]
@@ -2965,14 +3088,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         # #137: a deck page already current is left alone
         if own and not deck_page_current((deck or {}).get("summary")):
             put("index.html", deck_page())
-        index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
-        if deck_signing(st) and led.get("signing"):
-            index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
-            index.update(signing_for_page(st, cards_to_free(st)))  # #841
-            if waits_sum or asked:  # an empty list too, once it had one
-                put(SIGNING_WAITS_FILE, waits)
-                led[SIGNING_WAITS_SENT] = waits_sum
-        put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
+        if own_signing(st) and led.get("signing") and (waits_sum or asked):
+            put(SIGNING_WAITS_FILE, waits)  # an empty list too, once it had one
+            led[SIGNING_WAITS_SENT] = waits_sum
+        put("cards/index.json", signing_index(st, led))
         for o, c in rounds:
             sent = [deck_card(x) for x in c]
             for x in sent if own else []:  # the old deck page shows no `signed`: its source says it
@@ -3041,7 +3160,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     if signed:
         out["signed"] = len(signed)
     if deck_signing(st) and not led.get("signing"):
-        out["signing"] = "not set up: references/deck.md §8, then pass `signing` in --deck"
+        out["signing"] = "not set up: references/signing_setup.md, then pass `signing` in --deck"
         if led.get("signing_was"):
             out["signing"] += "; a `since` of %s is ours" % led["signing_was"]
     return out

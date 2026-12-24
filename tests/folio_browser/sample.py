@@ -365,7 +365,7 @@ def page(day, variant, owner, areas):
     subs = {s["id"]: s["label"] for a in areas for t in a["topics"] for s in t["subtopics"]}
     base = {
         "schema": 1,
-        "page_version": "6.1.0",
+        "page_version": "6.1.1",
         "gen": 14,
         "updated": day,
         "who": {
@@ -499,6 +499,10 @@ def page(day, variant, owner, areas):
             }
         ],
         websites=["www.example-society.org", "*.example-journal.com"],
+        bank={
+            "repo": None, "claims": 1284, "full": 5, "waiting": 1, "signing": None, "reminder_days": 7,
+            "only_signed": False,
+        },
         misconceptions=[
             {"id": "M-G0001", "topic": "RENAL-01", "subtopic": "RENAL-01a", "had": "You read a low urine sodium as proof of dehydration.", "right": "It is also low in heart failure and cirrhosis.", "session": "S0042", "item": "Q1", "point": "②"},
             {"id": "M-G0002", "topic": "RENAL-02", "subtopic": "RENAL-02b", "had": "You corrected towards a target sodium.", "right": "The limit is on the rise in 24 hours, not on the level you reach.", "session": "S0043", "item": "Q1", "point": "②"},
@@ -599,9 +603,20 @@ def bank(files, database, day):
         "parts": {p: {} for p in packed},
     }
     files["cards/index.json"]["signing_own"] = {
-        "bank": "page", "merged": None, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
+        "bank": "page", "merged": None, "waits": True,
+        "use": True, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
     }  # fmt: skip
+    # as the engine lists them: the doses and thresholds on cards, one that decided an answer, and a
+    # recommendation that holds a figure
+    on_cards = [n for n in range(12) if n % 4 < 2 and n != 3]
+    files["cards/to_sign.json"] = {
+        "schema": 1,
+        "claims": [dict(claim(60), cards=1)],
+        "use": [dict(claim(n), cards=2, answer=False) for n in on_cards]
+        + [dict(claim(n), cards=0, answer=True) for n in (40, 46)],
+    }
     files["data/page.json"].update(signing_view=True, maintainer=None)
+    files["data/page.json"]["bank"].update(signing="page", signing_on=True, can_sign=True)
     return files, database
 
 

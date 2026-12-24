@@ -313,7 +313,8 @@ LEDGER_CARRIED = {
     "cards_to_sign": list,
     PAGE_LINK: str,
     "claims_out": list,  # bank_own.BANK_OUT
-    "claims_page": dict,  # bank_own.BANK_PAGE_KEY
+    "claims_page": dict,  # bank_place.BANK_PAGE_KEY
+    "bank_started": dict,  # bank_start.BANK_STARTED
     "signing": dict,  # claims_signing.SIGNING_KEY
     "claims_wanted": dict,
 }

@@ -11,8 +11,9 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
-from .bank_place import own_bank
+from .bank_own import bank_leave, bank_send, bank_settle
+from .bank_place import BANK_OUT, own_bank
+from .bank_start import bank_move_learner, bank_moved_say, signing_start
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     CARD_RE,
@@ -35,18 +36,24 @@ from .cards import (
     note_cards_to_sign,
     note_deck_deleted,
     note_reworded,
+    refresh_signing,
     release_cards,
     requested_at_close,
+    signing_lacks,
     waiting_at_save,
     write_deck,
 )
 from .claims_checks import checks_key_claims
+from .claims_format import CLAIM_DISPUTED_OUTCOMES
 from .claims_signing import (
+    SIGNING_SETUP,
     cards_unsigned_at_close,
     cards_waiting_at_close,
     cards_wording_at_close,
+    signing_blocked,
     signing_reminded,
     signing_reminder_due,
+    to_sign_at_close,
     unsigned_cards,
 )
 from .claims_used import live_claims, unnamed_sources
@@ -127,11 +134,25 @@ from .round_text import (
     session_doc_a,
 )
 from .scheduling import subtopic_problems
-from .signatures import own_signing, signing_answers
+from .signatures import (
+    SIGNING_SETTLED,
+    own_signing,
+    signing_answers,
+    signing_keep,
+    signing_settled,
+    signing_state,
+)
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
-from .usage import apply_prefs, figures_status, listening_status, podcast_sources, signed_only
+from .usage import (
+    apply_prefs,
+    claims_first,
+    figures_status,
+    listening_status,
+    podcast_sources,
+    signed_only,
+)
 from .utilities import (
     WORK_FILE,
     CmeError,
@@ -760,8 +781,13 @@ def cmd_save(args):
 
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
     saved_at = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+    if claims_first(st):  # before what the round adds is filed (#842)
+        bank_move_learner(st)
+    settled = signing_state(st).get(SIGNING_SETTLED)
     left = _save_bank(work, st, rnd, saved_at, warnings)
     _save_answers(work, st)
+    if store_kind(info) == "page" and signing_state(st).get(SIGNING_SETTLED) != settled:
+        refresh_signing(work, st)  # what this round read differently is not in use any more (#842)
     commit(
         work,
         info,
@@ -809,13 +835,25 @@ def _save_answers(work, st):
     them after those behind a card (#841): into the ledger (in place), by id and point."""
     if not own_signing(st):
         return
-    cited = {}
+    parts, cited, figures = round_claims(work) or {}, {}, {}
     for name in SEALED_FILES:
-        path = in_work(work, name)
-        for ids in checks_key_claims(read_text(path)).values() if path else ():
-            cited.update(dict.fromkeys(ids))
+        path, part = in_work(work, name), parts.get(name)
+        ids = (part.get("ids") if isinstance(part, dict) else None) or {}  # a key cites by its own
+        keys = (
+            [cid for x in checks_key_claims(read_text(path)).values() for cid in x] if path else []
+        )
+        cited.update(dict.fromkeys(ids.get(cid, cid) for cid in keys))
+        if path and isinstance(part, dict):
+            figures.update((c["id"], c) for c in part.get("figures") or [])
     points = {c["id"]: c["point"] for c in (_round_points(work) if cited else ())}
-    signing_answers(st, [{"id": i, "point": points[i]} for i in cited if i in points])
+    rows = []
+    for cid in cited:
+        if cid in points:
+            rows.append({"id": cid, "point": points[cid]})
+            if cid in figures:
+                rows[-1]["figure"] = True
+    signing_answers(st, rows)
+    signing_keep(st, [figures[x["id"]] for x in rows if x.get("figure")])
 
 
 def _round_points(work):
@@ -1172,17 +1210,31 @@ def cmd_close(args):
     papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
     if papers:
         res["papers"] = papers
+    # before the reminder counts and the deck's files are written: a dispute won takes its claim out of
+    # use at once (#842)
+    left = _close_submit(work, st, info, sid, refl, times, today, res)
+    if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
+        signing_settled(st, _claims_lost(work, refl))
     if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
-        waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
+        # signing on their own page: one line for what is in use and what waits (#842)
+        set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")
+        to_sign = to_sign_at_close(st) if own_signing(st) and set_up else None
+        if to_sign:
+            res["to_sign"] = to_sign
+        # cards waiting for a signature (#711)
+        waiting_cards = cards_waiting_at_close(st, sid, store_kind(info))
         if waiting_cards:
+            if to_sign:
+                waiting_cards.pop("line", None)
             res["cards_waiting"] = waiting_cards
-        marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
+        # cards marked UNSIGNED in the deck (#756)
+        marked_cards = None if to_sign else cards_unsigned_at_close(st, sid)
         if marked_cards:
             res["cards_unsigned"] = marked_cards
         wording = cards_wording_at_close(st)  # cards no signature releases as they are worded
         if wording:
             res["cards_wording"] = wording
-        if waiting_cards or marked_cards or wording:
+        if to_sign or waiting_cards or marked_cards or wording:
             signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
@@ -1201,20 +1253,33 @@ def cmd_close(args):
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
-    offer = websites_offer(st, today, sid)  # the websites' setup, offered once (#599)
-    if offer:
-        res["websites_offer"] = offer
-    # sites to add to Allowed websites, at most once a week, never beside that offer
-    net = None if offer else suggest_network(st, today, info)
-    if net:
-        res["network"] = net
     cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
     episodes_check = testing_listening(st, sid)  # testing mode (#751): a verdict on each episode
     if episodes_check is not None:
         res["testing_listening"] = episodes_check
-    left = _close_submit(work, st, info, sid, refl, times, today, res)
+    bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
+    signing_start(st, store_kind(info))
+    moved = bank_moved_say(st, store_kind(info))
+    if moved:  # said by a close run again as well
+        info["bank_moved"] = {"session": sid, "line": moved}
+    said = info.get("bank_moved") or {}
+    moved = said.get("line") if said.get("session") == sid else None
+    if moved:
+        res["bank_moved"] = moved
+    # the websites' setup, offered once (#599): at the next close when this one tells of the bank (#842)
+    offer = None if moved else websites_offer(st, today, sid)
+    if offer:
+        res["websites_offer"] = offer
+    # sites to add to Allowed websites, at most once a week, never beside that offer
+    net = None if offer else suggest_network(st, today, info)
+    if net:
+        res["network"] = net
+    if (
+        signing_lacks(st) and store_kind(info) == "page" and not signing_blocked(st)
+    ):  # tried after every round until it is (#842)
+        res["signing_setup"] = SIGNING_SETUP
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
@@ -1276,6 +1341,17 @@ def _item_keys(work, sid):
     if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
         return []
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
+
+
+def _claims_lost(work, refl):
+    """The claims that a dispute the learner won, or that left both views standing, rests on, as the bank
+    knows them: the bank's, and the round's own, which the bank does not list as disputed."""
+    ids = {}
+    for part in (round_claims(work) or {}).values():
+        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
+    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
+    named = [g.get("claim") for g in changes if g.get("outcome") in CLAIM_DISPUTED_OUTCOMES]
+    return [ids.get(cid, cid) for cid in named if isinstance(cid, str)]
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):
