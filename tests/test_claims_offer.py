@@ -186,8 +186,8 @@ def test_a_claim_both_contested_and_under_dispute_is_named_past_the_likest_conte
 
 
 def test_a_signed_statement_without_a_dose_or_figure_is_named_too():
-    rows = [made(n) for n in range(300)]
-    rows += [made(400, kind="mechanism", tier=3, standing="signed", text="Kettles sing, %d.")]
+    rows = [made(n, "CARD-01a#1", "Sprockets need grease on day %d.") for n in range(300)]
+    rows += [made(400, "CARD-01a#1", "Kettles sing, %d.", tier=3, standing="signed")]
     got, more = offer(rows)
     assert "c0400" not in ids(got) and named(more, "signed") == ["c0400"]
 

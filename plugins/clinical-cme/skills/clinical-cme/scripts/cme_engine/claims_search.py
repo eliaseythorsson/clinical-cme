@@ -50,7 +50,7 @@ from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
 from .subjects import subject_list, subject_words
 from .utilities import CmeError, die, load_json, now_ts, save_json, today_from
-from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
+from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 
 # ---------------------------------------------------------------- a search's words
 #
