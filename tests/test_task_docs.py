@@ -84,3 +84,22 @@ def test_the_private_weekly_finishes_articles_before_its_audit():
         here = {n + ".py" for n in names if os.path.isfile(os.path.join(ROOT, n + ".py"))}
         todo += here - loaded
     assert "articles finished, held and still waiting" in " ".join(text.split())
+
+
+def test_the_monthly_tag_checkers_read_pages_by_the_shell_reader_only():
+    """#605: `WebFetch` waits in a scheduled task for an approval nobody is there to give."""
+    with open(os.path.join(ROOT, "docs", "maintaining-guidelines.md"), encoding="utf-8") as fh:
+        part = fh.read().split("## Part A: the check")[1].split("## Part B")[0]
+    step = part.split("3. **Run one checker per list")[1].split("4. **Seal the results**")[0]
+    brief = " ".join(x.strip()[2:] for x in step.split("\n") if x.strip().startswith("> "))
+    reader = re.search(r"python3 /tmp/cme-repo/(\S+/fetch_source\.py) '<", brief).group(1)
+    assert os.path.isfile(os.path.join(ROOT, reader))  # the clone of step 1 holds it
+    assert "/clinical-cme /tmp/cme-repo" in part.split("2. **List the tags due**")[0]
+    assert "never with `WebFetch`" in brief and "with web search" in brief
+    # what it cannot read is `blocked:`, which the filing marks `not_read`, never `current`
+    for outcome in ("refused:", "not allowed:", "not reached:", "no gate:"):
+        assert "`%s`" % outcome in brief, outcome
+    assert "`blocked: <link>` and the tag `uncertain`, never `current`" in brief
+    for name in ("monthly-watch.md", "README.md"):
+        text = " ".join(read(name).split())
+        assert "`fetch_source.py`" in text and "their own tool" not in text, name

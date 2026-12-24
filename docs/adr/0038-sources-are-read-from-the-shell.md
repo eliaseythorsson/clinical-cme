@@ -80,6 +80,27 @@ or the claims bank's sources, a host's front page, or built by the reader.
   addresses of an entry, those decide, and a front page speaks only for an entry the data
   does not name.
 
+## Four UK sites asked for after a round (2026-12-24, #606)
+
+One round's checkers had been refused four UK sites (S0052, #606); the owner entered them in his
+"Allowed websites", and they were measured the same day, 10:31 to 10:33 UTC, in an agent's cloud
+session. The reader was the plugin's, on a scratch copy whose `fetch_hosts.txt` also named the four.
+**None joined either list; the survey and its 43 entries stand.**
+
+| Host asked | Addresses asked | Outcome | Terms for a program |
+|---|---|---|---|
+| `www.shotuk.org` | front page, two content pages, one PDF | `read:` all four; 3,480, 2,015 and 1,908 characters, and 54,294 (27 pages) | `robots.txt` allows all, 10 s between requests; the terms do not name automated reading, restrict copying, and want permission for commercial use and wider circulation |
+| `www.transfusionguidelines.org` | front page, `robots.txt`, a content page, one PDF | `refused: www.jpac.org.uk`, all four: the site sends every address on to a host the gate does not list | not read, for the same reason |
+| `www.sps.nhs.uk` | front page, `robots.txt`, a content page, the terms page | `not allowed: sps.nhs.uk`, all four: the site sends every address on to the name without `www.`, which the account's network refused | not read, for the same reason |
+| `bnf.nice.org.uk` | front page, `robots.txt`, two content pages | `not reached: bnf.nice.org.uk status 403`, all four: the network let the request through and the site refused it | the terms on `www.nice.org.uk` want the publishers' express permission for use with AI |
+
+- **SHOT reads, and is not listed**: it fails the fourth condition of `fetch_hosts.txt`. No source
+  of the public claims bank (6e160a1), no guideline check, no DOI landing and no helper's brief
+  names it. Whether a round's refused host is reason enough is the owner's to decide.
+- **JPAC and the Specialist Pharmacy Service** were not followed to the hosts they send the
+  reader to: those two were not in what the owner had been asked to allow.
+- **BNF stays out** on both counts, the site's refusal and its terms.
+
 ## What was measured live for `WebFetch` (2026-12-19, #600)
 
 The owner present, in a cloud session started from the Claude app on his phone, the same
@@ -339,7 +360,7 @@ measured" wait for the owner's runs (#605 points 1 and 3).
 | Overnight prep (scheduled, unattended, cloud) | Not yet measured | needs one real run by its schedule, then its report's `fetch_refused` and `fetch_not_allowed` (#605 point 1) |
 | Claims weekly (scheduled) | Not applicable: reads no web page | its readers and checker read the private library's index text (`docs/tasks/claims-weekly.md`, `docs/passage-claims-pass.md`); network only for git |
 | Claims weekly on a private bank (scheduled, once made) | Not applicable: reads no web page | `docs/tasks/claims-weekly-private.md`: the same text index, and git |
-| Monthly watch (scheduled) | Not covered: does not use the reader | Part C uses web search only. Part A's tag checkers search, then fetch a page where a result does not settle a tag (`tag_check.md` step 2) with their own fetch tool, not the shell reader; whether that prompts or is refused unattended is not measured. Naming the reader in the brief of `docs/maintaining-guidelines.md`, Part A step 3, would cover it, since the task has a clone with `hooks/`; that changes what a scheduled task does, so it is the owner's call (#605 point 2) |
+| Monthly watch (scheduled) | By its brief since 2026-12-24; not yet measured in a scheduled run | Part C uses web search only, and step 3a asks PubMed by a program of its own. Part A's tag checkers search, then read a page where a result does not settle a tag (`tag_check.md` step 2): with the shell reader of the task's clone, named in the brief of `docs/maintaining-guidelines.md`, Part A step 3 (#605 point 2; the owner, 2026-12-24), and no longer with `WebFetch`. What it does not read is `blocked:`, filed `uncertain` and `not_read`. Tried 2026-12-24 in an agent's cloud session from a clone made as the task makes it: a page of `www.nice.org.uk`, one of `gi.org` and a `pmid:` record printed `read:`; a host outside the list, `refused:`. The price: of the 65 web pages the records named as sources that day, 16 lie on hosts the list does not hold, so more tags may end `uncertain` |
 | Library update (the owner's chat on the Mac) | Not applicable: reads no web page | `docs/tasks/README.md` |
 | The owner's Mac (desktop app, terminal): no cloud proxy | Not yet measured | #605 point 3 |
 
