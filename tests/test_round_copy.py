@@ -14,10 +14,11 @@ import stat
 import subprocess
 import sys
 import time
+import types
 
 import pytest
 
-from conftest import ROOT, load_script
+from conftest import ROOT
 from test_draft_per_item import mark_only, to_marking
 from test_forms import fill
 from test_keys import Q_KEYS
@@ -30,7 +31,9 @@ SESSION = "0f8e7d6c-1111-2222-3333-444455556666"
 NOTE = "<system-reminder>The user's time zone is Atlantic/Reykjavik. Sent 2026-11-01 08:10.</system-reminder>\n"
 TYPED = "turn --sent"
 
-hook = load_script("round_copy_hook", os.path.relpath(HOOK, ROOT))
+hook = types.ModuleType("round_copy_hook")  # run from its source: no bytecode beside it
+with open(HOOK, encoding="utf-8") as source:
+    exec(compile(source.read(), HOOK, "exec"), hook.__dict__)
 
 
 def ns(hhmm, second=0):
