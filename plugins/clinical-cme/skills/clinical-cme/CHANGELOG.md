@@ -13,7 +13,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **More control of your flashcards.** Take back a rating, or delete any card and bring it back.
 - **Doses are read twice.** A new card with a dose or a cut-off comes only when two of Claude's helpers
   have each read it in the source and agree. That is not a physician's check.
-- **You need to do nothing.** The page updates itself the next time a round is saved.
+- **You need to do nothing.** The page updates itself the next time a round is saved. One setting is
+  optional: it lets Claude open more medical websites to check facts at their source. You are offered it
+  once, when a round closes. It takes six or seven minutes.
 - **What stays as it was:** your sessions, your scores, your cards with their reviews, and your
   settings, also your mix of questions. If your cards are on a page of their own (CME Flashcards),
   they stay there and you use them as before.
@@ -61,8 +63,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - The plugin reads web pages with a small reader of its own, and only from a fixed list of medical
   sites. It no longer uses the tool that stopped to ask you about each website.
-- If your Claude account does not let it read some of those sites, Settings on your page lists them. You
-  can add them if you like. A source it cannot read is marked "not verified", as before.
+- Your Claude account decides which websites that reader may open. Say "set up my websites" at any time,
+  and Claude shows you which to allow and where. Rounds work without it, but more facts may then be
+  marked "not verified".
 - Fractions, powers and signs such as "at least" are read more carefully, so that a dose or a cut-off
   is not mistaken for another number. Preprints are not accepted as evidence.
 
