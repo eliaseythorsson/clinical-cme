@@ -41,7 +41,7 @@ import shutil
 import time
 
 from . import context, units_check
-from .base import ROOT, load, pc, read_json
+from .base import ROOT, RULES, load, pc, read_json
 from .layout import (
     add_batch,
     bank_for,
@@ -390,7 +390,7 @@ def picture_batch(run, name, bank, most=80, index=None):
     by_page = collections.defaultdict(list)
     for doc, _, c in finished:
         by_page[(doc, context.page_of(c))].append(c)
-    meta = {"pictures": True, "docs": {}, "units": {}}
+    meta = {"rules": RULES, "pictures": True, "docs": {}, "units": {}}
     pages_of = book(out, index)
     texts = {}
     for d in ready:

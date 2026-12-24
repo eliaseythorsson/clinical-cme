@@ -63,7 +63,11 @@ record of how far the feedback was adapted to the answer; it is never written in
 and the ledger does not keep it. Beside it, `feedback_words` (issue #749): for each message
 sent (`questions_feedback`, `feedback`), its parts in order as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
-said. `save` warns from four such sentences in a message; nothing is cut by it.
+said. `save` warns from four such sentences in a message; nothing is cut by it. And, claims
+first, `claims_used` (issue #803): `other_branches`, how many claims of the bank from other
+branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
+parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
+`searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`).
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`

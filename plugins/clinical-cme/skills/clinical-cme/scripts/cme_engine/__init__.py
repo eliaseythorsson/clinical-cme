@@ -163,6 +163,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
+#   claims_used.py
+#     what a round took from the whole bank (issue #803)
+#   claims_wanted.py
+#     subjects the bank lacks (issue #805) -> claims-wanted
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #     a round's usage (issue #669) -> usage-note

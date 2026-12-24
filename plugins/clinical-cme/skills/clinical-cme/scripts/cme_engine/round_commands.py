@@ -38,6 +38,8 @@ from .cards import (
     write_deck,
 )
 from .claims_signing import cards_unsigned_at_close, cards_waiting_at_close, unsigned_cards
+from .claims_used import live_claims, unnamed_sources
+from .claims_wanted import count_wanted, vain_subjects
 from .clock import (
     answer_blocks,
     answer_depth,
@@ -96,7 +98,7 @@ from .lint import (
 )
 from .listen import note_cases
 from .network import suggest_network, take_network
-from .prepared import close_submission, round_paper_notes, round_submission
+from .prepared import close_submission, round_claims_used, round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -627,6 +629,7 @@ def cmd_save(args):
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    _note_claims_used(doc, work, rnd, warnings, st, sid)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
@@ -874,6 +877,43 @@ def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
         doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
 
 
+def _note_claims_used(doc, work, rnd, warnings, st, sid):
+    """What the round took from the whole claims bank, in the session document alone (#803); of the
+    searches that found nothing, the subjects are counted in the ledger (#805)."""
+    try:
+        used = round_claims_used(work, rnd)
+    except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
+        used = None
+        warnings.append(
+            "what the round took from the claims bank was not noted (%s)" % type(exc).__name__
+        )
+    if not used:
+        return
+    doc["claims_used"] = used
+    with contextlib.suppress(Exception):  # a damaged file stops no save (#612)
+        count_wanted(st, sid, vain_subjects(used))
+    sent = [os.path.join(work, name) for name in (FEEDBACK_QUESTIONS_FILE, FEEDBACK_FILE)]
+    text = "\n".join(read_text(p) for p in sent if os.path.isfile(p))
+    lost = unnamed_sources(used.get("live"), text)
+    if lost:
+        warnings.append(
+            "%d claim(s) used while grading without their source, or its expert-opinion mark, in "
+            "the feedback as sent (claims_search.md): name it to the learner in the next message"
+            % lost
+        )
+
+
+def _note_live_claims(doc, work, info, st, sid):
+    """The searches for a dispute, after the save, join the session document at the close."""
+    if (info.get("saved") or {}).get("session") != sid:
+        return
+    with contextlib.suppress(Exception):  # a damaged file stops no close (#612)
+        live = live_claims(work)
+        if live:
+            doc["claims_used"] = dict(doc.get("claims_used") or {}, live=live)
+            count_wanted(st, sid, vain_subjects({"live": live}))
+
+
 def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
     """What the ledger keeps of the round's released cards: their fact keys, the deck's debts and
     rewrites (a page store), and what each card cites."""
@@ -1016,6 +1056,7 @@ def cmd_close(args):
     elif st["profile"]["podcast_sources"] is None and "listening" in doc:
         st["profile"]["podcast_sources"] = podcast_sources(None)
     _close_doc(doc, md_b, st, sid, res)
+    _note_live_claims(doc, work, info, st, sid)
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]  # one line of the closing message
