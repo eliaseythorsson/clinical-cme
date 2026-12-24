@@ -163,6 +163,7 @@ from passage_common import (  # noqa: E402
     cf,
     decision_parts,
     decision_text,
+    doubtful_cutoffs,
     ei,
     eight_words,
     grams,
@@ -1138,6 +1139,12 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
                 )
             elif page not in docs[0]["pages"]:
                 notes.append("page %d is outside the input: the checker reads it" % page)
+            read = lib.pages(docs[0]["doc"])
+            for figure in doubtful_cutoffs(st, read[page - 1]) if 1 <= page <= len(read) else ():
+                faults.append(
+                    "the sign before %s on page %d is lost or doubtful in the text: read it on "
+                    "the page itself, or leave the figure out" % (figure, page)
+                )
         if hit:
             words = eight_words(st)
             pos = sorted({i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in hit})

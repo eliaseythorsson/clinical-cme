@@ -103,6 +103,11 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     library" (`docs/tasks/library-update.md`). It loads `passage_common.py`
   - `library_names.py` — names those documents and sorts them into folders by specialty, with a
     record of each run and `undo` (#798); it loads `library_records.py`
+  - `evidence_text.py` — what the library build does to make a PDF's text whole (#823): signs by
+    place, corrections with the page they change, pages where running text is missing; loaded from
+    beside `evidence_index.py`. `sign_survey.py` finds the signs from glyphs and drawings (it alone
+    needs PyMuPDF and fontTools); `evidence_changes.py` compares two indexes and lists the bank's
+    claims on changed pages
   - `library_articles.py` — the article pass (`docs/article-pass.md`, #799): claims from the library's
     trials, reviews and teaching articles for the private bank; it loads the `passage_*.py` files
     and `library_records.py`
