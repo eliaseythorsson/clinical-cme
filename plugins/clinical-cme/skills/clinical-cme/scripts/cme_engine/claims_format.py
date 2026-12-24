@@ -1365,7 +1365,7 @@ def bank_from_files(claims, readings=()):
             r["corroborated_by"].append(who)
         if r.get("signed") and str(reading.get("date")) <= r["signed"]:
             r["signed_at"] = len(r["readings"])
-    return new_bank(records)
+    return {**new_bank(), "claims": records}  # each made fresh above: not copied again
 
 
 def _claim_reading_entry(who, reading):
@@ -1392,12 +1392,14 @@ def _bank_refuse(bank, text):
     return {**bank, "changed": [], "log": log}
 
 
-def _bank_put(bank, cid, **patch):
-    """The bank with `patch` on claim `cid`. A claim that is no longer signed or contested loses the
-    date of its signature with that standing: the entry check takes `signed` on no other."""
+def _bank_put(bank, ids, **patch):
+    """The bank with `patch` on claim `ids`, or on each of a list of them. A claim that is no longer
+    signed or contested loses the date of its signature with that standing: the entry check takes
+    `signed` on no other."""
+    ids = {ids} if isinstance(ids, str) else set(ids)
     claims = []
     for c in bank["claims"]:
-        if c["id"] == cid:
+        if c["id"] in ids:
             c = {**c, **patch}
             if c["standing"] not in CLAIM_SIGNED_STANDINGS:
                 c.pop("signed", None)
@@ -1668,8 +1670,7 @@ def claims_reduce(bank, action, clinicians=(), points=None):
                 [],
                 "A new edition of %s appeared. No claim depended on it." % action["source"],
             )
-        for cid in hit:
-            bank = _bank_put(bank, cid, standing="lapsed")
+        bank = _bank_put(bank, hit, standing="lapsed")
         return _bank_done(
             bank,
             hit,
@@ -1679,8 +1680,7 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 
     if kind == "demote":
         hit = [x["id"] for x in bank["claims"] if claim_demote_due(x)]
-        for cid in hit:
-            bank = _bank_put(bank, cid, standing="contested", demoted=True, reread=False)
+        bank = _bank_put(bank, hit, standing="contested", demoted=True, reread=False)
         if not hit:
             return _bank_done(bank, [], "The weekly demote rule took no signed claim.")
         return _bank_done(
