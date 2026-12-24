@@ -143,7 +143,7 @@ page; only the learner's own export (a full backup) holds it.
 `listening` (#751): `cases`, the episodes given, each with its focus, fit and the learner's
 verdict (`commands/testing-note.md`).
 
-`cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released on a
+`cards_waiting`: held back for a signature or its wording (`commands/close.md`); `cards_unsigned`: released on a
 figure nobody has signed; `cards_reread`: on a figure to be read a second time; `figure_forms`: what rounds read of figures in bank claims, a digest until two agree (#840); `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
 `blueprint_file`: the digest of `data/blueprint.json`. `claims_wanted`: `commands/claims-wanted.md`.
 

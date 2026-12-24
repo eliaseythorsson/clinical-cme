@@ -53,6 +53,9 @@ CARDS_READ = "cards_read.jsonl"
 _BLANK_RE = re.compile(r"\{\{c\d+::(.*?)(?:::[^{}]*)?\}\}", re.S)
 
 
+UNLIKE = "unlike"  # on a waiting card: the day a preparation found that no signature releases it
+
+
 def card_statement(card):
     """What a card says with its blank filled in."""
     return " ".join(_BLANK_RE.sub(r"\1", str(card.get("cloze") or "")).split())
@@ -94,7 +97,10 @@ def signing_frees(st, e):
     """Whether signing its claims can release the waiting card `e` (#841): not when its own text says
     a figure or patients that they do not, as the card holds them, for then it waits signed or not
     (claims_cards_signed, `unlike`). A claim it does not wait for is taken as it stands: by the form two
-    readers gave of it, or by its marks. A claim the card only names may hold it: yes."""
+    readers gave of it, or by its marks. A claim the card only names may hold it: yes, unless the last
+    preparation, which read the claims in the bank, found that it does not (UNLIKE)."""
+    if e.get(UNLIKE):
+        return False
     held = {c.get("id"): c for c in e["card"].get("rests_on") or [] if isinstance(c, dict)}
     claims = [held.get(x.partition("@")[0]) for x in e.get("all") or e["claims"]]
     if not all(c and c.get("statement") for c in claims):

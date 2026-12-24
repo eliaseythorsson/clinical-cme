@@ -14,15 +14,21 @@ import shlex
 
 from .bank_own import BANK_OK, bank_fetch, bank_read, signatures_noted
 from .bank_place import own_bank
-from .card_readings import card_holds
+from .card_readings import UNLIKE, card_holds
 from .cards import (
+    CARDS_REWRITE_MAX,
     CARDS_SIGNED_FILE,
+    REWORDED,
+    WORDING,
+    caps_off,
+    card_caps,
     cards_still_waiting,
     cards_to_sign,
     cards_unsigned,
     signature_claim,
     waiting_all,
     waiting_subtopics,
+    wording_rewrites,
 )
 from .claims_bundle import claims_bundle_line, claims_bundle_path
 from .claims_format import (
@@ -513,6 +519,26 @@ def cmd_claims(args):
     times = {"deck_read": claims_deck_read(work, st), "bank_read": claims_fetched_at(work, sids)}
     times = {k: v for k, v in times.items() if v and signs_claims(st)}
     doc.update(times)
+    cards = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
+    ask = _ask_rewording(st, plan, plan_path, signed_path)
+    given = {c["id"]: c for i in out_items for c in i["claims"]}
+    entries = []
+    for cid in dict.fromkeys(cid for e in ask for cid in e["claims"]):
+        near = beside.get(records[cid]["point"].partition("#")[0]) or bank
+        one = given.get(cid)
+        if one is None:
+            uses = claim_uses(near, cid, rnd, waits_to_be_signed(st, records[cid]))
+            one = dict(claims_entry(records[cid], "a card to word anew", uses), reread=False)
+            entries.append(one)
+        if records[cid]["standing"] == "checked" and not one["reread"]:
+            # read in one session only: no new card goes out on it unless this round reads it again
+            once_more = once_more_waits(st, records[cid], forms)
+            one.update(reread=True, reread_why="due")
+            one["if_confirmed"] = claims_if_confirmed(near, cid, rnd, today, once_more)
+    if entries:  # for no item of the round
+        doc["items"] = out_items + [
+            {"for": "cards_rewrite", "item": None, "slot": None, "claims": entries, "set_aside": []}
+        ]
     save_text(claims_plan_text(doc), out_path)
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
@@ -552,15 +578,34 @@ def cmd_claims(args):
         )
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    waiting = claims_cards_signed(bank, st, signed_path, claims_corrected_cards(work, st), times)
     # both go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
         os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
     }
     save_json(info, os.path.join(work, WORK_FILE))
-    if waiting:
-        out["cards_waiting"] = waiting
+    if cards:
+        out["cards_waiting"] = cards
+    if ask:
+        out["cards_reword"] = len(ask)
     print(json.dumps(out))
+
+
+def _ask_rewording(st, plan, plan_path, signed_path):
+    """The waiting cards that `claims --fetched` found worded unlike their claims (`reword` in
+    CARDS_SIGNED_FILE), on the plan's `cards_rewrite`, as many as it has room for; written anew at each
+    fetch. Returns their entries."""
+    before = [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    rest = [e for e in before if e.get("reason") != WORDING]
+    found = (load_json(signed_path) or {}).get("reword") if os.path.isfile(signed_path) else None
+    ask = [] if caps_off(card_caps(st)) else wording_rewrites(st, set(found or []))
+    have = {e.get("fact") for e in rest}
+    ask = [e for e in ask if e["fact"] not in have][: max(CARDS_REWRITE_MAX - len(rest), 0)]
+    if rest + ask != before:
+        plan.pop("cards_rewrite", None)
+        if rest + ask:
+            plan["cards_rewrite"] = rest + ask
+        save_json(plan, plan_path)
+    return ask
 
 
 def claims_ask_own(work, info, st, plan_path, sids):
@@ -597,7 +642,9 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
 
     A waiting card one of whose claims a physician has edited since it was written says the old
     text: it is never released (`edited`, dropped from the list); nor is one whose own text states a
-    figure or patients that no claim of it holds (readings.text_holds; `unlike`, a count). Unless the learner requires
+    figure or patients that no claim of it holds (readings.text_holds; `unlike`, a count; in the file,
+    `unlike` names those that no signature releases, their claims ready or not, and `reword` those the
+    author is to word anew: their claims are sound, and it has not been done). Unless the learner requires
     signatures (`signed_only`, #840), `unsigned` names the waiting cards whose claims lack nothing but
     the signature of a dose, threshold or figure that two readings agree on. `settled` says of each
     card already released unsigned (#756)
@@ -640,14 +687,17 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
         it stands are equal."""
         return claim_card_unsigned(bank, cid) and figures_agreed(st, have[cid])
 
-    def holds(e, ids):
-        """Whether the card's own text says what its claims do (#840): why it waits may be that."""
+    def holds(e, ids, signed=()):
+        """Whether the card's own text says what its claims do (#840): why it waits may be that.
+        `signed`: those of them taken as signed."""
         held = [
             x
             for cid in ids
             if cid in have
             for x in claim_holds(
-                have[cid], kept_reading(st, have[cid]), claim_read_in_run(have[cid])
+                dict(have[cid], standing="signed") if cid in signed else have[cid],
+                kept_reading(st, have[cid]),
+                claim_read_in_run(have[cid]),
             )
         ]
         return card_holds(e["card"], held)
@@ -672,15 +722,30 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
         return None
 
     facts, stale, unsigned, settled, on, unlike = [], [], [], {}, {}, 0
+    # {fact: round}: those no signature releases, those of them one does now; and those the author
+    # words anew
+    never, like, reword = {}, {}, []
     for e in pending:
         waited, ids = claims_of(e)
         if edited(e, ids):
             stale.append(e["card"]["fact"])
             continue
         signed = all(carries(cid, cid in waited) for cid in ids)
-        if not signed and (
-            signed_only(st) or not all(carries(cid, cid in waited) or agreed(cid) for cid in ids)
-        ):
+        ready = signed or (
+            not signed_only(st) and all(carries(cid, cid in waited) or agreed(cid) for cid in ids)
+        )
+        if all(cid in have for cid in ids):
+            frees = holds(e, ids, waited)
+            if not frees:
+                never[e["card"]["fact"]] = e["round"]
+            elif e.get(UNLIKE):
+                like[e["card"]["fact"]] = e["round"]
+            sound = all(
+                carries(cid, cid in waited) or claim_card_unsigned(bank, cid) for cid in ids
+            )
+            if sound and not e.get(REWORDED) and not (frees and (not ready or holds(e, ids))):
+                reword.append(e["card"]["fact"])
+        if not ready:
             continue
         if not holds(e, ids):
             unlike += 1
@@ -712,6 +777,12 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
         doc["edited"], out["edited"] = stale, len(stale)
     if unlike:  # ready but for their own text, which says a figure or patients its claims do not
         out["unlike"] = unlike
+    if like:
+        doc["like"] = like
+    if never:
+        doc[UNLIKE] = never
+    if reword:
+        doc["reword"] = reword
     if unsigned:
         doc["unsigned"], out["unsigned"] = unsigned, len(unsigned)
     on = {f: day for f, day in on.items() if day}

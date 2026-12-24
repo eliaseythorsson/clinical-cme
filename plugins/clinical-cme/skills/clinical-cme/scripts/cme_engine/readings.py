@@ -681,7 +681,8 @@ def text_has_figure(text, year=0):
 # Before any of these, by a closed rule and no list of dangers (_brings): the text has no word that is
 # neither in the claim's statement nor in the short list _FREE, and it negates what the statement
 # negates. Where the statement has several figures, the text is one unbroken part of it, so that no
-# figure changes its owner.
+# figure changes its owner; with one figure its words keep their order, but for a clause moved or left
+# out whole (_in_order), so that no two drugs or verbs change partners.
 #
 # That is asked of what states the figure: a card's front, a key's sentence, and a sentence of a card's
 # `context` that itself states one. A context sentence without a figure explains in its own words, and
@@ -755,10 +756,10 @@ def _statement(one):
     return one[1][1] if one[0] == "form" else one[1]
 
 
-def _holds(one, text):
-    """Whether one entry of claim_holds holds a text that states a figure."""
+def _holds(one, text, parts=()):
+    """Whether one entry of claim_holds holds a text that states a figure (`parts`: _brings)."""
     (how, what), text = one, _no_edition(text)
-    if _brings(_statement(one), text):
+    if _brings(_statement(one), text, [_no_edition(p) for p in parts]):
         return False
     if how != "form":
         return _says_as(what, text, how != "said")
@@ -777,8 +778,9 @@ def _holds_part(one, sentence):
 def _holds_all(one, text, figures):
     """The same of a front and the sentences of its context that state a figure, as one text."""
     text = text if not text or text[-1] in ".!?:" else text + "."
+    parts = tuple(x for x in [text] + figures if x)
     figures = " ".join(x if x[-1] in ".!?" else x + "." for x in figures)
-    return any(_holds(one, "%s %s" % x) for x in ((text, figures), (figures, text)))
+    return any(_holds(one, "%s %s" % x, parts) for x in ((text, figures), (figures, text)))
 
 
 _NUMBERS = re.compile(  # `one` is a number too, save in `one of`, `the right one`
@@ -960,14 +962,96 @@ def _loose(text):
     return len(re.findall(r"(?i)\b%s(?:[\s-]+%s)*\b" % (often, often), rest))
 
 
-def _brings(statement, text):
+# With one figure no other can take its place, but two drugs or two verbs can change partners: `stop A
+# and start B when K is above 5.5`, turned round, has the same words. So the words keep their order,
+# save that a clause may move whole to the other end, or be left out whole. A clause opens at one of
+# these words and runs to the next one or to a comma.
+_OPEN_WORDS = (
+    "in for if when with to at on among during while after before until unless by via under"
+)
+_OPENS = frozenset(_OPEN_WORDS.split())
+
+
+def _clauses(text):
+    """[(a word of _words_said, whether one of _OPENS opens a clause at it, whether a clause can end
+    before it)]."""
+    s, out = _in_digits(text), []
+    s = re.sub(  # `a score of-2`
+        r"\b[^\W\d_]+(?=-\d)", lambda m: m.group(0) + " " * (m.group(0).lower() in _FREE), s
+    )
+    opens, ends, at = False, True, 0
+    for m in _TOKEN.finditer(s):
+        ends = ends or bool(re.search(r"[,;:.()](?!\d)", s[at : m.start()]))
+        at, word = m.end(), (m.group("word") or "").lower()
+        opens = opens or word in _OPENS
+        if word in _FREE:
+            continue
+        out.append((_base(word) if word else _figure(m), opens, ends or opens))
+        opens = ends = False
+    return out
+
+
+def _is_people(word):
+    return isinstance(word, str) and bool(re.match(_PEOPLE, word))
+
+
+def _runs(part, whole):
+    """{(start, end)} of `whole` where the words of `part` stand in their order, with nothing between
+    them but clauses left out whole."""
+    ends = [i for i, w in enumerate(whole) if w[2]] + [len(whole)]
+    found = {(i, i) for i in range(len(whole))}
+    for n, w in enumerate(part):
+        after = set()
+        for start, at in found:
+            while at < len(whole):
+                if whole[at][0] == w[0]:
+                    after.add((start, at + 1))
+                if not n or not whole[at][1]:
+                    break  # only a clause that one of _OPENS opens may be left out
+                at = next(e for e in ends if e > at)
+        found = after
+    return found
+
+
+def _in_order(statement, text):
+    """Whether `text` keeps the order of the words of `statement`, but for one clause moved whole."""
+    theirs, mine = _clauses(statement), _clauses(text)
+    if not mine or _runs(mine, theirs):
+        return True
+    # `give adults widgetol`: the only people a statement names may stand anywhere
+    who = [i for i, w in enumerate(theirs) if _is_people(w[0])]
+    if len(who) == 1 and theirs[who[0]][1] and [_is_people(w[0]) for w in mine].count(True) == 1:
+        at = who[0]
+        rest = [w if i != at + 1 else (w[0], w[1], True) for i, w in enumerate(theirs) if i != at]
+        if _runs([w for w in mine if not _is_people(w[0])], rest):
+            return True
+    ends = {i for i, w in enumerate(theirs) if w[2]} | {len(theirs)}
+
+    def opened(i):  # the same clause in the text: opened too, or by the people it is for
+        return mine[i][1] or _is_people(mine[i][0])
+
+    for cut in range(1, len(mine)):
+        for later, _ in _runs(mine[:cut], theirs):
+            if later not in ends:
+                continue
+            for first, end in _runs(mine[cut:], theirs):
+                if end <= later and (
+                    (theirs[later][1] and opened(0))
+                    or (theirs[first][1] and opened(cut) and end in ends)
+                ):
+                    return True
+    return False
+
+
+def _brings(statement, text, parts=()):
     """Whether `text` has a word that `statement` has not, turns round what it does not (or leaves out a
-    turn of it), or is no unbroken part of one that states several figures."""
+    turn of it), or puts its words in another order: no unbroken part of one that states several figures,
+    and of any other not _in_order (each of `parts`, when the text is more than one)."""
     (theirs, turned), (mine, turns) = _words_said(statement), _words_said(text)
     if turned != turns or not {w for w in mine if isinstance(w, str)} <= set(theirs):
         return True
     if sum(isinstance(w, tuple) for w in theirs) + _loose(statement) < 2:
-        return False
+        return not all(_in_order(statement, p) for p in parts or [text])
     return not any(theirs[i : i + len(mine)] == mine for i in range(len(theirs)))
 
 

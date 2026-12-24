@@ -581,7 +581,9 @@ COMMANDS = (
         "(`network`) and prints `network` (`line`, `sites`) when a suggestion is due. With cards "
         "still waiting for a signature (ledger `cards_waiting`, issue #711) it prints "
         "`cards_waiting` (`count`, `new`: this round's, `sign`: `page` and `link` of the owner's "
-        "signing page, else `bank`, and `line`, the close's one line); with cards in the deck "
+        "signing page, else `bank`, and `line`, the close's one line); with cards that no signature "
+        "releases, as their own text does not say what their claims do, `cards_wording` (`count`, "
+        "`again`: those a preparation is still to have worded anew, `line`); with cards in the deck "
         "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`).",
     ),
     (
@@ -1130,7 +1132,10 @@ COMMANDS = (
         "`unsigned` names those that lack only the signature of a figure two readings agree on; "
         "`settled` says of each card released on one (#756, #840) whether its claims are now "
         "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
-        "says another figure than their claims. `signed_later`: how many cards released on "
+        "says another figure than their claims, or puts its words in another order. `cards_reword`: how "
+        "many cards no signature would release are now on the plan's `cards_rewrite` (reason "
+        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`), each once. "
+        "`signed_later`: how many cards released on "
         "claims nobody had signed are signed now. The script's last line fetches the whole "
         "bank's bundle, which `claims-search` reads; `bundle` says whether it is there (issue "
         "#801). Writes nothing to the publish set. With "
