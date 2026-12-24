@@ -43,6 +43,7 @@ from .claims_checks import (
     checks_cited,
     checks_compose,
     checks_listed,
+    checks_read_differently,
     checks_readings,
     checks_submission,
 )
@@ -1183,7 +1184,12 @@ def _write_claims_out(work, info, st, today):
         }
         if held:
             part["held"] = held
-        if part["claims"] or part["readings"] or held:
+        # those the checker read differently, whether or not its words made a reading: a search
+        # while grading gives none of them (claims_search.py)
+        doubted = checks_read_differently(folder, sealed, bank)
+        if doubted:
+            part["doubted"] = doubted
+        if part["claims"] or part["readings"] or held or doubted:
             own["parts"][sealed] = part
     return (
         out,
