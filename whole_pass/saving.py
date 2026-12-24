@@ -70,7 +70,9 @@ def inputs_of(run):
 
 
 def _git(folder, *args):
-    done = subprocess.run(["git", "-C", folder, *args], capture_output=True)
+    # as `filing.py` asks about the clone: for this folder, whatever the session has set
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", "-C", folder, *args], capture_output=True, env=env)
     if done.returncode:
         said = done.stderr.decode("utf-8", "replace").strip().split("\n")[-1]
         raise SystemExit("git %s: %s" % (args[0], said))
