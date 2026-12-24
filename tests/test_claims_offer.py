@@ -175,6 +175,23 @@ def test_a_claim_under_open_dispute_is_offered_or_named_every_one():
     assert "c0500" in ids(got) and "c0500" not in named(more, "disputed")
 
 
+def test_a_claim_both_contested_and_under_dispute_is_named_past_the_likest_contested_too():
+    rows = [made(n) for n in range(300)]
+    rows += [made(400 + n, "CARD-01a#1", standing="contested") for n in range(20)]
+    doubt = {"by": "dr", "note": "Not so."}
+    rows += [made(500, standing="contested", dispute=doubt, text="Kettles %d.")]
+    got, more = offer(rows)
+    assert "c0500" not in ids(got) + [c["id"] for c in more["contested"]["likest"]]
+    assert named(more, "disputed") == ["c0500"]
+
+
+def test_a_signed_statement_without_a_dose_or_figure_is_named_too():
+    rows = [made(n, "CARD-01a#1", "Sprockets need grease on day %d.") for n in range(300)]
+    rows += [made(400, "CARD-01a#1", "Kettles sing, %d.", tier=3, standing="signed")]
+    got, more = offer(rows)
+    assert "c0400" not in ids(got) and named(more, "signed") == ["c0400"]
+
+
 def test_the_doses_thresholds_and_contraindications_left_out_are_counted():
     rows = [made(n, "CARD-01a#1", "Sprockets need grease on day %d.") for n in range(30)]
     rows += [made(100 + n, kind="dose", text="Kettles take %d ml.") for n in range(4)]
