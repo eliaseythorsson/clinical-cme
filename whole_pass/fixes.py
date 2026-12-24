@@ -111,6 +111,7 @@ class Fixes:
                 self.refuse(row["unit"], None, row["new"].get("statement"), bad)
                 return
             claim.pop("gate", None)
+            self.note(row["unit"], claim["id"], claim)
             self.amend[claim["id"]] = {"doc": doc, "new": claim}
             self.n["new"] += 1
             return
@@ -200,6 +201,14 @@ class Fixes:
             bad = [b for b in bad if "is not in this unit" not in b]
             if bad:
                 self.refuse(unit, cid, claim["statement"], bad)
+            else:
+                self.note(unit, cid, claim)
+
+    def note(self, unit, cid, claim):
+        doc = self.meta["units"][unit]["doc"]
+        for x in self.of(doc).notes(unit, claim):
+            self.n["notes"] += 1
+            self.said.append("NOTE %s: %s" % (cid, x))
 
     def refuse(self, unit, cid, statement, why):
         self.n["refused"] += 1

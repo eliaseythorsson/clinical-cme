@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+"""The checks of the whole-guideline pass before an agent reads (#828; `whole_pass/lint.py`,
+`checker.py`): a failure can be acted on without counting lines, and a script's doubt is a note
+that stops nothing. Through the real commands on invented material."""
+
+import json
+import sqlite3
+
+import pytest
+
+from test_evidence import ei
+from test_whole_claims import DOSE, PLAIN, batch  # noqa: F401
+from test_whole_filing import bank_file, fix, fix_file, settled
+from whole_pass import base, checker, lint
+
+pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
+
+ELSEWHERE = dict(DOSE, statement="In adults short of widgets, sprocketol is stopped after 60 days.")
+
+
+def test_a_failure_names_the_claim_the_words_and_the_page(batch, capsys):  # noqa: F811
+    batch.units()
+    copied = "Remember that pulley wear is graded by the depth of grooves along the outer rim."
+    assert batch.read(DOSE, dict(DOSE, statement=copied)) == 1
+    (line,) = [x for x in capsys.readouterr().out.splitlines() if "FAIL" in x]
+    assert 'line 2 "Remember that pulley wear is graded by t..." p. 2 FAIL' in line
+    assert '"pulley wear is graded by the depth of grooves along the outer rim"' in line
+    assert "from p. 2 of the guideline" in line or "from p. 3 of the guideline" in line
+
+
+def test_a_figure_with_its_interval_is_one_word():
+    one = checker.own_words("a ratio of 0.80 (95% CI 0.70 to 0.91) for jams")
+    assert one == checker.own_words("a ratio of 0·80, 95% confidence interval 0·70-0·91 for jams")
+    assert len(one) == 6
+    assert one != checker.own_words("a ratio of 0.80 (95% CI 0.70 to 0.92) for jams")
+    assert "80" not in one and checker.own_words("5 to 10 days") == ["5", "to", "10", "days"]
+
+
+@pytest.mark.parametrize(
+    "statement, fails",
+    [
+        ("Rust doubled jams: ratio 2.00 (95% CI 1.50 to 2.60), whatever the lever.", False),
+        ("In the trial rust doubled jams in brass levers, ratio 2.00 (95% CI 1.50 to 2.60).", True),
+    ],
+)
+def test_an_interval_alone_is_no_copied_sentence(batch, tmp_path, statement, fails):  # noqa: F811
+
+    page = "In the trial rust doubled jams in brass levers, ratio 2.00 (95% CI 1.50 to 2.60)."
+    db = sqlite3.connect(batch.index_dir + "/library.db")
+    db.execute("update passages set text=? where locator='p. 2'", (page,))
+    db.commit()
+    db.close()
+    batch.units()
+    line = dict(DOSE, statement=statement, kind="trial_result")
+    assert batch.read(line) == (1 if fails else 0)
+
+
+def test_a_copied_run_over_the_end_of_a_page_is_found(batch, capsys):  # noqa: F811
+    batch.units()
+    of = checker.checkers(str(batch.folder), batch.index_dir, "2031-01-01")("D000")
+    end = " ".join(checker.own_words(of.lib.pages(0)[1])[-4:])
+    begin = " ".join(checker.own_words(of.lib.pages(0)[2])[:4])
+    assert of.shared("D000", end + " " + begin) == [(end + " " + begin, 2)]
+
+
+def test_a_doubt_of_a_script_is_a_note_with_the_page_that_holds_the_figure(batch, capsys):  # noqa: F811
+    (batch.folder.parent / "pics" / "D000").mkdir(parents=True)
+    page = batch.folder.parent / "pics" / "D000" / "p3.v.md"
+    page.write_text("duration = 60 days", encoding="utf-8")
+    batch.units()
+    vague = "In adults short of widgets, sprocketol is stopped when rust is seen."
+    assert batch.read(ELSEWHERE, dict(DOSE, statement=vague, kind="threshold")) == 0
+    out = capsys.readouterr().out
+    assert "note: 60 is not on p. 2; it stands on p. 3." in out
+    assert "names no figure" in out and len(batch.rows("r1/D000-01.jsonl")) == 2
+    page.unlink()
+    batch.read(ELSEWHERE)
+    assert "60 is not on p. 2; it stands nowhere in the document." in capsys.readouterr().out
+
+
+def test_the_question_stands_beside_each_claim_under_a_point(batch, capsys):  # noqa: F811
+    batch.to_review(DOSE, PLAIN)
+    out = capsys.readouterr().out
+    asked = out.index("WID-01a#1 Which dose of sprocketol to start")
+    assert out.index('"In adults short of widgets, sprocketol i..."', asked) > asked
+    assert "Rust on the lever" not in out[asked:]  # it stands under no point
+    sheet = (batch.folder / "sheets" / "D000-01.1.A.txt").read_text(encoding="utf-8")
+    assert sheet.count("the point asks: Which dose of sprocketol to start") == 1
+
+
+def test_a_reviewers_own_claims_are_looked_at_too(batch, capsys):  # noqa: F811
+    batch.to_review(DOSE)
+    batch.votes(1, "A", {"n": 1, "v": "ok"}, {"new": ELSEWHERE})
+    args = ("--round", 1, "--reviewer", "A", batch.unit)
+    capsys.readouterr()
+    assert batch.run("verdicts", *args, bp=True, index=True) == 0
+    assert (
+        '"In adults short of widgets, sprocketol i...": 60 is not on p. 2'
+        in capsys.readouterr().out
+    )
+    long = dict(ELSEWHERE, page=9)
+    batch.votes(1, "A", {"n": 1, "v": "ok"}, {"new": long})
+    assert batch.run("verdicts", *args, bp=True, index=True) == 1
+    assert 'added fact 1 "In adults short of widgets' in capsys.readouterr().out
+
+
+def test_corrections_and_filing_look_again(batch, capsys):  # noqa: F811
+    settled(batch, DOSE)
+    cid = batch.finals()[0]["id"]
+    fix_file(batch, "a.jsonl", {"id": cid, "to": {"statement": ELSEWHERE["statement"]}})
+    capsys.readouterr()
+    assert fix(batch, "--write") == 0
+    assert "NOTE %s: 60 is not on p. 2" % cid in capsys.readouterr().out
+    assert batch.file() == 0 and len(base.load(str(bank_file(batch)))) == 1
+    assert json.loads(capsys.readouterr().out)["filed"]["with a note"] == 1
+    assert batch.rows("filed/D000.notes.jsonl")[0]["id"] == cid
+
+
+class NoPages:
+    def of(self, doc):
+        return {2: {"5"}}
+
+
+@pytest.mark.parametrize(
+    "statement, kind, hit",
+    [
+        ("Follow WS 4711 and give 5 mg.", "dose", None),  # a figure of the guideline's name
+        ("Give 5 mg since 2031.", "dose", None),  # a year
+        ("Give 50 mg.", "dose", "number"),
+        ("Give 50 mg.", "epidemiology", None),
+        ("Offer it for 7 days.", "recommendation", "amount"),
+        ("Offer it when 7% are rusty.", "recommendation", None),
+        ("Check the lever yearly.", "threshold", None),
+        ("Act from stage II rust.", "threshold", None),
+        ("Act when rust is seen.", "threshold", "no_figure"),
+    ],
+)
+def test_what_each_check_names(statement, kind, hit):
+    claim = {
+        "statement": statement,
+        "kind": kind,
+        "locator": "p. 2",
+        "source": {"title": "WS 4711"},
+    }
+    assert [n for n, _, _ in lint.notes("D000", claim, NoPages())] == ([hit] if hit else [])
