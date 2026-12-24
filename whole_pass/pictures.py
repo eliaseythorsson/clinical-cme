@@ -66,7 +66,6 @@ WRITTEN += " transcription)"
 LOST_TEXT = "[running text lost from the first reading]"
 NOTHING = "NOTHING CLINICAL"
 BESIDE = "---- BESIDE THE TABLES: running text of p. %d (for the conditions; write nothing from it alone)"
-SHARED = "FOR EVERY ROW:"  # what a table prints once and means for all its rows
 FEW = 60  # words after a table's caption below which the table itself is not there
 
 CAPTION = re.compile(
@@ -75,13 +74,25 @@ CAPTION = re.compile(
     re.I | re.M,
 )
 IN_A_SENTENCE = re.compile(r"[a-z,;)]")  # "Table 3 lists ...": no caption
+# asked of the title alone: a note under a table of doses may well say "Abbreviations: ..."
 NOT_FOR_US = re.compile(
-    r"evidence profile|GRADE|forest plot|funnel plot|kaplan|survival curve|PRISMA|search strategy"
-    r"|study selection|risk of bias|abbreviations",
+    r"evidence profile|(?-i:GRADE) (?:evidence|profile|summary|approach|methodology)|forest plot"
+    r"|funnel plot|kaplan|survival curve|PRISMA|search strategy|study selection|risk of bias"
+    r"|^(?:list of |common )?abbreviations",
     re.I,
 )
+TITLE = re.compile(
+    r"(?:[^\n.]|\.(?=\S))+(?:\n(?![ \t]*\n)(?:[^\n.]|\.(?=\S))+)?"
+)  # two lines at most
 ROW = re.compile(r"^\s*(?:[-*•]\s*)?(?P<head>[^=]+?): (?P<cells>.+ = .+)$")
 WARNING = re.compile(r"contra-?indicat", re.I)
+SHARED_LINE = re.compile(
+    r"^\s*(?:[-*•]\s+)?(?:\*\*|__)?FOR EVERY ROW(?:\*\*|__)?\s*:?(?:\*\*|__)?\s*(?P<what>.*?)\s*$",
+    re.I,
+)
+MARKUP = re.compile(r"^[\s#*_•-]+")  # of a caption in a transcription: "**Table 3. ...**"
+ENTRY = re.compile(r"^\s*[-*•]\s+\S| = |->|→|^[^:]{1,80}: .*\d")  # a row or branch, however written
+A_NOTE = re.compile(r"^(?:abbreviations?|foot ?notes?|notes?|source|key)\b", re.I)
 AS_ABOVE = re.compile(r"\b(?:as above|see above|ditto|same as (?:above|before))\b", re.I)
 
 
@@ -130,7 +141,8 @@ def missing_content(text):
     for n, m in enumerate(caps):
         end = caps[n + 1].start() if n + 1 < len(caps) else len(text)
         rest = text[m.end() : end]
-        if IN_A_SENTENCE.match(m.group(2)) or NOT_FOR_US.search(rest[:200]):
+        title = TITLE.match(rest)
+        if IN_A_SENTENCE.match(m.group(2)) or (title and NOT_FOR_US.search(title.group())):
             continue
         if m.group(1).lower() not in ("table", "box") or len(rest.split()) < FEW:
             out.append(m.group(1).lower())
@@ -141,10 +153,8 @@ def list_captions(run, folder, pages_of):
     """Puts such pages of a batch on the list, unless somebody has looked at them before. Returns
     how many. `pages_of(doc)`: the text of each page of a document, from page 1."""
     path = os.path.join(run, "pics", "list.jsonl")
-    known = load(path)
-    seen = {(r["doc"], r["page"]) for r in known}
-    seen |= {(r["doc"], r["page"]) for r in load(os.path.join(run, "pics", "leftjudged.jsonl"))}
     meta, new = read_json(os.path.join(folder, "meta.json"), {"docs": {}, "units": {}}), []
+    seen = looked_at(run)
     for doc, d in sorted(meta["docs"].items()):
         pages = pages_of(doc)
         for page in sorted(p for u in d["units"] for p in meta["units"][u]["pages"]):
@@ -152,9 +162,20 @@ def list_captions(run, folder, pages_of):
                 continue
             row = {"doc": doc, "tag": d["tag"], "page": page, "what": "table or figure"}
             new.append(dict(row, why="a caption without its content", worth=1, layer=False))
-    if new:
-        write_lines(path, [json.dumps(r, ensure_ascii=False) for r in known + new])
+    if not new:
+        return 0
+    with locked(os.path.join(run, "pics", "lock")):  # another may have added pages meanwhile
+        seen = looked_at(run)
+        new = [r for r in new if (r["doc"], r["page"]) not in seen]
+        rows = load(path) + new
+        write_lines(path, [json.dumps(r, ensure_ascii=False) for r in rows])
     return len(new)
+
+
+def looked_at(run):
+    """{(doc, page)} of the pages on the list, and of those judged to need no transcription."""
+    names = ("list.jsonl", "leftjudged.jsonl")
+    return {(r["doc"], r["page"]) for n in names for r in load(os.path.join(run, "pics", n))}
 
 
 def held_back(run, folder, meta, wanted=None):
@@ -208,7 +229,7 @@ def tables_of(lines):
     """The numbers of the lines of each table or figure: a caption begins the next."""
     out = [[]]
     for n, line in enumerate(lines):
-        if CAPTION.match(line) and out[-1]:
+        if CAPTION.match(MARKUP.sub("", line)) and out[-1]:
             out.append([])
         out[-1].append(n)
     return out
@@ -220,24 +241,35 @@ def bare_rows(lines):
     out = []
     for table in tables_of(lines):
         rows = {n: cells_of(lines[n]) for n in table}
-        have = {n for n, cells in rows.items() if any(WARNING.match(k) for k in cells)}
-        columns = {k for n in have for k in rows[n] if not WARNING.match(k)}
+        have = {n for n, cells in rows.items() if any(WARNING.search(k) for k in cells)}
+        columns = {k for n in have for k in rows[n] if not WARNING.search(k)}
         out += [n for n in rows if n not in have and columns & set(rows[n])]
     return out
 
 
+def shared_and_rows(lines, table):
+    """([number of a line that speaks of every row], [numbers of the rows and branches])."""
+    shared = [n for n in table if SHARED_LINE.match(lines[n])]
+    rows = []
+    for n in table:
+        plain = MARKUP.sub("", lines[n])
+        other = n in shared or CAPTION.match(plain) or A_NOTE.match(plain)
+        if ENTRY.search(lines[n]) and not other:
+            rows.append(n)
+    return shared, rows
+
+
 def every_row(text):
-    """The text with what a table prints once for all its rows on each of them, and a word where a
-    row lacks the contraindications that its table has."""
+    """The text with what a table prints once for all its rows on each of them, wherever in the
+    table it stands, and a word where a row lacks the contraindications that its table has."""
     lines = text.split("\n")
     bare = set(bare_rows(lines))
     for table in tables_of(lines):
-        shared = []
+        shared, rows = shared_and_rows(lines, table)
+        said = [SHARED_LINE.match(lines[n]).group("what").rstrip("*_") for n in shared]
         for n in table:
-            if lines[n].strip().startswith(SHARED):
-                shared.append(lines[n].strip()[len(SHARED) :].strip())
-            elif " = " in lines[n]:
-                lines[n] += "".join(" [every row: %s]" % s for s in shared)
+            if n in rows:
+                lines[n] += "".join(" [every row: %s]" % s for s in said if s)
             if n in bare:
                 lines[n] += " [contraindications not transcribed for this row: open the picture]"
     return "\n".join(lines)
@@ -253,6 +285,19 @@ def written_badly(text):
         % (n + 1)
         for n in bare_rows(lines)
     ]
+    for table in tables_of(lines):
+        shared, rows = shared_and_rows(lines, table)
+        for n in shared:
+            if not SHARED_LINE.match(lines[n]).group("what"):
+                bad.append("line %d: write what holds for every row on this same line" % (n + 1))
+            elif not rows:
+                bad.append("line %d: no row of its table is seen; begin each with `- `" % (n + 1))
+            elif rows[0] < n < rows[-1]:
+                bad.append(
+                    "line %d: it stands between rows; put it under the title of its table, and give"
+                    " each table its number (`Table 2b. ...`), or write it on the rows it holds for"
+                    % (n + 1)
+                )
     bad += ["line %d: say it in full" % n for n, x in enumerate(lines, 1) if AS_ABOVE.search(x)]
     look = [(n, units_check.reasons(x)) for n, x in enumerate(lines, 1)]
     return bad, ["line %d: %s" % (n, "; ".join(why)) for n, why in look if why]
