@@ -113,6 +113,28 @@ def dropped(old, new):
     return exact, turns, [w for w in gone if w not in exact and w not in turns]
 
 
+def same_words(a, b):
+    """Whether two statements say the same in the same words in the same order, fillers and plurals
+    aside. One that adds "with a raised potassium" is another fact, not a fuller one."""
+    return telling(a) == telling(b) != ()
+
+
+def telling(text):
+    """The words of a statement in their order, fillers left out."""
+    return tuple(w for w in words_of(text) if w not in FILLER)
+
+
+def near(statement, others, most=3, share=0.6):
+    """The claims of `others` that hold most of a statement's words, or it most of theirs."""
+    mine, found = set(words_of(statement)) - FILLER, []
+    for c in others:
+        words = set(words_of(c["statement"])) - FILLER
+        small = min(len(mine), len(words))
+        if small and len(mine & words) >= share * small:
+            found.append((-len(mine & words) / small, c["id"], c))
+    return [c for _, _, c in sorted(found, key=lambda x: x[:2])[:most]]
+
+
 def strengths(text):
     """{way of grading: {strengths}} that a statement names."""
     out = {}

@@ -4113,8 +4113,31 @@ CHECK_INVERSIONS = [
     ),
     (
         "check: a host's wait bounds each read only",
-        "            elif now - started >= wait:  # the whole request, not only each read on the line\n                running.remove(job)\n",
+        "            elif time.monotonic() - started >= wait:  # the whole request, not each read only\n                running.remove(job)\n",
         "",
+    ),
+    (
+        "check: the clock read before the answers, not after",
+        (
+            "        for job in list(running):\n"
+            "            at, box, started = job\n"
+            "            if box:\n"
+            "                outcomes[at] = box[0]\n"
+            "                running.remove(job)\n"
+            "            elif time.monotonic() - started >= wait:  # the whole request, not each read only\n"
+            "                running.remove(job)\n"
+            "        now = time.monotonic()  # read after the answers: time may have passed in reading them\n"
+        ),
+        (
+            "        now = time.monotonic()\n"
+            "        for job in list(running):\n"
+            "            at, box, started = job\n"
+            "            if box:\n"
+            "                outcomes[at] = box[0]\n"
+            "                running.remove(job)\n"
+            "            elif time.monotonic() - started >= wait:  # the whole request, not each read only\n"
+            "                running.remove(job)\n"
+        ),
     ),
     ("check: a host asked after the deadline", "        if now >= end:\n            break\n", ""),
     (
