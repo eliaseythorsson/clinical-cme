@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: MIT
+"""Issue #773: in a round not written claims first, a card on a dose, a threshold or another figure
+is read by one helper only, the round's checker. It goes to the learner once the checker of a later
+round, another helper, has read it alike in its source. The refusals come first. Placeholders only,
+never guideline text."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from examples import cme
+from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, card, closed, kit_c, kit_q, verdicts
+from test_deck import SUMMARY, URL, close, page_round
+from test_keys import play
+from test_requested_cards import ask
+from test_turn import Turns
+from test_turn import at as clock
+from test_turn import play as play_turns
+from test_unsigned_cards import CASE, OTHER, cards_of, ledger
+from test_work_folder import Round
+
+DAY = cme.parse_date("2026-12-22")
+FACT = "ferritin/iron-deficiency/threshold"
+CUT = "Stop widgetol in adults when the torque is above {{c1::5.5 mmol/L}}."
+CONTEXT = "When a widget hums."
+EARLIER = "widget/humming/torque"
+AGREES = {"figures": [{"n": "5.5", "sign": ">", "unit": "mmol/L"}], "who": "adults on widgetol"}
+
+
+def held(fact=EARLIER, rnd="S0000", **more):
+    c = dict.fromkeys(cme.CARD_SHAPE)
+    c.update(fact=fact, cloze=CUT, context=CONTEXT, source=CHECKED_SOURCE, date="2021", tags=["X"])
+    c.update(status="verified", topic="HEME-01", session=rnd, update=False, item="Q1")
+    return dict({"card": c, "round": rnd, "since": "2026-12-20", "tries": 0}, **more)
+
+
+def with_figure(rnd, **fields):
+    """The round played, its first card on a figure, every card verified by its checker."""
+    play(rnd)
+    first = card("Q1", FACT, **dict({"cloze": CUT, "context": CONTEXT}, **fields))
+    rnd.write("kit_questions.md", kit_q(first, Q_CARDS[1]))
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    for name in ("evidence_questions.md", "evidence_case.md"):
+        rnd.write(name, verdicts(FACT, OTHER, CASE))
+    return rnd
+
+
+def seeded(rnd, *entries, **config):
+    path = Path(rnd.store("data", "state.json"))
+    st = json.loads(path.read_text(encoding="utf-8"))
+    st["cards_reread"] = list(entries)
+    st["config"].update(config)
+    path.write_text(json.dumps(st), encoding="utf-8")
+    return rnd
+
+
+def answered(rnd, **line):
+    """What the round's checker wrote of the one earlier card it was handed."""
+    row = dict({"id": "card-S0000-widget-humming-torque"}, **line)
+    rnd.write(cme.CARDS_READ, json.dumps(row) + "\n")
+    return rnd
+
+
+def facts(rnd):
+    return [c["fact"] for c in cards_of(rnd)]
+
+
+# ---- one reader is not enough ------------------------------------------------------------------------
+
+
+def test_a_card_on_a_figure_its_own_checker_verified_is_kept_back(tmp_path):
+    rnd = Round(tmp_path).setup()
+    out = with_figure(rnd).save()
+    assert out["cards"]["released"] == 2 and out["cards"]["second_reading"] == 1
+    assert sorted(facts(rnd)) == sorted([OTHER, CASE])
+    st = ledger(rnd)
+    (e,) = st["cards_reread"]
+    assert e["card"]["fact"] == FACT and e["round"] == "S0001" and "read" not in e
+    assert FACT not in st["card_facts"]
+    assert any("second helper" in w and CUT[:12] not in w for w in out["warnings"])
+    assert rnd.save()["cards"] == out["cards"] and ledger(rnd)["cards_reread"] == [e]
+    assert "torque" not in Path(closed(rnd)["cards"]["anki"]).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"cloze": "Give widgetol {{c1::5 mg}} daily."},
+        {"cloze": "Give {{c1::widgetol}} at 5 mg daily."},
+        {"cloze": "Give {{c1::half a tablet}} of widgetol."},
+        {"cloze": "Tune it when the share is {{c1::below 40%}}."},
+        {"cloze": "Give {{c1::widgetol}} first.", "context": "The dose is 5 mg."},
+    ],
+)
+def test_what_counts_as_a_figure(said):
+    c = dict(held()["card"], **said)
+    assert cme.card_has_figure(c)
+    assert not cme.card_has_figure(dict(c, cloze="Give {{c1::widgetol}} first.", context="A hum."))
+
+
+def test_the_same_helper_twice_is_one_reading(tmp_path):
+    """The round's own checker answers for the round's own card: never asked, never taken."""
+    st = {"cards_reread": [held(rnd="S0001")], "config": {}}
+    assert cme.cards_to_read(st, "S0001") == []
+    assert cme.write_cards_to_read(str(tmp_path), st, "S0001") is None
+    row = {"id": "card-S0001-widget-humming-torque", "verdict": "confirmed", "reading": AGREES}
+    (tmp_path / cme.CARDS_READ).write_text(json.dumps(row), encoding="utf-8")
+    cme.take_card_readings(str(tmp_path), st, "S0001", DAY)
+    assert st["cards_reread"] == [held(rnd="S0001")]
+    marked = {"cards_reread": [held(rnd="S0001", read="2026-12-22")], "config": {}}
+    assert cme.release_reread(marked, "S0001", DAY, lambda e: False) == []
+
+
+@pytest.mark.parametrize(
+    "line, left",
+    [
+        ({"verdict": "changed", "says": "x"}, 0),
+        ({"verdict": "overstated", "says": "x"}, 0),
+        ({"verdict": "confirmed", "reading": dict(AGREES, who="children on widgetol")}, 0),
+        (
+            {
+                "verdict": "confirmed",
+                "reading": dict(AGREES, figures=[dict(AGREES["figures"][0], sign="<")]),
+            },
+            0,
+        ),
+        (
+            {
+                "verdict": "confirmed",
+                "reading": dict(AGREES, figures=[dict(AGREES["figures"][0], unit="mg/dL")]),
+            },
+            0,
+        ),
+        ({"verdict": "confirmed"}, 1),  # no reading written: asked again
+        ({"verdict": "unreachable", "tried": "x"}, 1),
+        ({"verdict": "yes"}, 1),
+    ],
+)
+def test_a_second_reading_that_does_not_agree_releases_nothing(tmp_path, line, left):
+    rnd = seeded(Round(tmp_path).setup(), held())
+    answered(with_figure(rnd), **line).save()
+    assert EARLIER not in facts(rnd)
+    kept = [e for e in ledger(rnd)["cards_reread"] if e["round"] == "S0000"]
+    assert len(kept) == left and all(e["tries"] == 1 and "read" not in e for e in kept)
+
+
+def test_a_source_nobody_can_open_is_tried_three_times_and_the_card_dropped(tmp_path):
+    st, seen = {"cards_reread": [held()], "config": {}}, []
+    for n in range(1, 5):
+        (tmp_path / cme.CARDS_READ).write_text("", encoding="utf-8")
+        cme.take_card_readings(str(tmp_path), st, "S%04d" % n, DAY)
+        seen.append(len(st["cards_reread"]))
+    assert seen == [1, 1, 0, 0]
+
+
+def test_a_learner_who_requires_signatures_gets_no_such_card(tmp_path):
+    rnd = Round(tmp_path).setup(config={"signed_only": True})
+    out = with_figure(rnd).save()
+    assert sorted(facts(rnd)) == sorted([OTHER, CASE]) and not ledger(rnd).get("cards_reread")
+    assert any("requires a physician's signature" in w for w in out["warnings"])
+    st = {"cards_reread": [held(read="2026-12-22")], "config": {"signed_only": True}}
+    assert cme.release_reread(st, "S0002", DAY, lambda e: False) == []
+
+
+# ---- two helpers agree -------------------------------------------------------------------------------
+
+
+def test_the_next_rounds_checker_releases_it_and_its_source_line_says_nobody_signed(tmp_path):
+    rnd = seeded(Round(tmp_path).setup(), held())
+    answered(with_figure(rnd), verdict="confirmed", reading=AGREES)
+    out = rnd.save()
+    assert out["cards"]["read_twice"] == 1 and out["cards"]["second_reading"] == 1
+    (c,) = [c for c in cards_of(rnd) if c["fact"] == EARLIER]
+    assert c["signed"] is False and c["session"] == "S0001" and c["released"]
+    assert ledger(rnd)["card_facts"][EARLIER] == ["S0001"]
+    again = rnd.save()  # a save run again gives the same cards
+    assert again["cards"] == out["cards"] and facts(rnd).count(EARLIER) == 1
+    anki = Path(closed(rnd)["cards"]["anki"]).read_text(encoding="utf-8")
+    (row,) = [x for x in anki.splitlines() if "torque" in x]
+    assert "No physician has signed this fact." in row
+
+
+def test_a_fact_the_learner_has_or_deleted_meanwhile_is_not_released(tmp_path):
+    st = {"cards_reread": [held(read="2026-12-22")], "config": {}}
+    assert cme.release_reread(st, "S0002", DAY, lambda e: True) == [] == st["cards_reread"]
+
+
+def test_a_card_read_twice_is_not_pushed_out_by_a_new_one_on_its_fact():
+    st = {"cards_reread": [held(read="2026-12-22")], "config": {}}
+    go, n = cme.hold_unread(st, "S0002", [held()["card"]], lambda c: False, DAY)
+    assert (go, n) == ([], 1) and st["cards_reread"] == [held(read="2026-12-22")]
+
+
+def test_a_requested_card_on_a_figure_waits_too(tmp_path):
+    rnd = Round(tmp_path).setup()
+    play(rnd)
+    ask(rnd, card("Q1", "widget/asked/dose", cloze=CUT), checked=["widget/asked/dose"])
+    rnd.save()
+    assert facts(rnd) == []
+    assert [e["card"]["fact"] for e in ledger(rnd)["cards_reread"]] == ["widget/asked/dose"]
+    ask(  # asked for in the reflection turn, after the save
+        rnd,
+        card("Q1", "widget/asked/dose", cloze=CUT),
+        card("Q1", "widget/asked/limit", cloze=CUT.replace("5.5", "6.5")),
+        checked=["widget/asked/dose", "widget/asked/limit"],
+    )
+    closed(rnd)
+    assert facts(rnd) == []
+    kept = [e["card"]["fact"] for e in ledger(rnd)["cards_reread"]]
+    assert kept == ["widget/asked/dose", "widget/asked/limit"]
+
+
+@pytest.mark.parametrize("home", ["own", "page"])
+def test_the_deck_is_told_and_an_older_deck_page_says_it_in_the_source(tmp_path, home):
+    rnd = page_round(tmp_path, home=home, cards_reread=[held()])
+    answered(rnd, verdict="confirmed", reading=AGREES).save()
+    close(rnd, {"url": URL, "summary": SUMMARY} if home == "own" else None)
+    folder = "deck" if home == "own" else "publish"
+    sent = rnd.read_json(folder, "cards", "S0001.json")["cards"]
+    (c,) = [c for c in sent if c["fact"] == EARLIER]
+    assert c["signed"] is False
+    assert ("No physician has signed this fact." in c["source"]) is (home == "own")
+
+
+# ---- who is handed them ------------------------------------------------------------------------------
+
+
+def test_the_first_checker_of_a_round_is_handed_the_list_and_no_other(tmp_path):
+    t = Turns(tmp_path).setup()
+    seeded(t, held())
+    outs = play_turns(t, until="asked")
+    checkers = [h for h in outs["sent_first"]["next"]["helpers"] if h["role"] == "checker"]
+    assert "figure_readings.md" in checkers[0]["brief"] and cme.CARDS_READ in checkers[0]["brief"]
+    assert not any(cme.CARDS_READ in h["brief"] for h in checkers[1:])
+    assert "widget" not in checkers[0]["brief"]
+    (row,) = [json.loads(x) for x in Path(t.p(cme.CARDS_TO_READ)).read_text().splitlines()]
+    assert row["statement"] == "Stop widgetol in adults when the torque is above 5.5 mmol/L."
+
+
+def test_a_key_on_a_figure_is_read_again_before_it_is_marked(tmp_path):
+    t = Turns(tmp_path).setup()
+    play_turns(t, until="asked")
+    sealed = Path(t.p("sealed_questions.md"))
+    text = sealed.read_text(encoding="utf-8")
+    assert cme.keys_read_once(t.path, "sealed_questions.md") == []
+    sealed.write_text(
+        text.replace("Correct: B.", "Correct: B. Stop above 5.5 mmol/L.", 1), encoding="utf-8"
+    )
+    assert cme.keys_read_once(t.path, "sealed_questions.md") == ["Q1"]
+    out = t.turn("--label", "answer", "--at", clock("08:10"), input="Q1 a, Q2 b, Q3 c")
+    assert "The key of Q1 rests on a dose" in out["next"]["verify"]
+    # a round checked claims first says so itself
+    t.write("evidence_questions.md", cme.CHECKS_HEADER + "\n")
+    assert cme.keys_read_once(t.path, "sealed_questions.md") == []
