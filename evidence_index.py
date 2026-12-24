@@ -42,10 +42,16 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         The build screens what it read (issues #684 to #686, `screen_passages`): a control
         character (what a PDF font without a mapping leaves where a sign stood) becomes the
         mark `LOST`, never a guess at the sign; of a passage with much such text what is
-        readable is kept (`readable_part`), and one that is mostly such text is left out; so is a passage that repeats another of its document. The summary counts them
+        readable is kept (`readable_part`), and one that is mostly such text is left out; so is a
+        passage that repeats another of its document. The summary counts them
         (`screen`) and lists under `check` the documents with lost characters before a
         number, the documents with a tag and no year, and two documents that share a large
-        part of their long passages (`shared_passages`). The summary names its files without
+        part of their long passages (`shared_passages`).
+        `evidence_text.py` beside this file makes a PDF's text whole (issue #823): the signs its
+        fonts lost, by the library folder's `_rows/_signs.jsonl` (`sign_survey.py` writes it),
+        the corrections printed elsewhere in the document, shown with the page they change, and
+        the pages where the PDF has running text that no passage holds (the summary's `text`;
+        `docs/personal-library.md`). The summary names its files without
         their folders.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
@@ -446,7 +452,8 @@ def screen_passages(found):
     becomes LOST (`mark_lost`): which sign it stood for is never guessed. A passage that then
     repeats, word for word, one already kept of this document is left out. `counts` holds only
     what is not zero: `lost` (`characters`, the `passages` that hold them and how many stand
-    directly `before_number`), `unreadable_dropped`, `unreadable_cut` (kept in part), `repeats_dropped`, `short` (kept passages
+    directly `before_number`), `unreadable_dropped`, `unreadable_cut` (kept in part), `repeats_dropped`,
+    `short` (kept passages
     under SHORT_PASSAGE characters). Counts only, never wording."""
     kept, seen = [], set()
     lost = {"characters": 0, "passages": 0, "before_number": 0}
@@ -2788,7 +2795,8 @@ def screen_summary(docs, shared):
     of a kind). `screen`: the characters lost at extraction
     (`lost`: documents, passages, characters, how many directly before a number, and the rows
     that hold one), the unreadable passages left out per document, those kept without their
-    unreadable part (`unreadable_cut`, where there are any), the repeats left out, the figures that read as another (`garbled`), the short passages kept. `check` gets a document
+    unreadable part (`unreadable_cut`, where there are any), the repeats left out, the figures that
+    read as another (`garbled`), the short passages kept. `check` gets a document
     with CHECK_LOST or more lost characters before a number, unreadable passages, a power of ten
     read flat, CHECK_SIGNS odd signs or a row with any of these; a document with a guideline tag and no
     year; and each pair of `shared` (`shared_passages`). Counts and file names, never wording."""
