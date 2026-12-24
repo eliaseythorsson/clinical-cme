@@ -693,15 +693,18 @@ def text_has_figure(text, year=0):
 
 
 def claim_holds(claim, reading, exact=False):
-    """What a text on `claim` is held to: [(`form`, (a form, its statement)) or (`signed` or `said`,
-    its statement)].
+    """What a text on `claim` is held to: [(`form`, (a form, its statement)) or (`signed`, `read` or
+    `said`, its statement)].
     `reading`: the form two readers gave of it as it stands, or None; `exact`: two reviewers of the
-    whole-library run called exactly this statement right (claim_read_in_run), as a signature does."""
+    whole-library run called exactly this statement right (claim_read_in_run). It is held as a
+    signed one, but for a card's context, which only a physician's signature frees (`read`)."""
     statement, form = str(claim.get("statement") or ""), read_form(reading)
     if not claim_needs_signature(claim):
         return [("said", statement)]
     out = [("form", (form, statement))] if form and explains(form, statement) is None else []
-    return out + ([("signed", statement)] if exact or claim.get("standing") == "signed" else [])
+    if claim.get("standing") == "signed":
+        return out + [("signed", statement)]
+    return out + ([("read", statement)] if exact else [])
 
 
 _EDITION = re.compile(  # the year of a text, not a number of the patient's

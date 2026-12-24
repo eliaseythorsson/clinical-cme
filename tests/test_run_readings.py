@@ -193,6 +193,24 @@ def test_a_text_on_it_brings_nothing_and_keeps_the_minus(said, text, goes):
     assert held and cme.text_holds([text or said], held) is goes
 
 
+@pytest.mark.parametrize(
+    "context, goes",
+    [
+        ("It is cleared by the kidney, so accumulation matters.", True),
+        ("First choice, not a last resort.", True),
+        ("The same in children.", False),
+        ("Never give it.", False),
+        ("The maximum is 20 mg.", False),
+    ],
+)
+def test_a_cards_context_explains_freely_but_does_not_turn_the_claim_round(context, goes):
+    """The two marks are no physician's signature, which alone frees the whole context."""
+    c = run_claim()
+    card = {"cloze": SAID, "context": context, "date": "2024"}
+    assert cme.card_holds(card, cme.claim_holds(c, None, True)) is goes
+    assert cme.card_holds(card, cme.claim_holds(dict(c, standing="signed"), None, True))
+
+
 def test_a_waiting_card_goes_once_its_claim_was_read_in_the_run(tmp_path):
     c = run_claim(checked="2026-12-01")
     card = one(made="2026-12-19", all=[CID + "@WID-01a"])
