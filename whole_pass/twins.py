@@ -15,7 +15,7 @@ import os
 
 from .alike import FILLER, words_of
 from .base import names_of, pc, read_json
-from .layout import bank_for
+from .layout import bank_for, write_lines
 from .state import document_settled, finals, of_document
 
 CLOSE = 0.75  # the share of the shorter claim's words that makes a pair worth comparing
@@ -47,6 +47,13 @@ def sheet(doc, pairs):
         lines.append("%d. a: [%s] %s" % (i, c["point"], c["statement"]))
         lines.append("   %s: [%s] %s" % (name, o["point"], o["statement"]))
     return "\n".join(lines) + "\n"
+
+
+def same_pairs(path):
+    """The numbers of the pairs a verdict file calls one fact; read it with `votes` first."""
+    with open(path, encoding="utf-8") as fh:
+        rows = [json.loads(x) for x in fh if x.strip()]
+    return {r["p"] for r in rows[1:] if r["v"] == "same"}
 
 
 def votes(path, pairs):
@@ -123,8 +130,7 @@ def make_twin_sheets(folder, bank, docs=()):
         if not document_settled(folder, meta, doc):
             continue
         pairs = twins(folder, doc, meta, bank)
-        with open(os.path.join(folder, "sheets", doc + ".T.txt"), "w", encoding="utf-8") as fh:
-            fh.write(sheet(doc, pairs))
+        write_lines(os.path.join(folder, "sheets", doc + ".T.txt"), sheet(doc, pairs).splitlines())
         n["documents"] += 1
         n["pairs"] += len(pairs)
         path = verdicts_of(folder, doc)

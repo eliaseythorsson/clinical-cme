@@ -7,7 +7,8 @@ a unit unsettled or a pair unjudged is refused whole. With `--useful-first`, onl
 physician acts on: every recommendation, dose, threshold and test accuracy, and of the rest those
 an agent sorted as "bank"; the others go to `filed/<doc>.held.jsonl`, checked and ready.
 `amend.jsonl` (made by `fixes`) holds the corrections: {"id": "...", "to": {...}},
-{"id": "...", "drop": true} or {"doc": "...", "new": {a whole claim}}.
+{"id": "...", "drop": true}, {"id": "...", "keep": true} (not left out for its twin) or
+{"doc": "...", "new": {a whole claim}}.
 
 **`--judged-on`**: the pairs of a document answer to the bank as it was when they were judged; the
 bank filed into may have changed since. Default: the batch's own `bank/`, else `judged_on` of the
@@ -25,7 +26,7 @@ from .base import names_of, pc, read_json, save
 from .layout import bank_for, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled
-from .twins import twins, verdicts_of, votes
+from .twins import same_pairs, twins, verdicts_of, votes
 
 
 def judged_bank(folder, bank, given=None):
@@ -36,14 +37,22 @@ def judged_bank(folder, bank, given=None):
     return own if os.path.isdir(own) else setting(run_of(folder), "judged_on") or bank
 
 
-def left_out(out, pairs, in_bank):
-    """(ids left out, ids that stay after all). A claim judged the same as one of the bank is left
-    out only when that one is really in the bank filed into: a twin that was held back, dropped or
+def left_out(out, same, in_bank):
+    """(ids left out, ids that stay after all). `same`: the pairs judged one fact. A claim is left
+    out only while another that was judged the same stands: one of the bank that is really in the
+    bank filed into, or one of the batch that is not left out itself. A twin that was held back or
     not filed yet must not take the fact with it."""
-    against = [(c["id"], o["id"]) for c, o, kind in pairs if kind == "bank" and c["id"] in out]
-    there = {c for c, o in against if o in in_bank}
-    lost = {c for c, o in against if o not in in_bank} - there
-    return out - lost, lost
+    twins_of = collections.defaultdict(list)
+    for c, o, kind in same:
+        twins_of[c["id"]].append((o["id"], kind))
+        if kind != "bank":
+            twins_of[o["id"]].append((c["id"], kind))
+    stay, lost = set(out), set()
+    for cid in sorted(out):
+        if not any(o in in_bank if k == "bank" else o not in stay for o, k in twins_of[cid]):
+            stay.discard(cid)
+            lost.add(cid)
+    return stay, lost
 
 
 def write_into(bank, by_sub):
@@ -93,7 +102,9 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
             if bad:
                 refused[d["tag"]] = ["sorting: " + b for b in bad]
                 continue
-        out, lost = left_out(out, pairs, in_bank)
+        numbers = same_pairs(verdicts_of(folder, doc)) if pairs else ()
+        out, lost = left_out(out, [pairs[p - 1] for p in sorted(numbers)], in_bank)
+        out -= {i for i in out if amend.get(i, {}).get("keep")}
         n["twin not in the bank"] += len(lost)
         n["twins"] += len(out)
         kept, twice = dedupe([c for c in claims if c["id"] not in out], of_document(held, d))

@@ -120,6 +120,25 @@ def test_a_job_nobody_did_is_handed_out_again(run, capsys):
     assert "ROLE: reader" in run.next("w2", capsys)
 
 
+def test_an_assignment_is_no_longer_than_an_agent_has_room_for(run, monkeypatch):
+    units = ["D000-%02d" % i for i in range(1, 6)]
+    meta = {"docs": {"D000": {"tag": TAG, "units": units, "pages": 5}}}
+    meta["units"] = {u: {"doc": "D000", "words": 9000, "code": "x", "pages": [1]} for u in units}
+    run.write("work/meta.json", json.dumps(meta))
+    assert jobs.take(str(run.folder), "w1")[2] == units[:2]  # 18,000 of 20,000 words
+    monkeypatch.setattr(jobs, "CAP", 100)
+    assert jobs.take(str(run.folder), "w2")[2] == units[2:3]  # one unit at least
+
+
+def test_a_sheet_of_other_claims_is_printed_again(run):
+    run.batch.to_review(DOSE, PLAIN)
+    path = run.batch.folder / "sheets" / "D000-01.1.A.txt"
+    right = path.read_text(encoding="utf-8")
+    path.write_text(right.replace(right.split("sheet ")[1][:12], "0" * 12), encoding="utf-8")
+    run("advance", "--once")
+    assert path.read_text(encoding="utf-8") == right
+
+
 def test_stop_and_limit_hold_the_queue(run, capsys):
     run("stop")
     assert run.next("w1", capsys) == "FINISHED\n"
@@ -371,6 +390,9 @@ def test_figures_a_transcription_has_and_the_page_not_are_named(run, capsys):
 
 def test_pages_readers_named_are_found_until_somebody_judges_them(run):
     listed(run, 5)
-    run.write("LEFTOUT.md", "- D000-01 pp. 4-6: scrambled\n- D001 p. 12, table lost\n- no page\n")
+    run.write("LEFTOUT.md", "- D000-01 pp. 2-6: scrambled\n- D001 p. 12, table lost\n- no page\n")
     run.lines("pics/leftjudged.jsonl", {"doc": "D001", "page": 12, "verdict": "no"})
-    assert pictures.left_pages(str(run.folder)) == [("D000", 4), ("D000", 6)]
+    # the document has four pages, so 5 and 6 are none
+    assert pictures.left_pages(str(run.folder)) == [("D000", 2), ("D000", 3), ("D000", 4)]
+    run.write("LEFTOUT.md", "- %s, page 3: the figure is missing\n" % TAG)
+    assert pictures.left_pages(str(run.folder)) == [("D000", 3)]

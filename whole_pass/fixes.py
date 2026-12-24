@@ -11,12 +11,14 @@ begins so: a line number once put good claims under other claims' text. All or n
 run's `fixes/*.jsonl`, into the batch's `amend.jsonl`, which `file` applies. A correction is
 {"batch", "unit", "id", "to": {"statement"|"point"|"page"|"kind"}, "why"}, or with `"drop": true`,
 or with `"new": {a reader's line}` in place of `id`. The files are taken in the order of their
-names, so a later one wins. Each changed or new claim goes through the reader's full check, and a
-changed page changes the address with it. The claim that stays of two judged the same takes over
-the strength that only the other names. Printed: ids and counts; a claim refused goes with its
-reasons to `todo/refused_<batch>.jsonl`, and nothing is written while one is refused. An
-`OVERWRITTEN` line names a claim that two files give a new wording: read both. Without `--write`
-it only looks.
+names, so a later one wins, but a claim once dropped stays dropped. A `TWIN GONE` line names a
+dropped claim for which another was left out: nothing then says the fact. If it is true, bring the
+other back with {"batch", "unit", "id", "keep": true}; if it was wrong too, drop it. Each changed or
+new claim goes through the reader's full check, and a changed page changes the address with it. The
+claim that stays of two judged the same takes over the strength that only the other names. Printed:
+ids and counts; a claim refused goes with its reasons to `todo/refused_<batch>.jsonl`, and nothing
+is written while one is refused. An `OVERWRITTEN` line names a claim that two files give a new
+wording: read both. Without `--write` it only looks.
 
 `late` names verdicts changed after their round had closed, which the settled result does not
 hold."""
@@ -117,10 +119,19 @@ class Fixes:
             self.n["not final"] += 1
             self.said.append("NOT FINAL %s (%s)" % (cid, name))
             return
+        if "drop" in self.amend.get(cid, {}):
+            # dropped as wrong or as said already: a later file, a moved place above all, must not
+            # bring it back
+            self.n["already dropped"] += 1
+            self.said.append("DROPPED BEFORE %s: %s changes nothing" % (cid, name))
+            return
         if row.get("drop"):
             self.amend[cid] = {"id": cid, "drop": True}
             self.n["dropped"] += 1
             return
+        if row.get("keep"):
+            self.amend.setdefault(cid, {"id": cid})["keep"] = True
+            self.n["kept"] += 1
         to = dict(row.get("to") or {})
         if "page" in to:
             to["locator"] = "p. %d" % int(to.pop("page"))
@@ -133,8 +144,6 @@ class Fixes:
             self._worded[cid] = name
         if change:
             claim.update(change)
-            if "drop" in self.amend.get(cid, {}):
-                del self.amend[cid]
             self.to(cid).update(change)
             self.n["mended"] += 1
 
@@ -153,6 +162,13 @@ class Fixes:
                 if r["v"] != "same" or kind == "bank":
                     continue
                 keep, gone = (a, b) if r["keep"] == "a" else (b, a)
+                mine = self.amend.get(gone["id"], {})
+                if "drop" in self.amend.get(keep["id"], {}) and not set(mine) & {"drop", "keep"}:
+                    self.n["twin gone"] += 1
+                    self.said.append(
+                        "TWIN GONE %s: dropped, and %s was left out for it"
+                        % (keep["id"], gone["id"])
+                    )
                 claim = self.where[keep["id"]][1]
                 found = STRENGTH.findall(gone["statement"])
                 st = claim["statement"].rstrip()

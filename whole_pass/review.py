@@ -35,6 +35,7 @@ from .base import (
     save,
 )
 from .checker import checkers, checking_args
+from .layout import write_lines
 
 
 def sheet(claims, which, unit, n, also=()):
@@ -238,8 +239,7 @@ def make_sheets(folder, n, docs=(), units=()):
             b = sum(gated(c) for c in claims)
             for which in ("A", "B") if b else ("A",):
                 path = os.path.join(folder, "sheets", "%s.%d.%s.txt" % (unit, n, which))
-                with open(path, "w", encoding="utf-8") as fh:
-                    fh.write(sheet(claims, which, unit, n, also))
+                write_lines(path, sheet(claims, which, unit, n, also).splitlines())
             out.append({"unit": unit, "claims": len(claims), "twice": b})
     return out
 

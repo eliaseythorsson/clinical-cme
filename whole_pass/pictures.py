@@ -296,10 +296,15 @@ NAMED = re.compile(
 )
 
 
-def named_pages(text):
-    """{(doc, page)} that lines such as "D012-03 pp. 4-6, 9: the table is scrambled" name."""
-    out = set()
+def named_pages(text, known=None):
+    """{(doc, page)} that lines such as "D012-03 pp. 4-6, 9: the table is scrambled" name, or
+    lines with a guideline's tag in place of its number (`known`: `documents`). A page beyond the
+    end of its document is none."""
+    out, known = set(), known or {}
+    tags = sorted(((tag, d) for d, (tag, _) in known.items()), key=lambda x: -len(x[0]))
     for line in text.splitlines():
+        for tag, d in tags:
+            line = line.replace(tag, d)
         doc = None
         for m in NAMED.finditer(line):
             if m.group(1):
@@ -310,6 +315,15 @@ def named_pages(text):
                     if not first <= last <= first + 60:
                         last = first
                     out |= {(doc, p) for p in range(first, last + 1)}
+    return {(d, p) for d, p in out if d not in known or p <= known[d][1]}
+
+
+def documents(run):
+    """{document: (its tag, its number of pages)} of the run's batches."""
+    out = {}
+    for name in batches(run):
+        meta = read_json(os.path.join(run, name, "meta.json"), {"docs": {}})
+        out.update({d: (x["tag"], x["pages"]) for d, x in meta["docs"].items()})
     return out
 
 
@@ -319,7 +333,7 @@ def left_pages(run):
     if not os.path.isfile(path):
         return []
     with open(path, encoding="utf-8") as fh:
-        named = named_pages(fh.read())
+        named = named_pages(fh.read(), documents(run))
     judged = {(r["doc"], r["page"]) for r in wanted_pages(run)}
     judged |= {(r["doc"], r["page"]) for r in load(os.path.join(run, "pics", "leftjudged.jsonl"))}
     return sorted(named - judged)

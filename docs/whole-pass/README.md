@@ -3,7 +3,7 @@
 One file for each job an agent is given; the procedure that uses them is
 [../whole-guideline-pass.md](../whole-guideline-pass.md). An agent is sent the path of its brief
 and nothing else to learn it from. They hold no guideline's wording and name no guideline: what a
-run finds is written here as a rule, with an invented example.
+run finds is written here as a rule. An example is invented, or is what any physician knows.
 
 `$TOOL` is `python3 <this repository>/whole_claims.py`, `$RUN` the run folder, `$B` a batch folder
 in it (`whole_pass/layout.py` says what lies where).

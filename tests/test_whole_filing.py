@@ -52,6 +52,12 @@ def judged_against_the_bank(batch, tmp_path):  # noqa: F811
     return batch.finals()[0]["id"], then
 
 
+def judge(batch, *rows):  # noqa: F811
+    batch.run("twins", "--bank", batch.bank_dir)
+    text = (batch.folder / "sheets" / "D000.T.txt").read_text(encoding="utf-8")
+    batch.write("rev/D000.T.jsonl", [{"sheet": text.split("sheet ")[1].split()[0]}, *rows])
+
+
 def file(batch, *more):  # noqa: F811
     return batch.run("file", "--bank", batch.bank_dir, "--date", "2031-02-01", *more)
 
@@ -91,6 +97,32 @@ def test_a_twin_that_is_not_in_the_bank_takes_no_fact_with_it(batch, tmp_path, c
     assert file(batch, "--judged-on", then) == 0
     assert json.loads(capsys.readouterr().out)["filed"]["twin not in the bank"] == 1
     assert [c["id"] for c in in_bank(batch)] == [cid]
+
+
+def test_only_the_twin_it_was_judged_the_same_as_can_hold_a_fact(batch, tmp_path):  # noqa: F811
+    # another close claim of the bank, judged a different fact, does not stand in for the twin (#810)
+    base_row = {"point": "WID-01a#1", "kind": "dose", "standing": "checked"}
+    base_row["source"] = {"title": "WS widgets 2031"}
+    same = dict(base_row, id="lib-1-aaaaaaaaaaaaaaaa", statement=IN_BANK)
+    two = dict(base_row, id="lib-1-bbbbbbbbbbbbbbbb", statement=IN_BANK.replace("5 mg", "50 mg"))
+    bank_file(batch).write_text(json.dumps(same) + "\n" + json.dumps(two) + "\n", encoding="utf-8")
+    settled(batch, DOSE)
+    judge(batch, {"p": 1, "v": "same", "keep": "bank"}, {"p": 2, "v": "two"})
+    then = tmp_path / "bank_then"
+    shutil.copytree(batch.bank_dir, then)
+    bank_file(batch).write_text(json.dumps(two) + "\n", encoding="utf-8")
+    assert file(batch, "--judged-on", then) == 0
+    assert batch.finals()[0]["id"] in [c["id"] for c in in_bank(batch)]
+
+
+def test_a_batchs_own_bank_goes_before_the_runs(batch, tmp_path):  # noqa: F811
+    _, then = judged_against_the_bank(batch, tmp_path)
+    one_more_in_the_bank(batch)
+    shutil.copytree(then, batch.folder / "bank")
+    (tmp_path / "run.json").write_text(json.dumps({"judged_on": "bank"}), encoding="utf-8")
+    assert file(batch) == 0
+    args = ["file-all", str(tmp_path), "work", "--date", "2031-02-01", "--bank"]
+    assert wc.main(args + [str(batch.bank_dir), "--judged-on", str(batch.bank_dir)]) == 0
 
 
 def test_text_batches_are_filed_before_picture_batches(batch, tmp_path, capsys):  # noqa: F811
@@ -194,6 +226,49 @@ def test_the_claim_that_stays_takes_over_the_strength_of_its_twin(batch):  # noq
     assert row["to"]["statement"] == DOSE["statement"][:-1] + " (class I)."
     batch.write("rev/D000.T.jsonl", [{"sheet": "0" * 12}, {"p": 1, "v": "same", "keep": "a"}])
     assert fix(batch, "--write") == 0 and not batch.rows("amend.jsonl")  # judged on other pairs
+
+
+def test_a_claim_once_dropped_stays_dropped(batch, capsys):  # noqa: F811
+    # a placing move is written from sheets made before the drop, and its file sorts last (#810)
+    settled(batch, DOSE, PLAIN)
+    dose = batch.finals()[0]["id"]
+    fix_file(batch, "audit.jsonl", {"id": dose, "drop": True})
+    fix_file(batch, "zplace_p1.jsonl", {"id": dose, "to": {"point": "WID-01a"}})
+    assert fix(batch, "--write") == 0
+    assert "DROPPED BEFORE " + dose in capsys.readouterr().out
+    assert file(batch) == 0 and dose not in [c["id"] for c in in_bank(batch)]
+
+
+def test_a_correction_a_second_reader_said_no_to_is_not_made(batch):  # noqa: F811
+    settled(batch, DOSE)
+    fix_file(batch, "a.jsonl", {"id": batch.finals()[0]["id"], "drop": True, "v": "no"})
+    assert fix(batch, "--write") == 0 and not batch.rows("amend.jsonl")
+
+
+def test_a_fact_whose_twin_is_dropped_later_is_named_and_can_come_back(batch, capsys):  # noqa: F811
+    settled(batch, DOSE, dict(DOSE, statement=IN_BANK))
+    judge(batch, {"p": 1, "v": "same", "keep": "a"})
+    kept, gone = (c["id"] for c in batch.finals())
+    fix_file(batch, "a.jsonl", {"id": kept, "drop": True})
+    assert fix(batch) == 0
+    assert "TWIN GONE %s: dropped, and %s was left out" % (kept, gone) in capsys.readouterr().out
+    fix_file(batch, "b.jsonl", {"id": gone, "keep": True})
+    assert fix(batch, "--write") == 0 and "TWIN GONE" not in capsys.readouterr().out
+    assert file(batch) == 0 and [c["id"] for c in in_bank(batch)] == [gone]
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        ({"statement": DOSE["statement"][:-1] + " (class II)."}, {}),
+        ({}, {"kind": "threshold"}),
+    ],
+)
+def test_no_strength_is_copied_over_another_or_across_kinds(batch, a, b):  # noqa: F811
+    other = "In adults short of widgets, start sprocketol at 5 mg once daily (class I)."
+    settled(batch, dict(DOSE, **a), dict(DOSE, statement=other, **b))
+    judge(batch, {"p": 1, "v": "same", "keep": "a"})
+    assert fix(batch, "--write") == 0 and not batch.rows("amend.jsonl")
 
 
 # ---------------------------------------------------------------- lines found by their text
