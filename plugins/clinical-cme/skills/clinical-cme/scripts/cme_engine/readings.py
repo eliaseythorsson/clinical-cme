@@ -673,6 +673,12 @@ def text_has_figure(text, year=0):
 # negates. Where the statement has several figures, the text is one unbroken part of it, so that no
 # figure changes its owner.
 #
+# That is asked of what states the figure: a card's front, a key's sentence, and a sentence of a card's
+# `context` that itself states one. A context sentence without a figure explains in its own words, and
+# the checker reads it against the source; here it only may not turn the claim round (_adds): another
+# dose in words, `never give` the claim's own drug, or `the same in` patients the claim has not. On a
+# claim a physician signed the front alone is held, never the context.
+#
 # A claim with neither a form nor a signature holds no text that states a figure.
 
 
@@ -698,30 +704,66 @@ def _no_edition(text):
     return _EDITION.sub(" ", _one_spelling(text))
 
 
-def text_holds(texts, held, year=0):
+def text_holds(text, held, year=0, context=""):
     """Whether one of `held` (claim_holds of each claim it cites) holds what a text says of figures and
-    people. `texts`: the text in one or more orders of its parts. One that states no figure is held only
-    to what claims on a figure negate: it may not turn them all round."""
-    if not text_has_number(texts[0], year):
-        said = [w if how != "form" else w[1] for how, w in held if how != "said"]
-        turns = _words_said(_no_edition(texts[0]))[1]
-        return len(said) < len(held) or not held or any(turns <= _words_said(x)[1] for x in said)
-    for how, what in held:
-        what, statement = what if how == "form" else (what, what)
-        for text in texts:
-            text = _no_edition(text)
-            if _brings(statement, text):
-                continue
-            if how != "form":
-                if _says_as(what, text, how == "signed"):
-                    return True
-                continue
-            who = what[2]
-            if explains(what, text) is None or (
-                not _ANY_PATIENT.search(who) and explains(what, _ANY_PATIENT.sub(" ", text)) is None
-            ):
-                return True
+    people. `context`: a card's own, held sentence by sentence (the comment above). A text that states no
+    figure is held only to what claims on a figure negate: it may not turn them all round."""
+    said = [s for s in re.split(r"(?<=[.!?])\s+", " ".join(str(context or "").split())) if s]
+    figures = [s for s in said if text_has_number(_SENTENCE_ONLY.sub(" ", s), year)]
+    plain = [s for s in said if s not in figures]
+    stated = text_has_number(text, year)
+    if not stated:
+        ours = [_statement(x) for x in held if x[0] != "said"]
+        turns = _words_said(_no_edition(text))[1]
+        if held and len(ours) == len(held) and not any(turns <= _words_said(x)[1] for x in ours):
+            return False
+        if not figures and not ours:
+            return True  # nothing here is on a figure
+    signed = {_statement(x) for x in held if x[0] == "signed"}
+    free = signed and all(x[0] == "said" or _statement(x) in signed for x in held)
+    if free and (not stated or any(_holds(x, text) for x in held if _statement(x) in signed)):
+        return True
+    for one in held:
+        front = not stated or _holds(one, text)
+        if figures and not _holds_all(one, text, figures):
+            front = front and all(
+                (stated and _holds_part(one, s)) or any(_holds(x, s) for x in held) for s in figures
+            )
+        elif figures:
+            front = True
+        if front and not any(_adds(_statement(one), s) for s in plain):
+            return True
     return False
+
+
+def _statement(one):
+    return one[1][1] if one[0] == "form" else one[1]
+
+
+def _holds(one, text):
+    """Whether one entry of claim_holds holds a text that states a figure."""
+    (how, what), text = one, _no_edition(text)
+    if _brings(_statement(one), text):
+        return False
+    if how != "form":
+        return _says_as(what, text, how != "said")
+    form = what[0]
+    return explains(form, text) is None or (
+        not _ANY_PATIENT.search(form[2]) and explains(form, _ANY_PATIENT.sub(" ", text)) is None
+    )
+
+
+def _holds_part(one, sentence):
+    """The same of a further sentence, once the front has said it all: it may say a part of it."""
+    sentence, statement = _no_edition(sentence), _statement(one)
+    return not _brings(statement, sentence) and _says_as(statement, sentence, False)
+
+
+def _holds_all(one, text, figures):
+    """The same of a front and the sentences of its context that state a figure, as one text."""
+    text = text if not text or text[-1] in ".!?:" else text + "."
+    figures = " ".join(x if x[-1] in ".!?" else x + "." for x in figures)
+    return any(_holds(one, "%s %s" % x) for x in ((text, figures), (figures, text)))
 
 
 _NUMBERS = re.compile(  # `one` is a number too, save in `one of`, `the right one`
@@ -872,7 +914,7 @@ def _base(word):
     """A word without its ending: `given`, `gives` and `give` are one."""
     word = re.sub(r"['’]s\Z", "", word.lower())
     word = re.sub(r"(?<=\w{3})(?:ing|ed|en|es|s)\Z", "", word)
-    return re.sub(r"(?<=\w\w)e\Z|(?<=(\w))\1\Z", "", word)
+    return re.sub(r"(?<=\w\w)e\Z|(?<=([^\W\d]))\1\Z", "", word)
 
 
 def _words_said(text):
@@ -896,12 +938,112 @@ def _words_said(text):
     return kept, turns
 
 
+def _loose(text):
+    """How many times a text says how often with no number before it: `once daily in gout, twice in AF`."""
+    rest = _FIGURE_SAID.sub(" ", _in_digits(text))
+    often = r"(?:once|twice|thrice|daily|nightly|weekly|monthly|yearly)"
+    return len(re.findall(r"(?i)\b%s(?:[\s-]+%s)*\b" % (often, often), rest))
+
+
 def _brings(statement, text):
     """Whether `text` has a word that `statement` has not, turns round what it does not (or leaves out a
     turn of it), or is no unbroken part of one that states several figures."""
     (theirs, turned), (mine, turns) = _words_said(statement), _words_said(text)
     if turned != turns or not {w for w in mine if isinstance(w, str)} <= set(theirs):
         return True
-    if sum(isinstance(w, tuple) for w in theirs) < 2:
+    if sum(isinstance(w, tuple) for w in theirs) + _loose(statement) < 2:
         return False
     return not any(theirs[i : i + len(mine)] == mine for i in range(len(theirs)))
+
+
+# ---- a sentence of a card's context that states no figure
+
+_SENTENCE_ONLY = re.compile(  # `Once stable, ...` and `third-line` count nothing
+    r"\A\W*once\b(?!\s+(?:only|every|each|an?|per|\w+ly)\b)|\bthird[- ](?:line|generation)\b", re.I
+)
+_AMOUNT = r"(?:dos(?:e|es|age|ing)|limit|threshold|cut-?off|target|ceiling)s?"
+_MORE_LESS = (
+    "higher|lower|larger|smaller|greater|bigger|increased|reduced|adjusted|raised|lowered|cut"
+)
+_OTHER_AMOUNT = re.compile(  # `a lower dose`, `reduce the dose`, `the dose is higher`
+    r"\b(?:%s|maxim(?:um|al)|minim(?:um|al)|highest|lowest)\s+(?:[\w-]+\s+)?%s\b"
+    r"|\b(?:increas|reduc|lower|rais|adjust|cut|titrat)\w*\s+(?:(?:the|this|that|its|each|your|daily"
+    r"|total|starting|initial|maintenance)\s+){0,3}%s\b"
+    r"|\b%s\s+(?:(?:in|for|with|of)\s+(?:[\w-]+\s+){1,3})?(?:is|are|be|(?:should|must|may|can|needs? to)"
+    r"\s+be)\s+(?:\w+ly\s+)?(?:%s)\b" % (_MORE_LESS, _AMOUNT, _AMOUNT, _AMOUNT, _MORE_LESS),
+    re.I,
+)
+_GIVE = (
+    r"(?:giv(?:e|en|ing)|us(?:e|ed|ing)|start(?:ed|ing)?|tak(?:e|en|ing)|prescrib(?:e|ed|ing)"
+    r"|offer(?:ed|ing)?|recommend(?:ed)?|administer(?:ed|ing)?)"
+)
+_HOW = r"(?!\s+(?:with|alone|instead|together|undiluted)\b)"  # how it is given, not whether
+_NEVER = (  # `never give X`, `avoid X`; `X must not be given`, `X is contraindicated`: X is the group
+    re.compile(
+        r"\b(?:(?:not|never|no longer|cannot|\w+n['’]t)\s+(?:be\s+|to\s+)?%s|avoid(?:ing)?|withh[eo]ld(?:ing)?"
+        r"|stop(?:ping)?|discontinu(?:e|ing))\b%s\s+(?P<x>[^,;:]*?)(?=\s+(?:in|for|to|if|when|during"
+        r"|while|before|after|until|unless|on|at|because|as)\b|[,;:.!?]|\Z)" % (_GIVE, _HOW),
+        re.I,
+    ),
+    re.compile(
+        r"(?:\A|[,;:]|\b(?:and|but|so|because|that)\b)(?P<x>[^,;:]*?)\s+(?:(?:(?:is|are|was|were|should|must|may|can|do"
+        r"|does|to|has|have)\s+)*(?:not|never|no longer)|cannot|\w+n['’]t)\s+(?:be\s+|been\s+)?%s\b%s"
+        % (_GIVE, _HOW),
+        re.I,
+    ),
+    re.compile(
+        r"(?:\A|[,;:]|\b(?:and|but|so|because|that)\b)(?P<x>[^,;:]*?)\s+(?:is|are|should be|must be)\s+(?:\w+ly\s+)?"
+        r"(?:contraindicated|avoided|stopped|withheld|discontinued)\b%s" % _HOW,
+        re.I,
+    ),
+)
+_IT_WORDS = "it this that these those them they drug drugs medicine treatment"
+_JOIN_WORDS = (  # what may stand between `also` or `the same` and `in`
+    "the a an dose dosage figure limit threshold target amount regimen rule advice this that it they is "
+    "are be was apply applies applied hold holds true go goes given give used use works valid right fine "
+    "good suitable safe recommended indicated effective can may should must and"
+)
+_ALSO_WORDS = "also same likewise similarly equally too"
+_IT, _JOINS, _ALSO = (frozenset(w.split()) for w in (_IT_WORDS, _JOIN_WORDS, _ALSO_WORDS))
+
+
+def _adds(statement, sentence):
+    """Whether a context sentence without a figure turns its claim round: another dose in words, a
+    negation of giving the claim's own drug, or patients of its own joined to the claim's by `also`,
+    `the same`, `too`, `as well`, `likewise`. Words the statement has itself are none of these."""
+    sentence, statement = _no_edition(sentence), _no_edition(statement)
+    if _OTHER_AMOUNT.search(sentence) and not _OTHER_AMOUNT.search(statement):
+        return True
+    known, turned = _words_said(statement)
+    known = {w for w in known if isinstance(w, str)}
+    if not turned or not _words_said(sentence)[1] <= turned:
+        for rx in _NEVER:
+            for m in rx.finditer(sentence):
+                x = [w.lower() for w in re.findall(r"[^\W\d_][\w-]*", m.group("x") or "")]
+                if {"with", "alone", "together", "undiluted"} & set(x):
+                    continue  # how it is given, not whether
+                named = {_base(w) for w in x if w not in _FREE and not re.fullmatch(_PEOPLE, w)}
+                if not named or named & known or (len(x) < 3 and _IT & set(x)):
+                    return True
+    words = re.findall(r"[^\W\d_][\w-]*", re.sub(r"(?i)\bas well\b(?!\s+as\b)", "too", sentence))
+    words = [w.lower() for w in words]
+
+    def new(some):
+        return any(w not in _FREE and w not in _ALSO and _base(w) not in known for w in some)
+
+    for i, w in enumerate(words):
+        if w not in _ALSO:
+            continue
+        j = i + 1
+        while j < len(words) and (words[j] in _JOINS or _base(words[j]) in known):
+            j += 1
+        if j < len(words) and words[j] in ("in", "for", "to", "with", "among") and new(words[j:]):
+            return True
+        at = [k for k in range(max(i - 5, 0), i) if words[k] in ("in", "for", "to", "among")]
+        if w != "same" and i == len(words) - 1 and at and new(words[at[0] : i]):
+            return True
+        if w != "same" and i == len(words) - 1 < 3 and words[0] not in _FREE and new(words):
+            return True  # `Seniors as well.`
+        if any(re.fullmatch(_PEOPLE, x) and new([x]) for x in words):
+            return True
+    return False

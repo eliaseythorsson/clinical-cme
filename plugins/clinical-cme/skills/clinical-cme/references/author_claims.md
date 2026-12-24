@@ -74,9 +74,9 @@ claim the folder already holds.
   claim by its `id`). This holds for a key's prose (best answer, alternatives, unacceptable answers) and for
   every prepared block but a `reveal`. A table row ends its last cell with them. A sentence that
   applies a fact to the patient cites the claims it applies. A card names them on a line of its own, `claims: qc2, qc5`, after `guideline:` (rule 13, `standards_cards.md`).
-- **A card (its `context` too) or key sentence with a number** says all figures and patients of one
-  claim it cites, **in the claim's own words**. With another word than `the`, `is` and the like, or a
-  negation it lacks, the card waits, the key is marked.
+- **A card's front or key sentence with a number** says all figures and patients of one claim it
+  cites, **in its own words**, no other but `the`, `is` …; else the card waits, the key
+  is marked. So too a `context` sentence with a number; others are free.
 - **No ids** in a key header, a rubric block's lines, the verification list, the text to
   present or the results bank: the learner reads the last two as they stand.
 - **A fact with no claim** is left out, or said without figures (no number, trial name or year), and
