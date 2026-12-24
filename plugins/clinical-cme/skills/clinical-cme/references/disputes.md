@@ -23,7 +23,7 @@ plainly, correct the model answer and adjust the score before recording. If the 
 grading stands, explain why with the specific source. Never defend a grade by repeating it:
 re-reading the record and showing it is not that.
 
-A page you read in step 3 is a live finding (`live_findings.md`, where the learner has a claims bank).
+A page you read in step 3 is a live finding (`live_findings.md`, with claims first on).
 
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
 goes into `grade_changes` in the reflection JSON, one entry each, whatever the outcome (with

@@ -233,11 +233,11 @@ def test_a_damaged_line_of_the_searches_stops_no_save(graded, line):
 
 
 def test_the_bank_is_fetched_for_grading_from_the_learners_own_place(tmp_path):
-    """Before the answers are in: their own repository, never the public bank in its place; a bank
-    on the page is searched as it is here, so there is nothing to fetch."""
+    """Before the answers are in: their own repository; a bank on the page is searched as it is here,
+    so there is nothing to fetch, nor for one who has not chosen."""
     for n, (config, want) in enumerate(
         (
-            ({}, "clinical-cme-claims/bundle"),
+            ({}, None),
             ({"claims_bank": "someone/own-bank"}, "someone/own-bank"),
             ({"claims_bank": "page"}, None),
         )
@@ -251,4 +251,4 @@ def test_the_bank_is_fetched_for_grading_from_the_learners_own_place(tmp_path):
             json.dump(st, fh)
         run = cme.bank_fetch_line(w.path)
         assert run is None if want is None else want in run
-        assert not run or want in (None, "clinical-cme-claims/bundle") or "curl" not in run
+        assert not run or "curl" not in run

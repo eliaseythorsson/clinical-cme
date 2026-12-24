@@ -6,13 +6,12 @@ readers. Every other way to a mark is refused, and everything that casts doubt o
 it. Widgets only, never guideline text."""
 
 import json
-import os
 
 import pytest
 
 from examples import cme
 from test_claims_checks import compose_one_card
-from test_claims_plan import claim, claims, learner, plan_subtopics
+from test_claims_plan import bank_file, claim, claims, learner, plan_subtopics
 from test_claims_search import bundle, search
 from test_own_bank import out_doc
 from test_unsigned_cards import judged, one
@@ -98,12 +97,7 @@ def test_the_plan_lets_a_round_use_it_and_a_reading_again_takes_nothing_away(tmp
         w = learner(folder, claims_reread=False, **config)
         sid = next(s for s in plan_subtopics(w)[0] if s)
         c = run_claim(sid)
-        files = ((cme.claims_bank_file, [c]), (cme.claims_readings_file, pair(c)))
-        for name, rows in files:
-            path = name(w.path, sid)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write("".join(json.dumps(r) + "\n" for r in rows))
+        bank_file(w, sid, [c], pair(c))
         claims(w)
         out = claims(w, "--fetched")
         assert out["readings"] == 2 and out["readings_passed_over"] == 0

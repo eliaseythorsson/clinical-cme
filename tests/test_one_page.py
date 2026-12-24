@@ -356,9 +356,7 @@ SLUG = "0123abcd-0000-4000-8000-0123456789ab"
     "config, links",
     [
         ({}, None),
-        ({"claims_inbox": SLUG}, None),  # invited to send claims: no owner
         ({"claims_signing": SLUG}, ("signing",)),
-        ({"claims_signing": SLUG, "claims_inbox": SLUG}, ("signing", "inbox")),
     ],
 )
 def test_only_the_owner_of_a_signing_page_sees_the_maintainers_links(config, links):
@@ -369,8 +367,7 @@ def test_only_the_owner_of_a_signing_page_sees_the_maintainers_links(config, lin
         assert got is None
     else:
         assert got == {
-            k: "https://claude.ai/artifact/" + SLUG if k in links else None
-            for k in ("signing", "inbox")
+            k: "https://claude.ai/artifact/" + SLUG if k in links else None for k in ("signing",)
         }
 
 

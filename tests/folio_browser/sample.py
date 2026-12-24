@@ -532,7 +532,6 @@ def page(day, variant, owner, areas):
     if owner:
         base["maintainer"] = {
             "signing": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000002",
-            "inbox": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000003",
         }
         base["tools"] = {
             "pages": [{"name": "This page", "what": "Your rounds and cards", "link": "https://claude.ai/artifact/x", "where": "claude.ai"}],
@@ -672,7 +671,7 @@ def listed(files, database, day, extra=0):
     }  # fmt: skip
     files["data/page.json"].pop("signing_view")
     files["data/page.json"]["maintainer"] = {
-        "signing": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000002", "inbox": None,
+        "signing": "https://claude.ai/artifact/00000000-0000-4000-8000-000000000002",
     }  # fmt: skip
     files["data/page.json"]["bank"].update(repo="made-up/bank", claims=None, signing="own")
     return files, database

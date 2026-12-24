@@ -723,25 +723,19 @@ def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
     assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]
 
 
-def test_claims_first_brings_the_whole_bank_while_the_learner_answers(tmp_path):
-    """#801: the line that fetches the claims bank goes with the examiner's reading, so that a
-    search while grading costs no wait; without the setting there is none."""
-    for name in ("on", "off"):
+def test_nothing_is_fetched_while_the_learner_answers_but_a_repository(tmp_path):
+    """#839: the public bank's bundle was, for a search while grading (#801). A bank on the page, or
+    none, has nothing to bring; a repository's is below (#844)."""
+    for name, on in (("on", True), ("off", False)):
         (tmp_path / name).mkdir()
-    t = Turns(tmp_path / "on").setup(config={"claims_first": True})
-    nxt = play(t, until="asked")["sent_first"]["next"]
-    assert (
-        "/bundle/claims.jsonl.gz" in nxt["fetch"]["run"] and "go on without" in nxt["fetch"]["why"]
-    )
-    assert nxt["then"] == "wait"
-    t = Turns(tmp_path / "off").setup()
-    assert "fetch" not in play(t, until="asked")["sent_first"]["next"]
+        t = Turns(tmp_path / name).setup(config={"claims_first": on})
+        nxt = play(t, until="asked")["sent_first"]["next"]
+        assert "fetch" not in nxt and nxt["then"] == "wait"
 
 
 @pytest.mark.parametrize("bank, want", [("ann/widget-bank", "ann/widget-bank"), ("page", None)])
-def test_with_a_bank_of_ones_own_the_public_one_is_not_brought_in_its_place(tmp_path, bank, want):
-    """#844: the preparation left the learner's own bundle in the work folder; after the first
-    message their repository is brought again, never the public bank over it. A bank on the page is
+def test_a_bank_in_a_repository_is_brought_while_the_learner_answers(tmp_path, bank, want):
+    """#844: after the first message the learner's repository is brought again. A bank on the page is
     searched as it is here: nothing to fetch."""
     t = Turns(tmp_path).setup(config={"claims_first": True})
     path = os.path.join(t.store(), "data", "state.json")
@@ -749,7 +743,7 @@ def test_with_a_bank_of_ones_own_the_public_one_is_not_brought_in_its_place(tmp_
     st["config"]["claims_bank"] = bank  # as `settings` leaves it once the bank was asked about
     Path(path).write_text(json.dumps(st), encoding="utf-8")
     nxt = play(t, until="asked")["sent_first"]["next"]
-    assert "clinical-cme-claims" not in json.dumps(nxt) and nxt["then"] == "wait"
+    assert nxt["then"] == "wait"
     if want is None:
         assert "fetch" not in nxt
     else:

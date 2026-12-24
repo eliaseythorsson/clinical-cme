@@ -1189,7 +1189,7 @@ def test_a_helpers_text_never_closes_the_examiners_comment(tmp_path):
 
 def drafted(tmp_path, **config):
     w = Learner(tmp_path / "w").setup(tmp_path, config=dict({"claims_first": True}, **config))
-    assert "fetch" in turn(w, "--store", w.store())["next"]
+    turn(w, "--store", w.store())  # a bank in a folder store: nothing to bring first (ADR 0044)
     o = turn(w)  # no bank file came: the author, Parts all (no split with claims first)
     assert (
         roles(o["next"]) == [("author", True, None)]

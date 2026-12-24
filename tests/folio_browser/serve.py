@@ -7,7 +7,7 @@
 Everything is chosen in the address, before the #:
   variant=rich|setup|first|nodeck|own|done|broke|legacy   whose page it is (sample.py)
   day=2026-12-22 time=12:00   the device's date and time; day=now: the real clock
-  owner=1|0                   Signing and Inbox are named, and the viewer owns the page (default 1)
+  owner=1|0                   the Signing link is named, and the viewer owns the page (default 1)
   night=1 | day=…&night=0     the host's dark or light theme (left out: as the device)
   latency=300                 ms for every answer of the database; dbLate=5000 | never; nodb=1: no database
   files=down|error|<ms>       the store's files fail, answer 503, or come late

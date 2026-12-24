@@ -1,6 +1,6 @@
 # Live findings: what you read while grading, for the claims bank
 
-Read this when the save's `next` names it (claims first on and a bank of their own or an inbox set; issue #713). What you
+Read this when the save's `next` names it (claims first on; issue #713). What you
 read on a page while grading, beyond the evidence file (a stated uncertainty, an unexpected
 answer, a dispute re-checked on the web), is often the round's most useful fact for this learner.
 It reaches the bank as a candidate that the bank's weekly task reads against its page before

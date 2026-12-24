@@ -263,14 +263,14 @@ def test_a_page_of_ones_own_needs_a_bank_of_ones_own_and_the_owners_page_is_as_i
 
     page = st(claims_signing="page")
     assert cme.own_signing(page) and cme.claims_signing(page) is None
-    assert not cme.own_signing(st(claims_signing="page", claims_bank=None))
-    assert not cme.deck_signing(st(claims_signing="page", claims_bank=None))
+    assert not cme.own_signing(st(claims_signing="page", claims_first=False))
+    assert not cme.deck_signing(st(claims_signing="page", claims_first=False))
     slug = st(claims_signing=SLUG)
     assert cme.claims_signing(slug) == SLUG and not cme.own_signing(slug)
     # beside a bank of his own his page is told what to show first, and carries nothing itself (#775)
     assert cme.signing_for_page(slug) == {"signing_list": {"bank": "page"}}
-    shared = st(claims_signing=SLUG, claims_bank=None)
-    assert cme.deck_signing(shared) and cme.signing_for_page(shared) == {}
+    off = st(claims_signing=SLUG, claims_first=False)
+    assert cme.deck_signing(off) and cme.signing_for_page(off) == {}
 
 
 def test_the_close_speaks_of_signing_no_oftener_than_the_setting(tmp_path):
@@ -375,7 +375,7 @@ def test_the_owner_of_a_signing_page_keeps_it_and_sees_here_the_claims_behind_hi
     def his(files, db):
         del files["cards/index.json"]["signing_own"]
         files["data/page.json"].pop("signing_view")
-        files["data/page.json"]["maintainer"] = {"signing": slug, "inbox": None}
+        files["data/page.json"]["maintainer"] = {"signing": slug}
 
     out = view(tmp_path, change=his)
     seen = out.seen("signing-root")
@@ -563,7 +563,7 @@ def test_the_owner_of_another_page_gets_a_list_of_them_only_with_a_bank_of_his_o
     st, day = waiting_ledger()
     st["config"].update(claims_signing=SLUG)
     his = json.loads(json.dumps(st))
-    his["config"].update(claims_bank=None)  # the shared bank
+    his["config"].update(claims_first=False)  # no bank
     os.makedirs(tmp_path / "a")
     cme.write_deck(str(tmp_path / "a"), {}, his, "S0001", [], {"summary": None}, day)
     assert not (tmp_path / "a" / "publish" / "cards" / "to_sign.json").exists()

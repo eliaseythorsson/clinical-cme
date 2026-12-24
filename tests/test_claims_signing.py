@@ -96,6 +96,7 @@ def test_signatures_not_yet_merged_change_standings_and_uses(tmp_path):
         "merged": 1,
         "skipped": 4,
         "private_passages": 0,
+        "to_bank": 0,  # the weekly task takes those of a separate page
         "by_action": {"sign": 4, "dispute": 1, "withdraw": 2},  # to set against the page (#775)
     }
     got, aside = plan_claims(w)
@@ -196,6 +197,7 @@ def test_no_file_reads_the_bank_as_merged_and_a_file_not_json_is_refused(tmp_pat
         "merged": 0,
         "skipped": 0,
         "private_passages": 0,
+        "to_bank": 0,  # the weekly task takes those of a separate page
     }
     assert not plan_claims(w)[0]["d1"]["uses"]["key"]
     signed_file(w, "<html>sign in</html>")
@@ -302,11 +304,11 @@ def test_open_names_the_page_and_the_comment_review_only_with_a_signing_page(tmp
     """Issue #436: "process my comments" (requests.md §1) follows the bank's procedure on the
     owner's page; `open` names both, and only when the setting is set."""
     w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_signing": SLUG})
-    out = w.open()
-    assert out["claims_signing"] == {"page": SLUG, "comment_review": cme.CLAIMS_COMMENT_REVIEW}
-    assert cme.CLAIMS_COMMENT_REVIEW.startswith(
-        "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
-    )
-    assert cme.CLAIMS_COMMENT_REVIEW.endswith("/tools/comment_review_prompt.md")
+    assert w.open()["claims_signing"] == {"page": SLUG, "comment_review": None}
+    st = w.read_ledger()  # the procedure lies with the bank's tools in the owner's repository
+    st["config"].update(claims_first=True, claims_bank="ann/widget-bank")
+    w.write_ledger(st)
+    where = "tools/comment_review_prompt.md in ann/widget-bank"
+    assert w.open()["claims_signing"] == {"page": SLUG, "comment_review": where}
     off = Learner(tmp_path / "off").setup(tmp_path)
     assert "claims_signing" not in off.open()

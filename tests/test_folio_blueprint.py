@@ -897,8 +897,10 @@ def test_an_address_that_looks_like_another_place_is_no_link(tmp_path):
     )
     assert re.findall(r'href="(https?:[^"]*)"[^>]*>t<', out.html("origin-root")) == GOOD
     for u in BAIT:
-        out = go(tmp_path, hash="", page=page(maintainer={"signing": u, "inbox": GOOD[0]}))
-        assert "Inbox" in out["seen"] and "Signing" not in out["seen"]
+        out = go(tmp_path, hash="", page=page(maintainer={"signing": u}))
+        assert "Signing" not in out["seen"]
+    out = go(tmp_path, hash="", page=page(maintainer={"signing": GOOD[0]}))
+    assert "Signing" in out["seen"]
 
 
 def test_the_headings_of_a_feedback_leave_no_level_out(tmp_path):

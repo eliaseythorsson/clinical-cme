@@ -12,15 +12,6 @@ import pytest
 TASKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "tasks")
 PARTS = {
     "overnight-prep.md": ["preflight", "prepare", "end"],
-    "claims-weekly.md": [
-        "preflight",
-        "setup",
-        "housekeeping",
-        "audit",
-        "comments",
-        "finish",
-        "end",
-    ],
     "claims-weekly-private.md": [
         "preflight",
         "setup",
@@ -81,7 +72,7 @@ def test_overnight_report_gives_its_times_in_the_readme_form():
 def test_the_weekly_audit_reads_a_claim_the_library_lacks_on_its_own_page():
     """#806: with the shell reader and no way round it; a page not opened gives no reading, counted."""
     text = flat(read("claims-weekly.md"))
-    step = text[text.index("### 5. Audit") : text.index("### 6.")]
+    step = text[text.index("### 5. Audit") :]
     assert "scripts/fetch_source.py '<url>'" in step
     script = os.path.join(
         TASKS, "..", "..", "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
@@ -95,7 +86,7 @@ def test_the_weekly_audit_reads_a_claim_the_library_lacks_on_its_own_page():
         "at least 5 are of tier 2 or 3",
     ):
         assert said in step, said
-    assert "`not_read`, by type" in text[text.index("### 7.") :]
+    assert "(`not_read`)" in flat(read("claims-weekly-private.md"))
 
 
 @pytest.mark.parametrize("name", ["claims-weekly.md", "claims-weekly-private.md"])

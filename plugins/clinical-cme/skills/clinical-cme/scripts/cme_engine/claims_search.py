@@ -23,7 +23,6 @@ from .claims import (
 )
 from .claims_bundle import (
     bundle_header,
-    claims_bundle_line,
     claims_bundle_path,
     write_claims_bundle,
 )
@@ -645,37 +644,36 @@ def _read_differently(work):
 
 def bundle_of(work, info, st, path):
     """(why no bundle of the learner's bank is at `path`, or None; the shell line that brings one).
-    The bank is their own when they have named one, and then a bundle of another place, the public
-    bank's too, is not read; else the public one. A page bank's is made here, at each search, of the
-    parts this session holds."""
+    A bundle of another place is not read. A page bank's is made here, at each search, of the parts this
+    session holds. Rounds not written claims first: no bank is read."""
     place = own_bank(st)
-    if place and place.kind == BANK_PAGE:
+    if not place:
+        return "claims first is off", None
+    if place.kind == BANK_PAGE:
         files, have, total = bank_at_hand(work, info, st)
         if not files:
             return "none of it is here", None
         write_claims_bundle(path, files, BANK_PAGE, parts=[have, total] if have < total else None)
         return None, None
-    run = bank_bundle_line(work, st) if place else claims_bundle_line(work)
+    run = bank_bundle_line(work, st)
     if not os.path.isfile(path):
         return "it was not fetched, or did not come", run
     try:
         said = bundle_header(path).get("place")
     except ValueError as e:
         return str(e), run
-    if said != (place.repo if place else None):
+    if said != place.repo:
         return "the one here is another bank's", run
     return None, run
 
 
 def bank_fetch_line(work):
     """The shell line that brings the whole bank while the learner answers, so that a search while
-    grading finds it in the work folder (issue #804): the learner's own repository, else the
-    public bank. None when there is nothing to bring: a bank on the page is searched as it is here."""
+    grading finds it in the work folder (issue #804): the learner's own repository's. None when there
+    is nothing to bring: a bank on the page is searched as it is here."""
     st, _ = current_ledger(work, work_info(work))
     place = own_bank(st)
-    if place:
-        return None if place.kind == BANK_PAGE else bank_bundle_line(work, st)
-    return claims_bundle_line(work)
+    return bank_bundle_line(work, st) if place and place.kind != BANK_PAGE else None
 
 
 def with_bank(path, ask):
@@ -793,9 +791,9 @@ def cmd_claims_search(args):
                 fresh[x[0]["id"]] = _found_entry(*x)
         return bank.header, bank.total, got, fresh
 
-    path, place = claims_bundle_path(work), own_bank(st)
+    path = claims_bundle_path(work)
     why, run = bundle_of(work, info, st, path)
-    if why and place and place.kind == BANK_PAGE:
+    if why and not run:  # a page bank with no part here, or no bank: nothing brings one
         print(json.dumps({"ok": True, "bank": None, "say": CLAIMS_SEARCH_OWN}))
         return
     if not why:

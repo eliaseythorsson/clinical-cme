@@ -391,15 +391,6 @@ def claims_first(st):
     return effective_config(st["config"]).get("claims_first") is True
 
 
-def claims_inbox(st):
-    """The claims inbox the round's claims and findings are posted to (issue #426, ADR 0033), or
-    None: `config.claims_inbox`, only while rounds are written claims first. A learner who turns
-    claims first off has said no to sending, whatever the inbox setting still holds. The one
-    reader of the setting for what is sent."""
-    inbox = (st.get("config") or {}).get("claims_inbox")
-    return inbox if isinstance(inbox, str) and inbox and claims_first(st) else None
-
-
 def helpers_on(st):
     """Whether helper agents are on (`config.helpers`, on by default). Off, one assistant writes, checks
     and grades, and nothing it reads twice is two readings (#840)."""

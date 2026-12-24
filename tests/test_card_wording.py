@@ -428,6 +428,42 @@ def test_seventeen_held_cards_take_two_preparations_beside_the_suspended_ones(tm
     assert given[0] == facts[:12] and given[1] == facts[12:] + facts[:7]
 
 
+def test_cards_the_bank_cannot_serve_take_no_place_from_those_worded_anew(tmp_path):
+    """#839 beside #908: fourteen held cards whose claim the bank holds, five whose claim it lacks (once
+    in the shared bank), and one worded anew for the round still to be played, whose new claim only that
+    round's save brings."""
+    st = {"cards_waiting": [], "config": {}, "next_id": "S0007"}
+    cid, point = waiting(OFF)["claims"][0].split("@")
+
+    def put(name, claims=None, rnd=None):
+        e = json.loads(json.dumps(waiting(OFF)))
+        e["card"]["fact"] = name
+        if claims:
+            e.update(claims=[claims], all=[claims])
+        st["cards_waiting"].append(dict(e, round=rnd or e["round"]))
+
+    for n in range(5):
+        put("lost/%d" % n, "lib-lost@" + point)
+    for n in range(14):
+        put("held/%d" % n)
+    put("anew/0", "rnd-new@" + point, "S0007-rw")
+    bank = {"claims": [wid(cid, point=point, kind="dose", standing="checked", readings=[])]}
+    bank["claims"][0]["statement"] = "Give widgetol 5 mg once daily to adults."
+    signed, plan_path, plan = tmp_path / "signed.json", tmp_path / "plan.json", {}
+    cme.claims_cards_signed(bank, st, str(signed), others=set())
+    doc = json.loads(signed.read_text())
+    assert sorted(doc["not_held"]) == ["lost/%d" % n for n in range(5)]
+    assert sorted(doc["reword"]) == sorted("held/%d" % n for n in range(14))
+    cme.settle_unsigned_cards(st, doc, cme.parse_date(DAY2))
+    marked = [e["card"]["fact"] for e in st["cards_waiting"] if e.get("not_held")]
+    assert marked == ["lost/%d" % n for n in range(5)]
+    ask = cme._ask_rewording(st, plan, str(plan_path), str(signed))
+    assert len(ask) == 12 and all(e["fact"].startswith("held/") for e in ask)
+    assert cme.cards_wording_at_close(st)["count"] == 14  # what the close says of rewording
+    # the round is played, and its claim is not in the bank after all
+    assert "anew/0" in cme.cards_without_claims(dict(st, next_id="S0008"), {cid})
+
+
 HELD = waiting(FITS)["claims"][0]
 
 

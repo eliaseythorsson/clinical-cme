@@ -4,6 +4,7 @@
 claims of any branch with what each may do in this round. The bank, the subject list and every
 claim here are made up (widgets, sprockets): no guideline text, and nothing of the shipped list."""
 
+import contextlib
 import gzip
 import hashlib
 import json
@@ -30,12 +31,16 @@ SUBJECTS = {
 }
 
 
+OWN = "ann/widget-bank"  # the learner's repository, whose bundle a round brings whole
+
+
 def pack(rows, readings=(), **header):
     lines = [json.dumps(r, ensure_ascii=False) + "\n" for r in list(rows) + list(readings)]
     body = "".join(lines).encode("utf-8")
     head = {
         "kind": "claims_bundle",
         "v": 1,
+        "place": OWN,
         "commit": "0123456789abcdef",
         "date": "2026-12-23",
         "claims": len(rows),
@@ -73,8 +78,40 @@ def search(w, *finds, ok=True, item=None, today=None):
         argv += ["--find", f]
     if item is not None:
         argv += ["--item", str(item)]
-    r = w.run(*argv, ok=ok)
-    return json.loads(r.stdout)
+    with in_a_repository(w):
+        return json.loads(w.run(*argv, ok=ok).stdout)
+
+
+@contextlib.contextmanager
+def in_a_repository(w):
+    """One command run as for a learner whose bank is the repository OWN: the bundle in the work
+    folder is that bank's. The rest of each test is of a bank on the page, which has no bundle."""
+
+    def ledger():
+        return cme.current_ledger(w.path, w.read_json("work.json"))
+
+    def put(path, bank):
+        with open(path, encoding="utf-8") as fh:
+            st = json.load(fh)
+        st["config"]["claims_bank"] = bank
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(st, fh)
+
+    st, path = ledger()
+    bank = st["config"]["claims_bank"]
+    with open(path, "rb") as fh:
+        was = fh.read()
+    put(path, OWN)
+    asked = cme.read_text(path)
+    try:
+        yield
+    finally:
+        if cme.read_text(path) == asked:
+            with open(path, "wb") as fh:
+                fh.write(was)
+        for wrote in {path, ledger()[1]}:  # the command may have written a ledger of its own
+            if cme.load_json(wrote)["config"]["claims_bank"] == OWN:
+                put(wrote, bank)
 
 
 def ids(out, n=0):
@@ -273,13 +310,21 @@ def test_the_same_bank_and_words_give_the_same_claims_in_the_same_order(w):
     first = search(w, "widget sprocket", "hum")
     assert first["bank"]["version"].startswith("0123456789ab-") and first["bank"]["claims"] == 30
     for seed in ("1", "2"):
-        r = subprocess.run(
-            [sys.executable, CME, "claims-search", "--work", w.path]
-            + ["--subjects", w.p("subjects.json"), "--find", "widget sprocket", "--find", "hum"],
-            env=dict(os.environ, PYTHONHASHSEED=seed),
-            capture_output=True,
-            text=True,
-        )
+        with in_a_repository(w):
+            r = subprocess.run(
+                [sys.executable, CME, "claims-search", "--work", w.path]
+                + [
+                    "--subjects",
+                    w.p("subjects.json"),
+                    "--find",
+                    "widget sprocket",
+                    "--find",
+                    "hum",
+                ],
+                env=dict(os.environ, PYTHONHASHSEED=seed),
+                capture_output=True,
+                text=True,
+            )
         assert json.loads(r.stdout) == first, r.stderr
     bundle(w, list(reversed(rows)))
     assert ids(search(w, "widget sprocket")) == ids(first)
@@ -290,12 +335,15 @@ def test_the_sub_topic_asked_for_comes_first_among_equals(w):
     bundle(w, rows)
     argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")]
     argv += ["--find", "widget", "--subtopic", "GI-03a"]
-    assert ids(json.loads(w.run(*argv).stdout))[0] == "k3" and ids(search(w, "widget"))[0] == "k1"
+    with in_a_repository(w):
+        out = json.loads(w.run(*argv).stdout)
+    assert ids(out)[0] == "k3" and ids(search(w, "widget"))[0] == "k1"
 
 
 def test_the_index_is_built_once_and_anew_for_another_bundle(w):
     bundle(w, [say("l1", "Widgets hum.")])
-    r = w.run("claims-search", "--work", w.path, "--index")
+    with in_a_repository(w):
+        r = w.run("claims-search", "--work", w.path, "--index")
     out = json.loads(r.stdout)
     assert out["indexed"] == 1 and "searches" not in out
     db = os.path.join(os.path.dirname(cme.claims_bundle_path(w.path)), cme.CLAIMS_INDEX_FILE)
@@ -324,7 +372,8 @@ def here(w, capsys, *argv):
     """`claims-search` by the engine the tests have loaded, so that a patch of it holds."""
     capsys.readouterr()
     argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")] + list(argv)
-    assert not cme.main(argv)
+    with in_a_repository(w):
+        assert not cme.main(argv)
     return json.loads(capsys.readouterr().out)
 
 
@@ -392,11 +441,12 @@ def test_what_a_killed_build_left_is_cleared_and_a_running_ones_is_not(w):
 # ---------------------------------------------------------------- no bank, or not a whole one
 
 
-def test_with_no_bundle_the_line_that_fetches_it_is_printed_and_nothing_stops(w):
+def test_with_no_bundle_the_line_that_brings_it_is_given_and_nothing_stops(w):
+    """The learner's own repository's (#844), and no other bank's (#839)."""
     w.write("subjects.json", json.dumps({"v": 1, "subjects": SUBJECTS}))
     out = search(w, "widget")
     assert out["ok"] is True and out["bank"] is None and "go on without" in out["say"]
-    assert "curl " in out["run"] and cme.CLAIMS_BUNDLE_URL in out["run"]
+    assert OWN in out["run"] and "bank_repo.py" in out["run"] and "http" not in json.dumps(out)
 
 
 @pytest.mark.parametrize("how", ["cut", "changed", "newer", "other", "plain", "deep", "head"])
@@ -416,7 +466,15 @@ def test_a_bundle_that_is_not_whole_is_not_read(w, how):
     with open(cme.claims_bundle_path(w.path), "wb") as fh:
         fh.write(data)
     out = search(w, "widget")
-    assert out["ok"] is True and out["bank"] is None and "searches" not in out and out["run"]
+    assert out["ok"] is True and out["bank"] is None and "searches" not in out and OWN in out["run"]
+
+
+def test_a_bundle_of_another_bank_is_not_read(w):
+    """The public bank's named no place (#839): an old work folder may still hold one."""
+    for place in ("someone/else", None):
+        bundle(w, [say("l1", "Widgets hum.")], place=place)
+        out = search(w, "widget")
+        assert out["bank"] is None and "another bank" in out["say"]
 
 
 def test_a_bundle_that_unpacks_to_too_much_is_not_read(w, monkeypatch):
@@ -436,20 +494,6 @@ def test_a_bundle_that_unpacks_to_too_much_is_not_read(w, monkeypatch):
         fh.write(raw_pack(b" " * (cme.CLAIMS_BUNDLE_LINE_MAX + 1)))
     with pytest.raises(ValueError, match="a line of it is over"):
         cme.bundle_lines(path)
-
-
-def test_a_failed_fetch_leaves_the_copy_there_is(w, tmp_path):
-    bundle(w, [say("m1", "Widgets hum.")])
-    stub = tmp_path / "bin" / "curl"
-    stub.parent.mkdir()
-    stub.write_text(
-        '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && echo x > "$2"; shift; done\nexit 22\n'
-    )
-    stub.chmod(0o755)
-    env = dict(os.environ, PATH="%s%s%s" % (stub.parent, os.pathsep, os.environ["PATH"]))
-    subprocess.run(["sh", "-c", cme.claims_bundle_line(w.path)], env=env, check=True)
-    assert ids(search(w, "widget")) == ["m1"]
-    assert not os.path.exists(cme.claims_bundle_path(w.path) + ".part")
 
 
 def test_the_command_says_what_it_takes(w):
@@ -570,14 +614,6 @@ def test_statements_that_differ_in_a_sign_alone_are_not_taken_for_the_same(w):
     bundle(w, rows)
     out = search(w, "widget")
     assert "same_words" not in out["searches"][0] and len(ids(out)) == len(rows)
-
-
-def test_a_learner_with_a_bank_of_their_own_is_never_given_the_public_banks_claims(tmp_path):
-    w = learner(tmp_path, claims_bank="page")
-    bundle(w, [say("p1", "Widgets hum.")])  # left by an earlier job
-    out = search(w, "widget")
-    assert out["bank"] is None and "searches" not in out and "run" not in out
-    assert "p1" not in json.dumps(out) and "go on without" in out["say"]
 
 
 def test_the_search_while_grading_is_noted_and_touches_nothing_sealed(w):

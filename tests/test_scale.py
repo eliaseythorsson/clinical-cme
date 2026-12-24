@@ -15,10 +15,10 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from big_bank import lines, made_up
+from big_bank import made_up
 from examples import cme
-from test_claims_plan import claims, learner
-from test_claims_search import pack
+from test_claims_plan import bank_file, claims, learner
+from test_claims_search import in_a_repository, pack
 
 FINDS = (
     "potassium repletion",
@@ -63,13 +63,7 @@ def measured(tmp_path, n):
     w.write(os.path.join("next", "plan.json"), json.dumps(plan))
     claims(w)
     for sub in largest:
-        for path, rows in (
-            (cme.claims_bank_file(w.path, sub), bank[sub]),
-            (cme.claims_readings_file(w.path, sub), readings[sub]),
-        ):
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(lines(rows))
+        bank_file(w, sub, bank[sub], readings[sub])
     seconds, sizes = {}, {"largest": len(bank[largest[0]])}
 
     def step(name, run):
@@ -87,10 +81,12 @@ def measured(tmp_path, n):
         fh.write(pack(every, [r for sub in sorted(bank) for r in readings[sub]]))
     sizes["bundle"] = os.path.getsize(cme.claims_bundle_path(w.path))
     base = ("claims-search", "--work", w.path)
-    out = step("index", lambda: json.loads(w.run(*base, "--index").stdout))
+    with in_a_repository(w):
+        out = step("index", lambda: json.loads(w.run(*base, "--index").stdout))
     assert out["bank"]["claims"] == n, out
     finds = [x for f in FINDS for x in ("--find", f)]
-    out = step("search", lambda: json.loads(w.run(*base, *finds).stdout))
+    with in_a_repository(w):
+        out = step("search", lambda: json.loads(w.run(*base, *finds).stdout))
     sizes["found"] = [len(s["claims"]) for s in out["searches"]]
     return seconds, sizes
 

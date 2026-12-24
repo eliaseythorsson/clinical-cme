@@ -3,7 +3,8 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A claims bank and the Signing view for every learner (#842, ADR 0044): at setup, or at a save or close."""
 
-from .bank_place import BANK_PAGE, own_bank
+from .bank_place import BANK_PAGE, BANK_PAGE_KEY, bank_listed, own_bank
+from .constants import BANK_SHARED
 from .layout import deck_home
 from .signatures import SIGNING_OWN
 from .usage import claims_first, effective_config
@@ -22,10 +23,13 @@ from .usage import claims_first, effective_config
 # have said themselves whether they want it. A folder has no page, so there it stays owed. Turned on is
 # not set up: only a session can do that (signing_setup.md), and the close asks for it until it is.
 # Nobody is moved who
-#   - has an inbox, a signing page of the owner's kind or a place of their own already: the owner, who
-#     works with the shared bank until he names his own (#846), and anyone invited to it;
+#   - has a bank already;
 #   - was written claims first once and has turned it off (`claims_secret` is what that leaves);
 #   - does not have rounds prepared ahead: only those read the bank and add to it.
+#
+# Until #839 there was a shared bank too, which a ledger with an inbox (`claims_inbox`) sent to. Such a
+# ledger loses the setting when it is read (ledger.make_current), which leaves BANK_SHARED here, so
+# that the message says what became of it. A signing page of its own stays as it is.
 
 BANK_STARTED = "bank_started"
 BANK_NEW = {"claims_first": True, "claims_bank": BANK_PAGE}
@@ -37,6 +41,7 @@ BANK_MOVED_SAY = (
     "with its source. It starts empty and grows with every round; all you had is as it was. To do "
     "without it, say \u201cclaims first off\u201d."
 )
+BANK_SHARED_SAY = "The shared claims bank has ended: your rounds no longer read it, and nothing is sent to it any more."
 SIGNING_NEW_SAY = (
     "Your page also gets a Signing view. Two helpers read each dose and threshold separately, and one "
     "they agree on is used at once. No physician has checked it unless you sign it: that is yours to "
@@ -88,9 +93,7 @@ def bank_chosen(st, changes):
 def bank_to_move(st):
     """Whether this learner is still to be given a bank on their page (the rules above)."""
     cfg = st["config"]
-    if "told" in (bank_started(st) or {}) or cfg.get("claims_bank") or cfg.get("claims_inbox"):
-        return False
-    if cfg.get("claims_signing") not in (None, SIGNING_OWN):  # a page of the owner's kind
+    if "told" in (bank_started(st) or {}) or cfg.get("claims_bank"):
         return False
     if st.get("claims_secret") and not claims_first(st):
         return False
@@ -121,6 +124,16 @@ def signing_start(st, kind):
     return True
 
 
+def bank_new(st):
+    """Whether this learner's bank on their page is new and takes the place of the shared one: nothing
+    has been merged into it or listed for it."""
+    mark, place = bank_started(st) or {}, own_bank(st)
+    fresh = mark.get("told") is False or mark.get(BANK_SHARED)
+    return bool(fresh and place and place.kind == BANK_PAGE) and not (
+        (st.get(BANK_PAGE_KEY) or {}).get("parts") or bank_listed(st)
+    )
+
+
 def bank_told(st):
     """`init`: what is new is said by the setup itself."""
     if bank_started(st):
@@ -138,6 +151,8 @@ def bank_moved_say(st, kind="page"):
         out.append(BANK_MOVED_SAY)
         if kind != "page":
             out.append(SIGNING_FOLDER_SAY)
+    if own_bank(st) and mark.pop(BANK_SHARED, None):  # said to one who is not moved too
+        out.insert(1, BANK_SHARED_SAY)
     if mark.pop(SIGNING_SAY, None) is False:
         out.append(SIGNING_NEW_SAY)
     return " ".join(out) if out and own_bank(st) else None

@@ -12,7 +12,7 @@ ported from the prototype's reducer and `uses` (`claims-bank-prototype.html`, br
 checked, verified → corroborated, reviewed → signed), and changed to ADR 0033's rules (#421).
 
 This module is the source of truth for the shared rules. The claims repository's `check.py`
-(github.com/eliaseythorsson/clinical-cme-claims) holds a copy of its sections from "a claim's
+holds a copy of its sections from "a claim's
 fields" up to "standing" (the format, the entry check, the bank's files, readings and a
 submission's guards), marked there, and its tests compare the copy with this module.
 
