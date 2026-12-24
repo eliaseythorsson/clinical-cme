@@ -34,7 +34,8 @@ the top of its part what it does.
    `notices.jsonl`: corrections printed elsewhere in a document, and signs that may be lost, each
    with the page they concern.
 2. `$RUN/run.json`: `index` (the folder with `library.db`, branch `index` of `cme-library`, unpacked),
-   `bank` (a fresh clone of the bank), `sources`, `skip`. Then `$TOOL split-index $RUN`: many agents
+   `bank` (a fresh clone of the bank), `sources`, `skip`, and `save` (a clone of the private
+   repository that keeps the run, on a branch of its own, never `main`). Then `$TOOL split-index $RUN`: many agents
    open one small index each instead of the whole.
 3. `$TOOL batch $RUN b01`, `b02` and so on: about 70 parts each, the documents that most decision
    points name first.
@@ -43,9 +44,9 @@ the top of its part what it does.
 
 4. **Workers** ([worker.md](whole-pass/worker.md)), each with an id of its own, take their jobs from
    the queue: reading, reviewing in up to three rounds, judging twins. `next` keeps `advance` going,
-   which sets duplicates aside, settles rounds and prints sheets. About 14 to 18 workers at a time;
-   keep two or three ids back for the end, since the last parts need reviewers who have not seen
-   them.
+   which sets duplicates aside, settles rounds and prints sheets. About 14 to 18 workers at a time.
+   `$TOOL keep $RUN w98 w99 w100` keeps three back for the end, since the last parts need reviewers who
+   have not seen them; `status` says when to start them.
 5. **Transcribers** ([transcriber.md](whole-pass/transcriber.md)) turn the pages whose tables and
    figures the text lost into text, and a second one checks each page against its picture. Start them
    first: `batch` puts pages on their list that print a caption and not its table or figure
@@ -59,8 +60,26 @@ the top of its part what it does.
    transcriptions to look at again.
 6. `$TOOL status $RUN` shows where it stands: `parts`, `settled`, and the jobs waiting by role.
    `errors.log` holds what went wrong in `advance`, `heartbeat` when it last ran.
-   `$TOOL limit $RUN b13 --parts 100` hands out these and no more; `$TOOL stop $RUN` ends the run
-   after the jobs in hand.
+   `no file yet` names jobs handed out 20 minutes ago that show nothing: look whether the agent lives.
+   **"Do 100 parts and stop"** is `$TOOL limit $RUN b13 --parts 100`: these and no more, transcribers
+   too. **"Stop now"** is `$TOOL stop $RUN`: every agent ends after the job in hand.
+
+While it runs, the lead also sees to three things:
+
+- **The copy.** `next` saves the whole run with its inputs to the private branch every hour, from the
+  first assignment on; `status` says how many minutes ago. Run `$TOOL save $RUN` once by hand at the
+  start (the first copy, with its pictures, takes minutes), then **try a restore once**: clone the branch
+  afresh, `$TOOL restore <clone> <new folder>`, and `status` there must say the same. Save again after
+  the last agent.
+- **The cost.** After each agent, `$TOOL tokens $RUN --add <id>=<tokens it used>` (with `--step audit`
+  and the like for one that took no jobs). It gives tokens by step and by part, shared by the words of
+  each job. Above 180,000 a part for reading and reviewing (owner, 2026-12-24) it stops the queue: show
+  him what each step costs and prevents. On his word go on with `--limit`.
+- **Files elsewhere.** `$TOOL strays $RUN` names files outside the places that `layout.py` lists.
+
+**In a new session**, from the saved copy alone: clone the branch, `$TOOL restore`, set `save` in
+`run.json`, `stop --clear`, and start workers under new ids. Only filing needs more: a clone of the
+private bank.
 
 A unit's round is settled when all its verdicts are in and hold no fault: a claim every reviewer calls
 right is final, one with a fault goes to the next round as rewritten, to be judged by others. After
@@ -68,7 +87,8 @@ three rounds what is not settled is left out and listed.
 
 ## When a batch is done
 
-It then holds a file `DONE`. In this order, each with agents who had no part in it before:
+It then holds a file `DONE`. First read `$TOOL problems $RUN <batch>`, the workers' problem logs added
+up: what is seen often is mended, in a brief or a check, before the next batch. Then in this order, each with agents who had no part in it before:
 
 7. **Sorting** ([sorting.md](whole-pass/sorting.md)) after `$TOOL sort $RUN/<batch>`. The claims a
    physician acts on go to the bank first (owner, 2026-12-23): every recommendation, dose, threshold

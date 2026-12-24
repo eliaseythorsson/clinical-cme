@@ -26,7 +26,9 @@ of it. None of it ships."""
 #   safety.py    all claims of a document, read once for warnings -> safety-sheets
 #   pictures.py  tables and figures from the page's picture -> pictures-captions, pictures-next,
 #                pictures-check, pictures-units, pictures-figures, pictures-left
-#   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
+#   saving.py    the run on a private branch, and back -> save, restore
+#   watch.py     what the lead watches -> tokens, problems, strays
+#   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop, keep
 #   report.py    counts by document -> report
 MODULES = (
     "base",
@@ -47,6 +49,8 @@ MODULES = (
     "readings",
     "safety",
     "pictures",
+    "saving",
+    "watch",
     "jobs",
     "report",
 )

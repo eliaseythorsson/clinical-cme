@@ -44,10 +44,12 @@ from . import context, units_check
 from .base import ROOT, load, pc, read_json
 from .layout import (
     add_batch,
+    add_lines,
     bank_for,
     batches,
     index_for,
     is_pictures,
+    limits,
     locked,
     put_json,
     run_of,
@@ -181,6 +183,15 @@ def transcribed(run, x):
     return [p for p in x["pages"] if os.path.isfile(picture(run, x["doc"], p, "v.md"))]
 
 
+def words_transcribed(run, x):
+    """How many words the checked transcriptions of a unit's pages hold."""
+    n = 0
+    for page in transcribed(run, x):
+        with open(picture(run, x["doc"], page, "v.md"), encoding="utf-8") as fh:
+            n += len(fh.read().split())
+    return n
+
+
 # ---------------------------------------------------------------- how a page was written
 
 
@@ -257,8 +268,11 @@ def next_pages(run, worker, now=None):
     given_path = os.path.join(run, "pics", "assigned.json")
     given = read_json(given_path, {})
     n, free = collections.Counter(), {"W": [], "V": []}
+    only = limited_pages(run)
     for r in wanted_pages(run):
         key = "%s/%s" % (r["doc"], r["page"])
+        if only is not None and (r["doc"], r["page"]) not in only:
+            continue
         if os.path.isfile(picture(run, r["doc"], r["page"], "v.md")):
             n["done"] += 1
             continue
@@ -285,7 +299,24 @@ def next_pages(run, worker, now=None):
     for r in pick:
         given["%s %s/%s" % (role, r["doc"], r["page"])] = {"w": worker, "t": now}
     put_json(given_path, given)
+    jobs = [{"batch": "pics", "name": "%s/%s" % (r["doc"], r["page"])} for r in pick]
+    more = {"t": int(now), "w": worker, "role": role, "words": 1}
+    add_lines(os.path.join(run, "handed.jsonl"), [dict(j, **more) for j in jobs])
     return role, pick
+
+
+def limited_pages(run):
+    """{(doc, page)} of the parts the queue is limited to, or None where there is no limit."""
+    limit = limits(run)
+    if limit is None:
+        return None
+    out = set()
+    for name, units in limit.items():
+        meta = read_json(os.path.join(run, name, "meta.json"), {"units": {}})
+        for u in units:
+            x = meta["units"].get(u, {"pages": []})
+            out |= {(x["doc"], p) for p in x["pages"]}
+    return out
 
 
 # ---------------------------------------------------------------- a batch of transcriptions
@@ -439,7 +470,7 @@ def table_unit(run, doc, title, head, nums, pages, by_page, running):
     """The text of a unit. `pages`: {page: its tables}, `running`: the text of each page of the
     document, from page 1, as the index has it."""
     lines = [title, "", head, ""]
-    where = os.path.join(os.path.abspath(run), "pics", doc)
+    where = "$RUN/pics/" + doc  # not this machine's path: a run may be taken up on another
     lines.append(
         "This unit holds pages whose tables or figures were lost or scrambled at the first reading:"
         " checked transcriptions. The page itself: %s/p<N>.jpg (open it with Read whenever a row is"
