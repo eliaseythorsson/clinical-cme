@@ -307,7 +307,6 @@ LEDGER_CARRIED = {
 # the type the value has once set.
 CONFIG_NULLABLE = {
     "claims_bank": str,
-    "claims_inbox": str,
     "claims_signing": str,
     "round_set_at": str,
     "usage_set_at": str,
@@ -465,6 +464,7 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
+        st["config"].pop("claims_inbox", None)  # the shared bank's (ADR 0032): gone (#839)
         reclaim_cards(st)
         stamp_ledger(st)
     return st

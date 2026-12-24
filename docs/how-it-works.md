@@ -282,13 +282,8 @@ for: the model downloads the episode index, one file built weekly from the liste
 the best few episodes for each point that mattered, and the examiner chooses among them (issues
 #238, #751). What the learner says of an episode is kept in the ledger and moves the ranking.
 Conversations, the store and the code run in the learner's Claude account and are processed by
-Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer
-unless the learner was invited earlier to the shared claims bank, which takes nobody new, and has named no
-private bank of their own ([ADR 0044](adr/0044-a-private-claims-bank-for-each-user.md)): then the facts
-behind their rounds and those read while grading, with their sources, what re-reading the bank's
-claims found, and the ids of bank claims a dispute of theirs put in doubt, with its outcome (the
-learner was right, or both views hold), go to the bank owner's inbox page, where he sees who sent them; never answers, scores or profile
-([ADR 0033](adr/0033-corroboration-signing-and-re-reading.md)). Cases are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
+Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer. The facts behind rounds written
+claims first are kept in a private bank of the learner's own ([ADR 0044](adr/0044-a-private-claims-bank-for-each-user.md)). Cases are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
 it removed ([SKILL.md, "Boundaries"](../plugins/clinical-cme/skills/clinical-cme/SKILL.md)).
 
 ## Limitations

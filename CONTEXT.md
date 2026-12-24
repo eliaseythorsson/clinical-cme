@@ -587,12 +587,12 @@ Said of a claim whose document a physician chose for the library. The bank's own
 _Avoid_: approved, signed, trusted
 
 **Claims bank**:
-A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044). Until a user has named one, rounds use the older public bank.
+A user's own, private set of claims, which their rounds read from and add to, one file per sub-topic; it lies on their page or in a private GitHub repository (ADR 0044).
 _Avoid_: shared library, knowledge base, central repository (with a learner)
 
 **Outbox** (of the claims bank):
 What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).
-_Avoid_: inbox (the public bank's page), submission
+_Avoid_: inbox, submission
 
 **Standing** (of a claim):
 How far a claim has been read against its source: **checked**, **corroborated**, **signed** (by a physician; may be **demoted**) or **contested** (ADR 0033).

@@ -1,6 +1,6 @@
 # A public claims bank that every learner's rounds add to
 
-_Replaced by ADR 0044 (2026-12-24): each user has a private bank of their own. The public bank is still used by ledgers that name none, until #839._
+_Replaced by ADR 0044 (2026-12-24): each user has a private bank of their own. No round reads or writes the public bank any more (#839)._
 
 _Parts of this record are replaced by ADR 0033 (2026-12-14): who may corroborate and sign, whether a signature is final, when a round reads a bank claim again, and what a learner may turn off._
 

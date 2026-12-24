@@ -3,7 +3,6 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The round's commands: answer, save, close."""
 
-import contextlib
 import copy
 import json
 import os
@@ -51,7 +50,6 @@ from .clock import (
     stamped,
 )
 from .constants import (
-    CLAIMS_CLOSE_FILE,
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
@@ -680,22 +678,6 @@ def cmd_save(args):
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
-        # the round's claims go to the inbox now that its answers are in (issue #498): the first
-        # save's time, so that a save run again writes the same document
-        try:
-            submit = None if own_bank(st) else round_submission(work, st, rnd, saved_at, warnings)
-        except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
-            submit = None
-            left = os.path.join(work, CLAIMS_SUBMISSION_FILE)
-            with contextlib.suppress(OSError):  # a partly written file goes; the save goes on
-                if os.path.isfile(left):
-                    os.remove(left)
-            warnings.append(
-                "the claims submission was not written (%s): the round is saved; nothing "
-                "else depends on it (claims_submit.md)" % type(exc).__name__
-            )
-        if submit:
-            rec["submit"] = submit
         bank = bank_send(work, info, st)  # a bank of the learner's own, in a repository
         if bank:
             rec["bank"] = bank
@@ -1122,9 +1104,9 @@ def _item_keys(work, sid):
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):
-    """The close's submission to the claims inbox (issues #713, #719): the live findings and the
-    disputed claims, written before the ledger (it may add the claims secret), as `submit`; for a
-    bank of the learner's own (ADR 0044) as the files to publish with the ledger, returned."""
+    """What the close adds to the learner's claims bank (issues #713, #719, ADR 0044): the live
+    findings and the disputed claims, made before the ledger is written (it may add the claims
+    secret), returned as the files to publish with it."""
     files = []
     bank_settle(work, st, today)  # what the save's document added to a repository by now
     if (info.get("saved") or {}).get("session") != sid:
@@ -1135,22 +1117,18 @@ def _close_submit(work, st, info, sid, refl, times, today, res):
         submit = close_submission(work, st, info, sid, refl, first, today, warnings)
     except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
         submit = None
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(work, CLAIMS_CLOSE_FILE))
         warnings.append(
-            "the close's claims submission was not written (%s): the round is closed; nothing "
-            "else depends on it (claims_submit.md)" % type(exc).__name__
+            "what the close adds to the claims bank was not written (%s): the round is closed; "
+            "nothing else depends on it" % type(exc).__name__
         )
     if not warnings:
         res.pop("warnings")
-    if submit and own_bank(st):
+    if submit:
         doc, left = submit
         files.append(bank_leave(st, _for_bank(doc)))
         res["for_bank"] = {k: len(doc.get(k) or []) for k in ("readings", "findings", "disputed")}
         if left:
             res["for_bank"]["left_out"] = left
-    elif submit:
-        res["submit"] = submit
     return files
 
 

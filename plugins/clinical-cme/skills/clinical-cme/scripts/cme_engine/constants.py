@@ -26,12 +26,8 @@ DEFAULT_CONFIG = {
     "feedback_depth": "detailed",  # standard | detailed
     "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
     # topic is answered well (EVIDENCE_DEPTHS)
-    "claims_inbox": None,  # the claims inbox page's slug (issue #426, ADR 0033): with claims_first,
-    # each round's claims and readings are posted there once it is saved (issue #498,
-    # prepared.round_submission); null:
-    # none, nothing is posted
     "claims_bank": None,  # the learner's own, private claims bank (ADR 0044): "page" or
-    # "owner/name"; null: none named, the shared bank and its inbox; read through bank_place.own_bank
+    # "owner/name"; null: not chosen, which reads as the page; read through bank_place.own_bank
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
@@ -182,7 +178,6 @@ CONTENT_NEUTRAL_CONFIG = (
     "extras_set_at",
     "spacing_preset_set_at",
     "claims_bank",
-    "claims_inbox",
     "claims_signing",
     "unsigned_cards",
     "websites",
@@ -326,35 +321,28 @@ EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"
 )
-# The claims bank (issue #401, ADR 0032): its files, one a sub-topic, are fetched by the assistant
-# from CLAIMS_BANK_URL (the public repository's main branch, then the file's path in it, as
-# claims_format.bank_path has it) into the work folder's CLAIMS_BANK_DIR, by the shell lines that
-# `claims` writes into CLAIMS_FETCH_FILE beside the plan; the engine never goes to the network
-CLAIMS_BANK_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
-# the bank's repository and the skill's source, as the page's "Your tools" links them (#439)
-CLAIMS_BANK_REPO = "https://github.com/eliaseythorsson/clinical-cme-claims"
+# the skill's source, as the page's "Your tools" links it (#439)
 SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
 # `profile.tools.tasks` (issue #439): at most this many, each field's text at most this long
 TOOLS_TASKS_MAX = 20
 TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
 CLAIMS_BANK_DIR = "claims_bank"
-CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads
 # this many due bank claims of the plan's sub-topics again beyond those drawn, a signed one only
 # when its own draw falls under CLAIMS_SIGNED_SAMPLE
 CLAIMS_EXTRA_REREADS = 3
 CLAIMS_SIGNED_SAMPLE = 0.1
-# The claims inbox (issue #426): an artifact's slug or its claude.ai link
-CLAIMS_INBOX_RE = re.compile(
+# An artifact's slug or its claude.ai link
+ARTIFACT_LINK_RE = re.compile(
     r"^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https://claude\.ai/[^\s<>\"']+)$"
 )
 # In the work folder, never in next/ (issue #498): the claims and readings a prepared round
 # carries for itself, brought with the round by `start` and opened by nobody before the save; and
-# the round's submission to the inbox, which `save` writes from them once the answers are in.
+# the round's document for the claims bank, which `save` writes from them once the answers are in.
 ROUND_CLAIMS_FILE = "round_claims.json"
 CLAIMS_SUBMISSION_FILE = "claims_submission.json"
 # What the examiner read on a page while grading (issue #713), written after the save, and the
-# close's own submission to the inbox (its live findings, their readings of bank claims and the
+# close's own (its live findings, their readings of bank claims and the
 # claims a dispute put in doubt, #719), which `close` writes from it and the reflection.
 LIVE_FINDINGS_FILE = "live_findings.json"
 CLAIMS_CLOSE_FILE = "claims_close.json"

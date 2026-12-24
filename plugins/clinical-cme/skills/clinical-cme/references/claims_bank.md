@@ -12,10 +12,9 @@ standing:
   repository answers only a session it is attached to: add it first, for writing, where you have a
   tool for that. It is asked again before every write; a repository made public since is neither
   read nor written.
-- null: none named. The shared bank and its inbox are used as before.
+- null: not chosen: the page.
 
-While it is set, `claims_inbox` is not used and nothing goes to anyone else. Nobody is invited to the
-shared bank any more.
+Nothing of it goes to anyone else.
 
 What a round adds (its checked claims, its readings, live findings, claims in doubt) is one document
 in the store, `data/claims/<id>.out.json`, published with the save or the close. The ledger's

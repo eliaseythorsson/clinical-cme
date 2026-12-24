@@ -7,7 +7,7 @@ import collections
 import hashlib
 import re
 
-from .constants import CLAIMS_BANK_REPO, SKILL_REPO
+from .constants import SKILL_REPO
 from .usage import claims_first
 from .utilities import die
 
@@ -15,8 +15,8 @@ from .utilities import die
 #
 # `config.claims_bank` names the learner's own, private bank: "page", their own store (the Clinical
 # CME page, or the folder that is their store), or "owner/name", a private repository of theirs on
-# GitHub. Null: none named, and rounds go on with the shared bank and its inbox as they did
-# (ADR 0032, 0033) until that is retired. own_bank is the one reader of the setting; what a place
+# GitHub. Null, or a stored value that is no place (a hand edit): the page. own_bank is the one
+# reader of the setting; what a place
 # holds is the same wherever it lies (claims_format.bank_path and bank_readings_path, and the two
 # candidates files), and only bank_own.py and scripts/bank_repo.py know the difference.
 
@@ -31,9 +31,7 @@ Place = collections.namedtuple("Place", "kind repo")  # repo: None for the page
 BANK_REPO_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.{1,2}\Z)[A-Za-z0-9._-]{1,100}\Z"
 )
-BANK_REFUSED = {
-    x.replace("https://github.com/", "").lower() for x in (CLAIMS_BANK_REPO, SKILL_REPO)
-}
+BANK_REFUSED = (SKILL_REPO.replace("https://github.com/", "").lower(),)
 
 # The page's parts: a bank in a store is packed into files of opaque names, since reading a file by
 # a tool call shows its name, and a sub-topic's would tell the learner what the next round is on.
@@ -74,9 +72,11 @@ def bank_place_value(value):
 
 
 def own_bank(st):
-    """The learner's own claims bank as a Place, or None: only while rounds are written claims
-    first, and never a stored value that is no place (a hand edit): it would go into a command."""
-    value = (st.get("config") or {}).get("claims_bank")
-    if not value or bank_place_problem(value) or not claims_first(st):
+    """The learner's own claims bank as a Place; None only while rounds are not written claims
+    first. A stored value that is no place never goes into a command: the page stands in."""
+    if not claims_first(st):
         return None
+    value = (st.get("config") or {}).get("claims_bank") or BANK_PAGE
+    if bank_place_problem(value):
+        value = BANK_PAGE
     return Place(BANK_PAGE, None) if value == BANK_PAGE else Place(BANK_GITHUB, value)

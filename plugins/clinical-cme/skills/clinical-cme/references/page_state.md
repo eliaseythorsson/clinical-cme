@@ -130,15 +130,15 @@ the card files (`deck.md`), and the ledger when the learner exports.
   closed, a topic stopped, a higher score of theirs, a dispute won).
 - `link`: this page's own address (`settings --link`), null until it was given; `mix` of a
   session: the items as played, null for an old one whose record does not say.
-- `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
+- `maintainer`: `{"signing"}`, a link, only for the owner of a signing page; null for
   everyone else.
 - `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of
-  claims first on, a claims bank of their own, a claims inbox, a signing page, a library (`profile.library`) or scheduled
+  claims first on, a signing page, a library (`profile.library`) or scheduled
   tasks (`profile.tools.tasks`): it is then left out, so the page is unchanged for them.
-  `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
-  inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,
+  `pages` and `repos` (`{name, what, link, where}`: this page and the signing page
+  as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,
   the claims bank and the skill's source), `settings` (`{name, value}`, in the page's words:
-  claims first, reading bank claims again, inbox and signing page set or not, preparing ahead,
+  claims first, reading bank claims again, signing page set or not, preparing ahead,
   helpers, evidence depth, library), `tasks` (`{name, when, what, mac}`) and `say` (`{phrase,
   what}`: what to say in a chat, from `requests.md`; the claims, signing page and library
   phrases only when those are set). The page makes a link only of an https address.
