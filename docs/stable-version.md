@@ -73,8 +73,9 @@ git -C /tmp/stable push origin HEAD:main
 
 The command makes the new tree in git and checks it before it touches the clone, and puts the clone
 back if anything fails later. The plugin is the commit's; the manifest and the README are those of
-`stable/` on `main` as it is now, so a change to them is merged here first. A colleague gets the version at the next sync, or with **Check for updates**. Never edit that repository by hand:
-the next run replaces everything in it.
+`stable/` on `main` as it is now, so a change to them is merged here first. A colleague gets the
+version at the next sync, or with **Check for updates**. Never edit that repository by hand: the next
+run replaces everything in it.
 
 **What else waits for this.** The central guideline checks and the podcast snapshot ship with the
 plugin, so colleagues get the monthly check only when the stable version moves: move it after each
@@ -97,8 +98,7 @@ either.
 Nothing changes by itself: an install from `eliaseythorsson/clinical-cme` goes on following `main`. To
 change, they finish any open round, add the stable marketplace, and only when it is there remove the
 old plugin and its marketplace, and add the plugin from the new one: they are never left without a way
-to install it.
-The record is on their own page (in Claude Code: in the folder they named) and stays. Two copies of
+to install it. The record is on their own page (in Claude Code: in the folder they named) and stays. Two copies of
 one name must not be on together: Claude Code then
 [runs the hooks of only one](https://code.claude.com/docs/en/plugins/loading). If the stable version is
 older than what they had, "Back" applies to them too.
