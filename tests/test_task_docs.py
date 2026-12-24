@@ -55,3 +55,32 @@ def test_every_file_the_table_links_is_there():
     linked = re.findall(r"^\| \[[\w-]+\]\(([\w-]+\.md)\)", read("README.md"), re.M)
     assert len(linked) == 5
     assert [x for x in linked if not os.path.isfile(os.path.join(TASKS, x))] == []
+
+
+def test_the_monthly_watch_is_made_again_with_the_private_bank():
+    """#807: without it a retraction is reported and its claims stay in use."""
+    text = read("README.md")
+    move = text.split("## The move to the private bank")[1].split("## Trial runs")[0]
+    row = next(x for x in move.split("\n") if x.startswith("| monthly-watch |"))
+    assert "`<private bank>` (push), `cme-library` (push)" in row and "new, below" in row
+    prompt = re.search(r"monthly-watch with the private bank[^\n]*:\n\n```\n(.*?)```", text, re.S)
+    assert "The bank is <private bank> (push" in prompt.group(1)
+    assert "task-reports" in prompt.group(1)  # else the run leaves no record
+    assert "docs/tasks/monthly-watch.md" in prompt.group(1) and PUBLIC not in prompt.group(1)
+
+
+def test_the_private_weekly_finishes_articles_before_its_audit():
+    """#800, with the files its commands load put into the tools folder."""
+    text = read("claims-weekly-private.md")
+    assert text.index("### 4. Articles first") < text.index("### 5. Audit")
+    setup = text.split("### 2. Set up")[1].split("### 3.")[0]
+    loaded, todo = set(), ["library_articles.py", "article_watch.py"]
+    while todo:
+        name = todo.pop()
+        loaded.add(name)
+        assert "`%s`" % name in setup, name
+        with open(os.path.join(ROOT, name), encoding="utf-8") as fh:
+            names = re.findall(r"^(?:from|import) (\w+)", fh.read(), re.M)
+        here = {n + ".py" for n in names if os.path.isfile(os.path.join(ROOT, n + ".py"))}
+        todo += here - loaded
+    assert "articles finished, held and still waiting" in " ".join(text.split())

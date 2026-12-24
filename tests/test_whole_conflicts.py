@@ -51,6 +51,43 @@ def test_one_limit_given_in_two_ways_is_found(a, b, differ):
     assert conflicts.may_conflict(LIMIT % a, LIMIT % b) == differ
 
 
+@pytest.mark.parametrize(
+    "a, b, differ",
+    [
+        ("at most 1 g", "at most 500 mg", ["value: 1 g and 500 mg"]),
+        ("within 3 months", "within 12 weeks", ["value: 3 month and 12 week"]),
+        ("above 2 L", "above 1500 mL", ["value: 2 l and 1500 ml"]),
+        ("10 to 14 days", "2-3 weeks", ["value: 10-14 day and 2-3 week"]),
+        ("5 mg, at most 0.02 g", "5 mg, at most 40 mg", ["value: 0.02 g and 40 mg"]),
+        ("at least 1 g", "above 1000 mg", ["sign at 1 g"]),
+        ("2000 mg", "2 µg", ["value: 2000 mg and 2 µg"]),
+        ("5 mg for 5 days", "5 mg for 5 weeks", ["value: 5 day and 5 week"]),
+        # one amount in two units
+        ("1 g", "1,000 mg", []),
+        ("1 g or 250 mg", "1000 mg or 0.25 g", []),
+        ("0.5 mg", "500 micrograms", []),
+        ("1.5 L", "1500 ml", []),
+        ("1 to 2 weeks", "7-14 days", []),
+        ("within 48 hours", "within 2 days", []),
+        ("above 60 min", "above 1 hour", []),
+        ("12 months", "1 year", []),
+        ("90 days", "3 months", []),
+        ("52 weeks", "1 year", []),
+        ("at least 1 g (1000 mg)", "at least 1 g", []),
+        # no family holds both units, or one says more
+        ("1 g", "30 days", []),
+        ("7 g/dl", "80 g/l", []),
+        ("5 mg/kg", "1 g", []),
+        ("1 g, at most 3000 mg", "1000 mg", []),
+        ("1.2.3 g", "500 mg", []),
+        ("1.2.3 to 5 g", "500 mg", []),
+    ],
+)
+def test_units_of_one_family_are_turned_into_each_other_first(a, b, differ):
+    assert conflicts.may_conflict(LIMIT % a, LIMIT % b) == differ
+    assert bool(conflicts.may_conflict(LIMIT % b, LIMIT % a)) == bool(differ)
+
+
 def test_another_drug_or_another_subject_is_no_conflict():
     limit = "%s is stopped when the widget count is above %s."
     assert not conflicts.may_conflict(limit % ("Widgolol", 30), limit % ("Sprocketstatin", 40))

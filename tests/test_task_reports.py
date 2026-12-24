@@ -21,6 +21,17 @@ PARTS = {
         "finish",
         "end",
     ],
+    "claims-weekly-private.md": [
+        "preflight",
+        "setup",
+        "housekeeping",
+        "articles",
+        "audit",
+        "comments",
+        "points",
+        "finish",
+        "end",
+    ],
     "monthly-watch.md": ["preflight", "part-c", "part-a", "end"],
 }
 FORM = re.compile(r"`times \d\d:\d\d–\d\d:\d\d UTC: [a-z-]+ \d+(, [a-z-]+ \d+)*`")

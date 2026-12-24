@@ -35,6 +35,8 @@ write ids, tags, years and links only.
   step 7 writes `suggested.jsonl`, and Part A step 5 pushes the results files and `results.digest`
   to branch `guideline-checks` (#505), and step 4 pushes the run record to branch `task-reports` (#461); `index` is read (step 3a) and never pushed. The task is made with it (push); a run cannot attach it
   (README "Making a task", #761).
+- The owner's private bank, `<private bank>`, named in the prompt of a task made since the move to it
+  (README): push access, for step 3a only. It is asked about there, and a run without it goes on.
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
 
@@ -60,8 +62,8 @@ write ids, tags, years and links only.
    below.
    **3a. Corrections, retractions and old reviews** (#807): follow `docs/article-watch.md`. It uses no
    web search and no helper, and a failure in it stops nothing else. It reads branch `index` of
-   `cme-library` and works in the owner's private bank; where the task was made without the bank
-   (`gh api repos/<private bank> --jq '[.private, .permissions.push]'` does not print
+   `cme-library` and works in the owner's private bank, the one the prompt names; where it names none, or
+   the task was made without it (`gh api repos/<private bank> --jq '[.private, .permissions.push]'` does not print
    `[true,true]`), it asks about the library's documents only, changes nothing, and the report names
    every retracted or corrected one and `not read: the private bank`.
 4. **Report.** First leave the run record (README "Run records"), with `prs` empty, but only if

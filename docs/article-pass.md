@@ -43,9 +43,8 @@ colons, `T` the folder with the tools: `library_articles.py`, `library_records.p
 
 The articles an update did not get through are finished by the weekly task on the private bank, with
 the owner away: the same procedure from the index (`--from-index`), before its audit, `-n 4`, one
-reader a document and the task's own checker, within its present helpers and hours. What does not fit
-stays listed. Its report gives the documents finished (claims, dropped, left out), held, and still
-waiting (`later`, and `wait` with the reasons).
+reader for all and the task's own checker, within its present helpers and hours. What does not fit
+stays listed. The steps and what the report counts: `tasks/claims-weekly-private.md`, step 4.
 
 ## When the owner corrects a document
 

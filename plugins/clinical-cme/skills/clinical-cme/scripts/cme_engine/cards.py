@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from .blueprint import bp_live_topics, bp_topics
 from .card_readings import (
     CARDS_REREAD_KEY,
+    UNLIKE,
     cards_reread,
     hold_unread,
     release_reread,
@@ -1446,8 +1447,15 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 if claims_moved(st, out):
                     n["moved"] += 1
                     continue
+                verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
+                out = held_claims(out, verdict, plan)  # its claims may lack a signature still
                 released.append(out)  # counted in `updated`
                 facts_out.add(c["fact"])
+            elif not twin and waiting is not None:
+                again = _reworded_waits(c, evidence, sid, today, st, plan)
+                if again:
+                    n["unchecked"], n["waiting"] = n["unchecked"] - 1, n["waiting"] + 1
+                    waiting.append(again)
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
@@ -1470,6 +1478,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                         claims=verdict["claims"],
                         all=verdict["all"],
                         may_go_unsigned=bool(verdict.get("unsigned")) and read_twice(c, plan),
+                        **_worded_unlike(c, plan),
                     )
                 )
             continue
@@ -1638,6 +1647,33 @@ def held_claims(out, verdict, plan):
     return out
 
 
+def _rewrite_card(c, v, sid, today, plan):
+    """A rewrite in CARD_SHAPE, by its verdict `v`."""
+    out = {
+        "fact": c["fact"],
+        "item": REWRITE_ITEM,
+        "type": None,
+        "topic": c.get("topic"),
+        "subtopic": c.get("subtopic"),
+        "tags": list(c["tags"]),
+        "context": c["context"],
+        "cloze": c["cloze"],
+        "source": v["source"],
+        "date": v["date"],
+        "guideline": card_guideline(c),
+        "status": "verified",
+        "from_gap": False,
+        "gap": None,
+        "session": sid,
+        "released": iso(today),
+        # a card split from a statement (#664) is a new card (the statement is laid to rest), and so
+        # is one worded anew that no deck ever had
+        "update": not c.get("_replaces") and not (_wording_entry(plan, c["fact"]) or {}).get("new"),
+        "requested": False,
+    }
+    return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+
+
 def _released_rewrite(
     c, twin, evidence, sid, today, n, marked=(), gated=(), plain=False, plan=None
 ):
@@ -1658,28 +1694,7 @@ def _released_rewrite(
         n["mark_kept"] += 1
         return None
     if goes:
-        out = {
-            "fact": c["fact"],
-            "item": REWRITE_ITEM,
-            "type": None,
-            "topic": c.get("topic"),
-            "subtopic": c.get("subtopic"),
-            "tags": list(c["tags"]),
-            "context": c["context"],
-            "cloze": c["cloze"],
-            "source": v["source"],
-            "date": v["date"],
-            "guideline": card_guideline(c),
-            "status": "verified",
-            "from_gap": False,
-            "gap": None,
-            "session": sid,
-            "released": iso(today),
-            # a card split from a statement (#664) is a new card; the statement is laid to rest
-            "update": not c.get("_replaces"),
-            "requested": False,
-        }
-        return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+        return _rewrite_card(c, v, sid, today, plan)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -1995,6 +2010,95 @@ def cards_to_free(st):
     return [e for e in cards_still_waiting(st) if signing_frees(st, e)]
 
 
+# A waiting card that no signature releases, as its own text does not say what its claims do, goes
+# back to the author once: `claims --fetched` finds it (`reword`, claims_cards_signed), puts it on the
+# plan's `cards_rewrite` (reason WORDING) and its claims into claims_plan.json. The round's checks judge
+# the new text as any card's: it is released with the round's rewrites, or takes the old one's place in
+# the list when it lacks only a signature. Either way, and when nothing came of it, the entry is marked
+# REWORDED (the round), and is not worded a second time.
+WORDING = "wording"
+REWORDED = "reworded"
+
+
+def cards_off_wording(st):
+    """The waiting cards that no signature releases as they are worded."""
+    gone = deck_deleted(st)
+    return [
+        e
+        for e in cards_still_waiting(st)
+        if e["card"]["fact"] not in gone and not signing_frees(st, e)
+    ]
+
+
+def wording_rewrites(st, facts):
+    """The entries of `cards_rewrite` for the waiting cards on `facts`."""
+    out, known = [], card_fact_keys(st)
+    for e in cards_still_waiting(st):
+        c = e["card"]
+        if c["fact"] not in facts or e.get(REWORDED) or c["fact"] in deck_deleted(st):
+            continue
+        entry = {"fact": c["fact"], "reason": WORDING}
+        entry.update({k: c[k] for k in ("tags", "topic", "subtopic") if c.get(k)})
+        entry["guideline"] = c.get("guideline") or "none"
+        entry["claims"] = list(dict.fromkeys(signature_claim(x)[0] for x in waiting_all(e)))
+        entry["how"] = (
+            "never released: its text did not say what its claims do. Write it anew from `claims` (in "
+            "claims_plan.json, under `for`: cards_rewrite) and cite them: every figure and patient of one, "
+            "in that claim's words and order"
+        )
+        if c["fact"] not in known:
+            entry["new"] = True  # no deck has a card on it: the rewrite is no update there
+        out.append(entry)
+    return out
+
+
+def _wording_entry(plan, fact):
+    """The plan's entry for a waiting card worded anew, or None."""
+    asked = plan.get("cards_rewrite") if isinstance(plan, dict) else None
+    for e in asked if isinstance(asked, list) else []:
+        if isinstance(e, dict) and e.get("fact") == fact and e.get("reason") == WORDING:
+            return e
+    return None
+
+
+def _reworded_waits(c, evidence, sid, today, st, plan):
+    """A card worded anew that lacks only a signature or a second reading, as note_waiting_cards takes
+    it, or None."""
+    if c["_flaws"] or not _wording_entry(plan, c.get("fact")):
+        return None
+    text = evidence.get(c["kit"])
+    v = card_verdict(text, c["fact"], c)
+    if v["verdict"] != "waiting":
+        return None
+    out = _rewrite_card(c, v, sid, today, plan)
+    with_claims(out, text, st, c, plan)
+    ok = bool(v.get("unsigned")) and read_twice(c, plan)
+    return dict(
+        out,
+        claims=v["claims"],
+        all=v["all"],
+        may_go_unsigned=ok,
+        **{REWORDED: sid},
+        **_worded_unlike(c, plan),
+    )
+
+
+def _worded_unlike(c, plan):
+    """What the round's claims check found of a card that waits: whether no signature releases it."""
+    return {UNLIKE: True} if (card_signature(c, plan) or {}).get(UNLIKE) else {}
+
+
+def note_reworded(st, sid, plan):
+    """Round `sid`, whose rewrites are settled now: the waiting cards its plan had worded anew have had
+    their turn, whatever came of it."""
+    entries = cards_waiting(st)
+    mine = [e for e in entries if _wording_entry(plan, e["card"]["fact"]) and not e.get(REWORDED)]
+    for e in mine:
+        e[REWORDED] = sid
+    if mine:
+        st[CARDS_WAITING_KEY] = entries
+
+
 def waiting_subtopics(st):
     """The sub-topics whose bank files hold the claims the waiting cards wait for, and those the
     cards released marked UNSIGNED rest on until they are signed (#756)."""
@@ -2057,6 +2161,10 @@ def note_waiting_cards(st, sid, waiting, today, made=None, unsigned=False):
             "since": iso(today),
             "made": iso(min(made or today, today)),
         }
+        if c.get(REWORDED):
+            entry[REWORDED] = c[REWORDED]
+        if c.get(UNLIKE):
+            entry[UNLIKE] = entry["made"]
         if not c.get("may_go_unsigned"):
             entry["reread"] = (
                 True  # its claim needs a later reading that agrees, or a signature (#840)
@@ -2292,8 +2400,16 @@ def settle_unsigned_cards(st, doc, today):
         return {f for f in got if isinstance(f, str)} if isinstance(got, list) else set()
 
     n, ok, stale, keep = 0, facts("unsigned"), facts("edited"), []
+    off, like = (doc[k] if isinstance(doc.get(k), dict) else {} for k in (UNLIKE, "like"))
     for e in cards_waiting(st):
         if not e.get("signed") and not e.get("released"):
+            # judged anew each time, but for a card this very preparation worded anew (another round's)
+            fact, was = e["card"]["fact"], bool(e.get(UNLIKE))
+            if (off if not was else like).get(fact) == e["round"]:
+                n += 1
+                e = {k: v for k, v in e.items() if k != UNLIKE}
+                if not was:
+                    e[UNLIKE] = iso(today)
             if e["card"]["fact"] in stale:
                 n += 1
                 continue
@@ -3574,6 +3690,17 @@ def rewrites_id(info, st, facts):
     return info["rewrites_sent"]["id"]
 
 
+def _put_reworded(st, rid, again, plan, today):
+    """The cards of `again` (_reworded_waits) into the ledger, each in the place of the one it words
+    anew, and every card the plan had worded anew marked so."""
+    fresh = {}
+    note_waiting_cards(fresh, rid, again, today, None, unsigned_plain(st, plan, today))
+    new = {e["card"]["fact"]: e for e in cards_waiting(fresh)}
+    if new:
+        st[CARDS_WAITING_KEY] = [new.get(e["card"]["fact"], e) for e in cards_waiting(st)]
+    note_reworded(st, rid, plan)
+
+
 def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
     """`finish-prepare --deck` (a page store, flashcards on, the plan asked for rewrites): release
     the verified rewrites of the round prepared now into the deck and answer the suggestions the
@@ -3595,7 +3722,7 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
         0,
     )
     marked, plain = marked_unsigned(st), unsigned_plain(st, plan, today)
-    released, facts = [], set()
+    released, facts, again = [], set(), []
     note_deck_deleted(st, (deck or {}).get("summary"))
     deleted = deck_deleted(st)
     for c in cards:
@@ -3616,6 +3743,10 @@ def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
                 continue
             released.append(out)
             facts.add(out["fact"])
+        elif not twin:
+            waits = _reworded_waits(c, evidence, rid, today, st, plan)
+            again += [waits] if waits else []
+    _put_reworded(st, rid, again, plan, today)
     replies_before = len(deck_replies(st))
     released, unread = hold_unread(
         st, rid, released, lambda c: HELD in c or card_vouched(c, plan), today

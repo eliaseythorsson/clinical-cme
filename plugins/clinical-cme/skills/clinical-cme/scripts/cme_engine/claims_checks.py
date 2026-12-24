@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .card_readings import card_holds
+from .card_readings import UNLIKE, card_holds
 from .cards import (
     CARD_CLAIM_FIELDS,
     CARD_CLAIMS_HEAD,
@@ -321,6 +321,7 @@ def checks_bank_offered(folder):
     offered = [
         c
         for item in (doc or {}).get("items") or []
+        if (item or {}).get("for") != "cards_rewrite"  # offered to no item
         for c in (item or {}).get("claims") or []
         if isinstance(c, dict) and isinstance(c.get("id"), str)
     ]
@@ -973,6 +974,16 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None, held
     return line
 
 
+def _signing_fits(card, ids, claims, waits, held_to):
+    """Whether the card's own text says what its claims do once those it waits for are signed."""
+    held = []
+    for cid in ids:
+        held += (held_to or {}).get(cid, [])
+        if (waits or {}).get(cid, (None, False))[1]:
+            held += claim_holds(dict(claims.get(cid) or {}, standing="signed"), None)
+    return card_holds(card, held)
+
+
 def card_claim_line(fact, ids, claims, uses, waits, bank, when):
     """The claims a card rests on, for the owner to sign in his deck (cards.CARD_CLAIMS, #757): one
     JSON line, each claim under the id and point the bank holds it by (`waits`, checks_uses), or
@@ -1402,6 +1413,8 @@ def _compose_part(
                     "claims": refs if all(refs) else [],  # none: the bank does not hold them all
                     "waits": verdict == "waiting",
                 }
+                if verdict == "waiting" and not _signing_fits(card, ids, claims, waits, held_to):
+                    plan[CARDS_SIGNATURES_KEY][card_digest(card)][UNLIKE] = True
             if signing and card.get("fact") and verdict != "dropped":
                 when = checks_read_times(folder)
                 line = card_claim_line(card["fact"], ids, claims, uses, waits or {}, bank, when)
