@@ -18,20 +18,25 @@ does not print, a sister claim without the warning, a condition of the old text 
 A second agent (docs/whole-pass/second-reader.md) decides, in `fixes/safe_<set>_<NN>.jsonl`;
 `safety-check --second` names what is left undecided there, and what its wording lost.
 
+`sisters` writes `todo/sisters.jsonl`: claims that still hold what any correction in `fixes/` took
+out of another claim on the same thing.
+
 `safety-sheets` prints all finished claims of a document in page order, without the warnings."""
 
 import collections
+import glob
 import json
 import os
 import re
 
 from .alike import FILLER, dropped, words_of
-from .base import load, read_json
+from .base import load, read_json, save
 from .context import page_of
 from .doctext import running_text, sentences, transcriptions
+from .layout import batches as all_batches
 from .layout import is_pictures, put_json, write_lines
 from .readings import in_sheets
-from .state import standing
+from .state import finals, standing
 from .subjects import family, group, kind_of, names_in
 
 SHEET = 1700  # claims of a sheet at most, unless one document holds more
@@ -425,6 +430,43 @@ def check_second(groups, proposed, decided):
     return bad
 
 
+# ---------------------------------------------------------------- the same reading elsewhere
+
+
+def sisters(run, batches):
+    """[{"of": the corrected claim, "batch", "unit", "id", "still": [words]}]: claims of the same
+    document, on the same thing, that still hold what a correction in `fixes/` took out of a
+    claim: a figure, a sign, a word that turns a fact. For the second reader, not a verdict."""
+    rows = [r for p in sorted(glob.glob(os.path.join(run, "fixes", "*.jsonl"))) for r in load(p)]
+    rows = [r for r in rows if r.get("v") != "no" and "statement" in (r.get("to") or {})]
+    before = {
+        c["id"]: c
+        for b in batches
+        for u in read_json(os.path.join(run, b, "meta.json"), {})["units"]
+        for c in finals(os.path.join(run, b), u)
+    }
+    now, out = claims_of(run, batches), {}
+    for r in rows:
+        old = before.get(r.get("id"))
+        exact, turns, _ = dropped(old["statement"], r["to"]["statement"]) if old else ((), (), ())
+        gone = set(exact) | set(turns)
+        if not gone:
+            continue
+        names, was = subjects_of(old), set(words_of(old["statement"])) - FILLER
+        for other in now[r["unit"].split("-")[0]]:
+            c = other["claim"]
+            words = set(words_of(c["statement"])) - FILLER
+            if (
+                c["id"] != r["id"]
+                and gone <= words
+                and 2 * len(was & words) >= min(len(was), len(words))
+                and (not names or names & subjects_of(c))
+            ):
+                row = {"of": r["id"], "batch": other["batch"], "unit": other["unit"], "id": c["id"]}
+                out[r["id"], c["id"]] = dict(row, still=sorted(gone))
+    return list(out.values()), len(rows)
+
+
 # ---------------------------------------------------------------- whole documents
 
 
@@ -497,8 +539,21 @@ def _check(a):
     return 1 if failing else 0
 
 
+def _sisters(a):
+    found, n = sisters(a.folder, a.batches or all_batches(a.folder))
+    save(os.path.join(a.folder, "todo", "sisters.jsonl"), found)
+    print(json.dumps({"corrections": n, "sisters": len(found)}))
+    return 0
+
+
+def _sisters_args(p):
+    p.add_argument("folder", help="the run folder")
+    p.add_argument("batches", nargs="*", help="default: all")
+
+
 COMMANDS = {
     "safety-drugs": (_args, _drugs, "all claims on a drug beside every warning on it"),
     "safety-check": (_check_args, _check, "what an answer to those sheets leaves open"),
     "safety-sheets": (_args, _sheets, "all claims of a document, for one joint reading"),
+    "sisters": (_sisters_args, _sisters, "claims that still say what a correction took out"),
 }
