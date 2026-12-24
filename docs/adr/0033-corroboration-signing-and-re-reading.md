@@ -142,3 +142,15 @@ Replaces two rules: that a second source is any claim of the sub-topic with the 
 - So a plan that fetches one of two sub-topics sees no second source in the other; the search, which holds the whole bank, does.
 - In a round, the claims checker judges the claims on its list; a pair of the round's own new claims counts for that round, and for the bank once a later reader judges it there.
 - Limits: a claim written before these fields has no authors, so it corroborates none (in the bank on this day ten sub-topic facts had two labelled sources, none of them read again yet); a list of authors that is not whole, or a study left out of `rests_on`, is not found out by the engine (the claims checker is asked to give no judgement when the pages show it); two people of one surname and initial, two DOIs of which one begins with the other, and one figure written in two ways count as one source or as different figures, the safe side; so does a guideline against a review, as its authors are a body. An author who changed surname is not recognised.
+
+## Amendment (2026-12-24, #795 with #793, decision 11: a review a physician chose may decide an answer)
+
+Replaces, for endorsed claims only, the rule that a tier 3 claim needs a second independent source.
+
+- **An endorsed tier 3 claim with no figure** teaches at once, and carries a key and a card once a reading that did not write it agrees. A review found on the web keeps the rules above.
+- **Its dose, threshold or gated figure** follows the rule for figures and nothing more: signed, it is taught, keyed and carded with no second source; not signed, it is not taught without one. (When #840 lands, two readings that agree stand where a signature does.)
+- **An author's `endorsed` is ignored**: in a round only the bank's own claims can be endorsed.
+- **A guideline and an endorsed review that disagree** (the owner, 2026-12-23): neither decides. The rubric element names both claims (`- either [<claim>, <claim>]: …`); either answer is a hit when the learner reasons for it, and `draft` refuses a hit with no `reason`. The key, the answer and the element's teaching cite both. `finish-prepare` checks this and sends the round back once when it does not hold, then shows it to the examiner. Where the finding stands after that, the form offers one answer and not two: the signed claim's, or that of the one claim that may carry a key, or the guideline's against a review nobody endorsed; where none of these settles it, the element is not marked against the learner.
+- **On a dose, threshold or figure there is one answer**: the signed claim's; with neither signed, or both, no item is keyed on it.
+- Such an item is a focused question or the case, never an MCQ: a letter gives no reasoning to weigh.
+- Not covered: the engine does not find a disagreement the author did not declare; the item check may (`second_answer`).
