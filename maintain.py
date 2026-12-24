@@ -377,7 +377,7 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        128250,  # +1,000 (#749), +750 (the forms of #840 beside #796 and #795)
+        127500,  # +1,000 (#749)
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (

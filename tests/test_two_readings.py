@@ -501,7 +501,9 @@ def test_a_claim_without_its_writers_form_has_one_reading(tmp_path):
         ("Stop widgetol when the torque is above {{c1::5.5 mg/L}}.", False),
         ("Stop widgetol at a torque of {{c1::5.5 mmol/L or more}}.", False),
         ("Stop widgetol {{c1::daily}} when the torque is above 5.5 mmol/L.", False),
-        ("A 2025 text: watch IL-6 in adults when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("A 2025 text: watch IL-6 in adults when the torque is above {{c1::5.5 mmol/L}}.", False),
+        ("A 2025 text: stop widgetol in adults if the torque is above {{c1::5.5 mmol/L}}.", False),
+        ("A 2025 text: stop widgetol in adults when torque is above {{c1::5.5 mmol/L}}.", True),
     ],
 )
 def test_a_card_says_no_other_figure_than_its_claim(tmp_path, card, stated):
@@ -555,8 +557,161 @@ def held_to(statement, kind="dose", signed=False):
 )
 def test_no_card_of_the_reviews_goes_by_its_claim(claimed, card, signed):
     held = held_to(claimed, signed=signed)
-    assert held and cme.text_holds([claimed], held, strict=True)
-    assert not cme.text_holds([card], held, strict=True)
+    assert held and cme.text_holds([claimed], held)
+    assert not cme.text_holds([card], held)
+
+
+# The fourth review's, and what else a closed rule must stop: (the claim, a text on it)
+MINUS = [
+    ("Start widgetol in adults at a T-score of %s or below.", "-2.5", "2.5"),
+    ("Give widgetol to adults with a base excess below %s mmol/L.", "-10", "10"),
+    ("Keep adults at a RASS of %s.", "-2 to 0", "2 to 0"),
+    ("Keep adults at a RASS of %s.", "0 to -2", "0 to 2"),
+    ("Keep adults at a RASS of %s.", "0 to -2", "0"),
+    ("Keep adults at a RASS of %s.", "-5 to -1", "-5 to 1"),
+    ("Store widgetol for adults at %s °C.", "-20", "20"),
+]
+
+
+@pytest.mark.parametrize("said, figure, without", MINUS)
+def test_a_minus_is_part_of_its_figure(said, figure, without):
+    claimed = said % figure
+    held = held_to(claimed, kind="threshold", signed=True)
+    for dash in ("-", "−", "–", "—", "- ", "− ", "minus "):
+        assert cme.text_holds([said % figure.replace("-", dash)], held), dash
+    assert not cme.text_holds([said % without], held)
+    assert not cme.text_holds([claimed], held_to(said % without, kind="threshold", signed=True))
+    # nor where the claim needs no second reading
+    assert not cme.text_holds([said % without], held_to(claimed, kind="epidemiology"))
+
+
+def test_a_minus_stuck_to_a_word_is_not_lost():
+    held = held_to("Keep adults at a score of-2 points.", kind="threshold", signed=True)
+    assert cme.text_holds(["Keep adults at a score of -2 points."], held)
+    assert not cme.text_holds(["Keep adults at a score of 2 points."], held)
+
+
+BROUGHT = [
+    *(
+        "%s, also in %s." % (DOSE[:-1], who)
+        for who in (
+            "kids",
+            "CKD",
+            "seniors",
+            "minors",
+            "nursing mothers",
+            "schoolchildren",
+            "ESRD",
+            "AKI",
+            "diabetics",
+            "heart failure",
+            "veterans",
+        )
+    ),
+    *("%s, then %s of that." % (DOSE[:-1], x) for x in "½¼¾⅐⅞⅔"),
+    DOSE[:-1] + ", or 1½ tablets.",
+    DOSE[:-1] + ", or ② puffs.",
+    DOSE[:-1] + " (Ⅱ).",
+    DOSE[:-1] + " (II doses).",
+    DOSE[:-1] + ", or V mg.",
+    DOSE[:-1] + " unless frail.",
+    DOSE[:-1] + ", except in gout.",
+    DOSE[:-1] + ", for a decade.",
+    DOSE[:-1] + " with gadgetol.",
+    DOSE + " Octogenarians as well.",
+    DOSE + " Kids.",
+    "Never give widgetol 5 mg once daily to adults.",
+    "Do not give widgetol 5 mg once daily to adults.",
+    "Widgetol 5 mg once daily must not be given to adults.",
+    "Don't give widgetol 5 mg once daily to adults.",
+    "Avoid widgetol 5 mg once daily in adults.",
+    "Withhold widgetol 5 mg once daily in adults.",
+    "Give gadgetol 5 mg once daily to adults.",
+    "Give widgetol 5 mg once daily to non-adults.",
+    "Never give widgetol to adults.",
+]
+
+
+@pytest.mark.parametrize("how", ["form", "signed"])
+@pytest.mark.parametrize("card", BROUGHT)
+def test_a_text_brings_nothing_its_claim_has_not(card, how):
+    held = held_to(DOSE, signed=how == "signed")
+    assert not cme.text_holds([card], held)
+    if "." not in card[:-1]:  # a key is held sentence by sentence
+        assert cme.key_beyond(card[:-1] + " [qc1].", {"qc1": held})
+
+
+@pytest.mark.parametrize(
+    "card",
+    [
+        DOSE,
+        "In adults, give widgetol 5 mg once daily.",
+        "The answer is to give adults widgetol, five mg once daily.",
+    ],
+)
+def test_other_ways_to_say_the_same_still_go(card):
+    assert cme.text_holds([card], held_to(DOSE, signed=True))
+
+
+def test_an_instruction_stands_in_both_or_in_neither():
+    never = "Do not give widgetol 5 mg once daily to adults."
+    for signed in (False, True):
+        held = held_to(never, signed=signed)
+        assert held and cme.text_holds([never], held)
+        assert not cme.text_holds([DOSE], held)
+
+
+@pytest.mark.parametrize(
+    "claimed, other",
+    [
+        (
+            "Give widgetol 5 mg twice daily to adults and 10 mg once daily to children.",
+            "Give widgetol 10 mg once daily to adults and 5 mg twice daily to children.",
+        ),
+        (
+            "Give widgetol 5 mg for gout and 10 mg for asthma in adults.",
+            "Give widgetol 5 mg for asthma and 10 mg for gout in adults.",
+        ),
+        (
+            "Give widgetol 5 mg for gout and 10 mg for asthma in adults.",
+            "Give widgetol 10 mg for gout in adults.",
+        ),
+    ],
+)
+def test_no_figure_changes_its_owner(claimed, other):
+    for signed in (False, True)["children" in claimed :]:  # a form has one group of patients
+        held = held_to(claimed, signed=signed)
+        assert cme.text_holds([claimed], held) and not cme.text_holds([other], held)
+
+
+def test_heart_failure_is_not_atrial_fibrillation():
+    said = "Give widgetol 5 mg once daily in %s."
+    held = held_to(said % "atrial fibrillation", signed=True)
+    assert cme.text_holds([said % "atrial fibrillation"], held)
+    for other in ("heart failure", "atrial flutter", "CKD", "atrial fibrillation or gout"):
+        assert not cme.text_holds([said % other], held), other
+
+
+@pytest.mark.parametrize(
+    "key, beyond",
+    [
+        ("Target INR is 4 in adults. Tune it [qc1].", True),
+        ("The potassium limit is 6. Tune it [qc1].", True),
+        ("The dose is 50. Tune it [qc1].", True),
+        ("The dose is fifty. Tune it [qc1].", True),
+        ("The limit is one. Tune it [qc1].", True),
+        ("The cut-off is 3 points. Tune it [qc1].", True),
+        ("Take step 3. Tune it [qc1].", True),
+        ("Option 3 mg. Tune it [qc1].", True),
+        ("The dose is ½. Tune it [qc1].", True),
+        ("Topic 1. Tune it [qc1].", False),
+        ("Option 3 is right. Q2. Tune it [qc1].", False),
+        ("This is the right one. Tune it [qc1].", False),
+        ("Give adults widgetol 5 mg once daily. Tune it [qc1].", False),
+    ],
+)
+def test_a_number_in_a_key_is_a_figure_unless_it_is_the_papers(key, beyond):
+    assert bool(cme.key_beyond(key, {"qc1": held_to(DOSE)})) is beyond
 
 
 def test_a_claim_without_a_figure_holds_none():
@@ -568,20 +723,20 @@ def test_a_claim_without_a_figure_holds_none():
         "aged sixty or over",
         "50",
     ):
-        assert not cme.text_holds(["Give widgetol %s." % said], held, strict=True), said
-        assert not cme.text_holds(["Give widgetol %s." % said], [], strict=True), said
-    assert cme.text_holds(["Tune widgets by hand."], held, strict=True)
+        assert not cme.text_holds(["Give widgetol %s." % said], held), said
+        assert not cme.text_holds(["Give widgetol %s." % said], []), said
+    assert cme.text_holds(["Tune widgets by hand."], held)
 
 
 def test_a_figure_the_rule_asks_no_second_reading_of_is_still_its_claims():
     held = held_to("About 10% of adults hum after 5 years.", kind="epidemiology")
-    assert cme.text_holds(["About 10% of adults hum."], held, strict=True)
+    assert cme.text_holds(["About 10% of adults hum."], held)
     for other in (
         "About 12% of adults hum.",
         "About 10% of children hum.",
         "10% hum after 5 months.",
     ):
-        assert not cme.text_holds([other], held, strict=True), other
+        assert not cme.text_holds([other], held), other
 
 
 def with_card(folder, cloze, statement=DOSE, key=None):
@@ -638,7 +793,7 @@ def test_a_waiting_card_is_judged_by_its_own_text_at_every_preparation(tmp_path,
         ("Give widgetol {{c1::5 mg}} once daily to adults.", True),
     ):
         held = one(made="2026-12-19", reread=True)
-        held["card"] = dict(held["card"], cloze=cloze)
+        held["card"] = dict(held["card"], cloze=cloze, context="The recommendation.")
         now = dict(st, cards_waiting=[held])
         for _ in range(2):  # and at the one after it
             counts, doc = judged(tmp_path, bank, now, claims_signing=None, unsigned_cards=False)

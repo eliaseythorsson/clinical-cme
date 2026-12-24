@@ -863,7 +863,7 @@ CARD = """
 <!-- card: Q1 -->
 fact: widget/tuning/%s
 cloze: Widgets are tuned {{c1::by hand}}.
-context: Upkeep.
+context: The recommendation.
 tags: WID-01
 source: Widget handbook
 date: 2025
