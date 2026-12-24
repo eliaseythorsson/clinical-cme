@@ -151,7 +151,7 @@ def test_a_card_on_it_says_what_the_two_reviewers_read(tmp_path, cloze, goes):
     """There is no form: the card is held to the very statement they called right (#855)."""
     c = dict(run_claim(), uses=dict(MAY, why=[]))
     text = compose_one_card(tmp_path / "x", [c], plan_claims=[c], kept={}, forms={})
-    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "verified"
+    assert cme.card_verdict(text, "widget/tuning/0")["unsigned"] is True  # the control
     (kit,) = (tmp_path / "x").rglob("kit_questions.md")
     old = next(x for x in kit.read_text(encoding="utf-8").splitlines() if "{{c1::" in x)
     said = kit.read_text(encoding="utf-8").replace(old, "cloze: " + cloze, 1)
@@ -159,7 +159,7 @@ def test_a_card_on_it_says_what_the_two_reviewers_read(tmp_path, cloze, goes):
     cme.checks_compose(str(kit.parent), {}, "2026-12-13")
     text = (kit.parent / "evidence_questions.md").read_text(encoding="utf-8")
     v = cme.card_verdict(text, "widget/tuning/0")
-    assert v["verdict"] == ("verified" if goes else "waiting") and not v.get("unsigned")
+    assert v["verdict"] == "waiting" and bool(v.get("unsigned")) is goes
     bank = cme.bank_from_files([run_claim(checked="2026-12-01")], pair(run_claim()))
     waits = one(made="2026-12-19", all=[CID + "@WID-01a"])
     waits["claims"], waits["card"] = [CID + "@WID-01a"], dict(waits["card"], cloze=cloze)
