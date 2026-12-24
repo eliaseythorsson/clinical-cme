@@ -18,7 +18,8 @@ and nothing else (no running text, header, references, photographs, survival cur
   the cell is empty (`contraindications = none printed`). What is printed once above, below or beside
   a set of rows and holds for all of them (the patients, "with food", a kidney limit, when not to
   use any of them) goes on a line of its own under the title, `FOR EVERY ROW: ...`: the reader then
-  gets it on each row. Where it holds for some rows only, write it on those;
+  gets it on each row of that table, so begin each table with its number. Where it holds for some
+  rows only, write it on those;
 - a flowchart as its branches, following the printed arrows:
   `If <condition> -> <step>. If not -> <step>`;
 - colours, ticks, arrows and symbols in words, by the figure's own key;

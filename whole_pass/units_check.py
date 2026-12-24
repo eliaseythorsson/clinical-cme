@@ -25,7 +25,8 @@ _PER_ML = re.compile(
 _MILLIONS = re.compile(r"10\s?(?:\^|\*\*)?\s?[6⁶]\b|10⁶|million", re.I)
 _PER_DAY = re.compile(
     r"\d\s*(?:mg|[µμ]g|mcg|ng|g|mmol|[µμ]mol|mEq|units?|IU)\s?(?:/|per )\s?[dmµμ]?L\s*"
-    r"(?:/|per |a |every )\s*(?:day|d|24 ?h(?:ours)?)\b",
+    r"(?:(?:/|per |a |every )\s*(?:day|d|24 ?h(?:ours)?)\b"
+    r"|daily\b(?! (?:dos|monitor|measur|check|level|trough)))",
     re.I,
 )
 # a sodium may rise so many mmol/L a day; a drug is not given so
@@ -49,6 +50,18 @@ _COUNTS = (
 _CHANCE = 1.0  # percentage points by which a column's N may miss, some having no value
 
 
+def _per_day(line):
+    """Whether the line gives a concentration per day that is no rate of change: the word for the
+    change stands in the row's heading, or in the same cell or sentence as the figure."""
+    for m in _PER_DAY.finditer(line):
+        head = line[: line.find(": ") + 1]
+        before = re.split(r"[;.] ", line[: m.start()])[-1]
+        after = re.split(r"[;,.](?: |$)", line[m.end() :])[0]
+        if not _CHANGE.search(" ".join((head, before, after))):
+            return True
+    return False
+
+
 def _count(text):
     return int(re.sub(r"[ ,]", "", text))
 
@@ -68,7 +81,7 @@ def reasons(line):
     out = []
     if _CELLS.search(line) and _PER_ML.search(line) and not _MILLIONS.search(line):
         out.append("blood cells counted per mL")
-    if _PER_DAY.search(line) and not _CHANGE.search(line):
+    if _per_day(line):
         out.append("a concentration per day")
     for part, of, share, off in _shares(line):
         if 0 < part <= of and abs(100.0 * part / of - float(share)) > off + 1e-9:
@@ -92,7 +105,9 @@ def figures(text):
 
 def only_marked(statement, transcription, elsewhere):
     """The figures of a claim that stand in marked lines of its page's transcription and nowhere
-    else: neither in its other lines nor in `elsewhere()`, the text of the other pages."""
+    else: neither in its other lines nor in `elsewhere()`, the text of the other pages. The number
+    alone is compared: one that stands elsewhere for another thing (a year, another drug's dose) lets
+    the claim through, so this is a net under the reader and the reviewer, who see the mark."""
     lines = marked(transcription).split("\n")
     bad = set()
     for line in lines:

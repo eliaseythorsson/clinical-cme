@@ -12,7 +12,7 @@ from test_evidence import ei
 from test_passage_claims import filler
 from test_whole_claims import DOSE, PLAIN, batch, wc  # noqa: F401
 from test_whole_run import finish, listed, run  # noqa: F401
-from whole_pass import pictures, units_check
+from whole_pass import checker, pictures, units_check
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -33,6 +33,14 @@ BODY = " ".join(["sprocketol 5 mg with food, not in lever failure;"] * 10)
         ("As said in Table 3. Oil comes first.", []),
         ("Table S4. GRADE evidence profile for question 2", []),
         ("Figure 5. Forest plot of rust", []),
+        ("Table 1. Abbreviations", []),
+        # only the title says what it is, and a grade is not GRADE
+        ("Table 3. Doses of sprocketol.\nAbbreviations: bid, twice daily.", ["table"]),
+        ("Table 3. Treatment by grade of rust", ["table"]),
+        ("Table 3. Treatment by grade summary of rust", ["table"]),
+        ("Table 3. Doses, with abbreviations", ["table"]),
+        ("Figure 2. Oiling in low-grade squeak", ["figure"]),
+        ("Figure 2. Which widget first.\nThe evidence profile is in annex 3.", ["figure"]),
     ],
 )
 def test_a_caption_without_its_table_or_figure_is_seen(text, lost):
@@ -56,6 +64,35 @@ def test_such_a_page_is_put_on_the_list_once_and_never_again_when_judged(run):  
     run.lines("pics/list.jsonl")
     run.lines("pics/leftjudged.jsonl", {"doc": "D000", "page": 2, "verdict": "no"})
     assert pictures.list_captions(str(run.folder), folder, pages) == 0
+
+
+def test_pages_that_another_listed_meanwhile_are_kept(run):  # noqa: F811
+    lost = pages_text(run, 2, "Table 1. Doses of sprocketol")
+    other = [{"doc": "D009", "page": 7, "worth": 1}]
+
+    def pages(doc):  # while this one reads, another adds a page
+        run.lines("pics/list.jsonl", *other)
+        return lost(doc)
+
+    assert pictures.list_captions(str(run.folder), str(run.batch.folder), pages) == 1
+    assert [r["doc"] for r in pictures.wanted_pages(str(run.folder))] == ["D009", "D000"]
+    other.append({"doc": "D000", "page": 2, "worth": 1})  # or the very same one
+    run.lines("pics/list.jsonl")
+    assert pictures.list_captions(str(run.folder), str(run.batch.folder), pages) == 0
+
+
+def test_the_list_is_written_under_its_lock(run, monkeypatch):  # noqa: F811
+    held, write = [], pictures.write_lines
+
+    def writing(path, lines):
+        with pictures.locked(str(run.folder / "pics" / "lock"), wait=False) as mine:
+            held.append(not mine)
+        write(path, lines)
+
+    monkeypatch.setattr(pictures, "write_lines", writing)
+    pages = pages_text(run, 2, "Table 1. Doses of sprocketol")
+    pictures.list_captions(str(run.folder), str(run.batch.folder), pages)
+    assert held == [True]
 
 
 def test_the_command_reads_the_pages_from_the_index(run, capsys):  # noqa: F811
@@ -103,6 +140,15 @@ def test_a_part_of_tables_waits_for_its_pictures_in_every_role(run, capsys):  # 
     assert "no picture: D000 p. 2" in run.next("w5", capsys)
     picture.write_text("a picture", encoding="utf-8")
     assert "ROLE: reader" in run.next("w5", capsys)
+    # read, and now to be reviewed: the reviewer opens the picture too
+    row = dict(DOSE, statement="In adults short of widgets, the table gives sprocketol 5 mg.")
+    run.lines("pic01/out/D000-61.jsonl", row)
+    assert wc.main(["check", str(run.folder / "pic01"), "D000-61"]) == 0
+    run("advance", "--once")
+    picture.unlink()
+    assert "no picture: D000 p. 2" in run.next("w6", capsys)
+    picture.write_text("a picture", encoding="utf-8")
+    assert "ROLE: reviewer" in run.next("w6", capsys)
 
 
 # ---------------------------------------------------------------- what stands on a row
@@ -124,6 +170,41 @@ def test_each_row_carries_what_the_table_says_once():
     assert "[every row: not in lever failure]" in rows[3]
     assert "contraindications not transcribed" in rows[3] and rows[4] == "- note: oil comes first"
     assert rows[7] == "- first: step = oil"  # another figure
+
+
+@pytest.mark.parametrize("line", ["%s", "- %s", "**%s**", "  * %s"])
+@pytest.mark.parametrize("below", [True, False])
+def test_what_holds_for_every_row_is_found_however_it_is_written(line, below):
+    said = line % "FOR EVERY ROW: not in lever failure"
+    if line.startswith("**"):
+        said = "**FOR EVERY ROW:** not in lever failure"
+    rows = ["- sprocketol: 5 mg daily", "If the lever squeaks -> give cogazole"]
+    lines = ["**Table 1. Oils: 2 kinds**", *(rows + [said] if below else [said] + rows)]
+    lines += ["Abbreviations: mg, milligram 1", "", "**Table 2. Kin**", "- widgetine: dose = 2 mg"]
+    got = pictures.every_row("\n".join(lines)).split("\n")
+    marked = [
+        x.split(" [every")[0] for x in got if x.endswith(" [every row: not in lever failure]")
+    ]
+    assert marked == rows  # and not the next table's
+    assert pictures.written_badly("\n".join(lines)) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "text, why",
+    [
+        ("Table 1. Oils\n- a: 5 mg\nFOR EVERY ROW: with food\n- b: 6 mg", "between rows"),
+        ("Table 1. Oils\nFOR EVERY ROW:\nwith food\n- a: 5 mg", "on this same line"),
+        ("Table 1. Oils\nFOR EVERY ROW: with food\nsome oil", "no row"),
+    ],
+)
+def test_what_holds_for_every_row_must_have_its_place(text, why):
+    (bad,) = pictures.written_badly(text)[0]
+    assert why in bad
+
+
+def test_a_column_of_absolute_contraindications_is_one():
+    text = "Table 1\n- a: dose = 5 mg; absolute contraindications = rust\n- b: dose = 6 mg"
+    assert "contraindications not transcribed" in pictures.every_row(text).split("\n")[2]
 
 
 def test_the_transcribers_check_names_a_row_without_its_contraindications(run, capsys):  # noqa: F811
@@ -171,6 +252,10 @@ def test_a_unit_of_tables_holds_the_text_beside_them(run, capsys):  # noqa: F811
         ("start at 5 mg/dL per day", "per day"),
         ("sodium should not rise by more than 8 mmol/L per day", None),
         ("5 mg/kg/day", None),
+        ("sprocketol: dose = 12 mg/L daily", "per day"),
+        ("a peak of 12 mg/L daily dosing aside", None),
+        ("sprocketol: dose = 5 mg/dL/day; later = increase", "per day"),
+        ("Rate of correction: acute = 10 mmol/L/day; chronic = 8 mmol/L/day", None),
         ("39/1889 (2.1%)", None),
         ("39 of 1,889 = 4.1%", "2.1%"),
         ("9.8% (198/2083)", "9.5%"),
@@ -197,3 +282,21 @@ def test_no_claim_takes_its_figure_from_a_marked_line_alone(run, capsys):  # noq
     # another line of the transcription gives it too
     run.write("pics/D000/p2.v.md", row % 480 + "\n- wait: below = 480 per microlitre")
     assert wc.main(["check", str(run.batch.folder), "D000-01"]) == 0
+
+
+@pytest.mark.parametrize("page, code", [(3, 0), (2, 1)])
+def test_only_another_page_excuses_a_marked_figure(run, capsys, monkeypatch, page, code):  # noqa: F811
+    """The text layer of the claim's own page repeats the misprint, so it proves nothing."""
+    run.write("pics/D000/p2.v.md", "Table 1\n- stop: neutrophils = 480/mL")
+    real = checker.pc.Library.pages
+
+    def pages(self, doc):
+        return [t + (" 480 it says" if p == page else "") for p, t in enumerate(real(self, doc), 1)]
+
+    monkeypatch.setattr(checker.pc.Library, "pages", pages)
+    claim = "In adults short of widgets, sprocketol is stopped at neutrophils under 480."
+    run.batch.write("out/D000-01.jsonl", [dict(DOSE, statement=claim, kind="threshold")])
+    capsys.readouterr()
+    assert wc.main(["check", str(run.batch.folder), "D000-01"]) == code
+    out = capsys.readouterr().out
+    assert ("480 stands only in a line that cannot be right" in out) == bool(code)
