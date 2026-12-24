@@ -34,6 +34,7 @@ from .claims_format import (
     claim_expert,
     claim_figures,
     claim_line,
+    claim_needs_signature,
     claim_problems,
     claim_reading_line,
     claim_reading_problems,
@@ -46,6 +47,7 @@ from .claims_format import (
 )
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
+from .keys import parse_rubrics
 from .lint import (
     BLOCK_RE,
     CITATION_LIST_MARK_RE,
@@ -145,6 +147,8 @@ ITEM_FINDINGS = {
     # issue #554: against the rulebook, read by the item checker without it (item_check.md)
     "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
     "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
+    # the engine's own (#795): `either` in a rubric whose two claims do not allow it, or one side left out
+    "either": (True, "the two positions of a key do not stand"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
@@ -1157,6 +1161,35 @@ def _compose_part(
     return "\n".join(lines)
 
 
+def _either_problem(pair, claims, uses, keyed, blocks, kid, n):
+    """Why the `either` of a rubric element does not stand (#795), or None: its two claims are a
+    guideline's and an endorsed review's, both may carry a key, neither is a dose, threshold or figure
+    (there the signed claim decides), and the key, the answer and the element's teaching cite both."""
+    two = [claims.get(cid) for cid in pair]
+    if not all(two):
+        return "it names a claim that no claims file holds"
+    review = [c for c in two if claim_expert(c) and c.get("endorsed") is True]
+    if len(review) != 1 or sum(c.get("tier") == 1 for c in two) != 1:
+        return "either answer is accepted only between a guideline's claim and an endorsed review's"
+    if any(claim_needs_signature(c) for c in two):
+        signed = [cid for cid, c in zip(pair, two) if c.get("standing") == "signed"]
+        return "a dose, threshold or figure has one answer: " + (
+            "the signed claim's (%s)" % signed[0]
+            if len(signed) == 1
+            else "with neither signed alone, key the item on another point"
+        )
+    if not all((uses.get(cid) or {}).get("key") for cid in pair):
+        return "one of the two may not carry a key: key the item on the other alone"
+    cited = {"the key": keyed}
+    for bid in ("%s model" % kid, "%s.%d teach" % (kid, n)):
+        if bid in blocks:
+            cited["the block %s" % bid] = citation_ids(blocks[bid])
+    for where, ids in cited.items():
+        if not set(pair) <= set(ids):
+            return "%s does not cite both claims: it sets out both positions" % where
+    return None
+
+
 def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     """The part's findings: the item checker's lines, then what the engine finds itself (a key on
     a claim a round may not key on; a claim id where the learner reads; after the one revision, a
@@ -1208,6 +1241,15 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
                     }
                 )
                 break
+    kit = os.path.join(folder, KIT_FOR[sealed])
+    blocks = parse_blocks(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else {}
+    for kid, elements in parse_rubrics(text, sealed)[0].items():
+        for n, e in enumerate(elements, 1):
+            why = e.get("either") and _either_problem(
+                e["either"], claims, uses, checks_key_claims(text).get(kid, ()), blocks, kid, n
+            )
+            if why:
+                add({"kind": "either", "item": kid, "block": "%s model" % kid, "note": why})
     if revised:
         for kid, sentence, words in key_rank_sentences(text, folder_claim_statements(folder) or {}):
             add(

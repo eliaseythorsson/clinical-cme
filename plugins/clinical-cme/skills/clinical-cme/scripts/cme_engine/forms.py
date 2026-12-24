@@ -189,11 +189,23 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
             "well, write the gap on this item's topic (save opens one there if you write none); the "
             "feedback names no kind of question"
         )
+    if any(e.get("either") for e in rubric or []):  # issue #795
+        given["either"] = (
+            "the element(s) with `either`: a guideline and a review the learner's physician chose "
+            "disagree, and the key holds both answers. Either is a hit when the learner reasons for "
+            "it: put the reason, in the learner's own words, in `reason` (`draft` refuses a hit without). "
+            "One side named with no reason is partial at most. The feedback sets out both, their "
+            "sources and why they differ"
+        )
     if given:
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
         it["rubric"] = [
-            dict({"id": "%s.%d" % (kid, n)}, **dict(e, mark=None, quote="", note="", cause=None))
+            dict(
+                {"id": "%s.%d" % (kid, n)},
+                **dict(e, mark=None, quote="", note="", cause=None),
+                **({"either": True, "reason": ""} if e.get("either") else {}),
+            )
             for n, e in enumerate(rubric or [], 1)
         ]
     it["mastery"] = None

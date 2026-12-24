@@ -26,7 +26,7 @@ claim the folder already holds. Memory only tells you where to look.
    it for). `uses` is what a claim may do as it stands (`key`, `teach`, `card`, and `why` not).
    **A claim with `reread` true is read again against its page in this round** by the claims
    checker, and once it is confirmed it may do what `if_confirmed` says: for most, **carry this
-   round's key** (a later session's agreeing reading corroborates it, ADR 0033). So rest a key on
+   round's key**. So rest a key on
    it as on a claim of your own, and cite it; if the checker finds it changed, the round comes
    back to you once. A claim with `reread` false does only what `uses` says. Never use one under
    `set_aside` (withdrawn, lapsed: ids only). A claim of the sub-topic holds for each of its
@@ -100,20 +100,21 @@ possible (the rule, why, the evidence, the source line); you need not write its 
 - **No word of rank or comparison** ("main", "strongest", "best", "first-choice", "equal",
   "only", "superior", "pivotal") unless a cited claim holds it. Say no more than the claim says:
   keep its qualifiers, add none.
-- **Where sources disagree, say so** and cite both; never pick one silently.
+- **Where sources disagree, say so** and cite both; never pick one silently. **A guideline and an
+  `endorsed` review** (a physician's own choice): neither decides. In a focused question or the
+  case, open the rubric element with both claims, `- either [lib-1, pas-2]: <the decision,
+  reasoned from one of them> :: <step>`; the key, the `model` and its `teach` block cite both and
+  say why they differ. On a dose, threshold or figure the signed claim decides; neither signed:
+  another point.
 - A key rests on tier 1 or tier 2 claims, or on a tier 3 fact with two independent sources
   (§2.3); tier 3 may deepen the teaching.
 
 ## 4. Before you finish
 
-**Check each sentence against its claims first**: read every sentence of a key and of a
-prepared block beside the statements of the claims it cites. Each figure, qualifier, timing and
-word of rank or comparison must stand in one of them; cut or soften what does not, and leave out
-a fact your log lists as not found. After a revision the round is checked again: a teaching
-sentence still beyond its claims is taken out by the engine, a key's is shown to the examiner.
+**Check each sentence of a key and of a prepared block against its claims first**: each figure,
+qualifier, timing and word of rank or comparison must stand in one of them; cut or soften what
+does not, and leave out a fact your log lists as not found.
 
 The check of `author.md` §4: `cme.py keys <output folder> --plan <plan>` lints the claim ids too
-(`standards_lint_claims.md`): a factual sentence of a prepared block without its ids, a
-card without `claims:`, ids in the text to present, an id no claims file holds. Correct them
-until it prints `"ok": true`. With `Parts: revise` or `headers` (`author_revise.md`), keep this
+(`standards_lint_claims.md`). Correct until it prints `"ok": true`. With `Parts: revise` or `headers` (`author_revise.md`), keep this
 brief's rules: a sentence you change keeps or gains its ids, and a new fact gets a new claim.

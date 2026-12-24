@@ -1911,15 +1911,17 @@ def _claims_step(bank, action, clinicians, points):
 #
 # A round may teach from a claim, rest a key on it, or put it on a card (ADR 0033). Checked: teach
 # only. Corroborated or signed: a key rests on tier 1 or 2; a dose or threshold (or a figure under
-# another kind, claim_needs_signature, #513) carries a key or a card only when signed; a tier 3 dose
-# or threshold is taught only with a second independent source, and any tier 3 claim carries a key
-# (as expert opinion) only with one: another claim that a reader judged to state the same fact,
-# from a document shown to be independent, itself corroborated or signed (`same_fact`, #796; a
-# shared `fact` label or another title settles nothing). Contested: nothing until it is read
-# again; demoted (contested after a signature): what a corroborated claim may, until it is signed
-# again. A round that read the claim again and agrees (`round`) may do with it what a corroborated
-# claim may, contested or not; one that read it differently may do nothing with it. An open
-# dispute suspends keys and cards;
+# another kind, claim_needs_signature, #513) carries a key or a card only when signed; a tier 3
+# dose or threshold is taught only with a second independent source, and any tier 3 claim carries
+# a key (as expert opinion) only with one: another claim that a reader judged to state the same
+# fact, from a document shown to be independent, itself corroborated or signed (`same_fact`, #796;
+# a shared `fact` label or another title settles nothing). A tier 3 claim whose document a
+# physician chose for the library (`endorsed`, #795) needs no second source: it carries a key and
+# a card once corroborated or signed, a dose, threshold or figure once signed, and then it is
+# taught too. Contested: nothing until it is read again; demoted (contested after a signature):
+# what a corroborated claim may, until it is signed again. A round that read the claim again and
+# agrees (`round`) may do with it what a corroborated claim may, contested or not; one that read
+# it differently may do nothing with it. An open dispute suspends keys and cards;
 # teaching goes on.
 
 
@@ -1959,12 +1961,15 @@ def claim_uses(bank, cid, round=None):
             return out
     elif level == "checked" and mine:
         level = "corroborated"
-    twin = True
     gated = claim_needs_signature(c)
-    if gated and c["tier"] == 3:
-        twin = _claim_second_source(bank, c)
-        if not twin:
-            out["why"].append("a dose from a review article needs a second, independent source")
+    signed = not gated or level == "signed"
+    # a review that a physician chose for the library needs no second source (#795): its claim, read by
+    # a second reader, keys as a guideline's does, and its figure is taught once the figure may be used
+    chosen = claim_expert(c) and c.get("endorsed") is True
+    second = claim_expert(c) and _claim_second_source(bank, c)
+    twin = not (gated and claim_expert(c)) or second or (chosen and signed)
+    if not twin and not (chosen and level != "checked"):
+        out["why"].append("a dose from a review article needs a second, independent source")
     out["teach"] = twin
     if level == "checked":
         out["why"].insert(
@@ -1973,7 +1978,6 @@ def claim_uses(bank, cid, round=None):
             "and agrees",
         )
         return out
-    signed = not gated or level == "signed"
     if not signed:
         out["why"].append(
             "a dose or threshold is keyed and carded only once a physician has signed it"
@@ -1981,7 +1985,7 @@ def claim_uses(bank, cid, round=None):
             else "a figure in a %s claim (a possible dose or cut-off) is keyed and carded only "
             "once a physician has signed it" % c["kind"]
         )
-    expert = c["tier"] == 3 and _claim_second_source(bank, c)
+    expert = second or chosen
     if c["tier"] == 3 and not expert:
         out["why"].append(CLAIM_KEY_ONLY_WHY)
     if c["dispute"]:
@@ -2012,7 +2016,9 @@ def claim_card_waits(bank, cid, round=None):
     if c is None or not claim_needs_signature(c) or c["standing"] in ("checked", "signed"):
         return False
     now = claim_uses(bank, cid, round)
-    if now["card"] or not now["teach"]:
+    # an endorsed review's figure is not taught before it is signed, and needs nothing else (#795)
+    alone = c.get("endorsed") is True and (c["standing"] == "corroborated" or c.get("demoted"))
+    if now["card"] or not (now["teach"] or alone):
         return False
     signed = dict(c, standing="signed", demoted=False)
     after = {**bank, "claims": [signed if x is c else x for x in bank["claims"]]}
