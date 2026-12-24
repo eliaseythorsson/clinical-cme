@@ -91,7 +91,7 @@ _UNIT_FORMS = (
     ("y", "y yr yrs year years yearly annually"),
 )
 _UNITS = {form: name for name, forms in _UNIT_FORMS for form in forms.split()}
-_UNIT_TOKEN = re.compile(r"[ \t]*(?:/|\bper\b|\ba\b|\ban\b)?[ \t]*(e\d+|%|[A-Za-zµμ]+[²2]?)")
+_UNIT_TOKEN = re.compile(r"[ \t]*(?:/|\bper\b|\ba\b|\ban\b)?[ \t]*(ᴇ\d+|%|[A-Za-zµμ]+[²2]?)")
 _RANGE = re.compile(r"[ \t]*(?:to|and|or|[-–—/])[ \t]*$", re.I)
 
 # tried in this order; the forms that turn a word round come before the word
@@ -144,7 +144,7 @@ def _in_digits(text):
     s = str(text or "")
     s = re.sub(
         r"[ \t]*[×x*][ \t]*10[ \t]*(?:\^[ \t]*(\d+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))",
-        lambda m: " e%s" % (m.group(1) or m.group(2).translate(_SUPER)),
+        lambda m: " ᴇ%s" % (m.group(1) or m.group(2).translate(_SUPER)),
         s,
     )
     s = re.sub(
@@ -170,7 +170,7 @@ def _unit(text):
             break
         word = m.group(1)
         got = "M" if word == "M" else _UNITS.get(word.lower())
-        got = word if re.match(r"e\d+\Z", word) else got
+        got = word if re.match(r"ᴇ\d+\Z", word) else got
         if got is None:
             break
         out.append(got)

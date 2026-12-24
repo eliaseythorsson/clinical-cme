@@ -1536,6 +1536,7 @@ def held_claims(out, verdict, plan):
     if verdict["verdict"] == "waiting":
         made = plan.get("prepared") if isinstance(plan, dict) else None
         made = made.get("made") if isinstance(made, dict) else None
+        out.setdefault(CARD_SIGNED, False)
         out[HELD] = {"claims": verdict["claims"], "all": verdict["all"], "made": made or ""}
     return out
 
