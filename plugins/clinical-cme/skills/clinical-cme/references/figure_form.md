@@ -2,7 +2,7 @@
 
 A dose, a threshold or another figure goes on a card, or decides an answer, only when two helpers have
 filled in the same form of it from its source: a claim's writer, then a checker who has not seen his.
-The engine compares the two, and the text. **Fill it in
+**Fill it in
 from the page**, never from the claim, the card or memory.
 
 ```
@@ -16,7 +16,7 @@ from the page**, never from the claim, the card or memory.
   - `unit`: whole, with every "per" (`mg/kg/h`, `mL/min/1.73 m2`, `×10^9/L`, `%`, `tablets`); a length of
     time is a figure (`7`, `days`).
   - `often`: only `once daily`, `twice daily`, `3 times daily`, `weekly`, `monthly`, `every 8 hours`,
-    `every other day`, `nightly`, `once` and their like.
+    `every other day`, `nightly`, `once` and their like; it may stand without `n`.
 - `who`: the page's patients with every limit (age, kidney function, "not on dialysis"), **word for word
   as the statement has them where the page means the same**, else the page's. It names nobody: `anyone`.
 - `names`, if any: a name with a digit (`covid-19`), or right before a figure (`widgetol 5 mg`).

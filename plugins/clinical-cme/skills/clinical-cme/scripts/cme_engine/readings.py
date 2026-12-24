@@ -73,6 +73,9 @@ def _number(n):
     return m.group(1), rel, m.group(3)
 
 
+_NO_NUMBER = ("", None, None)
+
+
 def _number_said(n):
     a, rel, b = n
 
@@ -263,6 +266,8 @@ def read_form(reading):
             return None
         n, sign = _number(f.get("n")), f.get("sign") or ""
         unit, often = f.get("unit") or "", f.get("often") or ""
+        if f.get("n") in (None, "") and often and not sign and not unit:
+            n = _NO_NUMBER  # `weekly`, of nothing counted
         if n is None or not all(isinstance(x, str) for x in (sign, unit, often)):
             return None
         sign, unit, often = _SIGNS.get(sign.strip()), _unit(unit), _often(often)
@@ -377,8 +382,10 @@ def _figure_re(figure):
         ]
         before = "(?i:%s)" % "|".join(w.replace(r"\ ", r"\s+") for w in words)
         after = _SIGN_AFTER.get(sign, "")
-    core = _number_said(n) + _unit_said(unit)
     often = _often_said(often)
+    if n == _NO_NUMBER:
+        return re.compile(r"(?<=[\w,)])%s(?![\w^/-])" % often)
+    core = _number_said(n) + _unit_said(unit)
     forms = [before + core + often]
     if after:
         said = r"\s+(?i:%s)" % after.replace(" ", r"\s+")
@@ -411,7 +418,10 @@ def explains(form, text):
             return "form"
         at = found[-1].end()
     spans = [m.span() for m in found]
-    if not all(_stands_alone(s, m, f[1], people + spans) for m, f in zip(found, figures)):
+    if not all(
+        _stands_alone(s, m, f[1] or f[0] == _NO_NUMBER, people + spans)
+        for m, f in zip(found, figures)
+    ):
         return "form"
     left = _marked(s, spans)
     # a figure within the words for the people is a figure like any other
@@ -441,13 +451,13 @@ def _people(s, who):
     return found or None
 
 
-def _stands_alone(s, m, sign, spans):
-    """Whether the words that touch the figure `m` in `s` leave it as it is; `spans`: the people and
-    the figures."""
+def _stands_alone(s, m, free, spans):
+    """Whether the words that touch the figure `m` in `s` leave it as it is; `free`: any word may stand
+    before it, since a sign does, or it has no number; `spans`: the people and the figures."""
     before = re.search(r"(\S+)\s*\Z", s[: m.start()])
     word = before.group(1).lower() if before else ""
     known = word and (word[-1] in ",;:(" + _MARK or before.end(1) in [b for _, b in spans])
-    if word and not sign and not known and word not in _BESIDE["before"]:
+    if word and not free and not known and word not in _BESIDE["before"]:
         return False
     after = s[m.end() :]
     if not after.strip() or re.match(r"\s*(?:[,;:)(%s]|\.(?:\s|\Z))" % _MARK, after):
@@ -493,6 +503,8 @@ def reading_problem(claim, first, second):
         why = same_reading(theirs, mine)
         if why:
             return why
+        # the names explain the text and are no part of the comparison: either reader's will do
+        mine = (mine[0], mine[1] + theirs[1], mine[2])
     why = explains(mine, statement)
     if why or theirs is not None:
         return why
@@ -590,3 +602,24 @@ def text_has_figure(text, year=0):
     claims_format, a number with a comparison or a unit, or a figure in words."""
     s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _plain(text))
     return claim_figures(text, year) > 0 or bool(_FIGURE_WORDS.search(s) or _LIMIT.search(s))
+
+
+_YEAR = re.compile(r"(?<![\d.])(?:19|20)\d\d(?![\d.]*\s?(?:%s|%%)(?!\w))(?!\.\d)" % _UNIT_WORDS)
+_STATED = re.compile(
+    r"(?:(?:above|below|over|under|than|least|most|exceeds?|up to|maximum|within|[<>≤≥])\s*)?"
+    r"-?\d[\d.,]*(?:\s?[^\s\d]\S*)?(?:\s+or\s+(?:more|less|fewer|above|below|higher|lower|older))?",
+    re.I,
+)
+
+
+def figures_stated(text, statements):
+    """Whether each figure of a card's `text`, with the comparison and the unit beside it, and each word
+    of how often, stands so in one of the `statements` of its claims: a card may not say another
+    figure than the one two have read."""
+    s = _YEAR.sub(" ", _KNOWN_NAME.sub(" ", _plain(text)))
+    said = [m.group(0) for rx in (_STATED, _FIGURE_WORDS) for m in rx.finditer(s)]
+    held = " | ".join(_plain(x) for x in statements).lower()
+    return all(
+        re.search(r"(?<![\w.])%s(?![\w/^]|\.\d)" % re.escape(x.lower().rstrip(".,;:)")), held)
+        for x in said
+    )

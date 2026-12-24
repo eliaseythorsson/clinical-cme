@@ -11,6 +11,7 @@ import json
 import os
 
 from examples import cme
+from second_reading import agreed_by_two
 from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, closed, kit_c, kit_q, verdicts
 from test_claims_plan import DAY, bank_file, claim, claims
 from test_claims_signing import SLUG, sig, signed_file
@@ -364,6 +365,7 @@ def test_a_card_on_a_dose_and_another_round_claim_is_released_when_the_dose_is_s
         claim(plain, "WID-01a", "checked", kind="recommendation"),
     )
     assert cme.claims_cards_signed(unsigned, strict, path) == {"waiting": 1, "signed": 0}
+    st["figure_forms"] = agreed_by_two(unsigned["claims"][0])
     assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0, "unsigned": 1}
     # the other claim withdrawn, lapsed, contested, disputed or missing: it is not released
     for standing in ("withdrawn", "lapsed", "contested"):

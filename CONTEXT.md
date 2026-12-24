@@ -374,8 +374,8 @@ signed (#840): its source line says so, and with the owner's setting it is marke
 _Avoid_: draft card, provisional card
 
 **Second reading**:
-A helper's own reading of a figure in its source, by one that did not write the claim or first check the
-card: number, sign, unit and who it applies to, compared by the engine (#840).
+A figure's form (number, sign, unit, how often, who it applies to) filled in from its source by a helper
+that has not seen the first one, its writer's or an earlier reader's; the engine compares the two (#840).
 _Avoid_: confirmation, double check
 
 **Card rewrite**:

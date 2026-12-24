@@ -62,7 +62,13 @@ from .lint import (
     parse_blocks,
     strip_citations,
 )
-from .readings import READING_DIFFERS, reading_digest, reading_problem, reading_text
+from .readings import (
+    READING_DIFFERS,
+    figures_stated,
+    reading_digest,
+    reading_problem,
+    reading_text,
+)
 from .round_text import BANK_RE, key_id, present_blocks
 from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
@@ -850,7 +856,9 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             ", ".join(dict.fromkeys(unsigned)),
             ", ".join(dict.fromkeys(held)),
         )
-        if may_go:
+        text = CLOZE_RE.sub(r"\2", "%s %s" % (card.get("cloze"), card.get("context") or ""))
+        said = [str((claims.get(cid) or {}).get("statement") or "") for cid in ids]
+        if may_go and figures_stated(text, said):  # its own figures are the ones read twice (#840)
             line += " | %s" % UNSIGNED_OK
     return line
 

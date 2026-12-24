@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from examples import cme
-from second_reading import vouched
+from second_reading import agreed_by_two, keep_forms, vouched
 from test_cards import (
     C_CARDS,
     CHECKED_SOURCE,
@@ -202,7 +202,9 @@ def test_only_a_figure_sound_but_for_its_signature_may_go(tmp_path):
         return c
 
     sound = held("corroborated")
-    assert composed("bank", [sound], plan_claims=[sound]) == ("waiting", True)
+    assert composed("bank", [sound], plan_claims=[sound]) == ("waiting", False)  # no two forms
+    sound["uses"] = {"key": True, "teach": True, "card": True, "why": []}  # as `claims` found it
+    assert composed("agreed", [sound], plan_claims=[sound]) == ("waiting", True)
     demoted = held("contested", [cme.CLAIM_DEMOTED_WHY, WHY], signed="2026-12-01")
     # demoted: a signature would release it (#711), but it is contested: never unsigned
     assert composed("demoted", [demoted], plan_claims=[demoted], verdicts={"b1": "confirmed"}) in (
@@ -352,6 +354,8 @@ def dose(standing="checked", **more):
 def test_the_preparation_finds_which_waiting_cards_may_go_unsigned(tmp_path):
     st = {"cards_waiting": [one()]}
     # a round's own claim enters the bank as checked: it passed its source check
+    assert judged(tmp_path, bank_of(dose("corroborated")), st)[1] == {"facts": []}  # no forms known
+    st["figure_forms"] = agreed_by_two(dose())
     for standing in ("checked", "corroborated"):
         counts, doc = judged(tmp_path, bank_of(dose(standing)), st)
         assert counts == {"waiting": 1, "signed": 0, "unsigned": 1}
@@ -370,10 +374,12 @@ def test_the_preparation_finds_which_waiting_cards_may_go_unsigned(tmp_path):
     figure = bank_of(
         dose("corroborated", kind="recommendation", statement="Give widgetol 40 mg daily.")
     )
+    st["figure_forms"] = agreed_by_two(*figure["claims"])
     assert judged(tmp_path, figure, st)[1] == {"facts": [], "unsigned": ["w/x/y"]}  # #840
-    # its second reading did not agree: only a later one that does, or a signature
+    # its second reading did not agree: only two later forms that do, or a signature
     once = {"cards_waiting": [one(reread=True)]}
-    assert judged(tmp_path, bank_of(dose("checked")), once)[1] == {"facts": []}
+    assert judged(tmp_path, bank_of(dose("corroborated")), once)[1] == {"facts": []}
+    st["figure_forms"] = once["figure_forms"] = agreed_by_two(dose())
     assert judged(tmp_path, bank_of(dose("corroborated")), once)[1]["unsigned"] == ["w/x/y"]
     assert judged(tmp_path, bank_of(dose("contested")), once)[1] == {"facts": []}
     assert judged(tmp_path, bank_of(dose("corroborated", tier=3)), st)[1] == {"facts": []}
@@ -385,6 +391,7 @@ def test_the_preparation_finds_which_waiting_cards_may_go_unsigned(tmp_path):
     assert judged(tmp_path, signed, st)[1] == {"facts": ["w/x/y"], "on": {"w/x/y": SIGNED_ON}}
     # another claim of the card, not one it waited for, no longer stands
     two = {"cards_waiting": [one(all=[ONE + "@WID-01a", "p1@WID-01a"])]}
+    two["figure_forms"] = st["figure_forms"]
     for standing, ok in (("corroborated", True), ("checked", False), ("contested", False)):
         both = bank_of(dose(), claim("p1", "WID-01a", standing))
         assert ("unsigned" in judged(tmp_path, both, two)[1]) is ok, standing
@@ -446,17 +453,15 @@ def test_a_card_waiting_since_before_the_setting_is_released_after_the_next_prep
             dict(entry("widget/humming/torque"), claims=["rnd-aaaaaaaaaaaaaaa2@ZZZ-09a"]),
         ],
     )
+    rows = [
+        claim("rnd-aaaaaaaaaaaaaaa1", "ZZZ-09a#1", "checked", kind="dose"),
+        claim("rnd-aaaaaaaaaaaaaaa2", "ZZZ-09a", "checked", kind="threshold"),
+    ]
+    keep_forms(w.store("data", "state.json"), *rows)
     w.open(today=PLAN_DAY)
     w.run_json("--today", PLAN_DAY, "prepare", "--work", w.path)
     claims(w)
-    bank_file(
-        w,
-        "ZZZ-09a",
-        [
-            claim("rnd-aaaaaaaaaaaaaaa1", "ZZZ-09a#1", "checked", kind="dose"),
-            claim("rnd-aaaaaaaaaaaaaaa2", "ZZZ-09a", "checked", kind="threshold"),
-        ],
-    )
+    bank_file(w, "ZZZ-09a", rows)
     signed_file(w, [sig("rnd-aaaaaaaaaaaaaaa2", "ZZZ-09a", "dispute", note="Another value.")])
     out = claims(w, "--fetched")
     assert out["cards_waiting"] == {"waiting": 2, "signed": 0, "unsigned": 1}
@@ -840,7 +845,6 @@ def test_a_new_claim_under_a_bank_id_borrows_no_signature(tmp_path, same):
 def test_a_card_under_a_borrowed_id_does_not_wait_for_that_ids_signature(tmp_path):
     """It would be released with the author's figure once the bank's other one is signed."""
     b1 = held_by_bank("b1", "corroborated", "Give widgetol 20 mg once daily.", kind="dose")
-    b1["uses"] = {"key": False, "teach": True, "card": False, "why": [WHY]}
     b1["if_confirmed"] = b1["uses"]
     folder = tmp_path / "x"
     text = compose_one_card(folder, [b1], plan_claims=[b1])
@@ -978,7 +982,7 @@ def test_the_source_is_that_of_the_claim_the_card_waits_for(tmp_path):
     claims_ = [new_claim("qc1"), new_claim("qc3", kind="dose", **page_of)]
     compose_one_card(folder, claims_ + [new_claim("qc4", kind="threshold")])
     kit = next(folder.rglob("kit_questions.md"))
-    text = kit.read_text(encoding="utf-8")
+    text = kit.read_text(encoding="utf-8").replace("{{c1::once a week}}", "{{c1::by hand}}", 1)
     kit.write_text(
         re.sub(r"claims: qc1\b", "claims: qc1, qc3, qc4", text, count=1), encoding="utf-8"
     )

@@ -28,7 +28,9 @@ def reading_of(claim):
         {"n": WORDS.get(n, n), "sign": SIGNS.get(sign, ""), "unit": unit, "often": often}
         for sign, n, unit, often in FIGURE.findall(said)
     ]
-    return {"figures": rows, "who": who.group(0) if who else "anyone"}
+    rows += [{"often": x} for x in re.findall(r"[a-z] (yearly|weekly)\b", said) if not rows]
+    names = re.findall(r"\b(widgetol) \d", said)
+    return {"figures": rows, "who": who.group(0) if who else "anyone", "names": names}
 
 
 def with_form(claim, first=None):
@@ -51,6 +53,13 @@ def agreed_by_two(*claims):
     assert all(r[2] for r in rows), "the form of a test's claim is not what it says"
     cme.note_figure_forms(st, "S0000", rows, cme.parse_date("2026-12-01"))
     return st["figure_forms"]
+
+
+def keep_forms(path, *claims):
+    """The ledger at `path` with two agreeing forms of each claim, as earlier rounds left them."""
+    st = json.loads(Path(path).read_text(encoding="utf-8"))
+    st["figure_forms"] = agreed_by_two(*claims)
+    Path(path).write_text(json.dumps(st), encoding="utf-8")
 
 
 def verdict_line(claim, verdict="confirmed", **more):

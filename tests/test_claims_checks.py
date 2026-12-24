@@ -1052,6 +1052,11 @@ def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=N
         card_claims=(claims[0]["id"], "qc2"),
         plan_claims=plan_claims,
     )
+    if cme.claim_needs_signature(claims[0]):  # a card on a figure says its claim's, no other (#840)
+        kit = read(folder, "kit_questions.md")
+        said = "cloze: " + re.sub(r"^(\S+)", r"{{c1::\1}}", claims[0]["statement"])
+        kit = kit.replace("cloze: Widgets are tuned {{c1::once a week}}.", said, 1)
+        write(folder, "kit_questions.md", kit)
     new = [c for c in claims + [claim("qc2")] if c["id"].startswith("qc")]
     verdicts = dict({c["id"]: "confirmed" for c in new}, **(verdicts or {}))
     by_id = {c["id"]: c for c in new + list(claims) + list(plan_claims)}

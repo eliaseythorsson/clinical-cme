@@ -298,6 +298,11 @@ SAID = [  # (the statement's words after "In adults on widgetol, ", what BOTH fo
      [("5", "", "mg"), ("50", "<", "kg"), ("10", "", "mg"), ("50", ">", "kg")], None),
     ("give 5 mg below 50 kg and 10 mg above 50 kg",
      [("10", "", "mg"), ("50", "<", "kg"), ("5", "", "mg"), ("50", ">", "kg")], "number"),
+    ("check the torque weekly", [("", "", "weekly")], None),
+    ("check the torque biweekly", [("", "", "weekly")], "form"),
+    ("check the torque weekly", [], "form"),
+    ("give 5 mg of widgetol daily", [("5", "", "mg"), ("", "", "daily")], None),
+    ("give 5 mg of widgetol daily", [("5", "", "mg")], "form"),
     ("never give it with a sprocket", [], None),  # no figure: the patients alone are compared
 ]  # fmt: skip
 
@@ -348,6 +353,7 @@ def test_form_is_compared_with_form(first, second, why):
         {"n": "five"},
         {"n": "05"},
         {"n": ""},
+        {"n": "", "often": "weekly"},  # of a unit, and no number
         {"n": True},
         {"n": None},
         {"sign": "about"},
@@ -474,6 +480,31 @@ def test_a_claim_without_its_writers_form_has_one_reading(tmp_path):
     text = compose_one_card(tmp_path / "x", [c], readings={"qc1": {"reading": AGREES}})
     v = cme.card_verdict(text, "widget/tuning/0")
     assert v["verdict"] == "waiting" and not v.get("unsigned") and KEY_REFUSED in text
+
+
+@pytest.mark.parametrize(
+    "card, stated",
+    [
+        ("Stop widgetol when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("Stop widgetol when the torque is above {{c1::6.5 mmol/L}}.", False),
+        ("Stop widgetol when the torque is below {{c1::5.5 mmol/L}}.", False),
+        ("Stop widgetol when the torque is above {{c1::5.5 mg/L}}.", False),
+        ("Stop widgetol at a torque of {{c1::5.5 mmol/L or more}}.", False),
+        ("Stop widgetol {{c1::daily}} when the torque is above 5.5 mmol/L.", False),
+        ("A 2025 text: watch IL-6 when the torque is above {{c1::5.5 mmol/L}}.", True),
+    ],
+)
+def test_a_card_says_no_other_figure_than_its_claim(tmp_path, card, stated):
+    folder = tmp_path / "x"
+    c = with_form(new_claim("qc1", kind="threshold", statement=CUT))
+    compose_one_card(folder, [c])
+    (kit,) = folder.rglob("kit_questions.md")
+    text = kit.read_text(encoding="utf-8")
+    (old, *_) = [x for x in text.splitlines() if "{{c1::" in x]
+    kit.write_text(text.replace(old, "cloze: " + card), encoding="utf-8")
+    cme.checks_compose(str(kit.parent), {}, "2026-12-13")
+    v = cme.card_verdict((kit.parent / "evidence_questions.md").read_text(), "widget/tuning/0")
+    assert v["verdict"] == "waiting" and bool(v.get("unsigned")) is stated
 
 
 def test_the_checker_is_given_neither_the_form_nor_a_way_to_read_it(tmp_path):
