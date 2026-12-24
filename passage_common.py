@@ -107,6 +107,16 @@ def named_sources(decision):
     return [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
 
 
+def with_linked(decision, tags):
+    """The decision line with its bracket naming `tags`, the guidelines the point rests on (those
+    it cites and those the library's records link to it, `library_format.PointSources`, #797):
+    the blueprint itself is never rewritten (ADR 0011). A line whose bracket names them already is
+    given back as it stands."""
+    if not tags or tags == named_sources(decision):
+        return decision
+    return "%s [%s]" % (decision_text(decision), "; ".join(tags))
+
+
 def part_terms(part):
     """{stem: word} of a part of a decision: its own words, without the question's frame."""
     return {stem(w): w for w in ei().point_words(part).values()}

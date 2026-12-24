@@ -118,6 +118,25 @@ curl -fsSL -o /tmp/library_format.py \
 A library built on your computer from a copy of this repository needs nothing: the scripts
 find the file in the plugin's folder. Copied elsewhere, put the file beside them.
 
+### What each document is (issue #797)
+
+`python3 library_records.py update <folder>` (with `evidence_index.py`, `library_format.py` and
+`passage_common.py` beside it) keeps a record of each document in `library.json`: what kind it is
+(guideline, product text, trial, systematic review, review, teaching article), its title,
+authors, year, journal and link, and the decision points it answers besides those that name it.
+It asks PubMed by the document's DOI or title, and needs a reader of the first pages (the
+assistant), whose texts it puts under `_records/`, which stays on your computer. Where the two
+disagree or neither says, the document counts for less and is listed as unclear; `library_records.py
+set` takes your word for it.
+
+`python3 library_names.py plan <folder>` then shows how it would sort the folder: each document
+into the folder of its specialty, new articles named `<journal> <short title> <year>`, files you
+had before under the names they have. `library_names.py sort` does it (the first time with the
+mark of the plan you saw, `--shown`), `library_names.py undo` puts it back. Nothing is overwritten or
+deleted, and a file you move yourself afterwards stays where you put it.
+
+Both are optional: a library with no records builds as it always did.
+
 ## What a round does with it
 
 At the start, the assistant copies only the two small files, `cards.jsonl` and `confirmed.jsonl`, into the
