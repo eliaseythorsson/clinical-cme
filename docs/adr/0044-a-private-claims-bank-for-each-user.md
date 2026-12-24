@@ -16,6 +16,26 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 - **Never a public repository.** It is asked of GitHub when the setting is made and before anything is sent, and only the answer "private" is a yes. A place that answers "public" is not read either. The stored setting is checked before it goes into a command.
 - **A bank that is empty or out of reach stops nothing.** The round is written from the sources, and one line says so.
 
+## What a page holds (measured 2026-12-24, #838)
+
+With made-up claims (about 820 bytes each with their readings; a real claim of the public bank averages 540), on one private page of the owner's account, from a cloud session. One run each, so the times are orders of size, not a benchmark.
+
+| Made-up claims | Bank | Largest part | One round's eight parts, read | Written |
+|---|---|---|---|---|
+| 5,000 | 4.1 MB | 0.13 MB | 0.54 MB in one call, seconds | the whole bank, 4 MB: about 10 s |
+| 20,000 | 16 MB | 0.51 MB | not read | eight parts, 2.1 MB: about 3 s |
+| 50,000 | 41 MB | 1.3 MB | 5.1 MB: refused in one call; five parts, 3.5 MB: 2 s | the whole bank, 41 MB: about 8 s |
+
+- **What fails first is the read**: one call gives at most 4 MiB and 32 files. A round's parts pass that at about 33,000 claims of this size. The engine then asks for them in several calls, so a round still works.
+- **Storage did not fail**: the page held 76 MB, the most that was tried. One publish takes at most 64 MB and 256 files; a bank is at most 64 files and a round writes a few.
+- **A publish made on an older version is refused** (seen live), which is what keeps two devices from losing each other's claims. A file the page lacks is named, and the others still come.
+
+So the learner is told once, at 20 MB (about 25,000 such claims), that the bank is large for a page, and may move it.
+
+## Moving a bank from the page to GitHub
+
+The user makes an empty private repository and gives Claude access to it. The program copies, fetches the repository again and compares every file, and only then changes the setting, in one publish pinned to the page's version. A repository that holds claims the page's bank lacks is refused, also after an earlier copy. The page's copy stays until the user says that it may go, and goes only once the repository has been read again and holds as many claims, part for part (less those the user set aside there). There is no program for the way back; the export (`bank --export`) is a zip of the same files.
+
 ## What of ADR 0033 still holds
 
 Kept: a later session's reading corroborates; the draw by which a round reads claims again, and the three more that are due; contested at once when an unsigned claim is read differently; a signature is not final; editing a signed claim; comments; every amendment on figures.
@@ -36,4 +56,3 @@ Not decided here: whether a dose or threshold needs a signature (#840), and the 
 - A push goes to the default branch with the engine's own check of the files it touches, not the bank's full check. A rule on the repository that demands pull requests would stop it.
 - A new claim is no longer given the bank's title for its document at the merge, as the nightly job did: that would need the whole bank. The weekly job can do it.
 - Live findings and claims in doubt wait in `candidates/`. On a page nothing reads them yet (#839).
-- How much a page can hold is not measured (#838).

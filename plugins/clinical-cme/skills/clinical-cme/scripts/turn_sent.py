@@ -339,9 +339,10 @@ def first_sent(E, work, args, ph, message):
     if helpers:
         nxt["helpers"] = helpers
     nxt["read"] = first_reads(E, work, flags)
-    if flags["claims_first"]:  # the whole bank, so that a search while grading costs no wait (#801)
+    run = E.bank_fetch_line(work) if flags["claims_first"] else None
+    if run:  # the whole bank, so that a search while grading costs no wait (#801, #804)
         nxt["fetch"] = {
-            "run": E.claims_bundle_line(work),
+            "run": run,
             "files": 1,
             "why": "run it in the shell while the learner answers: it brings the claims bank for "
             "`claims-search` while grading; if it does not come, go on without",
