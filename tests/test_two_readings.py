@@ -733,6 +733,14 @@ def test_a_signature_frees_the_context_of_its_own_claim_only():
     assert cme.card_holds(on_card("The gadgetol dose for adults is 3 mg once daily."), held)
 
 
+def test_another_dose_in_words_stands_only_where_the_claim_says_it():
+    said = "Give widgetol 5 mg once daily to adults, a lower dose than for gout."
+    held = held_to(said, signed=True)
+    held = [("read", held[0][1])]  # as two readers called it right, with no signature
+    for context, goes in (("A lower dose is given.", True), ("A higher dose is given.", False)):
+        assert cme.card_holds(on_card(context, said), held) is goes
+
+
 def test_the_figure_of_a_card_may_stand_in_its_context():
     front = "Widgetol is the {{c1::first}} choice in gout."
     for signed in (False, True):

@@ -1012,10 +1012,14 @@ def _adds(statement, sentence):
     negation of giving the claim's own drug, or patients of its own joined to the claim's by `also`,
     `the same`, `too`, `as well`, `likewise`. Words the statement has itself are none of these."""
     sentence, statement = _no_edition(sentence), _no_edition(statement)
-    if _OTHER_AMOUNT.search(sentence) and not _OTHER_AMOUNT.search(statement):
-        return True
     known, turned = _words_said(statement)
     known = {w for w in known if isinstance(w, str)}
+    for m in _OTHER_AMOUNT.finditer(sentence):  # `a lower dose` only where the statement says lower
+        if (
+            not {_base(w) for w in re.findall(r"[\w-]+", m.group(0)) if w.lower() not in _FREE}
+            <= known
+        ):
+            return True
     if not turned or not _words_said(sentence)[1] <= turned:
         for rx in _NEVER:
             for m in rx.finditer(sentence):
