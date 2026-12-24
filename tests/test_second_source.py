@@ -151,6 +151,12 @@ def test_the_round_that_wrote_a_claim_judges_nothing():
         ({"rests_on": ["doi:10.1000/ws"]}, {"tier": 1, "type": None, "ids": None}, "not known"),
         ({"ids": ["doi:10.1000/a"]}, {"ids": ["pmid:7"], "rests_on": []}, "compared"),
         ({"rests_on": ["doi:10.1000/ws"]}, {"ids": ["pmid:7"], "rests_on": []}, "compared"),
+        ({"rests_on": []}, {"ids": ["pmid:7"], "rests_on": []}, "compared"),
+        (
+            {"ids": ["doi:10.1000/a", "pmid:8"], "rests_on": ["pmid:7"]},
+            {"rests_on": []},
+            "compared",
+        ),
         ({}, {"authors": ["Widget Society"]}, "authors cannot be compared"),  # its panel: unknown
     ],
 )
