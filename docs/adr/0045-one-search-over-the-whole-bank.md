@@ -163,4 +163,4 @@ another question: the benchmark is to be run again once they are in.
   counted. `claims-wanted` lists the five most frequent that the bank, asked again, still has
   nothing on, and dismisses one for good. The counts stay in the learner's store: no submission to
   a bank holds them, so another learner's reach nobody. The library update, a chat with the owner,
-  names the five. The claims weekly cannot: it has no access to a learner's store.
+  names the five. The claims weekly does not: it reads no learner's ledger.
