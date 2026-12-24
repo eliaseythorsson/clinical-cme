@@ -13,6 +13,8 @@ of it. None of it ships."""
 #   units.py     documents cut into units -> units, unread
 #   state.py     which units are settled, which claims came out right, with their corrections
 #   alike.py     the same thing said twice -> dedupe
+#   subjects.py  the drugs, classes, tests, devices and procedures a text names
+#   doctext.py   the whole text of a document, page by page, from every batch
 #   checker.py   a light line made into the bank's claim, or refused -> check
 #   review.py    sheets, verdicts, what becomes of each claim -> sheets, verdicts, settle
 #   twins.py     close pairs, judged by an agent -> twins
@@ -21,7 +23,8 @@ of it. None of it ships."""
 #   fixes.py     corrections, and lines found by their old text -> mend, fixes, late
 #   lint.py      cheap checks of finished claims, notes only -> lint
 #   readings.py  sheets of the readings after a batch -> place-sheets, place-apply, audit-sample
-#   safety.py    all claims of a document, read once for warnings -> safety-sheets
+#   safety.py    all claims on one drug beside every warning on it; no sister left out ->
+#                safety-drugs, safety-check, safety-sheets
 #   pictures.py  tables and figures from the page's picture -> pictures-next, pictures-units,
 #                pictures-figures, pictures-left
 #   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
@@ -33,6 +36,8 @@ MODULES = (
     "units",
     "state",
     "alike",
+    "subjects",
+    "doctext",
     "checker",
     "review",
     "twins",
