@@ -205,13 +205,9 @@ def test_a_field_this_plugin_does_not_know_does_not_refuse_the_file(tmp_path):
     new = dict(claim("c1", sid, "checked"), colour="blue")
     new["source"] = dict(new["source"], isbn="1")
     new["comments"] = [{"at": "2026-12-01", "note": "A note.", "mood": "sure"}]
-    bank_file(w, sid, [new, claim("c2", sid, "withdrawn")])
-    path = cme.claims_readings_file(w.path, sid)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     reading = {"claim": "c1", "point": sid, "round": "ab" * 16, "date": "2026-10-01"}
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(dict(reading, verdict="agree", mood="sure")) + "\n")
-    turn(w)
+    readings = [dict(reading, verdict="agree", mood="sure")]
+    bank_file(w, sid, [new, claim("c2", sid, "withdrawn")], readings)
     out = claims(w, "--fetched")
     assert out["claims"] >= 1 and out["readings"] == 1 and out["readings_passed_over"] == 0
     held = w.read_json("next", "claims_plan.json")["items"][0]["claims"]
@@ -223,8 +219,14 @@ def test_turn_prepare_keeps_a_file_with_a_new_field_when_it_removes_a_refused_on
     w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
     turn(w, "--store", w.store())
     first, (other,), _ = two_subtopics(w)
-    bank_file(w, first, ["<html>404</html>"])
-    bank_file(w, other, [dict(claim("c1", other, "checked"), colour="blue")])
+    # as a repository's files are laid out in the work folder (bank_repo.py)
+    for sid, line in (
+        (first, "<html>404</html>"),
+        (other, json.dumps(dict(claim("c1", other, "checked"), colour="blue"))),
+    ):
+        os.makedirs(os.path.dirname(cme.claims_bank_file(w.path, sid)), exist_ok=True)
+        with open(cme.claims_bank_file(w.path, sid), "w", encoding="utf-8") as fh:
+            fh.write(line + "\n")
     script = load_script("turn_script", os.path.join(SKILL, "scripts", "turn.py"))
     assert script.prep_claims_refuse(cme, w.path) == 1
     assert not os.path.exists(cme.claims_bank_file(w.path, first))
