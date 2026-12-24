@@ -338,6 +338,16 @@ class Library:
                 self._pages[doc] = ei().strip_running_lines(self.reader(self.path(doc)))
         return self._pages[doc]
 
+    def passages(self, doc):
+        """[(locator, text)] of a document's passages, in order (the article pass, #799)."""
+        db = sqlite3.connect(self.db_path)
+        try:
+            return db.execute(
+                "select locator, text from passages where doc = ? order by id", (doc,)
+            ).fetchall()
+        finally:
+            db.close()
+
     def headings(self, doc):
         """{page: {the section headings the library's passages of that page stand under}}."""
         return self._headings[doc]

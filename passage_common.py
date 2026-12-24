@@ -5,13 +5,15 @@
 `docs/passage-claims-pass.md`): the two modules it loads (`evidence_index.py` beside this
 file; `claims_format.py` beside it or from the plugin of the repository), the words a page and
 a decision are matched by, the decision line and its parts, the prefixes of a passage claim's
-id, and the json files of a batch. Nothing here reads a guideline's wording into what it prints."""
+id, the json files of a batch, and whether a clone is a private one. Nothing here reads a
+guideline's wording into what it prints."""
 
 import functools
 import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -180,3 +182,59 @@ def cf():
         else:
             raise SystemExit("claims_format.py is neither beside passage_claims.py nor in its repo")
     return _MODULES["cf"]
+
+
+# ---------------------------------------------------------------- a private clone
+
+ON_GITHUB = re.compile(
+    r"^(?:https://(?:[^/@]*@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
+    r"([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$"
+)
+
+
+def _said(*argv):
+    """The output of a command, or None when it failed or is not here."""
+    # git must answer for the folder it is asked about, whatever the session has set
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        done = subprocess.run(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return None if done.returncode else done.stdout.decode("utf-8", "replace").strip()
+
+
+def why_not_private(bank):
+    """Why nothing private may be written into this folder, or None: it is a clone of its own, and
+    GitHub itself says of every address it is fetched from or pushed to that the repository is
+    private. No answer (no `gh`, no network, no access) is a reason too. The one place that
+    decides it for every tool that writes claims (#799)."""
+    top = _said("git", "-C", bank, "rev-parse", "--show-toplevel")
+    if not top or os.path.realpath(top) != os.path.realpath(bank):
+        return "it is no clone of a repository"
+    for part in ("claims", "readings", "passes"):
+        inner = os.path.join(bank, part)
+        if os.path.lexists(inner) and (
+            os.path.realpath(inner) != os.path.join(os.path.realpath(bank), part)
+            or os.path.exists(os.path.join(inner, ".git"))
+        ):
+            return "its folder %s belongs to another place" % part
+    remotes = (_said("git", "-C", bank, "remote") or "").split()
+    # a push may be sent to an address that is no named remote
+    aims = r"^(remote\.pushdefault|branch\..*\.(remote|pushremote))$"
+    for line in (_said("git", "-C", bank, "config", "--get-regexp", aims) or "").splitlines():
+        if line.partition(" ")[2] not in remotes:
+            return "it is set to push to an address that is none of its remotes"
+    urls = set()
+    for remote in remotes:
+        for way in ([], ["--push"]):
+            got = _said("git", "-C", bank, "remote", "get-url", "--all", *way, remote)
+            urls |= set((got or "unknown").split())
+    if not urls:
+        return "it has no remote, so nobody can say that it is private"
+    for url in sorted(urls):
+        name = ON_GITHUB.match(url)
+        answer = name and _said("gh", "api", "repos/" + name.group(1), "--jq", ".private")
+        if answer != "true":
+            return "GitHub does not say that every remote of it is private"
+    return None
