@@ -30,7 +30,7 @@ import shutil
 import time
 
 from . import context
-from .base import load, pc, read_json
+from .base import RULES, load, pc, read_json
 from .layout import add_batch, bank_for, batches, is_pictures, locked, put_json, write_lines
 from .state import standing
 
@@ -160,7 +160,7 @@ def picture_batch(run, name, bank, most=80):
     by_page = collections.defaultdict(list)
     for doc, _, c in finished:
         by_page[(doc, context.page_of(c))].append(c)
-    meta = {"pictures": True, "docs": {}, "units": {}}
+    meta = {"rules": RULES, "pictures": True, "docs": {}, "units": {}}
     texts = {}
     for d in ready:
         if len(texts) >= most:

@@ -31,6 +31,7 @@ FORBIDDEN = (
     "*_settled.jsonl",
     "*.ai.jsonl",
     "_rows/",
+    "_records/",
     "_index/",
 )
 # No tracked file is larger: the largest today is about 330 KiB (evidence_rows.py); shipped plugin
