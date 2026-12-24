@@ -1,5 +1,8 @@
 # Task: claims weekly
 
+_The task that runs today, on the public bank. When the owner makes it again for his private bank it
+follows [claims-weekly-private.md](claims-weekly-private.md) instead (#843), which reads step 5 here._
+
 Sunday about 22:41 (Atlantic/Reykjavik). One session, one report. It keeps the claims bank
 (`eliaseythorsson/clinical-cme-claims`) moving: housekeeping, 60 bank claims read again against
 their pages, and the owner's comments on the signing page.

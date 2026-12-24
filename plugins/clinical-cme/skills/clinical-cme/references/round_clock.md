@@ -23,9 +23,9 @@ them. A command run again keeps its first time. The questions' feedback sent in 
 (`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (the case's piece);
 the time between is `delivering`, a part of its own; answering starts at
 `complete_at`; `timing.questions_feedback`, `timing.feedback`: `state_session.md`. A first
-message never filed gets, when its answer is labelled, its earliest print time. A stamp of
-`turn` follows its typing of the message: `answer:` waits run short by it, and `sent:`
-completions late (first words only from pieces).
+message never filed gets, when its answer is labelled, its earliest print time. A stamp
+from the app's copy (ADR 0047) is when it went; else it follows the typing: `answer:`
+waits run short by it, `sent:` completions late.
 
 From the stamps in time order: after a message **arrived**, the time until the next one goes
 out is `waiting`; after a message **went out**, the time until the next step is the learner's:
