@@ -23,8 +23,8 @@ role is cut. After changing a reference, paste the command's output here.
 |---|---|---|---|
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md` | 43,761 | 44,000 |
 | Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 48,351 | 48,500 |
-| Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 13,716 | 13,750 |
-| Examiner, turn 2, the episodes to Spotify too | `coding.md`, `listening.md`, `spotify.md` | 15,233 | 15,750 |
+| Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 13,750 | 13,750 |
+| Examiner, turn 2, the episodes to Spotify too | `coding.md`, `listening.md`, `spotify.md` | 15,267 | 15,750 |
 | Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,989 | 20,000 |
 | Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,256 | 99,000 |
 | Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,245 | 95,500 |
