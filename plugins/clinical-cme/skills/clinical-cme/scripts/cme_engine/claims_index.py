@@ -33,7 +33,7 @@ from .work import file_digest
 # and builds it once more. A Python whose SQLite has no FTS5 cannot build it: NoSearch, and the
 # round goes on without the search.
 
-CLAIMS_INDEX_VERSION = 2
+CLAIMS_INDEX_VERSION = 3
 CLAIMS_INDEX_DEAD = 3600  # seconds: an unfinished build older than this has died
 CLAIMS_INDEX_BATCH = 5000
 SEARCH_STANDINGS = {"signed": 0, "corroborated": 1, "checked": 2, "contested": 3}
@@ -43,7 +43,6 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value);
 CREATE TABLE claim (n INTEGER PRIMARY KEY, id TEXT, doc TEXT);
 CREATE INDEX claim_id ON claim (id);
 CREATE TABLE tag (label TEXT, n INTEGER, PRIMARY KEY (label, n)) WITHOUT ROWID;
-CREATE TABLE fact (key TEXT, n INTEGER, PRIMARY KEY (key, n)) WITHOUT ROWID;
 CREATE TABLE reading (claim TEXT, doc TEXT);
 """
 
@@ -73,12 +72,6 @@ def _point_words(blueprint):
 def claim_text(claim):
     """What a claim says, as the index holds it before folding."""
     return "%s \n %s" % (claim["statement"], claim.get("fact") or "")
-
-
-def claim_fact_key(claim):
-    """What two claims of one sub-topic share when they state one fact, or None."""
-    fact = " ".join(str(claim.get("fact") or "").casefold().split())
-    return "%s %s" % (claim_subtopic(claim["point"]), fact) if fact else None
 
 
 def _source(claim):
@@ -166,7 +159,7 @@ def build_claims_index(bundle, path):
         source_of, sub_of = array.array("i"), array.array("i")
         for at in range(0, len(ranked), CLAIMS_INDEX_BATCH):
             batch = [json.loads(claims[i]) for _, i in ranked[at : at + CLAIMS_INDEX_BATCH]]
-            texts, rows, tags, facts = [], [], [], []
+            texts, rows, tags = [], [], []
             for n, c in enumerate(batch, at):
                 title, sub = str(_source(c).get("title") or ""), claim_subtopic(c["point"])
                 source_of.append(sources.setdefault(title.casefold(), len(sources)))
@@ -178,13 +171,10 @@ def build_claims_index(bundle, path):
                 for label in labels if isinstance(labels, list) else []:
                     if isinstance(label, str):
                         tags.append((label, n))
-                if claim_fact_key(c):
-                    facts.append((claim_fact_key(c), n))
             joined = _ENTRY.join(t.replace(_ENTRY, " ") + "\n" for t in texts)
             folded = fold_text(joined).split(_ENTRY)
             db.executemany("INSERT INTO claim VALUES (?, ?, ?)", rows)
             db.executemany("INSERT OR IGNORE INTO tag VALUES (?, ?)", tags)
-            db.executemany("INSERT INTO fact VALUES (?, ?)", facts)
             db.executemany(
                 "INSERT INTO words (rowid, says, place) VALUES (?, ?, ?)",
                 ((at + k, folded[2 * k], folded[2 * k + 1]) for k in range(len(batch))),
@@ -294,11 +284,8 @@ class BankIndex:
         return out
 
     def same_fact(self, claim):
-        """The other claims that state the claim's fact in its sub-topic."""
-        key = claim_fact_key(claim)
-        sql = "SELECT n FROM fact WHERE key = ? ORDER BY n"
-        found = [self.claim(n) for (n,) in self.db.execute(sql, (key,))] if key else []
-        return [c for c in found if c["id"] != claim["id"]]
+        """The other claims that a reader judged to state the claim's fact (#796), of any sub-topic."""
+        return self.claims_by_id([e["claim"] for e in claim.get("same_fact") or []])
 
     def readings(self, cid):
         sql = "SELECT doc FROM reading WHERE claim = ? ORDER BY rowid"

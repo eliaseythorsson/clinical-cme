@@ -594,6 +594,10 @@ _Avoid_: summary card, knowledge card, fact, row
 The kind of document a claim comes from: guideline or product text (tier 1), trial or systematic review (tier 2), review or teaching article (tier 3). It decides the claim's tier; what rests on tier 3 is shown as **expert opinion**, signed or not (ADR 0033).
 _Avoid_: source quality, evidence level
 
+**Independent source** (of a claim):
+Another document shown to share no author with the claim's own, no study or guideline that both rest on, and neither resting on the other. What is not known on either side, or cannot be compared, is not shown, so the two count as one source (ADR 0033).
+_Avoid_: second source (alone: another title is not enough), different source
+
 **Endorsed**:
 Said of a claim whose document a physician chose for the library. The bank's own word, never a submission's; it says who chose the source, not that anyone checked the claim.
 _Avoid_: approved, signed, trusted
