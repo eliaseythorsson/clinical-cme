@@ -481,6 +481,7 @@ def test_a_new_plan_clears_the_checks_of_the_round_before(on):
     on.finish()
     rechecked(folder)
     write(folder, "claims_log_questions.md", "none")
+    write(folder, "claims_found.json", "{}")  # what a search found for that round (#801)
     keep = {n for n in os.listdir(folder) if n.startswith(("plan", "sealed", "kit", "evidence"))}
     cme.checks_clear(folder)
     assert set(os.listdir(folder)) == keep

@@ -2019,6 +2019,56 @@ def claim_card_waits(bank, cid, round=None):
     return claim_uses(after, cid, round)["card"]
 
 
+# ---------------------------------------------------------------- a bank newer than this engine
+#
+# The bank's format may gain a field before a learner's plugin knows it. What is read from the bank
+# (its files, claims.py; its bundle, claims_search.py) is therefore first cut to the fields this
+# engine knows, and then checked as ever: a new field costs nobody the claims of a file. So a
+# field that restricts what a claim may do is never enough by itself: an older plugin does not see
+# it, and the claim's standing must say it too. A submission is not cut: there an unknown field is
+# refused, as it may be about a learner. The bank has no use for this, so it is not in the copy
+# its check.py keeps.
+
+
+def claim_known(claim):
+    """A claim of the bank with the fields this engine knows; anything but an object as it is."""
+    if not isinstance(claim, dict):
+        return claim
+    out = {k: v for k, v in claim.items() if k in CLAIM_FIELDS + CLAIM_OPTIONAL}
+    if isinstance(out.get("source"), dict):
+        out["source"] = {k: v for k, v in out["source"].items() if k in CLAIM_SOURCE_FIELDS}
+    for name, known in (
+        ("history", ("at",) + CLAIM_EDITABLE),
+        ("comments", CLAIM_COMMENT_FIELDS),
+    ):
+        if isinstance(out.get(name), list):
+            out[name] = [
+                {k: v for k, v in x.items() if k in known} if isinstance(x, dict) else x
+                for x in out[name]
+            ]
+    return out
+
+
+def claim_reading_known(reading):
+    """A reading of the bank with the fields this engine knows."""
+    if not isinstance(reading, dict):
+        return reading
+    known = CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL
+    return {k: v for k, v in reading.items() if k in known}
+
+
+def bank_text_known(text, known=claim_known):
+    """The text of a bank file with each line cut to the fields this engine knows (`known`:
+    claim_known, or claim_reading_known for a readings file); a line that is not JSON as it is."""
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.dumps(known(json.loads(line))))
+        except ValueError:
+            out.append(line)
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- reading again
 #
 # A round reads a bank claim again by chance, less often the more it is corroborated (ADR 0033):

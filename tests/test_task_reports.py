@@ -16,7 +16,6 @@ PARTS = {
         "preflight",
         "setup",
         "housekeeping",
-        "passage",
         "audit",
         "comments",
         "finish",

@@ -9,7 +9,7 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 | Task | Schedule | Model | Needs the Mac | Repos and access | Connectors | Inputs | Outputs | Budget | Last measured tokens |
 |---|---|---|---|---|---|---|---|---|---|
 | [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store; the run record, document `cme/task-run-<date>` of the store's database | the skill's own | not measured yet |
-| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 6 helpers, 3 hours | not measured yet |
+| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, one or two audit readers) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, not attached, never push) | none; the artifact database tools of the inbox page, the signing page and the owner's flashcard deck | the bank, the claims inbox, the signing page, the deck's `signatures` only (#757), the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, `deck/signing` in the deck, readings | at most 2 helpers, 2 hours | not measured yet |
 | [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources | the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
@@ -123,7 +123,7 @@ echo "<part> $(date -u +%FT%TZ)" >> /tmp/task-times.txt      # each part, then "
 ```
 
 The report gives the start and end and each part's whole minutes, the gap to the next line, in
-this form: `times 22:41–01:12 UTC: preflight 2, housekeeping 34, passage 98`. A run that stops
+this form: `times 22:41–01:12 UTC: preflight 2, housekeeping 34, audit 22`. A run that stops
 early writes `end` when it stops, so its last part is timed too. A preflight failure is the
 exception: it prints its one line only, without times. Times are UTC, equal to
 Atlantic/Reykjavik.
@@ -191,5 +191,5 @@ that cannot be written stops nothing: the report ends `no run record`.
 | claims-weekly | `clinical-cme-claims` (public): `runs/<RUN>.json`, by its own PR, branch `runs/<RUN>`, auto-merge on |
 | monthly-watch | `cme-library`, branch `task-reports` (never `index`): `monthly-watch/<run's date>.json` |
 
-Related: `docs/passage-claims-pass.md` (the passage pass the weekly task runs),
+Related: `docs/whole-guideline-pass.md` (how claims are written since 2026-12-23, in a chat, not by a task),
 `docs/maintaining-guidelines.md` (Part A and Part C), `docs/personal-library.md` (the library).

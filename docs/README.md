@@ -14,12 +14,15 @@
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [tasks/](tasks/) | The scheduled tasks: one table (when, model, access, inputs, outputs, budget) and one instruction file per task, with the preflight and the rules every task follows (issue #459, spec #454) |
 | [personal-library.md](personal-library.md) | A library of one's own: the documents, how the index is built and where it is kept, and how a round reads it |
+| [whole-guideline-pass.md](whole-guideline-pass.md) | The whole-guideline pass: every guideline of the library read cover to cover, every claim read by a reviewer who did not write it, doses and thresholds by two; the procedure (owner, 2026-12-23) |
+| [whole-pass/](whole-pass/README.md) | The briefs of that pass, one for each job an agent is given |
+| [whole-guideline-pass-lessons.md](whole-guideline-pass-lessons.md) | What the runs of that pass taught, and where each fix lives |
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [fetch-survey.md](fetch-survey.md) | Which hosts of the fetch gate's list answer the shell reader with a page, measured live: host names, outcome lines and counts, and the hosts left out with their reason (issue #593) |
 | [moving-the-deck.md](moving-the-deck.md) | Moving a learner's flashcards from the old deck into the main page: backup, rehearsal, copy, comparison, switch and the way back, with `maintain.py move-deck` (issue #791) |
 | [hook-probe.md](hook-probe.md) | The temporary hook probe: how to run the live test of #705 step 0 (do hooks see what the learner wrote and what was sent?) and what to read from its report |
-| [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading, 0034 one checker a round and teaching blocks, 0035 Opus for every helper and task, 0036 one generated file per command, 0037 the fetch gate, 0038 sources are read from the shell, 0039 one fact, one blank, 0040 one home per point, 0041 hidden retests, 0049 a private bank's checks run in the session) |
+| [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading, 0034 one checker a round and teaching blocks, 0035 Opus for every helper and task, 0036 one generated file per command, 0037 the fetch gate, 0038 sources are read from the shell, 0039 one fact, one blank, 0040 one home per point, 0041 hidden retests, 0044 a private claims bank for each user, 0045 one search over the whole claims bank, 0049 a private bank's checks run in the session) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
 
 The vocabulary used throughout is defined in [CONTEXT.md](../CONTEXT.md). Older plans and dated

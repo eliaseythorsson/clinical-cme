@@ -62,7 +62,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     standard library and bounded, which runs and follows nothing a PDF holds
     (`tests/test_pdf_text.py`). `scripts/check_sites.py` — the site check (#596): one `HEAD` to
     the front page of each listed host, judged by the gate, and only host names and outcomes
-    printed (`tests/test_check_sites.py`)
+    printed (`tests/test_check_sites.py`). `scripts/bank_repo.py` — a learner's own claims bank in
+    a private GitHub repository (ADR 0044): the one program that reaches it, `check`, `fetch` and `add`;
+    it merges with the engine's `bank_merge.py` (`tests/test_own_bank.py`)
   - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
     `state_schema.md` is only an index of the ledger and command files;
@@ -71,12 +73,14 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     (ADR 0042; what each `js/` file holds is at its top, `js/base.js` the ground they share), `deck.html` (ADR 0018; only for cards not moved to the page yet), default blueprint, resource library,
     `podcast_shows.json`, `episode_snapshot.jsonl` (ADR 0027; cut with `maintain.py
     episode-snapshot` at a release), `guideline_checks.json` (kept current by `maintain.py
-    central-checks`, `docs/maintaining-guidelines.md`)
+    central-checks`, `docs/maintaining-guidelines.md`), `subjects.json` (what claims are about,
+    ADR 0045; `maintain.py subjects-check`; near 256 KiB it goes on in `subjects_2.json`; the
+    bank's `subjects.txt` is cut from it, so a change here is a second pull request there)
   - `blueprints/` — checked blueprints for other specialties (`blueprints/README.md`)
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
     `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
-    `listen-eval` (#751), `move-deck` (#791)
+    `listen-eval` (#751), `move-deck` (#791), `subjects-check` and `search-eval` (#801)
     - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
       one load shared with `maintain.py`), then `central_records.py` (the records' problems,
       what is due), `central_seal.py` (`--seal`, the hash checked at `--results`),
@@ -89,6 +93,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     the episodes worth giving, matched against an index as a round matches; the weekly index
     job runs it on every build. With `--ledger`, what the matching learnt from a learner's
     verdicts
+  - `search_eval.py` — the benchmark of the search over the claims bank (#801, ADR 0045):
+    `search_cases.json`, side problems with what a claim worth finding says, and the floor; the
+    bank's `bundle` workflow runs it on every build
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
@@ -97,6 +104,10 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `passage_claims.py` — the passage-claims pass for the claims bank
     (`docs/passage-claims-pass.md`); it loads `passage_common.py`, `passage_pages.py`,
     `passage_misfiled.py` and `passage_editions.py` from beside it, so a run copies all five
+  - `whole_claims.py` — the whole-guideline pass (`docs/whole-guideline-pass.md`), which replaced
+    the passage pass as the way claims are written: the way in to the package `whole_pass/` (one
+    part per step, map in its `__init__.py`), which loads `passage_claims.py` from beside it; the
+    agents' briefs are in `docs/whole-pass/`
   - `evidence_recall.py` — how often `evidence-match` finds the page a bank claim cites, on a
     library of one's own (#552); prints counts only
   - `fetch_survey.py` — `maintain.py fetch-survey` (#593): asks every host of
