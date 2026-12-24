@@ -221,7 +221,17 @@ ENGINE_INVERSIONS = [
         'a.piece = ph["phase"] == T.MARKING or (',
         "a.piece = False and (",
     ),
-    ("engine: a mended copy left to be filed again", "        forget(used)\n", ""),
+    ("engine: a mended copy left to be filed again", "        forget(used + again)\n", ""),
+    (
+        "engine: a text kept twice filed twice",
+        "(again if twin else once)",
+        "(again if False else once)",
+    ),
+    (
+        "engine: a round that is over opened again",
+        '    if ph["phase"] not in (T.CLOSED, T.ENDED):',
+        '    if ph["phase"] not in (T.CLOSED, T.ENDED) or args.sent:',
+    ),
     (
         "engine: a message that may be the feedback thrown away",
         "    if args.sent or not waited:",

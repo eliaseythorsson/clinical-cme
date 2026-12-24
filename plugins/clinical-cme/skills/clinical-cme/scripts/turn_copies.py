@@ -379,10 +379,11 @@ def mend(E, args, ph, entries):
     found = [e for e in out if test and e["text"] and test(e["text"])]
     if not found:
         return None
+    once, again = told_once(found)
     if ph["phase"] in (T.STAGE2, T.FEEDBACK):  # one message, whatever number it went out in
-        parts = [(found, "\n\n".join(e["text"] for e in found))]
+        parts = [(once, "\n\n".join(e["text"] for e in once))]
     else:
-        parts = [([e], e["text"]) for e in found]
+        parts = [([e], e["text"]) for e in once]
     nxt, filed, failed = None, [], []
     for used, text in parts:
         if not awaits(E, args.work, ph):
@@ -401,8 +402,9 @@ def mend(E, args, ph, entries):
         words = len(text.split()) + len((getattr(a, "also_sent", None) or "").split())
         E.note_turn_load(args.work, T.usage_phase(ph), None, words)
         note(E, args.work, count="mended")
-        forget(used)
-        filed += used
+        forget(used + again)
+        filed += used + again
+        again = []
         ph = T.read_phase(E, args.work)
     lines = []
     if filed:
@@ -423,6 +425,17 @@ def mend(E, args, ph, entries):
             "belongs to it is added, as sent, to the end of its file in the work folder" % len(more)
         )
     return nxt, "; ".join(lines)
+
+
+def told_once(entries):
+    """(the copies whose text no other of them holds, the others): one text can be kept twice, as
+    what the send tool was given and as the turn's last message, and is filed once."""
+    once, again, texts = [], [], [T.SENT.normal(e["text"]) for e in entries]
+    for i, e in enumerate(entries):
+        held_by = [k for k, x in enumerate(texts) if k != i and texts[i] in x]
+        twin = any(texts[k] != texts[i] or k < i for k in held_by)
+        (again if twin else once).append(e)
+    return once, again
 
 
 def aside(entries):
@@ -460,7 +473,7 @@ def before(E, args, ph, message):
     step's own text taken from its copy or compared with it. Returns (the phase, the text, what
     `after` needs)."""
     work = args.work
-    if ph["phase"] not in (T.CLOSED, T.ENDED) or args.sent:
+    if ph["phase"] not in (T.CLOSED, T.ENDED):  # one that is over is never opened again
         begin(E, work)
     entries = held(E, work)
     mended = None if args.sent else mended_first(E, args, ph, entries)

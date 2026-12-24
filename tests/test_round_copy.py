@@ -574,6 +574,26 @@ def test_a_round_ended_with_nothing_to_record_keeps_nothing_more(t, chatting):
     assert os.listdir(chatting.root) == []
 
 
+@pytest.mark.parametrize("over", ["closed", "ended"])
+def test_a_sent_too_many_does_not_open_a_round_that_is_over(t, chatting, over):
+    if over == "ended":
+        first(t, chatting)
+        t.turn("--label", "end-round", input="I have to stop here")
+    else:
+        to_feedback(t, chatting)
+        t.turn("--sent", input=SENT)
+        t.turn("--at", at("08:16"))
+        t.turn("--label", "reflection", input=REFLECTION)
+        fill_reflection(t)
+        t.turn("--at", at("08:21"))
+        t.turn("--sent", input="Saved: S0001, score 5.")
+    assert os.listdir(chatting.root) == []
+    r = t.turn("--sent", input="Goodbye.", ok=False)
+    assert r.returncode == 2 and "nothing is waiting to be sent" in r.stdout
+    chatting.learner("something private", "08:30")
+    assert os.listdir(chatting.root) == []
+
+
 # ---------------------------------------------------------------- sent, and never filed
 
 
@@ -632,6 +652,19 @@ def test_a_feedback_sent_as_the_turns_last_message_is_mended_by_turn_alone(t, ch
     assert out["next"]["mark"] and out["next"]["then"] == "turn"  # the form first, then the save
     assert log(t, "feedback.md") == feedback
     assert not (t.read_json("work.json").get("saved") or {}).get("session")
+
+
+def test_a_text_kept_twice_is_filed_once(t, chatting):
+    """The same feedback as the send tool was given it and as the turn's last message."""
+    to_feedback(t, chatting)
+    feedback = drafted_with_text(t, chatting)
+    chatting.sent(feedback, "08:14")
+    chatting.stop("08:15", feedback + "\n")
+    out = t.turn()
+    assert out["phase"] == "saving" and log(t, "feedback.md") == feedback
+    assert stamps(t)["sent:feedback"].startswith("2026-11-01T08:14:")
+    assert "other message" not in out["next"]["fix"][0]
+    assert not any("sent" in n or "reply" in n for n in chatting.names())
 
 
 def test_a_message_that_is_not_the_feedback_is_not_filed_as_it_and_the_gap_is_named(t, chatting):
