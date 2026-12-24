@@ -62,7 +62,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package
     sys.path.append(HERE)
-from passage_common import ei, page_stems, read_json, stem  # noqa: E402
+from passage_common import STOP, ei, page_stems, read_json, stem  # noqa: E402
 
 RECORDS_VERSION = 1
 PRIVATE = "_records"  # in the library folder: a name with "_" first is no document
@@ -374,11 +374,13 @@ class PubMed:
             ids = [value]
         else:
             # by its words, not as a phrase: PubMed finds only the phrases it has listed
-            words = re.findall(r"\w{3,}", value)[:20]
+            words = [w for w in re.findall(r"\w{3,}", value) if w.lower() not in STOP][:20]
             term = (
                 "%s[doi]" % value if kind == "doi" else " AND ".join(w + "[title]" for w in words)
             )
-            ids = self._call("esearch.fcgi", term=term, retmax=10)["esearchresult"]["idlist"]
+            ids = self._call("esearch.fcgi", term=term, retmax=10, sort="relevance")[
+                "esearchresult"
+            ]["idlist"]
         if not ids:
             return None
         found = self._call("esummary.fcgi", id=",".join(ids))["result"]
