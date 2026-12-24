@@ -132,7 +132,7 @@ bank or a waiting correction. The finished batches keep the rules they were corr
 
 `conflicts` names 1,274 pairs in 119 of 208 guidelines. Of 14 pairs that the twin judges had noted as
 giving a figure or sign in two ways, it finds 13 (the last says "threefold" in a word). Of the 5,779
-judged pairs, the rule on lists of drugs takes away 142: 106 judged two facts, 36 judged one (those stay in
+judged pairs, the rule on lists of drugs takes away 152: 115 judged two facts, 37 judged one (those stay in
 the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 306 kept the claim without
 the other's class, grade or patient group: the check now refuses that. The finished batches keep their pairs:
 every judged document still answers to its sheet.
