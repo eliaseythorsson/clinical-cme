@@ -119,6 +119,96 @@ def test_a_row_gets_the_sign_and_keeps_its_id():
     assert et.mend_rows([row], [dict(line, sure=False)]) == 0
 
 
+AGED = ("getsthatareaged", "", "\u2265", "65yearsrestat")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Widgets that are aged 60 with rust get oil.",  # another figure behind the same words
+        "Widgets that are aged 655 years rest.",
+        "Widgets that are aged 65.5 years rest.",
+        "Widgets that are aged 6 or older rest.",
+    ],
+)
+def test_a_sign_is_never_put_on_another_figure(text):
+    done, counts, notes = mend(text, sign(*AGED))
+    assert done == text and counts == {"left": 1} and notes
+    row = [0, "p. 1", text, {"id": "x:t1", "page": 1}]
+    assert et.mend_rows([row], [sign(*AGED)]) == 0 and row[2] == text
+
+
+def test_a_figure_before_the_sign_is_the_line_s_own_too():
+    line = sign("onceatnightmin15", "", "\u2212", "1ormoreoil", page=1)
+    done, counts, _ = mend("Then turn it at 215 1 or more oil.", line)
+    assert "215 1 or" in done and counts == {"left": 1}
+
+
+def test_a_row_gets_the_sign_only_where_its_own_figure_stands():
+    text = "Widgets that are aged 65 years rest. Widgets that are aged 60 get oil."
+    whole = "Widgets that are aged \u226565 years rest. Widgets that are aged 60 get oil."
+    for page in (1, 2):  # the line's page, and the next one's row by its whole context
+        row = [0, "p. 1", text, {"id": "x:t1", "page": page}]
+        line = sign("getsthatareaged", "", "\u2265", "65yearsrest")
+        assert et.mend_rows([row], [line]) == 1 and row[2] == whole
+    # by a shorter context, a place that stands more than once in the row changes nothing
+    twice = "Widgets that are aged 65 years. Widgets that are aged 65 years."
+    row = [0, "p. 1", twice, {"id": "x:t1", "page": 1}]
+    assert et.mend_rows([row], [sign(*AGED)]) == 0
+    # and a row of the page beside it gets nothing by one
+    row = [0, "p. 2", "Widgets that are aged 65 years.", {"id": "x:t1", "page": 2}]
+    assert et.mend_rows([row], [sign(*AGED)]) == 0
+
+
+def test_a_removed_mark_alone_in_its_paragraph_moves_no_other():
+    blocks = [
+        (1, "H1", "Cogs are oiled weekly."),
+        (1, "H2", "X"),
+        (1, "H3", "Widgets aged 65 are rested."),
+        (1, "H4", "The last paragraph stands."),
+    ]
+    lines = [
+        sign("oiledweekly.", "X", "", "Widgetsaged6"),
+        sign("Widgetsaged", "", "\u2265", "65arerested."),
+    ]
+    done, counts, _ = et.mend_blocks(blocks, lines)
+    assert done == [
+        blocks[0],
+        (1, "H3", "Widgets aged \u226565 are rested."),
+        blocks[3],
+    ]
+    assert counts == {"mended": 2}
+
+
+def test_overlapping_lines_are_counted_and_only_one_is_done():
+    text = "Widgets that are aged #$ 65 years rest."
+    longer = sign("getsthatareaged", "#$", "\u2265", "65yearsrest.")
+    shorter = sign("getsthatareaged#", "$", "\u2212", "65yearsrest.")
+    beside = sign("getsthatareaged#$", "", "\u2212", "65yearsrest.")
+    for lines in ([longer, shorter, beside], [beside, shorter, longer]):
+        done, counts, _ = mend(text, *lines)
+        assert done == "Widgets that are aged \u2265 65 years rest."
+        assert counts == {"mended": 1, "overlapped": 2}
+
+
+def test_lines_that_differ_on_one_place_put_no_sign():
+    text = "Widgets that are aged 65 years rest."
+    one, other = (sign("getsthatareaged", "", s, "65yearsrest.") for s in "\u2265<")
+    done, counts, notes = mend(text, one, other)
+    assert done == text and counts == {"clashed": 2}
+    assert "perhaps \u2265" in notes[0][1] and "perhaps <" in notes[0][1]
+    row = [0, "p. 1", text, {"id": "x:t1", "page": 1}]
+    assert et.mend_rows([row], [one, other]) == 1 and "aged %s65" % LOST in row[2]
+
+
+def test_a_doubtful_sign_is_marked_in_a_row_too():
+    row = [0, "p. 1", "Widgets that are aged 65 years rest.", {"id": "x:t1", "page": 1}]
+    line = sign("getsthatareaged", "", "\u2265", "65yearsrest.", sure=False)
+    assert et.mend_rows([row], [line]) == 1
+    assert row[2] == "Widgets that are aged %s65 years rest." % LOST and row[3]["id"] == "x:t1"
+    assert et.mend_rows([row], [line]) == 0  # once
+
+
 def test_a_faulty_line_is_counted_by_its_number_never_by_its_words(tmp_path):
     good = sign("Widgetsaged", "", "\u2265", "65are")
     (tmp_path / "_signs.jsonl").write_text(
@@ -145,6 +235,15 @@ def test_a_faulty_line_is_counted_by_its_number_never_by_its_words(tmp_path):
 def test_no_cut_off_is_written_from_a_doubtful_sign(statement, refused):
     page = "Widgets of %s65 teeth. Gears %s 12, that is \u226512. Cogs over 7." % (LOST, LOST)
     assert pc.doubtful_cutoffs(statement, page) == refused
+
+
+def test_a_bullet_before_a_figure_and_another_limit_s_sign_do_not_mislead():
+    page = "%s 5 Gears. Rest the stalled widget from 5 to 7 days." % LOST
+    assert pc.doubtful_cutoffs("Rest a stalled widget from 5 to 7 days.", page) == []
+    page = "Hubs \u2265 65 teeth are weighed. " + "Then wait. " * 20
+    page += "Stalled widgets with %s65 teeth are oiled." % LOST
+    assert pc.doubtful_cutoffs("Stalled widgets of at least 65 teeth are oiled.", page) == ["65"]
+    assert pc.doubtful_cutoffs("Hubs of at least 65 teeth are weighed.", page) == []
 
 
 # ---------------------------------------------------------------- corrections
@@ -192,6 +291,18 @@ def test_a_notice_that_names_no_page_is_listed_and_a_reference_is_none():
         "Correction: 1 ml for each 5 turns above the goal.",  # a table's column
         "The fault was corrected after a day.",
     ):
+        assert et.correction_passages(notice(text), []) == ([], {})
+
+
+def test_a_notice_under_the_bare_heading_is_listed():
+    said = "Cogman A, Gear B. Widget guidelines. J Widgets 2015;70:1-54. Reference 7 is wrong."
+    for blocks in (
+        notice("Correction " + said),
+        BODY + [(5, "Correction", said)],
+        BODY + [(5, None, "Correction"), (5, None, said)],
+    ):
+        assert et.correction_passages(blocks, []) == ([], {"unplaced": [5]})
+    for text in ("Correction of the oil by the guideline.", "Correction factor in the guideline."):
         assert et.correction_passages(notice(text), []) == ([], {})
 
 

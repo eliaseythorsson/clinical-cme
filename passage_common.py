@@ -57,15 +57,34 @@ CUT_OFF_RE = re.compile(
 )
 
 
+CUT_OFF_NEAR = 80  # characters on each side of a figure that tell which place a statement is on
+
+
+def _shared_words(statement, page, at):
+    near = page[max(0, at.start() - CUT_OFF_NEAR) : at.end() + CUT_OFF_NEAR]
+    words = [set(re.findall(r"[^\W\d_]{3,}", x.casefold())) for x in (statement, near)]
+    return len(words[0] & words[1])
+
+
 def doubtful_cutoffs(statement, page):
     """The figures `statement` gives as a cut-off that stand on `page` beside a sign its text
-    lost or that is doubtful (issue #823), and nowhere on it beside a sign that can be read."""
+    lost or that is doubtful (issue #823). A figure that stands there as a cut-off that can be read
+    too, by a sign or in words, is told by the place with more of the statement's words around it:
+    a lost mark before it elsewhere may be a bullet, and a sign elsewhere another limit's."""
     out = []
     for m in CUT_OFF_RE.finditer(statement or ""):
         figure = m.group(1) or m.group(2)
         number = re.escape(figure) + r"(?![\d]|[.,]\d)"
-        lost = re.search(LOST_SIGN + r"\s?" + number, page)
-        if lost and not re.search(r"[<>\u2264\u2265]\s?" + number, page) and figure not in out:
+        lost = [
+            _shared_words(statement, page, at)
+            for at in re.finditer(LOST_SIGN + r"\s?" + number, page)
+        ]
+        read = [
+            _shared_words(statement, page, at)
+            for at in CUT_OFF_RE.finditer(page)
+            if figure in at.groups()
+        ]
+        if lost and max(lost) > max(read or [-1]) and figure not in out:
             out.append(figure)
     return out
 

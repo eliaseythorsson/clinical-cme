@@ -17,7 +17,7 @@ elsewhere still matches; `times` (default 1) is how often the three stand togeth
 sure line changes the text where they stand so often and no other number of times. A line that is
 not sure changes no sign: the place is marked LOST (as a lost character is), or, where the text
 around it is not found, the page gets a note (`SIGNS_NOTE`) that marks the figure. A row of the
-guideline gets the sure signs too and keeps its id, by which its answers are kept. A line whose
+guideline gets the same signs and marks and keeps its id, by which its answers are kept. A line whose
 file changed (`sha`) does nothing. {"sha": ..., "surveyed": 1} says that a file was looked at.
 
 Corrections (`_rows/_corrections.jsonl`, and found here). An erratum printed at the end of a PDF
@@ -80,7 +80,8 @@ def kept_lines(folder):
 
 def _good_sign(r):
     words = all(isinstance(r[k], str) for k in ("sha", "before", "reads", "sign", "after"))
-    return words and isinstance(r["page"], int) and isinstance(r["sure"], bool)
+    told = words and not re.search(r"\s", r["sign"])
+    return told and isinstance(r["page"], int) and isinstance(r["sure"], bool)
 
 
 def _good_correction(r):
@@ -92,9 +93,13 @@ def _good_correction(r):
 
 # how much of `before` and `after` is looked for, in turn: a page read again may have lost or
 # gained a paragraph beside the place
-CONTEXTS = ((99, 99), (12, 12), (8, 8), (16, 3), (3, 16), (12, 1), (1, 12))
+CONTEXTS = ((99, 99), (12, 12), (8, 8), (16, 3), (3, 16), (12, 3), (3, 12))
 LEAST = 12  # characters of the page a shortened context holds at least
 LEAST_WHOLE = 5  # and a whole one
+BEYOND = 3  # and a shortened one beyond the figure beside the sign, on each side
+FIGURE = r"\d+(?:[.,:/\u00b7]\d+)*"
+FIGURE_BEFORE_RE = re.compile(FIGURE + "$")
+FIGURE_AFTER_RE = re.compile("^" + FIGURE)
 
 
 CONTROL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")
@@ -114,19 +119,50 @@ def _all(text, part):
     return out
 
 
-def places(text, line, least=LEAST, repeats=False):
+def _side(part, size, figure_re, before):
+    """(what of a line's `before` or `after` is looked for, whether that is all there is of it):
+    `size` characters, and always the whole figure beside the sign and BEYOND characters more."""
+    m = figure_re.search(part)
+    size = max(size, len(m.group(0)) + BEYOND if m else BEYOND)
+    return (part[-size:] if before else part[:size]), len(part) <= size
+
+
+def _same_figures(text, start, end, b, a):
+    """Whether the figure beside a place is the line's own there: a context that ends in the
+    middle of one ("6" of "65") stands before another figure too. (A long row of digits, a DOI or a
+    table line joined, is no figure: it tells its place.)"""
+    a, b = (x if len(x) < LEAST else "" for x in (a, b))
+    if FIGURE_AFTER_RE.fullmatch(a) and re.match(r"[.,:/\u00b7]?\d", text[end + len(a) :]):
+        return False
+    left = text[max(0, start - len(b) - 2) : start - len(b)]
+    return not (FIGURE_AFTER_RE.fullmatch(b) and re.search(r"\d[.,:/\u00b7]?$", left))
+
+
+def places(text, line, least=LEAST, repeats=False, shorter=True):
     """[(start, end)] in the flat `text` of what `line` says is read there: by its whole context,
-    which must stand there `times` times, else by a shorter one that stands there once.
-    `repeats`: any number of times (a row prints its page's words again)."""
+    which must stand there `times` times, else (`shorter`) by a shorter one that stands there once
+    and holds the whole figure beside the sign, with some characters beyond it. A line that has no
+    more characters on a side was at the page's edge: there a shorter context must be too.
+    `repeats`: the whole context any number of times (a row prints its page's words again)."""
     before, reads, after = line["before"], line["reads"], line["after"]
-    for n, (kb, ka) in enumerate(CONTEXTS):
-        b, a = before[-kb:], after[:ka]
+    for n, (kb, ka) in enumerate(CONTEXTS if shorter else CONTEXTS[:1]):
+        b, all_b = (before, False) if not n else _side(before, kb, FIGURE_BEFORE_RE, True)
+        a, all_a = (after, False) if not n else _side(after, ka, FIGURE_AFTER_RE, False)
         key = b + reads + a
         if len(key) < (LEAST_WHOLE if not n and not repeats else least):
             continue
         found = _all(text, key)
-        if found and (repeats or len(found) == (line.get("times", 1) if not n else 1)):
-            return [(p + len(b), p + len(b) + len(reads)) for p in found]
+        if not n:
+            fits = repeats or len(found) == line.get("times", 1)
+        else:
+            fits = len(found) == 1
+            if all_b and len(b) < BEYOND:
+                fits = fits and found[0] == 0
+            if all_a and len(a) < BEYOND:
+                fits = fits and found[0] + len(key) == len(text)
+        if found and fits:
+            at = [(p + len(b), p + len(b) + len(reads)) for p in found]
+            return [(s, e) for s, e in at if _same_figures(text, s, e, b, a)]
         if found and not n:
             return []
     return []
@@ -137,16 +173,46 @@ def _reads_right(text, line):
     return bool(line["sign"]) and key in text
 
 
+def settle(wanted):
+    """({(start, end): sign}, [line dropped], [line that clashes]) of `wanted`, [(place, sign,
+    line)]: the edits of one text of which no two touch the same characters. Of two that overlap
+    the one that reads more characters stands. Where two lines put another sign at one and the
+    same place, neither is done. A doubtful line (sign LOST) gives way to a sure one."""
+    signs, lines, dropped, clash = {}, {}, [], []
+    for where, sign, line in wanted:
+        lines.setdefault(where, []).append((sign, line))
+    for where, told in lines.items():
+        sure = [x for x in told if x[1]["sure"]] or told
+        dropped += [line for sign, line in told if (sign, line) not in sure]
+        if len({sign for sign, _ in sure}) > 1:
+            clash += [line for _, line in sure]
+        else:
+            signs[where] = sure[0][0]
+    kept = {}
+    for where in sorted(signs, key=lambda w: (signs[w] == LOST, w[0] - w[1], w)):
+        if any(_touch(where, other) for other in kept):
+            dropped += [line for _, line in lines[where]]
+        else:
+            kept[where] = signs[where]
+    return kept, dropped, clash
+
+
+def _touch(one, other):
+    """Whether two edits change the same characters, or one is put in beside what the other
+    reads."""
+    (s, e), (t, f) = one, other
+    if s == e or t == f:
+        return s <= f and t <= e
+    return s < f and t < e
+
+
 def _write(text, edits, at=None):
-    """`text` with `edits` {(start, end) of its flat text: sign} done; an insertion stands right
-    before the character it belongs to, and where nothing takes a character's place no second
-    space is left."""
+    """`text` with `edits` {(start, end) of its flat text: sign} (`settle`) done; an insertion
+    stands right before the character it belongs to, and where nothing takes a character's place no
+    second space is left. A line break stays: it parts two paragraphs (`mend_blocks`)."""
     at = flat(text)[1] if at is None else at
-    chars, last = list(text), -1
+    chars = list(text)
     for (start, end), sign in sorted(edits.items()):
-        if start < last or start == end == last:
-            continue
-        last = end
         if start == end:
             if start < len(at):
                 chars[at[start]] = sign + chars[at[start]]
@@ -156,10 +222,11 @@ def _write(text, edits, at=None):
         chars[at[start]] = sign
         for p in range(start + 1, end):
             chars[at[p]] = ""
-        if at[end - 1] + 1 < len(text) and text[at[end - 1] + 1].isspace():
+        after = at[end - 1] + 1
+        if not sign and after < len(text) and text[after].isspace() and text[after] != "\n":
             left = at[start] - 1
-            if (not sign or end - start > 1) and (left < 0 or text[left].isspace()):
-                chars[at[end - 1] + 1] = "" if not sign else chars[at[end - 1] + 1]
+            if left < 0 or text[left].isspace():
+                chars[after] = ""
     return re.sub(r"  +", " ", "".join(chars)) if edits else text
 
 
@@ -167,47 +234,58 @@ def mend_blocks(blocks, lines):
     """(blocks, counts, [(page, note)]) of a document's [(page, heading, paragraph)] with its
     sign lines done. `counts`: `mended`, `right` (the text reads the sign already), `marked` and
     `noted` (not sure: marked in place, or in the page's note), `left` (a sure line whose place
-    is not told by its text: noted too)."""
+    is not told by its text: noted too), `overlapped` (nothing done, since another line changes
+    the same characters) and `clashed` (lines that put different signs at one place: none is put,
+    and they are noted). A paragraph of which nothing is left is left out."""
     by_page, counts, notes = {}, {}, {}
     for r in lines:
         by_page.setdefault(r["page"], []).append(r)
     out = list(blocks)
 
     def count(what, n=1):
-        counts[what] = counts.get(what, 0) + n
+        if n:
+            counts[what] = counts.get(what, 0) + n
 
     for page, mine in sorted(by_page.items()):
-        own = [i for i, b in enumerate(out) if b[0] == page]
+        own = [i for i, b in enumerate(out) if b and b[0] == page]
         # the page as one text; a paragraph ends where the next begins, whatever parts them
-        whole = "\n".join(out[i][2] for i in own)
+        paras = [" ".join(out[i][2].split("\n")) for i in own]
+        whole = "\n".join(paras)
         text, _ = flat(whole)
-        edits = {}
+        wanted, noted = [], []
         for r in mine:
             found = places(text, r)
             if r["sure"]:
-                for where in found:
-                    edits[where] = r["sign"]
-                if found:
-                    count("mended", len(found))
-                elif _reads_right(text, r):
+                wanted += [(where, r["sign"], r) for where in found]
+                if not found and _reads_right(text, r):
                     count("right")
-                elif r["sign"]:
+                elif not found and r["sign"]:
                     count("left")
-                    notes.setdefault(page, []).append(r)
+                    noted.append(r)
             elif len(found) == 1:
                 start, end = found[0]
-                near = text[max(0, start - 1) : end + 1]
-                if LOST not in near:
-                    edits.setdefault((end, end), LOST)
-                count("marked")
+                if LOST in text[max(0, start - 1) : end + 1]:
+                    count("marked")
+                else:
+                    wanted.append(((end, end), LOST, r))
             elif not _reads_right(text, r):
                 count("noted")
-                notes.setdefault(page, []).append(r)
+                noted.append(r)
+        edits, dropped, clash = settle(wanted)
+        done = _write(whole, edits).split("\n")
+        if len(done) != len(own):  # never put a paragraph under another's heading
+            edits, dropped, clash, done = {}, [], [r for _, _, r in wanted], paras
+        count("mended", sum(1 for sign in edits.values() if sign != LOST))
+        count("marked", sum(1 for sign in edits.values() if sign == LOST))
+        count("overlapped", len(dropped))
+        count("clashed", len(clash))
+        if noted + clash:
+            notes[page] = noted + [r for r in clash if r["sign"]]
         if edits:
-            done = _write(whole, edits).split("\n")
             for i, para in zip(own, done):
-                out[i] = (page, out[i][1], para.strip())
-    return out, counts, [(p, signs_note(rs)) for p, rs in sorted(notes.items())]
+                out[i] = (page, out[i][1], para.strip()) if para.strip() else None
+    notes = [(p, signs_note(rs)) for p, rs in sorted(notes.items()) if rs]
+    return [b for b in out if b], counts, notes
 
 
 def signs_note(lines):
@@ -232,21 +310,21 @@ ROW_TEXTS = ("expanded", "context", "second_text")
 
 
 def mend_rows(rows, lines):
-    """How many of a document's row lines ([n, locator, text, fields]) the sure sign lines
-    changed: a sign of the row's page or one beside it, where the words around it stand in the row.
-    The id stays: it names the row its answers were kept for, not its present wording."""
-    sure, changed = {}, 0
+    """How many of a document's row lines ([n, locator, text, fields]) the sign lines changed: a
+    sign of the row's page or one beside it, where the words around it stand in the row. A sign
+    that is not sure is marked LOST there, as on its page: a row is shown by itself. The id stays:
+    it names the row its answers were kept for, not its present wording."""
+    by_page, changed = {}, 0
     for r in lines:
-        if r["sure"]:
-            sure.setdefault(r["page"], []).append(r)
-    every = _told_alike([r for rs in sure.values() for r in rs])
+        by_page.setdefault(r["page"], []).append(r)
+    every = _told_alike([r for r in lines if r["sure"]])
     for row in rows:
         page = row[3].get("page")
-        mine = [r for p in (page, (page or 0) + 1, (page or 0) - 1) for r in sure.get(p, ())]
-        new = [
-            _mend_row_text(t, mine, every) for t in [row[2]] + [row[3].get(k) for k in ROW_TEXTS]
-        ]
-        if new != [row[2]] + [row[3].get(k) for k in ROW_TEXTS]:
+        own = by_page.get(page, [])
+        beside = [r for p in ((page or 0) + 1, (page or 0) - 1) for r in by_page.get(p, ())]
+        old = [row[2]] + [row[3].get(k) for k in ROW_TEXTS]
+        new = [_mend_row_text(t, own, beside, every) for t in old]
+        if new != old:
             changed += 1
             row[2] = new[0]
             for k, v in zip(ROW_TEXTS, new[1:]):
@@ -264,26 +342,36 @@ def _told_alike(lines):
         if len(b) == len(a) == ROW_CONTEXT:
             signs.setdefault((b, r["reads"], a), set()).add(r["sign"])
     return [
-        {"before": b, "reads": k, "after": a, "sign": next(iter(s))}
+        {"before": b, "reads": k, "after": a, "sign": next(iter(s)), "sure": True}
         for (b, k, a), s in signs.items()
         if len(s) == 1
     ]
 
 
-def _mend_row_text(text, lines, every=()):
-    if not isinstance(text, str) or not (lines or every):
+def _mend_row_text(text, own, beside=(), every=()):
+    """A row's text with the signs of its `own` page's lines, of those `beside` it (by their whole
+    context only: the same words may stand there without the sign) and of `every`."""
+    if not isinstance(text, str) or not (own or beside or every):
         return text
     # a row keeps its lost characters as the font gave them; the page's text has the mark
     bare, at = flat(CONTROL_RE.sub(LOST, text))
-    edits = {}
-    for r in lines:
-        for where in places(bare, r, repeats=True):
-            edits.setdefault(where, r["sign"])
-    for r in every:
-        key = r["before"] + r["reads"] + r["after"]
-        for p in _all(bare, key):
-            start = p + ROW_CONTEXT
-            edits.setdefault((start, start + len(r["reads"])), r["sign"])
+    wanted = []
+    for lines, shorter in ((own, True), (beside, False), (every, False)):
+        # the nearest page's lines first: another page's say nothing against them
+        taken = {where for where, _, _ in wanted}
+        for r in lines:
+            for start, end in places(bare, r, repeats=True, shorter=shorter):
+                if r["sure"] and (start, end) not in taken:
+                    wanted.append(((start, end), r["sign"], r))
+                elif not r["sure"] and LOST not in bare[max(0, start - 1) : end + 1]:
+                    wanted.append(((end, end), LOST, r))
+    edits, _, clash = settle(wanted)
+    for r in clash:
+        for _, end in places(bare, r, repeats=True):
+            if LOST not in bare[max(0, end - 1) : end + 1] and not any(
+                _touch((end, end), w) for w in edits
+            ):
+                edits[(end, end)] = LOST
     return _write(text, edits, at)
 
 
@@ -304,6 +392,9 @@ TARGET_RE = re.compile(
     re.I,
 )
 PAGES_RE = re.compile(r"\b(?:pages?|pp?\.)\s+([A-Z]?\d+(?:(?:,\s*|\s+and\s+)[A-Z]?\d+)*)")
+# the bare heading, alone or with the notice's first words after it: what is corrected (a name, a
+# table), where "Correction of sodium" or "correction factor" goes on in small letters
+BARE_RE = re.compile(r"^(?:Corrections?|CORRECTIONS?)(?:\s+(?=[A-Z\d\u201c\"\u2018'])|$)")
 PUBLISHED_RE = re.compile(r"\b(?:article|guidelines?|version|publi\w+|doi|recommendation)\b", re.I)
 NOTICE_LONGEST = 6000  # characters of a notice read
 SAID_LONGEST = 700  # characters a page's passage gives of it
@@ -361,17 +452,25 @@ def target_pages(kind, number, blocks, before):
 def notices(blocks):
     """[(page, text)] of the correction notices in a document's paragraphs, each to the end of
     its page and over the pages that go on with it (they open with the same word)."""
-    by_page = {}
-    for page, _, para in blocks:
-        if page is not None:
-            by_page.setdefault(page, []).append(para)
+    by_page, bare, under = {}, {}, None
+    for page, heading, para in blocks:
+        if page is None:
+            continue
+        mine = by_page.setdefault(page, [])
+        titled = heading != under and BARE_RE.match(heading or "")
+        under = heading
+        if page not in bare and (titled or BARE_RE.match(para)):
+            bare[page] = len(" ".join(mine)) + bool(mine)
+        mine.append(para)
     out = []
     for page in sorted(by_page):
         text = " ".join(by_page[page])
         m = NOTICE_RE.search(text)
         # "Correction:" heads a column of insulin doses too: a notice names what was published
-        if m and PUBLISHED_RE.search(text[m.start() : m.start() + 600]):
-            out.append((page, text[m.start() :][:NOTICE_LONGEST]))
+        for start in sorted(({m.start()} if m else set()) | {bare.get(page, len(text))}):
+            if PUBLISHED_RE.search(text[start : start + 600]):
+                out.append((page, text[start:][:NOTICE_LONGEST]))
+                break
     return out
 
 
