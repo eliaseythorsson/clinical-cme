@@ -37,8 +37,8 @@ One finding per fault, each with its `kind`:
 - `undefined_term`: a term the learner would act on (a panel, a work-up) whose content neither
   the text nor its claims name, nor say the source leaves open;
 - `not_clinical`: an item that asks how a document is written, not for a clinical choice;
-- `teach_only_key`: a key that cites a claim whose `uses.key` is false (a dose or threshold not
-  signed; tier 3 without a second source): the key is marked "expert opinion,
+- `teach_only_key`: a key that cites a claim whose `uses.key` is false (a figure read once or read
+  differently; tier 3 without a second source): the key is marked "expert opinion,
   not yet signed" for the examiner. The engine finds these too;
 - from the solver's file, by item, against the key and the rubric:
   `solver_disagrees` (its answer is not the key's best answer, nor an answer the key accepts),

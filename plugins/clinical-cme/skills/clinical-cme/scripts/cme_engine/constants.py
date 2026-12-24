@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.0.3"  # folio/index.html: <meta name="cme-page-version" content="6.0.3">
+PAGE_VERSION = "6.0.4"  # folio/index.html: <meta name="cme-page-version" content="6.0.4">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -38,9 +38,13 @@ DEFAULT_CONFIG = {
     # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
     "claims_signing": None,  # the owner's signing page (its slug), whose signatures not yet
     # merged into the claims bank his own rounds read at once (issue #427); null: none
-    "unsigned_cards": False,  # the owner's own deck (issue #756, ADR 0033): a card held back only
-    # for a signature on a dose or threshold is released marked UNSIGNED. Off unless he turned it
-    # on, and without a signing page it does nothing; read through claims_signing.unsigned_cards
+    "signed_only": False,  # the learner requires a physician's signature on a dose, threshold or
+    # figure before it is a card or decides an answer (issue #840, ADR 0033); off: two separate
+    # readings of the source that agree are enough; read through usage.signed_only
+    "unsigned_cards": False,  # the owner's own deck (issue #756, ADR 0033): a card on a figure no
+    # physician has signed opens with UNSIGNED in its text, not only on its source line. Off unless
+    # he turned it on, and without a signing page or with `signed_only` it does nothing; read
+    # through claims_signing.unsigned_cards
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing

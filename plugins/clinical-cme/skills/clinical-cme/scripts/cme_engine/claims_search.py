@@ -49,7 +49,9 @@ from .claims_signing import claims_signed_read
 from .constants import CLAIMS_SEARCHES_FILE, EXPERT_MARK, ROUND_CLAIMS_FILE
 from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
+from .readings import forms_before, waits_to_be_signed
 from .subjects import subject_list, subject_words
+from .usage import signed_only
 from .utilities import CmeError, die, load_json, now_ts, read_text, save_json, today_from
 from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 
@@ -490,6 +492,7 @@ def _judge(index, pool, work, st, rnd, today):
     bank = bank_from_files(list(chosen.values()), readings)
     bank, _ = claims_signed_read(work, st, bank)
     records, out = {r["id"]: r for r in bank["claims"]}, []
+    forms = forms_before(st, st.get("next_id"))
     for c in pool:
         r = records[c["id"]]
         mine = [x for x in r["readings"] if rnd and x.get("who") == rnd]
@@ -504,8 +507,10 @@ def _judge(index, pool, work, st, rnd, today):
             elif r["standing"] in ("checked",) + CLAIMS_LIVE and claim_reread(r, rnd):
                 why = "drawn"
             if why:
-                confirmed = claims_if_confirmed(bank, r["id"], rnd, today)
-        out.append((r, claim_uses(bank, r["id"], rnd), why, confirmed))
+                confirmed = claims_if_confirmed(
+                    bank, r["id"], rnd, today, signed_only(st) or r["id"] not in forms
+                )
+        out.append((r, claim_uses(bank, r["id"], rnd, waits_to_be_signed(st, r)), why, confirmed))
     return out
 
 

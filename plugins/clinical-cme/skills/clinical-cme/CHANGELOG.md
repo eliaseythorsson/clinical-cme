@@ -5,6 +5,10 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.0.4
+
+- The Anki file says beside each card's source whether a physician has signed the fact, as the page does (#840).
+
 ## Page update 6.0.3
 
 - **Up to three episodes for each point you missed**, when that many are good (#815). An episode or a reading

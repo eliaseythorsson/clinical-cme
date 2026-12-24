@@ -251,9 +251,9 @@ signed the claims it rests on, else `false`; one whose claims are not known carr
 page says so in the source line. When a later preparation reads those claims signed,
 `cards/signed.json` carries the day to the card, whether or not it is marked as below.
 
-Only in the deck of an owner with a signing page who has turned `unsigned_cards` on
-(`requests.md` §1): a card waiting for nothing but the signature of a dose or threshold is released
-marked (`cards.unsigned`). Its text opens with UNSIGNED, a notice with the source's link stands above
+A card on a dose, a threshold or another figure that two helpers have read alike is released without a
+signature, and its source line says so. With the owner's `unsigned_cards` on (`requests.md` §1) it is
+marked too (`cards.unsigned`); with `signed_only` on it waits for the signature. Its text opens with UNSIGNED, a notice with the source's link stands above
 it before and after the answer, and the exports carry it. Say the close's line on them
 (`cards_unsigned.line`) as printed. Reviews never take the mark off. After a preparation that finds
 the claims signed, `cards/signed.json` takes it off and leaves the schedule; one that finds a claim

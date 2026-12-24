@@ -34,8 +34,9 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     wrong is left alone.
   - **Claims first** (`author_claims.md`; issue #404): the evidence files were written by the
     engine from the three checks (`claims_check.md`, `item_check.md`, `solver.md`). Where a claim
-    is marked `changed`, correct the claim to what its page says (as **What the source says**
-    gives it) or drop it, and every sentence and key that cites it; `overstated`, keep only what
+    is marked `changed`, open its page again and correct the claim to what you read there (**What the
+    source says** is the checker's word, and may be the one in error), with its `reading` filled in
+    anew from the page, or drop it, and every sentence and key that cites it; `overstated`, keep only what
     the page holds. Where an item check block quotes a sentence, rewrite it to say no more than its
     claims, or cite the claim that holds it. Where the solver's answer differs from the key or a
     second answer is defensible, make the key accept it, or change the stem so that it has one

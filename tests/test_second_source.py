@@ -281,10 +281,14 @@ def test_figures_that_differ_are_never_one_fact(a, b, same):
     assert cme.claim_figures_agree(*bank["claims"]) is same
     assert [e["counts"] for c in bank["claims"] for e in c["same_fact"]] == [same, same]
     dose = both(pair({"statement": a}, {"statement": b}, kind="dose"))
-    for cid in "AB":  # judged one fact by a reader or not, no dose is keyed or carded by it
+    alike = same and a != "Widgets are cleared."  # no figure: not comparable
+    for cid in "AB":
+        now = cme.claim_uses(dose, cid, signed_only=True)
+        assert not now["key"] and not now["card"]  # judged one fact or not, it is no signature
+        assert now["teach"] is alike
+        # each has been read twice (#840): what it lacked is the second source, with its figures
         now = cme.claim_uses(dose, cid)
-        assert not now["key"] and not now["card"]
-        assert now["teach"] is (same and a != "Widgets are cleared.")  # no figure: not comparable
+        assert [now[k] for k in ("key", "teach", "card")] == [alike] * 3
 
 
 @pytest.mark.parametrize(

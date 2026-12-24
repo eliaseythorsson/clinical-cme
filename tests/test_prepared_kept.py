@@ -69,6 +69,7 @@ CONTENT_CONFIG = {
     "listening": False,  # no "## Listening" in the kits (issue #50)
     "figures": False,  # no "## Figures" in the kits (issue #95)
     "evidence_ladder": False,  # no "Deeper" notes in the kits
+    "signed_only": True,  # what a key may rest on, and which cards it carries (#840)
     "claims_first": True,  # items written from checked claims first (#394)
     "under_the_hood": False,  # no Under the hood note in the last kit (#113)
     "basis_questions": False,  # no basis question drawn (#113)
