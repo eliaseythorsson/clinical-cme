@@ -122,7 +122,7 @@ sent in the session document, and the learner's page lists it under "Reading, li
 
 By the mark: `feedback_guide.md` §4. A missed or partial element, or a wrong MCQ, then follows
 its `cause` (`coding_cause.md`): the draft's line for it names the cause and what it holds, and a
-finished block is cut to that. Only a rule not known is taught again; the depth goes to a wrong
+finished block is cut to that; its *Expert opinion* line stays. Only a rule not known is taught again; the depth goes to a wrong
 belief (misapplied, outdated, a confident error): name it, say where it would hold, and why not here.
 
 | Cause | The feedback holds |

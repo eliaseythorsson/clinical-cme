@@ -26,14 +26,17 @@ transcript's path is empty.
   for what the learner writes, each on its own. The first message (`--printed`) and the first answer
   do this in every round, so each round proves the way before it is used, on the device it is on.
 - **In doubt it is typed, as before.** `--as-sent` is refused, with nothing filed, when the turn holds
-  no copy, more than one, one that is damaged or too long, or one that does not read as the message
-  the step waits for. The refusal asks for the text on standard input, and the copies must prove
+  no copy, when more than one is waiting (an earlier turn's too), when it is damaged or too long, and
+  when it does not read as the message the step waits for or nothing is there to know it by (a
+  draft without finished blocks). A dispute's reply is always typed. What was filed from a copy is
+  shown (`next.copied`: how many words, how it starts and ends), and a learner's message kept
+  and not filed is named, never left out silently. The refusal asks for the text on standard input, and the copies must prove
   themselves again.
 - **The app's note is cut by its form, never by its length**: one closed `<system-reminder>` at the
   very start, short, with a clock time in it, and its line break. Any other tag in the prompt: typed.
 - **A message that went out and was never filed is filed at the next `turn`**, at the time it went,
   when it reads as the text the phase waits for (a good part of any block of its draft, or of the
-  results bank). Without a copy the step says that the text is not filed, instead of asking for it to
+  results bank). A copy that cannot be filed is set aside and named, and the step goes on. Without a copy the step says that the text is not filed, instead of asking for it to
   be sent again.
 - **Identifiable information**: the message is typed with its `[removed: …]`, as before, and the
   learner's copy is deleted at that step.
@@ -55,5 +58,11 @@ transcript's path is empty.
   the learner's message is then typed.
 - Where a session cannot send in the middle of a turn, what is sent is typed before the reply, as
   before; the copy of the reply only mends.
+- An abandoned round goes on keeping the chat's later messages for up to six hours. They are never
+  filed, and stand until the next round in that chat, or one elsewhere on the machine two days later.
+  The plugin's README says so.
+- If the app gives the hook nothing for a message sent while the examiner works, no copy tells of
+  it: `next.file` asks for typing when the learner sent two or more.
+- The hook's commands end in `|| true`: a file missing during an update must not block a prompt.
 - A container that is gone takes the work folder and the copies with it (`--resume`, ADR 0020).
 - `times.json`'s `copies` counts the messages filed from a copy, typed and mended.

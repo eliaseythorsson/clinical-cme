@@ -15,8 +15,9 @@ small file each. This part of turn.py reads them:
 **Typing stays the way whenever a copy is missing or unclear**, and the engine chooses. `next`
 offers `--as-sent` only once a text of this round given the usual way was found word for word in
 the hook's copy (`compare`, for what is sent and for what the learner writes each on its own), and
-`take` refuses, filing nothing, unless this turn holds exactly the message meant: the refusal says
-to give the text on standard input. A copy is never cut, joined or guessed at but for the app's own
+`take` refuses, filing nothing, unless exactly one copy is waiting, from this turn, and it reads as
+the message the step waits for: the refusal says to give the text on standard input. A copy is
+never cut, joined or guessed at but for the app's own
 note before a prompt (`written`).
 
 Nothing here may stop a round: without the hook's file (the skill without its plugin), the shell's
@@ -228,9 +229,11 @@ def prepared_text(E, work, phase):
     return out
 
 
+@quiet
 def known(E, work, phase):
     """A test of a text: is it the message `phase` waits for? True when it holds a good part of any
-    piece it was to be written from. None when no piece is long enough to tell by."""
+    piece it was to be written from. None when no piece is long enough to tell by: then no copy is
+    taken for it."""
     pieces = [g for g in map(grams, prepared_text(E, work, phase)) if len(g) >= KNOWN_MIN]
     if not pieces:
         return None
@@ -258,16 +261,23 @@ def noted(E, work):
     """times.json's `copies`: `same`, the kinds whose copies were found word for word this round, and
     how many messages were filed `as_sent`, `typed` and `mended`."""
     doc = E.read_times(work).get("copies")
-    return doc if isinstance(doc, dict) else {}
+    doc = doc if isinstance(doc, dict) else {}
+    out = {k: v for k, v in doc.items() if type(v) is int and k != "same"}
+    if isinstance(doc.get("same"), list):
+        out["same"] = [k for k in ("learner", "sent") if k in doc["same"]]
+    if not out.get("same"):
+        out.pop("same", None)
+    return out
 
 
+@quiet
 def note(E, work, count=None, same=None, lost=None):
     doc = E.read_times(work)
     if not doc.get("session") or not (count or same or lost):
         return
-    here = doc["copies"] = dict(doc["copies"] if isinstance(doc.get("copies"), dict) else {})
+    here = doc["copies"] = noted(E, work)
     if count:
-        here[count] = int(here.get(count) or 0) + 1
+        here[count] = here.get(count, 0) + 1
     if same or lost:
         kinds = set(here.get("same") or ()) - {lost}
         here["same"] = sorted(kinds | ({same} if same else set()))
@@ -285,25 +295,37 @@ def text_of(entry):
     return written(entry["text"]) if entry["kind"] == "learner" else entry["text"]
 
 
+def ask_typed(E, work, phase):
+    """Is what this step waits for always typed, as no copy can be known for it? The reply to a
+    dispute, and a text whose draft holds nothing long enough to tell by."""
+    if T.dispute_pending(E, work):
+        return True
+    written_live = (T.STAGE2, T.QFEEDBACK, T.FEEDBACK, T.MARKING)
+    return phase in written_live and known(E, work, phase) is None
+
+
 def take(E, args, ph, entries):
-    """The message of `--as-sent`, from its copy: exactly the one of this turn, whole. Otherwise
-    refused with nothing filed, and `next` offers typing until a copy is found right again."""
+    """The message of `--as-sent`, from its copy: the only one of its kind not filed yet, of this turn,
+    whole. Otherwise refused with nothing filed, and `next` offers typing until a copy is found
+    right again. Returns (the text, what to `note` once it is filed)."""
     kind = "learner" if args.label else "sent"
-    pool = this_turn(entries, kind)
+    pool = [e for e in entries if e["kind"] == kind]  # an earlier turn's too: none is left out
     text = text_of(pool[0]) if len(pool) == 1 else None
     why = None
     if kind not in (noted(E, args.work).get("same") or ()):
         why = "no copy has been compared with a typed text yet in this round"
-    elif not pool:
+    elif not this_turn(entries, kind):
         why = "there is no copy of it"
     elif len(pool) > 1:
-        why = "%d messages were kept in this turn, and which is meant is not sure" % len(pool)
+        why = "%d messages were kept that are not filed, and which is meant is not sure" % len(pool)
     elif not text or not text.strip():
         why = "the copy is not whole, or holds more than the message"
     elif kind == "sent" and ph["phase"] in (T.STAGE2, T.QFEEDBACK, T.FEEDBACK, T.MARKING):
-        test = None if T.dispute_pending(E, args.work) else known(E, args.work, ph["phase"])
-        if test and not test(text):
+        test = known(E, args.work, ph["phase"])
+        if ask_typed(E, args.work, ph["phase"]) or not test or not test(text):
             why = "the copy does not read as the message this step waits for"
+    elif kind == "sent" and ask_typed(E, args.work, ph["phase"]):
+        why = "the reply to a dispute is always typed"
     if why:
         note(E, args.work, lost=kind)
         E.die(
@@ -347,9 +369,9 @@ def compare(E, args, entries, message, printed=False):
 
 def mend(E, args, ph, entries):
     """The message this phase waits for went out and was never filed: filed now from its copy, at the
-    time it went out. Returns (the phase after, what `turn_sent` gave, a line for `next`), or
-    None when nothing was. Only a copy that reads as that message; any other is named, never
-    filed or dropped."""
+    time it went out. Returns (what `turn_sent` gave, a line for `next`), or None when there was
+    none. Only a copy that reads as that message; any other is named, never filed or dropped. One
+    that cannot be filed is set aside and named, and the step goes on."""
     if not awaits(E, args.work, ph) or T.dispute_pending(E, args.work):
         return None
     test = known(E, args.work, ph["phase"])
@@ -361,31 +383,76 @@ def mend(E, args, ph, entries):
         parts = [(found, "\n\n".join(e["text"] for e in found))]
     else:
         parts = [([e], e["text"]) for e in found]
-    nxt, filed = {}, []
+    nxt, filed, failed = None, [], []
     for used, text in parts:
         if not awaits(E, args.work, ph):
             break
         a = type(args)(**vars(args))
         a.sent, a.label, a.at = True, None, used[-1]["at"]
-        a.piece = ph["phase"] in (T.QFEEDBACK, T.MARKING) and T.SENT.CASE_FOLLOWS not in text
-        nxt = T.turn_sent(E, a, ph, text)[1]
+        a.piece = ph["phase"] == T.MARKING or (
+            ph["phase"] == T.QFEEDBACK and T.SENT.CASE_FOLLOWS not in text
+        )
+        try:
+            nxt = T.turn_sent(E, a, ph, text)[1]
+        except (Exception, SystemExit):  # noqa: BLE001 - a copy that cannot be filed stops no step
+            aside(used)
+            failed += used
+            break
         words = len(text.split()) + len((getattr(a, "also_sent", None) or "").split())
         E.note_turn_load(args.work, T.usage_phase(ph), None, words)
         note(E, args.work, count="mended")
         forget(used)
         filed += used
         ph = T.read_phase(E, args.work)
-    line = (
-        "sent at %s and never filed: filed now from the app's copy, at that time; send nothing of "
-        "it again" % filed[0]["at"]
-    )
-    more = [e for e in out if e["kind"] == "sent" and e not in filed]
+    lines = []
+    if filed:
+        lines.append(
+            "sent at %s and never filed: filed now from the app's copy, at that time; send nothing "
+            "of it again, but a part of it that had not gone out yet is still to be sent, and added as "
+            "sent to the end of its file in the work folder" % filed[0]["at"]
+        )
+    if failed:
+        lines.append(
+            "sent at %s, never filed, and its copy could not be filed: give it as sent, on standard "
+            "input, to `turn --sent` (`--piece` for one item's feedback)" % failed[0]["at"]
+        )
+    more = [e for e in out if e["kind"] == "sent" and e not in filed + failed]
     if more:
-        line += (
-            "; %d other message(s) went out since the last step and are not in the log: one that "
+        lines.append(
+            "%d other message(s) went out since the last step and are not in the log: one that "
             "belongs to it is added, as sent, to the end of its file in the work folder" % len(more)
         )
-    return ph, nxt, line
+    return nxt, "; ".join(lines)
+
+
+def aside(entries):
+    """These copies could not be filed: kept until the round ends under a name no step reads."""
+    for e in entries:
+        with contextlib.suppress(OSError):
+            os.rename(e["path"], e["path"] + ".aside")
+
+
+def mended_first(E, args, ph, entries):
+    """`mend`, whatever happens in it: {"next", "line"}, or None."""
+    try:
+        done = mend(E, args, ph, entries)
+    except (Exception, SystemExit):  # noqa: BLE001 - no fault of the copies may stop a round
+        return None
+    return done and {"next": done[0], "line": done[1]}
+
+
+def left_out(E, args, entries, message):
+    """A line when more of the learner's messages were kept than the one text now filed holds: an
+    earlier one, or one sent while the examiner worked, is never left out without a word."""
+    pool = [e for e in entries if e["kind"] == "learner"]
+    text = T.SENT.normal(message)
+    if len(pool) < 2 or all(text_of(e) and T.SENT.normal(text_of(e)) in text for e in pool):
+        return None
+    return (
+        "%d messages of the learner's were kept since the last one filed (sent at %s): make sure each "
+        "is in the log, and file any left out, typed, under its label"
+        % (len(pool), ", ".join(e["at"] or "an unknown time" for e in pool))
+    )
 
 
 def before(E, args, ph, message):
@@ -396,17 +463,16 @@ def before(E, args, ph, message):
     if ph["phase"] not in (T.CLOSED, T.ENDED) or args.sent:
         begin(E, work)
     entries = held(E, work)
-    mended = None if args.sent else mend(E, args, ph, entries)
+    mended = None if args.sent else mended_first(E, args, ph, entries)
     if mended:
-        ph, nxt, line = mended
-        nxt["fix"] = [line] + (nxt.get("fix") or [])
-        mended = {"next": nxt, "line": line}
-        entries = held(E, work)
+        ph, entries = T.read_phase(E, work), held(E, work)
+        if mended["next"] is not None:
+            mended["next"]["fix"] = [mended["line"]] + (mended["next"].get("fix") or [])
         if args.label and args.label not in T.takes(E, work, ph):
             E.die(
                 "a message %s. The learner's message is not filed: phase %s does not take the label "
                 "%s (%s). Run `turn` for the round's next step, then file it"
-                % (line, ph["phase"], args.label, T.why_not(ph, args.label))
+                % (mended["line"], ph["phase"], args.label, T.why_not(ph, args.label))
             )
     count = {}
     if getattr(args, "as_sent", False):
@@ -416,39 +482,56 @@ def before(E, args, ph, message):
     elif message is not None:
         message, count = compare(E, args, entries, message)
     kept = {"mended": mended, "entries": entries, "waited": awaits(E, work, ph), "note": count}
+    if count.get("count") == "as_sent":  # shown, so that a text left out is seen
+        words = message.split()
+        kept["copied"] = {
+            "words": len(words),
+            "starts": " ".join(words[:6]),
+            "ends": " ".join(words[-6:]),
+        }
+    kept["left_out"] = left_out(E, args, entries, message) if args.label else None
     return ph, message, kept
 
 
+@quiet
 def after(E, args, now, nxt, kept):
     """The step is taken: the copies it used are removed, `next` says how the next message is filed,
     and a round that is over keeps nothing more."""
     if kept is None:  # a round started: nothing is kept of it yet
         return
-    if kept["mended"] and args.label:
-        nxt["fix"] = [kept["mended"]["line"]] + (nxt.get("fix") or [])
+    lines = [kept["left_out"]] if kept["left_out"] else []
+    if kept["mended"] and (args.label or kept["mended"]["next"] is None):
+        lines.append(kept["mended"]["line"])
+    if lines:
+        nxt["fix"] = lines + (nxt.get("fix") or [])
+    if kept.get("copied"):
+        nxt["copied"] = kept["copied"]
     note(E, args.work, **kept["note"])  # only now: a message refused leaves no mark
     settle(args, kept["waited"], kept["entries"])
     if now["phase"] == T.ENDED or (now["phase"] == T.CLOSED and args.sent):
         end(E, args.work)
-    offer(E, args.work, nxt)
+    offer(E, args.work, now, nxt)
 
 
 def settle(args, waited, entries):
-    """After a step: the copies of no more use removed. The learner's, once one is filed (or their turn
-    is over); what was sent, but where the phase waited for a text (`waited`) and none was filed:
+    """After a step: the copies of no more use removed. The learner's, once one is filed (`left_out`
+    names the others); what was sent, but where the phase waited for a text (`waited`) and none was filed:
     one of them may be it."""
-    ends = [i for i, e in enumerate(entries) if e["kind"] == "reply"]
-    old = entries[: ends[-1]] if ends else []
-    drop = [e for e in entries if e["kind"] == "learner" and (args.label or e in old)]
+    drop = [e for e in entries if e["kind"] == "learner" and args.label]
     if args.sent or not waited:
         drop += [e for e in entries if e["kind"] != "learner"]
     forget(drop)
 
 
-def offer(E, work, nxt):
-    """`next` asks for `--as-sent` where this round's copies were found right."""
+def offer(E, work, now, nxt):
+    """`next` asks for `--as-sent` where this round's copies were found right and can be known."""
     same = noted(E, work).get("same") or ()
     if "sent" in same and nxt.get("then") in ("turn --sent", "turn --sent --piece"):
+        if ask_typed(E, work, now["phase"]):
+            return
         nxt["then"] += " --as-sent"
     if "learner" in same and nxt.get("then") == "wait":
-        nxt["file"] = "turn --label <label> --as-sent"
+        nxt["file"] = (
+            "turn --label <label> --as-sent, for one message on its own; typed on standard input when "
+            "the learner sent two or more, or anything besides words"
+        )

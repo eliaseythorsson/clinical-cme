@@ -105,6 +105,37 @@ HOOK_INVERSIONS = [
 
 ENGINE_INVERSIONS = [
     (
+        "engine: a text that nothing can know offered from its copy",
+        '        if ask_typed(E, work, now["phase"]):',
+        "        if False:",
+    ),
+    (
+        "engine: a text that nothing can know filed from its copy",
+        '        if ask_typed(E, args.work, ph["phase"]) or not test or not test(text):',
+        "        if test and not test(text):",
+    ),
+    (
+        "engine: a dispute's reply filed from its copy",
+        "    if T.dispute_pending(E, work):\n        return True\n    written_live",
+        "    written_live",
+    ),
+    (
+        "engine: an earlier message of the learner's left out",
+        '    pool = [e for e in entries if e["kind"] == kind]  # an earlier',
+        "    pool = this_turn(entries, kind)  # an earlier",
+    ),
+    (
+        "engine: a message left out not named",
+        "    if len(pool) < 2 or all(",
+        "    if True or all(",
+    ),
+    (
+        "engine: a mend that fails stops the step",
+        "            nxt = T.turn_sent(E, a, ph, text)[1]\n        except (Exception, SystemExit):",
+        "            nxt = T.turn_sent(E, a, ph, text)[1]\n        except ZeroDivisionError:",
+    ),
+    ("engine: a copy that could not be filed tried for ever", "            aside(used)\n", ""),
+    (
         "engine: a prompt's note left on",
         "    if m and CLOCK_RE.search(m.group(1)):",
         "    if False:",
@@ -128,7 +159,7 @@ ENGINE_INVERSIONS = [
     (
         "engine: an earlier turn's copy taken",
         "entries[ends[-1] + 1 if ends else 0 :]",
-        "entries",
+        "entries[:]",
     ),
     (
         "engine: copies trusted without proof",
@@ -142,8 +173,8 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: another message filed as the feedback",
-        "        if test and not test(text):",
-        "        if False:",
+        "or not test or not test(text):",
+        "or not test:",
     ),
     (
         "engine: a refusal keeps the trust",
@@ -187,8 +218,8 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: a piece mended as the whole feedback",
-        'a.piece = ph["phase"] in (T.QFEEDBACK, T.MARKING) and T.SENT.CASE_FOLLOWS not in text',
-        "a.piece = False",
+        'a.piece = ph["phase"] == T.MARKING or (',
+        "a.piece = False and (",
     ),
     ("engine: a mended copy left to be filed again", "        forget(used)\n", ""),
     (
@@ -198,8 +229,8 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: the learner's copy left after it is filed",
-        'e["kind"] == "learner" and (args.label or e in old)]',
-        'e["kind"] == "learner" and e in old]',
+        'e["kind"] == "learner" and args.label]',
+        'e["kind"] == "learner" and False]',
     ),
     (
         "engine: the copies kept after the close",

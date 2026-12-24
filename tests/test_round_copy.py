@@ -30,6 +30,11 @@ HOOK = os.path.join(HOOKS, "round_copy.py")
 SESSION = "0f8e7d6c-1111-2222-3333-444455556666"
 NOTE = "<system-reminder>The user's time zone is Atlantic/Reykjavik. Sent 2026-11-01 08:10.</system-reminder>\n"
 TYPED = "turn --sent"
+LONG = (
+    "Lumbar puncture remains necessary after a normal scan once six hours have passed since the "
+    "headache began, because the sensitivity of the scan falls with every hour that goes by."
+)
+SENT = "Abbreviations: none.\n\n%s\n\n**Q2** Well reasoned.\n\n  kept: ≥ ⁹\n" % LONG
 
 hook = types.ModuleType("round_copy_hook")  # run from its source: no bytecode beside it
 with open(HOOK, encoding="utf-8") as source:
@@ -203,7 +208,7 @@ def test_hooks_json_registers_it_for_the_three_events_and_only_the_send_tool():
     for event in ("UserPromptSubmit", "PostToolUse", "Stop"):
         (entry,) = config[event]
         (h,) = entry["hooks"]
-        assert h["command"] == 'python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py"'
+        assert h["command"] == 'python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py" || true'
         assert h["type"] == "command" and h["timeout"] <= 10
         assert entry.get("matcher") == (hook.SEND_TOOL if event == "PostToolUse" else None)
 
@@ -323,9 +328,12 @@ def first(t, chat, copy=True):
     return filed
 
 
-def to_feedback(t, chat, copy=True):
-    """Played on to the final feedback's draft, the first answer typed."""
+def to_feedback(t, chat, copy=True, kit=True):
+    """Played on to the final feedback's draft, the first answer typed. `kit`: the draft holds a
+    finished block, by which the feedback is known."""
     first(t, chat, copy)
+    if kit:
+        t.write("kit_questions.md", "<!-- block: Q1 reveal -->\n%s\n<!-- /block -->\n" % LONG)
     if copy:
         chat.learner(ANSWERS, "08:10")
     t.turn("--label", "answer", input=ANSWERS)
@@ -343,15 +351,18 @@ def test_a_round_proves_its_copies_and_then_types_nothing_more(t, chatting):
     assert stamps(t)["answer:questions"].startswith("2026-11-01T08:10:")
     assert copies(t) == {"same": ["learner", "sent"], "typed": 1}
     t.write("round.json", fill(t.read_json("round.json")))
+    t.write("kit_questions.md", "<!-- block: Q1 reveal -->\n%s\n<!-- /block -->\n" % LONG)
     assert t.turn()["next"]["then"] == TYPED + " --as-sent"
-    chatting.sent(FEEDBACK + "\n  kept: ≥ ⁹\n", "08:14")
+    chatting.sent(SENT, "08:14")
     out = t.turn("--sent", "--as-sent")
+    copied = out["next"]["copied"]  # shown, so that the examiner sees what was filed
+    assert copied["words"] == len(SENT.split()) and copied["ends"].endswith("kept: ≥ ⁹")
     assert out["phase"] == "saving"
-    assert log(t, "feedback.md") == FEEDBACK + "\n  kept: ≥ ⁹\n"
+    assert log(t, "feedback.md") == SENT
     assert stamps(t)["sent:feedback"].startswith("2026-11-01T08:14:")
     chatting.stop("08:15")
     saved = t.turn("--at", at("08:16"))
-    assert saved["next"]["file"] == "turn --label <label> --as-sent"
+    assert saved["next"]["file"].startswith("turn --label <label> --as-sent, for one message")
     chatting.learner(REFLECTION, "08:20")
     assert t.turn("--label", "reflection", "--as-sent")["filed"] == "reflection:reflection"
     assert REFLECTION in log(t, "answers.md") and "system-reminder" not in log(t, "answers.md")
@@ -435,6 +446,58 @@ def test_a_typed_text_that_differs_is_filed_as_typed_and_proves_nothing(t, chatt
     assert typed in log(t, "answers.md") and "010101" not in log(t, "answers.md")
     assert copies(t)["same"] == ["sent"]
     assert not any("learner" in n for n in chatting.names())  # the copy is gone with the filing
+
+
+def test_a_draft_with_nothing_to_know_the_feedback_by_is_typed(t, chatting):
+    out = to_feedback(t, chatting, kit=False)
+    assert out["next"]["then"] == TYPED
+    chatting.sent("One moment, I am checking.", "08:14")
+    r = t.turn("--sent", "--as-sent", ok=False)
+    assert "does not read as" in r.stdout and not os.path.exists(t.p("feedback.md"))
+
+
+def test_a_second_message_of_the_learners_is_never_left_out_without_a_word(t, chatting):
+    to_feedback(t, chatting)
+    t.turn("--sent", input=FEEDBACK)
+    t.turn()
+    chatting.learner("And one thing on Q2.", "08:16")  # while the examiner works
+    chatting.stop("08:17")
+    chatting.learner(REFLECTION, "08:20")
+    r = t.turn("--label", "reflection", "--as-sent", ok=False)
+    assert "2 messages" in r.stdout and REFLECTION not in log(t, "answers.md")
+    out = t.turn("--label", "reflection", input=REFLECTION)
+    assert "2 messages of the learner's were kept" in out["next"]["fix"][0]
+    assert not any("learner" in n for n in chatting.names())
+
+
+def test_two_messages_typed_together_are_filed_without_a_warning(t, chatting):
+    to_feedback(t, chatting)
+    t.turn("--sent", input=FEEDBACK)
+    t.turn()
+    chatting.learner("One more thing.", "08:19")
+    chatting.learner(REFLECTION, "08:20")
+    out = t.turn("--label", "reflection", input="One more thing.\n\n" + REFLECTION)
+    assert not any("were kept" in x for x in out["next"].get("fix") or [])
+
+
+@pytest.mark.parametrize("bad", [5, [], {"same": 7, "typed": "x"}, {"same": [1], "typed": None}])
+def test_damaged_counts_in_the_rounds_times_stop_nothing(t, chatting, bad):
+    to_feedback(t, chatting)
+    doc = t.read_json("times.json")
+    doc["copies"] = bad
+    t.write("times.json", doc)
+    assert t.turn("--sent", input=FEEDBACK)["phase"] == "saving"
+    assert copies(t) == {"typed": 1}
+
+
+@pytest.mark.parametrize("store", ["missing", "empty"])
+def test_a_start_that_fails_opens_nothing(t, chatting, tmp_path, store):
+    folder = tmp_path / store
+    if store == "empty":
+        folder.mkdir()
+    assert t.turn("--store", str(folder), ok=False).returncode == 2
+    chatting.learner("something private", "08:30")
+    assert not os.path.exists(chatting.root)
 
 
 def test_the_first_message_in_two_is_known_and_a_changed_one_proves_nothing(t, chatting):
@@ -524,12 +587,6 @@ def to_case_draft(t, chat):
     return written_feedback(t, os.path.join("draft_items", "Q2.md"))
 
 
-LONG = (
-    "Lumbar puncture remains necessary after a normal scan once six hours have passed since the "
-    "headache began, because the sensitivity of the scan falls with every hour that goes by."
-)
-
-
 def drafted_with_text(t, chat, name="draft.md"):
     """The draft given a finished block, as a kit gives it (the made-up author here writes none)."""
     text = log(t, name) + "\n<!-- block: Q2 missed -->\n%s\n<!-- /block -->\n" % LONG
@@ -582,7 +639,7 @@ def test_a_message_that_is_not_the_feedback_is_not_filed_as_it_and_the_gap_is_na
     chatting.sent(
         "Still checking, with yet another line of many quite ordinary words here.", "08:17"
     )
-    assert "does not read as" in t.turn("--sent", "--as-sent", ok=False).stdout
+    assert "2 messages" in t.turn("--sent", "--as-sent", ok=False).stdout
 
 
 def test_without_a_copy_the_step_says_that_the_feedback_is_not_filed(t, chatting):
@@ -607,6 +664,47 @@ def test_a_piece_sent_and_not_filed_is_mended_and_the_next_item_follows(cased, c
     )
     assert stamp["at"].startswith("2026-11-01T08:12:") and stamp["open"] and stamp["pieces"] == 1
     assert t.turn()["next"].get("fix") != out["next"]["fix"]  # once
+
+
+def test_the_whole_feedback_sent_too_early_stops_no_step(cased, chatting):
+    """The review's case: one item drafted, the examiner sends both and "The case follows."."""
+    t = cased
+    to_case_draft(t, chatting)
+    piece = drafted_with_text(t, chatting, os.path.join("draft_items", "Q2.md"))
+    chatting.sent(piece + "\n\nThe case follows.", "08:12")
+    chatting.stop("08:13")
+    out = t.turn()
+    assert out["phase"] == "marking" and "never filed" in out["next"]["fix"][0]
+    assert piece in log(t, "feedback_questions.md")
+    assert t.turn("--label", "notes", input="a remark")["filed"] == "notes:notes"
+
+
+@pytest.mark.parametrize("fault", ["die", "raise"])
+def test_a_mend_that_fails_stops_neither_turn_nor_a_label(t, chatting, fault):
+    """A copy that `turn --sent` refuses is set aside and named, and the learner's message is filed."""
+    turn = load_turn()
+
+    class Refused(Exception):
+        pass
+
+    def refuse(*_):
+        raise Refused if fault == "die" else SystemExit(2)
+
+    to_feedback(t, chatting)
+    chatting.sent(SENT, "08:14")
+    from examples import cme as E
+
+    args = types.SimpleNamespace(work=t.path, sent=False, label="notes", at=None, piece=False)
+    ph = turn.read_phase(E, t.path)
+    turn.COPIES.T.__dict__["turn_sent"] = refuse
+    ph, message, state = turn.COPIES.before(E, args, ph, "a remark")
+    assert message == "a remark" and ph["phase"] == "feedback"
+    nxt = {}
+    turn.COPIES.after(E, args, ph, nxt, state)
+    assert "could not be filed" in nxt["fix"][0]
+    assert any(n.endswith(".aside") for n in chatting.names())
+    assert t.turn("--label", "notes", input="a remark")["filed"] == "notes:notes"  # not again
+    assert "could not be filed" not in json.dumps(t.turn())
 
 
 def test_the_questions_feedback_and_the_case_in_one_message_are_mended_without_the_case(
@@ -643,16 +741,18 @@ def test_stage_2_sent_and_not_filed_is_mended_from_the_bank(tmp_path, chatting):
     assert stamps(t)["sent:stage2"].startswith("2026-11-01T08:12:")
 
 
-def test_a_dispute_is_filed_and_its_reply_goes_from_the_copy(t, chatting):
+def test_a_dispute_is_filed_from_its_copy_and_the_reply_is_typed(t, chatting):
     to_feedback(t, chatting)
-    chatting.sent(FEEDBACK, "08:14")
+    chatting.sent(SENT, "08:14")
     t.turn("--sent", "--as-sent")
     chatting.stop("08:15")
     t.turn()
     chatting.learner("I disagree on Q2.", "08:16")
     out = t.turn("--label", "dispute", "--as-sent")
-    assert out["next"]["then"] == TYPED + " --as-sent"
+    assert out["next"]["then"] == TYPED  # nothing tells a reply from another message
     chatting.sent("You are right on Q2: corrected.", "08:17")
-    assert t.turn("--sent", "--as-sent")["filed"] == "sent:dispute"
+    assert "always typed" in t.turn("--sent", "--as-sent", ok=False).stdout
+    reply = t.turn("--sent", input="You are right on Q2: corrected.")
+    assert reply["filed"] == "sent:dispute"
     text = log(t, "answers.md")
     assert "I disagree on Q2." in text and "You are right on Q2: corrected." in text

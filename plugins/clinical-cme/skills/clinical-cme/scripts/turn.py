@@ -530,8 +530,9 @@ def run(E, args):
                 "another work folder" % ph["phase"]
             )
         kept, age = None, store_read_age(E, args)
-        COPIES.begin(E, work, start=True)
         filed, nxt = None, turn_start(E, args)
+        if read_phase(E, work)["phase"] != START:  # a round is open: not before it is (#705)
+            COPIES.begin(E, work, start=True)
         note_engine(E, work, nxt, start=True)
         if age is not None and age > STORE_READ_MAX_MINUTES:
             nxt["store_age"] = (
@@ -554,9 +555,7 @@ def run(E, args):
             nxt = reply_first(E, work, nxt)
     elif args.sent:
         filed, nxt = turn_sent(E, args, ph, message)
-    elif kept[
-        "mended"
-    ]:  # what comes after the message just filed; the next step is the next `turn`
+    elif (kept["mended"] or {}).get("next"):  # after the message just filed; then the next `turn`
         filed, nxt = None, kept["mended"]["next"]
     else:
         filed, nxt = None, turn_on(E, args, ph)

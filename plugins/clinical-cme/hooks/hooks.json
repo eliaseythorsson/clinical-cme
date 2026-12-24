@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\" || true",
             "timeout": 5
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\" || true",
             "timeout": 5
           }
         ]
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\"",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/round_copy.py\" || true",
             "timeout": 5
           }
         ]
