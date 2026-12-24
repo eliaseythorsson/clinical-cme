@@ -151,6 +151,11 @@ the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 320 kept th
 the other's class, grade or patient group, or with another strength: the check now refuses that. The finished batches keep their pairs:
 every judged document still answers to its sheet.
 
+Since 2026-12-24 units of mass, of volume and of time are turned into each other first ("1 g" against
+"500 mg" is a pair, against "1000 mg" none; a month or a year may be 2% off against days or weeks). On the
+same claims that adds 25 pairs (1,396 in the same 120 guidelines) and takes none away. Concentrations and doses by
+weight are not turned.
+
 ### Left in the run on purpose
 
 Scripts used once, or whose work another ticket builds from the ground: the repair of lost signs in
