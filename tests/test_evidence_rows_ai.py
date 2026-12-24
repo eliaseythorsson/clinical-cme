@@ -505,3 +505,123 @@ def test_the_model_rows_file_leads_to_its_pdf(tmp_path):
     assert er.pdf_of(str(pdf)) == str(pdf)
     gone = str(tmp_path / "_rows" / "Gadget 2031.ai.jsonl")
     assert er.pdf_of(gone) == gone
+
+
+# ---------------------------------------------------------------- one grade, other figures
+
+
+def test_a_reference_number_or_a_footnote_letter_is_no_figure_of_the_recommendation():
+    """The rule's wording may hold the page's reference numbers and footnote letters, which the
+    model was told to leave out: no difference in figures, however they were set."""
+    model = "A widget of ≥2.5 mm is recommended in patients with worn gears and loose axles."
+    for marked in (
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and loose axles.314,315",
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and c 314–318 loose axles.",
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and d,429,498,499 loose axles.",
+        "A widget of ≥2.5 mm is recommended in patients with worn gearsd [252] and loose axles.",
+        "A widget of ≥2.5 mm is recommended in patients with worn gearsc,12,22 and loose axles.",
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and loose axles419a",
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and loose axles..86",
+        "A widget of ≥2.5 mm is recommended in patients with worn gears and loose axles.401,402,402a",
+        "A widget of ≥2·5 mm is recommended in patients with worn gears and loose axles.",
+    ):
+        assert not er.figures_differ(marked, model), marked
+    assert not er.figures_differ(
+        "Give 10,000 units for 3–5 days.", "Give 10000 units for 3 to 5 days."
+    )
+
+
+def test_a_dose_a_threshold_or_a_sign_that_only_one_reading_has_is_a_difference():
+    base = "A widget of 15 mg daily is recommended at a gear count <40% for 3–6 months."
+    assert not er.figures_differ(base, base)
+    for other in (
+        base.replace("15 mg", "20 mg"),
+        base.replace("15 mg", "1.5 mg"),
+        base.replace("<40", "≤40"),
+        base.replace("<40", "40"),
+        base.replace("40%", "40"),
+        base.replace("3–6", "36"),
+        base.replace(" of 15 mg daily", ""),
+        base + " A gear of 5 mm may be considered.",
+    ):
+        assert er.figures_differ(base, other) and er.figures_differ(other, base), other
+    # set close after a word as a reference is, but with a unit: a dose, not a reference
+    assert er.figures_differ("Give widgets,15 mg daily.", "Give widgets daily.")
+    # the model's own figure is never passed over: it was told to leave references out
+    assert er.figures_differ("Widgets are recommended.", "Widgets are recommended.12")
+    assert er.figures_differ("Assess gears (volume ± rate).", "Assess gears (volume + rate).")
+
+
+def test_an_esc_row_with_one_class_and_level_but_other_figures_is_disputed(tmp_path):
+    """Owner, 2026-12-24: such a row counted as an agreed reading."""
+    words = "In patients with loose gears a widget of %s mg daily should be considered for a month."
+    rule = [
+        dict(agreeing(4, words % "15"), section="Table 2"),
+        dict(agreeing(5, "Oiling is recommended in worn gears.12,13 after each use."), section=""),
+    ]
+    path = tmp_path / "Widget 2031.ai.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                ai_line(4, words % "110", "I", "B"),
+                ai_line(5, "Oiling is recommended in worn gears after each use.", "I", "B"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rows, report = er.with_ai([dict(r) for r in rule], str(path), "esc")
+    first, second = rows
+    assert first["text"] == words % "15"  # the rule's, as it was: never guessed
+    assert (first["source"], first["confirmed"]) == ("rule", 0)
+    assert first["disputed"] == ["figures"] and first["second_text"] == words % "110"
+    assert (first["second_strength"], first["second_level"]) == ("I", "B")
+    assert second["source"] == "rule+ai" and "disputed" not in second
+    assert report["agree"] == 1
+    assert report["disagree"] == [
+        {
+            "page": 4,
+            "kinds": ["figures"],
+            "text": words % "15",
+            "rule": ["I", "B"],
+            "ai": ["I", "B"],
+        }
+    ]
+    assert "disagree p. 4: figures (I B): In patients" in er.merge_report("x", dict(report))
+
+
+def test_the_figures_are_compared_once_both_wordings_are_put_right(tmp_path):
+    """A sign the font garbled, a row read on into this one and a heading read into it are
+    cleared first: none of them is a difference between the readings."""
+    rule = [
+        agreeing(6, "A widget is recommended at ≥20 mmHg in all adults with worn gears."),
+        agreeing(
+            6,
+            "Oiling after each use, by a trained member of the team who keeps a written log, is"
+            " recommended in adults with worn gears.12 A gear of 5 mm is recommended in"
+            " adults with loose axles.",
+        ),
+        agreeing(6, "A gear of 5 mm is recommended in adults with loose axles."),
+    ]
+    path = tmp_path / "Widget 2031.ai.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                ai_line(6, rule[0]["text"].replace("≥", ">_"), "I", "B"),
+                ai_line(6, rule[1]["text"].split("12 ")[0], "I", "B"),
+                ai_line(6, rule[2]["text"], "I", "B"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rows, report = er.with_ai(rule, str(path), "esc")
+    assert [r["source"] for r in rows] == ["rule+ai"] * 3 and report["disagree"] == []
+
+
+def test_a_figures_dispute_is_settled_as_any_other():
+    row = dict(id="x", page=4, text="A widget of 15 mg.", strength="I", level="B", source="rule")
+    row.update(confirmed=0, disputed=["figures"], second_text="A widget of 110 mg.")
+    row.update(second_strength="I", second_level="B")
+    answer = {"id": "x", "kinds": ["figures"], "verdict": "second"}
+    rows, _ = er.apply_settled([row], {"x": answer}, "esc")
+    assert rows[0]["text"] == "A widget of 110 mg." and rows[0]["confirmed"] == 1
+    assert (rows[0]["strength"], rows[0]["level"]) == ("I", "B") and "disputed" not in rows[0]

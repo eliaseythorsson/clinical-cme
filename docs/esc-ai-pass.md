@@ -7,7 +7,13 @@ the same class and level, the row keeps the rule's wording (it stands whole on t
 marked `rule+ai`, an agreed reading (ADR 0030). A recommendation only the model read is kept as `ai`, unconfirmed (a
 round's checker reads its page before settling anything from it). Where the two read a different
 class or level, the rule's row stays as it was and the disagreement is listed for the owner; it
-is never guessed.
+is never guessed. Where class and level agree but the figures do not (a dose, a threshold, a sign:
+`figures_differ`), the row is no agreed reading either (owner, 2026-12-24): it keeps the rule's
+wording as `rule`, unconfirmed and **disputed** (`figures`), with the model's wording as its
+`second_text`, and is settled on its page like a graded guideline's (`graded-ai-pass.md`, step 5).
+Reference numbers and footnote letters that only the rule's wording has are no difference. On the
+index of 2026-12-24, 31 of 3,425 agreed rows differed in figures when every number counted, and 15
+when reference numbers did not.
 
 Everything the model reads and returns is the owner's guideline text. It runs on the owner's
 account, on his own copies, and its answer is kept in his library folder; none of it enters this
