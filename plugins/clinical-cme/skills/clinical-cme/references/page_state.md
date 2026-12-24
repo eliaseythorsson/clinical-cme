@@ -133,7 +133,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else. `signing_view` is true for a learner who signs on this page (#841).
 - `bank` (#842), only with a claims bank of their own: `{"repo", "claims", "full", "waiting", "signing",
-  "reminder_days", "signed_only"}`, what Settings show under **Your claims bank**. `repo` null: it is on this page,
+  "reminder_days", "only_signed"}`, what Settings show under **Your claims bank**. `repo` null: it is on this page,
   and `full` is the percent of the size at which the learner is told that it is large; `claims` and `full` are null for a
   repository. Counts only.
 - `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of

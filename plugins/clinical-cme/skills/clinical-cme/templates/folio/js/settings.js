@@ -236,7 +236,7 @@
       ["Waiting", w ? "New claims go in when your next round is prepared" : ""],
       ["Signing", signs ? "On, and optional" : b.signing ? "On your separate signing page" : "Off"],
       ["Reminders to sign", b.signing ? days ? (days === 1 ? "At most once a day" : `At most every ${days} days`) : "Never" : ""],
-      ["Doses on cards", b.signed_only === true ? "Only those you have signed" : b.signing ? "Read twice by helpers, or signed by you" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
+      ["Doses on cards", b.only_signed === true ? "Only those you have signed" : b.signing ? "Read twice by helpers, or signed by you" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
     const ask = (q, label) => F.ui.chat(q, {label});
     return sec("bank", "Your claims bank", `${kv("bank-kv", rows)}<div class="col">
       ${signs ? "" : b.signing ? "" : ask("Set up signing on my page", "Set up signing")}${b.signing && days ? ask("Stop reminding me to sign claims", "Stop the reminders") : ""}${ask("Export my claims bank", "Save it as a file")}${full >= 100 ? ask("Move my claims bank to GitHub", "Move it to GitHub") : ""}</div>`,

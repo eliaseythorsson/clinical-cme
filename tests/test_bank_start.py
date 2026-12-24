@@ -68,7 +68,7 @@ def test_setup_makes_a_private_bank_on_the_learners_page_that_starts_empty(tmp_p
     page = w.read_json("store", "data", "page.json")
     assert page["bank"] == {
         "repo": None, "claims": 0, "full": 0, "waiting": 0, "signing": None, "reminder_days": 7,
-        "signed_only": False,
+        "only_signed": False,
     }  # fmt: skip
     assert page["tools"] is None  # nothing about repositories for one who has set none up
     _, closed = played(w)

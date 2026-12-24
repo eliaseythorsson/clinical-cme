@@ -501,7 +501,7 @@ def page(day, variant, owner, areas):
         websites=["www.example-society.org", "*.example-journal.com"],
         bank={
             "repo": None, "claims": 1284, "full": 5, "waiting": 1, "signing": None, "reminder_days": 7,
-            "signed_only": False,
+            "only_signed": False,
         },
         misconceptions=[
             {"id": "M-G0001", "topic": "RENAL-01", "subtopic": "RENAL-01a", "had": "You read a low urine sodium as proof of dehydration.", "right": "It is also low in heart failure and cirrhosis.", "session": "S0042", "item": "Q1", "point": "②"},

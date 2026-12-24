@@ -601,7 +601,7 @@ def page_bank(st):
         "waiting": bank["waiting"],
         "signing": "page" if signing == BANK_PAGE else "own" if signing else None,
         "reminder_days": SIGNING_REMINDER_DAYS if days is None else days,
-        "signed_only": cfg.get("signed_only") is True,
+        "only_signed": cfg.get("signed_only") is True,
     }
 
 
