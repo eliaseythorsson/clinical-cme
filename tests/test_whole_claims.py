@@ -166,6 +166,19 @@ def test_a_line_the_bank_or_the_pass_would_refuse_fails(batch, capsys, change, w
     assert not batch.rows("r1/D000-01.jsonl")
 
 
+def test_a_cut_off_whose_sign_is_lost_on_its_page_fails(batch, capsys, monkeypatch):
+    batch.units()
+    lib = base.pc.Library
+    whole = lib.pages
+    line = dict(DOSE, statement="Halve sprocketol where the widget count is under 30.")
+    for sign, code in (("\ufffd", 1), ("<", 0)):
+        page = "The dose is cut at a count %s 30 of them." % sign
+        monkeypatch.setattr(lib, "pages", lambda self, doc, p=page: [whole(self, doc)[0], p])
+        capsys.readouterr()
+        assert batch.read(line) == code
+        assert ("the sign before 30 on page 2" in capsys.readouterr().out) is bool(code)
+
+
 def test_a_checked_line_becomes_a_full_claim(batch):
     batch.to_review(DOSE, PLAIN)
     first = batch.rows("r1/D000-01.jsonl")[0]

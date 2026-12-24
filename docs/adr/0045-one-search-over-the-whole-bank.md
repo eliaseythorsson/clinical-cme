@@ -49,6 +49,10 @@ for both words it found ten claims. The words are the problem, not the index.
   that the file holds: one the bank has since withdrawn leaves it, and the author is told. The
   file carries a seal under the learner's own secret, since the author writes in the same folder
   and a claim's standing must be the engine's word.
+- **The author's searches are the list of side problems** (2026-12-24, #803): the author names no
+  list elsewhere that a later step would have to trust. They travel inside the prepared round, by
+  part, and `save` writes them into the session document (`claims_used`) with how many cited claims
+  come from another sub-topic than the part's items, for the parts played only.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
 
