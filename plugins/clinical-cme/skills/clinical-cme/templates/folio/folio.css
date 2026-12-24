@@ -490,6 +490,7 @@ html:has(#v-deck:not([hidden]) .deck-status:not(:empty)){scroll-padding-bottom:9
 .sign-panel{border-top:1px solid var(--rule);padding-top:18px;scroll-margin-bottom:12px}
 .sign-panel .actions{gap:4px 28px}
 .claim{display:flex;flex-direction:column;gap:6px;padding:0 0 14px}
+.list>.claim{padding:18px 0 14px}
 .claim .said{font-family:var(--serif);font-size:1.1875rem;line-height:1.4}
 .claim .note,.claim .source{display:block;color:var(--mut);font:400 .9375rem/1.55 var(--sans)}
 .claim .links,.claim .row{display:flex;flex-wrap:wrap;gap:0 24px;min-height:0;padding:0}

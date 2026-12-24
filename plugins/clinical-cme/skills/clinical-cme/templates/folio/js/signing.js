@@ -32,8 +32,10 @@
   const known = (s) => own ? Object.assign({}, s, {merged: own.merged || null, refused: own.refused || {}}) : s;
   const gates = (c) => c.kind === "dose" || c.kind === "threshold" ? 0 : 1;
   const last = (c) => { const s = D.latest(sigs, c.id); return s && !D.refusal(s, state) ? s : null; };
+  // his own Wrong, once it has been read, is settled here by a new entry
+  const settled = (c) => { const s = last(c); return s && !(own && s.action === "dispute" && D.stateOf(s, state) !== "new") ? s : null; };
   const stands = (c) => { const s = last(c); return s && D.objects(s) ? "contested" : c.standing; };
-  const waits = (c) => !!c.id && !["signed", "withdrawn", "lapsed"].includes(c.standing) && (own || !D.doubted(c)) && !last(c);
+  const waits = (c) => !!c.id && !["signed", "withdrawn", "lapsed"].includes(c.standing) && (own || !D.doubted(c)) && !settled(c);
 
   function behindCards(){
     const at = new Map();
@@ -104,12 +106,12 @@
   const says = {checked: "Read once against its source.", corroborated: "Read alike by separate readers.", contested: "In doubt: it was read differently, or marked wrong. Check it with care: signing settles it."};
   const link = (u, name) => F.httpsLink(u) ? `<a href="${esc(F.httpsLink(u))}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   function rowHTML(e, i){
-    const c = e.claim, s = D.latest(sigs, c.id), made = s && !D.refusal(s, state), undo = made && D.stateOf(s, state) === "new";
+    const c = e.claim, s = D.latest(sigs, c.id), made = settled(c), undo = made && D.stateOf(s, state) === "new";
     const b = (act, name) => `<button class="mini" type="button" id="sg-${act}-${i}" data-i="${i}" data-act="${act}">${name}</button>`;
-    const now = made && s.edit ? D.edited(c, s.edit) : c;
+    const now = s && s.edit && last(c) ? D.edited(c, s.edit) : c;
     const from = [now.source.title, now.source.body, now.source.year, now.locator].filter(Boolean).map(esc).join(" · ");
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
-    const note = s ? D.sayState(s, state, c) : kind + (e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[c.standing] || "");
+    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[stands(c)] || "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${esc(now.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>`
       + `<div class="row">${undo ? b("undo", "Undo") : made ? "" : b("sign", "Sign") + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own ? b("withdraw", "Reject") : "")}</div>`
@@ -172,7 +174,7 @@
   // ---- what is done ---------------------------------------------------------------------------------------
   function begin(i, act){
     const e = queue[i], c = e && e.claim;
-    if (!c || busy || (act !== "undo" && last(c))) return;
+    if (!c || busy || (act !== "undo" && settled(c))) return;
     if (act === "undo") return undo(i);
     if (act === "withdraw" && !own) return;
     open = {i, act, step: 1, at: Date.now()};
