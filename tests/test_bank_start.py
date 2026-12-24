@@ -10,13 +10,12 @@ import os
 
 import pytest
 
-from conftest import BLUEPRINT
+from conftest import BLUEPRINT, REFLECTION, ROUND
 from examples import cme
 from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close
 from test_own_bank import Page, prepare_next
-from test_turn_prepare import turn
 
 SLUG = "0b4e1a2c-1111-2222-3333-444455556666"
 SAID = "you now have your own claims bank"
@@ -45,10 +44,11 @@ def before(tmp_path, **config):
     return w
 
 
-def played(w, closes=True):
+def played(w):
     """A round saved and closed; (the ledger published, what the close printed)."""
-    w.save_round(PLAYED_DAY)
-    out = w.close_round(PLAYED_DAY) if closes else None
+    w.forget_job()
+    w.save_round(PLAYED_DAY, dict(ROUND, log_id=w.read_ledger()["next_id"]))
+    out = w.close_round(PLAYED_DAY)
     w.publish()
     return w.read_ledger(), out
 
@@ -115,8 +115,12 @@ def test_an_existing_learner_is_moved_at_the_close_told_once_and_loses_nothing(t
     changed = {k for k in st["config"] if st["config"][k] != was["config"].get(k)}
     assert changed == {"claims_first", "claims_bank"}
     assert (st["config"]["claims_first"], st["config"]["claims_bank"]) == (True, "page")
-    assert st["profile"] == was["profile"] and len(st["sessions"]) == len(was["sessions"]) + 1
-    w.forget_job()
+    rated = st["profile"].pop("domain_self_ratings")  # the round's own reflection sets these
+    assert (
+        rated
+        and st["profile"].items() <= was["profile"].items()
+        and len(st["sessions"]) == len(was["sessions"]) + 1
+    )
     _, again = played(w)
     assert "bank_moved" not in again
 
@@ -124,11 +128,10 @@ def test_an_existing_learner_is_moved_at_the_close_told_once_and_loses_nothing(t
 def test_turn_says_it_word_for_word_in_the_closing_message(tmp_path):
     w = before(tmp_path)
     w.save_round(PLAYED_DAY)
-    from conftest import REFLECTION
-
     w.write("reflection.json", REFLECTION)
     w.write("B.md", "Reflection verbatim")
-    said = [x for x in turn(w)["next"]["say"] if SAID in str(x["line"])]
+    out = w.run_json("--today", PLAYED_DAY, "turn", "--work", w.path)
+    said = [x for x in out["next"]["say"] if SAID in str(x["line"])]
     assert len(said) == 1 and said[0]["as"] == "word for word"
 
 
@@ -146,7 +149,7 @@ def test_claims_of_a_round_written_from_the_shared_bank_go_into_the_learners_own
     assert st["config"]["claims_bank"] == "page" and len(st["claims_out"]) == 1
     doc = w.read_json("publish", "data", "claims", "%s.out.json" % st["claims_out"][0]["id"])
     assert any("ALPHA" in c["statement"] for c in doc["claims"])
-    assert SAID in close(w)[1]["bank_moved"]  # told at the close, not in the feedback
+    assert SAID in close(w)[0]["bank_moved"]  # told at the close, not in the feedback
 
 
 @pytest.mark.parametrize(
@@ -185,7 +188,6 @@ def test_turning_it_off_after_the_move_is_kept_and_on_again_finds_the_same_bank(
         w.publish()
 
     change({"claims_first": False})
-    w.forget_job()
     st, closed = played(w)
     assert st["config"]["claims_first"] is False and "bank_moved" not in closed
     assert "bank" not in w.read_json("store", "data", "page.json")
