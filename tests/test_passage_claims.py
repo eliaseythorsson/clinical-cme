@@ -514,6 +514,20 @@ def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     )
 
 
+def test_copytest_refuses_a_cut_off_whose_sign_is_lost_on_its_page(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    lib, _, text, meta = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    doc = meta["docs"][0]
+    said = "Sprockets are halved where the oil count is under 30."
+    c = claim("WID-01a#1", said, 3, doc["source"], doc["url"])
+    for sign, refused in (("\ufffd", True), ("<", False)):
+        lib.pages(doc["doc"])[2] = "The dose is halved at a count %s 30 of oil." % sign
+        ((_, faults, _),) = pc.copytest_point(lib, "WID-01a#1", meta, text, [c])
+        assert any("the sign before 30 on page 3" in f for f in faults) is refused
+
+
 def two_point_batch(tmp_path):
     """A library of one guideline with two points gathered, and one good claim for the first."""
     ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
@@ -1133,6 +1147,45 @@ def test_a_successor_the_library_lacks_is_the_missing_source(tmp_path):
     lib.follow({"ws widgets 2031": NEW_WS})
     (gaps,) = pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"))
     assert gaps["missing_sources"] == [NEW_WS]
+
+
+def test_statements_with_few_common_words_are_not_compared_letter_by_letter(monkeypatch):
+    # a guideline read whole gives a source thousands of claims, and the letter comparison took
+    # minutes; the same pairs are found without it for two that share few words
+    a = "Sprocket therapy is given as 5 mg every morning to adults lacking widgets."
+    near = "Sprocket therapy is given to adults lacking widgets as 5 mg every morning."
+    far = "Flange imaging is repeated two days after gizmo surgery in adults, then yearly."
+    assert pc.dup_score(a, near) >= pc.DUP and pc.dup_score(a, far) < pc.NEAR
+    monkeypatch.setattr(pc.difflib, "SequenceMatcher", None)  # would raise if it were asked
+    assert pc.dup_score(a, far) < pc.DUP_WORDS
+
+
+def test_a_short_reworded_claim_and_one_in_other_endings_are_still_compared_letter_by_letter():
+    # few words, two of them put otherwise: under the share of common words, near by its letters
+    a, b = "Widgets rarely jam.", "A widget rarely jams."
+    assert len(pc._toks(a) & pc._toks(b)) / 3 < pc.DUP_WORDS and pc.dup_score(a, b) >= pc.NEAR
+    # a longer one with nearly every word in another ending shares its stems
+    a = "Widgets jamming overnight need greasing, cleaning, inspecting, testing, then retuning."
+    b = "Widget jammed overnight needs greased, cleaned, inspected, tested, then retuned."
+    assert min(len(pc._toks(a)), len(pc._toks(b))) >= pc.DUP_SHORT
+    assert len(pc._toks(a) & pc._toks(b)) / 10 < pc.DUP_WORDS and pc.dup_score(a, b) >= pc.NEAR
+
+
+def test_an_input_lists_the_claims_most_like_the_decision_and_counts_the_rest():
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+
+    def one(n, text):
+        return {"id": "c%03d" % n, "statement": text}
+
+    own = [one(n, "Kettle number %d is descaled." % n) for n in range(3)]
+    rest = [one(n, "Ratchet %d is oiled in spring." % n) for n in range(100, 300)]
+    rest.append(one(900, "In widget deficiency the sprocket therapy dose is 5 mg."))
+    assert pc.avoid_list(decision, own, rest[:20]) == (own + rest[:20], "")  # all, as they come
+    listed, note = pc.avoid_list(decision, own, rest)
+    assert len(listed) == pc.AVOID_CAP and str(pc.AVOID_CAP) in note
+    assert {c["id"] for c in listed[:3]} == {c["id"] for c in own}
+    assert listed[3]["id"] == "c900"
+    assert pc.avoid_list(decision, own, rest[::-1]) == (listed, note)
 
 
 def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not():

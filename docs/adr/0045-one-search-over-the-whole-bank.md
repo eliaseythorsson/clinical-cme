@@ -49,8 +49,15 @@ for both words it found ten claims. The words are the problem, not the index.
   that the file holds: one the bank has since withdrawn leaves it, and the author is told. The
   file carries a seal under the learner's own secret, since the author writes in the same folder
   and a claim's standing must be the engine's word.
+- **The author's searches are the list of side problems** (2026-12-24, #803): the author names no
+  list elsewhere that a later step would have to trust. They travel inside the prepared round, by
+  part, and `save` writes them into the session document (`claims_used`) with how many cited claims
+  come from another sub-topic than the part's items, for the parts played only.
 - **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
   may use a claim as the bank says it may. The search and its time are noted in the work folder.
+  Each claim comes with its source line, in which the engine writes the expert-opinion mark; the
+  examiner notes the ones used and why, and `save` keeps searches, time and use in the session
+  document (#804). The bank is fetched when the first message is filed, the learner's own too.
 
 ## The order in which it goes live
 
@@ -76,6 +83,19 @@ new field needs no such order. A field that restricts what a claim may do still 
 engine does not see it, so the claim's standing must say it too. A new value of a known field (a
 new kind) is a fault of its line as before, and refuses the file.
 
+## A bank of the learner's own (2026-12-24, #844; ADR 0044)
+
+- **No bundle is published.** A private repository runs no workflow for it, and a round cannot fetch
+  from a public address. `scripts/bank_repo.py bundle` brings the repository's claims and readings
+  and writes the same file in the work folder; the script line that fetches the plan's claims does
+  it last, and a session that has none (the one that grades) is given the line by `claims-search`.
+  It names no sub-topic, and its failure stops nothing.
+- **The file says whose it is** (`place`). One of another bank is never searched: not the public
+  bank's for a learner with their own, nor the other way.
+- **A bank on the page** is searched in the parts that the session holds, which the answer says, with
+  how many there are: to bring all of them through tool calls would cost more than a search gives. A
+  bank that is to be searched whole belongs in a repository, or in a folder store.
+
 ## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
 
 | | the public bank, 4,063 claims | made up to 150,000 claims |
@@ -96,6 +116,22 @@ and all 32 one among the eight. The floor is one below each; the bank's `bundle`
 on every build. It judges a claim by what its statement says, not by its id, so that it holds
 while the bank grows. It holds nothing back: a red benchmark is for a person to read, and the
 newest claims are published all the same.
+
+At 50,000 and 150,000 made-up claims (2026-12-24, processor time; `python3 tests/test_scale.py N`,
+in either repository). The limits are held by a test at 50,000 in each:
+
+| | 50,000 | 150,000 | limit at 50,000 |
+|---|---|---|---|
+| preparing: seven items on the largest sub-topics (`claims --fetched`) | 3.5 s | 11.5 s | 20 s |
+| the index, once a round | 3.6 s | 9.8 s | 20 s |
+| eight searches in one call | 0.6 s | 1.5 s | 5 s |
+| `check.py` | 5.2 s | 13.5 s | 30 s |
+| the signing list (`build_queue.py`) | 10.3 s | 26.4 s | 30 s |
+| the bundle | 6.6 s | 19.2 s | 40 s |
+| weekly: sample / file 50 readings / lapse 20 editions / demote | 6 / 18 / 13 / 10 s | 16 / 41 / 27 / 27 s | 30 / 60 / 60 / 60 s |
+
+The bank's tools took 834 MB at 150,000. Whether the search finds the right claims among real ones is
+another question: the benchmark is to be run again once they are in.
 
 ## Considered
 
@@ -119,5 +155,5 @@ newest claims are published all the same.
   abbreviation that is an everyday word counts only when typed in capitals.
 - The bank holds a copy of the labels alone (`subjects.txt`), held equal to the list by its parity
   test, so a change of the list is two pull requests: here first, then there.
-- Not here yet: the labels on existing claims (#802), a count of the searches that found nothing
-  (#793, decision 10), and what a round used from a search while grading, in its record (#804).
+- Not here yet: the labels on existing claims (#802), and a count of the searches that found nothing
+  (#793, decision 10).

@@ -35,7 +35,21 @@ import subprocess
 
 from . import lint
 from .alike import dedupe
-from .base import ROUNDS, cf, ei, gated, load, names_of, path_of, pc, read_json, rpath, save
+from .base import (
+    ROUNDS,
+    cf,
+    ei,
+    gated,
+    load,
+    names_of,
+    path_of,
+    pc,
+    read_json,
+    rpath,
+    save,
+    strict,
+)
+from .corrections import not_applied
 from .layout import bank_for, batches, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled, standing
@@ -257,6 +271,8 @@ def plan(folder, doc, meta, held, then, useful_first):
     still to be judged]). `held`: the claims of the bank filed into, `then`: those of the bank the
     pairs were judged against."""
     d = meta["docs"][doc]
+    if strict(meta) and not_applied(folder):
+        return None, ["corrections that `fixes --write` has not applied"]
     open_units = [u for u in d["units"] if not settled(folder, u, meta["units"][u]["code"])]
     if open_units:
         return None, open_units

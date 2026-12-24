@@ -16,6 +16,7 @@ import sys
 from . import (
     backfill,
     bank_merge,
+    bank_move,
     bank_own,
     bank_place,
     blueprint,
@@ -25,8 +26,10 @@ from . import (
     claims_checks,
     claims_format,
     claims_index,
+    claims_offer,
     claims_search,
     claims_signing,
+    claims_used,
     clock,
     constants,
     draft,
@@ -69,6 +72,7 @@ from . import (
     work,
 )
 from .backfill import cmd_backfill, cmd_finish_backfill
+from .bank_move import cmd_bank
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_search import cmd_claims_search
@@ -435,6 +439,7 @@ TURN_LABELS = (
 MODULES = (
     library_format,
     claims_format,
+    claims_offer,
     constants,
     spacing,
     layout,
@@ -467,12 +472,14 @@ MODULES = (
     evidence,
     claims_signing,
     bank_merge,
-    bank_own,
     claims_bundle,
+    bank_own,
+    bank_move,
     claims,
     claims_index,
     claims_search,
     claims_checks,
+    claims_used,
     clock,
     plan,
     prepared,
@@ -674,6 +681,7 @@ def build_parser():
     s.add_argument("--subjects")
     s.add_argument("--subtopic")
     s.add_argument("--index", action="store_true")
+    s.add_argument("--used", action="append", nargs=2, metavar=("ID", "WHY"))
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--focus", action="append")
     s.add_argument("--pick", action="append")
@@ -706,6 +714,13 @@ def build_parser():
     s = command("position", cmd_position)
     s.add_argument("--drop")
     s.add_argument("--reopened")
+    s = command("bank", cmd_bank)
+    what = s.add_mutually_exclusive_group()
+    what.add_argument("--bring", action="store_true")
+    what.add_argument("--export", metavar="FILE")
+    what.add_argument("--copy-to", metavar="OWNER/NAME")
+    what.add_argument("--switch", metavar="OWNER/NAME")
+    what.add_argument("--drop-page", action="store_true")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
     s = command("network", cmd_network)

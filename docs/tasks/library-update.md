@@ -25,9 +25,15 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    https://github.com/eliaseythorsson/clinical-cme-claims HEAD` prints a hash (the bank, read:
    step 2 clones it; for a private bank in use, its own two checks above instead). `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
+   **Say before starting** which step needs which access and whether it is there: steps 2a and 2b the
+   library folder, and 2a PubMed (`eutils.ncbi.nlm.nih.gov`); step 6 a push to `cme-library`; step 6a
+   a push to the owner's private bank, the repository his setting `claims_bank` names (`gh api
+   repos/<private bank> --jq '[.private, .permissions.push]'` prints `[true,true]`). Only step 6a may
+   be missing: then the articles are recognised, named and indexed, and wait for the weekly task.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
-   the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,
-   `library_records.py`, `library_names.py`, `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py` (repo root),
+   the library folder: `evidence_index.py`, `evidence_rows.py`, `evidence_text.py`,
+   `evidence_changes.py`, `sign_survey.py`, `passage_claims.py`,
+   `library_records.py`, `library_names.py`, `library_articles.py`, `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py` (repo root),
    `library_format.py` and `claims_format.py`
    (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`), `blueprint.json` and
    `guideline_checks.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`; without the
@@ -36,7 +42,8 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    $T/bank`): the build reads the owner's confirmed editions from its `successors.json` (#548).
    **2a. Recognise the documents** (#797, ADR 0046), before the build, which reads the records:
    `python3 $T/library_records.py update <library folder>`. It prints counts, writes a record for
-   each document into the folder's `library.json`, and moves no file. Run it again, doing what it
+   each document into the folder's `library.json`, and moves no file. With `--bank` a clone of the
+   private bank it also takes in what the owner has corrected in other chats since (#800). Run it again, doing what it
    asks between the runs, until `to_read` and `left` are both 0:
    - `left` above 0: its two minutes were up. Run it again; it goes on from there.
    - `to_read` above 0: read `<library folder>/_records/ask.jsonl` a few lines at a time (a
@@ -64,6 +71,10 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    - `failed`: name them in the report. A run that was cut off is finished by the next `sort`.
    - **The way back**, only when the owner asks: `python3 $T/library_names.py undo <library folder>`,
      then steps 3 to 6 again.
+   **2c. Signs of new files** (#823), only where PyMuPDF and fontTools are there (`python3 -c
+   "import pymupdf, fontTools"`; else say so in the report and go on): `python3 $T/sign_survey.py
+   <library folder>`. It looks at the PDFs it has not seen and adds lines to `_rows/_signs.jsonl`,
+   which hold guideline text and stay in the folder.
 3. **Build:** `python3 $T/evidence_index.py library <library folder> --out <library folder>/_index/library.jsonl.gz
    --bank $T/bank --if-changed > $T/summary.json` (`docs/personal-library.md`, "Keeping it current"). It prints
    one JSON line, the summary. `"unchanged": true` in it: report "library unchanged" and stop.
@@ -77,6 +88,12 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    prints one JSON line and exits 1 on a problem: then report its `problems` and stop, nothing
    is pushed and the branch keeps the last good index. Its `notes` (the packed database over
    45 MB: GitHub warns at 50 MB and refuses 100 MB) go into the report.
+   **5a. Compare with the index it replaces** (#823). `git clone --depth 1 --branch index
+   https://github.com/eliaseythorsson/cme-library $T/old` (no such branch: a first push, nothing to
+   compare), then `python3 $T/evidence_changes.py $T/old $T --bank $T/bank --out $T/changed.json`
+   (`--bank` again for a private bank whose clone is there). Where `why.lost`, `rows_gone` or
+   `documents_gone` is not 0, look at those pages in `changed.json` and say what each is; text that
+   is truly gone stops the push.
 6. **Push to `index`**, keeping the way back. The branch holds one commit with those four
    files, and the push replaces it, so first move the tag `index-previous` to the commit about
    to be replaced (one tag, moved each time; the first time it is made):
@@ -93,13 +110,26 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    **The way back**, only when the owner asks for it: `gh api -X PATCH
    repos/eliaseythorsson/cme-library/git/refs/heads/index -f sha=<the tag's commit> -F
    force=true` puts the branch on the index before this push.
+   **6a. Read the articles just added** (#799), where step 1 found the private bank: follow
+   `docs/article-pass.md` with the library folder as `X`, at most 10 documents. The `points` that
+   `select` prints are those a new guideline was linked to: they go through
+   `docs/passage-claims-pass.md` (its steps 3 to 8, tier 1), into the same clone and the same push.
+   Without the private bank, or for the documents after the tenth: nothing is written and nothing is
+   lost, as `select` lists them again for the weekly task. Never the public bank.
 7. **Report** (counts and names, never wording): each new document of step 2a in a line: file,
-   type, specialty, where it is linked, its new name and folder; the `duplicates` and `same_article_as` pairs, neither
+   type, specialty, where it is linked, its new name and folder, and its claims (step 6a: filed,
+   dropped, left out, or held or waiting and why); the `duplicates` and `same_article_as` pairs, neither
    touched; the `no_text` files, to replace; any `retracted`. Then **one question for each file of
    `ask_owner`**: is it a guideline, product text, trial, systematic review, review or teaching
    article? His answer: `library_records.py set <library folder> --file "<file>" --type <type>`
-   (a guideline with its `--tag`), and steps 3 to 6 again. No answer leaves it as it is. He is
-   asked nothing else about a new document. Then: documents indexed; the summary's `check` (files
+   (a guideline with its `--tag`), and steps 3 to 6 again. `set` changes the record only. Is the new
+   type a lower one (a guideline that is a review), and the private bank may hold claims from the
+   file, say it through `library_correct.py` too (fetched into `T` with `article_watch.py`;
+   `docs/article-pass.md`, "When the owner corrects a document"): else those claims keep the higher tier. No answer leaves it as it is. He is
+   asked nothing else about a new document. Then: what changed since the last index (`why`, `claims`
+   and `claims_closer`: claims on changed pages, to be read again, their ids in
+   `$T/changed.json`); the summary's `text` (signs, corrections shown and `unplaced`, pages with
+   `missing` running text, `unsurveyed`); documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document;
    documents with characters lost at extraction before a number, unreadable passages left out
    or a row with a lost character, #684; documents with a tag and no year, to rename or give

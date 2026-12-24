@@ -36,8 +36,9 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--row KEY=ID…]… [--top N] [--full]` |
 | `evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…` |
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
+| `bank --work W [--bring \| --export FILE \| --copy-to OWNER/NAME \| --switch OWNER/NAME \| --drop-page]` |
 | `claims --work W [--plan PLAN] [--fetched]` |
-| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index` |
+| `claims-search --work W --find WORDS… [--item N] [--subtopic S] \| --index \| --used ID WHY…` |
 | `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
 | `verify --work W --store CHECK` |

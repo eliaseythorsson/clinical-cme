@@ -33,8 +33,9 @@ the top of its part what it does.
 
 1. **Source records.** `sources.json`: for each tag the title, body, year and https address, each
    address checked to be the guideline itself. `skip.json`: documents a newer edition replaces.
-   `notices.jsonl`: corrections printed elsewhere in a document, and signs that may be lost, each
-   with the page they concern.
+   `notices.jsonl`: what a run itself finds on a page and the index does not show. Corrections
+   printed elsewhere in a document and signs that may be lost stand with their page in an index
+   built since #823 (`docs/personal-library.md`).
 2. `$RUN/run.json`: `index` (the folder with `library.db`, branch `index` of `cme-library`, unpacked),
    `bank` (a fresh clone of the bank), `sources`, `skip`. Then `$TOOL split-index $RUN`: many agents
    open one small index each instead of the whole.
@@ -49,8 +50,14 @@ the top of its part what it does.
    keep two or three ids back for the end, since the last parts need reviewers who have not seen
    them.
 5. **Transcribers** ([transcriber.md](whole-pass/transcriber.md)) turn the pages whose tables and
-   figures the text lost into text. `$TOOL pictures-units $RUN pic01` makes a batch of those that are
-   checked, once the documents' text batches are done.
+   figures the text lost into text, and a second one checks each page against its picture. Start them
+   first: `batch` puts pages on their list that print a caption and not its table or figure
+   (`$TOOL pictures-captions $RUN <batch>` does it for a batch made earlier), and **a part is not
+   handed out to a reader while one of its listed pages is not checked**. `status` and a `WAIT` name
+   the pages that hold parts back, also those whose picture is missing: fetch these. A page that
+   nobody needs gets a file that says `NOTHING CLINICAL`.
+   `$TOOL pictures-units $RUN pic01` makes a batch of those that are checked, once the documents'
+   text batches are done, each table with the running text of its page and the pages beside it.
    `pictures-left` names pages that readers reported and nobody has judged, `pictures-figures`
    transcriptions to look at again.
 6. `$TOOL status $RUN` shows where it stands: `parts`, `settled`, and the jobs waiting by role.
@@ -82,8 +89,13 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
 12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
     proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
-13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left, and each `OVERWRITTEN` line is read.
-    Then the same with `--write`.
+13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left: a claim corrected twice in different ways
+    is merged by a reader, never overwritten. What its writer alone has seen is compared with the old
+    text by another agent ([comparing.md](whole-pass/comparing.md)). Read each `TWIN GONE` line: the
+    claim that stood for two was dropped, so the other comes back (`"keep": true`) or is dropped
+    too. `DROPPED BEFORE` names a correction of a claim that is already dropped: it stays dropped.
+    `todo/owner_signed.jsonl` lists what was proposed for signed claims: the owner's to decide. Then
+    the same with `--write`.
 14. **The trial filing**: `$TOOL close $RUN <batch> --useful-first --bank <clone of the private
     bank>`. It files the batch into a throwaway copy of the bank, twice (as the bank is, and with the
     bank changed since the batch was judged), and runs the bank's `check.py` each time. Only at 0
