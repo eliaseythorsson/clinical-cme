@@ -21,9 +21,9 @@ from test_work_folder import rnd  # noqa: F401  (the fixture)
 # ---------------------------------------------------------------- what the claim may do
 
 
-def may(standing, **fields):
+def may(standing, signed_only=False, **fields):
     c = cme.claim_record(bank_claim("c1", tier=3, standing=standing, **fields))
-    u = cme.claim_uses(cme.new_bank([c]), "c1")
+    u = cme.claim_uses(cme.new_bank([c]), "c1", signed_only=signed_only)
     marks = "".join(k[0].upper() if u[k] else "-" for k in ("key", "teach", "card"))
     return marks, u["why"], cme.claim_card_waits(cme.new_bank([c]), "c1")
 
@@ -51,8 +51,10 @@ def test_a_review_found_on_the_web_keeps_its_rules():
 def test_an_endorsed_figure_needs_its_own_rule_and_no_second_source(fields):
     marks, why, waits = may("checked", endorsed=True, **fields)
     assert marks == "---" and any("second, independent source" in w for w in why) and not waits
-    marks, why, waits = may("corroborated", endorsed=True, **fields)
-    assert marks == "---" and waits is True  # the signature is all it lacks
+    # two readings that agree stand where a signature does (#840)
+    assert may("corroborated", endorsed=True, **fields)[0] == "KTC"
+    marks, why, waits = may("corroborated", signed_only=True, endorsed=True, **fields)
+    assert marks == "---" and waits is True  # required: the signature is all it lacks
     assert not any("independent source" in w for w in why)
     assert may("signed", endorsed=True, **fields)[0] == "KTC"
 
@@ -70,11 +72,18 @@ def test_an_unsigned_figure_of_an_endorsed_review_waits_and_is_not_marked_unsign
     # the owner's setting for unsigned cards (#756) takes no figure that may not be taught
     b1 = bank("b1", "corroborated", kind="dose", tier=3, type="review", endorsed=True)
     pool = cme.new_bank([cme.claim_record({k: v for k, v in b1.items() if k != "uses"})])
-    b1["uses"] = cme.claim_uses(pool, "b1")
-    assert cme.claim_card_unsigned(pool, "b1") is False
-    text = compose_one_card(tmp_path / "a", [b1], plan_claims=[b1])
+    b1["uses"] = cme.claim_uses(pool, "b1", signed_only=True)
+    text = compose_one_card(tmp_path / "a", [b1], plan_claims=[b1], signed_only=True)
     v = cme.card_verdict(text, "widget/tuning/0")
     assert v["verdict"] == "waiting" and "unsigned" not in v
+    # read once only, it is neither taught nor carded, whoever chose the review (#840)
+    once = dict(b1, standing="checked")
+    pool = cme.new_bank([cme.claim_record({k: v for k, v in once.items() if k != "uses"})])
+    once["uses"] = cme.claim_uses(pool, "b1")
+    assert not any(once["uses"][k] for k in ("key", "teach", "card"))
+    assert cme.claim_card_unsigned(pool, "b1") is False
+    text = compose_one_card(tmp_path / "b", [once], plan_claims=[once])
+    assert "unsigned" not in cme.card_verdict(text, "widget/tuning/0")
 
 
 def test_an_author_cannot_endorse_a_claim_of_its_own(tmp_path):

@@ -274,6 +274,11 @@ LEDGER_OPTIONAL = {
 # made, round, signed, doubt}: a newer engine takes the mark off once the claims are signed and
 # sets the card aside when one is in doubt; an older engine carries the list and does neither, so
 # the mark stays on the card.
+# `cards_reread`: the cards on a figure that one helper has read in its source (#773,
+# card_readings.py), each {card, round, since, tries, form, form_by, read, released}: a newer engine
+# hands them to the next round's checker and releases those two agree on; an older one carries the list.
+# `figure_forms`: what this learner's rounds read of the figures in bank claims (#840, readings.py),
+# {claim id: {form, said, by, date}}: digests only; an older engine carries it.
 # `cards_to_sign`: the cards released on claims no physician had signed (cards.py), each {fact, claims,
 # round, made, signed, found}: a newer engine tells the page when one is signed; an older one does not.
 # `page_link`: the learner's page's own address, for the page file; an older engine carries it.
@@ -297,6 +302,8 @@ LEDGER_CARRIED = {
     "network": dict,
     "cards_waiting": list,
     "cards_unsigned": list,
+    "cards_reread": list,
+    "figure_forms": dict,
     "listening": dict,
     PAST_NOTES: list,
     BLUEPRINT_FILE: str,

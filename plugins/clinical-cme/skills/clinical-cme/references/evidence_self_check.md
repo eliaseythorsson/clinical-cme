@@ -20,5 +20,8 @@ lines to its `## Cards` section the same way. This is for a part that has **no e
 Where a file exists, its list is not run again: search only for what the answers raise
 (`grading.md` §1).
 
+A card on a dose, a threshold or another figure needs a second helper's reading as well: without
+helpers it is kept back, and no answer is marked down for such a figure alone.
+
 Figures follow the same rule: the examiner searches for a figure only once the part's answers are
 in, by the routes and the verification of `evidence_figures.md` (`feedback_live.md` §2, Figures).

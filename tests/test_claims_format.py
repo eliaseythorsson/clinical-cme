@@ -352,10 +352,11 @@ WALKTHROUGHS = [
 ]
 
 
-def table(bank):
+def table(bank, signed_only=True):
+    """The bank as a learner who requires signatures may use it (#840), or any other."""
     out = []
     for c in bank["claims"]:
-        u = cme.claim_uses(bank, c["id"])
+        u = cme.claim_uses(bank, c["id"], signed_only=signed_only)
         marks = (
             ("K" if u["key"] else "-") + ("T" if u["teach"] else "-") + ("C" if u["card"] else "-")
         )
@@ -408,6 +409,58 @@ def test_a_title_differing_in_more_than_punctuation_is_another_source():
     assert "No claim depended on it" in bank["log"][0]["text"]
 
 
+def test_two_agreeing_readings_are_enough_for_a_dose():
+    """#840, for a learner who does not require signatures: the walkthroughs of a dose again."""
+    steps = dict(WALKTHROUGHS)
+    bank = seed()
+    for (action, *_), after in zip(steps["a dose"], ("corroborated:KTC", "signed:KTC")):
+        bank = cme.claims_reduce(bank, action, clinicians=CLINICIANS)
+        assert "G2:" + after in table(bank, signed_only=False).split()
+    bank, seen = seed(), []
+    next(c for c in bank["claims"] if c["id"] == "N1").update(N1_SOURCE)
+    for action, *_ in steps["a dose with no guideline"]:
+        bank = cme.claims_reduce(bank, action, clinicians=CLINICIANS)
+        seen.append([x for x in table(bank, signed_only=False).split() if x.startswith("N")])
+    assert seen == [  # tier 3: nothing without its second source (#796), then no signature needed
+        ["N1:corroborated:---"],
+        ["N1:corroborated:---", "N2:checked:---"],
+        ["N1:corroborated:---", "N2:corroborated:---"],
+        ["N1:corroborated:KTC", "N2:corroborated:KTC"],
+        ["N1:signed:KTC", "N2:corroborated:KTC"],
+    ]
+
+
+@pytest.mark.parametrize("kind", ["dose", "threshold"])
+def test_one_reading_a_dispute_or_another_reading_releases_no_figure(kind):
+    """The safety property of #840: nobody has signed, and anything less than two separate readings
+    that agree, or any objection, leaves the claim off cards and keys."""
+
+    def uses(*steps, who=None, **fields):
+        bank = cme.new_bank([cme.claim_record(claim("F1", kind=kind, fact="f", **fields), "anna")])
+        for step in steps:
+            bank = cme.claims_reduce(bank, step, clinicians=CLINICIANS)
+        got = cme.claim_uses(bank, "F1", who)
+        return got["key"], got["card"]
+
+    agree, again = corroborate("bjorn", "F1"), corroborate("carla", "F1")
+    differ = {"type": "contradict", "who": "dora", "id": "F1", "says": "another figure"}
+    dispute = {"type": "dispute", "who": "dora", "id": "F1"}
+    assert uses(agree) == (True, True)
+    assert uses() == (False, False)  # its writer alone
+    assert uses(corroborate("anna", "F1")) == (False, False)  # the writer twice
+    assert uses(differ) == uses(agree, differ) == uses(agree, again, differ) == (False, False)
+    assert uses(differ, agree) == uses(differ, agree, who="bjorn") == (False, False)
+    assert uses(agree, dispute) == (False, False)
+    assert uses(agree, review("F1", agree=False)) == (False, False)
+    assert uses(agree, standing="lapsed") == uses(agree, standing="withdrawn") == (False, False)
+    assert uses(agree, review("F1")) == (True, True)
+    # demoted: signed once, then read differently more often: not even for a round that agrees
+    signed = {"standing": "contested", "signed": "2026-12-01"}
+    assert uses(agree, who="bjorn", **signed) == (False, False)
+    settled = uses(differ, review("F1"))
+    assert settled == (True, True)  # a physician settles it
+
+
 def test_why_a_claim_may_not_carry_a_key():
     bank = seed()
     assert cme.claim_uses(bank, "G2")["why"] == [
@@ -418,13 +471,15 @@ def test_why_a_claim_may_not_carry_a_key():
         in (cme.claim_uses(bank, "N1")["why"])
     )
     bank = cme.claims_reduce(bank, corroborate("bjorn", "G2"))
-    assert cme.claim_uses(bank, "G2")["why"] == [
+    assert cme.claim_uses(bank, "G2")["why"] == []  # two readings agree (#840)
+    assert cme.claim_uses(bank, "G2", signed_only=True)["why"] == [
         "a dose or threshold is keyed and carded only once a physician has signed it"
     ]
 
 
 def test_a_figure_under_an_ungated_kind_needs_a_signature_as_a_threshold_does():
-    """#513: a cut-off filed as a recommendation is keyed only once signed, whatever its label;
+    """#513: a cut-off filed as a recommendation is keyed only once signed, whatever its label, for
+    a learner who requires signatures (#840);
     the screen is the one check.py copies (claim_needs_signature)."""
     cut = "Colchicine is avoided for a gout flare when creatinine clearance is below 30 mL/min."
     plain = "Colchicine should not be given for a gout flare with a strong CYP3A4 inhibitor."
@@ -440,7 +495,8 @@ def test_a_figure_under_an_ungated_kind_needs_a_signature_as_a_threshold_does():
     for cid in ("F1", "F2"):
         bank = cme.claims_reduce(bank, corroborate("bjorn", cid))
     assert cme.claim_uses(bank, "F2")["key"] is True
-    uses = cme.claim_uses(bank, "F1")
+    assert cme.claim_uses(bank, "F1")["key"] is True  # two readings agree (#840)
+    uses = cme.claim_uses(bank, "F1", signed_only=True)
     assert uses["key"] is False and uses["teach"] is True
     assert uses["why"] == [
         "a figure in a recommendation claim (a possible dose or cut-off) is keyed and carded "

@@ -157,7 +157,12 @@ def test_what_a_claim_may_do_once_confirmed():
     assert cme.claims_if_confirmed(bank, "k", RND, cme.parse_date(DAY))["key"] is True
     assert cme.claims_if_confirmed(bank, "x", RND, cme.parse_date(DAY))["key"] is True
     dose = cme.claims_if_confirmed(bank, "d", RND, cme.parse_date(DAY))
-    assert dose["key"] is False and dose["teach"] is True  # a dose: keyed only once signed
+    assert dose["key"] is True and dose["card"] is True  # a second reading that agrees (#840)
+    dose = cme.claims_if_confirmed(bank, "d", RND, cme.parse_date(DAY), signed_only=True)
+    assert dose["key"] is False and dose["teach"] is True  # signatures required: once signed
+    rows[1]["kind"] = "dose"  # contested: only a physician settles a dose (#840)
+    bank = record_bank(rows)
+    assert cme.claims_if_confirmed(bank, "x", RND, cme.parse_date(DAY))["key"] is False
 
 
 # ---------------------------------------------------------------- the command

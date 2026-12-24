@@ -7,15 +7,15 @@ import json
 import os
 import re
 
-from .cards import cards_still_waiting, cards_unsigned, deck_deleted, deck_ledger
+from .cards import PLAIN, cards_still_waiting, cards_unsigned, deck_deleted, deck_ledger
 from .claims_format import (
     CLAIM_ID_RE,
-    CLAIM_NEEDS_SIGNATURE,
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
     claim_ahead,
     claim_at_key,
     claim_at_ok,
+    claim_needs_signature,
     claim_signature_key,
     claim_subtopic,
     claim_uses,
@@ -24,6 +24,7 @@ from .claims_format import (
 from .constants import CLAIMS_BANK_DIR
 from .layout import deck_home
 from .page import ARTIFACT_LINK
+from .usage import signed_only
 from .utilities import die, now_ts
 
 # ---------------------------------------------------------------- the owner's signatures (issue #427)
@@ -108,11 +109,16 @@ def claims_signing(st):
 
 
 def unsigned_cards(st):
-    """Whether this learner's own deck may take a card on a dose or threshold no physician has
-    signed yet, marked UNSIGNED (issue #756, ADR 0033): `config.unsigned_cards` set to true (missing,
-    null or anything else: no) by a learner with a signing page, the owner. The one reader of the
-    setting; nothing turns it on but the owner's own word."""
-    return (st.get("config") or {}).get("unsigned_cards") is True and claims_signing(st) is not None
+    """Whether a card on a dose, threshold or figure no physician has signed carries UNSIGNED in its
+    own text (issue #756, ADR 0033), beside its source line, which always says so (#840):
+    `config.unsigned_cards` set to true (missing, null or anything else: no) by a learner with a
+    signing page, the owner, who does not require signatures. The one reader of the setting;
+    nothing turns it on but the owner's own word."""
+    return (
+        (st.get("config") or {}).get("unsigned_cards") is True
+        and claims_signing(st) is not None
+        and not signed_only(st)
+    )
 
 
 # a claim that passed its source check and that nobody has read differently
@@ -120,15 +126,15 @@ CLAIM_UNSIGNED_STANDINGS = ("checked", "corroborated")
 
 
 def claim_card_unsigned(bank, cid):
-    """Whether claim `cid`, on which a card waits for a signature (#711), is sound but for it, so
-    that the owner's own deck may take the card marked UNSIGNED (#756): a dose or a threshold (a
-    figure under another kind keeps waiting), read against its source and by nobody differently,
-    with the second source a tier 3 one needs and no open dispute. Never what a key may rest on:
-    `claim_uses` alone says that."""
+    """Whether claim `cid`, on which a card that two readings agreed on waits, is still sound but
+    for a signature, so that the card may be released without one (#756, #840): a dose, a threshold
+    or a figure under another kind, read against its source and by nobody differently, with the
+    second source a tier 3 one needs and no open dispute. Whether two readings agreed is not read
+    here: a waiting card's entry says it (`reread`), a round's own claim its checks."""
     c = next((x for x in bank["claims"] if x["id"] == cid), None)
     return bool(
         c
-        and c.get("kind") in CLAIM_NEEDS_SIGNATURE
+        and claim_needs_signature(c)
         and c.get("standing") in CLAIM_UNSIGNED_STANDINGS
         and not c.get("dispute")
         and claim_uses(bank, cid)["teach"]
@@ -469,7 +475,10 @@ def cards_unsigned_at_close(st, sid):
     held = [
         e
         for e in cards_unsigned(st)
-        if not e.get("signed") and not e.get("doubt") and e["fact"] not in gone
+        if not e.get("signed")
+        and not e.get("doubt")
+        and not e.get(PLAIN)  # its source line says it, and nothing is asked of anyone (#840)
+        and e["fact"] not in gone
     ]
     if not held:
         return None
@@ -504,6 +513,10 @@ def cards_waiting_at_close(st, sid):
             new,
         )
     )
+    # nobody has to sign: a later round's reading that agrees releases them as well (#840)
+    also = (
+        "" if signed_only(st) else " A later reading of the source that agrees releases them too."
+    )
     slug = claims_signing(st)
     if slug:
         link = ARTIFACT_LINK % slug
@@ -512,12 +525,12 @@ def cards_waiting_at_close(st, sid):
             "new": new,
             "sign": {"page": slug, "link": link},
             "line": "%s: sign those claims on your signing page (%s), and the next round "
-            "prepared after it releases them with its cards." % (head, link),
+            "prepared after it releases them with its cards.%s" % (head, link, also),
         }
     return {
         "count": n,
         "new": new,
         "sign": {"bank": "the claims bank"},
         "line": "%s: once a physician signs those claims in the claims bank, a later round "
-        "releases them with its cards." % head,
+        "releases them with its cards.%s" % (head, also),
     }

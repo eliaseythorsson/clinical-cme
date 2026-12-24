@@ -8,6 +8,7 @@ import os
 import shutil
 
 from .blueprint import bp_live_topics, bp_topics
+from .card_readings import hold_unread
 from .cards import (
     CARD_SHAPE,
     anki_text,
@@ -564,6 +565,11 @@ def _release_warnings(problems, counts, twice):
             "%d card(s) not released: dropped by the source check or without a verdict"
             % (counts["dropped"] + counts["unchecked"])
         )
+    if counts.get("second_reading"):
+        warnings.append(
+            "%d card(s) on a dose, a threshold or another figure wait for a second helper to read it "
+            "in its source, with the next round" % counts["second_reading"]
+        )
     if twice:
         warnings.append(
             "%d card(s) were not released: their fact key is on a card released earlier in this "
@@ -571,6 +577,12 @@ def _release_warnings(problems, counts, twice):
             "rule 13)" % twice
         )
     return warnings
+
+
+def _read_twice(st, sid, released, counts, today):
+    """(the cards that may go, the counts): one on a figure waits for a second reader (#773)."""
+    released, held = hold_unread(st, sid, released, lambda c: False, today, again=False)
+    return released, dict(counts, second_reading=held, released=len(released)) if held else counts
 
 
 def _send_cards(work, info, st, sid, released, deck, today, out):
@@ -631,6 +643,7 @@ def cmd_finish_backfill(args):
         die(
             "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
         )
+    released, counts = _read_twice(st, BACKFILL_ID, released, counts, today)
     warnings = _release_warnings(problems, counts, twice)
     st["card_backfill"] = {
         "date": iso(today),
@@ -975,6 +988,7 @@ def finish_fact_gaps(args, today, work, info, st, plan):
         die(
             "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
         )
+    released, counts = _read_twice(st, FACT_GAPS_ID, released, counts, today)
     # a gap closes when it is still open as the plan saw it, still fact-only, and every item the
     # plan gave for it has a card released now
     carded = {}

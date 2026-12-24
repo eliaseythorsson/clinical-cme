@@ -17,7 +17,7 @@ and review documents the learner opens, `data/blueprint.json` (below) when they 
 the card files (`deck.md`), and the ledger when the learner exports.
 
 ```json
-{"schema": 1, "page_version": "6.0.3", "gen": 14, "updated": "2026-11-20",
+{"schema": 1, "page_version": "6.0.4", "gen": 14, "updated": "2026-11-20",
  "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
  "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
  "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],

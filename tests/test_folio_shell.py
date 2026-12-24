@@ -125,6 +125,10 @@ def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
             ("      if (!honest(url)) return esc(part);\n", ""),
             ("esc, honest, clozeHTML", "esc, clozeHTML"),
         ],
+        "deck-comforts": [
+            ("      if (c.signed === false) back += \" — No physician has signed this fact.\";      // #840: as the source line says\n", ""),
+            ("      else if (c.signed && c.signed.on) back += ` — Signed by a physician, ${text(c.signed.on)}.`;\n", ""),
+        ],
         "deck-signing": [(" && DeckCore.honest(String(u)) ?", " ?")],
     }  # fmt: skip
     with open(os.path.join(SKILL, "templates", "deck.html"), encoding="utf-8") as fh:
@@ -175,7 +179,7 @@ def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.0.3">' in html
+    assert '<meta name="cme-page-version" content="6.0.4">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 
