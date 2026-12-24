@@ -101,6 +101,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new
     files, asks the session what it cannot tell, links them to points; part of "update the
     library" (`docs/tasks/library-update.md`). It loads `passage_common.py`
+  - `library_names.py` — names those documents and sorts them into folders by specialty, with a
+    record of each run and `undo` (#798); it loads `library_records.py`
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)

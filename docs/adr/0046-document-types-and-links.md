@@ -3,7 +3,7 @@
 The evidence library was built for guidelines: a file was named after the tag a decision point
 cites, and every claim from it was tier 1. Good reviews, teaching articles and trials are now
 library documents too (spec #793), and nothing said which was which, nor which decision a document
-without a cited tag answers. Decided with issue #797; decision 3 (names and folders) follows in #798.
+without a cited tag answers. Decided with issues #797 and #798.
 
 ## Decision
 
@@ -29,6 +29,13 @@ without a cited tag answers. Decided with issue #797; decision 3 (names and fold
   record of empty points) ask it. An edition replaced on record is no linked source.
 - **A pass over guidelines reads tier 1 only.** A linked article is a source of its point and is
   read by the pass for articles (#799), not by the one that writes tier 1 claims.
+- **Names and folders (#798).** A new article is named `<journal or series> <short title> <year>`, a
+  new guideline by its tag, and every document lies in one folder by specialty, the blueprint's
+  domains. A document that was there before its folder had records keeps its file name. The model's
+  kept reading and the "checked" mark move with the file; the other answers are kept by the
+  document's hash. A run is on record before its first move, so it can be finished or undone;
+  nothing is overwritten or deleted, and a file the owner has moved since is left there. The
+  owner's own files move for the first time only by a plan he was shown.
 - **A folder with no records builds as before**: nothing here is needed by a learner who does not
   use it.
 
