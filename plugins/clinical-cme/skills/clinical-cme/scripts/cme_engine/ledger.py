@@ -242,6 +242,7 @@ LEDGER_SHAPE = (
 # from the first save that releases a card: the author's list of facts not to write again.
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
+# `deck.waits_sent`: a checksum of cards/to_sign.json as last sent (signatures.py, #841).
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
 LEDGER_OPTIONAL = {
     "content_gen": int,

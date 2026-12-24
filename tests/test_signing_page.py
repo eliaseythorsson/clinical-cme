@@ -451,15 +451,13 @@ def test_an_entry_undone_in_another_window_is_not_written_again(tmp_path):
     import sample
 
     files, db = sample.sample("sign", folio.DAY)
-    path, left = "signatures/" + old["id"], []
+    path = "signatures/" + old["id"]
     db[path] = old
-    for wait in (900, 1500, 2100, 2700, 3300, 3900, 4500):
+    for wait in (600, 900, 1200, 1500, 1800):  # one card is changed at 1500, both at 2100
         acts = [{"wait": wait}, {"remove": path}, {"wait": 60000}]
         spec = dict(extra=files, db=db, owner=True, hash="cards", latency=300, load=0)
         out = folio.run(tmp_path, acts, strict=False, **spec)
-        if entries(out) or traces(out):
-            left.append(wait)
-    assert len(left) <= 1, left
+        assert not entries(out) and not traces(out), wait
 
 
 @pytest.mark.parametrize("act", ["sign", "withdraw"])
@@ -508,9 +506,8 @@ def waiting_ledger(bank="page", **config):
 @pytest.mark.parametrize("bank", ["page", "made-up/bank"])
 def test_the_claims_cards_wait_for_are_sent_to_the_page_wherever_the_bank_lies(tmp_path, bank):
     st, day = waiting_ledger(bank)
-    deck = {"summary": None}
 
-    def send(name):
+    def send(name, deck=None):
         os.makedirs(tmp_path / name)
         cme.write_deck(str(tmp_path / name), {}, st, "S0001", [], deck, day)
         cards = tmp_path / name / "publish" / "cards"
@@ -523,7 +520,7 @@ def test_the_claims_cards_wait_for_are_sent_to_the_page_wherever_the_bank_lies(t
     assert own["waits"] is True and own["answers"] == [{"id": "w3", "point": POINT}]
     assert "to_sign.json" not in send("b")  # nothing new to say
     st["cards_waiting"] = []
-    sent = send("c")
+    sent = send("c", {"summary": None})
     assert sent["to_sign.json"]["claims"] == [] and "waits" not in sent["index.json"]["signing_own"]
 
 
@@ -627,7 +624,7 @@ def test_a_list_that_is_not_the_one_counted_is_not_carried(tmp_path):
     path = cme.claims_signed_file(w.path)
     with open(path, encoding="utf-8") as fh:
         doc = json.load(fh)
-    doc["deck"]["signatures"].pop()
+    doc["deck"]["signatures"].pop(0)  # the objection left would hold a claim back, not travel
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh)
     assert cme.signatures_to_carry(w.path, st) is None
