@@ -139,6 +139,10 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    this audit's reading of it, a disagreeing reading or a signature after it), then `check.py` and the tests; the same PR. Its
    `no_point` ids (filed with no decision point: a blueprint gap) go on report line 3 for the
    owner, with the counts (`filed`, `failed`, `disputed_read`).
+   Then the claims due to be read again after a correction or a retraction (#807;
+   `docs/article-watch.md`, "Read again"), where the bank has `passes/reread.jsonl`: the audit
+   reader reads each before the sample, with the notice, and its readings go into
+   `$B/audit_readings.jsonl`.
 1. `python3 tools/audit.py sample --n 60 --seed $TODAY --out $B/audit_sample.json --date $TODAY`.
    It prints ids and counts only. Of the 60, 20 are doses and 20 thresholds until 72 of each have been
    read (#756), and at least 5 are of tier 2 or 3 while the bank has as many (#806); the size stays 60.
