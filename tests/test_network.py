@@ -22,7 +22,7 @@ from test_store import Device, ledger
 from test_websites import SiteWork, plugin
 
 DAY = "2026-12-01"
-TOLD = {"on": "2026-11-01", "step": None, "offered": True}
+TOLD = {"on": "2026-11-01", "session": None, "offered": True}
 LISTED = ["www.alpha-society.org", "beta-agency.eu", "*.gamma-journal.com"]
 
 
@@ -533,7 +533,7 @@ def test_bad_inner_types_do_not_crash_the_close(tmp_path):
         "declined": "beta-agency.eu",
         "suggested": {"on": 3, "sites": "beta-agency.eu"},
     }
-    st["websites_told"] = {"on": 7, "step": ["x"], "offered": "no"}
+    st["websites_told"] = {"on": 7, "session": ["x"], "offered": "no"}
     w.write_ledger(st)
     w.open(today=DAY)
     w.save_round(DAY)

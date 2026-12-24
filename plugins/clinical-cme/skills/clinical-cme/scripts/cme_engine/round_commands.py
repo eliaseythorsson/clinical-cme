@@ -1201,7 +1201,7 @@ def cmd_close(args):
     ):
         fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
     take_network(work, info, st, today, "round", sid)  # the round's fetches (#670)
-    offer = websites_offer(st, today, info)  # the websites' setup, offered once (#599)
+    offer = websites_offer(st, today, sid)  # the websites' setup, offered once (#599)
     if offer:
         res["websites_offer"] = offer
     # sites to add to Allowed websites, at most once a week, never beside that offer

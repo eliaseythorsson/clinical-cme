@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-from .store import NEUTRAL, commit, step_now
+from .store import NEUTRAL, commit
 from .utilities import die, iso, load_json_arg, today_from
 from .work import current_ledger, job
 
@@ -154,7 +154,7 @@ def websites_status(st, path=None):
     return None
 
 
-WEBSITES_TOLD = "websites_told"  # the ledger: {"on", "step", "offered"}, the close that offered it
+WEBSITES_TOLD = "websites_told"  # the ledger: {"on", "session", "offered"}: whose close said it
 
 
 def websites_said(st):
@@ -171,20 +171,18 @@ def websites_to_say(st, path=None):
     return websites_status(st, path) if begun and websites_said(st) else None
 
 
-def websites_offer(st, today, info):
-    """The close's offer of the setup ({"line"}), once, or None; notes in the ledger that this
-    close has passed (WEBSITES_TOLD). The same close run again gives the same answer, unless the
+def websites_offer(st, today, sid):
+    """The close's offer of the setup ({"line"}), once, or None; notes in the ledger that the
+    close of round `sid` has passed (WEBSITES_TOLD). The same close run again gives the same answer, unless the
     learner has begun or declined the setup since."""
-    step = step_now(info)
-    token = step["token"] if step else None
     told = st.get(WEBSITES_TOLD) if isinstance(st.get(WEBSITES_TOLD), dict) else None
-    if told and not (token and told.get("step") == token and told.get("offered")):
+    if told and not (told.get("session") == sid and told.get("offered")):
         return None
     cfg = st["config"]
     entries = websites_entries()
     due = bool(entries) and cfg.get("websites_reminder") is not False
     due = due and not isinstance(cfg.get("websites"), dict)
-    st[WEBSITES_TOLD] = {"on": iso(today), "step": token, "offered": due or bool(told)}
+    st[WEBSITES_TOLD] = {"on": iso(today), "session": sid, "offered": due or bool(told)}
     return {"line": WEBSITES_OFFER_SAY % len(entries)} if due else None
 
 

@@ -227,7 +227,7 @@ def set_in_store(nxt, **changes):  # noqa: F811
     st["config"]["websites_reminder"] = changes.get("reminder", True)
     st.pop("websites_told", None)
     if changes.get("told"):
-        st["websites_told"] = {"on": "2026-11-01", "step": None, "offered": True}
+        st["websites_told"] = {"on": "2026-11-01", "session": None, "offered": True}
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(st, fh)
 

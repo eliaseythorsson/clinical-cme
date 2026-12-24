@@ -506,7 +506,7 @@ COMMANDS = (
         "one line of the "
         "closing message. Prints `websites_offer` (`line`) once, at the learner's first close, or the "
         "next one of a learner with rounds behind them: the setup of the websites (#599), unless they "
-        "began or declined it; the ledger's `websites_told` (`on`, `step`, `offered`) notes the close, and the "
+        "began or declined it; the ledger's `websites_told` (`on`, `session`, `offered`) notes the close, and the "
         "same close run again prints it again. Files the round's `usage`, the engine's counts so far "
         "(`state_usage.md` §1.3). The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
         "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), "
