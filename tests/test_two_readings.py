@@ -882,6 +882,22 @@ def test_a_second_source_whose_figure_was_read_differently_now_corroborates_noth
         assert (got["key"], got["card"]) == (stands, stands), why
 
 
+def test_neither_the_other_claim_nor_the_judgement_may_rest_on_a_missing_reading():
+    one, two = two_reviews()
+    whole = {"id": "qc1", "verdict": "confirmed"}
+    missing = {"id": "qc3", "verdict": "confirmed", "one_reading": "reading"}
+
+    def key(bank, new, *lines):
+        return cme.checks_uses(bank, new, {v["id"]: v for v in lines}, "2026-12-24")["qc1"]["key"]
+
+    held = {"qc3": dict(two, standing="corroborated")}  # confirmed by an earlier round
+    judged = dict(whole, same_as="qc3")
+    assert key({}, [one, two], judged, {"id": "qc3", "verdict": "confirmed"}) is True
+    assert key({}, [one, two], judged, missing) is False  # the other's own figure was read once
+    assert key(held, [one], judged, missing) is True  # the bank's word on it stands
+    assert key(held, [one], whole, dict(missing, same_as="qc1")) is False  # judged unread
+
+
 def test_a_tier_3_figure_read_once_is_taught_only_with_a_second_source():
     one, two = two_reviews()
     lines = {"qc1": {"id": "qc1", "verdict": "confirmed", "one_reading": "reading"}}
@@ -889,6 +905,12 @@ def test_a_tier_3_figure_read_once_is_taught_only_with_a_second_source():
     lines["qc3"] = {"id": "qc3", "verdict": "confirmed", "same_as": "qc1"}
     got = cme.checks_uses({}, [one, two], lines, "2026-12-24")["qc1"]
     assert (got["key"], got["teach"], got["card"]) == (False, True, False)
+    # the bank's own, read here with a form that does not agree: as the plan found it
+    lines["qc1"]["one_reading"] = "who"
+    for teach in (False, True):
+        said = {"key": False, "teach": teach, "card": False, "why": []}
+        held = {"qc1": dict(one, standing="corroborated", uses=said)}
+        assert cme.checks_uses(held, [], lines, "2026-12-24")["qc1"]["teach"] is teach
     tier_1 = dict(one, tier=1)
     assert cme.checks_uses({}, [tier_1], lines, "2026-12-24")["qc1"]["teach"] is True
 
