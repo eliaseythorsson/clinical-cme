@@ -26,7 +26,7 @@ claim the folder already holds. Memory only tells you where to look.
    it for). `uses` is what a claim may do as it stands (`key`, `teach`, `card`, and `why` not).
    **A claim with `reread` true is read again against its page in this round** by the claims
    checker, and once it is confirmed it may do what `if_confirmed` says: for most, **carry this
-   round's key** (a later session's agreeing reading corroborates it, ADR 0033). So rest a key on
+   round's key**. So rest a key on
    it as on a claim of your own, and cite it; if the checker finds it changed, the round comes
    back to you once. A claim with `reread` false does only what `uses` says. Never use one under
    `set_aside` (withdrawn, lapsed: ids only). A claim of the sub-topic holds for each of its
@@ -43,8 +43,8 @@ claim the folder already holds. Memory only tells you where to look.
    text), then tier 2 (a trial, a systematic review), then tier 3 (a review, an open textbook,
    a society page). A search snippet is not a fetched page; a page that did not load
    (sign-in, error, browser check) or was refused gives no claim. **Fetch** means the reader
-   your brief names, no other command that reaches the network; never go round a refusal (a
-   mirror, a cached copy): log it as `refused: <host>`.
+   your brief names, no other command that reaches the network; never go round a refusal by a
+   mirror, a cached copy or another shell command: log it as `refused: <host>`.
 3. **Write each new claim** as one JSON object per line into `claims_<part>.jsonl` in the
    output folder: `claims_questions.jsonl` for the short questions, `claims_case.jsonl` for the
    case (`Parts: all` writes both). Ids are `qc1`, `qc2` … in the first, `cc1`, `cc2` … in the
