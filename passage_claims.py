@@ -274,6 +274,8 @@ class Library:
         self.sources = ei().lf.PointSources(
             [self.docs[n] for n in sorted(self.docs)], lambda tag: self.newest(tag)
         )
+        # its list goes by position; the index of one document out of many holds a high number alone
+        self._position = {n: at for at, n in enumerate(sorted(self.docs))}
         self.by_tag = {}
         self.other = {}  # the documents that give no guideline claims (is_guideline)
         for n, d in sorted(self.docs.items()):
@@ -302,7 +304,7 @@ class Library:
     def is_guideline(self, doc):
         """Whether document `doc` may give guideline claims (tier 1): its record says guideline
         or product text, or, where it has none and waits for none, a decision's tag finds it."""
-        return self.sources.gives_guidance(doc)
+        return self.sources.gives_guidance(self._position[doc])
 
     def not_guideline(self, tag):
         """What the library holds under `tag` when that is no guideline or product text: its

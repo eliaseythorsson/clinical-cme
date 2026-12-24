@@ -212,6 +212,15 @@ def test_each_documents_own_index_answers_as_the_whole_does(run, capsys):
     assert run.json(capsys, "split-index") == {"written": 1}
 
 
+def test_the_index_of_one_document_out_of_many_opens(tmp_path):
+    docs = [("Gears 2030", 2030, ["Oil."], {}), (TAG, 2031, ["Sprocketol 5 mg daily."], {})]
+    index = make_library(tmp_path, docs, []) + "/_index"
+    layout.split_index(str(tmp_path), index)
+    for n, (tag, *_) in enumerate(docs):
+        lib = base.pc.Library(str(tmp_path / "idx" / ("D%03d" % n)), from_index=True)
+        assert lib.doc_of(tag) == n and lib.is_guideline(n)
+
+
 # ---------------------------------------------------------------- units
 
 
