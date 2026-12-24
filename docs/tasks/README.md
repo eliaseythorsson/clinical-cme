@@ -14,6 +14,10 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 | [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push: `suggested.jsonl`, branches `guideline-checks` and `task-reports`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | new lines in `suggested.jsonl`, the check results on branch `guideline-checks`, the run record on branch `task-reports`, one Claude Doc | at most one helper a list of Part A, none in Part C, 2 hours; 200 web searches a run, split in the task file (Part C first, 40; Part A 150; #500) | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read), `clinical-cme-claims` (read; push only to record an edition the owner confirms) | none | the library folder on the Mac, the bank's sources, PubMed | the records in the folder's `library.json`; the four index files on `cme-library` branch `index`, a report; a row in the bank's `successors.json` for each edition the owner confirms (#517) | none | not measured yet |
 
+A decision point proposed to the owner, and what a chat does with his answer:
+[point-proposals.md](point-proposals.md) (#808). It is a step of the weekly on the private bank, no
+task of its own.
+
 `library-update` is not scheduled. The other three are scheduled tasks in the owner's account. A task's repositories are fixed when it is made ("Making a task", below): the
 column names what each is made with. A public repository marked "not attached" is read with plain `git`.
 

@@ -154,6 +154,7 @@ MOVED = (
     "apply-mapping",  # issue #135
 )
 NEVER_IN_ENGINE = (
+    "add-point",  # issue #808
     "episode-index",
     "episode-snapshot",
     "fetch-survey",  # issue #593

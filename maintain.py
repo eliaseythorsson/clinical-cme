@@ -14,6 +14,8 @@ maintainer live here, at the repo root, and import the engine by path:
   reading-load    the reference text each role reads in a round, against its ceiling
                   (docs/reading-load.md)
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
+  add-point       one decision point more at the end of a sub-topic of the default blueprint, and
+                  nothing else changed (issue #808; docs/tasks/point-proposals.md)
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   apply-mapping   move a ledger with history onto a two-level blueprint, once (ledger_mapping.md §9)
   monthly-papers  the monthly job's papers newer than the cited guideline (issue #278; Part C of
@@ -506,6 +508,64 @@ def cmd_blueprint_md(args):
             }
         )
     )
+
+
+# ---------------------------------------------------------------- add-point (issue #808)
+
+MOST_POINTS = 5  # a sub-topic's (tests/test_default_blueprint.py)
+POINT_LINE_RE = re.compile(r"\S \[[^\[\]]+\]$")
+
+
+def md_with_point(text, sid, point):
+    """The Markdown blueprint with `point` as the last one of the sub-topic `sid`."""
+    lines, at = text.split("\n"), None
+    for n, line in enumerate(lines):
+        if at is None:
+            if re.match(r"\s+- %s\s" % re.escape(sid), line):
+                at, deep = n, len(line) - len(line.lstrip())
+        elif len(line) - len(line.lstrip()) > deep and line.strip().startswith("- "):
+            at = n
+        else:
+            break
+    if at is None:
+        cme.die("the blueprint has no sub-topic %s" % sid)
+    lines.insert(at + 1, "%s- %s" % (" " * (deep + 2), point))
+    return "\n".join(lines)
+
+
+def cmd_add_point(args):
+    """One decision point more, always the last of its sub-topic: a claim names a point by its
+    number, so none may move. Writes the Markdown and the JSON, or neither: the two must have
+    agreed, and the new blueprint less this point must be the old one, weights and aspects
+    included."""
+    md, js = (os.path.join(args.templates, "blueprint" + x) for x in (".md", ".json"))
+    try:
+        text = Path(md).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        cme.die("%s cannot be read (%s)" % (md, type(e).__name__))
+    old = cme.blueprint_from_md(text)
+    if load_object(js) != old:
+        cme.die("%s and %s do not agree: mend that first" % (md, js))
+    point, sid = " ".join(args.point.split()), args.subtopic
+    subs = cme.bp_subtopics({"blueprint": old})
+    if sid not in subs:
+        cme.die("the blueprint has no sub-topic %s" % sid)
+    if not POINT_LINE_RE.search(point):
+        cme.die("a point ends in what it rests on, in brackets: Which widget to use [Widget 2030]")
+    points = subs[sid].get("points") or []
+    if point.partition(" [")[0].casefold() in {p.partition(" [")[0].casefold() for p in points}:
+        cme.die("%s has this point already" % sid)
+    if len(points) >= MOST_POINTS:
+        cme.die("%s has %d points, the most a sub-topic may have" % (sid, len(points)))
+    text = md_with_point(text, sid, point)
+    new = cme.blueprint_from_md(text)
+    less = copy.deepcopy(new)
+    mine = less[subs[sid]["domain"]]["subtopics"][subs[sid]["topic"]][sid]
+    if (mine.get("points") or [None]).pop() != point or less != old:
+        cme.die("the point would change more than its own line: nothing was written")
+    Path(md).write_text(text, encoding="utf-8")
+    cme.save_json(new, js)
+    print(json.dumps({"ok": True, "point": "%s#%d" % (sid, len(points) + 1), "text": point}))
 
 
 # ---------------------------------------------------------------- central-checks (issue #91, ADR 0013)
@@ -1525,6 +1585,10 @@ def build_parser():
     s = command("blueprint-md", cmd_blueprint_md)
     s.add_argument("file")
     s.add_argument("--out", required=True)
+    s = command("add-point", cmd_add_point)
+    s.add_argument("--subtopic", required=True)
+    s.add_argument("--point", required=True, help="the line, what it rests on in brackets")
+    s.add_argument("--templates", default=os.path.dirname(cme.DEFAULT_BLUEPRINT_PATH))
     s = command("central-checks", cmd_central_checks)
     s.add_argument("--file")
     s.add_argument("--blueprint")

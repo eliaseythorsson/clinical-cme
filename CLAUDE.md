@@ -79,7 +79,7 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `blueprints/` — checked blueprints for other specialties (`blueprints/README.md`)
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
-    `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
+    `add-point` (#808), `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238),
     `listen-eval` (#751), `move-deck` (#791), `subjects-check` and `search-eval` (#801)
     - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
       one load shared with `maintain.py`), then `central_records.py` (the records' problems,
