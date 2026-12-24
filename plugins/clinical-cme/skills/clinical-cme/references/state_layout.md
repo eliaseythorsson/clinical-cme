@@ -145,7 +145,7 @@ verdict (`commands/testing-note.md`).
 
 `cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released
 marked UNSIGNED; `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
-`blueprint_file`: the digest of the `data/blueprint.json` last written.
+`blueprint_file`: the digest of `data/blueprint.json`. `claims_wanted`: `commands/claims-wanted.md`.
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;
 `standards_cards.md` rule 13): `{"cites": {<fact key>: {"guideline", "checked", "session",

@@ -1172,6 +1172,18 @@ COMMANDS = (
         "place of the shipped one. Writes nothing to the publish set.",
     ),
     (
+        "`claims-wanted --work W [--dismiss SUBJECT]…`",
+        "The subjects that rounds looked for in the claims bank (`claims-search`) and found nothing on "
+        "(issue #805): `subjects`, the five most frequent that the bank still has nothing on, each "
+        "`subject` and `rounds` (how many looked for it), and `answered`, how many others it has "
+        "claims on by now. It asks the bank's bundle in the work folder; without one `asked` is "
+        "false, the five are given as counted, and `run`, when it is there, is the line that brings "
+        "the bank. `--dismiss`: the subject leaves the list for good (`dismissed`), and the ledger "
+        "goes into the publish set. `save` and `close` count the subjects in the ledger's "
+        "`claims_wanted`, one a round at most, only labels of the subject list and never the words "
+        "of a search; they stay in the learner's own store, and no submission holds them.",
+    ),
+    (
         "`listen-match --work W [--focus F]… [--done J] \\| [--pick FOCUS=N]… [--doubt F]…`",
         "The Listening section's episodes for a graded round (`listening.md`; issues #238, #751). "
         "Alone: `items`, every marked item, the learner's biggest problem first (a confident "
