@@ -1059,6 +1059,8 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
                     if kept.get("type")
                     else "no type: the library's record of the source gives none"
                 )
+            elif not kept.get("type") and "rests_on" in c:
+                faults.append("no rests_on: the library's record of the source gives no type")
         if other and docs:
             keys = {ei().tag_key(docs[0].get(k)) for k in ("tag", "named") if docs[0].get(k)}
             if not keys & {ei().tag_key(tag) for tag in named_sources(near[home])}:

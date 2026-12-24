@@ -654,7 +654,11 @@ def _card_source(cited, others):
         names = list(dict.fromkeys(expert_name(c) for c in others if claim_expert(c)))
         if names:
             where = "%s in part (%s); %s" % (EXPERT_MARK, "; ".join(names), where or "source")
-    return checks_text("%s — %s" % (where or "source", cited.get("url") or ""))
+    # the address stays whole, whatever the names before it: the card links to it
+    url = "".join(str(cited.get("url") or "").split())
+    url = url.replace("<!--", "").replace("-->", "").replace("|", "%7C")
+    where, room = checks_text(where or "source"), max(CHECKS_NOTE_MAX - len(url) - 3, 100)
+    return "%s — %s" % (where if len(where) <= room else where[: room - 1] + "…", url)
 
 
 def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):

@@ -155,6 +155,19 @@ def test_a_card_on_a_guideline_and_a_review_says_so_in_part():
     assert "Widget handbook" in said and said.endswith("https://example.org/a")
 
 
+def test_long_names_never_cut_the_cards_address():
+    long = [
+        claim("r%d" % n, tier=3, source=dict(REVIEW, title="%d " % n + "w" * 250))
+        for n in (1, 2, 3)
+    ]
+    first = claim(
+        "a", source=dict(REVIEW, title="g" * 290), url="https://example.org/a--b/" + "p" * 60
+    )
+    said = cme._card_source(first, [first] + long)
+    assert said.startswith("Expert opinion in part (") and said.endswith(" — " + first["url"])
+    assert len(said) <= 400
+
+
 # ---------------------------------------------------------------- the mark: keys and feedback
 
 MARK = "*Expert opinion: Widget Quarterly, Widget tuning explained, 2029*"
@@ -289,7 +302,8 @@ def test_a_guideline_is_read_as_before_with_or_without_a_type(tmp_path, capsys, 
 
     right = {"type": kind} if kind else {}
     assert copytest(**right)[0] == 0
-    assert copytest(**dict(right, rests_on=["pmid:12"]))[0] == 0
+    # without a type in the record neither field is written: an older engine refuses them
+    assert copytest(**dict(right, rests_on=["pmid:12"]))[0] == (0 if kind else 1)
     wrong = {} if kind else {"type": "guideline"}
     assert copytest(**wrong)[0] == 1
     assert copytest(**dict(right, tier=3))[0] == 1

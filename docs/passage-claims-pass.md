@@ -287,8 +287,9 @@ choose `dose` or `threshold`.
 Fields, exactly: `id`, `point`, `statement`, `kind`, `tier` (1), `source` (the `SOURCE FOR
 CLAIMS` object of the guideline it came from), `url` (its `URL FOR CLAIMS`), `locator` (`p. N`,
 the PDF page of the `---- PDF p. N` header, or another page of the same PDF where the fact is),
-`standing` (`checked`), `origin` (`library`), `checked` (the batch's date), and `type`, only where
-the input has a `TYPE FOR CLAIMS` line, as that line gives it. `rests_on` is optional: a list of the
+`standing` (`checked`), `origin` (`library`), `checked` (the batch's date), and, only where
+the input has a `TYPE FOR CLAIMS` line for the source, `type` as that line gives it and, optionally,
+`rests_on` (without the line, neither: an older engine refuses a file that holds them): a list of the
 studies or guidelines the passage itself cites for the fact, each as `doi:10...`, `pmid:<number>`
 or a guideline's tag; empty when it cites none, left out when you cannot tell. No `anchor`. A source
 marked `(derived ...)`: check its `body` against the document's first page in the index and correct it in every
