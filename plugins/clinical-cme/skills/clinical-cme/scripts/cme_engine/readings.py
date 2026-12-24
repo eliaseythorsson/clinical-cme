@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 
-from .claims_format import claim_figures, claim_needs_signature
+from .claims_format import claim_figures, claim_needs_signature, claim_read_in_run
 from .usage import signed_only
 from .utilities import iso
 
@@ -529,7 +529,8 @@ def reading_problem(claim, first, second):
 # id, and `<round>:writer`, "reading": the form itself, only once two agree, for the cards that rest
 # on it}}. Two readers with one digest: the claim's figures are read twice. A
 # reader who gives another form starts it anew. A claim nobody's form is kept of, as every claim
-# from before this, needs two readers.
+# from before this, needs two readers; one that two reviewers of the whole-library run called right
+# as it stands has had them (claims_format.claim_read_in_run).
 
 FIGURE_FORMS_KEY = "figure_forms"
 FIGURE_FORMS_MAX = 600  # beyond it the oldest go, and are read again
@@ -554,7 +555,10 @@ def forms_before(st, sid):
 
 
 def figures_agreed(st, claim):
-    """Whether two readers' forms are kept of `claim` as it now stands and are equal."""
+    """Whether two readers agree on the figures of `claim` as it now stands (a record of the bank, with
+    its readings): two equal forms are kept, or two reviewers of the whole-library run read it."""
+    if claim_read_in_run(claim):
+        return True
     e = figure_forms(st).get(claim.get("id"))
     return bool(e) and len(set(e["by"])) > 1 and e.get("said") == said_digest(claim)
 
@@ -578,8 +582,14 @@ def kept_readings(st):
 
 def waits_to_be_signed(st, claim):
     """Whether claim_uses is to ask a signature of a figure in `claim`: the learner requires one, or no
-    two forms of it agree yet."""
+    two readers agree on it yet."""
     return signed_only(st) or not figures_agreed(st, claim)
+
+
+def once_more_waits(st, claim, forms):
+    """The same once this round's checker confirms the bank's `claim`: one form kept (`forms`:
+    forms_before) is then two."""
+    return signed_only(st) or not (claim.get("id") in forms or claim_read_in_run(claim))
 
 
 def said_digest(claim):

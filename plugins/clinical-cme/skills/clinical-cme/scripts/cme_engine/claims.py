@@ -66,6 +66,7 @@ from .readings import (
     figures_agreed,
     forms_before,
     kept_reading,
+    once_more_waits,
     waits_to_be_signed,
 )
 from .usage import claims_first, claims_reread, signed_only
@@ -216,7 +217,8 @@ def claims_read_readings(work, sid, found):
     except (OSError, UnicodeDecodeError):
         return [], 1
     text = bank_text_known(text, claim_reading_known)
-    readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
+    held = {c["id"]: c for c in found}
+    readings, problems = read_readings_file(text, point=sid, claims=held, own=True)
     return readings, len(problems)
 
 
@@ -436,7 +438,7 @@ def cmd_claims(args):
             if cid not in uses_of:
                 uses_of[cid] = claim_uses(bank, cid, rnd, waits_to_be_signed(st, records[cid]))
                 if cid in rereads:
-                    once_more = signed_only(st) or cid not in forms
+                    once_more = once_more_waits(st, records[cid], forms)
                     confirmed_of[cid] = claims_if_confirmed(bank, cid, rnd, today, once_more)
             uses = uses_of[cid]
             mine = [x for x in records[cid]["readings"] if x.get("who") == rnd]
