@@ -338,6 +338,7 @@ STEP_COMMANDS = (
     "finish-backfill",
     "network",
     "misconceptions",
+    "bank",
 )
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 
