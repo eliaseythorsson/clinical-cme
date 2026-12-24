@@ -133,7 +133,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
   everyone else.
 - `tools` (issue #439): what the page's Settings show under **Your tools**, null for a learner with none of
-  claims first on, a claims inbox, a signing page, a library (`profile.library`) or scheduled
+  claims first on, a claims bank of their own, a claims inbox, a signing page, a library (`profile.library`) or scheduled
   tasks (`profile.tools.tasks`): it is then left out, so the page is unchanged for them.
   `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
   inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,

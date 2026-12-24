@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .bank_place import own_bank
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
     CLAIMS_BANK_REPO,
@@ -587,7 +588,8 @@ def page_tools(st):
     eff = effective_config(cfg)
     first = claims_first(st)
     signing = _artifact_link(cfg.get("claims_signing"))
-    inbox = _artifact_link(cfg.get("claims_inbox"))
+    place = own_bank(st)
+    inbox = None if place else _artifact_link(cfg.get("claims_inbox"))
     library = prof.get("library") if isinstance(prof.get("library"), str) else None
     tasks = _page_tasks(prof)
     if not (first or signing or inbox or library or tasks):
@@ -631,14 +633,27 @@ def page_tools(st):
                 "link": "https://github.com/" + library if repo else None,
             }
         )
-    repos.append(
-        {
-            "name": "Claims bank",
-            "what": "The public bank of checked claims that rounds written claims first draw on.",
-            "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
-            "link": CLAIMS_BANK_REPO,
-        }
-    )
+    if place:
+        repos.append(
+            {
+                "name": "Claims bank",
+                "what": "Your own bank of checked claims: rounds read from it and add to it. "
+                "Private: keep it so.",
+                "where": place.repo or "This page",
+                "link": "https://github.com/" + place.repo
+                if place.repo
+                else _artifact_link(st.get(PAGE_LINK)),
+            }
+        )
+    else:
+        repos.append(
+            {
+                "name": "Claims bank",
+                "what": "The public bank of checked claims that rounds written claims first draw on.",
+                "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
+                "link": CLAIMS_BANK_REPO,
+            }
+        )
     repos.append(
         {
             "name": "The skill\u2019s source",
