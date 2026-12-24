@@ -342,6 +342,8 @@ def test_a_broken_run_file_is_read_from_the_copy_beside_it(shelf):
         whole = path.read_text(encoding="utf-8")
         path.with_name(path.name + ".new").write_text(whole, encoding="utf-8")
         path.write_text(whole[:60], encoding="utf-8")
+    shelf.update()  # nothing new, and the list is whole again: the build reads it alone
+    assert shelf.manifest()["documents"][0]["placed"] == HOME
     assert shelf.names("undo")["undid"] == 1 and shelf.tree() == before
 
 
