@@ -8,6 +8,8 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
     python3 bank_repo.py check --repo OWNER/NAME --work W     may it be the bank? (before the setting)
     python3 bank_repo.py fetch --repo OWNER/NAME --work W     the files W/claims_bank/wanted.json names
     python3 bank_repo.py add   --repo OWNER/NAME --work W     merge the documents in W/claims_bank/out/
+    python3 bank_repo.py whole --repo OWNER/NAME --work W     the whole bank, into W/claims_bank/whole/
+    python3 bank_repo.py copy  --repo OWNER/NAME --work W     W/claims_bank/whole/ into it, and compared
 
 - `check` writes W/claims_bank/place.json, {"repo", "private", "writable"}; `settings` takes a
   repository as the bank only with it. Exit 1 when it is not private or cannot be reached.
@@ -18,6 +20,11 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
   merged in sent.json. Only the files a document needs are brought. When another session pushed
   first the push is refused, and it fetches and merges again on what is there now: nothing of
   either is lost. A document that was merged before adds nothing. Exit 1 when some are left.
+- `whole` is for an export, and the look before the page's copy is dropped: the claims, readings and
+  candidates, and whole.json, {"repo", "state", "aside": how many ids the owner has set aside}.
+- `copy` is the move of a bank from the page (`bank --copy-to`): it refuses a repository that holds
+  claims it did not copy there itself or that the bank to be copied lacks, pushes, fetches the
+  repository anew and compares every file; copied.json says what it found. Exit 1 unless the two are the same.
 
 Nothing is written to a repository unless GitHub answers that it is private, asked before
 anything is sent; no answer is not a yes. Nothing is read from one that is public either. git never asks for a
@@ -45,7 +52,16 @@ from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside thi
     BankFileRefused,
     bank_merge,
     bank_out_problem,
+    bank_rel_known,
     bank_rels,
+)
+from cme_engine.bank_move import (  # noqa: E402
+    BANK_COPIED,
+    bank_counts,
+    bank_digest,
+    bank_ids,
+    bank_lay_whole,
+    bank_whole_files,
 )
 from cme_engine.bank_own import (  # noqa: E402
     BANK_EMPTY,
@@ -55,6 +71,8 @@ from cme_engine.bank_own import (  # noqa: E402
     BANK_REACH,
     BANK_SENT,
     BANK_UNREACHABLE,
+    BANK_UNREADABLE,
+    BANK_WHOLE,
     bank_folder,
     bank_local,
 )
@@ -324,6 +342,99 @@ def merge_all(clone, docs):
     return {rel: text for rel, text in texts.items() if text != before[rel]}, counts, refused
 
 
+BANK_TREES = ["claims/", "readings/", "candidates/"]
+COPY_LINE = "Claims bank copied from the page"
+
+
+def tree(folder):
+    out = {}
+    for top in BANK_TREES:
+        for at, _, names in os.walk(os.path.join(folder, top.rstrip("/"))):
+            for name in names:
+                path = os.path.join(at, name)
+                rel = os.path.relpath(path, folder).replace(os.sep, "/")
+                try:
+                    with open(path, encoding="utf-8", newline="") as fh:
+                        out[rel] = fh.read()
+                except UnicodeDecodeError:
+                    raise BankFileRefused("%s is not UTF-8 text" % rel) from None
+    return out
+
+
+def cmd_whole(args):
+    state, files, folder = BANK_UNREACHABLE, {}, scratch(args.work)
+    aside, why = 0, None
+    try:
+        if is_private(args.repo) is False:
+            state = BANK_PUBLIC
+        else:
+            clone = Clone(args.repo, os.path.join(folder, "bank"))
+            clone.update(BANK_TREES + [ASIDE_DIR + "/"])
+            files = {} if clone.empty else tree(clone.folder)
+            state = BANK_OK if files else BANK_EMPTY
+            aside = len(clone.set_aside())
+            bank_lay_whole(args.work, files)
+    except BankFileRefused as e:
+        state, files, why = BANK_UNREADABLE, {}, str(e)
+    except (Unreachable, OSError):
+        state = BANK_UNREACHABLE
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    note = dict(
+        {"repo": args.repo, "state": state, "aside": aside}, **({"why": why} if why else {})
+    )
+    save_json(note, bank_folder(args.work, BANK_WHOLE))
+    done = state in (BANK_OK, BANK_EMPTY)
+    out = dict({"ok": done, "state": state}, **bank_counts(files))
+    print(json.dumps(dict(out, **({"error": why} if why else {}))))
+    return 0 if done else 1
+
+
+def cmd_copy(args):
+    work, note = args.work, bank_folder(args.work, BANK_COPIED)
+    files, there, why = bank_whole_files(work), {}, None
+    folder = scratch(work)
+    try:
+        if not all(map(bank_rel_known, files)):
+            why = "a file to be copied has a name that a bank's files do not have: nothing was sent"
+        elif is_private(args.repo) is not True:
+            why = "GitHub does not say that the repository is private: nothing was sent"
+        else:
+            clone = Clone(args.repo, os.path.join(folder, "bank"))
+            clone.update(BANK_TREES)
+            held = {} if clone.empty else tree(clone.folder)
+            last = run(["git", "log", "-1", "--format=%s"], clone.folder)[1].strip()
+            if held != files and ((held and last != COPY_LINE) or bank_ids(held) - bank_ids(files)):
+                # an earlier copy is written over only by a bank that holds all of it
+                why = "the repository holds claims already: name an empty one"
+            elif held != files:
+                for rel in set(held) - set(files):
+                    os.remove(os.path.join(clone.folder, *rel.split("/")))
+                for rel, text in files.items():
+                    clone.write(rel, text)
+                if not clone.push(sorted(set(files) | set(held)), COPY_LINE):
+                    why = "the repository did not take the copy: may this session write to it?"
+            if not why:  # as somebody else would find it
+                fresh = Clone(args.repo, os.path.join(folder, "again"))
+                fresh.update(BANK_TREES)
+                there = {} if fresh.empty else tree(fresh.folder)
+    except BankFileRefused as e:
+        why = "%s, in the repository: nothing was sent" % e
+    except (Unreachable, OSError):
+        why = "the repository could not be reached"
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    same = not why and there == files
+    mine, theirs = bank_counts(files), bank_counts(there)
+    doc = {"repo": args.repo, "same": same, "digest": bank_digest(there)}
+    save_json(doc, note)
+    out = {"ok": same, "same": same, "page": mine, "repository": theirs}
+    if not same:
+        out["error"] = why or "the two differ: run it again"
+    print(json.dumps(out))
+    return 0 if same else 1
+
+
 def said(counts):
     total = {}
     for c in counts.values():
@@ -389,16 +500,25 @@ def cmd_add(args):
     return 1 if left else 0
 
 
+VERBS = {
+    "check": cmd_check,
+    "fetch": cmd_fetch,
+    "add": cmd_add,
+    "whole": cmd_whole,
+    "copy": cmd_copy,
+}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="A claims bank in a private GitHub repository.")
-    parser.add_argument("verb", choices=("check", "fetch", "add"))
+    parser.add_argument("verb", choices=tuple(VERBS))
     parser.add_argument("--repo", required=True, help="OWNER/NAME")
     parser.add_argument("--work", required=True, help="the job's work folder")
     args = parser.parse_args(argv)
     problem = bank_place_problem(args.repo)
     if problem or args.repo == BANK_PAGE:
         parser.error("--repo: a private GitHub repository of your own, OWNER/NAME")
-    return {"check": cmd_check, "fetch": cmd_fetch, "add": cmd_add}[args.verb](args)
+    return VERBS[args.verb](args)
 
 
 if __name__ == "__main__":

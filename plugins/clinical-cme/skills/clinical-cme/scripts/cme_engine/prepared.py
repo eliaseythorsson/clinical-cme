@@ -12,7 +12,7 @@ import re
 import sys
 import zlib
 
-from .bank_own import bank_publish
+from .bank_own import bank_large_say, bank_publish
 from .bank_place import own_bank
 from .cards import (
     CARD_OPEN_RE,
@@ -1020,6 +1020,8 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             secret = None  # already in the ledger: no write for it
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
+    if bank_large_say(info, st):
+        out["bank_large"] = bank_large_say(info, st)
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
     if marked:
