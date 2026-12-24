@@ -644,8 +644,24 @@ def test_a_bank_dose_read_once_is_not_named_though_a_key_cites_it(tmp_path):
     claims["c"] = wid("c")  # no figure: nothing to sign
     bank = dict(claims, s=dict(claims["s"], standing="signed"))
     with open(os.path.join(str(tmp_path), "sealed_questions.md"), "w", encoding="utf-8") as fh:
-        fh.write("<!-- key: Q1 | topic: X -->\n\nGive it [a, b, c, s].\n")
+        fh.write("<!-- key: Q1 -->\n\nGive it [a, b, c, s].\n")
     waits = {i: ("%s@%s" % (i, POINT), False, False) for i in ids}
     uses = {i: {"key": k} for i, k in ids.items()}
     rows = cme.keyed_figures(str(tmp_path), "sealed_questions.md", claims, uses, waits, bank)
     assert [r["id"] for r in rows] == ["a"]
+
+
+def test_the_banks_message_and_the_websites_offer_never_come_at_one_close(tmp_path):
+    from conftest import ROUND
+
+    w, said = before(tmp_path), []
+    for n in range(3):
+        w.forget_job()
+        w.open("--version", str(n + 1), today=PLAYED_DAY)
+        w.save_round(PLAYED_DAY, dict(ROUND, log_id=w.read_ledger()["next_id"]))
+        first, again = w.close_round(PLAYED_DAY), w.close_round(PLAYED_DAY)
+        w.publish()
+        told = [k for k in ("bank_moved", "websites_offer") if k in first]
+        assert told == [k for k in ("bank_moved", "websites_offer") if k in again]
+        said.append(told)
+    assert said == [["bank_moved"], ["websites_offer"], []]
