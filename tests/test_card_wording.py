@@ -146,13 +146,13 @@ LEVEL = (
             False,
         ),
         (
-            "Stop widgetol in adults with food and start sprocketol 5 mg.",
-            "In adults, stop widgetol with food and start sprocketol 5 mg.",
+            "Stop widgetol in adults by mouth and start sprocketol 5 mg.",
+            "In adults, stop widgetol by mouth and start sprocketol 5 mg.",
             False,
         ),
         (
-            "Stop widgetol with food and start sprocketol in adults when potassium is above 5.5 mmol/L.",
-            "Stop widgetol in adults with food and start sprocketol when potassium is above 5.5 mmol/L.",
+            "Stop widgetol by mouth and start sprocketol in adults when potassium is above 5.5 mmol/L.",
+            "Stop widgetol in adults by mouth and start sprocketol when potassium is above 5.5 mmol/L.",
             False,
         ),
         # what is still the claim's own
