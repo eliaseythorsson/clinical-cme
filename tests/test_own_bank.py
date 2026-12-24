@@ -408,7 +408,7 @@ def test_a_damaged_bank_file_is_never_written_over(tmp_path, hub):
         cme.bank_publish(nxt.path, info, st, days)
         lines.append(info.pop(cme.BANK_STUCK, None))
     assert lines == [None, None, 1, None]
-    assert "damaged" in cme.bank_stuck_say({cme.BANK_STUCK: 1})
+    assert "damaged, or newer" in cme.bank_stuck_say({cme.BANK_STUCK: 1})
     assert hub.show(POINT_FILE) == text and hub.commits() == 1
 
 
@@ -645,6 +645,25 @@ def test_an_index_that_did_not_come_is_not_taken_for_a_new_bank(tmp_path):
         cme.publish_set(nxt.path, info)
         page.publish()
     assert len(page.bank()[POINT_FILE]) == 4 and page.json("data/state.json")["claims_out"] == []
+
+
+def test_a_field_this_plugin_does_not_know_is_read_past_and_never_written_away(tmp_path):
+    """A bank written by a newer plugin: the round is offered the claim, and nothing is merged into
+    a file whose field would be lost."""
+    w = learner(tmp_path, claims_bank="page")
+    sid = next(s for s in plan_subtopics(w)[0] if s)
+    row = dict(claim("c1", sid, "checked"), colour="blue")
+    files, part = {cme.bank_path(sid): bank_text(row)}, cme.bank_part(sid)
+    os.makedirs(w.store("data", "bank"))
+    cme.save_json(cme.bank_part_doc(part, files), w.store("data", "bank", part + ".json"))
+    index = {"kind": cme.BANK_INDEX_KIND, "v": 1, "parts": {part: cme.bank_part_size(files)}}
+    cme.save_json(index, w.store("data", "bank", "bank.json"))
+    w.run("claims", "--work", w.path)
+    got = json.loads(w.run("claims", "--work", w.path, "--fetched").stdout)
+    assert got["claims"] >= 1 and "bank_refused" not in got
+    new = wid("new", point=sid, round="0123456789abcdef")
+    with pytest.raises(cme.BankFileRefused):
+        cme.bank_merge(files, out_doc(claims=[new]))
 
 
 def test_the_store_refused_by_another_device_loses_neither_ones_claims(tmp_path):
