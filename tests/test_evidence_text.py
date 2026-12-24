@@ -219,6 +219,9 @@ def test_a_doubtful_sign_is_marked_in_a_row_too():
     assert et.mend_rows([row], [line]) == 1
     assert row[2] == "Widgets that are aged %s65 years rest." % LOST and row[3]["id"] == "x:t1"
     assert et.mend_rows([row], [line]) == 0  # once
+    word = sign("getsthatareaged", "", "\u2265", "yearsofrest.", sure=False)  # no figure: no limit
+    row = [0, "p. 1", "Widgets that are aged years of rest.", {"id": "x:t1", "page": 1}]
+    assert et.mend_rows([row], [word]) == 0
 
 
 def test_a_faulty_line_is_counted_by_its_number_never_by_its_words(tmp_path):

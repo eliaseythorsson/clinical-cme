@@ -319,7 +319,8 @@ ROW_TEXTS = ("expanded", "context", "second_text")
 def mend_rows(rows, lines):
     """How many of a document's row lines ([n, locator, text, fields]) the sign lines changed: a
     sign of the row's page or one beside it, where the words around it stand in the row. A sign
-    that is not sure is marked LOST there, as on its page: a row is shown by itself. The id stays:
+    that is not sure is marked LOST before a figure there, as on its page: a row is shown by
+    itself. Before a word the page alone has the mark: it hides no limit. The id stays:
     it names the row its answers were kept for, not its present wording."""
     by_page, changed = {}, 0
     for r in lines:
@@ -372,7 +373,11 @@ def _mend_row_text(text, own, beside=(), every=()):
             for start, end in places(bare, r, repeats=True, shorter=short):
                 if r["sure"] and (start, end) not in taken:
                     wanted.append(((start, end), r["sign"], r))
-                elif not r["sure"] and LOST not in bare[max(0, start - 1) : end + 1]:
+                elif (
+                    not r["sure"]
+                    and bare[end : end + 1].isdigit()
+                    and LOST not in bare[max(0, start - 1) : end + 1]
+                ):
                     wanted.append(((end, end), LOST, r))
     edits, _, clash = settle(wanted)
     for r in clash:

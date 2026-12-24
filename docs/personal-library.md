@@ -118,7 +118,7 @@ and the summary says so (`text_note`). The summary's `text` holds counts, file n
   never beside another figure. A sign that is not sure changes nothing: its place gets
   the mark U+FFFD, or the page a note ("Signs to read on the page itself"), and no claim's cut-off
   may stand on it (`passage_claims.py copytest` and `whole_claims.py check` refuse it). A
-  recommendation row gets the same signs and marks and keeps its id; a topic card's answer on such a row
+  recommendation row gets the sure signs too, and the mark before a figure, and keeps its id; a topic card's answer on such a row
   is asked for again by the card pass, since the wording it answered to has changed. `text.signs`
   counts `mended`, `right` (read well already), `marked`, `noted` and `left` (a sure line whose
   place is no longer told by its text: noted on its page), `overlapped` (another line changes the same
