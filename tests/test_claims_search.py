@@ -15,6 +15,7 @@ import pytest
 
 from conftest import CME
 from examples import cme
+from second_reading import verdict_line
 from test_claims_checks import checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_claims_plan import bank_file, claim, claims, learner
@@ -603,7 +604,7 @@ def test_a_found_claim_a_round_cites_is_checked_read_again_and_submitted_like_it
     assert "lib-1-aaaa" in listed and "lib-1-bbbb" not in listed  # only what the round cites
     assert "lib-1-aaaa" not in read(folder, "claims_to_check_questions.jsonl")
     with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"id": "lib-1-aaaa", "verdict": "confirmed"}) + "\n")
+        fh.write(json.dumps(verdict_line(rows[0])) + "\n")
     _, out = nxt.finish()
     assert out["stashed"] is True, out
     assert out["checks"]["bank_claims"]["elsewhere"] == 1

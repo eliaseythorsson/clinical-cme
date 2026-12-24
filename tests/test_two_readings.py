@@ -259,6 +259,10 @@ SAID = [  # (the claim's words after "In adults on widgetol, ", what the reading
     ("the dose is doubled", [], "form"),
     ("halve the dose", [], "form"),
     ("give 5 mg bid", [("5", "", "mg")], "form"),
+    ("give 5 mg for covid-19", [("5", "", "mg")], "who"),
+    ("stop at above-5 mmol/L", [], "form"),
+    ("give 5 mg q8h", [("5", "", "mg")], "form"),
+    ("give 5 mg x2", [("5", "", "mg")], "form"),
     ("dilute it 1:1000", [("1", "", "")], "form"),
     # no two figures change places
     ("give 5 mg below 50 kg and 10 mg above 50 kg",

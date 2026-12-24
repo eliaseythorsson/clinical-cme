@@ -324,7 +324,11 @@ def figures_in(text):
     while at < len(s):
         name = _NAME_RE.match(s, at) if not (at and re.match(r"\w", s[at - 1])) else None
         if name:
-            if not re.search(r"[A-Z]", name.group(0)):
+            word = name.group(0)
+            named = re.match(r"[a-z]{4,}-\d+\Z", word)  # covid-19; not above-5
+            if not re.search(r"[A-Z]", word) and (
+                not named or _COMPARES.search(word) or _TURNS.search(word) or _CHANGES.search(word)
+            ):
                 raise NotRead  # x2, q8h
             at = name.end()
             continue
