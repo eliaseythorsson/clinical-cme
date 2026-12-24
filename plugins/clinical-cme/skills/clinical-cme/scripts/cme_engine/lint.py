@@ -510,26 +510,29 @@ def citation_problems(files, plan=None, known=None):
         if unknown:
             problems.append(
                 "%d claim id%s cited that no claims file in the folder holds (claims_plan.json, "
-                "claims_<part>.jsonl)" % (len(unknown), "" if len(unknown) == 1 else "s")
+                "claims_found.json, claims_<part>.jsonl)"
+                % (len(unknown), "" if len(unknown) == 1 else "s")
             )
     return problems
 
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
+CLAIMS_FOUND_FILE = "claims_found.json"  # from the whole bank, by a search (issue #801)
 CLAIMS_PART_RE = re.compile(r"^claims_[a-z]+\.jsonl$")  # the author's new claims, per part
 
 
 def folder_claim_ids(folder):
-    """The claim ids of a folder's claims files: the plan's claims (CLAIMS_PLAN_FILE, any object
-    with an `id` and a `statement` inside it) and the author's (`claims_<part>.jsonl`, one claim
-    per line). None when the folder holds neither. A line that is not JSON is skipped here."""
+    """The claim ids of a folder's claims files: the bank's claims (CLAIMS_PLAN_FILE and
+    CLAIMS_FOUND_FILE, any object with an `id` and a `statement` inside them) and the
+    author's (`claims_<part>.jsonl`, one claim per line). None when the folder holds
+    none of them. A line that is not JSON is skipped here."""
     found = folder_claim_statements(folder)
     return None if found is None else set(found)
 
 
 def repeated_claim_ids(folder):
     """The ids under which the author's files (`claims_<part>.jsonl`) hold a claim that is not the
-    one already held under it, there or among the plan's (CLAIMS_PLAN_FILE): a correction added as a
+    one already held under it, there or among the bank's (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE): a correction added as a
     second line, or an id of the bank's given to another claim. Such an id carries no key and no card
     (claims_checks.py). The same claim written twice is no fault."""
     held, out = {}, set()
@@ -538,16 +541,15 @@ def repeated_claim_ids(folder):
         return [c.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator")]
 
     names = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
-    try:
-        plan = (
-            load_json(os.path.join(folder, CLAIMS_PLAN_FILE)) if CLAIMS_PLAN_FILE in names else {}
-        )
-    except CmeError:
-        plan = {}
-    for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
-        for c in (item.get("claims") if isinstance(item, dict) else None) or []:
-            if isinstance(c, dict):
-                held.setdefault(c.get("id"), says(c))
+    for name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
+        try:
+            plan = load_json(os.path.join(folder, name)) if name in names else {}
+        except CmeError:
+            plan = {}
+        for item in (plan.get("items") if isinstance(plan, dict) else None) or []:
+            for c in (item.get("claims") if isinstance(item, dict) else None) or []:
+                if isinstance(c, dict):
+                    held.setdefault(c.get("id"), says(c))
     for name in names:
         if not CLAIMS_PART_RE.match(name):
             continue
@@ -595,7 +597,7 @@ def folder_claim_statements(folder):
     if not folder or not os.path.isdir(folder):
         return None
     for name in sorted(os.listdir(folder)):
-        if name == CLAIMS_PLAN_FILE:
+        if name in (CLAIMS_PLAN_FILE, CLAIMS_FOUND_FILE):
             texts = [read_text(os.path.join(folder, name))]
         elif CLAIMS_PART_RE.match(name):
             texts = read_text(os.path.join(folder, name)).splitlines()

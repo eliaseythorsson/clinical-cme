@@ -56,6 +56,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a submission
 #     standing
 #     what a round may do
+#     a bank newer than this engine
 #     reading again
 #   constants.py
 #     the defaults and the constants
@@ -66,6 +67,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     where the cards live (ADR 0042)
 #   utilities.py
 #     utilities
+#   subjects.py
+#     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
 #   bank_place.py
@@ -145,8 +148,16 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a round and the learner's own bank (ADR 0044)
 #   bank_move.py
 #     the claims bank as a whole (ADR 0044) -> bank
+#   claims_bundle.py
+#     the bank's bundle (issue #801)
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_index.py
+#     the bank's index (issue #801)
+#   claims_search.py
+#     a search's words
+#     the claims found
+#     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
 #   clock.py

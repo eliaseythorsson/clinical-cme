@@ -1,0 +1,120 @@
+# One search over the whole claims bank, by subject
+
+A round read only the claims of its items' own sub-topics (ADR 0032, #401). A case of neutropenic
+enterocolitis in which potassium is replaced found nothing of what the bank holds on potassium,
+and the examiner was not told to look in the bank at all. The bank is also about to grow from
+4,000 claims to 130,000 or more, many of them filed under a sub-topic with no numbered point:
+nobody reads a list that long, so a claim no search finds is as good as missing (spec #793,
+decisions 6 to 9; #801, #802).
+
+"Potassium repletion", searched as typed, found nothing in the bank of 2026-12-23; with synonyms
+for both words it found ten claims. The words are the problem, not the index.
+
+## Decision
+
+- **A subject list ships with the engine** (`templates/subjects.json`): a label, its synonyms,
+  both spellings, drug names, and the broader labels it falls under. A claim may carry one to six
+  labels (`subjects`), and only labels of the list. A label is added to the list first and used
+  second; nobody invents one on a claim. A claim without labels stays valid and is found by its
+  words. The list and the search come first; the claim format and the bank's check take the field
+  with #802, and until then a label in a bank file is not read.
+- **One command for every role, `claims-search`.** A few words in; at most eight claims out, from
+  any branch, each with its statement, source, kind, standing, point and what it may do in this
+  round, or a plain line that there is none. Withdrawn and lapsed claims never come; a contested one says it is to be read
+  again.
+- **The database finds, the engine ranks.** A fetched bundle is indexed once, in the work folder,
+  with SQLite's full-text search over folded text, as the evidence library's is; it says which
+  claims hold a phrase, never in what order. The order is the engine's, in whole numbers, so the
+  same bank and words give the same claims in the same order on every Python. A claim's labels
+  count 4, its statement 3, being filed under the subject (its source's title, its point's words)
+  1 more; a subject named by two others ("potassium replacement") is also found where they stand
+  apart ("supplement the potassium"); each part of a search is weighed by its rarity in the bank.
+  A Python whose SQLite has no full-text search says so, and the round goes on without; so does one
+  whose index is damaged, after building it once more.
+- **When hundreds of claims say as much**: a claim labelled with the subject comes before one that
+  mentions it, then what stands near what, then the sub-topic asked for, then the standing, the
+  tier, the newer source and the id. A document's second claim counts for three quarters of its
+  first's worth, the third for three fifths, so each document that says as much gets a claim
+  before any gets two, while the one guideline on a subject may still give several. Of claims whose
+  statements are the same word for word, an answer gives two and counts the rest.
+- **The bank publishes one bundle**, all claims and readings in one compressed file with a hash of
+  its content, on a branch of its own, each time its `main` changes, as the episode index is
+  (ADR 0027). The engine prints the line that fetches it and never goes to the network. A bundle
+  that is missing, cut short or not what its header says is not read; the command says so and the
+  round goes on as before. The version printed is the bank's commit and that hash.
+- **A found claim a round cites is one of its own from then on.** The author searches with the
+  plan's item (`--item`), and what is found is kept beside the plan (`claims_found.json`), sealed
+  with the round. Once cited, a claim gets the same draw for reading again, the same checks, the
+  same place in the evidence file and its reading goes to the bank. One that is found and not
+  cited goes nowhere. A claim the plan set aside is never found, and each search judges anew all
+  that the file holds: one the bank has since withdrawn leaves it, and the author is told. The
+  file carries a seal under the learner's own secret, since the author writes in the same folder
+  and a claim's standing must be the engine's word.
+- **While grading, nothing is drawn.** The examiner searches only for what an answer raised, and
+  may use a claim as the bank says it may. The search and its time are noted in the work folder.
+
+## The order in which it goes live
+
+Until this version an engine refused a whole bank file when one line held a field it did not know.
+A plugin installed before it would so lose every claim of a sub-topic at the first claim there with
+`subjects`. Therefore, in this order:
+
+1. this engine is merged, and
+2. the installs are updated (a plugin updates when its user updates it: ask each tester, and look
+   at the `engine` their submissions name), and only then
+3. `subjects` appears on a claim in the bank's `main`, whoever puts it there: a labelling pull
+   request, or an author's brief that asks for labels. No brief asks for them yet; that waits too.
+
+The bank's own part (`subjects.txt`, its check, the bundle) puts the field on no claim and may be
+merged once the engine is.
+
+From this version on, what is read from the bank is cut to the fields the engine knows, so the next
+new field needs no such order. A field that restricts what a claim may do still does: an older
+engine does not see it, so the claim's standing must say it too. A new value of a known field (a
+new kind) is a fault of its line as before, and refuses the file.
+
+## Measured (2026-12-23, on a two-core machine that other jobs kept busy)
+
+| | the public bank, 4,063 claims | made up to 150,000 claims |
+|---|---|---|
+| the bundle | 0.4 MB | 10 to 17 MB |
+| building it (the bank's workflow) | 0.8 s | 31 s, 0.9 GB of memory |
+| its index, once a round | 0.3 s | 11 to 14 s, 0.23 GB; 121 MB on disk |
+| one search | 0.03 s | 0.05 to 0.9 s, under 0.1 GB |
+
+So the bundle stays one file; the fetch and the index are done behind the scenes, before the
+author starts and while the learner answers. A first form that read the whole bank into memory at
+every call took 22 s and 1.2 GB at 150,000 claims. The larger bank was the public one repeated
+with each statement's words shuffled: right for size and speed, no test of what is found in it.
+
+The benchmark (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`): with the
+shipped list of 2,289 labels, and none on any claim yet, 28 cases have a claim worth finding first
+and all 32 one among the eight. The floor is one below each; the bank's `bundle` workflow runs it
+on every build. It judges a claim by what its statement says, not by its id, so that it holds
+while the bank grows. It holds nothing back: a red benchmark is for a person to read, and the
+newest claims are published all the same.
+
+## Considered
+
+- *The files of every sub-topic, fetched one by one*: some 300 downloads a round.
+- *A model choosing among the bank's sub-topics*: reads far more than a search, and differs from
+  one run to the next.
+- *A label from any writer, tidied later*: five spellings of one subject find a fifth each.
+- *A bundle for each domain, with an index of subjects*: needed only when one file is too large to
+  fetch in a round; at 150,000 claims it is not.
+- *The database's own ranking*: a floating-point number, which need not be the same everywhere.
+- *Embeddings*: a dependency and a model, neither of which the engine may have.
+
+## Consequences
+
+- The plan's own claims still come a file a sub-topic (`claims`); the bundle is one more line of
+  the same script. Whether it should replace them is open.
+- To watch as the bank grows: only statements alike word for word count as copies. One
+  recommendation put in slightly other words by six guidelines can still fill an answer. To take
+  them for one by likeness would also hide a claim that differs in a drug, a dose or a "not".
+- A synonym that two subjects share (an abbreviation with two meanings) finds both. An
+  abbreviation that is an everyday word counts only when typed in capitals.
+- The bank holds a copy of the labels alone (`subjects.txt`), held equal to the list by its parity
+  test, so a change of the list is two pull requests: here first, then there.
+- Not here yet: the labels on existing claims (#802), a count of the searches that found nothing
+  (#793, decision 10), and what a round used from a search while grading, in its record (#804).
