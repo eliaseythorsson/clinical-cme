@@ -351,11 +351,11 @@ def bank_bundle_line(work, st):
 def bank_at_hand(work, info, st):
     """({path in the bank: text} of the page bank's parts that this session holds, how many those
     are, how many the bank has): brought for the plan, merged just now, or in a folder store."""
-    parts, _ = _page_parts(work, info, st)
-    held = _bring_parts(work, info, sorted(parts or {}))
+    parts, _ = bank_page_parts(work, info, st)
+    held = bank_bring_parts(work, info, sorted(parts or {}))
     folder = bank_folder(work, BANK_MERGED_DIR)
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
-        doc = _json(os.path.join(folder, name)) or {}
+        doc = bank_json(os.path.join(folder, name)) or {}
         if isinstance(doc.get("files"), dict):
             held[doc.get("part")] = doc["files"]
     files = {rel: text for part in held.values() for rel, text in part.items()}
