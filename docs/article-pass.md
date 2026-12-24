@@ -58,7 +58,9 @@ library (read) and the private bank (push). Unpack the index (`X`), clone the ba
 The document's claims change in the same step and keep their ids, history and signatures. Corrected to
 more trust, they are due to be read again (`article-watch.md`, "Read again"). Then a commit, `python3
 tools/bank_push.py --main`, and the owner gets the printed `line`. The word itself lies in the bank: the
-passes obey it at once, and the next "update the library" puts it into the record on his Mac.
+passes obey it at once, and the next "update the library" puts it into the record on his Mac. What
+he said later stands, at the folder (`library_records.py set`) or here: each word keeps its time
+(`corrected`). A word on a sub-topic the blueprint has dropped since is named in `problems`.
 
 ## The reader's brief
 

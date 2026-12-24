@@ -33,8 +33,8 @@ if HERE not in sys.path:  # the tools folder of a run is no package
     sys.path.append(HERE)
 import passage_claims as pc  # noqa: E402
 from article_watch import REREAD, append, documents, live  # noqa: E402
-from library_articles import private_bank  # noqa: E402
-from library_records import Blueprint, link_problem  # noqa: E402
+from library_articles import is_of, private_bank  # noqa: E402
+from library_records import Blueprint, link_problem, put  # noqa: E402
 from passage_common import cf, ei  # noqa: E402
 
 
@@ -47,29 +47,19 @@ def the_document(docs, name):
     return found[0]
 
 
-def is_of(c, d):
-    """Whether a claim was read from the library document `d`."""
-    if c.get("origin") != "library":
-        return False
-    key = ei().tag_key
-    titles = {key(t) for t in [d.get("tag"), d.get("title")] + list(d.get("also") or []) if t}
-    return bool(d.get("url") and c.get("url") == d["url"]) or (
-        key((c.get("source") or {}).get("title")) in titles
-    )
-
-
 def read_folder(bank, name):
     """{path: its lines, read} of the bank's `claims` or `readings`."""
     pattern = os.path.join(glob.escape(bank), name, "*", "*.jsonl")
     return {p: pc.load_jsonl([p]) for p in sorted(glob.glob(pattern))}
 
 
-def write_changed(before, after, line):
-    for path in sorted(after):
-        if before.get(path) != after[path]:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write("".join(line(x).rstrip("\n") + "\n" for x in after[path]))
+def write_changed(*groups):
+    """The files of (before, after, a line's writer) that changed. Those that lose a line come
+    last: cut off between two files, a claim stands in both, and saying it again ends it."""
+    todo = [(p, b.get(p, []), a[p], line) for b, a, line in groups for p in sorted(a)]
+    for path, old, new, line in sorted(todo, key=lambda x: len(x[2]) < len(x[1])):
+        if old != new:
+            put(path, "".join(line(x).rstrip("\n") + "\n" for x in new))
 
 
 def follow(bank, d, kind, move, day):
@@ -77,11 +67,11 @@ def follow(bank, d, kind, move, day):
     again). Nothing is written when one would not stand."""
     claims, readings = read_folder(bank, "claims"), read_folder(bank, "readings")
     tier = ei().lf.LIBRARY_TYPES.get(kind)
-    new, changed, again, home = {p: [] for p in claims}, [], [], {}
+    new, changed, moved, again, home = {p: [] for p in claims}, [], [], [], {}
     for path, cs in claims.items():
         for c in cs:
             to = path
-            if is_of(c, d) and live(c):
+            if c.get("origin") == "library" and live(c) and is_of(c, d):
                 was, c = c, dict(c)
                 if kind and (c.get("type"), c["tier"]) != (kind, tier):
                     c.update(type=kind, tier=tier)
@@ -95,10 +85,15 @@ def follow(bank, d, kind, move, day):
                     c["point"] = move[1]
                     to = os.path.join(bank, *cf().bank_path(move[1]).split("/"))
                     home[was["point"].split("#")[0], c["id"]] = move[1]
+                    moved.append(c["id"])
+                elif move and c["point"] == move[1]:  # moved by a run that was cut off
+                    home[move[0].split("#")[0], c["id"]] = move[1]
                 wrong = cf().claim_problems(c)
                 if wrong:
                     raise ValueError("claim %s would not stand: %s" % (c["id"], "; ".join(wrong)))
-            new.setdefault(to, []).append(c)
+            # there already: a run before this one was cut off
+            if to == path or c["id"] not in {x["id"] for x in claims.get(to, [])}:
+                new.setdefault(to, []).append(c)
     new_readings = {p: [] for p in readings}
     for path, rs in readings.items():
         for r in rs:
@@ -106,12 +101,22 @@ def follow(bank, d, kind, move, day):
             if point:
                 r = dict(r, point=point)
                 to = os.path.join(bank, *cf().bank_readings_path(point).split("/"))
-            new_readings.setdefault(to, []).append(r)
-    write_changed(claims, new, cf().claim_line)
-    write_changed(readings, new_readings, cf().claim_reading_line)
+            if to == path or r not in readings.get(to, []):
+                new_readings.setdefault(to, []).append(r)
     why = {"since": day, "why": "its source was corrected to %s" % kind}
     append(bank, REREAD, [dict(why, claim=c["id"], point=c["point"]) for c in again])
-    return sorted(changed), sorted(i for _, i in home), sorted(c["id"] for c in again)
+    write_changed((claims, new, cf().claim_line), (readings, new_readings, cf().claim_reading_line))
+    return sorted(changed), sorted(moved), sorted(c["id"] for c in again)
+
+
+def after_all(now, said):
+    """`now`, or a second after the last word on the document where a clock was ahead: the word
+    said now is the later one."""
+    last = max(said.values(), default="")
+    if now > last:
+        return now
+    form = "%Y-%m-%dT%H:%M:%SZ"
+    return (dt.datetime.strptime(last, form) + dt.timedelta(seconds=1)).strftime(form)
 
 
 def correct(a, bank, bp, now):
@@ -130,6 +135,7 @@ def correct(a, bank, bp, now):
         wrong = "specialty must be one of %s" % ", ".join(bp.domains)
     if wrong:
         raise ValueError(wrong)
+    now = after_all(now, d.get("corrected") or {})
     changed, moved, again = follow(bank, d, a.type, a.move, now[:10])
     line = {"at": now, "type": a.type, "specialty": a.specialty, "link": link, "unlink": unlink}
     line = {k: v for k, v in line.items() if v}

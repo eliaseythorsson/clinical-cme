@@ -84,6 +84,7 @@ RECORD_FIELDS = (
     "doi",
     "pmid",
     "duplicate_of",
+    "corrected",  # when the owner last said what (`later_words`)
 )
 
 
@@ -114,28 +115,74 @@ def record_onto(doc, told, dated):
 CORRECTIONS_FILE = "passes/corrections.jsonl"  # in the owner's private bank: his word on a document
 
 
+def later_words(doc, x):
+    """What of the correction `x` still counts for a document or its record: {"type", "specialty",
+    "link", "unlink"}, without what has been said later. `corrected` of the document holds when
+    each thing was last said, at the folder or in the bank: "type", "specialty", an id linked or
+    unlinked, and "WID-01a#" for all points of a sub-topic unlinked."""
+    have, at = doc.get("corrected") or {}, str(x.get("at") or "")
+
+    def new(what):
+        return at > have.get(what, "")
+
+    out = {k: x[k] for k in ("type", "specialty") if x.get(k) and new(k)}
+    link = [i for i in x.get("link") or [] if new(i) and new(i.split("#")[0] + "#")]
+    unlink = []
+    for i in x.get("unlink") or []:
+        if "#" in i:
+            unlink += [i] if new(i) else []
+        elif new(i + "#"):
+            under = [p for p in doc.get("points") or [] if p.startswith(i + "#")]
+            gone = [p for p in under if new(p)]
+            # linked since, itself or a point of it: the sub-topic stays
+            unlink += [i] if new(i) and gone == under else gone
+    out.update((k, v) for k, v in (("link", link), ("unlink", unlink)) if v)
+    return out
+
+
+def said_at(doc, x, at):
+    """`corrected` of a document once `x` ({"type", "specialty", "link", "unlink"}) was said `at`
+    that time. A time never goes back: a clock may be wrong."""
+    unlink = x.get("unlink") or []
+    what = [k for k in ("type", "specialty") if x.get(k)] + list(x.get("link") or []) + unlink
+    have = dict(doc.get("corrected") or {})
+    for k in what + [i + "#" for i in unlink if "#" not in i]:
+        have[k] = max(at, have.get(k, ""))
+    return have
+
+
+def link_onto(doc, link, unlink):
+    """The links of a document or its record changed: a point's sub-topic is linked with it, and
+    goes with its points."""
+    points = {p for p in doc.get("points") or [] if not {p, p.split("#")[0]} & set(unlink)}
+    points |= {i for i in link if "#" in i}
+    subs = (set(doc.get("subtopics") or []) - set(unlink)) | {i for i in link if "#" not in i}
+    subs |= {p.split("#")[0] for p in points}
+    for k, v in (("points", points), ("subtopics", subs)):
+        if v:
+            doc[k] = sorted(v)
+        else:
+            doc.pop(k, None)
+
+
 def correct_onto(doc, lines):
-    """The owner's corrections (`lines` of CORRECTIONS_FILE, the oldest first; issue #800) put onto
-    a document's entry of the header: he makes them in any chat, and the index is built later."""
-    for x in lines:
+    """The owner's corrections (`lines` of CORRECTIONS_FILE; issue #800) put onto a document's
+    entry of the header, the oldest first: he makes them in any chat, and the index is built
+    later. What its record was told later stands."""
+    for x in sorted(lines, key=lambda x: str(x.get("at") or "")):
         if x.get("sha") != doc.get("sha"):
             continue
-        if x.get("type"):
-            doc["type"] = x["type"]
+        word = later_words(doc, x)
+        if word.get("type"):
+            doc["type"] = word["type"]
             doc.pop("unclear", None)
             doc.pop("unrecorded", None)
-        if x.get("specialty"):
-            doc["specialty"] = x["specialty"]
-        drop, link = set(x.get("unlink") or []), x.get("link") or []
-        points = set(doc.get("points") or []) - drop
-        points = {p for p in points if p.split("#")[0] not in drop} | {i for i in link if "#" in i}
-        subs = (set(doc.get("subtopics") or []) - drop) | {i for i in link if "#" not in i}
-        subs |= {p.split("#")[0] for p in points}
-        for k, v in (("points", points), ("subtopics", subs)):
-            if v:
-                doc[k] = sorted(v)
-            else:
-                doc.pop(k, None)
+        if word.get("specialty"):
+            doc["specialty"] = word["specialty"]
+        if word.get("link") or word.get("unlink"):
+            link_onto(doc, word.get("link") or [], word.get("unlink") or [])
+        if word:
+            doc["corrected"] = said_at(doc, x, x["at"])
     return doc
 
 

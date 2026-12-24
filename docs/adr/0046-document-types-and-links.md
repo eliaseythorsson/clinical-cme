@@ -34,7 +34,8 @@ without a cited tag answers. Decided with issues #797 and #798.
   read for and nothing else is read twice.
 - **The owner's corrections lie in his private bank** (#800, `passes/corrections.jsonl`), since he makes
   them in any chat and `library.json` is on his Mac. The passes lay them over the index at once;
-  the next update of the library puts them into the record. The document's claims change with it and
+  the next update of the library puts them into the record. The record and the index's header keep when
+  each thing was last said (`corrected`), and only a later word changes it. The document's claims change with it and
   keep their ids, history and signatures.
 - **Names and folders (#798).** A new article is named `<journal or series> <short title> <year>`, a
   new guideline by its tag, and every document lies in one folder by specialty, the blueprint's

@@ -898,13 +898,24 @@ class Update:
 
     def take_corrections(self, rec):
         """What the owner said of the document in a chat without this folder, each once."""
-        for x in self.corrections:
-            if x.get("sha") == rec["sha"] and x["at"] > rec.get("corrected", ""):
-                word = [x.get(k) for k in ("type", "specialty", "link", "unlink", "tag")]
-                correct_record(self.f, rec, self.bp, *word, today=x["at"][:10])
-                rec["corrected"] = x["at"]
-                if rec not in self.wrote:
-                    self.wrote.append(rec)
+        for x in sorted(self.corrections, key=lambda x: x["at"]):
+            word = ei().lf.later_words(rec, x) if x.get("sha") == rec["sha"] else None
+            if not word:
+                continue
+            # the blueprint may have changed since he said it: what it has no more is named
+            link = [i for i in word.get("link") or [] if i in self.bp.labels or i in self.bp.points]
+            kinds = [word.get("type"), word.get("specialty")]
+            gone = [i for i in word.get("link") or [] if i not in link]
+            if kinds[1] is not None and kinds[1] not in self.bp.domains:
+                gone, kinds[1] = [*gone, kinds[1]], None
+            if gone:
+                told = (rec["file"], ", ".join(gone))
+                self.problems.append("%s: corrected to %s, which the blueprint has not" % told)
+            unlink = word.get("unlink") or []
+            correct_record(self.f, rec, self.bp, *kinds, link, unlink, None, x["at"][:10])
+            rec["corrected"] = ei().lf.said_at(rec, x, x["at"])
+            if rec not in self.wrote:
+                self.wrote.append(rec)
 
     def look_again(self, rec):
         """PubMed asked for a record that waits for it, or that the first run made: what it
@@ -1022,6 +1033,12 @@ def correct(folder, bp, file, kind=None, specialty=None, link=(), unlink=(), tag
         raise ValueError("%d records for %s: give its path in the folder" % (len(found), file))
     rec = found[0]
     correct_record(f, rec, bp, kind, specialty, link, unlink, tag, today)
+    # so that a correction the bank holds from before does not undo it (#800)
+    said = {"type": kind, "specialty": specialty, "link": link, "unlink": unlink}
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rec["corrected"] = ei().lf.said_at(rec, said, now)
+    if not rec["corrected"]:
+        del rec["corrected"]
     f.save()
     return line_of(rec, f)
 
@@ -1049,11 +1066,7 @@ def correct_record(f, rec, bp, kind, specialty, link, unlink, tag, today):
     if (tag or kind or specialty) and "placed" in rec:
         rec["placed"] = rec["file"]  # its place is worked out again (library_names.py)
     if link or unlink:
-        told = ei().lf.correct_onto(
-            {k: rec.get(k) for k in ("sha", "points", "subtopics")},
-            [{"sha": rec["sha"], "link": link, "unlink": unlink}],
-        )
-        put_links(rec, told.get("subtopics") or [], told.get("points") or [])
+        ei().lf.link_onto(rec, link, unlink)
 
 
 def main(argv=None):
