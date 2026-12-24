@@ -9,6 +9,7 @@ import os
 import re
 
 from .bank_place import BANK_LARGE_BYTES, BANK_PAGE, bank_status, own_bank
+from .bank_start import SIGNING_OWED, bank_started
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
     CLAIMS_BANK_REPO,
@@ -594,12 +595,16 @@ def page_bank(st):
     cfg, bank = st["config"], bank_status(st)
     here, signing = bank["place"] == BANK_PAGE, cfg.get("claims_signing")
     days = cfg.get("signing_reminder_days")
+    mark, deck = bank_started(st) or {}, st.get("deck") if isinstance(st.get("deck"), dict) else {}
     return {
         "repo": None if here else bank["place"],
         "claims": bank.get("claims"),
         "full": bank["bytes"] * 100 // BANK_LARGE_BYTES if here else None,
         "waiting": bank["waiting"],
         "signing": "page" if signing == BANK_PAGE else "own" if signing else None,
+        # set up on the page itself, and whether there is a page to sign on at all (#842)
+        "signing_on": bool(signing and deck.get("signing")),
+        "can_sign": mark.get("signing") != SIGNING_OWED,
         "reminder_days": SIGNING_REMINDER_DAYS if days is None else days,
         "only_signed": cfg.get("signed_only") is True,
     }

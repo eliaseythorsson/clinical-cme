@@ -68,7 +68,7 @@ def test_setup_makes_a_private_bank_on_the_learners_page_that_starts_empty(tmp_p
     page = w.read_json("store", "data", "page.json")
     assert page["bank"] == {
         "repo": None, "claims": 0, "full": 0, "waiting": 0, "signing": None, "reminder_days": 7,
-        "only_signed": False,
+        "only_signed": False, "signing_on": False, "can_sign": False,
     }  # fmt: skip
     assert page["tools"] is None  # nothing about repositories for one who has set none up
     _, closed = played(w)
@@ -136,7 +136,7 @@ def test_a_dose_read_once_waits_and_the_close_says_what_a_new_learner_can_do(
     said = out["cards_waiting"]
     assert said["count"] == 1
     if signs:
-        assert "Signing view" in said["line"]
+        assert "Signing view" in out["to_sign"]["line"]
         assert page.json("cards/index.json")["signing"] == SINCE
         assert len(page.json("cards/to_sign.json")["claims"]) == 1
     else:

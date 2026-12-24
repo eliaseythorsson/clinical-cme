@@ -47,7 +47,7 @@ from .claims_signing import (
     signing_note_refused,
 )
 from .constants import CLAIMS_BANK_DIR, CLAIMS_INDEX_FILE
-from .signatures import SIGNING_DOC, SIGNING_KEY, own_signing
+from .signatures import SIGNING_DOC, SIGNING_KEY, own_signing, signing_settled
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -298,6 +298,7 @@ def signatures_leave(work, info, st, engine):
     rel, doc = bank_leave(st, dict(doc, signatures=new["signatures"]))
     st[BANK_OUT][-1]["from"] = was.get("from")
     st[SIGNING_KEY] = dict(state, carried=new["read"])
+    signing_settled(st, new["signatures"])
     publish_json(work, rel, doc)
     return True
 

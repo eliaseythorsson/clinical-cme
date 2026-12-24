@@ -13,7 +13,7 @@ import sys
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import BANK_OUT, own_bank
-from .bank_start import bank_move_learner, bank_moved_say
+from .bank_start import bank_move_learner, bank_moved_say, signing_start
 from .blueprint import bp_topics, topic_domain
 from .cards import (
     CARD_RE,
@@ -38,16 +38,20 @@ from .cards import (
     note_reworded,
     release_cards,
     requested_at_close,
+    signing_lacks,
     waiting_at_save,
     write_deck,
 )
 from .claims_checks import checks_key_claims
+from .claims_format import claim_needs_signature
 from .claims_signing import (
+    SIGNING_SETUP,
     cards_unsigned_at_close,
     cards_waiting_at_close,
     cards_wording_at_close,
     signing_reminded,
     signing_reminder_due,
+    to_sign_at_close,
     unsigned_cards,
 )
 from .claims_used import live_claims, unnamed_sources
@@ -824,7 +828,28 @@ def _save_answers(work, st):
         for ids in checks_key_claims(read_text(path)).values() if path else ():
             cited.update(dict.fromkeys(ids))
     points = {c["id"]: c["point"] for c in (_round_points(work) if cited else ())}
-    signing_answers(st, [{"id": i, "point": points[i]} for i in cited if i in points])
+    figures = claims_with_figures(round_claims(work) or {})
+    signing_answers(
+        st,
+        [
+            dict({"id": i, "point": points[i]}, **({"figure": True} if i in figures else {}))
+            for i in cited
+            if i in points
+        ],
+    )
+
+
+def claims_with_figures(parts):
+    """The ids of the claims in a round's `parts` (round_claims) that need a signature and have none:
+    the round's own by their words, the bank's as the preparation noted them (#842)."""
+    out = set()
+    for part in parts.values():
+        part = part if isinstance(part, dict) else {}
+        out.update(x for x in part.get("figures") or [] if isinstance(x, str))
+        for c in part.get("claims") or []:
+            if isinstance(c, dict) and isinstance(c.get("id"), str) and claim_needs_signature(c):
+                out.add(c["id"])
+    return out
 
 
 def _round_points(work):
@@ -1182,16 +1207,25 @@ def cmd_close(args):
     if papers:
         res["papers"] = papers
     if signing_reminder_due(st, today):  # no oftener than the learner wants to hear it (#841)
-        waiting_cards = cards_waiting_at_close(st, sid)  # cards waiting for a signature (#711)
+        # signing on their own page: one line for what is in use and what waits (#842)
+        set_up = (deck or {}).get("signing") or deck_ledger(st).get("signing")
+        to_sign = to_sign_at_close(st) if own_signing(st) and set_up else None
+        if to_sign:
+            res["to_sign"] = to_sign
+        # cards waiting for a signature (#711)
+        waiting_cards = cards_waiting_at_close(st, sid, store_kind(info))
         if waiting_cards:
+            if to_sign:
+                waiting_cards.pop("line", None)
             res["cards_waiting"] = waiting_cards
-        marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
+        # cards marked UNSIGNED in the deck (#756)
+        marked_cards = None if to_sign else cards_unsigned_at_close(st, sid)
         if marked_cards:
             res["cards_unsigned"] = marked_cards
         wording = cards_wording_at_close(st)  # cards no signature releases as they are worded
         if wording:
             res["cards_wording"] = wording
-        if waiting_cards or marked_cards or wording:
+        if to_sign or waiting_cards or marked_cards or wording:
             signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
@@ -1221,9 +1255,14 @@ def cmd_close(args):
         res["testing_listening"] = episodes_check
     left = _close_submit(work, st, info, sid, refl, times, today, res)
     bank_move_learner(st)  # last, so that the round in hand closes as it began (#842)
-    moved = bank_moved_say(st)
+    signing_start(st, store_kind(info))
+    moved = bank_moved_say(st, store_kind(info))
     if moved:
         res["bank_moved"] = moved
+    if (
+        signing_lacks(st) and store_kind(info) == "page"
+    ):  # tried after every round until it is (#842)
+        res["signing_setup"] = SIGNING_SETUP
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])

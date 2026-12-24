@@ -584,7 +584,10 @@ COMMANDS = (
         "signing page, else `bank`, and `line`, the close's one line); with cards that no signature "
         "releases, as their own text does not say what their claims do, `cards_wording` (`count`, "
         "`again`: those a preparation is still to have worded anew, `line`); with cards in the deck "
-        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`).",
+        "marked UNSIGNED (issue #756) `cards_unsigned` (`count`, `new`, `line`). A learner who signs on "
+        "their own page gets one line for all of it, `to_sign` (`in_use`: doses, thresholds and other "
+        "figures in use that nobody has signed, `waiting`: cards, `line`). `signing_setup`: the page is "
+        "still to be set up for it (`signing_setup.md`).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -1386,7 +1389,7 @@ COMMANDS = (
     ),
     (
         "`settings --work W [--config J] [--profile J] [--blueprint FILE] [--deck-home page\\|own "
-        "[--deck-url URL]] [--link URL] [--republish-page]`",
+        "[--deck-url URL]] [--signing SINCE\\|refused] [--link URL] [--republish-page]`",
         "Change settings: the changed ledger, the page file and the page if it is out of date go "
         "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
         "round; `prepared` says whether the prepared round was kept and why (`prepared_round.md` "
@@ -1409,7 +1412,10 @@ COMMANDS = (
         "`deck.home`; the old link is kept in `cards_on_page`); `--deck-home own`: back to that page, or "
         "the one `--deck-url` names. It moves no card itself; prints `deck` (`was`, `home`, `url`, "
         "`owed`, and `cards_to_sign`: earlier cards whose claims are looked up for a signature from now on, "
-        "from the session documents in the store copy). `--link`: the page's own address, shown on the "
+        "from the session documents in the store copy). `--signing` (`signing_setup.md`): the page has been "
+        "set up for signing, or would not be; it and a change of `claims_signing` print `signing` (`on`, "
+        "`say`, `setup`) and write `cards/index.json`, which opens or shuts the view. "
+        "`--link`: the page's own address, shown on the "
         "page. `--republish-page`: every file of the page into the publish set, also when "
         "its version is current (`store.md` §6).",
     ),
@@ -1433,7 +1439,7 @@ COMMANDS = (
     ),
     (
         "`init --work W --profile J --config J --blueprint FILE [--start-over] [--page-first] "
-        "[--link URL]`",
+        "[--signing SINCE] [--link URL]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and "
         "`labels_needed`"
@@ -1444,7 +1450,8 @@ COMMANDS = (
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
         "given. `--page-first`, before the setup questions (`store.md` §5): the page's files and "
         "`data/blueprint.json` alone, no ledger; the `init` after the questions, in the same work "
-        "folder, adds the rest.",
+        "folder, adds the rest. `--signing` (`signing_setup.md`): the page is set up for signing. Prints "
+        "`signing` (`on`; `say`, a line for the learner; `folder` true: no page to sign on).",
     ),
 )
 MAINTENANCE_COMMANDS = (

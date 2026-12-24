@@ -745,7 +745,7 @@ def test_a_deck_on_its_own_page_declares_what_it_did():
 
 
 def test_a_signing_owners_database_is_his_alone_and_his_signatures_still_count():
-    text = words_of(REFS, "deck.md")
+    text = words_of(REFS, "signing_setup.md")
     (db,) = [json.loads(x) for x in re.findall(r'`(\{"rules": .*?\})`', text)]
     assert db["rules"] == [
         {"path": p, "read": "owner", "write": "owner"} for p in ("", "signatures", "deck/signing")

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""A claims bank for every learner (#842, ADR 0044): made at setup, and an existing learner's at a save or close."""
+"""A claims bank and the Signing view for every learner (#842, ADR 0044): at setup, or at a save or close."""
 
 from .bank_place import BANK_PAGE, own_bank
+from .layout import deck_home
+from .signatures import SIGNING_OWN
 from .usage import claims_first, effective_config
 
 # ---------------------------------------------------------------- a bank for every learner (#842)
@@ -14,7 +16,12 @@ from .usage import claims_first, effective_config
 # the close, just before the next round is prepared, so that the round in hand ends as it began.
 #
 # BANK_STARTED in the ledger, {"told": bool}, says that this is settled, by the move or by
-# the learner's own word (bank_chosen), and it is never done twice. Nobody is moved who
+# the learner's own word (bank_chosen), and it is never done twice. Its `signing` goes with the bank
+# (the owner, 2026-12-24): SIGNING_OWED while the Signing view is still to be turned on
+# (signing_start), as it is once the cards live on a page of the learner's; SIGNING_CHOSEN once they
+# have said themselves whether they want it. A folder has no page, so there it stays owed. Turned on is
+# not set up: only a session can do that (signing_setup.md), and the close asks for it until it is.
+# Nobody is moved who
 #   - has an inbox, a signing page of the owner's kind or a place of their own already: the owner, who
 #     works with the shared bank until he names his own (#846), and anyone invited to it;
 #   - was written claims first once and has turned it off (`claims_secret` is what that leaves);
@@ -22,11 +29,26 @@ from .usage import claims_first, effective_config
 
 BANK_STARTED = "bank_started"
 BANK_NEW = {"claims_first": True, "claims_bank": BANK_PAGE}
+SIGNING_OWED = "owed"
+SIGNING_CHOSEN = "chosen"
+SIGNING_SAY = "signing_told"  # in BANK_STARTED, false: turned on since, and not told yet
 BANK_MOVED_SAY = (
     "New: you now have your own claims bank: the medical facts behind your rounds, each with its "
     "source. It is private, it starts empty, and it grows with every round. Your sessions, scores, "
-    "cards and settings are as they were, and there is nothing for you to do. If you would rather "
-    "do without it, say \u201cclaims first off\u201d."
+    "cards and settings are as they were. If you would rather do without it, say \u201cclaims first "
+    "off\u201d."
+)
+SIGNING_NEW_SAY = (
+    "Your page also gets a Signing view. Two helpers read each dose and threshold separately, and one "
+    "they agree on is used at once. No physician has checked it unless you sign it. Signing is yours "
+    "to do, and your responsibility; your rounds never wait for it. A signature counts only while you do "
+    "not share the page. If you do not want the view, say "
+    "\u201cturn signing off\u201d."
+)
+SIGNING_FOLDER_SAY = (
+    "Two helpers read each dose and threshold separately, and one they agree on is used at once. No "
+    "physician has checked it, and you cannot sign it: signing needs a Clinical CME page, and your "
+    "record is kept in a folder."
 )
 
 
@@ -39,17 +61,28 @@ def bank_at_setup(st, changes):
     """`init`: a new learner's bank on their own page, unless `changes` names either setting."""
     if not any(k in changes for k in BANK_NEW):
         st["config"].update(BANK_NEW)
-        st[BANK_STARTED] = {"told": True}  # setup says it
+        st[BANK_STARTED] = {"told": True, "signing": SIGNING_OWED}  # setup says it
     bank_chosen(st, changes)
 
 
 def bank_chosen(st, changes):
     """The learner's own word on it (`init`, `settings`): a bank named or taken away, or claims first
-    turned off, is never changed for them. Turned on with no bank named: they are given one."""
+    turned off, is never changed for them. Turned on with no bank named: they are given one. A bank
+    they turn on themselves brings signing with it, unless they have had their word on that."""
     if "claims_bank" in changes or changes.get("claims_first") is False:
-        st[BANK_STARTED] = {"told": True}
+        st[BANK_STARTED] = dict(bank_started(st) or {}, told=True)
     elif changes.get("claims_first") is True and not st["config"].get("claims_bank"):
         st.pop(BANK_STARTED, None)
+    mark, named = bank_started(st), "claims_signing" in changes
+    if named and (mark or own_bank(st)):
+        st[BANK_STARTED] = dict(mark or {"told": True}, signing=SIGNING_CHOSEN)
+    elif (
+        (changes.get("claims_bank") or changes.get("claims_first"))
+        and own_bank(st)
+        and not st["config"].get("claims_signing")
+        and (mark or {}).get("signing") is None
+    ):
+        st[BANK_STARTED] = dict(mark or {"told": True}, signing=SIGNING_OWED)
 
 
 def bank_to_move(st):
@@ -57,10 +90,7 @@ def bank_to_move(st):
     cfg = st["config"]
     if bank_started(st) or cfg.get("claims_bank") or cfg.get("claims_inbox"):
         return False
-    if cfg.get("claims_signing") not in (
-        None,
-        BANK_PAGE,
-    ):  # "page": the view of a bank of their own
+    if cfg.get("claims_signing") not in (None, SIGNING_OWN):  # a page of the owner's kind
         return False
     if st.get("claims_secret") and not claims_first(st):
         return False
@@ -72,14 +102,42 @@ def bank_move_learner(st):
     if not bank_to_move(st):
         return False
     st["config"].update(BANK_NEW)
-    st[BANK_STARTED] = {"told": False}
+    st[BANK_STARTED] = {"told": False, "signing": SIGNING_OWED}
     return True
 
 
-def bank_moved_say(st):
-    """The line that tells a learner who was moved, once: from the close that takes it."""
-    mark = bank_started(st)
-    if not mark or mark.get("told") is not False:
+def signing_start(st, kind):
+    """Turn the Signing view on (in place) for a learner who is owed it, once there is a place for it:
+    their store (`kind`, work.store_kind) is a page and their cards live on it. Whether it was done."""
+    mark, cfg = bank_started(st), st["config"]
+    if not mark or mark.get("signing") != SIGNING_OWED or not own_bank(st):
+        return False
+    if kind != "page" or deck_home(st) != "page" or cfg.get("claims_signing"):
+        return False
+    cfg["claims_signing"] = SIGNING_OWN
+    st[BANK_STARTED] = dict(
+        {k: v for k, v in mark.items() if k != "signing"}, **{SIGNING_SAY: False}
+    )
+    return True
+
+
+def bank_told(st):
+    """`init`: what is new is said by the setup itself."""
+    if bank_started(st):
+        st[BANK_STARTED].pop(SIGNING_SAY, None)
+
+
+def bank_moved_say(st, kind="page"):
+    """What tells a learner who was moved, or whose signing was turned on, once: from the close that
+    takes it."""
+    mark, out = bank_started(st), []
+    if not mark:
         return None
-    mark["told"] = True
-    return BANK_MOVED_SAY if own_bank(st) else None
+    if mark.get("told") is False:
+        mark["told"] = True
+        out.append(BANK_MOVED_SAY)
+        if kind != "page":
+            out.append(SIGNING_FOLDER_SAY)
+    if mark.pop(SIGNING_SAY, None) is False:
+        out.append(SIGNING_NEW_SAY)
+    return " ".join(out) if out and own_bank(st) else None

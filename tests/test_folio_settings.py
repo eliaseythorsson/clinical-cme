@@ -632,9 +632,16 @@ def test_the_claims_bank_says_where_it_is_how_full_and_what_was_chosen_on_signin
     assert "Set%20up%20signing%20on%20my%20page" in out.html("bank")
     page = cme.page_doc(cme.make_current(st))
     page["bank"].update(claims=26000, full=104, waiting=2, signing="page", reminder_days=7)
+    page["bank"].update(signing_on=True)
     seen = re.sub(r"\s+", " ", settings(tmp_path, page=page).seen("bank"))
     assert "26,000" in seen and "can move to GitHub" in seen and "New claims go in when" in seen
-    assert "On, and optional" in seen and "At most every 7 days" in seen
+    assert "On, in the Signing view" in seen and "At most every 7 days" in seen
+    assert "No physician has checked one unless you signed it" in seen
+    page["bank"].update(signing_on=False)
+    assert "Not on yet" in settings(tmp_path, page=page).seen("bank")
+    page["bank"].update(signing=None, can_sign=False)  # a folder: nothing to sign on, none offered
+    assert "Set%20up%20signing" not in settings(tmp_path, page=page).html("bank")
+    page["bank"].update(signing="page", signing_on=True)
     page["bank"].update(repo="ann/<b>bank</b>", claims=None, full=None, reminder_days=0)
     out = settings(tmp_path, page=page)
     assert "<b>bank" not in out.html("bank") and "Counted in the repository" in out.seen("bank")

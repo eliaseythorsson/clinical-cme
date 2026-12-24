@@ -18,6 +18,7 @@ from .cards import (
     cards_off_wording,
     cards_to_free,
     cards_unsigned,
+    claims_in_use,
     deck_deleted,
     deck_ledger,
 )
@@ -499,6 +500,29 @@ def signing_reminder_due(st, today):
     return gap <= 0 or gap >= days
 
 
+SIGNING_REFUSED = "refused"  # `settings --signing`: the page would not be set up for it
+SIGNING_SETUP = (
+    "after the close is sent and published, behind the scenes: set the learner's page up for signing "
+    "(references/signing_setup.md), then `settings --signing`. Nothing waits for it"
+)
+SIGNING_NOT_YET = (
+    "Signing is not on yet: your page could not be set up for it this time. Your rounds work as usual, "
+    "and I will try again after your next round."
+)
+
+
+def signing_not_yet(st, today):
+    """The line for a set-up that was refused, no oftener than a reminder (#842), or None."""
+    state = signing_state(st)
+    was = dict(st, **{SIGNING_KEY: {"said": state.get("not_yet")}})
+    if state.get("not_yet") and (state["not_yet"] == today.isoformat()):
+        return None
+    if state.get("not_yet") and not signing_reminder_due(was, today):
+        return None
+    st[SIGNING_KEY] = dict(state, not_yet=today.isoformat())
+    return SIGNING_NOT_YET
+
+
 def signing_reminded(st, today):
     st[SIGNING_KEY] = dict(signing_state(st), said=today.isoformat())
 
@@ -589,10 +613,56 @@ def cards_unsigned_at_close(st, sid):
     }
 
 
-def cards_waiting_at_close(st, sid):
+STOP_SAY = "To stop this reminder, say \u201cstop reminding me to sign\u201d."
+
+
+def to_sign_line(used, waiting, only=False):
+    """The one reminder of somebody who signs on their own page (#842): `used` doses, thresholds or
+    other figures in use, `waiting` cards. `only`: they asked for only signed doses."""
+    out = []
+    if used:
+        out.append(
+            "%d dose%s, threshold%s or other figure%s in use %s not been signed by a physician"
+            % ((used, "", "", "", "has") if used == 1 else (used, "s", "s", "s", "have"))
+        )
+    if waiting:
+        out.append(
+            "%d card%s for %s"
+            % (
+                waiting,
+                " waits" if waiting == 1 else "s wait",
+                "your signature, as you asked for only signed doses"
+                if only
+                else "a second reading or your signature",
+            )
+        )
+    one = used + waiting == 1
+    return (
+        "To sign when it suits you: %s. You find %s at the top of %s. Your rounds do not wait for it. "
+        "What you have signed since this round was prepared is not counted yet. %s"
+        % (" and ".join(out), "it" if one else "them", SIGNING_VIEW, STOP_SAY)
+    )
+
+
+def to_sign_at_close(st):
+    """What `close` prints as `to_sign` for somebody who signs on their own page, or None when there is
+    nothing: `in_use`, `waiting` and `line`, the close's one line."""
+    used, waiting = len(claims_in_use(st)), len(cards_to_free(st))
+    if not used and not waiting:
+        return None
+    return {
+        "in_use": used,
+        "waiting": waiting,
+        "line": to_sign_line(used, waiting, signed_only(st)),
+    }
+
+
+def cards_waiting_at_close(st, sid, kind="page"):
     """What `close` prints as `cards_waiting` (#711), or None when no card waits: `count` (the
     cards still waiting that a signature can release), `new` (this round's), `sign` (where: the owner's
-    signing page, `page` and `link`, or the claims bank, `bank`) and `line`, the close's one line."""
+    signing page, `page` and `link`, the Signing view, `view`, or the claims bank, `bank`) and `line`,
+    the close's one line; with one's own Signing view to_sign_at_close has the line. `kind`: the store's
+    (work.store_kind): in a folder there is nowhere to sign."""
     pending = cards_to_free(st)
     if not pending:
         return None
@@ -621,14 +691,8 @@ def cards_waiting_at_close(st, sid):
             "line": "%s: sign those claims on your signing page (%s), and the next round "
             "prepared after it releases them with its cards.%s" % (head, link, also),
         }
-    if own_signing(st):
-        return {
-            "count": n,
-            "new": new,
-            "sign": {"view": SIGNING_VIEW},
-            "line": "%s: sign those claims in %s, and the next round prepared after it releases "
-            "them with its cards.%s" % (head, SIGNING_VIEW, also),
-        }
+    if own_signing(st) and deck_ledger(st).get("signing"):
+        return {"count": n, "new": new, "sign": {"view": SIGNING_VIEW}}
     if own_bank(st):  # nobody else signs in a bank of one's own, and nobody has to (#842)
         one = n == 1
         line = "%d card%s wait%s (%d from this round): " % (
@@ -636,16 +700,28 @@ def cards_waiting_at_close(st, sid):
             *(("", "s") if one else ("s", "")),
             new,
         )
+        ask = kind == "page" and not own_signing(st)  # turned on and not set up yet: said elsewhere
         if signed_only(st):
-            line += "you asked for only signed doses. To sign, say \u201cset up signing on my page\u201d."
+            line += "you asked for only signed doses."
+            if kind != "page":
+                line += (
+                    " Signing needs a Clinical CME page, and your record is kept in a folder. To get %s "
+                    "unsigned, say \u201cunsigned doses are fine\u201d." % ("it" if one else "them")
+                )
+            elif ask:
+                line += " To sign, say \u201cset up signing on my page\u201d."
         else:
             line += (
                 "the dose, threshold or figure on %s has not been confirmed twice yet. There is nothing "
-                "for you to do: %s once a later round reads the source again and agrees. If you would "
-                "rather check it yourself, say \u201cset up signing on my page\u201d."
+                "for you to do: %s once a later round reads the source again and agrees."
                 % (("it", "it comes") if one else ("them", "they come"))
             )
-        return {"count": n, "new": new, "sign": {"ask": "set up signing on my page"}, "line": line}
+            if ask:
+                line += " If you would rather check it yourself, say \u201cset up signing on my page\u201d."
+        return dict(
+            {"count": n, "new": new, "line": line},
+            **({"sign": {"ask": "set up signing on my page"}} if ask else {}),
+        )
     return {
         "count": n,
         "new": new,

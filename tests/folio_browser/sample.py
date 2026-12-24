@@ -603,9 +603,12 @@ def bank(files, database, day):
         "parts": {p: {} for p in packed},
     }
     files["cards/index.json"]["signing_own"] = {
-        "bank": "page", "merged": None, "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
+        "bank": "page", "merged": None, "waits": True,
+        "use": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 46)], "answers": [{k: claim(n)[k] for k in ("id", "point")} for n in (40, 41, 45)],
     }  # fmt: skip
+    files["cards/to_sign.json"] = {"schema": 1, "claims": [dict(claim(60), cards=1)]}
     files["data/page.json"].update(signing_view=True, maintainer=None)
+    files["data/page.json"]["bank"].update(signing="page", signing_on=True, can_sign=True)
     return files, database
 
 

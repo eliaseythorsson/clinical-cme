@@ -4,21 +4,24 @@
 // the same rules; js/cards.js changes the cards on a claim when it next reads them.
 //
 // The order gives the most for the learner's time, and only what is on the screen has been read:
-//   1 claims a card waits for        cards/to_sign.json: no such card is in the database yet
-//   2 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
-//   3 claims behind their cards      from the cards themselves (`rests_on`)
-//   4 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
-//   5 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
-// 4 and 5 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own
-// kind, group 3 is all there is: claims in doubt, and the rest, stay on that page.
+//   1 doses, thresholds and other figures in use that nobody has signed (#842)   the engine names them
+//                                    (`signing_own.use`); from the cards, or read from the bank
+//   2 claims a card waits for        cards/to_sign.json: no such card is in the database yet
+//   3 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
+//   4 claims behind their cards      from the cards themselves (`rests_on`)
+//   5 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
+//   6 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
+// What is read from the bank needs a bank on the page (`signing_own.bank` "page"): of one in a repository
+// only what a card holds is shown. For the owner of a signing page of his own kind, group 4 is all there
+// is: claims in doubt, and the rest, stay on that page.
 // Folio.signing is how both scripts write entries: js/cards.js has no way of its own.
 (function(){
   "use strict";
   const F = window.Folio, D = DeckSigning, {esc} = F, $ = F.$;
   const STEP = 10, SETTLE_MS = 600, PARTS = 64;
   const FIELDS = [["statement", "The claim", "area"], ["title", "Source title"], ["body", "Published by"], ["year", "Year"], ["locator", "Where in the source"], ["url", "Source address"], ["fulltext_url", "Full-text address (optional)"]];
-  const GROUPS = {waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
-  let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, shown = STEP, open = null, busy = false, gone = 0;
+  const GROUPS = {use: "Doses and thresholds in use, not signed", waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
+  let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, uses = [], later = [], shown = STEP, open = null, busy = false, gone = 0;
 
   // ---- the entries, for this view and for js/cards.js -------------------------------------------------------
   // One turn at a time for whatever writes an entry, or changes cards by one: an Undo never overtakes the
@@ -108,6 +111,9 @@
     }
     return out.sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim));
   }
+  // A dose or threshold behind a card is in use, whatever the engine named; the others it names. One in doubt is not.
+  const used = () => new Set((own && Array.isArray(own.use) ? own.use : []).map(a => a && a.id));
+  const inUse = (c, named) => !!own && !D.doubted(c) && stands(c) !== "contested" && (named.has(c.id) || gates(c) === 0);
   const claimOf = (c) => (D.claimsOf([c]) || [])[0];
   // what cards wait for that are not here yet: they come once their claims are signed
   async function waitedFor(){
@@ -122,7 +128,15 @@
   // reads on until `n` claims can be shown, or there are no more
   async function fill(n){
     const page = !!own && own.bank === "page";
-    while (page && queue.length - gone < n) {
+    while (queue.length - gone < n) {
+      if (page && uses.length) {                           // in use, and on no card here
+        const p = partOf(uses[0].point), here = new Set(uses.filter(a => partOf(a.point) === p).map(a => a.id)), found = await readPart(p);
+        add(found.filter(e => here.has(e.claim.id) && inUse(e.claim, here)).map(e => Object.assign(e, {group: "use"})));
+        uses = uses.filter(a => !here.has(a.id));
+        continue;
+      }
+      if (later.length) { add(later); later = []; continue; }
+      if (!page) return;
       if (answers === null) answers = (Array.isArray(own.answers) ? own.answers : []).filter(a => a && typeof a.point === "string" && !listed.has(a.id));
       if (answers.length) {
         const p = partOf(answers[0].point), here = new Set(answers.filter(a => partOf(a.point) === p).map(a => a.id)), found = await readPart(p);
@@ -141,7 +155,7 @@
       add(found.map(e => Object.assign(e, {group: "rest"})));
     }
   }
-  const more = () => queue.length - gone > shown || !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
+  const more = () => queue.length - gone > shown || later.length > 0 || !!own && own.bank === "page" && uses.length > 0 || !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
 
   async function read(){
     index = own = state = null; sigs = []; cards = [];
@@ -155,13 +169,13 @@
     const [all, deck] = await Promise.all([F.db.list("signatures", {fresh: true, ms: 60000}), F.db.list("cards", {ms: 60000})]);
     if (all.copy) throw new Error("not confirmed");
     sigs = all.filter(s => !refused(s.id)); cards = deck;
-    queue = []; listed = new Set(); parts = answers = null; gone = 0; shown = STEP; open = null;
-    add(await waitedFor());
+    queue = []; listed = new Set(); parts = answers = null; uses = later = []; gone = 0; shown = STEP; open = null;
     // the bank's present words before those on a card
-    const now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
-    for (const e of queue) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
-    add(notTaken());
-    add(behindCards());
+    const behind = behindCards(), waiting = await waitedFor(), named = used(), now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
+    for (const e of behind.concat(waiting)) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
+    add(behind.filter(e => inUse(e.claim, named)).map(e => Object.assign(e, {group: "use"})));
+    uses = own && Array.isArray(own.use) ? own.use.filter(a => a && typeof a.point === "string" && !listed.has(a.id) && !settled(a)) : [];
+    later = waiting.concat(notTaken(), behind.filter(e => e.group !== "use"));
     await fill(STEP);
     F.signing.count();
     return "on";
@@ -176,7 +190,7 @@
     const now = s && s.edit && last(c) ? D.edited(c, s.edit) : c;
     const from = [now.source.title, now.source.body, now.source.year, now.locator].filter(Boolean).map(esc).join(" · ");
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
-    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[stands(c)] || "");
+    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.group === "use" && !e.cards ? "An answer rested on it. " : "") + (e.group === "use" && stands(c) === "checked" ? "Two helpers read it separately, in one round, and agreed." : says[stands(c)] || "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${esc(now.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>`
       + `<div class="row">${undo ? b("undo", "Undo") : made ? "" : b("sign", "Sign") + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own ? b("withdraw", "Reject") : "")}</div>`
@@ -207,14 +221,14 @@
   function draw(how){
     const root = $("signing-root");
     if (how === "off" || how === "guest") {
-      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat("Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
+      root.innerHTML = `<div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">${how === "guest" ? "Only the owner of this page can sign here." : F.state.page && F.state.page.signing_view === true ? "Signing is not on yet. It is set up by itself after a round, or at once if you ask for it in a chat. Your rounds work the same without it." : "Signing is not set up on this page. To begin, ask for it in a chat: your rounds work the same without it."}</p>${how === "off" ? F.ui.chat("Set up signing on my Clinical CME page", {label: "Set it up in a chat"}) : ""}</div>`;
       return;
     }
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";
-    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. It is optional, and your rounds never wait for it. A signature can release a card that waits.</p><p class="status" id="sg-status" role="status"></p></div>
+    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="status" id="sg-status" role="status"></p></div>
       <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
       <p class="lead" id="sg-end"></p></div>`;
-    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. The others lie in your repository: name one in a chat to go through it." : "";
+    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. The others lie in your repository, also a dose that decided an answer and is on no card: name one in a chat to go through it." : "";
     paint();
   }
   // Rows keep their numbers, also when one is done: nothing moves under the thumb.
@@ -223,7 +237,7 @@
     if (!list) return;
     let group = null, html = "";
     queue.slice(0, shown + gone).forEach((e, i) => {
-      if (e.group !== group) { html += `${group ? "</ul></section>" : ""}<section class="sec"><h2 class="h2">${GROUPS[e.group]}</h2><ul class="list">`; group = e.group; }
+      if (e.group !== group) { html += `${group ? "</ul></section>" : ""}<section class="sec"><h2 class="h2">${GROUPS[e.group]}</h2>${e.group === "use" ? `<p class="lead">Two helpers read each one separately and agreed, so your rounds and cards use it. No physician has checked it. A figure of another kind that needs a signature stands here too.</p>` : ""}<ul class="list">`; group = e.group; }
       html += rowHTML(e, i);
     });
     list.innerHTML = html ? html + "</ul></section>" : `<p class="lead">Nothing waits for you here.</p>`;

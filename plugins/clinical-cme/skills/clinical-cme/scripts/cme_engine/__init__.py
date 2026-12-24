@@ -76,10 +76,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     two readings of a figure (#840)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
-#   bank_start.py
-#     a bank for every learner (#842)
 #   signatures.py
 #     an entry on a claim (#775, #841)
+#   bank_start.py
+#     a bank for every learner (#842)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py

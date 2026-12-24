@@ -58,6 +58,7 @@ from .claims_format import (
     claim_disputed_problems,
     claim_finding_problems,
     claim_line,
+    claim_needs_signature,
     claim_reading_line,
     claim_reading_problems,
     read_bank_file,
@@ -1232,6 +1233,15 @@ def _write_claims_out(work, info, st, today):
         }
         if held:
             part["held"] = held
+            # those of them that need a signature and have none: named first for signing once they
+            # have decided an answer (#842)
+            figures = [
+                cid
+                for cid in held
+                if claim_needs_signature(bank[cid]) and bank[cid].get("standing") != "signed"
+            ]
+            if figures:
+                part["figures"] = figures
         # those the checker read differently, whether or not its words made a reading: a search
         # while grading gives none of them (claims_search.py)
         doubted = checks_read_differently(folder, sealed, bank)

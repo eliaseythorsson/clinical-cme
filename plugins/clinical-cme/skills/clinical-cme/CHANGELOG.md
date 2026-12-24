@@ -8,10 +8,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 ## Page update 6.1.1
 
 - **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and
-  what you chose on signing. New learners get a bank at setup; everybody else at the end of their next
-  round, with one line that says so.
-- Signing: the view opens as soon as it is set up, also when the round's cards had already been sent. A fact
-  read in one round is called "Checked against its source in one round".
+  how signing is set. New learners get a bank at setup; everybody else at the end of their next round, with a
+  message that says so.
+- **Signing** comes with the bank, for everybody with a page. Two helpers read each dose and threshold
+  separately, and one they agree on is used at once; no physician has checked it unless you sign it. Those in
+  use and not signed now stand first in the view, then the claims that cards wait for. Rounds never wait for a
+  signature. The reminder comes at most once in seven days. Say "turn signing off" to do without it.
+- Signing: the view opens as soon as it is set up, before there is a card too. A fact read in one round is called
+  "Checked against its source in one round".
 
 ## Page update 6.1.0
 

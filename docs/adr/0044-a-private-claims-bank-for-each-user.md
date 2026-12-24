@@ -18,8 +18,8 @@ A shared bank needed an inbox, submissions, invitations, agreement between accou
 
 ## Who gets one, and when (2026-12-24, #842)
 
-- **A new learner, at setup.** `init` turns claims first on and names their page. It is not a question: they could not answer it. Two short paragraphs say what the bank is, that two helpers and no physician check a dose, and how to set up signing if they want to.
-- **One set up before, at their next round, told once in its closing message.** A ledger already written claims first is moved at the save, before what the round adds is filed; every other at the end of the close, so that the round in hand ends as it began. The move changes two settings and nothing else. `bank_started` in the ledger says that it is settled, so an older engine carries it and nobody is moved twice.
+- **A new learner, at setup.** `init` turns claims first on and names their page. It is not a question: they could not answer it. Setup says what the bank is, that two helpers and no physician check a dose, and that signing is the learner's own (the amendment on signing from the start).
+- **One set up before, at their next round, told once in its closing message.** A ledger already written claims first is moved at the save, before what the round adds is filed; every other at the end of the close, so that the round in hand ends as it began. The move changes the two settings of the bank, and turns signing on (below). `bank_started` in the ledger says that it is settled, so an older engine carries it and nobody is moved twice.
 - **Nobody is moved who has an inbox, a signing page of the owner's kind or a bank already** (the owner stays on the shared bank until he names his own, #846), who turned claims first off, or whose rounds are not prepared ahead, since only those read the bank and add to it.
 
 This turns claims first on for every learner, also with Economy. What a claims-first preparation costs with Economy has not been measured.
@@ -89,3 +89,15 @@ This replaces ADR 0033's rule that only the owner sees a signing page. The owner
 - **The engine carries the entries**: a preparation reads them, uses them at once, and leaves them as one more document of `claims_out` (`signatures`), merged as a round's is. The key is in a document, and in its checksum, only when there is any. A document an older engine reads is refused and waits.
 - **A count and a checksum (#775)**: each entry carries a sum over what it says, and `deck/signatures` the count and one sum over them. A list that does not match signs nothing, but its objections still hold claims back; the round goes on. An entry from before the sums counts as it did. It guards against a slip, not against deceit. The owner's separate signing page writes no sum yet.
 - **Reminders**: the close speaks of what waits for a signature at most once in `signing_reminder_days` days (7; 0: never), for the owner too.
+
+## Amendment (2026-12-24, #842: signing for everyone from the start)
+
+Decided by the owner on 2026-12-24. It replaces "signing is optional, and off until the learner asks" of #841 and #842, and the order of the amendment above. He wants each colleague to take responsibility for their own signing. A dose that two independent readings agree on may be used, and stands at the top of the colleague's Signing view.
+
+- **Everyone with a page has the Signing view**, with the bank: at setup, or with the move to a bank of their own. It is told, not asked. The owner, and whoever else is not moved, are as before. A learner can turn it off in words ("turn signing off"), and it is not turned on for them again.
+- **On is not set up.** Only a session can write the page's rules, so `config.claims_signing` says what the learner has and the time in `deck/signing` says whether the page is ready. Setup does the steps before the ledger exists, with every guard of ADR 0033: owner-only rules, an empty `signatures`, no entry ever written by Claude. A refused step stops nothing: one line says that signing is not on yet, and each close asks for it again until it is done.
+- **In use at once, unsigned.** Nothing changes in what releases a dose or threshold (#840), and a card still says that no physician has signed its fact. Nothing in a round waits for a signature unless the learner asked for only signed doses.
+- **Order**: doses, thresholds and figures of another kind that need a signature, in use and unsigned; claims that cards wait for; signatures the bank did not take; the other claims behind cards; those that decided an answer; the rest. In use means behind a card in the deck, or having decided an answer. The engine names them (`signing_own.use`), since the page cannot tell which recommendation holds a figure; a claim in doubt is not among them. A bank in a repository gives only those behind a card: the page cannot read the rest, and says so.
+- **One reminder** for all of it, at most once in seven days, and it can be turned off.
+- **A folder has no page**, so no Signing view. It is said in one line, and nothing stands in for it.
+- **Cards on an older deck page**: signing is turned on once they have been moved to the main page, since the view reads the main page's own database.

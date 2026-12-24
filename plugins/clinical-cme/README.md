@@ -83,12 +83,16 @@ then creates your private **Clinical CME** page, which holds your sessions, prog
 and settings, and offers the first round.
 
 **Your claims bank.** The page also holds the medical facts behind your rounds, each with its
-source. This bank is yours and private. It starts empty and grows with every round, and there is
-nothing for you to do. A dose or a threshold decides an answer or goes on a flashcard only when two
-helpers, reading the source separately, agree on it; no physician checks it. You can check and
-sign facts yourself if you like: say **set up signing on my page**. Settings on the page show how
-many facts the bank holds and how full it is. If it ever grows large, Claude tells you, and can
-move it to a private GitHub repository of yours.
+source. This bank is yours and private. It starts empty and grows with every round. Settings on the
+page show how many facts it holds and how full it is. If it ever grows large, Claude tells you, and
+can move it to a private GitHub repository of yours.
+
+**Doses and signing.** Two helpers read each dose and threshold in its source, separately, and one
+they agree on is used at once, in answers and on flashcards. No physician has checked it unless you
+sign it. Signing is yours to do, and your responsibility: in the **Signing** view of your page you
+read a fact against its source, then sign it, correct it or reject it. Doses and thresholds in use
+stand first. Your rounds never wait for it. To do without the view, say **turn signing off**. If you
+keep your record in a folder, there is no page to sign on.
 
 **A round.** The questions come blind: you are not told the topic until you have answered.
 Short questions come first, each with its feedback as soon as you answer; then the case. Each

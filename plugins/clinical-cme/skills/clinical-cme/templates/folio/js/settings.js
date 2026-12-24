@@ -234,12 +234,12 @@
       ["Claims", repo ? "Counted in the repository, not here" : n ? n.toLocaleString("en") : "None yet: it starts empty"],
       ["How full", repo ? "" : full >= 100 ? "Large for a page. It still works, and can move to GitHub." : full < 1 ? "Less than 1%" : full + "%"],
       ["Waiting", w ? "New claims go in when your next round is prepared" : ""],
-      ["Signing", signs ? "On, and optional" : b.signing ? "On your separate signing page" : "Off"],
+      ["Signing", signs ? b.signing_on === false ? "Not on yet: it is set up after a round" : "On, in the Signing view" : b.signing ? "On your separate signing page" : "Off"],
       ["Reminders to sign", b.signing ? days ? (days === 1 ? "At most once a day" : `At most every ${days} days`) : "Never" : ""],
-      ["Doses on cards", b.only_signed === true ? "Only those you have signed" : b.signing ? "Read twice by helpers, or signed by you" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
+      ["Doses and thresholds", b.only_signed === true ? "On cards, only those you have signed" : b.signing ? "Read twice by helpers. No physician has checked one unless you signed it" : "Read twice by helpers, not checked by a physician"]].filter(([, v]) => v);
     const ask = (q, label) => F.ui.chat(q, {label});
     return sec("bank", "Your claims bank", `${kv("bank-kv", rows)}<div class="col">
-      ${signs ? "" : b.signing ? "" : ask("Set up signing on my page", "Set up signing")}${b.signing && days ? ask("Stop reminding me to sign claims", "Stop the reminders") : ""}${ask("Export my claims bank", "Save it as a file")}${full >= 100 ? ask("Move my claims bank to GitHub", "Move it to GitHub") : ""}</div>`,
+      ${b.signing || b.can_sign === false ? "" : ask("Set up signing on my page", "Set up signing")}${signs ? ask("Turn signing off", "Turn signing off") : ""}${b.signing && days ? ask("Stop reminding me to sign claims", "Stop the reminders") : ""}${ask("Export my claims bank", "Save it as a file")}${full >= 100 ? ask("Move my claims bank to GitHub", "Move it to GitHub") : ""}</div>`,
       "The medical facts behind your rounds, each with its source. It is yours, it is private, and it grows with every round.");
   }
 

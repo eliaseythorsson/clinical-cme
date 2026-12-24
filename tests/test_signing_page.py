@@ -17,7 +17,7 @@ import folio
 import test_own_bank
 import test_second_source as second
 from examples import cme
-from second_reading import verdict_line
+from second_reading import verdict_line, with_form
 from test_cards import card
 from test_claims_out import given, verdicts
 from test_claims_plan import bank_file, claim, claims, learner, plan_subtopics
@@ -290,6 +290,12 @@ def view(tmp_path, actions=(), change=None, **spec):
     return out
 
 
+def row_of(out, text):
+    """The number of the row that shows `text`."""
+    rows = [k for k, v in out["ids"].items() if k.startswith("sg-row-") and text in v["text"]]
+    return rows[0].rsplit("-", 1)[1]
+
+
 def entries(out):
     return [v for k, v in sorted(out["db"].items()) if k.startswith("signatures/")]
 
@@ -300,9 +306,8 @@ def test_claims_behind_cards_come_first_and_only_the_first_part_is_read(tmp_path
         "signing-root"
     )
     assert "read the claim against its source" in out.seen("signing-root")
-    assert not [
-        f for f in out["fetched"] if f.startswith("data/bank/")
-    ]  # the cards fill the first screen
+    # the cards and the two figures in use that are on none fill the first screen
+    assert len([f for f in out["fetched"] if f.startswith("data/bank/")]) <= 2
     more = view(tmp_path, ["sg-more"])
     seen = more.seen("signing-root")
     assert (
@@ -310,7 +315,7 @@ def test_claims_behind_cards_come_first_and_only_the_first_part_is_read(tmp_path
         < seen.index("Behind an answer")
         < seen.index("Everything else")
     )
-    assert len([f for f in more["fetched"] if f.startswith("data/bank/")]) <= 5  # of 64 parts
+    assert len([f for f in more["fetched"] if f.startswith("data/bank/")]) <= 7  # of 64 parts
 
 
 YES = [{"wait": 1000}, "sg-go"]
@@ -349,7 +354,7 @@ def test_nobody_else_signs_and_a_page_not_set_up_says_so(tmp_path):
     def off(files, db):
         db["deck/signing"] = {"setting_up": True}
 
-    assert "not set up" in view(tmp_path, change=off).seen("signing-root")
+    assert "not on yet" in view(tmp_path, change=off).seen("signing-root")
     import sample
 
     files, db = sample.sample("sign", folio.DAY)
@@ -383,7 +388,9 @@ def test_a_wrong_that_has_been_read_is_settled_here_by_a_new_signature(tmp_path)
     at = next(
         k
         for k, v in out["ids"].items()
-        if k.startswith("sg-row-") and old["seen"]["statement"] in v["text"]
+        if k.startswith("sg-row-")
+        and "In doubt" in v["text"]
+        and old["seen"]["locator"] in v["text"]
     )
     n = at.rsplit("-", 1)[1]
     new = [
@@ -564,7 +571,8 @@ def test_claims_that_cards_wait_for_come_first_and_can_be_signed(tmp_path, bank)
     assert seen.index("Cards wait for these") < seen.index("Wait for me.")
     assert seen.index("Wait for me.") < seen.index("Behind your cards")
     assert "Two cards wait for it" in seen
-    (s,) = entries(view(tmp_path, ["sg-sign-0", *YES], change=held))
+    n = row_of(out, "Wait for me.")
+    (s,) = entries(view(tmp_path, ["sg-sign-" + n, *YES], change=held))
     assert (s["claim"], s["action"], s["sum"]) == ("w1", "sign", cme.signature_sum(s))
     assert cme.claims_signature_problem(s) is None
 
@@ -580,8 +588,8 @@ def test_a_claim_changed_since_it_was_signed_is_shown_as_it_is_now(tmp_path, ban
         own = files["cards/index.json"]["signing_own"]
         own.update(bank=bank, merged="2026-12-21T00:00:00Z", refused={"sg-old": row})
 
-    assert "New words." in view(tmp_path, change=refused).seen("sg-row-0")
-    out = view(tmp_path, ["sg-sign-0", *YES], change=refused)
+    n = row_of(view(tmp_path, change=refused), "New words.")
+    out = view(tmp_path, ["sg-sign-" + n, *YES], change=refused)
     (s,) = [x for x in entries(out) if x["id"] != "sg-old"]
     assert s["claim"] == "w1" and s["seen"]["statement"] == "New words."
 
@@ -686,11 +694,13 @@ def test_the_claims_an_answer_rested_on_are_those_of_the_bank_too(monkeypatch):
 DOSE = "Give widgetol 5 mg once daily to adults."
 
 
-def dose_round(nxt, read_again, fact, figure):
+def dose_round(nxt, read_again, fact, figure, twice=False):
     """write_round's round with a card on a dose that its writer gave no form of: one reading, so
-    the card waits (#840)."""
+    the card waits (#840); `twice`: he gave one, and the checker's is the same."""
     folder = nxt.p("next")
     dose = wid("qc2", kind="dose", statement=DOSE)
+    if twice:
+        dose = with_form(dose)
     given(
         folder, [wid("qc1", statement="ALPHA widgets are tuned once a week."), dose], [wid("cc1")]
     )
@@ -754,13 +764,14 @@ def test_a_dose_card_waits_is_signed_in_the_view_and_goes_out_with_the_next_roun
     page.publish()
     (held,) = page.json("data/state.json")["cards_waiting"]
     assert held["card"]["fact"] == fact and not held.get("signed")
-    said = close(nxt)[0].get("cards_waiting")
+    shut = close(nxt)[0]
+    said = shut.get("cards_waiting")
     page.publish()
     listed = page.folder / "cards" / "to_sign.json"
     if not frees:
         assert said is None and not (listed.is_file() and json.loads(listed.read_text())["claims"])
         return
-    assert said["count"] == 1 and "Signing view" in said["line"]
+    assert said["count"] == 1 and "Signing view" in shut["to_sign"]["line"]
 
     # signed in the view
     db = {"deck/signing": {"since": SINCE}}
