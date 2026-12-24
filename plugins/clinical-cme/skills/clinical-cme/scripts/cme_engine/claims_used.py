@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""What a round took from the whole claims bank (issue #803, ADR 0045).
+"""What a round took from the whole claims bank (issues #803 and #804, ADR 0045).
 
 Imports only from modules above it in the module map (`__init__.py`)."""
 
@@ -10,6 +10,8 @@ import os
 
 from .claims import claims_item_subtopic
 from .claims_checks import checks_bank_claims, checks_cited, checks_found_claims, checks_slot_part
+from .claims_search import live_searches
+from .constants import EXPERT_MARK
 from .lint import CLAIMS_FOUND_FILE
 from .utilities import load_json, read_text
 from .work import PLAN_FILE
@@ -53,18 +55,45 @@ def side_searches(folder, sealed):
     return {"searches": list(searches.values()), "other_branches": sorted(other)}
 
 
-def claims_used(parts, graded):
+def live_claims(work):
+    """What the examiner searched for and used while grading (issue #804): {"searches": [{"find",
+    "ids"}], "ms": the time they took together, "used": [{"id", "why", "source_line"}]}, None
+    without a search. A claim noted twice stands as last noted."""
+    searches, ms, used = [], 0, {}
+    for x in live_searches(work):
+        if "used" in x:
+            used[x["used"]] = {"id": x["used"], "why": x["why"], "source_line": x["source_line"]}
+        else:
+            searches += [{"find": s["find"], "ids": s["ids"]} for s in x["searches"]]
+            ms += x["ms"]
+    return {"searches": searches, "ms": ms, "used": list(used.values())} if searches else None
+
+
+def unnamed_sources(live, sent):
+    """How many of the claims used live have no source named in the feedback as sent: their
+    address, and for expert opinion its mark with the source's name."""
+    lost = 0
+    for c in (live or {}).get("used") or []:
+        name, _, url = c["source_line"].rpartition(" — ")
+        lost += url not in sent or (
+            name.startswith(EXPERT_MARK) and EXPERT_MARK.lower() not in sent.lower()
+        )
+    return lost
+
+
+def claims_used(parts, graded, live=None):
     """The session document's `claims_used`, None with nothing to say: of the parts of the round
     as recorded (`graded`: their sealed files), `other_branches`, how many claims from other
-    branches they cite, and `side_searches`, the author's searches. `parts`: the round's own
-    (ROUND_CLAIMS_FILE), or None."""
+    branches they cite, and `side_searches`, the author's searches; and `live` (live_claims).
+    `parts`: the round's own (ROUND_CLAIMS_FILE), or None."""
+    while_grading = {"live": live} if live else {}
     sides = [
         part[SIDE_KEY]
         for sealed, part in (parts or {}).items()
         if sealed in graded and isinstance(part, dict) and isinstance(part.get(SIDE_KEY), dict)
     ]
     if not sides:
-        return None
+        return while_grading or None
     ids = {cid for s in sides for cid in s.get("other_branches") or []}
     searches = {x["find"]: x for s in sides for x in s.get("searches") or []}
-    return {"other_branches": len(ids), "side_searches": list(searches.values())}
+    return dict(while_grading, other_branches=len(ids), side_searches=list(searches.values()))
