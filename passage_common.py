@@ -8,6 +8,7 @@ a decision are matched by, the decision line and its parts, the prefixes of a pa
 id, the json files of a batch, and whether a clone is a private one. Nothing here reads a
 guideline's wording into what it prints."""
 
+import functools
 import importlib.util
 import json
 import os
@@ -45,6 +46,52 @@ def ei():
     return _MODULES["ei"]
 
 
+# ---------------------------------------------------------------- a cut-off beside a lost sign
+
+# what the text layer leaves of a sign it has no character for: the library's mark, or a control
+# character where a page is read from the PDF itself
+LOST_SIGN = r"[\ufffd\x01-\x08\x0e-\x1f\x7f-\x9f]"
+CUT_OFF_RE = re.compile(
+    r"(?:[<>\u2264\u2265]|\b(?:at least|at most|more than|less than|fewer than|greater than|higher "
+    r"than|lower than|over|under|above|below|exceed(?:s|ing)?|up to|from|reach(?:es|ing)?))\s*"
+    r"(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)[^\s.,;]*(?:\s\S+){0,2}?\s(?:or|and) "
+    r"(?:more|less|fewer|above|below|over|under|older|younger|higher|lower)\b",
+    re.I,
+)
+
+
+CUT_OFF_NEAR = 80  # characters on each side of a figure that tell which place a statement is on
+
+
+def _shared_words(statement, page, at):
+    near = page[max(0, at.start() - CUT_OFF_NEAR) : at.end() + CUT_OFF_NEAR]
+    words = [set(re.findall(r"[^\W\d_]{3,}", x.casefold())) for x in (statement, near)]
+    return len(words[0] & words[1])
+
+
+def doubtful_cutoffs(statement, page):
+    """The figures `statement` gives as a cut-off that stand on `page` beside a sign its text
+    lost or that is doubtful (issue #823). A figure that stands there as a cut-off that can be read
+    too, by a sign or in words, is told by the place with more of the statement's words around it:
+    a lost mark before it elsewhere may be a bullet, and a sign elsewhere another limit's."""
+    out = []
+    for m in CUT_OFF_RE.finditer(statement or ""):
+        figure = m.group(1) or m.group(2)
+        number = re.escape(figure) + r"(?![\d]|[.,]\d)"
+        lost = [
+            _shared_words(statement, page, at)
+            for at in re.finditer(LOST_SIGN + r"\s?" + number, page)
+        ]
+        read = [
+            _shared_words(statement, page, at)
+            for at in CUT_OFF_RE.finditer(page)
+            if figure in at.groups()
+        ]
+        if lost and max(lost) > max(read or [-1]) and figure not in out:
+            out.append(figure)
+    return out
+
+
 # ---------------------------------------------------------------- words
 
 
@@ -67,6 +114,7 @@ def grams(words, n=8):
     return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
 
 
+@functools.lru_cache(maxsize=None)
 def stem(word):
     """A word as the page and the decision are matched by: its plural ending taken off, folded
     once as the library folds text (British and American spelling alike), then cut to its first

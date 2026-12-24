@@ -11,7 +11,11 @@ You are one of many workers on the pass, with a worker id. Read [rules.md](rules
 
 - **Run the check and `next` in separate commands**, and ask for the next assignment only when you
   have read `0 failing` for every unit.
+- `YOURS FIRST`: the parts it names still fail their check. Mend them, then ask again.
 - `WAIT`: wait 50 seconds and ask again; after six in a row stop. `FINISHED`: stop.
+- `TOO EARLY`: you are kept back for the last parts. Stop; the lead calls you again.
+- **Write your file in steps of about ten lines**, not at the end: the queue names a job that shows no
+  file after 20 minutes, and gives it to another after 45.
 - Stop after 10 assignments, or earlier, between two, when you run short of room.
 - **To rephrase a line never write by line number.** Pipe JSON lines to `$TOOL mend <FILE>`:
   `{"old": "<the statement's first 40 characters>", "new": "<the new statement>"}`.

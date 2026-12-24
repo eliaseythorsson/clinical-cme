@@ -24,6 +24,7 @@ from .constants import (
 from .layout import CARDS_ON_PAGE, PAGE_LINK, PAGE_SCHEMA, deck_home
 from .misconceptions import page_misconceptions
 from .scheduling import subtopic_status
+from .signatures import own_signing
 from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
@@ -324,6 +325,7 @@ def page_doc(st, lists=None):
         ),
         "maintainer": page_maintainer(st),
         **({"bank": page_bank(st)} if own_bank(st) else {}),  # #842
+        **({"signing_view": True} if own_signing(st) else {}),  # #841
         "link": _artifact_link(st.get(PAGE_LINK)),  # this page's own address, when it was given
     }
 

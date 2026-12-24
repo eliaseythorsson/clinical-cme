@@ -15,6 +15,7 @@ import pytest
 
 from conftest import CME
 from examples import cme
+from second_reading import verdict_line
 from test_claims_checks import checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_claims_plan import bank_file, claim, claims, learner
@@ -123,6 +124,9 @@ def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     assert two["uses"] == dict(two["uses"], teach=True, key=False) and two["uses"]["why"]
     for k in ("statement", "source", "url", "locator", "kind", "tier", "standing", "point"):
         assert one[k]
+    assert "type" not in one
+    bundle(w, [say("c1", "Widgets hum.", type="guideline")])
+    assert search(w, "widget")["searches"][0]["claims"][0]["type"] == "guideline"
     assert one["source_type"] == "guideline or product text"
     assert "anchor" not in one and "if_confirmed" not in one
 
@@ -611,7 +615,7 @@ def test_a_found_claim_a_round_cites_is_checked_read_again_and_submitted_like_it
     assert "lib-1-aaaa" in listed and "lib-1-bbbb" not in listed  # only what the round cites
     assert "lib-1-aaaa" not in read(folder, "claims_to_check_questions.jsonl")
     with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"id": "lib-1-aaaa", "verdict": "confirmed"}) + "\n")
+        fh.write(json.dumps(verdict_line(rows[0])) + "\n")
     _, out = nxt.finish()
     assert out["stashed"] is True, out
     assert out["checks"]["bank_claims"]["elsewhere"] == 1
@@ -634,7 +638,14 @@ def drawn_id(w):
     return next(i for i in ids if cme.claim_reread_draw(i, rnd) < 0.02), rnd
 
 
-def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path):
+@pytest.mark.parametrize(
+    "says",
+    [
+        "The page says that they are never oiled.",
+        "See https://example.org/oil: never.",  # out of form as a reading: it goes nowhere
+    ],
+)
+def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grading(tmp_path, says):
     """Its reading waits in the work folder until the save, so the bank still calls the claim
     corroborated; the examiner must not settle an answer on it. Nothing is said of it."""
     nxt = Next(tmp_path).setup(config={"claims_first": True})
@@ -651,7 +662,7 @@ def test_a_claim_the_rounds_own_checker_read_differently_is_not_found_while_grad
     cited_round(folder)
     kit = read(folder, "kit_case.md")
     write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % cid, 1))
-    changed = {"id": cid, "verdict": "changed", "says": "The page says that they are never oiled."}
+    changed = {"id": cid, "verdict": "changed", "says": says}
 
     def checked():
         with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
@@ -739,6 +750,17 @@ def test_a_drug_dose_from_a_review_needs_its_second_source_in_a_search_too(w):
     twin = say("t2", "Widgetol 5 mg daily.", "corroborated", source=other, **fields)
     bundle(w, [alone])
     assert search(w, "Widgetol")["searches"][0]["claims"][0]["uses"]["teach"] is False
+    bundle(w, [alone, twin])  # one label on both settles nothing (#796)
+    assert not any(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
+    # judged by a reader to state the same fact, from documents shown to be independent
+    judged = {"round": "ab" * 8, "date": "2026-12-20", "counts": True}
+    for c, x, author in ((alone, twin, "Berg A"), (twin, alone, "Dahl C")):
+        c.update(
+            authors=[author],
+            ids=["doi:10.1000/" + c["id"]],
+            rests_on=[],
+            same_fact=[{"claim": x["id"], "point": x["point"], **judged}],
+        )
     bundle(w, [alone, twin])
     assert all(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
     # a second source that fails the format is none

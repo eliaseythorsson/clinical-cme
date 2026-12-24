@@ -26,6 +26,7 @@ step, and each is read **only when its step starts**, never before: `solver.md`,
    other routes for whatever did not load, as that brief says, then write.
 3. **Items.** For every part with an `item` step: read `item_check.md` and do as it says, with
    your own solver file of step 1 as the solver's file. No web.
-4. **Tags.** If your brief names a tag list: read `tag_check.md` and do as it says, last.
+4. **Cards of earlier rounds.** If your brief names a list of them: `figure_readings.md` §1.
+5. **Tags.** If your brief names a tag list: read `tag_check.md` and do as it says, last.
 
 A part without a step listed has that step done already: leave its file as it is.

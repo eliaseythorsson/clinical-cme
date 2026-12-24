@@ -111,6 +111,8 @@ def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"]["claims_first"] = False  # claims first (issue #398): off
     old["config"]["claims_reread"] = True  # bank claims read again (issue #422): on
     old["config"]["claims_signing"] = None  # the owner's signing page (issue #427): none
+    old["config"]["signing_reminder_days"] = None  # reminders to sign (issue #841): the default
+    old["config"]["signed_only"] = False  # signatures required (issue #840): no
     old["config"]["unsigned_cards"] = False  # unsigned cards in the deck (issue #756): off
     old["config"]["claims_bank"] = None  # a claims bank of one's own (issue #837): none named
     old["config"]["spotify"] = False  # episodes saved to Spotify (issue #817): off
@@ -154,6 +156,8 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     assert st["config"].pop("claims_first") is False  # filled for reading (issue #398)
     assert st["config"].pop("claims_reread") is True  # filled for reading (issue #422)
     assert st["config"].pop("claims_signing") is None  # filled for reading (issue #427)
+    assert st["config"].pop("signing_reminder_days") is None  # filled for reading (issue #841)
+    assert st["config"].pop("signed_only") is False  # filled for reading (issue #840)
     assert st["config"].pop("unsigned_cards") is False  # filled for reading (issue #756)
     assert st["config"].pop("claims_bank") is None  # filled for reading (issue #837)
     assert st["config"].pop("spotify") is False  # filled for reading (issue #817)

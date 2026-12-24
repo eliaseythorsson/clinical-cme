@@ -6,6 +6,16 @@ and here and there running text that was lost. The transcription is the source; 
 `$RUN/pics/<DOC>/p<N>.jpg`: open it with Read whenever a row, branch or footnote is unclear. Where
 the two differ, the picture decides.
 
+Three things stand round the transcriptions:
+- `BESIDE THE TABLES`: the running text of the same pages and of those before and after. Read it
+  before you write a row: it gives the strength, the caution, the second patient group and when the
+  table does not apply, and these belong in the claim. A fact that stands only there was read with
+  the text: write nothing from it alone. `page` is always the table's own.
+- `[every row: ...]`: printed once in the table, true of each row. It goes into each claim it bears on,
+  a contraindication always.
+- `[CHECK: ...]`: the line cannot be right as printed. No claim from it, unless another place of the
+  guideline gives the figure; never mend it yourself, and say so in your problem log.
+
 **Reader**
 1. First check every claim under `ALREADY WRITTEN` against the transcription: they were written from
    the flattened text, where one row's dose can stand beside another row's drug. Write
@@ -25,4 +35,5 @@ the two differ, the picture decides.
    `[as printed]`, nor from a cell the transcriber inferred.
 
 **Reviewer**: the same tests as ever, against the transcription, and for every dose and threshold also
-against the picture. Check that row, column and footnote belong together.
+against the picture. Check that row, column and footnote belong together, and
+that what the text beside the table adds is in the claim.

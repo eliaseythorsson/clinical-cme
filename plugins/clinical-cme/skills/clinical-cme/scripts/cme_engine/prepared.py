@@ -12,8 +12,9 @@ import re
 import sys
 import zlib
 
-from .bank_own import bank_large_say, bank_publish
+from .bank_own import bank_large_say, bank_publish, signatures_leave
 from .bank_place import own_bank
+from .card_readings import take_card_readings
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
@@ -21,6 +22,7 @@ from .cards import (
     CARDS_REWRITE_MAX,
     CARDS_SIGNATURES_KEY,
     CARDS_SIGNED_FILE,
+    CARDS_TWICE_KEY,
     NOT_VERIFIED_MAX,
     card_checks,
     cards_line,
@@ -42,7 +44,9 @@ from .claims_checks import (
     checks_bank_points,
     checks_cited,
     checks_compose,
+    checks_forms,
     checks_listed,
+    checks_read_differently,
     checks_readings,
     checks_submission,
 )
@@ -60,10 +64,12 @@ from .claims_format import (
     read_readings_file,
 )
 from .claims_search import claims_found_ok
-from .claims_signing import claims_signing
+from .claims_signing import signs_claims
+from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
+    CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
     LADDER_STEPS,
     LIVE_FINDINGS_FILE,
@@ -98,6 +104,7 @@ from .lint import (
 )
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
+from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -109,6 +116,8 @@ from .usage import (
     card_caps,
     claims_first,
     claims_inbox,
+    helpers_on,
+    signed_only,
     speed_settings,
 )
 from .utilities import (
@@ -439,6 +448,20 @@ def ladder_steps(text):
     return {s: out[s] for s in LADDER_STEPS + ("unrecorded",) if s in out}
 
 
+def settled_by(texts):
+    """How a played round's claims were settled, over its evidence files `texts`: {step: n} as
+    `ladder_steps` counts them, with `bank` apart (a claim of the learner's claims bank that was
+    not read again; claims first), which the ladder does not name (issue #551)."""
+    out = {}
+    for text in texts:
+        for block in claim_blocks(text):
+            said = SETTLED_RE.search(block)
+            word = said.group(1).strip(" \t*_`.").lower() if said else ""
+            step = "bank" if word == "bank" else block_step(block)
+            out[step] = out.get(step, 0) + 1
+    return {s: out[s] for s in ("bank",) + LADDER_STEPS + ("unrecorded",) if s in out}
+
+
 # A claim settled on the web from a paper names it (issue #277; evidence_check.md §4):
 # `**Paper:** doi:<doi> | pmid:<pmid>; kind: RCT; journal: <name>; year: <yyyy>; author: <first
 # author's surname>; acronym: <trial's>; contradicts row: <row id or none>`, every part but an id
@@ -607,7 +630,7 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
-    for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY):
+    for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY, CARDS_TWICE_KEY):
         plan.pop(key, None)  # written below by the claims check, never handed in (#756)
     if plan.get("claims_first") is True and engine_file_changed(info, folder, CLAIMS_PLAN_FILE):
         die(
@@ -628,7 +651,11 @@ def cmd_finish_prepare(args):
             plan,
             today_from(args),
             revised=args.revised,
-            signing=claims_signing(st) is not None,
+            signing=signs_claims(st),
+            signed_only=signed_only(st),
+            helpers=helpers_on(st),
+            forms=forms_before(st, st.get("next_id")),
+            kept=kept_readings(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -674,7 +701,7 @@ def cmd_finish_prepare(args):
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
-    carded = {} if args.no_evidence else _card_checks(files, plan, out)
+    carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))
     recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
     warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
     if checks is not None:
@@ -871,7 +898,7 @@ def _tag_check_counts(folder, plan, out):
     return results, tagged
 
 
-def _card_checks(files, plan, out):
+def _card_checks(files, plan, out, signed_only=False):
     """The cards' source check (issue #103): the checker's verdict on every card of its part, or
     the card is never released; a verdict missing, out of form or given up too soon sends it back
     once. Returns {evidence file: its counts of cards}, also in `out` when there are any."""
@@ -881,7 +908,9 @@ def _card_checks(files, plan, out):
         kit_cards.setdefault(c["kit"], []).append(c)
     for sealed, kit in KIT_FOR.items():
         if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
-            carded[EVIDENCE_FOR[sealed]] = card_checks(kit_cards[kit], files[EVIDENCE_FOR[sealed]])
+            carded[EVIDENCE_FOR[sealed]] = card_checks(
+                kit_cards[kit], files[EVIDENCE_FOR[sealed]], signed_only
+            )
     if carded:
         out["cards"] = carded
     return carded
@@ -1011,19 +1040,34 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             out["deck"] = sent
 
     claims_out = plan.get("claims_first") is True and not args.no_evidence
-    secret = None
+    secret = noted = None
     if claims_out:  # the learner's claims secret, kept in the ledger from now on (issue #422)
         secret = claims_secret(st, info)
         if st.get("claims_secret") != secret:
             st["claims_secret"] = secret
         else:
             secret = None  # already in the ledger: no write for it
+        noted = note_figure_forms(  # what this round's readers read of its figures (#840)
+            st,
+            st.get("next_id"),
+            checks_forms(
+                os.path.join(work, NEXT_DIR), helpers_on(st), forms_before(st, st.get("next_id"))
+            ),
+            today_from(args),
+        )
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
+    banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
     if bank_large_say(info, st):
         out["bank_large"] = bank_large_say(info, st)
     # the waiting cards whose claims `claims --fetched` found signed: the next save releases them
     marked, settled = _cards_signed(work, info, st, today_from(args)) if claims_out else (0, 0)
+    # what the checker read of earlier rounds' cards on a figure (#773): the next save releases them
+    twice = take_card_readings(
+        os.path.join(work, NEXT_DIR), st, st.get("next_id"), today_from(args)
+    )
+    if twice:
+        out["cards_read_twice"] = twice
     if marked:
         out["cards_signed"] = marked
     if settled:  # cards that may go, or went, into the owner's deck marked UNSIGNED (#756)
@@ -1057,6 +1101,8 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and taken is None
         and not marked
         and not settled
+        and not twice
+        and not noted
         and not banked
         else NEUTRAL,
         guidelines=doc,
@@ -1154,7 +1200,10 @@ def _write_claims_out(work, info, st, today):
         carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
         publish_text(work, rel, carry["claims"])
         out["file"] = rel
-    readings, read = checks_readings(folder, today, rnd, parts=of_readings)
+    forms = forms_before(st, sid)
+    readings, read = checks_readings(
+        folder, today, rnd, parts=of_readings, helpers=helpers_on(st), forms=forms
+    )
     rel = readings_path(sid)
     kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
     read.update(file=None, kept=len(kept))
@@ -1183,7 +1232,15 @@ def _write_claims_out(work, info, st, today):
         }
         if held:
             part["held"] = held
-        if part["claims"] or part["readings"] or held:
+        # those the checker read differently, whether or not its words made a reading: a search
+        # while grading gives none of them (claims_search.py)
+        doubted = checks_read_differently(folder, sealed, bank)
+        if doubted:
+            part["doubted"] = doubted
+        side = side_searches(folder, sealed)  # sealed until the save (issue #803)
+        if side:
+            part[SIDE_KEY] = side
+        if part["claims"] or part["readings"] or held or doubted or side:
             own["parts"][sealed] = part
     return (
         out,
@@ -1232,7 +1289,7 @@ def submission_checksum(doc):
     return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
-def _round_claims(work):
+def round_claims(work):
     """The claims the round in the work folder carries (ROUND_CLAIMS_FILE's `parts`), when they
     are the plan's: brought by the `start` that took this plan from a prepared round, whose key
     both hold. None otherwise."""
@@ -1253,13 +1310,33 @@ def _round_claims(work):
 
 def drop_round_claims(work):
     """A round begins: nothing of an earlier round's claims or submission stays in the folder."""
-    for name in (ROUND_CLAIMS_FILE, CLAIMS_SUBMISSION_FILE, LIVE_FINDINGS_FILE, CLAIMS_CLOSE_FILE):
+    for name in (
+        ROUND_CLAIMS_FILE,
+        CLAIMS_SUBMISSION_FILE,
+        LIVE_FINDINGS_FILE,
+        CLAIMS_CLOSE_FILE,
+        CLAIMS_SEARCHES_FILE,
+    ):
         path = os.path.join(work, name)
         if os.path.isfile(path):
             os.remove(path)
 
 
 SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": SEALED_FILES[1]}
+
+
+def _graded_parts(rnd):
+    """The sealed files of the parts that the round as recorded has an item of."""
+    return {
+        SUBMISSION_PARTS.get(it.get("type"))
+        for it in rnd.get("items") or []
+        if isinstance(it, dict)
+    }
+
+
+def round_claims_used(work, rnd):
+    """The session document's `claims_used` (claims_used.py), None with nothing to say."""
+    return claims_used(round_claims(work), _graded_parts(rnd), live_claims(work))
 
 
 def round_submission(work, st, rnd, created, warnings=None):
@@ -1280,14 +1357,10 @@ def round_submission(work, st, rnd, created, warnings=None):
     if os.path.isfile(path):
         os.remove(path)
     place, inbox = own_bank(st), claims_inbox(st)
-    parts = _round_claims(work) if place or inbox else None
+    parts = round_claims(work) if place or inbox else None
     if not parts:
         return None
-    graded = {
-        SUBMISSION_PARTS.get(it.get("type"))
-        for it in rnd.get("items") or []
-        if isinstance(it, dict)
-    }
+    graded = _graded_parts(rnd)
     claims, readings = [], []
     left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
@@ -1412,7 +1485,7 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     date = iso(today)
     points = checks_bank_points()
     bank = {}  # the bank claims this round cited, by id, with their points
-    for part in (_round_claims(work) or {}).values():
+    for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
             bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})

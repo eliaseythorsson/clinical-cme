@@ -64,15 +64,16 @@ def amended(claims, amend):
     ]
 
 
-def standing(folder):
-    """[(document, unit or None, claim)] of a batch as they would be filed: the claims called
-    right with their corrections, and those added afterwards (no unit)."""
+def standing(folder, docs=None):
+    """[(document, unit or None, claim)] of a batch (of `docs` alone where given) as they would be
+    filed: the claims called right with their corrections, and those added afterwards (no unit)."""
     meta = read_json(os.path.join(folder, "meta.json"), {"docs": {}})
     amend, more = amendments(folder)
     out = [
         (doc, unit, c)
         for doc, d in sorted(meta["docs"].items())
+        if docs is None or doc in docs
         for unit in d["units"]
         for c in amended(finals(folder, unit), amend)
     ]
-    return out + [(r["doc"], None, r["new"]) for r in more]
+    return out + [(r["doc"], None, r["new"]) for r in more if docs is None or r["doc"] in docs]

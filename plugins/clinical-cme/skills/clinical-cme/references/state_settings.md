@@ -44,7 +44,7 @@ filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setu
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
 (setup, a chat, the page: `page_state.md` §7.1).
 
-`claims_bank` (null: none): their own claims bank, `claims_bank.md`.
+`claims_bank`, `claims_signing`, `signing_reminder_days`: `claims_bank.md`
 
 `claims_inbox` (issue #426, ADR 0033) is the slug or claude.ai link of the claims inbox page the
 bank's owner shared with the learner, or null (none, the default): only with

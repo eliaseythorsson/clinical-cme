@@ -143,6 +143,8 @@ var DeckComforts = (function(){
       if (!live.length) continue;
       const c = live[0], id = String(c.statement || c.id || "");
       let back = `${text(c.context)} — Source: ${text(c.source)} (${text(c.date)})`;
+      if (c.signed === false) back += " — No physician has signed this fact.";      // #840: as the source line says
+      else if (c.signed && c.signed.on) back += ` — Signed by a physician, ${text(c.signed.on)}.`;
       const fig = DeckCore.figureOf((live.find(x => DeckCore.figureOf(x.figure)) || {}).figure);
       if (fig) back += html ? "<br>" + DeckCore.figureHTML(fig) : ` — Figure: ${fig.source} ${fig.link} Look at ${fig.look}`;
       if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;

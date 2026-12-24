@@ -186,14 +186,14 @@ def check(entries, gate, hosts, asker, deadline=DEADLINE, wait=WAIT):
         else:
             todo.append((at, url))
     while todo or running:
-        now = time.monotonic()
         for job in list(running):
             at, box, started = job
             if box:
                 outcomes[at] = box[0]
                 running.remove(job)
-            elif now - started >= wait:  # the whole request, not only each read on the line
+            elif time.monotonic() - started >= wait:  # the whole request, not each read only
                 running.remove(job)
+        now = time.monotonic()  # read after the answers: time may have passed in reading them
         if now >= end:
             break
         while todo and len(running) < WORKERS:

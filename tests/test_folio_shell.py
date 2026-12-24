@@ -125,7 +125,29 @@ def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
             ("      if (!honest(url)) return esc(part);\n", ""),
             ("esc, honest, clozeHTML", "esc, clozeHTML"),
         ],
-        "deck-signing": [(" && DeckCore.honest(String(u)) ?", " ?")],
+        "deck-comforts": [
+            ("      if (c.signed === false) back += \" — No physician has signed this fact.\";      // #840: as the source line says\n", ""),
+            ("      else if (c.signed && c.signed.on) back += ` — Signed by a physician, ${text(c.signed.on)}.`;\n", ""),
+        ],
+        "deck-signing": [
+            (" && DeckCore.honest(String(u)) ?", " ?"),
+            # #841: a claim can be rejected too, on a signing page of one's own
+            ('  // an entry that holds a claim back: marked wrong, or rejected (on a signing page of one\'s own, #841)\n  const objects = (s) => !!s && (s.action === "dispute" || s.action === "withdraw");\n', ''),
+            ('                          sign: action !== "dispute" && action !== "withdraw", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},\n', '                          sign: action !== "dispute", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},\n'),
+            ('    if (!s || !(s.action === "edit" || objects(s))) return [];\n', '    if (!s || !["edit", "dispute"].includes(s.action)) return [];\n'),
+            ('      const here = c.fact === s.fact && (objects(s) || !s.card_session || s.card_session === c.session);\n', '      const here = c.fact === s.fact && (s.action === "dispute" || !s.card_session || s.card_session === c.session);\n'),
+            ('      if (objects(s)) {\n', '      if (s.action === "dispute") {\n'),
+            ('        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: (flat(s.note) || "Its claim was rejected").slice(0, DeckCore.SUGGEST_MAX), on: today}});\n', '        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: flat(s.note).slice(0, DeckCore.SUGGEST_MAX), on: today}});\n'),
+            ('    return !last ? [] : objects(last) ? [last] : m.filter(s => s.action === "edit");\n', '    return !last ? [] : last.action === "dispute" ? [last] : m.filter(s => s.action === "edit");\n'),
+            ('        if (objects(s)) return s;\n', '        if (s.action === "dispute") return s;\n'),
+            ('    return (card.rests_on || []).every(c => !c.id || !against(sigs, c.id, state).some(objects));\n', '    return (card.rests_on || []).every(c => !c.id || !against(sigs, c.id, state).some(s => s.action === "dispute"));\n'),
+            ('  const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && !objects(s) && !refusal(s, state); });\n', '  const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && s.action !== "dispute" && !refusal(s, state); });\n'),
+            ('  const ACT = {sign: "Signed", edit: "Edited and signed", dispute: "Marked wrong", withdraw: "Rejected"};\n', '  const ACT = {sign: "Signed", edit: "Edited and signed", dispute: "Marked wrong"};\n'),
+            ('    if (objects(s) && at !== "new") return `${by}. ${at === "merged" ? "It is in the claims bank" : "It has been read"}: change it on your signing page.`;\n', '    if (s.action === "dispute" && at !== "new") return `${by}. ${at === "merged" ? "It is in the claims bank" : "It has been read"}: change it on your signing page.`;\n'),
+            ('    return `${by}. ${state && state.own ? "It goes into your claims bank with the rounds you prepare next" : "It goes to the claims bank at the next weekly merge"}.`;\n', '    return `${by}. It goes to the claims bank at the next weekly merge.`;\n'),
+            ('      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : objects(s) && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong") + (state && state.own ? btn("withdraw", "Reject") : "");\n', '      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : s && s.action === "dispute" && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong");\n'),
+            ('  return {ASIDE, objects, edited, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, knew, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};\n', '  return {ASIDE, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, knew, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};\n'),
+        ],
     }  # fmt: skip
     with open(os.path.join(SKILL, "templates", "deck.html"), encoding="utf-8") as fh:
         deck = fh.read()

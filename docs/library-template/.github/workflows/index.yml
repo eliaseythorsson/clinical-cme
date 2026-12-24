@@ -29,6 +29,9 @@ jobs:
           # beside it, the parsers that read a guideline's recommendations as rows (issue #266)
           curl -fsSL -o /tmp/evidence_rows.py \
             https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_rows.py
+          # what makes a page's text whole: signs, corrections, missing text (issue #823)
+          curl -fsSL -o /tmp/evidence_text.py \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_text.py
           # and the library's format both read, which the plugin's engine holds (ADR 0029)
           curl -fsSL -o /tmp/library_format.py \
             https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/library_format.py

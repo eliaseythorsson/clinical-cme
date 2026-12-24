@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from examples import cme
+from second_reading import verdict_line
 from test_cards import card as kit_card
 from test_claims_checks import bank as plan_claim
 from test_claims_checks import checks, cited_round, folder_with, jsonl, read, write
@@ -826,7 +827,8 @@ def composed(tmp_path, claims_, plan=(), signing=True, verdicts=None, cites=None
     )  # fmt: skip
     new = [c["id"] for c in claims_ + [new_claim("qc2")] if c["id"].startswith("qc")]
     said = dict(dict.fromkeys(new, "confirmed"), **(verdicts or {}))
-    rows = [dict({"id": i, "verdict": v}, says="other") for i, v in said.items()]
+    by_id = {c["id"]: c for c in claims_ + [new_claim("qc2")] + list(plan)}
+    rows = [verdict_line(by_id[i], v, says="other") for i, v in said.items()]
     write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))

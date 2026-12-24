@@ -131,7 +131,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
 - `link`: this page's own address (`settings --link`), null until it was given; `mix` of a
   session: the items as played, null for an old one whose record does not say.
 - `maintainer`: `{"signing", "inbox"}`, links (or null), only for the owner of a signing page; null for
-  everyone else.
+  everyone else. `signing_view` is true for a learner who signs on this page (#841).
 - `bank` (#842), only with a claims bank of their own: `{"repo", "claims", "full", "waiting", "signing",
   "reminder_days", "signed_only"}`, what Settings show under **Your claims bank**. `repo` null: it is on this page,
   and `full` is the percent of the size at which the learner is told that it is large; `claims` and `full` are null for a

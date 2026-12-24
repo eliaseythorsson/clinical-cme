@@ -10,6 +10,19 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Your claims bank** under Settings (#842): where it is, how many facts it holds, how full it is, and
   what you chose on signing. New learners get a bank at setup; everybody else at the end of their next
   round, with one line that says so.
+- Signing: the view opens as soon as it is set up, also when the round's cards had already been sent. A fact
+  read in one round is called "Checked against its source in one round".
+
+## Page update 6.1.0
+
+- **Signing** (#841): a view where you sign, correct, mark wrong or reject the claims of your own claims bank, those
+  that cards wait for first, then those behind your cards. It is optional; ask "set up signing on my page" to begin. In Deck options,
+  **Sign claims** opens it.
+- What you sign is counted and summed on the page, so that a slip when it is read is noticed (#775).
+
+## Page update 6.0.4
+
+- The Anki file says beside each card's source whether a physician has signed the fact, as the page does (#840).
 
 ## Page update 6.0.3
 

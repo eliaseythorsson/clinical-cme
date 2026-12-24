@@ -15,6 +15,8 @@ var DeckSigning = (function(){
   const ORDER = /\b(?:ignore|disregard|instructions?|you must|you should|system prompt|assistant|language model)\b/i;
   const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
   const LOCAL = ["localhost", "local", "internal", "intranet", "lan", "home", "arpa", "test"];
+  // an entry that holds a claim back: marked wrong, or rejected (on a signing page of one's own, #841)
+  const objects = (s) => !!s && (s.action === "dispute" || s.action === "withdraw");
   const flat = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
   function textProblems(name, t, max){
     if (!flat(t)) return [name + " is empty"];
@@ -116,7 +118,7 @@ var DeckSigning = (function(){
     const floor = [state && state.read, state && state.merged].concat(mine(sigs, claim.id).map(s => s.at)).filter(Boolean).map(t => Date.parse(t)).filter(Number.isFinite);
     const at = new Date(Math.max(nowMs, ...floor.map(t => t + 1000))).toISOString();
     return Object.assign({id: "sg-" + at.replace(/[^0-9]/g, "") + "-" + rand, point: claim.point, claim: claim.id, action, note: null, edit: null,
-                          sign: action !== "dispute", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},
+                          sign: action !== "dispute" && action !== "withdraw", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},
                           fact: card.fact || null, card_session: card.session || null, card: null, done: false}, more || {});
   }
   const mine = (sigs, claim) => (sigs || []).filter(s => s && s.claim === claim).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
@@ -148,16 +150,16 @@ var DeckSigning = (function(){
   }
   // Applied again, an entry changes nothing.
   function apply(cards, s, today){
-    if (!s || !["edit", "dispute"].includes(s.action)) return [];
+    if (!s || !(s.action === "edit" || objects(s))) return [];
     const holds = cards.filter(c => c && (!c.gone || c.deleted) && claimOn(c, s.claim));
     const out = [], put = (c, fields) => { const n = change(c, s.id, fields); if (n) out.push(n); };
     for (const c of holds) {
       // the card he was on, unless a later round has rewritten it since: his text was for the old one
-      const here = c.fact === s.fact && (s.action === "dispute" || !s.card_session || s.card_session === c.session);
-      if (s.action === "dispute") {
+      const here = c.fact === s.fact && (objects(s) || !s.card_session || s.card_session === c.session);
+      if (objects(s)) {
         // the card he was on goes to the author as one flagged wrong, his note with it; so do the
         // others on the claim, without being counted as flagged
-        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: flat(s.note).slice(0, DeckCore.SUGGEST_MAX), on: today}});
+        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: (flat(s.note) || "Its claim was rejected").slice(0, DeckCore.SUGGEST_MAX), on: today}});
         else if (!c.suspended) put(c, {suspended: ASIDE});
         continue;
       }
@@ -207,7 +209,7 @@ var DeckSigning = (function(){
   // his edits. A plain Sign sets nothing aside, and nor does what the bank refused.
   function against(sigs, claim, state){
     const m = mine(sigs, claim).filter(s => !refusal(s, state)), last = m[m.length - 1];
-    return !last ? [] : last.action === "dispute" ? [last] : m.filter(s => s.action === "edit");
+    return !last ? [] : objects(last) ? [last] : m.filter(s => s.action === "edit");
   }
   // The entry by which a card says what the owner has since rejected or corrected (#757), or null: a
   // round prepared before the entry can bring the claim back, on a new card or as a rewrite of the
@@ -217,7 +219,7 @@ var DeckSigning = (function(){
       const on = c.id ? against(sigs, c.id, state) : [], now = Object.assign({}, ...on.map(s => s.edit));
       for (const s of on) {
         if (knew(card, s, state)) continue;
-        if (s.action === "dispute") return s;
+        if (objects(s)) return s;
         if (["statement", "locator", "url"].some(k => s.edit[k] != null && s.seen[k] === c[k] && now[k] !== c[k])) return s;
       }
     }
@@ -247,10 +249,10 @@ var DeckSigning = (function(){
   // word on the claim is Wrong
   function mayReturn(card, sigs, state){
     if (!card || card.gone || card.suspended !== ASIDE) return false;
-    return (card.rests_on || []).every(c => !c.id || !against(sigs, c.id, state).some(s => s.action === "dispute"));
+    return (card.rests_on || []).every(c => !c.id || !against(sigs, c.id, state).some(objects));
   }
   // whether every claim of the card carries the owner's own signature, made here
-  const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && s.action !== "dispute" && !refusal(s, state); });
+  const allSigned = (card, sigs, state) => !!(card && card.rests_on) && card.rests_on.every(c => { const s = c.id && latest(sigs, c.id); return !!s && !objects(s) && !refusal(s, state); });
   // a card he brings back says what its claims say since his edits
   function brought(card, sigs, state){
     return Object.assign({}, card, {suspended: false, rests_on: (card.rests_on || []).map(c => {
@@ -259,17 +261,17 @@ var DeckSigning = (function(){
     })});
   }
   const doubted = (c) => ["contested", "withdrawn", "lapsed"].includes(c.standing);
-  const ACT = {sign: "Signed", edit: "Edited and signed", dispute: "Marked wrong"};
+  const ACT = {sign: "Signed", edit: "Edited and signed", dispute: "Marked wrong", withdraw: "Rejected"};
   const when = (at) => { const d = new Date(at), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   function sayState(s, state, claim){
     if (!s && doubted(claim)) return `It was ${claim.standing} when this card was written: settle it on your signing page, which shows every reading.`;
     if (!s) return claim.standing === "signed" ? "A physician had signed it when this card was written." : "Not signed when this card was written.";
     const by = `${ACT[s.action] || s.action} by you, ${when(s.at)}`, at = stateOf(s, state), no = refusal(s, state);
     if (at === "refused") return `${by}. The bank did not take it: ${flat(no.reason) || "no reason given"}`;
-    if (s.action === "dispute" && at !== "new") return `${by}. ${at === "merged" ? "It is in the claims bank" : "It has been read"}: change it on your signing page.`;
+    if (objects(s) && at !== "new") return `${by}. ${at === "merged" ? "It is in the claims bank" : "It has been read"}: change it on your signing page.`;
     if (at === "merged") return `${by}. It is in the claims bank.`;
     if (at === "read") return `${by}. It has been read, so it cannot be undone; a new entry replaces it.`;
-    return `${by}. It goes to the claims bank at the next weekly merge.`;
+    return `${by}. ${state && state.own ? "It goes into your claims bank with the rounds you prepare next" : "It goes to the claims bank at the next weekly merge"}.`;
   }
   const link = (u, name) => /^https:\/\/[^\s<>"]+$/i.test(String(u || "")) && DeckCore.honest(String(u)) ? `<a href="${DeckCore.esc(u)}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   function claimsHTML(card, sigs, state){
@@ -277,12 +279,12 @@ var DeckSigning = (function(){
     return list.map((c, i) => {
       const s = c.id ? latest(sigs, c.id) : null, undo = s && stateOf(s, state) === "new";
       const btn = (act, label) => `<button class="mini" type="button" data-id="${i}" data-act="${act}">${label}</button>`;
-      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : s && s.action === "dispute" && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong");
+      const acts = !c.id ? "" : undo ? btn("undo", "Undo") : objects(s) && !refusal(s, state) ? "" : (doubted(c) ? "" : btn("sign", "Sign") + btn("edit", "Edit and sign")) + btn("dispute", "Wrong") + (state && state.own ? btn("withdraw", "Reject") : "");
       const from = [c.source.title, c.source.body, c.source.year, c.locator].filter(Boolean).map(esc).join(" · ");
       return `<div class="claim"><p class="said">${esc(c.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
         + `<p class="links">${link(c.url, "Open the source")}${link(c.fulltext_url, "Full text")}</p>`
         + `<p class="note">${c.id ? esc(sayState(s, state, c)) : "This claim is not in the claims bank, so it cannot be signed."}</p><div class="row">${acts}</div></div>`;
     }).join("");
   }
-  return {ASIDE, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, knew, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};
+  return {ASIDE, objects, edited, textProblems, urlProblems, claimsOf, claimOn, readEdit, cardProblems, bare, carry, entry, mine, latest, refusal, stateOf, apply, unapply, knew, outdated, enforce, moved, brought, doubted, setAside, mayReturn, allSigned, sayState, claimsHTML, ACT, when, NOTE_MAX};
 })();

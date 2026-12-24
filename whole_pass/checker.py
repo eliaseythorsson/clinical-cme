@@ -18,9 +18,9 @@ import json
 import os
 import re
 
-from passage_common import eight_words, grams
+from passage_common import doubtful_cutoffs, eight_words, grams
 
-from . import lint, units
+from . import lint, units, units_check
 from .alike import same_fact
 from .base import (
     AMOUNT,
@@ -36,6 +36,7 @@ from .base import (
     rpath,
     save,
 )
+from .context import page_of
 from .layout import blueprint_for, index_for, pictures_of, run_of
 
 FIGURE = r"[-−]?\d+(?:[.,·]\d+)*\s?%?"
@@ -85,6 +86,7 @@ class Checker:
                 self.points["%s#%d" % (s, i)] = pc.decision_text(p)
         self.pages = lint.Pages(run_of(folder))
         self.pictures = pictures_of(folder)
+        self.checked = os.path.join(run_of(folder), "pics")
         self._grams = {}
 
     def grams(self, name):
@@ -109,6 +111,20 @@ class Checker:
             self._grams = {name: out}  # one document at a time in memory
         return self._grams[name]
 
+    def misprinted(self, name, page, statement):
+        """The figures of a claim that its document gives only in a line marked as impossible."""
+        path = os.path.join(self.checked, name, "p%s.v.md" % page)
+        if not os.path.isfile(path):
+            return []
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+
+        def elsewhere():
+            pages = self.lib.pages(int(name[1:]))
+            return "\n".join(t for p, t in enumerate(pages, 1) if p != page)
+
+        return units_check.only_marked(statement, text, elsewhere)
+
     def shared(self, name, statement):
         """[(the words in a row that the document has too, their page)] of a statement."""
         words, own, out = own_words(statement), self.grams(name), []
@@ -130,6 +146,13 @@ class Checker:
             pc.kind_flag(claim) or (claim["kind"] != "dose" and AMOUNT.search(claim["statement"]))
         ):
             out.append("a figure under `%s`: a dose or a threshold?" % claim["kind"])
+        there = self.meta["units"][unit].get("repeats", {}).get(str(page_of(claim)))
+        if there is not None:
+            pages = " (p. %s)" % ", ".join(map(str, there)) if there else ""
+            out.append(
+                "p. %s is a summary or repeats other pages%s: where the full text says it with its"
+                " conditions, the claim must have them" % (page_of(claim), pages)
+            )
         return out
 
     def claim(self, unit, line):
@@ -152,6 +175,13 @@ class Checker:
             bad.append("page %d is not in this unit" % page)
         if "\ufffd" in st:
             bad.append("holds the mark of an unreadable character")
+        read = self.lib.pages(int(name[1:])) if not self.pictures else ()
+        if type(page) is int and 1 <= page <= len(read):  # a transcription read the page itself
+            for figure in doubtful_cutoffs(st, read[page - 1]):
+                bad.append(
+                    "the sign before %s on page %d is lost or doubtful in the text: list the page, "
+                    "or leave the figure out" % (figure, page)
+                )
         about = line.get("about") or []
         if not isinstance(about, list) or not all(isinstance(a, str) and a.strip() for a in about):
             bad.append("about must be a list of terms")
@@ -170,6 +200,12 @@ class Checker:
             "checked": self.date,
         }
         bad += ["the bank refuses it: " + p for p in cf().claim_problems(claim, submission=True)]
+        odd = self.misprinted(name, page, st)
+        if odd:
+            bad.append(
+                "%s stands only in a line that cannot be right as printed ([CHECK] in the"
+                " transcription): leave it out" % ", ".join(odd)
+            )
         for words, there in self.shared(name, st):
             bad.append(COPIED % (there, words))
         if needs_two(claim):

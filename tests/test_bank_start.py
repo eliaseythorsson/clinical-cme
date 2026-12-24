@@ -10,12 +10,14 @@ import os
 
 import pytest
 
+import test_own_bank
 from conftest import BLUEPRINT, ROUND
 from examples import cme
 from test_claims_submit import PLAYED_DAY, new_session, save, write_round
 from test_finish_prepare import DAY, Next
 from test_live_findings import close
 from test_own_bank import Page, prepare_next
+from test_signing_page import SINCE, dose_round, keyed
 from test_turn import Turns, play
 
 SLUG = "0b4e1a2c-1111-2222-3333-444455556666"
@@ -100,7 +102,54 @@ def test_from_an_empty_account_the_bank_grows_over_two_rounds(tmp_path):
     assert held > 0 and (shown["claims"], shown["waiting"], shown["full"]) == (held, 0, 0)
 
 
+@pytest.mark.parametrize("signs", [False, True])
+def test_a_dose_read_once_waits_and_the_close_says_what_a_new_learner_can_do(
+    tmp_path, monkeypatch, signs
+):
+    """Signing set up after the save has sent the round's cards: the close's publish opens the view."""
+    keyed(monkeypatch)
+    w, _ = set_up(tmp_path / "w")
+    page = Page(tmp_path, w)
+    if signs:
+        page.open()
+        w.run_json("settings", "--work", w.path, "--config", '{"claims_signing": "page"}')
+        page.publish()
+    page.open()
+    plain = test_own_bank.write_round
+
+    def with_a_dose(nxt, tag, n):
+        dose_round(nxt, plain(nxt, tag, n), "widgetol/adults/dose", "5 mg")
+
+    monkeypatch.setattr(test_own_bank, "write_round", with_a_dose)
+    prepare_next(page, DAY, "ALPHA", 0)
+    page.publish()
+    page.open("start", day=PLAYED_DAY)
+    save(w)
+    page.publish()
+    w.write("B.md", "## Reflection\n\nSolid.\n")
+    deck = ["--deck", json.dumps({"signing": SINCE})] if signs else []
+    out = w.run_json(
+        *("--today", PLAYED_DAY, "close", "--work", w.path, "--at", "2026-11-03T08:40:00Z"),
+        *("--reflection", '{"comfort": 4, "grade_changes": []}', *deck),
+    )
+    page.publish()
+    said = out["cards_waiting"]
+    assert said["count"] == 1
+    if signs:
+        assert "Signing view" in said["line"]
+        assert page.json("cards/index.json")["signing"] == SINCE
+        assert len(page.json("cards/to_sign.json")["claims"]) == 1
+    else:
+        assert "nothing for you to do" in said["line"] and "physician" not in said["line"]
+        assert "set up signing on my page" in said["line"]
+
+
 # ---------------------------------------------------------------- one set up before
+
+
+def test_signing_asked_for_on_the_page_is_no_reason_to_leave_a_learner_without_a_bank(tmp_path):
+    st, closed = played(before(tmp_path, claims_signing="page"))
+    assert st["config"]["claims_bank"] == "page" and SAID in closed["bank_moved"]
 
 
 def test_an_existing_learner_is_moved_at_the_close_told_once_and_loses_nothing(tmp_path):

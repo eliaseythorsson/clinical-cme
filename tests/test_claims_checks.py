@@ -15,6 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from second_reading import forms_of, reading_of, verdict_line, with_form
 from test_author_claims import cite
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
@@ -66,7 +67,7 @@ def cited_round(folder):
     )
     write(folder, "kit_questions.md", text)
     sealed = read(folder, "sealed_questions.md")
-    sealed = sealed.replace("SEALED KEY Q1:", "Tune the widget weekly [qc1]. SEALED KEY Q1:", 1)
+    sealed = sealed.replace("SEALED KEY Q1:", "Tune the widget by hand [qc1]. SEALED KEY Q1:", 1)
     write(folder, "sealed_questions.md", sealed)
     sealed = read(folder, "sealed_case.md")
     write(
@@ -820,7 +821,7 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
                 finding("overstated", "Q1 teach", "Widgets are always tuned on Mondays [qc1]."),
                 finding("unsupported", "Q1 teach", "Widgets never rattle."),
                 finding("unsupported", "Q1 teach", "A sentence the block does not hold."),
-                finding("overstated", "Q1 model", "Tune the widget weekly [qc1]."),
+                finding("overstated", "Q1 model", "Tune the widget by hand [qc1]."),
             ]
         },
     )
@@ -834,9 +835,9 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
     assert "Widgets hum when cold [qc1]." in block and "A tuned widget is quiet [qc1]." in block
     # the key's sentence stays, shown to the examiner; so does the one the block does not hold
     sealed = on.payload()["files"]["sealed_questions.md"]
-    assert "Tune the widget weekly [qc1]." in sealed
+    assert "Tune the widget by hand [qc1]." in sealed
     flags = cme.checks_flags(read(folder, "evidence_questions.md"))
-    assert any("Tune the widget weekly" in f for f in flags["Q1 model"])
+    assert any("Tune the widget by hand" in f for f in flags["Q1 model"])
     assert len(flags["Q1 teach"]) == 1 and "does not hold" in flags["Q1 teach"][0]
 
 
@@ -861,8 +862,8 @@ CARD = """
 
 <!-- card: Q1 -->
 fact: widget/tuning/%s
-cloze: Widgets are tuned {{c1::once a week}}.
-context: Upkeep.
+cloze: Widgets are tuned {{c1::by hand}}.
+context: The recommendation.
 tags: WID-01
 source: Widget handbook
 date: 2025
@@ -1039,26 +1040,52 @@ def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path
     assert verified["date"] == "2025"
 
 
-def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=()):
+def alike(*pair):
+    """Two bank claims that a reader judged to state one fact, from documents shown to be
+    independent (#796): what each then says of its document, and of the other."""
+    for one, two, author in ((pair[0], pair[1], "Berg A"), (pair[1], pair[0], "Dahl C")):
+        judged = {"round": "ab" * 8, "date": "2026-12-20", "counts": True}
+        one.update(
+            source=dict(one["source"], title="Widgets, by " + author),
+            authors=[author],
+            ids=["doi:10.1000/" + one["id"]],
+            rests_on=[],
+            same_fact=[dict(judged, claim=two["id"], point=two["point"])],
+        )
+    return list(pair)
+
+
+def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=None, **how):
     """A part whose first card rests on the first of `claims` (qc2, a plain one, carries the
-    second card), every claim confirmed unless `verdicts` says otherwise: the evidence text."""
+    second card), every claim confirmed unless `verdicts` says otherwise, by a second reading that
+    agrees unless `readings` ({id: fields of its verdict line}) says otherwise: the evidence text."""
     tmp_path.mkdir()
+    how.setdefault("forms", forms_of(plan_claims))  # an earlier round has read the bank's alike
+    how.setdefault("kept", {c["id"]: reading_of(c) for c in plan_claims})
     folder = folder_with(
         tmp_path,
-        claims + [claim("qc2")],
+        [with_form(c) if c["id"].startswith("qc") else c for c in claims] + [claim("qc2")],
         card_claims=(claims[0]["id"], "qc2"),
         plan_claims=plan_claims,
     )
+    if cme.claim_needs_signature(claims[0]):  # a card on a figure says its claim's, no other (#840)
+        kit = read(folder, "kit_questions.md")
+        said = "cloze: " + re.sub(r"^(\S+)", r"{{c1::\1}}", claims[0]["statement"])
+        kit = kit.replace("cloze: Widgets are tuned {{c1::by hand}}.", said, 1)
+        write(folder, "kit_questions.md", kit)
     new = [c for c in claims + [claim("qc2")] if c["id"].startswith("qc")]
     verdicts = dict({c["id"]: "confirmed" for c in new}, **(verdicts or {}))
-    rows = [{"id": i, "verdict": v} for i, v in verdicts.items()]
+    by_id = {c["id"]: c for c in new + list(claims) + list(plan_claims)}
+    rows = [
+        dict(verdict_line(by_id[i], v), **(readings or {}).get(i, {})) for i, v in verdicts.items()
+    ]
     for r in rows:
         if r["verdict"] != "confirmed":
             r["says"] = "the page says widgets are tuned once a month"
     write(folder, "claims_verdicts_questions.jsonl", jsonl(rows))
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
-    cme.checks_compose(folder, {}, "2026-12-13")
+    cme.checks_compose(folder, {}, "2026-12-13", **how)
     return read(folder, "evidence_questions.md")
 
 
@@ -1070,8 +1097,14 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     text = compose_one_card(tmp_path / "a", [claim("qc1", kind="dose", tier=3)])
     v = cme.card_verdict(text, "widget/tuning/0")
     assert v["verdict"] == "dropped" and "second, independent source" in v["reason"]
-    text = compose_one_card(tmp_path / "b", [claim("qc1", kind="dose", origin="library")])
+    own = [claim("qc1", kind="dose", origin="library")]
+    text = compose_one_card(tmp_path / "b", own, signed_only=True)
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    text = compose_one_card(tmp_path / "b2", own)  # no signature required, two readings (#840)
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "verified"
+    text = compose_one_card(tmp_path / "b3", own, readings={"qc1": {"reading": None}})
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "dropped" and "second reading" in v["reason"]
     unsigned = "a dose or threshold is keyed and carded only once a physician has signed it"
     b1 = bank("b1", "corroborated", kind="dose")
     b1["uses"] = {"key": False, "teach": True, "card": False, "why": [unsigned]}
@@ -1105,8 +1138,14 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
     # the same bank dose with a twin in the bank: the plan says only the signature lacks
     t3["uses"] = dict(t3["uses"], teach=True, why=[unsigned, cme.CLAIM_KEY_ONLY_WHY])
-    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=[t3])
+    t3["statement"] = "Widgets are tuned 5 times."
+    b9 = bank("b9", "corroborated", kind="dose", tier=3, statement=t3["statement"])
+    plan = alike(t3, b9)
+    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=plan)
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "waiting"
+    # the twin is not at hand (#796): nobody can say here how it stands, so the card does not wait
+    text = compose_one_card(tmp_path / "h", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
 
 
 def test_a_tier_3_key_without_a_second_source_is_marked(tmp_path):

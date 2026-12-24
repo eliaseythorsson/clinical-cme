@@ -26,7 +26,7 @@ Write `$RUN/todo/safe_<SET>_<NN>.jsonl`. For every group either `{"group": 3, "n
 (with `"why"` where a page says withdrawn or contraindicated) or a line for each warning, numbered from 1 within the sheet:
 
     {"group": 1, "about": "sprocketol", "warning": 1, "pages": [12, 40], "strength": "contraindicated", "says": "<in our own words>", "only_for": "<the indication, if the page limits it to one>", "stays": {"whl-...": "says it already", "rest": "other patients"}}
-    {"batch": "...", "unit": "...", "id": "whl-...", "warning": 1, "to": {"statement": "<the whole claim, in our own words, with the warning in it>"}, "why": "warning on p. 40"}
+    {"batch": "...", "unit": "...", "id": "whl-...", "warning": 1, "to": {"statement": "<the whole claim, in our own words, with the warning in it>"}, "why": "warning on p. 40", "by": "<your id>"}
 
 `about` is one name of the group's heading, or the group itself (then all its claims are meant); `id`, `batch`
 and `unit` are in `groups.json` beside the sheets. A claim has **one** line, also when it takes two

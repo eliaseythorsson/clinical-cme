@@ -72,10 +72,14 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the subject list
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   readings.py
+#     two readings of a figure (#840)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
 #   bank_start.py
 #     a bank for every learner (#842)
+#   signatures.py
+#     an entry on a claim (#775, #841)
 #   podcasts.py
 #     podcast shows (issues #211, #238)
 #   blueprint.py
@@ -122,6 +126,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     notes for old gaps (ADR 0042) -> misconceptions
 #   guidelines.py
 #     guideline tags (issue #90)
+#   card_readings.py
+#     a card's second reading (#773)
 #   cards.py
 #     cards (rule 13; issue #102, ADR 0017)
 #     cards the learner asks for (#109) -> request-card
@@ -143,16 +149,18 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     confirmed rows (issue #267) -> evidence-confirm
 #     topic cards (issue #272) -> topic-cards
 #     papers worth adding (issue #277)
-#   claims_signing.py
-#     the owner's signatures (issue #427)
 #   bank_merge.py
 #     what a round adds, merged into the bank
+#   claims_signing.py
+#     the owner's signatures (issue #427)
+#   claims_bundle.py
+#     the bank's bundle (issue #801)
 #   bank_own.py
 #     a round and the learner's own bank (ADR 0044)
 #   bank_move.py
 #     the claims bank as a whole (ADR 0044) -> bank
-#   claims_bundle.py
-#     the bank's bundle (issue #801)
+#   claims_offer.py
+#     the best claims of a sub-topic
 #   claims.py
 #     the plan's claims (issue #401) -> claims
 #   claims_index.py
@@ -163,6 +171,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
+#   claims_used.py
+#     what a round took from the whole bank (issue #803)
+#   claims_wanted.py
+#     subjects the bank lacks (issue #805) -> claims-wanted
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #     a round's usage (issue #669) -> usage-note

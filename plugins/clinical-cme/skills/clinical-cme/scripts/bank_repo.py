@@ -7,6 +7,7 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
 
     python3 bank_repo.py check --repo OWNER/NAME --work W     may it be the bank? (before the setting)
     python3 bank_repo.py fetch --repo OWNER/NAME --work W     the files W/claims_bank/wanted.json names
+    python3 bank_repo.py bundle --repo OWNER/NAME --work W    all its claims and readings in one file
     python3 bank_repo.py add   --repo OWNER/NAME --work W     merge the documents in W/claims_bank/out/
     python3 bank_repo.py whole --repo OWNER/NAME --work W     the whole bank, into W/claims_bank/whole/
     python3 bank_repo.py copy  --repo OWNER/NAME --work W     W/claims_bank/whole/ into it, and compared
@@ -16,6 +17,8 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
 - `fetch` lays the files out in W/claims_bank/ and writes reach.json there: {"repo", "state"}, state
   ok, empty (the repository holds no claim at all), unreachable or public. A file the bank lacks is
   no error. It always exits 0: a round goes on without a bank.
+- `bundle` writes W/claims_bank/bundle.jsonl.gz, which `claims-search` searches (ADR 0045). Exit 1,
+  and no file, when there is none to be had.
 - `add` merges as cme_engine/bank_merge.py does, one commit for all documents, and notes each one
   merged in sent.json. Only the files a document needs are brought. When another session pushed
   first the push is refused, and it fetches and merges again on what is there now: nothing of
@@ -49,6 +52,7 @@ if HERE not in sys.path:
 
 from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside this file
     BANK_OUT_KIND,
+    BANK_REFUSED_SIGNATURES,
     BankFileRefused,
     bank_merge,
     bank_out_problem,
@@ -77,7 +81,8 @@ from cme_engine.bank_own import (  # noqa: E402
     bank_local,
 )
 from cme_engine.bank_place import BANK_PAGE, BANK_PLACE_FILE, bank_place_problem  # noqa: E402
-from cme_engine.claims_format import BANK_FOLDER  # noqa: E402
+from cme_engine.claims_bundle import claims_bundle_path, write_claims_bundle  # noqa: E402
+from cme_engine.claims_format import BANK_FOLDER, BANK_READINGS_FOLDER  # noqa: E402
 from cme_engine.utilities import save_json  # noqa: E402
 
 TRIES = 6  # pushes, each on a fresh fetch
@@ -232,6 +237,18 @@ class Clone:
         out = run(["git", "ls-tree", "--name-only", "HEAD", BANK_FOLDER + "/"], self.folder)[1]
         return bool(out.strip())
 
+    def all_files(self, folders):
+        """{path in the bank: text} of every claims file in `folders`; a link is no file."""
+        out = {}
+        for top in folders:
+            for folder, _, names in os.walk(os.path.join(self.folder, top)):
+                for name in names:
+                    path = os.path.join(folder, name)
+                    if name.endswith(".jsonl") and not os.path.islink(path):
+                        rel = os.path.relpath(path, self.folder).replace(os.sep, "/")
+                        out[rel] = self.read(rel)
+        return out
+
     def set_aside(self):
         ids = set()
         for folder, _, names in os.walk(os.path.join(self.folder, *ASIDE_DIR.split("/"))):
@@ -303,6 +320,29 @@ def cmd_fetch(args):
     save_json({"repo": args.repo, "state": state}, bank_folder(work, BANK_REACH))
     print(json.dumps({"ok": True, "state": state, "files": files}))
     return 0
+
+
+def cmd_bundle(args):
+    state, header, folder = BANK_UNREACHABLE, {}, scratch(args.work)
+    try:
+        if is_private(args.repo) is False:
+            state = BANK_PUBLIC
+        else:
+            clone = Clone(args.repo, os.path.join(folder, "bank"))
+            clone.update([BANK_FOLDER + "/", BANK_READINGS_FOLDER + "/"])
+            files = {} if clone.empty else clone.all_files((BANK_FOLDER, BANK_READINGS_FOLDER))
+            state = BANK_OK if files else BANK_EMPTY
+            if files:
+                day = run(["git", "log", "-1", "--format=%cs"], clone.folder)[1].strip()
+                path = claims_bundle_path(args.work)
+                header = write_claims_bundle(path, files, args.repo, clone.head, day or None)
+    except (Unreachable, BankFileRefused, OSError):
+        state = BANK_UNREACHABLE
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    counts = {k: header[k] for k in ("claims", "readings", "left_out") if k in header}
+    print(json.dumps(dict({"ok": bool(header), "state": state}, **counts)))
+    return 0 if header else 1
 
 
 def documents(work, done):
@@ -439,6 +479,8 @@ def said(counts):
     total = {}
     for c in counts.values():
         for k, n in c.items():
+            if k == BANK_REFUSED_SIGNATURES:  # which they are goes into sent.json
+                continue
             total[k] = total.get(k, 0) + n
     return total
 
@@ -473,7 +515,7 @@ def cmd_add(args):
                 total = said(counts)
                 line = "Round: " + ", ".join(
                     "%d %s" % (total[k], k)
-                    for k in ("claims", "readings", "findings", "disputed")
+                    for k in ("claims", "readings", "findings", "disputed", "signatures")
                     if total.get(k)
                 )
                 if not changed or clone.push(sorted(changed), line):
@@ -487,7 +529,11 @@ def cmd_add(args):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     done.update({doc["id"]: doc["checksum"] for doc in docs if doc["id"] in merged})
-    save_json({"repo": args.repo, "done": done, "refused": refused, "state": state}, sent)
+    not_signed = dict(before.get("not_signed") or {}) if before.get("repo") == args.repo else {}
+    for counts in merged.values() if isinstance(merged, dict) else ():
+        not_signed.update(counts.get(BANK_REFUSED_SIGNATURES) or {})
+    out = {"repo": args.repo, "done": done, "refused": refused, "state": state}
+    save_json(dict(out, **({"not_signed": not_signed} if not_signed else {})), sent)
     left = len(docs) - len(merged) + damaged
     print(
         json.dumps(
@@ -503,6 +549,7 @@ def cmd_add(args):
 VERBS = {
     "check": cmd_check,
     "fetch": cmd_fetch,
+    "bundle": cmd_bundle,
     "add": cmd_add,
     "whole": cmd_whole,
     "copy": cmd_copy,

@@ -100,7 +100,10 @@ So a hook is the one route a plugin has, and it fails safe.
 - **Inert where the hook does not run**: a Cowork session in the desktop app (it fetches with
   `mcp__workspace__web_fetch`, which the matcher does not name), a fetch carried out by the
   product's own `web-fetch` subagent, settings that turn hooks off, no `python3`. All fall back
-  to the normal prompt: safe, and #555 is then not fixed there (#573).
+  to the normal prompt: safe, and #555 is then not fixed there (#573). Since #601 no helper has
+  `WebFetch`, so no source depends on the hook any more: where it does not run, only the guard on
+  the gate's own files is lost, and the shell reader applies the list by itself (measured
+  2026-12-24, ADR 0038, "Where it holds").
 
 ## Considered
 

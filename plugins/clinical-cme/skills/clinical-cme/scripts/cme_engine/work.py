@@ -9,7 +9,7 @@ import os
 import re
 import shutil
 
-from .constants import CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
+from .constants import CLAIMS_SEARCHES_FILE, CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
 from .layout import (
     BLUEPRINT_PATH,
     GUIDELINES_PATH,
@@ -138,6 +138,7 @@ ROUND_FILES = (
         REQUEST_EVIDENCE,
         ROUND_CLAIMS_FILE,
         CLAIMS_SUBMISSION_FILE,
+        CLAIMS_SEARCHES_FILE,
     )
     + OLD_WORK_FILES
 )

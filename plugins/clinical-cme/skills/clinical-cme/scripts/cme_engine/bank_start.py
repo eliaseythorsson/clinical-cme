@@ -55,9 +55,12 @@ def bank_chosen(st, changes):
 def bank_to_move(st):
     """Whether this learner is still to be given a bank on their page (the rules above)."""
     cfg = st["config"]
-    if bank_started(st) or any(
-        cfg.get(k) for k in ("claims_bank", "claims_inbox", "claims_signing")
-    ):
+    if bank_started(st) or cfg.get("claims_bank") or cfg.get("claims_inbox"):
+        return False
+    if cfg.get("claims_signing") not in (
+        None,
+        BANK_PAGE,
+    ):  # "page": the view of a bank of their own
         return False
     if st.get("claims_secret") and not claims_first(st):
         return False

@@ -10,12 +10,12 @@ when a pass finds something new.
 | Found | Done | Where |
 |---|---|---|
 | **The text the readers get** | | |
-| Comparison and minus signs lost or misread in the extracted text, some without a trace | Signs read from the glyphs and drawings in the PDFs and put back; doubtful ones named at the end of the unit's text, no cut-off written from them | #823; until then `notices.jsonl` puts a doubtful sign at the end of its unit (`context.py`) |
-| Claims written before a sign was mended | Claims on those pages, new and old, read again | #823 (a command that lists the claims on changed pages) |
-| Corrigenda on a PDF's last page change an earlier page | Found by search, a notice added to the unit that holds the page | `units` with `notices.jsonl` (`context.py`); finding them: #823 |
-| Tables and flowcharts that are pictures, or whose columns are mixed, never reach the text | Readers write only what is certain and list the page; the pages are transcribed from images by one agent, checked by another against the image, and read as units (73 transcripts audited blind: 72 right, 1 small fault) | `pictures.py`, briefs `transcriber`, `pictures`; the rest: #824 |
-| Two print errors or two parts of one guideline that disagree (a table against its text, a figure against its corrigendum) | Copied as printed and marked; no claim from a line that contradicts itself; where both readings are usable, the claim says which part it comes from and what the other says | brief `reader`; found by script: #829 |
-| Running text missing from about 150 pages: paragraphs with several author-year citations taken for reference lists, first lines of numbered items taken for headings, passages dropped beside an unreadable figure; ranges joined (`75-100` to `75100`) | Compared with every PDF's own text; the pages read afterwards | #823 (four of five faults mended on a branch) |
+| Comparison and minus signs lost or misread in the extracted text, some without a trace | Signs read from the glyphs and drawings in the PDFs and put back; doubtful ones named at the end of the unit's text, no cut-off written from them | The library build: `sign_survey.py`, `evidence_text.py`; a cut-off beside a doubtful sign is refused (`checker.py`, `passage_claims.py copytest`) |
+| Claims written before a sign was mended | Claims on those pages, new and old, read again | `evidence_changes.py OLD NEW --bank BANK` lists the claims on changed pages |
+| Corrigenda on a PDF's last page change an earlier page | Found by search, a notice added to the unit that holds the page | The library build finds them and shows each with the page it changes (`evidence_text.py`); `notices.jsonl` for what a run finds itself |
+| Tables and flowcharts that are pictures, or whose columns are mixed, never reach the text | Readers write only what is certain and list the page; the pages are transcribed from images by one agent, checked by another against the image, and read as units (73 transcripts audited blind: 72 right, 1 small fault). A page that prints a caption and not its table goes on the list by itself | `pictures.py`, briefs `transcriber`, `pictures` |
+| Two print errors or two parts of one guideline that disagree (a table against its text, a figure against its corrigendum) | Copied as printed and marked; no claim from a line that contradicts itself; where both readings are usable, the claim says which part it comes from and what the other says | brief `reader`; found by script: `conflicts` (`conflicts.py`), brief `conflicts` |
+| Running text missing from about 150 pages: paragraphs with several author-year citations taken for reference lists, first lines of numbered items taken for headings, passages dropped beside an unreadable figure; ranges joined (`75-100` to `75100`) | Compared with every PDF's own text; the pages read afterwards | The library build keeps them (`evidence_index.py`), compares its text with the PDF's own and names the pages where running text is missing (the summary's `text`) |
 | A flattened table joined one row's dose to the text of the next row; the page's text alone looked right | Readers and reviewers open the picture of any page with a table before they pass a row; claims written earlier from such pages are checked against it | brief `reader` ("The picture decides"), brief `pictures` for the earlier claims |
 | **Writing** | | |
 | Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | briefs `reader`, `reviewer`: the twelve faults |
@@ -33,16 +33,16 @@ when a pass finds something new.
 | **Duplicates** | | |
 | Of two claims judged the same, the one kept lacked the class or the patients (10 of 100) | The one kept must name both; else both stay; a lost class is copied over. Read the copies: a class can land on a claim that says more than its twin | brief `twins`; `fixes` copies it |
 | Comparing claims took minutes on a large guideline | Each statement is taken apart once | `alike.py` |
-| Two claims from one guideline that disagree (its text and its summary list give different limits) | Both stay, each true to its page; the pair is listed and both pages are read | brief `twins` (`todo/disagree.txt`); found by script: #829 |
+| Two claims from one guideline that disagree (its text and its summary list give different limits) | Both stay, each true to its page; the pair is listed and both pages are read | brief `twins` (`todo/disagree.txt`); another figure or sign by script: `conflicts` |
 | **Filing** | | |
 | Far more claims than expected | Most useful first; the rest sorted by an agent and held | `sorting.py`, brief `sorting` |
 | Audit corrections must not change the sheets that verdicts answer to | `amend.jsonl`, applied as the claims are written | `filing.py`, `fixes` |
 | Some guidelines' terms bar reuse in AI tools or of derived material | All claims go to the owner's private bank (owner, 2026-12-24) | ADR 0043; #821 |
 | **Running many agents** | | |
-| Agents ran out of room on pages with pictures | Half as many units in one assignment | `jobs.py` (`CAP`); #832 |
-| Agents left extracts outside the run folder | The brief names one scratch folder | brief `rules`; a check that looks for others: #832 |
+| Agents ran out of room on pages with pictures | Half as many units in one assignment | the words of the tables and 2,500 for each picture count: `jobs.py` (`CAP`, `PICTURE`) |
+| Agents left extracts outside the run folder | The brief names one scratch folder | brief `rules`; `strays` |
 | Stopping a run | A `STOP` file: the queue answers `FINISHED` and every agent ends after the job in hand | `stop` (`jobs.py`) |
-| A run lives in one container | The whole folder saved to a private branch at the end; it should have been saved every hour from the start, the inputs too | #832 |
+| A run lives in one container | The whole folder and its inputs saved to a private branch every hour from the start; a run is taken up from there alone | `save`, `restore` (`saving.py`) |
 | Agents cannot start agents; workers waited on one lock | One queue; one process that settles and prints sheets; an assignment is given only when its sheet exists | `next`, `advance` (`jobs.py`) |
 
 ### Measured in the first session
@@ -73,34 +73,34 @@ would have been refused.
 | **What a part is given** | | |
 | The condition, the exclusion or the contradicting statement stands in another part; a reviewer calls a true condition "not in source" | Every part carries the document's graded recommendations on its drugs and tests; reviewers search all parts | #825 |
 | A fact the guideline repeats is written again from the other part; half of what three rounds lost was said already | The bank's and the run's claims of the whole document are listed; duplicates looked for before round 2 | #825 |
-| Parts of tables show only the table's text; pages were read before their transcription, or without their picture | The text beside the table is added; the queue names a missing picture | #824 (`pictures-next --status` counts them) |
+| Parts of tables show only the table's text; pages were read before their transcription, or without their picture | The text beside the table is added; a part waits until its pages are transcribed and checked, and the queue names them | `pictures-units`, `status`, `next` |
 | A part that is only references went through reviewers | It closes by itself | #825 |
 | **Warnings** | | |
-| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | `safety-drugs`, `safety-check` (`safety.py`); the row's own: #824 |
+| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | `safety-drugs`, `safety-check` (`safety.py`); the row's own: `pictures-check`, `pictures-units` |
 | To make room, a true condition of the old claim was dropped | Old and new compared element by element, by script and by the reader | `safety-check` (`alike.dropped`), brief `second-reader` |
 | **Checks by script** | | |
 | A number of a dose or threshold is not on the cited page | 208 hits in 55,689 finished claims: 5 stand nowhere in the document, 52 on another page only | `lint.py` (`number`), at hand-back, on corrections and at filing. 194 of the 208 were right as they stood (36 of those it no longer names): a note, never a fault |
 | A recommendation that holds a number with a unit | 20 hits looked at, 13 true | `lint.py` (`amount`): a note |
 | A threshold without a number | 6 hits looked at, 2 true: weak | `lint.py` (`no_figure`), yearly, stages and "normal" now understood: 30 of 9,258 finished thresholds, about 23 of them under the wrong kind. A note |
-| Units that cannot be right, percentages that do not fit their counts | Marked in the transcription | #824 |
-| The same limit with another sign or value in one guideline: about fifteen pairs, found by chance | Pairs of the same drug and quantity | #829 |
+| Units that cannot be right, percentages that do not fit their counts | Marked `[CHECK]`; a claim whose figure stands only there is refused | `units_check.py`, `pictures-check`, `check` |
+| The same limit with another sign or value in one guideline: about fifteen pairs, found by chance | Claims that say nearly the same with another figure, judged with both pages open | `conflicts`, `conflicts-check` (`conflicts.py`) |
 | An unjudged document passed the twins check | It is a problem, exit 1 | `twins` |
-| Twins paired 40 of 48 rows of one side-effect table | Claims that share only a list of drugs are not paired | #829 |
+| Twins paired 40 of 48 rows of one side-effect table | Claims that share only a list of drugs are not paired | `twins` (`only_names_shared`) |
 | A failing line named by its number: the wrong claim was mended; a point named without its question | The claim's first words, the matching words, the question | `check`, `verdicts`, the reviewers' sheets; `mend` finds a line by its text |
 | **Corrections and filing** | | |
-| 45 corrected claims were too long or too close to the wording | The full check on each | `fixes`; #830 |
-| Two files changed one claim, the later silently (9 claims) | Named | `fixes` (`OVERWRITTEN`); stopping for it: #830 |
+| 45 corrected claims were too long or too close to the wording | The full check on each; another agent compares it with the old text | `fixes`, brief `comparing` |
+| Two files changed one claim, the later silently (9 claims) | They stop the step and a reader merges them | `fixes` (`corrections.py`) |
 | A corrected page did not change the address where one file holds several papers | It does | `fixes` |
-| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched | brief `rescue`; by script: #830 |
+| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched, by script | `lost`, `fixes` (`corrections.py`), brief `rescue` |
 | **The judged pairs answer to the bank as it was**: every picture batch, and every text batch once the bank had changed, would have been refused | The bank they were judged against is named | `file --judged-on`, `file-all`, `fixes` |
 | A claim was left out for a twin that was itself held back or not filed (14 in two batches) | Only for one that is in the bank filed into; text batches first | `file`, `file-all` |
 | Two units gave the very same claim: paired with its own copy and judged the same, both went (22 claims); a claim went because another close claim, judged a different fact, was in the bank (2) | Left out only while one judged the same stands | `file` (`left_out`) |
 | Filing had been tried on one batch | A trial filing closes every batch, also on a bank that has changed; `file` refuses a batch without one | `close` (`trial.py`) |
 | **Running** | | |
 | "Do 100 parts and stop" was not possible | | `limit` (`jobs.py`) |
-| The last parts wait for reviewers who have not seen them | Two or three workers are kept back | the pass, step 4; #832 |
-| Two helpers used one script name in `/tmp`; results written only at the end | A folder of one's own; writing in steps | brief `rules`; #832 |
-| Solutions scattered over reports | A problem log for each worker, in one format | brief `rules`; #832 |
+| The last parts wait for reviewers who have not seen them | Two or three workers are kept back | `keep`, `status` |
+| Two helpers used one script name in `/tmp`; results written only at the end | A folder of one's own; writing in steps | brief `rules`; `status` names a job without a file |
+| Solutions scattered over reports | A problem log for each worker, in one format | brief `rules`, `problems` |
 
 ### Measured in the second session
 
@@ -112,6 +112,19 @@ would have been refused.
 - Joint reading for warnings: missing in 5 to 8% of the claims from figures, about 2% from text.
 - Misplaced under a decision point: 1.8%, against 13% before the brief was tightened.
 
+### Found by the trial that was stopped (#833)
+
+| Problem | Solution | Where |
+|---|---|---|
+| In round 3 a claim stood beside its own older wording as `CLOSE TO IT`, so good claims were dropped as duplicates | Only finished claims and those still to be judged are shown | `review.py` (`close_to`) |
+| A `fix` in round 3 leaves the claim out, and no brief said so | It is said | brief `reviewer` |
+| The last claims of a sheet stood again under `SAID ELSEWHERE` | What is numbered on the sheet is not listed there | `review.py` (`sheet`) |
+| Is a summary page to be written from? | Only what the full text lacks: the heading says it | `context.py` (`REPEATS`) |
+| `next` gave new work while the last file still failed its check | `YOURS FIRST`, with the parts | `jobs.py` (`not_right`) |
+| An audit's sample held claims without their corrections | They are drawn as they would be filed | `audit-sample` |
+| A page names "ACE inhibitors", the warning ramipril | The drugs of a class that is named count as the part's own | `context.py` (`drugs`) |
+| Rounds 2 and 3 cost about as much an assignment as the first, with few claims on a sheet | A sheet that holds the cited pages: tried by script only, no agent has read one | `short_rounds`, off |
+
 ### Measured for the reading per drug (#827)
 
 `safety-drugs` was run over the 55,883 finished claims (208 guidelines) to see whether it would have
@@ -121,8 +134,25 @@ the claim on the sheet. The rest is why the last groups are read too. The correc
 figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
 claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
 
+### Measured for the corrections (#830)
+
+Of 3,703 claims corrected in the first two sessions, 66 had been corrected twice in different ways (62
+in their wording): each would now stop until a reader merges them. Of 259 claims left
+unsettled after three rounds, 160 have a claim that shares three quarters of their words, in the run, the
+bank or a waiting correction. The finished batches keep the rules they were corrected under.
+
+### Measured for conflicts and twins (#829)
+
+`conflicts` names 1,371 pairs in 120 of 208 guidelines, about 100 of them two claims that share one
+value and differ in another (a maximum dose). Of 14 pairs that the twin judges had noted as
+giving a figure or sign in two ways, it finds 13 (the last says "threefold" in a word). Of the 5,779
+judged pairs, the rule on lists of drugs takes away 152: 115 judged two facts, 37 judged one (those stay in
+the bank twice, which harms nobody). Of 3,034 pairs judged one fact, 320 kept the claim without
+the other's class, grade or patient group, or with another strength: the check now refuses that. The finished batches keep their pairs:
+every judged document still answers to its sheet.
+
 ### Left in the run on purpose
 
 Scripts used once, or whose work another ticket builds from the ground: the repair of lost signs in
-the index and putting recovered text into units (#823), saving the run folder to its private branch
-(#832), subject labels for finished claims (#802), planted faults to test reviewers with (#833).
+the index and putting recovered text into units (now the library build's),
+subject labels for finished claims (#802), planted faults to test reviewers with (#833).

@@ -24,7 +24,12 @@ text batches first: a claim of a table is left out for its twin only when that t
 wording right becomes one agreeing reading in the bank, under an anonymous hash, so that the bank
 counts them as it counts any. A claim whose words, kind or page are no longer those they read has
 no reading of theirs: only those its correction names in `agreed` count, and with none it stays
-`checked`."""
+`checked`.
+
+**The mark** (`claims_format.CLAIM_READING_MARK`, #840): where both reviewers of one part and round
+called the claim right as it is filed, their two readings are marked, and the engine then takes a
+dose or threshold as read twice, as if two rounds had filled in its form. Nothing else writes the
+mark, and every other way into a bank refuses it. The readings of `agreed` never have it."""
 
 import collections
 import hashlib
@@ -35,11 +40,25 @@ import subprocess
 
 from . import lint
 from .alike import dedupe
-from .base import ROUNDS, cf, ei, gated, load, names_of, path_of, pc, read_json, rpath, save
+from .base import (
+    ROUNDS,
+    cf,
+    ei,
+    gated,
+    load,
+    names_of,
+    path_of,
+    pc,
+    read_json,
+    rpath,
+    save,
+    strict,
+)
+from .corrections import not_applied
 from .layout import bank_for, batches, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled, standing
-from .twins import same_pairs, twins, verdicts_of, votes
+from .twins import same_pairs, set_aside_for, twins, verdicts_of, votes
 
 CLOSED = "CLOSED.json"  # what `close` writes when a trial filing found nothing
 ON_GITHUB = re.compile(
@@ -172,23 +191,26 @@ READ = ("statement", "kind", "locator")  # what a reviewer called right; not the
 
 
 def readings_of(folder, units, kept, amend, more):
-    """{claim id: [who agreed with it as it is filed]} of the claims that need a signature. Only
-    the claim's own text says so: a reading counts when it was of the same words, kind and page."""
+    """{claim id: {who agreed with it as it is filed: whether the other reviewer of the same part
+    did too}} of the claims that need a signature. Only the claim's own text says so: a reading
+    counts when it was of the same words, kind and page."""
     read = collections.defaultdict(list)
     for unit in units:
         for c, who in readers(folder, unit):
-            read[c["id"]].append((c, who))
+            read[c["id"]].append((c, who, unit))
     batch = os.path.basename(os.path.abspath(folder))
     rows = dict(amend, **{r["new"]["id"]: r for r in more})
     out = {}
     for c in kept:
         if not cf().claim_needs_signature(c):
             continue
-        who = [w for as_was, w in read[c["id"]] if all(as_was[k] == c[k] for k in READ)]
+        same = [(w, u) for was, w, u in read[c["id"]] if all(was[k] == c[k] for k in READ)]
+        of = collections.Counter(u for _, u in dict.fromkeys(same))
+        who = {w: of[u] > 1 for w, u in same}
         row = rows.get(c["id"], {})
         if not who and ("new" in row or row.get("to")):
             said = sorted(set(row.get("agreed") or []))
-            who = [hashed(batch, c["id"], *[c[k] for k in READ], w) for w in said]
+            who = {hashed(batch, c["id"], *[c[k] for k in READ], w): False for w in said}
         out[c["id"]] = who
     return out
 
@@ -197,12 +219,13 @@ def as_read(claim, who, date):
     """(the claim as the bank's own rules leave it after these readings, the readings)."""
     bank = cf().new_bank([cf().claim_record(claim)])
     readings = []
-    for w in who:
+    for w, both in who.items():
         row = {"claim": claim["id"], "point": claim["point"], "round": w, "date": date}
         row["verdict"] = "agree"
         bank = cf().claims_reduce(bank, {"type": "read", "reading": row})
         if claim["id"] in bank["changed"]:
-            readings.append(row)
+            mark = {cf().CLAIM_READING_MARK: cf().claim_exact(claim)} if both else {}
+            readings.append(dict(row, **mark))
     return dict(claim, standing=bank["claims"][0]["standing"]), readings
 
 
@@ -257,12 +280,14 @@ def plan(folder, doc, meta, held, then, useful_first):
     still to be judged]). `held`: the claims of the bank filed into, `then`: those of the bank the
     pairs were judged against."""
     d = meta["docs"][doc]
+    if strict(meta) and not_applied(folder):
+        return None, ["corrections that `fixes --write` has not applied"]
     open_units = [u for u in d["units"] if not settled(folder, u, meta["units"][u]["code"])]
     if open_units:
         return None, open_units
     claims = [c for u in d["units"] for c in finals(folder, u)]
     pairs = twins(folder, doc, meta, then)
-    out, bad = votes(verdicts_of(folder, doc), pairs)
+    out, bad = votes(verdicts_of(folder, doc), pairs, strict(meta))
     if bad:
         return None, ["pairs: " + b for b in bad]
     hold = set()
@@ -327,10 +352,13 @@ def text_waits(folder, tags, bank, held, judged_on, useful_first):
 def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, copy_of=None):
     """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused).
     `filed/<doc>.jsonl` lists the claims not written because the bank or the batch says the
-    same. `copy_of`: `bank` is a throwaway copy of this one, and the batch is left as it is."""
+    same; `"nowhere": true`: set aside before the review for a claim of the bank that the bank
+    filed into does not hold. `copy_of`: `bank` is a throwaway copy of this one, and the batch is
+    left as it is."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     held = pc.bank_claims(bank)
-    ids = {c["id"] for c in held}
+    in_bank = {c["id"] for c in held}
+    ids = set(in_bank)
     tags = [meta["docs"][d]["tag"] for d in names]
     text = text_waits(folder, tags, copy_of or bank, held, judged_on, useful_first)
     judged_on = judged_bank(folder, copy_of or bank, judged_on)
@@ -353,10 +381,14 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, c
         n["twin not in the bank"] += len(got["lost"])
         n["twins"] += len(got["out"])
         n["twice"] += len(got["twice"])
+        nowhere = set_aside_for(folder, doc, in_bank)
+        if nowhere:
+            n["set aside for a claim not in the bank"] += len(nowhere)
         if not copy_of:
             later = [c for c in got["kept"] if c["id"] in got["hold"]]
             save(os.path.join(folder, "filed", doc + ".held.jsonl"), later)
             said = [{"id": c["id"], "twin": k["id"]} for c, k in got["twice"]]
+            said += [dict(r, nowhere=True) for r in nowhere]
             save(os.path.join(folder, "filed", doc + ".jsonl"), said)
             # the checks by script once more, on the wording that is filed: notes, for a reader
             odd = [c for c in got["kept"] if c["id"] not in ids | got["hold"]]
@@ -376,12 +408,13 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, c
             c = dict(c, checked=date)
             c.pop("gate", None)
             c.pop("about", None)
-            c, read = as_read(c, who.get(c["id"], []), date)
+            c, read = as_read(c, who.get(c["id"], {}), date)
             sub = c["point"].split("#")[0]
             by_sub[sub].append(c)
             readings[sub] += read
             n["claims"] += 1
             n["readings"] += len(read)
+            n["read by both"] += sum(cf().CLAIM_READING_MARK in r for r in read) > 1
         n["documents"] += 1
     for sub in by_sub:
         by_sub[sub].sort(key=lambda c: (c["point"], c["source"]["title"], c["id"]))

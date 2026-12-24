@@ -11,6 +11,7 @@ import json
 import os
 
 from examples import cme
+from second_reading import agreed_by_two
 from test_cards import C_CARDS, CHECKED_SOURCE, Q_CARDS, closed, kit_c, kit_q, verdicts
 from test_claims_plan import DAY, bank_file, claim, claims
 from test_claims_signing import SLUG, sig, signed_file
@@ -51,7 +52,7 @@ def entry(fact, rnd_id="S0000", signed=None, **card):
                 "subtopic": "WID-01a",
                 "tags": ["WID-01"],
                 "context": "When a widget hums.",
-                "cloze": "Tune a humming widget every {{c1::7}} days.",
+                "cloze": "{{c1::Colchicine}} is cleared in part by CYP3A4.",
                 "source": "Widget society, Widget handbook",
                 "date": "2025",
                 "guideline": None,
@@ -188,7 +189,7 @@ def test_a_card_signed_since_is_released_with_the_next_rounds_cards(tmp_path):
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     (late,) = [c for c in doc["cards"] if c["fact"] == "widget/humming/interval"]
     assert (late["status"], late["session"]) == ("verified", "S0001")
-    assert late["released"] is not None and late["cloze"].startswith("Tune a humming widget")
+    assert late["released"] is not None and late["cloze"].endswith("is cleared in part by CYP3A4.")
     assert [c["fact"] for c in doc["cards"]].count(OTHER) == 1
     st = ledger(rnd)
     assert st["card_facts"]["widget/humming/interval"] == ["S0001"]
@@ -203,7 +204,7 @@ def test_a_card_signed_since_is_released_with_the_next_rounds_cards(tmp_path):
     assert shut["cards"]["count"] == 4 and shut["cards_waiting"]["count"] == 1
     with open(shut["cards"]["anki"], encoding="utf-8") as fh:
         anki = fh.read()
-    assert "Tune a humming widget" in anki
+    assert "is cleared in part by CYP3A4." in anki
 
 
 def test_a_later_save_drops_the_cards_released_before(rnd):
@@ -232,7 +233,7 @@ def test_the_list_is_capped_oldest_first():
 
 
 def test_the_fetch_reads_the_waiting_claims_subtopic_and_names_the_cards_signed(tmp_path):
-    config = {"claims_first": True, "claims_signing": SLUG}
+    config = {"claims_first": True, "claims_signing": SLUG, "signed_only": True}
     w = Learner(tmp_path / "w").setup(tmp_path, config=dict({"mcqs": 1}, **config))
     seed(
         w.store("data", "state.json"),
@@ -357,12 +358,15 @@ def test_a_card_on_a_dose_and_another_round_claim_is_released_when_the_dose_is_s
 
     st = {"cards_waiting": [e]}
     assert cme.claims_cards_signed(bank(), st, path) == {"waiting": 1, "signed": 1}
-    # the dose not signed yet: it keeps waiting
+    # the dose not signed yet: it keeps waiting where signatures are required (#840)
+    strict = dict(st, config={"signed_only": True})
     unsigned = bank_of(
         claim(dose, "WID-01a", "corroborated", kind="dose"),
         claim(plain, "WID-01a", "checked", kind="recommendation"),
     )
-    assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0}
+    assert cme.claims_cards_signed(unsigned, strict, path) == {"waiting": 1, "signed": 0}
+    st["figure_forms"] = agreed_by_two(unsigned["claims"][0])
+    assert cme.claims_cards_signed(unsigned, st, path) == {"waiting": 1, "signed": 0, "unsigned": 1}
     # the other claim withdrawn, lapsed, contested, disputed or missing: it is not released
     for standing in ("withdrawn", "lapsed", "contested"):
         assert cme.claims_cards_signed(bank(standing), st, path)["signed"] == 0, standing
