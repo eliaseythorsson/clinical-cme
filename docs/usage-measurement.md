@@ -177,3 +177,39 @@ of its ESMO-style tables was given to the rows as "IIa", so the outpatient rows 
 their passage and that claim was settled from the passage, not the rows. Neither happens with
 the PDFs of a real library. The items were written anew, so the claims differ from #260's and
 #261's (11 here).
+
+## Claims first on and off: the sheet (issues #718, #551)
+
+Not measured yet. Every round fills its column by itself; the table is copied from the learner's
+store, so nobody counts by hand. Two fields are written by `save` since 2026-12-24 and are absent
+from older rounds.
+
+What the owner does, once: in a chat, "prepare the next round with claims first off", play it; then
+the same with claims first on; and one with it on and an empty bank, as a new user has. On the same
+plan, the same day where possible. Then: "fill the sheet of `docs/usage-measurement.md` from my last
+three rounds". Counts only are copied: no block's id with a topic, no text.
+
+| Row | Where it is (session `S`) | Off | On | On, empty bank |
+|---|---|---|---|---|
+| Round and date | the ledger's session entry | | | |
+| Helper tokens of the round's preparation | prepared after a close: the session **before** `S`, `usage.host.helpers.phases.preparation`; overnight: the run record `cme/task-run-<date>` | | | |
+| Helper tokens while it was played | `S`, `usage.host.helpers.phases`: all but `preparation`, which is the next round's | | | |
+| Words prepared, all kinds | `data/sessions/S.json`, `prepared_words`: the sum of `words` | | | |
+| Of them per mark (`missed`, `partial`, `hit`) | the same, those kinds | | | |
+| Teaching blocks (`teach`) | the same | | | |
+| Of them sent, about | the same, the sum of `sent` | | | |
+| Per-mark blocks: prepared, offered, sent as prepared | `blocks` and `offered` there; `prepared_feedback.as_prepared` | | | |
+| Claims, by what settled them | `settled_by` (#551: `confirmed row`, `agreed reading`, `bank`) | | | |
+| Sites refused in the preparation | `data/testing/S.json`, `fetch_refused` (testing mode) | | | |
+| Waits | `timing` of the session document | | | |
+| The owner's verdict on the feedback | `data/testing/S.json`, `feedback` | | | |
+
+How to read it:
+
+- `sent` is an estimate: a block's words times its share of three-word runs found in the message. A
+  teaching block is written from, never sent as it stands, so its share says little.
+- With claims first on, a prepared round's evidence file is composed by the engine from the claims
+  check, and names only `bank`, `web` and `not settled`: it cannot show a confirmed row. The question of
+  #551 is then read from `bank` against `web`, and from the rounds written at the session.
+- The number of web fetches is not kept with the round; `network` in the ledger has the lines by job.
+- Two or three rounds settle what is prepared and not sent. They do not settle quality.

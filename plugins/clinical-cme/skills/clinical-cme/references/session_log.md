@@ -63,7 +63,9 @@ record of how far the feedback was adapted to the answer; it is never written in
 and the ledger does not keep it. Beside it, `feedback_words` (issue #749): for each message
 sent (`questions_feedback`, `feedback`), its parts in order as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
-said. `save` warns from four such sentences in a message; nothing is cut by it.
+said. `save` warns from four such sentences in a message; nothing is cut by it. Two counts more,
+for the log alone: `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
+`settled_by` (the round's claims by what settled each; `bank`: a bank claim not read again).
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`

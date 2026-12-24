@@ -396,3 +396,13 @@ def test_the_library_is_written_back_with_git_first_and_the_line_works(tmp_path)
     assert held("confirmed.jsonl") == "NEW\n" and held("suggested.jsonl") == "PAPERS\n"
     assert write_back("someone/no-such-library").returncode != 0
     assert os.listdir(work) == ["confirmed.jsonl"]
+
+
+def test_a_played_rounds_claims_are_counted_with_the_banks_apart():
+    text = "".join(
+        "### %d. a made-up claim\n**Status:** confirmed\n**Settled by:** %s\n\n" % (n, by)
+        for n, by in enumerate(("bank", "web", "bank", "confirmed row"), 1)
+    )
+    text += "Checked: 2026-12-09, 4 claims, 0 not verified\nKeys contradicted: 0\n"
+    assert cme.settled_by([text, text]) == {"bank": 4, "confirmed row": 2, "web": 2}
+    assert cme.settled_by([]) == {}
