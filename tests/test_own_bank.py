@@ -806,6 +806,34 @@ def test_a_dose_the_user_showed_to_be_wrong_is_not_keyed_carded_or_taught(standi
     assert uses["teach"] and not (uses["key"] or uses["card"])
 
 
+@pytest.mark.parametrize("kind", ["dose", "recommendation", "mechanism"])
+def test_a_claim_demoted_from_signed_loses_its_signature_to_a_dispute_too(kind):
+    claim = wid("a", standing="contested", signed="2026-10-02", kind=kind)
+    entry = {"claim": "a", "point": claim["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    text = cme.bank_merge({POINT_FILE: bank_text(claim)}, out_doc(disputed=[entry]))[0][POINT_FILE]
+    rows = [json.loads(x) for x in text.splitlines()]
+    assert rows[0]["standing"] == "contested" and "signed" not in rows[0]
+    uses = cme.claim_uses(cme.bank_from_files(rows, []), "a")
+    assert not (uses["key"] or uses["card"] or uses["teach"])
+
+
+def test_a_dispute_merged_before_the_claim_it_is_on_still_counts():
+    entry = {"claim": "a", "point": wid("a")["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    files, _ = cme.bank_merge({}, out_doc(disputed=[entry]))
+    files[cme.BANK_DISPUTED] = "{broken\n" + files[cme.BANK_DISPUTED]  # another line is damaged
+    doc = out_doc(claims=[wid("a"), wid("b")])
+    assert cme.BANK_DISPUTED in cme.bank_rels(doc)
+    texts, counts = cme.bank_merge(files, doc)
+    rows = [json.loads(x) for x in texts[POINT_FILE].splitlines()]
+    assert [r["standing"] for r in rows] == ["contested", "checked"] and counts["claims"] == 2
+    assert cme.bank_merge(dict(files, **texts), doc)[0] == {}
+    # read again and settled since: the claim is held, so the old dispute is not looked up
+    texts[POINT_FILE] = bank_text(wid("a", standing="corroborated"), wid("b"))
+    assert cme.bank_merge(dict(files, **texts), doc)[0] == {}
+
+
 def test_a_damaged_list_of_disputes_holds_up_only_a_document_with_disputes():
     files = {cme.BANK_DISPUTED: "{broken\n"}
     texts, counts = cme.bank_merge(files, out_doc(claims=[wid("x")]))
@@ -854,6 +882,45 @@ def test_a_document_without_findings_is_merged_beside_a_candidates_part_nobody_a
     bring(page, asked)
     assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
     assert info["bank_merged"]["ids"] == [doc["id"]]
+
+
+def test_a_page_brings_the_disputes_that_came_before_a_new_claim(tmp_path):
+    """The row of a document with claims alone does not name the candidates; they are asked for."""
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=OWN)
+    page = Page(tmp_path, nxt)
+    (page.folder / "data" / "bank").mkdir()
+    (page.folder / "data" / "claims").mkdir()
+    entry = {"claim": "x", "point": wid("x")["point"], "round": "0123456789abcdef"}
+    entry.update(date="2026-11-03", outcome="learner_right")
+    files, _ = cme.bank_merge({}, out_doc(disputed=[entry]))
+    part = cme.bank_part(cme.BANK_CANDIDATES)
+    text = json.dumps(cme.bank_part_doc(part, files))
+    (page.folder / "data" / "bank" / (part + ".json")).write_text(text)
+    st = page.json("data/state.json")
+    size = cme.bank_part_size(files)
+    assert size["disputed"] == 1
+    st["claims_page"] = {"parts": {part: size}}
+    rel, doc = cme.bank_leave(st, out_doc(claims=[wid("x")]))
+    assert part not in st["claims_out"][0]["parts"]
+    (page.folder / rel).write_text(json.dumps(doc))
+    (page.folder / "data" / "state.json").write_text(json.dumps(st))
+    page.open()
+    info, ledger, sids = nxt.read_json("work.json"), nxt.read_ledger(), ["CARD-01"]
+    asked = cme.bank_fetch(nxt.path, info, ledger, sids)["read"]
+    assert sorted(f["path"] for f in asked) == sorted([rel, cme.bank_part_path(part)])
+    # the disputes did not come: the document waits
+    bring(page, [f for f in asked if f["path"] == rel])
+    cme.bank_read(nxt.path, info, ledger, sids)
+    assert not (info.get("bank_merged") or {}).get("ids")
+    bring(page, asked)
+    assert cme.bank_read(nxt.path, info, ledger, sids)["state"] == "ok"
+    assert info["bank_merged"]["ids"] == [doc["id"]]
+    merged = cme.bank_part(cme.claim_subtopic(entry["point"]))
+    with open(os.path.join(nxt.path, "claims_bank", "merged", merged + ".json")) as fh:
+        held = json.load(fh)["files"][cme.bank_path(cme.claim_subtopic(entry["point"]))]
+    assert json.loads(held)["standing"] == "contested"
 
 
 # ---------------------------------------------------------------- the whole bank: size, export, move (#838)
