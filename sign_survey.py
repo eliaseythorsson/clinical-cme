@@ -30,6 +30,7 @@ import concurrent.futures
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import sys
@@ -80,6 +81,23 @@ BY_NAME = {
 # publishers' symbol fonts that name their glyphs by number alone, read on the page (2026-12-23)
 NUMBERED_FONTS = re.compile(r"AdvP4C4E74|AdvMT_SY|AdvP4C9543")
 BY_NUMBER = {"C0": "\u2212", "C6": "\u00b1", "C20": "\u2264", "C21": "\u2265"}
+# and those that set a sign as another character: what the text layer gives, and the sign
+_PI = {"$": "\u2265", "#": "\u2264", ".": ">", ",": "<"}
+_BARRED = {"\u2021": "\u2265", "\u00a3": "\u2264"}
+BY_FONT = {
+    "AdvOT8817665d": dict(_PI, **{"2": "\u2212", "6": "\u00b1"}),
+    "AdvP4C9543": {"\u00a1": "\u2212"},
+    "AdvP7DED": {"2": "\u2212"},
+    "AdvP80675": {"6": "\u00b1"},
+    "AdvPS3D56D5": {"$": "\u2265", "#": "\u2264"},
+    "AdvPS44A44B": {"K": "\u2212", "G": "\u00b1"},
+    "AdvPS586B": {"2": "\u2212", "6": "\u00b1", ".": ">", ",": "<", ">": "\u2265", "<": "\u2264"},
+    "AdvPS7DA6": {".": ">", ",": "<"},
+    "AdvPS_SSYB": _BARRED,
+    "AdvPSSym": _BARRED,
+    "AdvPi1": {"+": "\u00b1", "4": ">"},
+    "MathematicalPi-One": _PI,
+}
 # the outlines (`l`ines and `c`urves in turn) of signs that a publisher draws
 BY_OUTLINE = (("ccclcclcccllcc", "\u2265"), ("cclcccllccclcc", "\u2264"))
 SIDE = 12  # letters and figures compared on each side
@@ -96,6 +114,8 @@ Mark = collections.namedtuple("Mark", "sign how before after text")
 def sign_of(char, glyph, font):
     """The sign a character prints, by its glyph's name where the font gives no character for
     it; None for any other."""
+    if char in BY_FONT.get(font, ()):
+        return BY_FONT[font][char]
     if char in BY_CHAR:
         return BY_CHAR[char]
     known = char and char.isalnum() and ord(char) < 0x2000
@@ -152,6 +172,8 @@ def page_marks(chars, drawings=()):
             if abs((d[1] + d[3]) / 2 - middle) < 0.35 * width and -1.5 <= low <= 0.35 * c.size:
                 bars.add(c)
         for o in near(c.base):
+            if abs(o.base - c.base) > 0.45 * c.size:
+                continue
             under = abs((o.x0 + o.x1) / 2 - middle) < 0.35 * width
             if o is not c and under and o.text[:1] in ("_", "\u2212", "\u2013", "\u00af", "-"):
                 bars.update((c, o))
@@ -220,13 +242,20 @@ def lines_of(marks, text, page, sha):
         if len(before) + len(after) < LEAST:
             continue
         found = [p + len(before) for p in et._all(plain, before + after)]
+        # a sign set as a letter or figure ("2" for a minus) stands among those compared
+        core = mark.text if mark.text.isalnum() else ""
+        wide = [p + len(before) for p in et._all(plain, before + core + after)] if core else []
+        if core and before and after and not found:
+            found = wide
+        else:
+            core = ""
         if not found or not before or not after:
             if sign in "\u2265\u2264" and not _said(flat, sign):
                 line(before, "", sign, after, False, mark)
             continue
         lack, same = [], READS_AS.get(sign, sign)
         for p in found:
-            start, end = at[p - 1] + 1, at[p]
+            start, end = at[p - 1] + 1, at[p + len(core)]
             if not any(c in same for c in flat[start:end]):
                 lack.append((start, end))
         if len(found) - len(lack) >= n or not lack:
@@ -237,7 +266,9 @@ def lines_of(marks, text, page, sha):
             s = start + flat[start:end].find(what) if what else end
             e = s + len(what or "")
             b, a, times = _context(flat, s, e)
-            line(b, flat[s:e], sign, a, sure, mark, times)
+            # a minus that belongs to a figure or an exponent: any other is a dash of the text
+            told = sure and (sign != "\u2212" or a[:1].isdigit() or bool(what))
+            line(b, flat[s:e], sign, a, told, mark, times)
     seen, kept = set(), []
     for told in out:
         key = json.dumps(told, sort_keys=True)
@@ -260,7 +291,8 @@ def _replaced(between, mark):
     or unmapped one, the "<" whose bar stands apart, the character its font gives; "" when the
     sign is simply not there; None when it cannot be told."""
     if mark.how == "composed":
-        m = re.search(r"[<>][_\u2212\u2013\u00af-]?", between)
+        shape = ">" if mark.sign == "\u2265" else "<"
+        m = re.search(shape + r"[_\u2212\u2013\u00af-]?", between)
         if m and not STRONG & (set(between) - set(m.group(0))):
             return m.group(0)
     odd = ODD_RE.findall(between)
@@ -268,8 +300,8 @@ def _replaced(between, mark):
         return None
     if odd:
         return odd[0]
-    if mark.text and mark.text in between and mark.text not in "()[],.;:\u2022":
-        return mark.text
+    if mark.text and mark.text in between:
+        return mark.text if between.count(mark.text) == 1 else None
     return ""
 
 
@@ -336,6 +368,7 @@ def survey_file(path):
     """(lines, error) of one PDF."""
     import pymupdf
 
+    logging.getLogger("fontTools").setLevel(logging.ERROR)
     pymupdf.TOOLS.mupdf_display_errors(False)
     try:
         with open(path, "rb") as f:
