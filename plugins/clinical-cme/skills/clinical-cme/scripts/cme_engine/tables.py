@@ -1126,7 +1126,8 @@ COMMANDS = (
         "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
         "says another figure than their claims, or puts its words in another order. `cards_reword`: how "
         "many cards no signature would release are now on the plan's `cards_rewrite` (reason "
-        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`), each once. "
+        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`): twelve at "
+        "most, each three times at most. "
         "`signed_later`: how many cards released on "
         "claims nobody had signed are signed now. `bundle` says whether the whole bank, which "
         "`claims-search` reads, is there (issue #801). Writes nothing to the publish set. `--fetched` "
@@ -1212,7 +1213,8 @@ COMMANDS = (
         "`1+3+4`; a focus not named gets no episode) and `--doubt FOCUS` or `FOCUS=N` (a choice "
         "the examiner is not sure fits): `picks`, each `focus` (a focus's second and third "
         "episode: `Q2.1b`, `Q2.1c`), `key`, `topic`, `label`, `show`, `title`, `minutes`, `date`, `fit`, `on`, "
-        "`segment`, `doubt`, `apple` and `link`; `none`, the foci without an episode; "
+        "`segment`, `doubt`, `apple`, `link` and `notes` (a longer opening of its "
+        "description than `about`); `none`, the foci without an episode; "
         "`withheld`, the doubted and below-bar choices, which are given only in testing mode. "
         "Writes the shortlists and the picks to `listening_picks.json`.",
     ),

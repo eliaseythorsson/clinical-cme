@@ -11,8 +11,9 @@ import re
 from .bank_merge import BANK_DISPUTED, dispute_days
 from .bank_place import own_bank
 from .cards import (
+    CARDS_REWORD_MAX,
+    CARDS_REWORD_TURNS,
     PLAIN,
-    REWORDED,
     caps_off,
     card_caps,
     cards_off_wording,
@@ -21,6 +22,7 @@ from .cards import (
     claims_in_use,
     deck_deleted,
     deck_ledger,
+    reword_done,
 )
 from .claims_format import (
     CLAIM_NEEDS_SIGNATURE,
@@ -855,7 +857,7 @@ def cards_wording_at_close(st):
     off = [] if caps_off(card_caps(st)) else cards_off_wording(st)
     if not off:
         return None
-    n, again = len(off), sum(1 for e in off if not e.get(REWORDED))
+    n, again = len(off), sum(1 for e in off if not reword_done(e))
     one = n == 1
     line = (
         "%d card%s held back because %s wording does not match the claim %s on: signing the claim "
@@ -871,15 +873,16 @@ def cards_wording_at_close(st):
     them = ("it" if one else "them") if again == n else "%d of them" % again
     if again and claims_first(st):
         line += (
-            " The next preparation that finds the claim sound in the bank words %s anew from it, once."
-            % them
+            " The next preparation that finds the claim sound in the bank words %s anew from it, "
+            "at most %d in one round." % (them, CARDS_REWORD_MAX)
         )
     elif again:
         line += " A round prepared with claims first on would word %s anew from the claim." % them
     if n > again:
         left = n - again
-        line += " %s worded anew once already and still %s not match." % (
+        line += " %s given back for a new wording %d times and still %s not match." % (
             ("It was" if one else "%d %s" % (left, "was" if left == 1 else "were")),
+            CARDS_REWORD_TURNS,
             "does" if left == 1 else "do",
         )
     return {"count": n, "again": again, "line": line}

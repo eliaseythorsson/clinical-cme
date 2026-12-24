@@ -747,9 +747,23 @@ def text_holds(text, held, year=0, context=""):
             )
         elif figures:
             front = True
-        if front and not any(_adds(_statement(one), s) for s in plain):
+        if front and not any(_adds(_statement(one), s) and not _warns(s, held) for s in plain):
             return True
     return False
+
+
+def _warns(sentence, held):
+    """Whether a claim the card cites says a context sentence that the front's claim does not: `reduce the
+    widgetol dose in kidney impairment`. A card with its warning is safer than the same card without. The
+    sentence says every word of that claim, in its order and turns, the drug's name too: `the dose` or `it`
+    would be read as the front's drug, and a word both claims have may be a second drug or a condition."""
+    said, turns = _words_said(_no_edition(sentence))
+    return any(
+        _words_said(x)[1] == turns
+        and set(_words_said(x)[0]) <= set(said)
+        and not _brings(x, _no_edition(sentence))
+        for x in (_no_edition(_statement(h)) for h in held)
+    )
 
 
 def _statement(one):

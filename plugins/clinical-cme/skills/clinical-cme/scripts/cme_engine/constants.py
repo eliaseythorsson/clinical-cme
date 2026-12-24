@@ -212,7 +212,8 @@ CONTENT_NEUTRAL_PROFILE = (
 # found in the first LISTEN_LEAD characters of a description counts for more than one further
 # down; the words of a keyword of several words may also stand within LISTEN_NEAR characters of
 # each other; a keyword found in more than LISTEN_WIDE episodes is reported as too wide to tell
-# episodes apart. LISTEN_ABOUT: the characters of an episode's description the examiner is shown.
+# episodes apart. LISTEN_ABOUT: the characters of an episode's description the examiner is shown in a
+# shortlist; LISTEN_NOTES: those of an episode chosen, from which its line is written.
 # What the learner said of an episode (LISTEN_VERDICTS) is kept with the pick in the ledger's
 # `listening.cases`, the newest LISTEN_CASES_MAX: from LISTEN_BAR_MIN verdicts on, the fit below
 # which episodes were not worth giving is read off them, and the newest LISTEN_REPLAY_MAX are
@@ -228,6 +229,7 @@ LISTEN_LEAD = 500
 LISTEN_NEAR = 80
 LISTEN_WIDE = 300
 LISTEN_ABOUT = 220
+LISTEN_NOTES = 700
 LISTEN_VERDICTS = ("good", "weak", "wrong")
 LISTEN_ON = ("title", "lead", "notes", "broad")  # where an episode holds its focus's entity
 LISTEN_CASES_MAX = 200
