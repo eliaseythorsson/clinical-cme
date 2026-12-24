@@ -2237,7 +2237,7 @@ def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
         if signs:
             blocks, told["signs"], notes = whole.mend_blocks(blocks, signs)
         found, screen = screen_passages(passages(blocks))
-        if as_read:
+        if as_read and whole is not None:
             found = whole_text(whole, before, found, notes, as_read, doc, lines_kept, told)
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]

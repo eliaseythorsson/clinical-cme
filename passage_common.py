@@ -43,6 +43,33 @@ def ei():
     return _MODULES["ei"]
 
 
+# ---------------------------------------------------------------- a cut-off beside a lost sign
+
+# what the text layer leaves of a sign it has no character for: the library's mark, or a control
+# character where a page is read from the PDF itself
+LOST_SIGN = r"[\ufffd\x01-\x08\x0e-\x1f\x7f-\x9f]"
+CUT_OFF_RE = re.compile(
+    r"(?:[<>\u2264\u2265]|\b(?:at least|at most|more than|less than|fewer than|greater than|higher "
+    r"than|lower than|over|under|above|below|exceed(?:s|ing)?|up to|from|reach(?:es|ing)?))\s*"
+    r"(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)[^\s.,;]*(?:\s\S+){0,2}?\s(?:or|and) "
+    r"(?:more|less|fewer|above|below|over|under|older|younger|higher|lower)\b",
+    re.I,
+)
+
+
+def doubtful_cutoffs(statement, page):
+    """The figures `statement` gives as a cut-off that stand on `page` beside a sign its text
+    lost or that is doubtful (issue #823), and nowhere on it beside a sign that can be read."""
+    out = []
+    for m in CUT_OFF_RE.finditer(statement or ""):
+        figure = m.group(1) or m.group(2)
+        number = re.escape(figure) + r"(?![\d]|[.,]\d)"
+        lost = re.search(LOST_SIGN + r"\s?" + number, page)
+        if lost and not re.search(r"[<>\u2264\u2265]\s?" + number, page) and figure not in out:
+            out.append(figure)
+    return out
+
+
 # ---------------------------------------------------------------- words
 
 

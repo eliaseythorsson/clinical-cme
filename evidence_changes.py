@@ -109,10 +109,11 @@ def lost_words(before, around):
     looked for as letters alone too, since a hyphen may now join or part it."""
     have, letters = _counts(WORD_RE, around), None
     gone = collections.Counter()
-    for word, n in (_counts(WORD_RE, before) - have).items():
+    was = _counts(WORD_RE, before)
+    for word in was - have:
         letters = _letters(around) if letters is None else letters
-        if letters.count(word) < n:
-            gone[word] = n
+        if letters.count(word) < was[word]:
+            gone[word] = was[word] - letters.count(word)
     return gone
 
 
