@@ -640,7 +640,7 @@ def _read_differently(work):
         return set()
 
 
-def _bundle_of(work, info, st, path):
+def bundle_of(work, info, st, path):
     """(why no bundle of the learner's bank is at `path`, or None; the shell line that brings one).
     The bank is their own when they have named one, and then a bundle of another place, the public
     bank's too, is not read; else the public one. A page bank's is made here, at each search, of the
@@ -675,7 +675,7 @@ def bank_fetch_line(work):
     return claims_bundle_line(work)
 
 
-def _with_bank(path, ask):
+def with_bank(path, ask):
     """`ask(bank)` over the bundle's index. A damaged index is removed and built once more; then
     NoSearch. ValueError when the bundle itself cannot be read."""
     for last in (False, True):
@@ -791,13 +791,13 @@ def cmd_claims_search(args):
         return bank.header, bank.total, got, fresh
 
     path, place = claims_bundle_path(work), own_bank(st)
-    why, run = _bundle_of(work, info, st, path)
+    why, run = bundle_of(work, info, st, path)
     if why and place and place.kind == BANK_PAGE:
         print(json.dumps({"ok": True, "bank": None, "say": CLAIMS_SEARCH_OWN}))
         return
     if not why:
         try:
-            header, indexed, got, fresh = _with_bank(path, ask)
+            header, indexed, got, fresh = with_bank(path, ask)
         except NoSearch as e:
             say = "the bank cannot be searched here: %s; go on without: %s" % (
                 e,
