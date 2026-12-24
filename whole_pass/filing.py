@@ -22,11 +22,11 @@ import json
 import os
 
 from .alike import dedupe
-from .base import names_of, pc, read_json, save
+from .base import names_of, pc, read_json, save, strict
 from .layout import bank_for, is_pictures, run_of, setting
 from .sorting import USEFUL_KINDS, sorted_out
 from .state import amended, amendments, finals, of_document, settled
-from .twins import same_pairs, twins, verdicts_of, votes
+from .twins import same_pairs, set_aside_for, twins, verdicts_of, votes
 
 
 def judged_bank(folder, bank, given=None):
@@ -82,7 +82,8 @@ def write_into(bank, by_sub):
 def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
     """Writes the final claims of `names` into a clone of the bank. Returns (counts, refused).
     `filed/<doc>.jsonl` lists the claims not written because the bank or the batch says the
-    same."""
+    same; `"nowhere": true`: set aside before the review for a claim of the bank that the bank
+    filed into does not hold."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     held = pc.bank_claims(bank)
     in_bank = {c["id"] for c in held}
@@ -101,7 +102,7 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
             continue
         claims = [c for u in d["units"] for c in finals(folder, u)]
         pairs = twins(folder, doc, meta, then)
-        out, bad = votes(verdicts_of(folder, doc), pairs)
+        out, bad = votes(verdicts_of(folder, doc), pairs, strict(meta))
         if bad:
             refused[d["tag"]] = ["pairs: " + b for b in bad]
             continue
@@ -129,7 +130,11 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
             os.path.join(folder, "filed", doc + ".held.jsonl"),
             [c for c in kept if c["id"] in hold],
         )
+        nowhere = set_aside_for(folder, doc, in_bank)
+        if nowhere:
+            n["set aside for a claim not in the bank"] += len(nowhere)
         said = [{"id": c["id"], "twin": k["id"]} for c, k in twice]
+        said += [dict(r, nowhere=True) for r in nowhere]
         save(os.path.join(folder, "filed", doc + ".jsonl"), said)
         for c in kept:
             if c["id"] in ids:

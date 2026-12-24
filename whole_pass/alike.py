@@ -36,6 +36,36 @@ TURNS = frozenset(
 )
 
 
+STRENGTH = re.compile(
+    r"\s*\((class (?:I{1,3}|IV|IIa|IIb|1|2a|2b|3)(?:[ :,][^()]{0,40})?|grade [^()]{1,30}"
+    r"|(?:strong|weak|conditional|good practice)[^()]{0,40})\)",
+    re.I,
+)
+ANY_STRENGTH = re.compile(
+    r"\bclass (I|1|2|3)|grade \w|strong|weak|conditional|good practice|\([12][A-D]\)", re.I
+)
+# words for who is meant: of two that say the same, the one that stays must hold them
+PATIENTS = {
+    "adult": "adult",
+    "child": "child",
+    "children": "child",
+    "adolescent": "adolescent",
+    "man": "man",
+    "men": "man",
+    "woman": "woman",
+    "women": "woman",
+    "pregnant": "pregnant",
+    "pregnancy": "pregnant",
+    "postpartum": "postpartum",
+    "breastfeeding": "breastfeeding",
+    "older": "older",
+    "elderly": "older",
+    "young": "young",
+    "frail": "frail",
+    "aged": "aged",
+}
+
+
 def words_of(text):
     """The words of a statement as `same_fact` compares them: a figure and its unit are one word,
     a sign is a word, a plural is its singular."""
@@ -69,6 +99,13 @@ def dropped(old, new):
     exact = [w for w in gone if re.search(r"[\d≥≤<>±=~×/%]", w)]
     turns = [w for w in gone if w in TURNS]
     return exact, turns, [w for w in gone if w not in exact and w not in turns]
+
+
+def lacks(kept, gone):
+    """What the claim that stays lacks of its twin's: ["strength", patients]."""
+    who = [{PATIENTS[w] for w in words_of(t) if w in PATIENTS} for t in (kept, gone)]
+    weak = ANY_STRENGTH.search(gone) and not ANY_STRENGTH.search(kept)
+    return (["strength"] if weak else []) + sorted(who[1] - who[0])
 
 
 def dedupe(claims, bank):
@@ -106,7 +143,9 @@ def dedupe_documents(folder, bank, docs=()):
             n["not ready or done"] += 1
             continue
         where = {u: load(rpath(folder, 1, u)) for u in d["units"]}
-        kept, twice = dedupe([c for u in d["units"] for c in where[u]], of_document(bank, d))
+        old = of_document(bank, d)
+        there = {c["id"] for c in old}
+        kept, twice = dedupe([c for u in d["units"] for c in where[u]], old)
         keep = {c["id"] for c in kept}
         seen = set()
         for u in d["units"]:
@@ -121,6 +160,8 @@ def dedupe_documents(folder, bank, docs=()):
                     "statement": c["statement"],
                     "twin": k["statement"],
                     "page": int(c["locator"][3:]),
+                    "for": k["id"],
+                    "bank": k["id"] in there,
                 }
                 for c, k in twice
             ],
