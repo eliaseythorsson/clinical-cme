@@ -18,7 +18,7 @@ import json
 import os
 import re
 
-from passage_common import eight_words, grams
+from passage_common import doubtful_cutoffs, eight_words, grams
 
 from . import lint, units, units_check
 from .alike import same_fact
@@ -175,6 +175,13 @@ class Checker:
             bad.append("page %d is not in this unit" % page)
         if "\ufffd" in st:
             bad.append("holds the mark of an unreadable character")
+        read = self.lib.pages(int(name[1:])) if not self.pictures else ()
+        if type(page) is int and 1 <= page <= len(read):  # a transcription read the page itself
+            for figure in doubtful_cutoffs(st, read[page - 1]):
+                bad.append(
+                    "the sign before %s on page %d is lost or doubtful in the text: list the page, "
+                    "or leave the figure out" % (figure, page)
+                )
         about = line.get("about") or []
         if not isinstance(about, list) or not all(isinstance(a, str) and a.strip() for a in about):
             bad.append("about must be a list of terms")
