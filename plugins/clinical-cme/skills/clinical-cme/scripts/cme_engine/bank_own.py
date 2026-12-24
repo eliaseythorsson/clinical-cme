@@ -77,6 +77,8 @@ BANK_SCRIPT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bank_repo.py"
 )
 BANK_WHOLE_DIR = "whole"  # there: every file of the bank, for a move or an export (bank_move.py)
+# there: what bank_repo.py brought of the whole bank, {"repo", "state", "aside": ids set aside}
+BANK_WHOLE = "whole.json"
 BANK_CALL_BYTES = 4194304  # the files one read call of the page's tool gives in all (ADR 0044)
 BANK_CALL_FILES = 32
 # A page bank this large is told of once: measured with made-up banks (ADR 0044), about where a
@@ -84,6 +86,7 @@ BANK_CALL_FILES = 32
 BANK_LARGE_BYTES = 20000000
 BANK_OK, BANK_EMPTY = "ok", "empty"
 BANK_UNREACHABLE, BANK_PUBLIC = "unreachable", "public"
+BANK_REFUSED = "refused"  # of the whole bank: a file of it cannot be read
 BANK_SAY = {  # the one line the learner gets of a bank that gave this round nothing
     BANK_EMPTY: "Your claims bank is still empty, so the round was written from the sources; what it "
     "checks goes into the bank once you have played it.",
@@ -263,6 +266,8 @@ def bank_ask_whole(work, info, st, place):
     """What brings the whole bank, for bank_move.py: {"read", "run", "how"}."""
     _clear(work)
     shutil.rmtree(bank_folder(work, BANK_WHOLE_DIR), ignore_errors=True)
+    if os.path.isfile(bank_folder(work, BANK_WHOLE)):  # it spoke of the files just removed
+        os.remove(bank_folder(work, BANK_WHOLE))
     os.makedirs(bank_folder(work, BANK_READ_DIR), exist_ok=True)
     info[BANK_ASKED] = True  # the caller saves it
     if place.kind == BANK_GITHUB:
@@ -405,7 +410,7 @@ def bank_bring_parts(work, info, wanted):
     return out
 
 
-def _rel_part(rel):
+def bank_rel_part(rel):
     name = rel.rsplit("/", 1)[-1]
     if rel.startswith(BANK_CANDIDATES + "/"):
         return bank_part(BANK_CANDIDATES)
@@ -436,18 +441,18 @@ def _merge_page(work, info, st, parts, held):
         if doc is None or bank_out_problem(doc):
             continue
         rels = bank_rels(doc)
-        needed = {_rel_part(rel) for rel in rels}
+        needed = {bank_rel_part(rel) for rel in rels}
         if any(p in parts and p not in held for p in needed):
             continue
-        files = {rel: (held.get(_rel_part(rel)) or {}).get(rel, "") for rel in rels}
+        files = {rel: (held.get(bank_rel_part(rel)) or {}).get(rel, "") for rel in rels}
         try:
             new, _ = bank_merge(files, doc)
         except BankFileRefused:
             refused.append(row["id"])
             continue
         for rel, text in new.items():
-            held.setdefault(_rel_part(rel), {})[rel] = text
-            changed.add(_rel_part(rel))
+            held.setdefault(bank_rel_part(rel), {})[rel] = text
+            changed.add(bank_rel_part(rel))
         ids.append(row["id"])
     return ids, sorted(changed), refused
 

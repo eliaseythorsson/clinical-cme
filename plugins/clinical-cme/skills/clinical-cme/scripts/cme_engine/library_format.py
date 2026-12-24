@@ -56,6 +56,138 @@ def document_tag(rel, told=None):
     return year, tag
 
 
+# ---------------------------------------------------------------- what a document is, and its links
+#
+# Issue #797, ADR 0046. A library folder's `library.json` holds one record a document, written by
+# `library_records.py`; the build copies the RECORD_FIELDS onto the document's entry of the
+# index's header. A document's type is held there and nowhere else, and so are the sub-topics
+# (`WID-01a`) and decision points (`WID-01a#2`) it answers beyond those whose bracket names it.
+
+LIBRARY_TYPES = {  # each kind of document, with the tier its claims get
+    "guideline": 1,
+    "product text": 1,
+    "trial": 2,
+    "systematic review": 2,
+    "review": 3,
+    "teaching": 3,
+}
+NO_SOURCE = ("expert review", "no guideline")  # a bracket's words for a point with no guideline
+RECORDS_MARK = "records"  # in library.json: the documents have records since this date
+RECORD_FIELDS = (
+    "type",
+    "unclear",
+    "specialty",
+    "subtopics",
+    "points",
+    "authors",
+    "journal",
+    "doi",
+    "pmid",
+    "duplicate_of",
+)
+
+
+def source_key(tag):
+    """A guideline tag as two of them are compared: case and punctuation apart."""
+    return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
+
+
+def cited_keys(tags):
+    """The keys of the tags a blueprint cites that name a guideline."""
+    return {source_key(t) for t in tags} - set(NO_SOURCE)
+
+
+def record_onto(doc, told, dated):
+    """Puts the record `told` (an entry of library.json, or {}) of a document onto `doc`, its
+    entry of the header, which has its `sha`. A record is for one file: where the file has
+    been replaced since, or a folder with records (`dated`) has none for it yet, `doc` is marked
+    `unrecorded` and its type is not known. An entry with no `sha` is what the owner wrote by
+    hand: a type there is his word."""
+    if told.get("type") and not told.get("sha"):
+        doc["type"] = told["type"]
+    elif told.get("sha") and told["sha"] == doc.get("sha"):
+        doc.update((k, told[k]) for k in RECORD_FIELDS if told.get(k))
+    elif dated or told.get("sha"):
+        doc["unrecorded"] = True
+
+
+class PointSources:
+    """The documents a decision point rests on: the one place that says so (issue #797).
+    `documents` are the entries of an index's header, in order; `newest(tag)` gives the tag
+    of the newest edition on record, or None."""
+
+    def __init__(self, documents, newest=None):
+        self.documents, self.newest = list(documents), newest or (lambda tag: None)
+        self.by_tag, self.by_point = {}, {}
+        for n, doc in enumerate(self.documents):
+            for tag in [doc.get("tag")] + list(doc.get("also") or []):
+                if tag:
+                    self.by_tag.setdefault(source_key(tag), []).append(n)
+            if doc.get("tag") and not doc.get("duplicate_of"):
+                for point in doc.get("points") or []:
+                    self.by_point.setdefault(point, []).append(n)
+
+    def kind(self, n, cited=False):
+        """The type of document `n`: its record's; else, where a decision point cites it and
+        it is not waiting for a record, "guideline"; else None (not known)."""
+        doc = self.documents[n]
+        if doc.get("type"):
+            return doc["type"] if doc["type"] in LIBRARY_TYPES else None
+        named = source_key(doc.get("tag")) not in NO_SOURCE
+        return "guideline" if cited and named and not doc.get("unrecorded") else None
+
+    def under(self, tag):
+        """The document that stands for the tag `tag`: the first under it that is guideline or
+        product text, else the first; None where there is none."""
+        found = self.by_tag.get(source_key(tag)) or [None]
+        return next((n for n in found if self.gives_guidance(n)), found[0])
+
+    def gives_guidance(self, n):
+        """Whether document `n`, found by a tag a decision point cites, may stand as tier 1."""
+        return n is not None and LIBRARY_TYPES.get(self.kind(n, cited=True)) == 1
+
+    def _replaced(self, tag):
+        """Whether the library also holds the edition on record that replaced `tag`."""
+        new = self.newest(tag)
+        return bool(new) and source_key(new) in self.by_tag
+
+    def of(self, point, cited):
+        """[{"tag", "document" (its place, None: not in the library), "type", "tier",
+        "linked"}] of the point `point` ("WID-01a#2"), whose bracket cites the tags `cited`:
+        these first, then the documents its records link to it. `tier` is None where the type
+        is not known."""
+        out, seen = [], set()
+        found = [
+            (
+                tag,
+                None if source_key(tag) in NO_SOURCE else self.under(self.newest(tag) or tag),
+            )
+            for tag in cited
+        ]
+        linked = [(self.documents[n]["tag"], n) for n in self.by_point.get(point, [])]
+        for k, (tag, n) in enumerate(found + linked):
+            if k >= len(found) and (n in seen or self._replaced(tag)):
+                continue
+            seen.add(n)
+            kind = None if n is None else self.kind(n, cited=k < len(found))
+            out.append(
+                {
+                    "tag": tag,
+                    "document": n,
+                    "type": kind,
+                    "tier": LIBRARY_TYPES.get(kind),
+                    "linked": k >= len(found),
+                }
+            )
+        return out
+
+    def guidelines(self, point, cited):
+        """The tags of `of` a pass over guidelines reads: every cited one, but for a document
+        its record says is no guideline or whose type is not known, and the linked ones that
+        are guideline or product text."""
+        return [s["tag"] for s in self.of(point, cited) if s["document"] is None or s["tier"] == 1]
+
+
 # ---------------------------------------------------------------- folding text
 #
 # The database's full-text index holds text folded, and a claim's keywords are folded by the same

@@ -405,6 +405,9 @@ def test_nobody_is_invited_to_contribute_and_claims_first_comes_with_a_bank_of_o
     assert '{"claims_first": true, "claims_bank": "page"}' in row and "private" in row
     assert '{"claims_reread": false}' in row and "about a minute" in row
     assert '"claims_inbox": "' not in requests  # nothing sets one any more
+    # a ledger that has a bank or an inbox is not moved to another one by turning claims first on
+    kept = row.split("Anyone else", 1)[0]
+    assert "`claims_inbox`" in kept and """'{"claims_first": true}'""" in kept
 
 
 def test_the_reflection_does_not_ask_for_reading_minutes():
