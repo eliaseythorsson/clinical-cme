@@ -730,6 +730,8 @@ def text_holds(text, held, year=0, context="", card=False):
     figures = [s for s in said if text_has_number(_SENTENCE_ONLY.sub(" ", s), year)]
     plain = [s for s in said if s not in figures]
     stated = text_has_number(text, year)
+    if card and not stated and _unlimited(text, held):
+        return False
     if not stated:
         ours = [_statement(x) for x in held if x[0] != "said"]
         turns = _words_said(_no_edition(text))[1]
@@ -739,7 +741,7 @@ def text_holds(text, held, year=0, context="", card=False):
             return True  # nothing here is on a figure
     fronts = held  # those that may hold a card's front: it keeps what they tie to the figure
     if card and stated:
-        fronts = [x for x in held if _keeps(_statement(x), text)]
+        fronts = [x for x in held if _keeps(x, text)]
     signed = {_statement(x) for x in held if x[0] == "signed"}
     free = signed and all(x[0] == "said" or _statement(x) in signed for x in held)
     if free and (not stated or any(_holds(x, text) for x in fronts if _statement(x) in signed)):
@@ -759,35 +761,54 @@ def text_holds(text, held, year=0, context="", card=False):
 
 # What a claim ties to its figure, a card's front keeps: a front without `in suspected gout`, `with folic
 # acid` or `by slow infusion` states another dose, though every word of it is the claim's. Every clause
-# that one of _OPENS begins, and each word for a route or a rate; of a claim with several figures, whose
-# parts may stand alone, the opening clause and those words.
-_ROUTE_WORDS = re.compile(
-    r"(?i)\b(?:oral(?:ly)?|mouth|iv|intravenous\w*|im|intramuscular\w*|sc|subcutaneous\w*|inhal\w*"
-    r"|nebuli\w*|topical\w*|rectal\w*|infus\w*|bolus\w*|slow\w*|rapid\w*)\b"
+# that one of _OPENS begins, what is joined on (`and`, `plus`, `alongside`), and each word for a route, a
+# rate or a doubt. So of a claim with one figure, and of any that is held by its form: a card on that
+# says all its figures as it is. One with several figures that is signed may be quoted in part: its
+# opening clause and those words.
+_KEPT_WORDS = re.compile(
+    r"(?i)\b(?:oral(?:ly)?|mouth|iv|intravenous\w*|im|intramuscular\w*|sc|subcutaneous\w*|intrathecal\w*"
+    r"|inhal\w*|nebuli\w*|topical\w*|rectal\w*|infus\w*|bolus\w*|slow\w*|rapid\w*|alongside|plus"
+    r"|consider\w*)\b"
 )
 
 
-def _keeps(statement, text):
-    """Whether a card's front says every condition of its claim (the comment above)."""
-    statement = _no_edition(statement)
+def _keeps(held, text):
+    """Whether a card's front says every condition of a claim it cites (`held`, an entry of claim_holds;
+    the comment above)."""
+    statement = _no_edition(_statement(held))
     whole, said = _clauses(statement), set(_words_said(_no_edition(text))[0])
     one = sum(isinstance(w[0], tuple) for w in whole) + _loose(statement) == 1
-    inside = False
+    every, inside, joined_on = one or held[0] == "form", False, False
     for n, (word, opens, ends, joined) in enumerate(whole):
-        inside = (opens and (one or not n)) or (inside and not ends and not joined)
-        if inside and isinstance(word, str) and word not in said:
+        inside = (opens and (every or not n)) or (inside and not ends and not joined)
+        joined_on = every and (joined or joined_on)
+        if (inside or joined_on) and isinstance(word, str) and word not in said:
             return False
-    if not all(_base(w) in said for w in _ROUTE_WORDS.findall(statement)):
+    if not all(_base(w) in said for w in _KEPT_WORDS.findall(statement)):
         return False
     theirs, mine = _strengths(statement), _strengths(text)
     return all(theirs[w] == strength for w, strength in mine.items() if w in theirs)
+
+
+def _unlimited(text, held):
+    """Whether a front without a figure makes a limited `never` an absolute one: `contraindicated in adults`,
+    cut from a claim that says so of adults below a figure, and no other claim it cites says it."""
+    said, turns = _words_said(_no_edition(text))
+    of = [
+        (_words_said(_no_edition(_statement(x)))[0], text_has_number(_statement(x)))
+        for x in held
+        if turns and turns <= _words_said(_no_edition(_statement(x)))[1]
+    ]
+    whole = [limited for words, limited in of if set(said) <= set(words)]
+    return bool(whole) and all(whole)
 
 
 def _strengths(text):
     """{a word: the `may`, `can` or `must` said of it}: `may be given` is weaker advice than `is given`, and
     `must be given` stronger. `should` is neither: a card may say `is given` for it."""
     out, now = {}, set()
-    for m in _TOKEN.finditer(_in_digits(_no_edition(text))):
+    text = re.sub(r"(?i)\b(?:has|have)\s+to(?=\s+be\b)", "must", _no_edition(text))
+    for m in _TOKEN.finditer(_in_digits(text)):
         word = (m.group("word") or "").lower()
         if word in ("may", "can", "must"):
             now.add(word)

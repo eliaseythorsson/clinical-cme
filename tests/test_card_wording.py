@@ -763,3 +763,106 @@ def test_another_dose_is_seen_with_the_drug_named_too(context, goes):
     on = {"cloze": FITS, "context": context, "date": "2026"}
     assert cme.card_holds(on, dosed) is goes
     assert cme.card_holds(on, dosed + [("said", context)])  # a claim it cites says it
+
+
+def on_front(text):
+    return {"cloze": text.replace("5 mg", "{{c1::5 mg}}", 1), "context": "", "date": "2026"}
+
+
+ONCE = ("5", "", "mg", "once daily")
+WEEK = ("7", "", "days")
+
+
+@pytest.mark.parametrize(
+    "said, left_out, who, figures",
+    [
+        (
+            "Adults are given widgetol 5 mg once daily, up to 20 mg, with folic acid.",
+            ", with folic acid",
+            "adults",
+            [ONCE, ("20", "≤", "mg")],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days in suspected gout.",
+            " in suspected gout",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days with cardiac telemetry.",
+            " with cardiac telemetry",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days by central line.",
+            " by central line",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults with a clearance above 30 mL/min are given widgetol 5 mg once daily with folic acid.",
+            " with folic acid",
+            "adults with a clearance above 30 mL/min",
+            [("30", ">", "mL/min"), ONCE],
+        ),
+    ],
+)
+def test_a_claim_held_by_its_form_keeps_every_clause_whatever_its_figures(
+    said, left_out, who, figures
+):
+    """A dose claim often has its maximum, its duration or a limit of its patients beside the dose."""
+    claims = held(said, who, *figures)
+    assert cme.card_holds(on_front(said), claims)
+    assert left_out in said
+    assert not cme.card_holds(on_front(said.replace(left_out, "")), claims)
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+@pytest.mark.parametrize(
+    "said, cut",
+    [
+        ("Widgetol 5 mg is given to adults alongside sprocketol.", " alongside sprocketol"),
+        (
+            "Widgetol 5 mg is given to adults with gout alongside sprocketol.",
+            " alongside sprocketol",
+        ),
+        ("Widgetol 5 mg plus sprocketol is given to adults.", " plus sprocketol"),
+        ("Give adults widgetol 5 mg plus sprocketol.", " plus sprocketol"),
+        ("Give adults widgetol 5 mg and sprocketol.", " and sprocketol"),
+        ("Give adults widgetol 5 mg, alongside sprocketol.", ", alongside sprocketol"),
+        ("Widgetol 5 mg and sprocketol are given to adults.", " and sprocketol"),
+        ("Intrathecal widgetol 5 mg is given to adults.", "Intrathecal "),
+        ("Widgetol 5 mg is given intrathecally to adults.", " intrathecally"),
+        ("Widgetol 5 mg should be considered in adults.", " should be considered"),
+    ],
+)
+def test_a_front_leaves_out_no_companion_route_or_doubt(how, said, cut):
+    assert cme.card_holds(on_front(said), [(how, said)])
+    assert not cme.card_holds(on_front(said.replace(cut, "")), [(how, said)])
+
+
+def test_has_to_be_given_is_must():
+    for text in ("has to be given", "have to be given"):
+        front = on_front(GIVEN.replace("is given", text))
+        assert not cme.card_holds(front, [("said", GIVEN)])
+
+
+NOT_BELOW = "Widgetol is contraindicated in adults with a clearance below 30 mL/min."
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+def test_a_limited_contraindication_is_not_cut_to_an_absolute_one(how):
+    def goes(cloze, *more):
+        on = {"cloze": cloze, "context": "", "date": "2026"}
+        return cme.card_holds(on, [(how, NOT_BELOW), *more])
+
+    assert goes(NOT_BELOW)
+    assert not goes("Widgetol is contraindicated in {{c1::adults}}.")
+    assert not goes("In adults, widgetol is {{c1::contraindicated}}.")
+    # a claim it cites says it of all of them; and a front on something else is no part of this one
+    assert goes(
+        "Widgetol is contraindicated in {{c1::adults}}.",
+        ("said", "Widgetol is contraindicated in adults."),
+    )
+    assert goes("Widgetol is cleared by the {{c1::kidney}}.")
