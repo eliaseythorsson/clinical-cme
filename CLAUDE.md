@@ -104,6 +104,10 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `passage_claims.py` — the passage-claims pass for the claims bank
     (`docs/passage-claims-pass.md`); it loads `passage_common.py`, `passage_pages.py`,
     `passage_misfiled.py` and `passage_editions.py` from beside it, so a run copies all five
+  - `whole_claims.py` — the whole-guideline pass (`docs/whole-guideline-pass.md`), which replaced
+    the passage pass as the way claims are written: the way in to the package `whole_pass/` (one
+    part per step, map in its `__init__.py`), which loads `passage_claims.py` from beside it; the
+    agents' briefs are in `docs/whole-pass/`
   - `evidence_recall.py` — how often `evidence-match` finds the page a bank claim cites, on a
     library of one's own (#552); prints counts only
   - `fetch_survey.py` — `maintain.py fetch-survey` (#593): asks every host of
