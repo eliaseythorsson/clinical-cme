@@ -49,18 +49,13 @@ This takes one extra step, and you only do it once:
 2. Open the **Plugins** tab.
 3. Click **Add**, then **Add marketplace**.
 4. Choose **Add from a repository** if you are asked.
-5. Type `eliaseythorsson/clinical-cme-stable` and confirm.
+5. Type `eliaseythorsson/clinical-cme` and confirm.
 6. Open the **Discover** tab, find **clinical-cme** and select it.
 7. Click **Add** (or **Install**).
 
 New versions arrive by themselves from the directory. If you added the plugin from its source,
-turn on **Sync automatically** for the clinical-cme-stable marketplace in **Customize → Plugins** (or
+turn on **Sync automatically** for the clinical-cme marketplace in **Customize → Plugins** (or
 click **Check for updates** there now and then).
-
-**If you added it before from `eliaseythorsson/clinical-cme`**, you get every change while it is
-still being tried. To change to the stable version, finish any open round, remove the plugin and
-that marketplace in **Customize → Plugins**, and follow the steps above. Keep only one of the two.
-Your record is not touched: it is on your own page, not in the plugin.
 
 The plugin is saved to your Claude account, not to one computer, so it is there wherever you
 sign in.
@@ -195,8 +190,8 @@ The plugin also runs in Claude Code, with your record in a folder you name (no p
 overnight preparation):
 
 ```
-/plugin marketplace add eliaseythorsson/clinical-cme-stable
-/plugin install clinical-cme@clinical-cme-stable
+/plugin marketplace add eliaseythorsson/clinical-cme
+/plugin install clinical-cme@clinical-cme
 ```
 
 It needs Python 3.8 or later. Other assistants and the API on its own are not supported.

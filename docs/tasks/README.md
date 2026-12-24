@@ -153,7 +153,8 @@ makes, fires and deletes tasks.
 One command per repo, then one check per connector. Run them in this order; the first failure
 prints one line and the task stops. `<o>/<r>` is the owner and name.
 
-- **First, every scheduled task: no push to `clinical-cme`.** Run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
+- **First, every scheduled task: no push to `clinical-cme`, nor to `clinical-cme-stable`.** Run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
+  and the same for `eliaseythorsson/clinical-cme-stable`, the copy colleagues install (#168)
   (`false`, `null`, empty or an error: nothing to note). Each scheduled task reads untrusted
   text (web pages, submissions, bank files), and a session that reads it must not change the
   skill (#501, #520). A task made from a chat that had `clinical-cme` keeps it in every run,
@@ -161,9 +162,9 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   `true` the task warns and goes on (#589; owner, 2026-12-19): nothing inside a run can drop the
   repository, so a stop here held every run. A task made again without it ("Making a task") prints
   no `true`, and the warning is then only a guard. On `true` the task never pushes, commits to, opens a PR
-  on or comments on `clinical-cme`; a read-only clone, where its file asks for one, stays
+  on or comments on either; a read-only clone, where its file asks for one, stays
   read-only; its helpers read pages only with the shell reader, under the gate's list (ADR 0038, #601); its report ends
-  `push: clinical-cme`. `overnight-prep` takes nothing of this repository but its own task file (it runs the
+  `push: clinical-cme` (or `push: clinical-cme-stable`). `overnight-prep` takes nothing of this repository but its own task file (it runs the
   installed skill). `library-update` is exempt: it runs in the owner's chat on the Mac, reads
   no web page, and pushes only to `cme-library`. How each task reads sources, and where that is measured: ADR 0038,
   "Where it holds". `claims-weekly` reads no web page (the library's index text); `monthly-watch`

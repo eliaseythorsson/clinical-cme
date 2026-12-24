@@ -42,10 +42,20 @@ The first stable version is 9.0.0. In this order:
 
 1. The owner creates the public repository `eliaseythorsson/clinical-cme-stable`, empty, with `main` as
    its default branch, and gives the Claude GitHub app access to it if an agent is to push.
-2. The pull request of #168 is merged before the release: 9.0.0 carries the README with the new
-   install words. Until step 4 they point to an empty repository, so nobody is invited yet.
-3. 9.0.0 is merged and the owner sets its tag, `v9.0.0`.
-4. "Forward", below, with `v9.0.0`; then "The check in the app"; then the invitations.
+2. 9.0.0 is merged.
+3. The pull request with the install words is merged, just before the first copy: until then the words
+   would send people to an empty repository. It has to be before the tag, since the README ships
+   with the plugin.
+4. The owner sets the tag `v9.0.0` on that commit.
+5. "Forward", below, with `v9.0.0`, straight away.
+6. The owner sets a ruleset for `main` in `clinical-cme-stable` (Settings → Rules → Rulesets): block
+   force pushes and restrict deletions. If every version is to pass through his own hands, also
+   require a pull request; an agent then opens one instead of the push under "Forward".
+7. "The check in the app"; then the invitations.
+
+**A listing in Claude's directory** (#167, on hold) must point at `clinical-cme-stable`, never at this
+repository: its text now names this one with the branch `main`, which would give everyone who finds the
+plugin there every merge.
 
 ## Forward
 
@@ -61,8 +71,9 @@ git -C /tmp/stable commit -m "<message, from the answer>"
 git -C /tmp/stable push origin HEAD:main
 ```
 
-The command compares the copy with the commit as git trees and refuses if they differ. A colleague
-gets the version at the next sync, or with **Check for updates**. Never edit that repository by hand:
+The command makes the new tree in git and checks it before it touches the clone, and puts the clone
+back if anything fails later. The plugin is the commit's; the manifest and the README are those of
+`stable/` on `main` as it is now, so a change to them is merged here first. A colleague gets the version at the next sync, or with **Check for updates**. Never edit that repository by hand:
 the next run replaces everything in it.
 
 **What else waits for this.** The central guideline checks and the podcast snapshot ship with the
@@ -84,7 +95,9 @@ either.
 ## Someone who already has the plugin
 
 Nothing changes by itself: an install from `eliaseythorsson/clinical-cme` goes on following `main`. To
-change, they finish any open round, remove the plugin and that marketplace, and add the stable one.
+change, they finish any open round, add the stable marketplace, and only when it is there remove the
+old plugin and its marketplace, and add the plugin from the new one: they are never left without a way
+to install it.
 The record is on their own page (in Claude Code: in the folder they named) and stays. Two copies of
 one name must not be on together: Claude Code then
 [runs the hooks of only one](https://code.claude.com/docs/en/plugins/loading). If the stable version is

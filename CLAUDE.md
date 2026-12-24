@@ -155,8 +155,8 @@ The repo root is a single-plugin marketplace (`.claude-plugin/marketplace.json`,
 update in place (#56). `plugin.json` deliberately has **no `version`**: every commit on `main`
 is a new plugin version — do not add one.
 
-Colleagues install from `clinical-cme-stable`, a public repository that holds a copy of one tried
-version; the owner's install follows `main` here. That copy moves only on the owner's word
+From 9.0.0 colleagues install from `clinical-cme-stable`, a public repository that holds a copy of one
+tried version; the owner's install follows `main` here. That copy moves only on the owner's word
 (by him, or by a session he tells to), as `docs/stable-version.md` says.
 
 ## Working rules

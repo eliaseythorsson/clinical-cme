@@ -61,7 +61,7 @@ def repos(tmp_path):
     for repo in (root, to):
         repo.mkdir()
         git(repo, "init", "-q", "-b", "main")
-    git(to, "remote", "add", "origin", "https://github.com/someone/clinical-cme-stable")
+    git(to, "remote", "add", "origin", "https://github.com/eliaseythorsson/clinical-cme-stable")
     write(
         root,
         {
@@ -133,7 +133,10 @@ def test_a_commit_that_is_not_on_main_is_refused(repos):
     assert not git(to, "status", "--porcelain")
 
 
-@pytest.mark.parametrize("wrong", ["not a clone", "another repository", "inside", "changes"])
+@pytest.mark.parametrize(
+    "wrong",
+    ["not a clone", "another repository", "another owner", "pushes elsewhere", "inside", "changes"],
+)
 def test_a_wrong_target_is_refused_and_left_alone(repos, wrong):
     root, to = repos
     ref = release(root, "9.0.0")
@@ -145,13 +148,91 @@ def test_a_wrong_target_is_refused_and_left_alone(repos, wrong):
     if wrong == "not a clone":
         target = to.parent / "nowhere"
     elif wrong == "another repository":
-        git(to, "remote", "set-url", "origin", "https://github.com/someone/clinical-cme")
+        git(to, "remote", "set-url", "origin", "https://github.com/eliaseythorsson/clinical-cme")
+    elif wrong == "another owner":
+        git(to, "remote", "set-url", "origin", "https://github.com/someone/clinical-cme-stable")
+    elif wrong == "pushes elsewhere":
+        git(to, "config", "remote.origin.pushurl", "https://github.com/someone/clinical-cme-stable")
     elif wrong == "inside":
         target = to / "sub"
         target.mkdir()
     with pytest.raises(sc.Refused):
         sc.build(ref, str(target), root=str(root), main="main")
     assert (to / "mine.txt").read_text() == "mine"
+
+
+def test_the_manifest_and_readme_are_mains_not_the_disks(repos):
+    """An edit in `stable/` that is not merged never goes out, committed on a branch or not; and a
+    step back keeps the manifest that main has now."""
+    root, to = repos
+    first = release(root, "9.0.0")
+    release(root, "9.1.0", **{"stable/marketplace.json": '{"merged": 1}\n'})
+    git(root, "switch", "-qc", "draft")
+    release(root, "9.2.0", **{"stable/marketplace.json": '{"draft": 1}\n'})
+    write(root, {"stable/marketplace.json": "{}edited", "stable/README.md": "edited"})
+    put(repos, first)
+    assert (to / ".claude-plugin/marketplace.json").read_text() == '{"merged": 1}\n'
+    assert (to / "README.md").read_text().startswith("9.0.0 ")
+
+
+def test_ignored_files_in_the_clone_are_refused_and_left_alone(repos):
+    root, to = repos
+    ref = release(root, "9.0.0")
+    put(repos, ref)
+    (to / ".git/info").mkdir(exist_ok=True)
+    (to / ".git/info/exclude").write_text("*.log\n", encoding="utf-8")
+    (to / ".claude-plugin/private.log").write_text("mine", encoding="utf-8")
+    with pytest.raises(sc.Refused, match="private.log"):
+        put(repos, ref)
+    assert (to / ".claude-plugin/private.log").read_text() == "mine"
+
+
+def test_the_staged_tree_holds_the_plugin_and_the_three_files_only(repos):
+    root, to = repos
+    ref = release(root, "9.0.0")
+    git(to, "commit", "-qm", "empty", "--allow-empty")
+    write(to, {"plugins/other/x.md": "x", ".claude-plugin/extra.json": "{}", "top.md": "x"})
+    git(to, "add", "-A")
+    git(to, "commit", "-qm", "by hand")
+    put(repos, ref)
+    plugin = git(root, "ls-tree", "-r", "--name-only", ref, PLUGIN + "/").split()
+    assert sorted(git(to, "ls-files").split()) == sorted(
+        plugin + [".claude-plugin/marketplace.json", "LICENSE.md", "README.md"]
+    )
+
+
+def test_a_symbolic_link_in_the_plugin_is_refused_before_anything_changes(repos):
+    root, to = repos
+    good = release(root, "9.0.0")
+    put(repos, good)
+    os.symlink("/etc/hosts", str(root / PLUGIN / "link"))
+    bad = release(root, "9.1.0")
+    with pytest.raises(sc.Refused, match="link"):
+        put(repos, bad)
+    assert not git(to, "status", "--porcelain", "--ignored")
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_late_failure_puts_the_clone_back(repos, monkeypatch, first):
+    """Whatever fails after the files are changed, the clone is as it was: with a version in it, or
+    empty before the first one."""
+    root, to = repos
+    one = release(root, "9.0.0", **{PLUGIN + "/old.md": "old"})
+    git(root, "rm", "-q", PLUGIN + "/old.md")
+    two = release(root, "9.1.0", **{PLUGIN + "/new.md": "new"})
+    if not first:
+        put(repos, one)
+
+    def fails(*args):
+        assert (to / PLUGIN / "new.md").exists()  # the files are changed by now
+        raise sc.Refused("too late")
+
+    monkeypatch.setattr(sc, "check_result", fails)
+    with pytest.raises(sc.Refused, match="too late"):
+        put(repos, two)
+    assert not git(to, "status", "--porcelain", "--ignored")
+    assert (to / PLUGIN / "old.md").exists() is not first
+    assert not (to / PLUGIN / "new.md").exists()
 
 
 # ---- what this repository holds of it ----
@@ -170,11 +251,3 @@ def test_the_two_marketplaces_offer_the_same_plugin_under_two_names():
     assert (ours["name"], stable["name"]) == ("clinical-cme", "clinical-cme-stable")
     assert stable["plugins"] == ours["plugins"]
     assert [p["name"] for p in stable["plugins"]] == ["clinical-cme"]
-
-
-def test_the_install_words_send_colleagues_to_the_stable_version():
-    guide = read(*(PLUGIN.split("/") + ["README.md"]))
-    assert "5. Type `eliaseythorsson/clinical-cme-stable` and confirm." in guide
-    for text in (guide, read("README.md")):
-        assert "/plugin marketplace add eliaseythorsson/clinical-cme-stable\n" in text
-        assert "/plugin install clinical-cme@clinical-cme-stable\n" in text
