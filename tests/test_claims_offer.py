@@ -282,21 +282,41 @@ def plan_of(w, sub):
 
 
 def test_a_second_source_that_is_not_offered_still_counts_for_the_one_that_is(tmp_path):
-    # a dose from a review may be taught only beside a second, independent source of the fact:
-    # that source is in the sub-topic, whether or not the item is offered it
+    # a dose from a review may be taught only beside a second, independent source of the fact
+    # (#796: a reader's judgement on both, the same figures, other authors and studies): that source
+    # is in the sub-topic, whether or not the item is offered it
     w = learner(tmp_path)
     first, _, _ = two_subtopics(w)
-    fact = "gizmo oil"
-    dose = made(1, first + "#1", "A gizmo takes %d ml.", kind="dose", tier=3, fact=fact)
-    doubted = dict(made(2, first + "#2", "Gizmos take %d ml."), kind="dose", tier=3, fact=fact)
+
+    def review(n, point, text, others, standing="corroborated", **fields):
+        judged = [
+            {
+                "claim": "c%04d" % x,
+                "point": p,
+                "round": "ab" * 8,
+                "date": "2026-12-20",
+                "counts": False,
+            }
+            for x, p in others
+        ]
+        own = dict(
+            authors=["Kettle%s A" % chr(96 + n % 26)], ids=["doi:10.1000/%d" % n], rests_on=[]
+        )
+        row = made(
+            n, point, text + " (make %d).", kind="dose", tier=3, standing=standing, type="review"
+        )
+        row["statement"] = text
+        return dict(row, same_fact=judged, **own, **fields)
+
+    twin_at = [(900, first)]
+    dose = review(1, first + "#1", "A gizmo takes 5 ml.", twin_at)
+    doubted = review(2, first + "#2", "Gizmos take 5 ml.", twin_at)
     doubted["standing"] = "contested"  # read again in the round: what it may do once confirmed
-    twin = made(
+    twin = review(
         900,
         first,
-        "Kettles take %d ml.",
-        kind="dose",
-        standing="corroborated",
-        fact=fact,
+        "Kettles take 5 ml.",
+        [(1, first + "#1"), (2, first + "#2")],
         source={"title": "Kettle handbook", "body": "Kettle Society", "year": 2030},
         url="https://www.nejm.org/kettles",
     )
