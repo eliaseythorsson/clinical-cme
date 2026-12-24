@@ -23,6 +23,7 @@ from .cards import (
     parse_cards,
 )
 from .claims_format import (
+    CLAIM_EXPERT_TIER,
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
@@ -35,10 +36,12 @@ from .claims_format import (
     claim_expert,
     claim_figures,
     claim_line,
+    claim_needs_signature,
     claim_problems,
     claim_reading_line,
     claim_reading_problems,
     claim_record,
+    claim_sound_source,
     claim_uses,
     claim_why_waits,
     claims_signed_on,
@@ -47,6 +50,7 @@ from .claims_format import (
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .constants import EXPERT_MARK
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
+from .keys import parse_rubrics
 from .lint import (
     BLOCK_RE,
     CITATION_LIST_MARK_RE,
@@ -105,7 +109,7 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # anything else is kept, and the draft shows each finding to the examiner as a
 # `<!-- check: … -->` line above the block it names (never to the learner). Never a second
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
-# threshold not signed, a tier 3 claim without a second source and a signature) is marked "expert
+# threshold not signed, a tier 3 claim without a second independent source) is marked "expert
 # opinion, not yet signed", and a card on such a claim is not released. A card held back only
 # because a claim it rests on waits for a physician's signature (claim_card_waits, #711) is not
 # dropped: its verdict is `waiting`, with the ids under which the bank will hold those claims (a
@@ -153,6 +157,11 @@ ITEM_FINDINGS = {
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
 }
+# what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
+# claims do not allow it, or with one side left out
+ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}
+EITHER_FIELD = "Counts"  # of such a finding: whose answer counts, element by element
+EITHER_NEITHER = "neither"
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
@@ -592,11 +601,34 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
+def _verdict_differs(verdict):
+    """Whether this round's checker read a claim's page and found something else there. An
+    unreachable page says nothing of the claim; a verdict not known here counts as different."""
+    return bool(verdict) and verdict.get("verdict") not in ("confirmed", "unreachable")
+
+
+def _judged_alike(pool, verdicts, today):
+    """The pool with the checker's judgements that two of its claims state the same fact (#796): the
+    `same_as` of a claim it confirmed, naming another one in the pool. Whether they then count as two
+    sources is claims_format's to say (claim_not_independent)."""
+    held = {c["id"]: c for c in pool["claims"]}
+    for cid, v in verdicts.items():
+        other = finding_text(v, "same_as")
+        if v.get("verdict") != "confirmed" or not {cid, other} <= set(held) or cid == other:
+            continue
+        for one, two in ((cid, other), (other, cid)):
+            entry = {"claim": two, "point": held[two].get("point"), "round": "", "counts": False}
+            kept = [e for e in held[one].get("same_fact") or [] if e["claim"] != two]
+            held[one]["same_fact"] = kept + [dict(entry, date=str(today))]
+    return pool
+
+
 def checks_uses(bank, new, verdicts, today, waits=None):
     """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
     its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
-    what its `uses` says (claims_plan.json, issue #422). `waits`, a dict when given, gets {claim
+    what its `uses` says (claims_plan.json, issue #422); a claim read differently here corroborates
+    no other, whatever the bank or the plan said of the two (#796). `waits`, a dict when given, gets {claim
     id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
     signature: claim_card_waits, #711, whether the owner's deck may take the card before it comes:
     claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
@@ -610,12 +642,16 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         ):
             rec["standing"] = "corroborated"
             rec.pop("signed", None)
+        elif _verdict_differs(verdicts.get(cid)):
+            rec["standing"] = "contested"
+            rec.pop("signed", None)
         records.append(claim_record(rec, None))
     for c in new:
         if (verdicts.get(c["id"]) or {}).get("verdict") == "confirmed":
             rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
+            rec = claim_sound_source(rec)
             records.append(claim_record(dict(rec, standing="corroborated", checked=today), None))
-    pool = new_bank(records)
+    pool = _judged_alike(new_bank(records), verdicts, today)
     out = {}
     for r in pool["claims"]:
         try:
@@ -654,7 +690,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
-        elif verdict in ("changed", "overstated"):
+        elif _verdict_differs(verdicts.get(cid)):
             out[cid] = {
                 "key": False,
                 "teach": False,
@@ -663,6 +699,15 @@ def checks_uses(bank, new, verdicts, today, waits=None):
             }
         elif verdict is None and isinstance(c.get("uses"), dict):
             out[cid] = c["uses"]
+        else:
+            continue
+        # the plan judged it with a second source that this round read differently
+        alike = c.get("same_fact") if isinstance(c.get("same_fact"), list) else []
+        lost = [e for e in alike if _verdict_differs(verdicts.get(e.get("claim")))]
+        if lost and c.get("tier") == CLAIM_EXPERT_TIER:
+            now = claim_uses(pool, cid)
+            out[cid] = {k: bool(out[cid].get(k) and now[k]) for k in ("key", "teach", "card")}
+            out[cid]["why"] = now["why"]
     return out
 
 
@@ -885,7 +930,9 @@ def checks_compose(folder, plan, today, revised=False, signing=False):
             uses.setdefault(
                 c["id"], {"key": False, "teach": False, "card": False, "why": [UNREACHED_WHY]}
             )
-    claims = dict(bank, **{c["id"]: c for c in all_new})
+    # (`endorsed` is the bank's to say: an author's own is not believed, #795)
+    claims = {c["id"]: {k: v for k, v in c.items() if k != "endorsed"} for c in all_new}
+    claims = dict(bank, **claims)
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
     out = {
@@ -1124,8 +1171,8 @@ def _compose_part(
         kind = f["kind"]
         if (kind, f.get("item"), f.get("block"), f.get("sentence")) in cut:
             continue  # taken out of the kit: nothing left to show
-        if kind in ITEM_FINDINGS:
-            back, label = ITEM_FINDINGS[kind]
+        if kind in ITEM_FINDINGS or kind in ENGINE_FINDINGS:
+            back, label = ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS[kind]
             out["findings"][kind] = out["findings"].get(kind, 0) + 1
         else:  # kept and named, never a silent drop (#584 review)
             back, label = False, UNKNOWN_KIND_LABEL % kind_name(kind)
@@ -1146,6 +1193,8 @@ def _compose_part(
         ]
         if f.get("block") and not str(f["block"]).startswith("card "):
             lines.append("**Blocks:** %s" % f["block"])
+        if f.get("counts"):
+            lines.append("**%s:** %s" % (EITHER_FIELD, f["counts"]))
         lines += ["**Note:** %s" % note, ""]
     kit = os.path.join(folder, KIT_FOR[sealed])
     cards = parse_cards(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else []
@@ -1188,6 +1237,65 @@ def _compose_part(
         "",
     ]
     return "\n".join(lines)
+
+
+def _either_problem(pair, claims, uses, keyed, blocks, kid, n):
+    """Why the `either` of a rubric element does not stand (#795), or None: its two claims are a
+    guideline's and an endorsed review's, both may carry a key, neither is a dose, threshold or figure
+    (there the signed claim decides), and the key, the answer and the element's teaching cite both."""
+    two = [claims.get(cid) for cid in pair]
+    if not all(two):
+        return "it names a claim that no claims file holds"
+    review = [c for c in two if claim_expert(c) and c.get("endorsed") is True]
+    if len(review) != 1 or sum(c.get("tier") == 1 for c in two) != 1:
+        return "either answer is accepted only between a guideline's claim and an endorsed review's"
+    if any(claim_needs_signature(c) for c in two):
+        signed = [cid for cid, c in zip(pair, two) if c.get("standing") == "signed"]
+        return "a dose, threshold or figure has one answer: " + (
+            "the signed claim's (%s)" % signed[0]
+            if len(signed) == 1
+            else "with neither signed alone, key the item on another point"
+        )
+    if not all((uses.get(cid) or {}).get("key") for cid in pair):
+        return "one of the two may not carry a key: key the item on the other alone"
+    cited = {"the key": keyed}
+    for bid in ("%s model" % kid, "%s.%d teach" % (kid, n)):
+        if bid in blocks:
+            cited["the block %s" % bid] = citation_ids(blocks[bid])
+    for where, ids in cited.items():
+        if not set(pair) <= set(ids):
+            return "%s does not cite both claims: it sets out both positions" % where
+    return None
+
+
+def _either_counts(pair, claims, uses):
+    """Whose answer alone counts where an `either` does not stand, as the examiner reads it: the
+    signed claim's for a dose, threshold or figure, else the one that may carry a key, else the
+    guideline's against a review nobody endorsed; EITHER_NEITHER when none of these settles it."""
+    able = [cid for cid in pair if claims.get(cid) and (uses.get(cid) or {}).get("key")]
+    if any(claim_needs_signature(claims[cid]) for cid in pair if cid in claims):
+        able = [cid for cid in able if claims[cid].get("standing") == "signed"]
+    elif len(able) == 2 and not any(claims[cid].get("endorsed") is True for cid in able):
+        able = [cid for cid in able if claims[cid].get("tier") == 1]
+    if len(able) != 1:
+        return EITHER_NEITHER
+    claim = claims[able[0]]
+    title = checks_text((claim.get("source") or {}).get("title")).replace("|", "/")
+    whose = {1: "guideline", 3: "review"}.get(claim.get("tier"), "study")
+    return "the %s's answer (%s)" % (whose, title)
+
+
+def checks_either(text):
+    """{(key id, number of the rubric element): whose answer counts, or None for neither} for every
+    `either` that the evidence file says does not stand (#795)."""
+    out = {}
+    for _, field in _evidence_fields(text):
+        for part in field.get(EITHER_FIELD.lower(), "").split(" | "):
+            m = re.match(r"^(\w+)\.(\d+) = (.+)$", part)
+            if m:
+                said = m.group(3)
+                out[m.group(1), int(m.group(2))] = None if said == EITHER_NEITHER else said
+    return out
 
 
 def _findings(folder, sealed, claims, uses, status, cited, revised=False):
@@ -1241,6 +1349,22 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
                     }
                 )
                 break
+    kit = os.path.join(folder, KIT_FOR[sealed])
+    blocks = parse_blocks(read_text(kit), KIT_FOR[sealed])[0] if os.path.isfile(kit) else {}
+    for kid, elements in parse_rubrics(text, sealed)[0].items():
+        whys, counts = [], []
+        for n, e in enumerate(elements, 1):
+            why = e.get("either") and _either_problem(
+                e["either"], claims, uses, checks_key_claims(text).get(kid, ()), blocks, kid, n
+            )
+            if why:
+                whys.append(why)
+                said = _either_counts(e["either"], claims, uses)
+                counts.append("%s.%d = %s" % (kid, n, said))
+        if whys:
+            note, counted = "; ".join(dict.fromkeys(whys)), " | ".join(counts)
+            found_ = {"kind": "either", "item": kid, "block": "%s model" % kid, "note": note}
+            add(dict(found_, counts=counted))
     if revised:
         for kid, sentence, words in key_rank_sentences(text, folder_claim_statements(folder) or {}):
             add(
@@ -1435,6 +1559,7 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
                 claim["subjects"] = list(dict.fromkeys(known))[:CLAIM_SUBJECTS_MAX]
                 if not claim["subjects"]:
                     del claim["subjects"]
+            claim = claim_sound_source(claim)
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
@@ -1497,6 +1622,11 @@ def checks_readings(folder, today, rnd, parts, points=None):
                 if len(says) > CLAIM_STATEMENT_MAX:
                     says = says[: CLAIM_STATEMENT_MAX - 1] + "\u2026"
                 reading["says"] = says
+            other = finding_text(v, "same_as")  # judged to state the same fact (#796)
+            if reading["verdict"] == "agree" and other in bank:
+                alike = dict(reading, same_as="%s@%s" % (other, bank[other].get("point")))
+                if not claim_reading_problems(alike, points=points, claim=bank[cid]):
+                    reading = alike
             if claim_reading_problems(reading, points=points, claim=bank[cid]):
                 counts["out_of_form"] += 1
                 continue

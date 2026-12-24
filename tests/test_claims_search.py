@@ -749,6 +749,17 @@ def test_a_drug_dose_from_a_review_needs_its_second_source_in_a_search_too(w):
     twin = say("t2", "Widgetol 5 mg daily.", "corroborated", source=other, **fields)
     bundle(w, [alone])
     assert search(w, "Widgetol")["searches"][0]["claims"][0]["uses"]["teach"] is False
+    bundle(w, [alone, twin])  # one label on both settles nothing (#796)
+    assert not any(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
+    # judged by a reader to state the same fact, from documents shown to be independent
+    judged = {"round": "ab" * 8, "date": "2026-12-20", "counts": True}
+    for c, x, author in ((alone, twin, "Berg A"), (twin, alone, "Dahl C")):
+        c.update(
+            authors=[author],
+            ids=["doi:10.1000/" + c["id"]],
+            rests_on=[],
+            same_fact=[{"claim": x["id"], "point": x["point"], **judged}],
+        )
     bundle(w, [alone, twin])
     assert all(c["uses"]["teach"] for c in search(w, "Widgetol")["searches"][0]["claims"])
     # a second source that fails the format is none

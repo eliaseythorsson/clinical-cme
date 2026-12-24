@@ -285,7 +285,8 @@ With claims first on, the whole claims bank is downloaded as one file and search
 what is searched for in it goes nowhere ([ADR 0045](adr/0045-one-search-over-the-whole-bank.md)).
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. There is no telemetry, and nothing goes to the maintainer
-unless the learner was invited to the claims bank and turned claims first on: then the facts
+unless the learner was invited earlier to the shared claims bank, which takes nobody new, and has named no
+private bank of their own ([ADR 0044](adr/0044-a-private-claims-bank-for-each-user.md)): then the facts
 behind their rounds and those read while grading, with their sources, what re-reading the bank's
 claims found, and the ids of bank claims a dispute of theirs put in doubt, with its outcome (the
 learner was right, or both views hold), go to the bank owner's inbox page, where he sees who sent them; never answers, scores or profile

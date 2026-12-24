@@ -477,10 +477,10 @@ def _judge(index, pool, work, st, rnd, today):
     """[(claim record, uses, reread why, what it may do once confirmed)] for the claims of `pool`
     that are still in use for this round, in its order."""
     chosen = {c["id"]: c for c in pool}
-    for c in pool:  # what may be a second source of it (claim_uses): the same fact there
+    for c in pool:  # what may be a second source of it (claim_uses): the whole bank is at hand
         for twin in index.same_fact(c):
-            if twin["id"] not in chosen and not claim_problems(twin):
-                chosen[twin["id"]] = twin
+            if not claim_problems(twin):  # one out of form, or gone from the bank, is none
+                chosen.setdefault(twin["id"], twin)
     readings = [
         r
         for cid, c in chosen.items()

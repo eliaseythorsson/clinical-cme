@@ -113,13 +113,27 @@ def seed():
     )
 
 
+# N1's own source says who wrote it and what it rests on, so that N2's can be told from it (#796)
+N1_SOURCE = {"authors": ["Dahl C"], "ids": ["doi:10.1000/n1"], "rests_on": []}
+READER = "ab" * 8
+
+
+def judged(cid, other, who=READER, date="2026-12-24"):
+    """A reading that agrees with `cid` and judges that `other` states the same fact."""
+    reading = {"claim": cid, "point": "RENAL-02c", "round": who, "date": date, "verdict": "agree"}
+    return {"type": "read", "reading": dict(reading, same_as="%s@RENAL-02c" % other)}
+
+
 N2 = claim(
     "N2",
     "RENAL-02c",
     fact="acute hypernatraemia rate",
     kind="dose",
     tier=3,
-    statement="In acute hypernatraemia a fall of about 1 mmol/L per hour is considered safe.",
+    statement="In acute hypernatraemia (under 48 hours) a fall of about 1 mmol/L per hour is considered safe.",
+    authors=["Berg A"],
+    ids=["doi:10.1000/n2"],
+    rests_on=[],
     source={"title": "Review article B", "body": "another publisher", "year": 2020},
 )
 POISONED = {k: v for k, v in claim("x", tier=3, kind="recommendation").items() if k != "id"}
@@ -205,12 +219,19 @@ WALKTHROUGHS = [
                 {"type": "submit", "who": "anna", "claim": N2},
                 "done",
                 "submitted N2",
-                "G1:checked:-T- G2:checked:-T- G3:checked:-T- N1:corroborated:--- N2:checked:-T-",
+                "G1:checked:-T- G2:checked:-T- G3:checked:-T- N1:corroborated:--- N2:checked:---",
             ),
             (
                 corroborate("bjorn", "N2"),
                 "done",
                 "now corroborated",
+                "G1:checked:-T- G2:checked:-T- G3:checked:-T- N1:corroborated:--- "
+                "N2:corroborated:---",  # one label on both settles nothing (#796)
+            ),
+            (
+                judged("N2", "N1"),
+                "done",
+                "agrees with N2",
                 "G1:checked:-T- G2:checked:-T- G3:checked:-T- N1:corroborated:-T- "
                 "N2:corroborated:-T-",
             ),
@@ -349,6 +370,7 @@ def test_there_are_eight_walkthroughs():
 @pytest.mark.parametrize("name, steps", WALKTHROUGHS, ids=[w[0] for w in WALKTHROUGHS])
 def test_walkthrough(name, steps):
     bank = seed()
+    next(c for c in bank["claims"] if c["id"] == "N1").update(N1_SOURCE)
     for action, kind, words, after in steps:
         before = copy.deepcopy(bank)
         bank = cme.claims_reduce(bank, action, clinicians=CLINICIANS)
@@ -1432,7 +1454,7 @@ def test_a_tier_3_figure_under_another_kind_is_taught_only_with_a_second_source(
     assert uses["teach"] is False
     assert "a dose from a review article needs a second, independent source" in uses["why"]
     assert cme.claim_uses(bank, "T2")["teach"] is True
-    # a second, independent source stating the same fact, corroborated: now it is taught
+    # a second, independent source that a reader judged to state the same fact: now it is taught
     twin = claim(
         "T3",
         kind="recommendation",
@@ -1441,9 +1463,23 @@ def test_a_tier_3_figure_under_another_kind_is_taught_only_with_a_second_source(
         fact="the count below which it is avoided",
         url="https://example.com/other",
         source={"title": "Another made-up text", "body": "Another body", "year": 2024},
+        authors=["Berg A"],
+        ids=["doi:10.1000/t3"],
+        rests_on=[],
     )
+    bank["claims"][0].update(authors=["Dahl C"], ids=["doi:10.1000/t1"], rests_on=[])
     bank = cme.new_bank(bank["claims"] + [cme.claim_record(twin, "anna")])
     bank = cme.claims_reduce(bank, corroborate("bjorn", "T3"))
+    assert cme.claim_uses(bank, "T1")["teach"] is False  # the shared label alone
+    reading = {
+        "claim": "T3",
+        "point": "RHEUM-01b",
+        "round": READER,
+        "date": "2026-12-24",
+        "verdict": "agree",
+        "same_as": "T1@RHEUM-01b",
+    }
+    bank = cme.claims_reduce(bank, {"type": "read", "reading": reading})
     assert cme.claim_uses(bank, "T1")["teach"] is True
 
 
@@ -1617,6 +1653,30 @@ def test_the_whole_c1_block_is_refused_not_only_its_line_end(char):
     found = problems(statement="Colchicine is cleared%sby CYP3A4." % char)
     assert any("statement is plain text" in p for p in found), found
     assert any("a claim needs a url" in p for p in problems(url="https://example.org/a" + char))
+
+
+@pytest.mark.parametrize("name", ["url", "fulltext_url"])
+@pytest.mark.parametrize("bad", ["$(id)", "`id`", "$(curl${IFS}x)", "';id;'"])
+def test_an_address_a_shell_would_run_does_not_enter_the_bank(name, bad):
+    """The weekly audit hands an address to a reader in the shell. A held claim stays readable."""
+    address = "https://example.org/" + bad
+    assert any(
+        p.startswith(name + ":")
+        for p in cme.claim_problems(claim("a", **{name: address}), submission=True)
+    )
+    assert cme.claim_problems(claim("a", **{name: address})) == []
+    for fine in ("https://example.org/a%27b?x=$1&y=(z)", "https://example.org/(id)"):
+        assert cme.claim_problems(claim("a", **{name: fine}), submission=True) == []
+    bank = cme.new_bank([cme.claim_record(claim("a"))])
+    edit = {
+        "type": "edit",
+        "who": "elias",
+        "id": "a",
+        "at": "2026-12-24",
+        "fields": {name: address},
+    }
+    after = cme.claims_reduce(bank, edit, clinicians={"elias"})
+    assert after["log"][0]["kind"] == "refused" and "quote" in after["log"][0]["text"]
 
 
 def test_the_first_character_after_the_c1_block_is_text():
