@@ -1142,7 +1142,7 @@ COMMANDS = (
         "`signed`, in `doubt` or `open`, on or off. `unlike`: ready, but kept, as their own text "
         "says another figure than their claims, or puts its words in another order. `cards_reword`: how "
         "many cards no signature would release are now on the plan's `cards_rewrite` (reason "
-        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`): six at "
+        "`wording`, their claims in `claims_plan.json` under `for`: `cards_rewrite`): twelve at "
         "most, each three times at most. "
         "`signed_later`: how many cards released on "
         "claims nobody had signed are signed now. The script's last line fetches the whole "

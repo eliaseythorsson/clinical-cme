@@ -189,7 +189,7 @@ def test_the_close_asks_nobody_to_sign_a_claim_he_has_signed(tmp_path):
     said = cme.cards_wording_at_close(st)
     assert (said["count"], said["again"]) == (1, 1)
     assert "its wording does not match the claim" in said["line"]
-    assert "words it anew from it, at most 6 in one round" in said["line"]
+    assert "words it anew from it, at most 12 in one round" in said["line"]
     st["cards_waiting"][0].update(reworded="S0001", reword_turns=3)
     said = cme.cards_wording_at_close(st)
     assert said["again"] == 0 and "still does not match" in said["line"]
@@ -406,23 +406,26 @@ def test_a_failed_or_skipped_turn_is_given_back_twice():
     assert len(cme.wording_rewrites(st, {FACT})) == 1
 
 
-def test_held_cards_have_places_of_their_own_and_those_with_fewest_turns_go_first(tmp_path):
-    cards = []
-    for n in range(9):
+def test_seventeen_held_cards_take_two_preparations_beside_the_suspended_ones(tmp_path):
+    st, facts = {"cards_waiting": [], "config": {}}, []
+    for n in range(17):
         e = waiting(OFF)
         e["card"] = dict(e["card"], fact="widgetol/adults/dose-%d" % n)
-        cards.append(dict(e, reworded="S0001", reword_turns=1) if n < 4 else e)
-    facts = [e["card"]["fact"] for e in cards]
+        st["cards_waiting"].append(e)
+        facts.append(e["card"]["fact"])
     signed, plan_path = tmp_path / "signed.json", tmp_path / "plan.json"
     signed.write_text(json.dumps({"reword": facts}))
     suspended = [{"fact": "a/b/%d" % n, "reason": "flagged"} for n in range(cme.CARDS_REWRITE_MAX)]
-    plan = {"cards_rewrite": list(suspended)}
-    ask = cme._ask_rewording(
-        {"cards_waiting": cards, "config": {}}, plan, str(plan_path), str(signed)
-    )
-    assert len(ask) == cme.CARDS_REWORD_MAX == 6
-    assert [e["fact"] for e in ask] == facts[4:] + facts[:1]
-    assert plan["cards_rewrite"] == suspended + ask
+    assert (cme.CARDS_REWRITE_MAX, cme.CARDS_REWORD_MAX) == (6, 12)
+    given = []
+    for sid in ("S0001", "S0002"):
+        plan = {"cards_rewrite": list(suspended)}
+        ask = cme._ask_rewording(st, plan, str(plan_path), str(signed))
+        assert plan["cards_rewrite"] == suspended + ask
+        given.append([e["fact"] for e in ask])
+        cme.note_reworded(st, sid, plan)
+    # every card once, and only then one that failed again
+    assert given[0] == facts[:12] and given[1] == facts[12:] + facts[:7]
 
 
 HELD = waiting(FITS)["claims"][0]

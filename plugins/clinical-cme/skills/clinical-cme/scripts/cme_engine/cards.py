@@ -2029,7 +2029,9 @@ WORDING = "wording"
 REWORDED = "reworded"
 REWORD_TURNS = "reword_turns"
 CARDS_REWORD_TURNS = 3
-CARDS_REWORD_MAX = 6  # waiting cards one plan has worded anew; the rest next round
+CARDS_REWORD_MAX = (
+    12  # waiting cards one plan has worded anew; the rest next round (owner, 2026-12-24)
+)
 
 
 def reword_turns(e):
