@@ -743,7 +743,11 @@ def test_with_a_bank_of_ones_own_the_public_one_is_not_brought_in_its_place(tmp_
     """#844: the preparation left the learner's own bundle in the work folder; after the first
     message their repository is brought again, never the public bank over it. A bank on the page is
     searched as it is here: nothing to fetch."""
-    t = Turns(tmp_path).setup(config={"claims_first": True, "claims_bank": bank})
+    t = Turns(tmp_path).setup(config={"claims_first": True})
+    path = os.path.join(t.store(), "data", "state.json")
+    st = json.loads(Path(path).read_text(encoding="utf-8"))
+    st["config"]["claims_bank"] = bank  # as `settings` leaves it once the bank was asked about
+    Path(path).write_text(json.dumps(st), encoding="utf-8")
     nxt = play(t, until="asked")["sent_first"]["next"]
     assert "clinical-cme-claims" not in json.dumps(nxt) and nxt["then"] == "wait"
     if want is None:
