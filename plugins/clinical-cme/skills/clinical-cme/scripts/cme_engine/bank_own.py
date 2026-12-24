@@ -19,6 +19,7 @@ from .bank_merge import (
     bank_rels,
 )
 from .bank_place import BANK_GITHUB, BANK_PAGE, BANK_PLACE_FILE, bank_part, own_bank
+from .claims_bundle import claims_bundle_path
 from .claims_format import (
     BANK_FOLDER,
     bank_path,
@@ -26,7 +27,7 @@ from .claims_format import (
     bank_text_known,
     read_bank_file,
 )
-from .constants import CLAIMS_BANK_DIR
+from .constants import CLAIMS_BANK_DIR, CLAIMS_INDEX_FILE
 from .utilities import CmeError, die, load_json, save_json
 from .work import publish_json, store_file, store_kind
 
@@ -321,8 +322,11 @@ def _clear(work):
         folder = bank_folder(work, name)
         for n in os.listdir(folder) if os.path.isdir(folder) else ():
             os.remove(os.path.join(folder, n))
-    if os.path.isfile(bank_folder(work, BANK_REACH)):
-        os.remove(bank_folder(work, BANK_REACH))
+    for path in (bank_folder(work, BANK_REACH), claims_bundle_path(work)):
+        if os.path.isfile(path):
+            os.remove(path)
+    if os.path.isfile(bank_folder(work, CLAIMS_INDEX_FILE)):
+        os.remove(bank_folder(work, CLAIMS_INDEX_FILE))
 
 
 def _forget_files(work, sids):
@@ -330,6 +334,32 @@ def _forget_files(work, sids):
         for rel in (bank_path(sid), bank_readings_path(sid)):
             if os.path.isfile(bank_local(work, rel)):
                 os.remove(bank_local(work, rel))
+
+
+def bank_bundle_line(work, st):
+    """The shell line that makes the whole of the learner's repository one file to search, and its
+    index. It prints nothing and never fails: a round goes on without the search."""
+    at = os.path.abspath(work)
+    search = ["python3", os.path.join(os.path.dirname(BANK_SCRIPT), "cme.py"), "claims-search"]
+    index = " ".join(shlex.quote(x) for x in search + ["--work", at, "--index"])
+    return "{ %s && %s; } > /dev/null || true" % (
+        bank_script("bundle", own_bank(st), "--work", at),
+        index,
+    )
+
+
+def bank_at_hand(work, info, st):
+    """({path in the bank: text} of the page bank's parts that this session holds, how many those
+    are, how many the bank has): brought for the plan, merged just now, or in a folder store."""
+    parts, _ = bank_page_parts(work, info, st)
+    held = bank_bring_parts(work, info, sorted(parts or {}))
+    folder = bank_folder(work, BANK_MERGED_DIR)
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        doc = bank_json(os.path.join(folder, name)) or {}
+        if isinstance(doc.get("files"), dict):
+            held[doc.get("part")] = doc["files"]
+    files = {rel: text for part in held.values() for rel, text in part.items()}
+    return files, len(held), len(set(parts or {}) | set(held))
 
 
 def bank_fetch(work, info, st, sids):
@@ -350,6 +380,7 @@ def bank_fetch(work, info, st, sids):
         run = bank_script("fetch", place, "--work", at)
         if bank_listed(st):
             run = bank_script("add", place, "--work", at) + "; " + run
+        run += "; " + bank_bundle_line(work, st)  # the whole bank, for `claims-search` (issue #844)
         how = BANK_ACCESS % place.repo
         return {"read": read, "run": run, "how": how}
     if store_kind(info) != "page":  # the store is a folder: the engine reads it where it lies
