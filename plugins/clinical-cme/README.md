@@ -31,31 +31,28 @@ You need:
 
 ## 2. Install
 
-### From the Claude directory (once listed)
-
-When clinical-cme is listed in Claude's plugin directory:
-
-1. In the left sidebar, click **Customize**.
-2. Open the **Plugins** tab.
-3. Open the **Discover** tab.
-4. Find **clinical-cme** and select it.
-5. Click **Add** (some versions of the app say **Install**).
-
-### Until then: add it from its source
-
-This takes one extra step, and you only do it once:
+You only do this once:
 
 1. In the left sidebar, click **Customize**.
 2. Open the **Plugins** tab.
 3. Click **Add**, then **Add marketplace**.
 4. Choose **Add from a repository** if you are asked.
-5. Type `eliaseythorsson/clinical-cme` and confirm.
+5. Type `eliaseythorsson/clinical-cme-stable` and confirm.
 6. Open the **Discover** tab, find **clinical-cme** and select it.
 7. Click **Add** (or **Install**).
 
-New versions arrive by themselves from the directory. If you added the plugin from its source,
-turn on **Sync automatically** for the clinical-cme marketplace in **Customize → Plugins** (or
-click **Check for updates** there now and then).
+To get new versions by themselves, turn on **Sync automatically** for the clinical-cme-stable
+marketplace in **Customize → Plugins** (or click **Check for updates** there now and then).
+
+**If you already have the plugin from `eliaseythorsson/clinical-cme`**, you get every change while it
+is still being tried. To change to the stable version, first finish any open round. Then:
+
+1. Add the new marketplace, steps 1 to 5 above.
+2. Only when **clinical-cme-stable** is there, remove the plugin you have and the old marketplace,
+   **clinical-cme**.
+3. Add the plugin from the new marketplace, steps 6 and 7.
+
+Your record is not touched: it is on your own page, not in the plugin.
 
 The plugin is saved to your Claude account, not to one computer, so it is there wherever you
 sign in.
@@ -190,8 +187,8 @@ The plugin also runs in Claude Code, with your record in a folder you name (no p
 overnight preparation):
 
 ```
-/plugin marketplace add eliaseythorsson/clinical-cme
-/plugin install clinical-cme@clinical-cme
+/plugin marketplace add eliaseythorsson/clinical-cme-stable
+/plugin install clinical-cme@clinical-cme-stable
 ```
 
 It needs Python 3.8 or later. Other assistants and the API on its own are not supported.

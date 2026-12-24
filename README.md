@@ -35,13 +35,12 @@ In short:
 
 - **Claude app** (desktop or claude.ai, any paid plan): turn on **Code execution and file
   creation** under Settings → Capabilities. Then Customize → Plugins → Add → Add marketplace →
-  `eliaseythorsson/clinical-cme`, and add **clinical-cme** from the Discover tab. Once the plugin
-  is listed in Claude's plugin directory, it can be added from Discover directly.
+  `eliaseythorsson/clinical-cme-stable`, and add **clinical-cme** from the Discover tab.
 - **Claude Code:**
 
   ```
-  /plugin marketplace add eliaseythorsson/clinical-cme
-  /plugin install clinical-cme@clinical-cme
+  /plugin marketplace add eliaseythorsson/clinical-cme-stable
+  /plugin install clinical-cme@clinical-cme-stable
   ```
 
 - **Without plugins:** copy `plugins/clinical-cme/skills/clinical-cme/` into a skills folder, or
@@ -49,6 +48,10 @@ In short:
 
 Then start a new chat and say **"set up CME"**. The plugin holds no personal data; each learner's
 first run creates their own private store. New versions arrive as plugin updates.
+
+[clinical-cme-stable](https://github.com/eliaseythorsson/clinical-cme-stable) holds a copy of the
+version that has been tried ([docs/stable-version.md](docs/stable-version.md)). This repository is a
+marketplace too, `eliaseythorsson/clinical-cme`, and gives every change on `main` as it is merged.
 
 ## Repository layout
 
