@@ -1081,12 +1081,16 @@ def pieces_sent(times):
     )
 
 
-ITEM_HEADING_RE = re.compile(r"^[ \t>#*_-]*\*\*(Q[1-9][0-9]?)\b", re.M)
+ITEM_HEADING_RE = (
+    re.compile(  # `**Q2 (focused)**` as the draft has it, or `## Q2` as it may be sent
+        r"^(?:[ \t>#*_-]*\*\*|[ \t>]*#{1,6}[ \t]+[*_]*)(Q[1-9][0-9]?)\b", re.M
+    )
+)
 
 
 def feedback_unsent(work, keys):
     """The short questions of `keys` whose feedback is not in what was sent, by the heading its draft
-    opens with (`**Q2`, at the start of a line of feedback_questions.md): never by the count of
+    opens with (`**Q2` or `## Q2`, at the start of a line of feedback_questions.md): never by the count of
     pieces, which need not hold one item each. An item never drafted was never sent. The reveals
     that open the feedback name every item, and may do so in bold: those lines are no item's
     heading (_after_reveals)."""

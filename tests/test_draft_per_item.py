@@ -536,3 +536,39 @@ def test_an_item_never_drafted_was_never_sent(tmp_path):
     text = "Q2: due.\n**Q3** GEN: new.\nQ1: a gap.\n\n**Q2** right."
     t.turn("--sent", "--piece", input=text)
     assert stopped(t)[0] == ["Q3", "Q1"]
+
+
+# ---------------------------------------------------------------- a feedback sent under `##` headings
+
+
+@pytest.mark.parametrize("form", ["## %s", "### %s (focused)", "## **%s**", "> ## %s", "**%s**"])
+def test_a_piece_under_a_heading_of_either_kind_is_known_as_sent(tmp_path, form):
+    """In a live round each item's piece opened with `## Q1`, not the draft's `**Q1**`: `turn` said of
+    every one of them that it had not gone out, and asked for it again (2026-12-24)."""
+    t = three_questions(tmp_path)
+    for n, key in enumerate(("Q2", "Q3", "Q1")):
+        mark_only(t, *("Q2", "Q3", "Q1")[: n + 1])
+        assert "not sent yet" not in json.dumps(t.turn()["next"])
+        text = "%s%s\n\nRight." % ("Q1, Q2, Q3: due.\n\n" if not n else "", form % key)
+        if key == "Q1":
+            text += "\n\nThe case follows."
+        out = t.turn("--sent", *([] if key == "Q1" else ["--piece"]), input=text)
+    assert out["phase"] == "case" and "was drafted" not in json.dumps(out["next"].get("fix") or [])
+
+
+def test_a_piece_missing_under_hash_headings_is_still_named(tmp_path):
+    t = three_questions(tmp_path)
+    for n in range(3):
+        mark_only(t, *["Q2", "Q3", "Q1"][: n + 1])
+        t.turn()
+    text = "Q1, Q2, Q3: due.\n\n## Q2\n\nAs in\n## Questions like Q3 and #Q3.\n\n## Q1\n\nThe case follows."
+    fix = [f for f in t.turn("--sent", input=text)["next"]["fix"] if "was drafted" in f]
+    assert [f.split(" was drafted")[0] for f in fix] == ["the feedback on Q3"]
+
+
+def test_reveals_under_hash_headings_are_no_items_feedback(tmp_path):
+    t = three_questions(tmp_path)
+    mark_only(t, "Q2")
+    t.turn()
+    t.turn("--sent", "--piece", input=BOLD.replace("**Q", "## **Q") + "\n\n## Q2\n\nRight.")
+    assert stopped(t)[0] == ["Q3", "Q1"]
