@@ -640,7 +640,7 @@ def forms_note(folder, plan):
     unlike = _unlike_claims(folder, names, held)
     if unlike:
         out.append(
-            "%s: not in the words of one claim cited there, with all its figures and patients, so it will "
+            "%s: not in the words of one claim cited there, with all its figures, patients and conditions, so it will "
             "wait or be marked unsigned (author_claims.md §3): use the claim's words, or, where it states "
             "more figures than the card, write a claim of that one" % ", ".join(unlike)
         )

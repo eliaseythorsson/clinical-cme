@@ -706,3 +706,60 @@ def test_a_condition_left_out_by_two_equal_forms_holds_the_card():
         assert not cme.card_holds(dict(front, cloze=blank.replace(left_out, "")), claims)
     # a key is of a patient whose conditions the question gives
     assert cme.text_holds("Adults are given widgetol 5 mg once daily by mouth.", claims)
+
+
+GIVEN = "In adults, widgetol 5 mg is given once daily."
+
+
+@pytest.mark.parametrize("how", ["form", "signed", "read", "said"])
+@pytest.mark.parametrize(
+    "statement, text, goes",
+    [
+        (GIVEN, GIVEN, True),
+        (GIVEN, GIVEN.replace("is given", "should be given"), True),
+        (GIVEN, GIVEN.replace("is given", "may be given"), False),
+        (GIVEN, GIVEN.replace("is given", "can be given"), False),
+        (GIVEN, GIVEN.replace("is given", "must be given"), False),
+        (GIVEN.replace("is given", "may be given"), GIVEN, False),
+        (GIVEN.replace("is given", "may be given"), GIVEN.replace("is", "must be"), False),
+        (GIVEN.replace("is given", "may be given"), GIVEN.replace("is", "may be"), True),
+        (GIVEN.replace("is given", "must be given"), GIVEN.replace("is", "must be"), True),
+    ],
+)
+def test_a_cards_front_gives_its_advice_as_strongly_as_its_claim(how, statement, text, goes):
+    claims = [(how, statement)]
+    if how == "form":
+        claims = held(statement, "adults", ("5", "", "mg", "once daily"))
+        claims = claims or held(statement, "adults", ("5", "", "mg"), ("", "", "", "once daily"))
+        assert claims
+    on = {"cloze": text.replace("5 mg", "{{c1::5 mg}}"), "context": "", "date": "2026"}
+    assert cme.card_holds(on, claims) is goes
+
+
+def test_a_may_of_another_verb_is_not_the_advices():
+    """`because it can cause gout`, left out of the front."""
+    said = "Widgetol 5 mg is given to adults, because it can cause gout."
+    on = {"cloze": "Widgetol {{c1::5 mg}} is given to adults.", "context": "", "date": "2026"}
+    assert cme.card_holds(on, [("said", said)])
+
+
+@pytest.mark.parametrize(
+    "context, goes",
+    [
+        ("Increase the dose in croup.", False),
+        ("Increase the widgetol dose in croup.", False),
+        ("Increase widgetol dose in croup.", False),
+        ("Reduce the daily widgetol dose in croup.", False),
+        ("Reduce the low molecular weight widgetol dose in croup.", False),
+        ("The widgetol dose is reduced in croup.", False),
+        ("Reduce the dose of widgetol in croup.", False),
+        ("Widgetol reduces bleeding at any dose.", True),
+        ("Widgetol lowers the risk of a stroke.", True),
+        ("Widgetol reduces bleeding dose-dependently.", True),
+    ],
+)
+def test_another_dose_is_seen_with_the_drug_named_too(context, goes):
+    dosed = held(DOSE, "adults", ("5", "", "mg", "once daily"))
+    on = {"cloze": FITS, "context": context, "date": "2026"}
+    assert cme.card_holds(on, dosed) is goes
+    assert cme.card_holds(on, dosed + [("said", context)])  # a claim it cites says it

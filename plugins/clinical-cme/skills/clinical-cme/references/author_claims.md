@@ -18,8 +18,7 @@ claim the folder already holds.
 
 ## 2. Claims first, then the items
 
-1. **Read the item's claims**: `claims_plan.json` in the output folder (per item, the bank's
-   claims of its decision points). `uses` is what a claim may do as it stands (`key`, `teach`, `card`, and `why` not).
+1. **Read the item's claims**: `claims_plan.json` in the output folder. `uses` is what a claim may do as it stands (`key`, `teach`, `card`, and `why` not).
    **A claim with `reread` true is read again against its page in this round** by the claims
    checker, and once confirmed it may do what `if_confirmed` says: for most, **carry this
    round's key**. One with `reread` false does only what `uses` says. Never use one under `set_aside`; `more`: see `note`. `points` lists the claims of each
@@ -40,7 +39,7 @@ claim the folder already holds.
    `claims_case.jsonl` for the case (`cc1`, `cc2` …). The fields:
 
    ```
-   {"id": "qc1", "point": "RHEUM-01b", "statement": "<one fact in your own words, with figures and units>",
+   {"id": "qc1", "point": "RHEUM-01b", "statement": "<one fact in your own words>",
     "kind": "recommendation|dose|threshold|test_accuracy|trial_result|mechanism|epidemiology",
     "tier": 1, "source": {"title": "…", "body": "…", "year": 2023}, "url": "<the page fetched>",
     "locator": "<section, table or heading>", "anchor": "<at most 12 words copied from the page>",
@@ -78,8 +77,9 @@ claim the folder already holds.
   every prepared block but a `reveal`. A table row ends its last cell with them. A sentence that
   applies a fact to the patient cites the claims it applies. A card names them on a line, `claims: qc2, qc5`, after `guideline:` (rule 13, `standards_cards.md`).
 - **A card's front or key sentence with a number** says all figures and patients of one claim it
-  cites, **in its words and order**, no other but `the`, `is` …; or the card waits, the key
-  is marked. So too a `context` sentence with one; others are free.
+  cites, a front its conditions and `may` or `must` too, **in its words and order**, no other but
+  `the`, `is` …; or the card waits, the key is marked. So too a `context` sentence with a number or
+  on another dose; others are free.
 - **No ids** in a key header, a rubric block's lines, the verification list, the text to
   present or the results bank.
 - **A fact with no claim** is left out, or said without figures (no number, trial name or year), and

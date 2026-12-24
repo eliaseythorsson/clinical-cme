@@ -777,7 +777,25 @@ def _keeps(statement, text):
         inside = (opens and (one or not n)) or (inside and not ends and not joined)
         if inside and isinstance(word, str) and word not in said:
             return False
-    return all(_base(w) in said for w in _ROUTE_WORDS.findall(statement))
+    if not all(_base(w) in said for w in _ROUTE_WORDS.findall(statement)):
+        return False
+    theirs, mine = _strengths(statement), _strengths(text)
+    return all(theirs[w] == strength for w, strength in mine.items() if w in theirs)
+
+
+def _strengths(text):
+    """{a word: the `may`, `can` or `must` said of it}: `may be given` is weaker advice than `is given`, and
+    `must be given` stronger. `should` is neither: a card may say `is given` for it."""
+    out, now = {}, set()
+    for m in _TOKEN.finditer(_in_digits(_no_edition(text))):
+        word = (m.group("word") or "").lower()
+        if word in ("may", "can", "must"):
+            now.add(word)
+        elif word and word not in _FREE:
+            out.setdefault(_base(word), set()).update(now)
+        if word not in _FREE:
+            now = set()
+    return out
 
 
 def _warns(sentence, held):
@@ -1140,7 +1158,8 @@ _MORE_LESS = (
 _OTHER_AMOUNT = re.compile(  # `a lower dose`, `reduce the dose`, `the dose is higher`
     r"\b(?:%s|maxim(?:um|al)|minim(?:um|al)|highest|lowest)\s+(?:[\w-]+\s+)?%s\b"
     r"|\b(?:increas|reduc|lower|rais|adjust|cut|titrat)\w*\s+(?:(?:the|this|that|its|each|your|daily"
-    r"|total|starting|initial|maintenance)\s+){0,3}%s\b"
+    r"|total|starting|initial|maintenance)\s+){0,3}(?:(?!(?:at|in|with|by|on|for|of|and|or)\b)[\w-]+\s+){0,4}"
+    r"%s\b(?!-)"
     r"|\b%s\s+(?:(?:in|for|with|of)\s+(?:[\w-]+\s+){1,3})?(?:is|are|be|(?:should|must|may|can|needs? to)"
     r"\s+be)\s+(?:\w+ly\s+)?(?:%s)\b" % (_MORE_LESS, _AMOUNT, _AMOUNT, _AMOUNT, _MORE_LESS),
     re.I,
