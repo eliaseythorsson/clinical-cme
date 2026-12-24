@@ -367,7 +367,7 @@ class Script:
         kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
         if "card_number_in_kit" in self.faults:  # not a fault: a number the kit gives (#114)
             kit_q = kit_q.replace(
-                "## Q1\n", "## Q1\n\nFerritin below 30 micrograms per litre confirms it.\n"
+                "## Q1\n", "## Q1\n\nFerritin at stage 3 confirms it.\n"
             )
         if "card_number_in_kit" in self.faults or "card_number_off" in self.faults:
             kit_q = kit_q.replace("{{c1::a low ferritin}}", "{{c1::ferritin at stage 3}}")
@@ -1094,7 +1094,7 @@ def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, 
     assert out["ok"] is False and d["ok"] is False and d[check] is False, d
     assert any(said in p for p in d["problems"]), d["problems"]
     md = Path(out["report"]).read_text(encoding="utf-8")
-    assert "ferritin" not in md and "30 micrograms" not in md  # results, not the round
+    assert "ferritin" not in md and "at stage 3" not in md  # results, not the round
 
 
 def test_a_number_the_kit_gives_agrees_with_the_key(script):
