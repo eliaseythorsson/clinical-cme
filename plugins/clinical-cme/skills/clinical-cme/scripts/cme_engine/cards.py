@@ -1742,8 +1742,8 @@ def _release_warnings(n, warnings):
         )
     if n["asked_waiting"]:
         warnings.append(
-            "%d requested card(s) were not released: the card on that fact waits for a physician's "
-            "signature of its dose, threshold or figure, and comes when it is signed; say so in one "
+            "%d requested card(s) were not released: the card on that fact waits for a second "
+            "reading of its dose, threshold or figure that agrees, or for a physician's signature; say so in one "
             "line" % n["asked_waiting"]
         )
     if n["twice"]:

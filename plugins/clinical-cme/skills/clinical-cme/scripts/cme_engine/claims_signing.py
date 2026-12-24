@@ -513,6 +513,10 @@ def cards_waiting_at_close(st, sid):
             new,
         )
     )
+    # nobody has to sign: a later round's reading that agrees releases them as well (#840)
+    also = (
+        "" if signed_only(st) else " A later reading of the source that agrees releases them too."
+    )
     slug = claims_signing(st)
     if slug:
         link = ARTIFACT_LINK % slug
@@ -521,12 +525,12 @@ def cards_waiting_at_close(st, sid):
             "new": new,
             "sign": {"page": slug, "link": link},
             "line": "%s: sign those claims on your signing page (%s), and the next round "
-            "prepared after it releases them with its cards." % (head, link),
+            "prepared after it releases them with its cards.%s" % (head, link, also),
         }
     return {
         "count": n,
         "new": new,
         "sign": {"bank": "the claims bank"},
         "line": "%s: once a physician signs those claims in the claims bank, a later round "
-        "releases them with its cards." % head,
+        "releases them with its cards.%s" % (head, also),
     }
