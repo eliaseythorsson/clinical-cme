@@ -37,4 +37,5 @@ card-todo-*.jsonl
 *_settled.jsonl
 *.ai.jsonl
 _rows/
+_records/
 _index/

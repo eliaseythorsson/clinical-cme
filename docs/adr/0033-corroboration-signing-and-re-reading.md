@@ -1,5 +1,7 @@
 # Who may corroborate and sign a claim, how often rounds read claims again, and the inbox
 
+_ADR 0044 (2026-12-24) says which of these rules hold for a bank of one's own; the inbox and its guards do not._
+
 ADR 0032 set out a public claims bank in which a claim was corroborated only by a session on another learner's account and signed only by a physician other than the one whose session wrote it, and in which a signature was final. The first night of claims first (#394, #408) showed what that meant with one learner: nothing could ever be corroborated or signed, so every claim from the bank stayed teach-only and the author ignored it. The owner decided on 2026-12-14, in a grilling session, to replace those rules.
 
 ## Decision
@@ -104,3 +106,15 @@ ADR 0032 set out a public claims bank in which a claim was corroborated only by 
 - **A rejected claim stays out.** A round prepared before the entry can bring the claim back, on a new card or as a rewrite of the very card. A card carries when his entries (`claims_read`) and the bank (`claims_bank`) had been read for it. At every visit the deck sets aside a card whose preparation knew neither his Wrong, while it is his last word on the claim, nor his edit of the words it still says; its summary names those claims, so that a save holds such a card back. A plain signature sets nothing aside. He can bring back any card set aside so, but one on a claim he last marked wrong.
 - **An edit corrects the card at once.** A changed answer starts the card again, as a rewrite does; the same answer keeps its schedule. Other cards on a claim whose words changed are set aside for a rewrite, since only the owner can say whether their text still holds; he may bring one back. A card marked UNSIGNED and corrected with its claim is not in doubt for that edit.
 - Considered: matching older cards to claims by their text (a near match would put a signature on a claim he did not read); writing the deck's entries into the signing page (a page cannot write another's database); taking the UNSIGNED mark off at the tap (the engine alone takes it off, once every claim it waited for is signed); naming the deck by its id in the public bank repository, as the inbox and the signing page are (those two are the bank's own, the deck is his learning record and can be made anew: it is found by its title among his own pages).
+
+## Amendment (2026-12-24, #794 with #793: a claim says what kind of document it comes from)
+
+Adds to the decision; it replaces no rule on what a claim may do (`claim_uses` is unchanged).
+
+- **Three fields, all optional.** `type`: guideline, product text, trial, systematic review, review or teaching. `rests_on`: the studies and guidelines the statement itself cites, by DOI, PubMed id or tag, an empty list when the source cites none; left out means not known. `endorsed`: a physician chose the document for the library. A claim without them is valid and reads as before, and never counts as endorsed or as independent of another.
+- **The type decides the tier.** Guideline and product text are tier 1, trial and systematic review 2, review and teaching 3; a claim whose type and tier do not fit is refused by the one entry check that every route into the bank runs. A tier 3 source of no such type (a society page, an open textbook) leaves the type out.
+- **`endorsed` is the bank's own**, as `signed` is: a submission that holds it is refused.
+- **What rests on a tier 3 claim says "Expert opinion" and names the source**, signed or not: a signature says that the claim is what the source says, not that the source is more than an opinion. The engine writes the mark from the claims: at the end of each prepared block that cites such a claim (the key's own block included), and at the start of the source line on the back of a card, so an older page shows it too. A card that also rests on a guideline says "Expert opinion in part". Tier 1 and 2 carry no mark.
+- **The passage pass writes guideline claims only.** A document whose record gives another type, or one that could not be told, gives no claims and is listed. A document with no type is taken for a guideline because a decision point cites its tag (every document of today's libraries); the tags `no guideline` and `expert review` do not count.
+- **An older engine** knows none of the three fields: it refuses a whole bank file that holds one, and its message says how to go on without that sub-topic's claims. So nothing writes them into a bank by itself yet; the pass does so only for a document whose record has a type.
+- Not covered: what the examiner writes live from a page it read while grading; a round prepared by an older engine, whose evidence file names no tier; cards already in a deck.

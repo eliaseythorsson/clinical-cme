@@ -514,6 +514,20 @@ def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     )
 
 
+def test_copytest_refuses_a_cut_off_whose_sign_is_lost_on_its_page(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    lib, _, text, meta = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    doc = meta["docs"][0]
+    said = "Sprockets are halved where the oil count is under 30."
+    c = claim("WID-01a#1", said, 3, doc["source"], doc["url"])
+    for sign, refused in (("\ufffd", True), ("<", False)):
+        lib.pages(doc["doc"])[2] = "The dose is halved at a count %s 30 of oil." % sign
+        ((_, faults, _),) = pc.copytest_point(lib, "WID-01a#1", meta, text, [c])
+        assert any("the sign before 30 on page 3" in f for f in faults) is refused
+
+
 def two_point_batch(tmp_path):
     """A library of one guideline with two points gathered, and one good claim for the first."""
     ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]

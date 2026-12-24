@@ -342,3 +342,7 @@ def test_the_library_workflow_downloads_the_format_beside_the_scripts():
     rel = os.path.relpath(os.path.join(ENGINE, "library_format.py"), root).replace(os.sep, "/")
     assert "-o /tmp/library_format.py" in workflow and "/main/" + rel in workflow
     assert ei.FORMAT_URL in workflow
+
+
+def test_a_library_document_and_a_claim_have_the_same_types_and_tiers():
+    assert cme.LIBRARY_TYPES == cme.CLAIM_TYPES
