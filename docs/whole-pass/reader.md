@@ -14,7 +14,7 @@ point; `grep` it.
 
     {"point": "CARD-01c#2", "statement": "...", "kind": "dose", "page": 31, "about": ["ticagrelor"]}
 
-Then run the check your brief names, mend every FAIL by rephrasing, until `0 failing`.
+Then run the check your brief names, mend every FAIL by rephrasing, until `0 failing`; look again at every note.
 
 **What earns a claim.** Anything an adult-hospital physician, of any medical specialty or on call,
 could act on or be taught: recommendations for and against, indications, contraindications, doses,
