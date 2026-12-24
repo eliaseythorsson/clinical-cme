@@ -191,6 +191,8 @@ def test_tables_wait_for_the_text_of_their_document(own, tmp_path, capsys):
         ["remote", "set-url", "origin", "https://github.com/someone/unknown"],
         ["remote", "set-url", "origin", "https://elsewhere.example/someone/hidden"],
         ["remote", "remove", "origin"],
+        ["config", "remote.pushDefault", "https://github.com/someone/open"],
+        ["config", "branch.main.pushRemote", "https://github.com/someone/open"],
     ],
 )
 def test_nothing_is_filed_where_github_does_not_say_private(own, capsys, way):
@@ -210,6 +212,38 @@ def test_a_folder_inside_a_private_clone_is_no_bank(own, capsys):
     (own.bank_dir / "inner").mkdir()
     with pytest.raises(SystemExit, match="no clone"):
         close(own, capsys, "--bank", own.bank_dir / "inner")
+
+
+def test_git_answers_for_the_folder_it_is_asked_about(own, tmp_path, monkeypatch, capsys):
+    git(tmp_path, "init", "-q", "other")
+    git(tmp_path / "other", "remote", "add", "origin", "https://github.com/someone/hidden")
+    git(own.bank_dir, "remote", "set-url", "origin", "https://github.com/someone/open")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other" / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(own.bank_dir))
+    settled(own, PLAIN)
+    with pytest.raises(SystemExit, match="private"):
+        close(own, capsys)
+
+
+def test_claims_that_lie_in_another_place_are_not_written_to(own, tmp_path, capsys):
+    settled(own, PLAIN)
+    shutil.move(str(own.bank_dir / "claims"), str(tmp_path / "elsewhere"))
+    (own.bank_dir / "claims").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(SystemExit, match="another place"):
+        close(own, capsys)
+    (own.bank_dir / "claims").unlink()
+    shutil.move(str(tmp_path / "elsewhere"), str(own.bank_dir / "claims"))
+    git(own.bank_dir / "claims", "init", "-q")
+    with pytest.raises(SystemExit, match="another place"):
+        close(own, capsys)
+
+
+def test_a_private_repository_that_is_no_bank_is_refused(own, capsys):
+    settled(own, PLAIN)
+    assert close(own, capsys)[0] == 0
+    (own.bank_dir / "check.py").unlink()
+    with pytest.raises(SystemExit, match="no claims bank"):
+        file(own)
 
 
 # ---------------------------------------------------------------- the reviewers' readings
@@ -243,6 +277,7 @@ def test_a_verdict_changed_afterwards_is_no_agreement(own, capsys):
         ({"statement": BETTER}, None, 0),
         ({"statement": BETTER}, ["w7", "w7"], 1),
         ({"point": "WID-01a"}, None, 2),
+        ({"kind": "threshold"}, None, 0),
         ({"page": 1}, None, 0),
     ],
 )
@@ -257,3 +292,59 @@ def test_a_corrected_claim_counts_only_who_agreed_with_it_as_it_stands(own, caps
     assert file(own) == 0
     (claim,) = in_bank(own)
     assert claim["standing"] == ("corroborated" if n else "checked")
+
+
+def test_a_dose_changed_by_hand_after_its_review_was_read_by_nobody(own, capsys):
+    settled(own, DOSE)
+    path = "final/D000-01.1.jsonl"
+    row = own.rows(path)[0]
+    own.write(path, [dict(row, statement=row["statement"].replace("5 mg", "50 mg"))])
+    assert close(own, capsys)[1]["readings"] == 0
+    assert file(own) == 0 and in_bank(own)[0]["standing"] == "checked"
+
+
+@pytest.mark.parametrize("agreed, n", [(None, 0), (["w7"], 1)])
+def test_an_added_dose_counts_only_who_agreed_with_it(own, capsys, agreed, n):
+    settled(own, PLAIN)
+    new = dict(own.finals()[0], id="whl-0123456789abcdef", kind="dose", statement=BETTER)
+    own.write("amend.jsonl", [dict({"doc": "D000", "new": new}, agreed=agreed)])
+    assert close(own, capsys)[1]["readings"] == n
+
+
+@pytest.mark.parametrize("what", ["agreed", "keep", "A", "T", "S"])
+def test_every_change_of_what_is_filed_opens_a_closed_batch(own, capsys, what):
+    settled(own, DOSE)
+    cid = own.finals()[0]["id"]
+    own.write("amend.jsonl", [{"id": cid, "to": {"statement": BETTER}}])
+    assert close(own, capsys)[0] == 0
+    if what in ("agreed", "keep"):
+        value = ["w7"] if what == "agreed" else True
+        own.write("amend.jsonl", [{"id": cid, "to": {"statement": BETTER}, what: value}])
+    elif what == "A":
+        own.votes(1, "A", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": BETTER}})
+    else:
+        own.write("rev/D000.%s.jsonl" % what, [{"sheet": "0" * 12}])
+    with pytest.raises(SystemExit, match="changed"):
+        file(own)
+
+
+def test_a_trial_that_files_fewer_on_a_changed_bank_stays_open(own, monkeypatch, capsys):
+    settled(own, DOSE)
+    real, seen = trial.once, []
+
+    def once(*args, **more):
+        n, *rest = real(*args, **more)
+        seen.append(1)
+        return (dict(n, claims=n["claims"] - (len(seen) == 2)), *rest)
+
+    monkeypatch.setattr(trial, "once", once)
+    code, got = close(own, capsys)
+    assert code == 1 and not got["closed"] and got["problems"] == 0
+
+
+def test_the_readings_of_a_claim_written_in_two_parts_are_those_of_its_page(own, monkeypatch):
+    claim = dict(DOSE, id="whl-0123456789abcdef", locator="p. 2")
+    read = {"u1": [(claim, "a" * 32)], "u2": [(dict(claim, locator="p. 9"), "b" * 32)]}
+    monkeypatch.setattr(filing, "readers", lambda folder, unit: read[unit])
+    got = filing.readings_of(str(own.folder), ["u1", "u2"], [claim], {}, [])
+    assert got == {claim["id"]: ["a" * 32]}
