@@ -144,7 +144,7 @@ page; only the learner's own export (a full backup) holds it.
 verdict (`commands/testing-note.md`).
 
 `cards_waiting`: held back for a signature (`commands/save.md`); `cards_unsigned`: released on a
-figure nobody has signed; `cards_reread`: on a figure to be read a second time; `figure_forms`: digests of what rounds read of figures in bank claims (#840); `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
+figure nobody has signed; `cards_reread`: on a figure to be read a second time; `figure_forms`: what rounds read of figures in bank claims, a digest until two agree (#840); `cards_to_sign`: released on claims nobody has signed (`deck.md` §7).
 `blueprint_file`: the digest of the `data/blueprint.json` last written.
 
 `cards` (kept from the first `save` that releases a card citing a guideline, issue #108;

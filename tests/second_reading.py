@@ -49,7 +49,10 @@ def forms_of(claims):
 def agreed_by_two(*claims):
     """The ledger's `figure_forms` of claims two readers' forms agree on."""
     st = {}
-    rows = [(c["id"], c, cme.reading_digest(c, reading_of(c)), [":writer", ""]) for c in claims]
+    rows = [
+        (c["id"], c, cme.reading_digest(c, reading_of(c)), [":writer", ""], reading_of(c))
+        for c in claims
+    ]
     assert all(r[2] for r in rows), "the form of a test's claim is not what it says"
     cme.note_figure_forms(st, "S0000", rows, cme.parse_date("2026-12-01"))
     return st["figure_forms"]

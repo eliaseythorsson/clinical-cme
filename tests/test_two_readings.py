@@ -488,13 +488,20 @@ def test_a_claim_without_its_writers_form_has_one_reading(tmp_path):
 @pytest.mark.parametrize(
     "card, stated",
     [
-        ("Stop widgetol when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("Stop widgetol in adults when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("Stop widgetol in {{c1::adults}} when the torque is > 5.5 mmol/L.", True),
+        ("Stop widgetol when the torque is above {{c1::5.5 mmol/L}}.", False),  # nobody named
+        ("Stop widgetol in children when the torque is above {{c1::5.5 mmol/L}}.", False),
+        ("Stop widgetol in adults when the torque is less than {{c1::5.5 mmol/L}}.", False),
+        ("Stop widgetol in adults when the torque is above {{c1::55 mmol/L}}.", False),
+        ("Stop widgetol in adults when the torque is above {{c1::six mmol/L}}.", False),
+        ("Stop widgetol in adults with a high torque, over {{c1::sixty}}.", False),
         ("Stop widgetol when the torque is above {{c1::6.5 mmol/L}}.", False),
         ("Stop widgetol when the torque is below {{c1::5.5 mmol/L}}.", False),
         ("Stop widgetol when the torque is above {{c1::5.5 mg/L}}.", False),
         ("Stop widgetol at a torque of {{c1::5.5 mmol/L or more}}.", False),
         ("Stop widgetol {{c1::daily}} when the torque is above 5.5 mmol/L.", False),
-        ("A 2025 text: watch IL-6 when the torque is above {{c1::5.5 mmol/L}}.", True),
+        ("A 2025 text: watch IL-6 in adults when the torque is above {{c1::5.5 mmol/L}}.", True),
     ],
 )
 def test_a_card_says_no_other_figure_than_its_claim(tmp_path, card, stated):
@@ -510,10 +517,144 @@ def test_a_card_says_no_other_figure_than_its_claim(tmp_path, card, stated):
     assert v["verdict"] == "waiting" and bool(v.get("unsigned")) is stated
 
 
+DOSE = "Give widgetol 5 mg once daily to adults."
+
+
+def held_to(statement, kind="dose", signed=False):
+    """What a card on a claim that says `statement` is held to: by the form two readers gave of it,
+    or as a physician signed it."""
+    c = new_claim("qc1", kind=kind, statement=statement)
+    if signed:
+        return cme.claim_holds(dict(c, standing="signed"), None)
+    return cme.claim_holds(c, reading_of(c))
+
+
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize(
+    "claimed, card",
+    [
+        (DOSE, "Give widgetol ten mg once daily to children."),
+        (DOSE, "Give widgetol 5 mg once daily to children."),
+        (DOSE, "Give widgetol 5 mg once daily."),
+        (DOSE, "Give widgetol 5 mg per kg once daily to adults."),
+        (DOSE, "Give widgetol up to 5 mg once daily to adults."),
+        (DOSE, "Give widgetol 5 mg twice daily to adults."),
+        (DOSE, "Give widgetol 5 mg to adults."),
+        (DOSE, "Give widgetol 50 mg once daily to adults."),
+        (DOSE, "Give a tenth of 5 mg once daily to adults."),
+        (DOSE, "The highest dose of widgetol is 5 mg once daily in adults."),
+        (DOSE, "Give widgetol 5 mg once daily with breakfast and supper to adults."),
+        (DOSE, "Give widgetol 5 mg once daily to adults, in smokers."),
+        (DOSE, "Give widgetol 5 mg once daily to adults hospitalised with pneumonia."),
+        (DOSE, "Do not give widgetol 5 mg once daily to adults with asthma."),
+        ("Give widgetol 5 mg twice daily to adults.", DOSE),
+        ("Give widgetol 5 mg/kg once daily to adults.", DOSE),
+        ("Give adults up to 40 mg.", "Give adults more than 40 mg."),
+        ("Give adults up to 40 mg.", "Give adults 40 mg."),
+    ],
+)
+def test_no_card_of_the_reviews_goes_by_its_claim(claimed, card, signed):
+    held = held_to(claimed, signed=signed)
+    assert held and cme.text_holds([claimed], held, strict=True)
+    assert not cme.text_holds([card], held, strict=True)
+
+
+def test_a_claim_without_a_figure_holds_none():
+    held = held_to("Widgets are tuned by hand.", kind="recommendation")
+    for said in (
+        "50 mg twice daily",
+        "at least three",
+        "more than two",
+        "aged sixty or over",
+        "50",
+    ):
+        assert not cme.text_holds(["Give widgetol %s." % said], held, strict=True), said
+        assert not cme.text_holds(["Give widgetol %s." % said], [], strict=True), said
+    assert cme.text_holds(["Tune widgets by hand."], held, strict=True)
+
+
+def test_a_figure_the_rule_asks_no_second_reading_of_is_still_its_claims():
+    held = held_to("About 10% of adults hum after 5 years.", kind="epidemiology")
+    assert cme.text_holds(["About 10% of adults hum."], held, strict=True)
+    for other in (
+        "About 12% of adults hum.",
+        "About 10% of children hum.",
+        "10% hum after 5 months.",
+    ):
+        assert not cme.text_holds([other], held, strict=True), other
+
+
+def with_card(folder, cloze, statement=DOSE, key=None):
+    """The evidence file of a round whose first card says `cloze` on a dose read twice; `key`: what
+    the key's prose says of it."""
+    folder.mkdir(exist_ok=True)
+    c = with_form(new_claim("qc1", kind="dose", statement=statement))
+    compose_one_card(folder / "f", [c])
+    kit = folder / "f" / "kit_questions.md"
+    text = kit.read_text(encoding="utf-8")
+    (old, *_) = [x for x in text.splitlines() if "{{c1::" in x]
+    kit.write_text(text.replace(old, "cloze: " + cloze, 1), encoding="utf-8")
+    if key:
+        sealed = folder / "f" / "sealed_questions.md"
+        said = sealed.read_text(encoding="utf-8")
+        assert "Tune it [qc1, qc2]." in said
+        sealed.write_text(said.replace("Tune it [qc1, qc2].", key), encoding="utf-8")
+    out = cme.checks_compose(str(folder / "f"), {}, "2026-12-13")
+    return out, (folder / "f" / "evidence_questions.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "key, marked",
+    [
+        (DOSE[:-1] + " [qc1].", 0),
+        ("Tune it by hand [qc2]. " + DOSE[:-1] + " [qc1].", 0),
+        ("Give widgetol 50 mg once daily to adults [qc1].", 1),
+        ("Give widgetol 5 mg once daily to children [qc1].", 1),
+        ("Give widgetol 5 mg once daily [qc1].", 1),
+        (DOSE[:-1] + " [qc2].", 1),  # cited to a claim that states no figure
+        ("Give widgetol 50 mg once daily to adults. Tune it [qc1, qc2].", 1),  # cited to none
+    ],
+)
+def test_a_key_that_says_another_figure_than_its_claim_keeps_its_mark(tmp_path, key, marked):
+    out, text = with_card(tmp_path / "k", "Widgets are tuned by {{c1::hand}}.", key=key)
+    assert out["keys_not_signed"] == marked and (KEY_REFUSED in text) is bool(marked)
+
+
+def test_a_card_on_a_claim_without_a_figure_waits_with_the_one_it_states(tmp_path):
+    _, text = with_card(tmp_path / "c", "Tune widgets {{c1::50 mg}} twice daily.", "Tune by hand.")
+    v = cme.card_verdict(text, "widget/tuning/0")
+    assert v["verdict"] == "waiting" and not v.get("unsigned")
+
+
+@pytest.mark.parametrize("standing", ["checked", "corroborated", "signed"])
+def test_a_waiting_card_is_judged_by_its_own_text_at_every_preparation(tmp_path, standing):
+    """The second MUST of the third review: it waited because its figure is not its claim's, and the
+    next preparation asked only after the claim."""
+    bank = bank_of(dose(standing, statement=DOSE))
+    st = {"figure_forms": agreed_by_two(dose(statement=DOSE))}
+    for cloze, goes in (
+        ("Give widgetol {{c1::50 mg}} once daily to adults.", False),
+        ("Give widgetol {{c1::5 mg}} once daily to children.", False),
+        ("Give widgetol {{c1::5 mg}} once daily to adults.", True),
+    ):
+        held = one(made="2026-12-19", reread=True)
+        held["card"] = dict(held["card"], cloze=cloze)
+        now = dict(st, cards_waiting=[held])
+        for _ in range(2):  # and at the one after it
+            counts, doc = judged(tmp_path, bank, now, claims_signing=None, unsigned_cards=False)
+            assert bool(doc["facts"] or doc.get("unsigned")) is goes, cloze
+            assert counts.get("unlike", 0) == (not goes)
+            cme.settle_unsigned_cards(now, doc, DAY)
+            (left,) = now["cards_waiting"]
+            assert ("unsigned_ok" in left) is (goes and standing != "signed")
+
+
 def test_the_checker_is_given_neither_the_form_nor_a_way_to_read_it(tmp_path):
     folder = folder_with(tmp_path, [with_form(new_claim("qc1", kind="threshold", statement=CUT))])
     (row, *_) = cme.checks_to_read(folder, "sealed_questions.md")
-    assert row["id"] == "qc1" and "reading" not in row and len(row["form_id"]) == 16
+    assert (
+        row["id"] == "qc1" and "reading" not in row and row["form_id"] == 1
+    )  # a count: nothing to try a guess against
 
 
 def test_a_form_the_writer_changes_after_the_check_is_read_again(tmp_path):
@@ -540,7 +681,7 @@ def test_two_later_readers_make_up_for_a_claim_nobodys_form_is_kept_of():
     st, sound = {}, cme.reading_digest(c, AGREES)
 
     def noted(sid, digest, readers=("",)):
-        cme.note_figure_forms(st, sid, [("b1", c, digest, list(readers))], DAY)
+        cme.note_figure_forms(st, sid, [("b1", c, digest, list(readers), AGREES)], DAY)
         return cme.figures_agreed(st, c)
 
     assert not cme.figures_agreed(st, c) and cme.waits_to_be_signed(st, c)
@@ -548,11 +689,14 @@ def test_two_later_readers_make_up_for_a_claim_nobodys_form_is_kept_of():
     assert noted("S0001", sound) is False  # the round prepared again is no second reader
     assert cme.forms_before(st, "S0001") == {} and cme.forms_before(st, "S0002") == {"b1": sound}
     assert noted("S0002", "another") is False  # it reads otherwise: anew from here
-    assert noted("S0003", sound) is False and noted("S0004", sound) is True
+    assert noted("S0003", sound) is False
+    # one reader's form is not to be read in the ledger: the next one is its second
+    assert "5.5" not in json.dumps(st) and cme.kept_reading(st, c) is None
+    assert noted("S0004", sound) is True and cme.kept_reading(st, c) == AGREES
     assert not cme.figures_agreed(st, dict(c, statement=CUT.replace("5.5", "6.5")))
     assert cme.waits_to_be_signed(dict(st, config={"signed_only": True}), c)
     assert noted("S0005", sound, (":writer", "")) is True
-    assert CUT not in json.dumps(st) and "5.5" not in json.dumps(st)
+    assert CUT not in json.dumps(st)
 
 
 def test_the_author_is_told_which_forms_do_not_fit(tmp_path):

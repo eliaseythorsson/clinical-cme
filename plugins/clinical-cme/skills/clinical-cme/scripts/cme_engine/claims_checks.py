@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .card_readings import card_holds
 from .cards import (
     CARD_CLAIM_FIELDS,
     CARD_CLAIMS_HEAD,
@@ -55,6 +56,7 @@ from .lint import (
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     block_id,
+    block_sentences,
     citation_ids,
     folder_claim_statements,
     key_prose,
@@ -65,14 +67,16 @@ from .lint import (
 )
 from .readings import (
     READING_DIFFERS,
-    figures_stated,
+    READING_NAMES_MAX,
+    claim_holds,
     reading_digest,
     reading_problem,
     reading_text,
+    text_holds,
 )
 from .round_text import BANK_RE, key_id, present_blocks
 from .subjects import subject_list
-from .utilities import die, iso, read_text
+from .utilities import die, iso, read_text, save_json
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 
 # ---------------------------------------------------------------- the three checks (issue #404)
@@ -396,17 +400,36 @@ def checks_to_read(folder, sealed, bank=None):
         {k: c[k] for k in keep if k in c and k not in ("standing", "checked")} for c in new + again
     ]
     for row, c in zip(out, new):
-        form = _form_id(c)
+        form = _form_no(folder, c, add=True)
         if form:  # never the form itself: the checker is a second reader of it (#840)
             row[FORM_ID] = form
     return out
 
 
-FORM_ID = "form_id"  # on a list's row: the digest of the form the claim's writer filled in
+FORM_ID = "form_id"  # on a list's row: which of the part's forms its writer had filled in (a count)
+CHECKS_FORMS = "claims_forms.json"  # the engine's: the digests of the forms, in the order counted
 
 
 def _form_id(claim):
     return reading_digest(claim, claim.get("reading")) if claim.get("reading") else None
+
+
+def _form_no(folder, claim, add=False):
+    """The number the checker's list gives the form of the author's `claim` (FORM_ID): it says that a
+    form was changed since, and nothing a guess at the form could be tried against. None without a
+    sound form, 0 for one no list has given (`add`: it is counted now)."""
+    form, path = _form_id(claim), os.path.join(folder, CHECKS_FORMS)
+    if not form:
+        return None
+    try:
+        known = json.loads(read_text(path)) if os.path.isfile(path) else []
+    except ValueError:
+        known = []
+    known = known if isinstance(known, list) else []
+    if form not in known and add:
+        known.append(form)
+        save_json(known, path)
+    return known.index(form) + 1 if form in known else 0
 
 
 # ---- what the helpers are given
@@ -480,11 +503,11 @@ def _checks_given(folder, sealed, first):
     return out
 
 
-def _checked_as(claim):
-    """What a verdict on a claim is a verdict of."""
+def _checked_as(claim, form=None):
+    """What a verdict on a claim is a verdict of; `form`: _form_no of the claim in use."""
     return [
         claim.get(k) for k in ("statement", "kind", "tier", "source", "url", "locator", "anchor")
-    ] + [claim.get(FORM_ID) or _form_id(claim)]
+    ] + [claim.get(FORM_ID) if form is None else form]
 
 
 def _worse(a, b):
@@ -515,7 +538,9 @@ def checks_read(folder, sealed, used, helpers=True, forms=None):
             if not isinstance(cid, str) or x.get("verdict") not in CHECK_VERDICTS:
                 continue
             if given is not None and not (
-                given.get(cid) and cid in used and _checked_as(given[cid]) == _checked_as(used[cid])
+                given.get(cid)
+                and cid in used
+                and _checked_as(given[cid]) == _checked_as(used[cid], _form_no(folder, used[cid]))
             ):
                 continue
             out[cid] = _second_reading(
@@ -560,9 +585,9 @@ def checks_clear(folder):
                 path = checks_file(folder, kind, sealed, first=first)
                 if os.path.isfile(path):
                     os.remove(path)
-    found = os.path.join(folder, CLAIMS_FOUND_FILE)
-    if os.path.isfile(found):
-        os.remove(found)
+    for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS):
+        if os.path.isfile(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
 
 
 def checks_listed(folder, sealed):
@@ -808,7 +833,9 @@ def _card_source(cited, others):
     return "%s — %s" % (where if len(where) <= room else where[: room - 1] + "…", url)
 
 
-def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
+def _card_line(card, ids, claims, status, uses, flagged, today, waits=None, held_to=None):
+    """A card's verdict line. `held_to`, {claim id: readings.claim_holds}: a card that states a figure
+    or patients none of its claims holds waits, whatever its claims may do (#840)."""
     fact = card.get("fact")
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
@@ -844,6 +871,14 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             "- %s | dropped | the item check found it beyond its claims | tried: claims check"
             % fact
         )
+    holds = card_holds(card, [x for cid in ids for x in (held_to or {}).get(cid, [])])
+    if not holds and not unsigned:
+        if len(held) < len(ids):
+            return (
+                "- %s | dropped | it states a figure or patients that no claim of it holds | tried: "
+                "claims check" % fact
+            )
+        unsigned = held  # judged again by its own text at each preparation (claims_cards_signed)
     c = claims.get(waits_for or ids[0]) or {}
     src = c.get("source") if isinstance(c.get("source"), dict) else {}
     year = src.get("year")
@@ -859,9 +894,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None):
             ", ".join(dict.fromkeys(unsigned)),
             ", ".join(dict.fromkeys(held)),
         )
-        text = CLOZE_RE.sub(r"\2", "%s %s" % (card.get("cloze"), card.get("context") or ""))
-        said = [str((claims.get(cid) or {}).get("statement") or "") for cid in ids]
-        if may_go and figures_stated(text, said):  # its own figures are the ones read twice (#840)
+        if may_go and holds:
             line += " | %s" % UNSIGNED_OK
     return line
 
@@ -928,7 +961,15 @@ def _card_replaces_mark(card, ids, claims, signed_ids):
 
 
 def checks_compose(
-    folder, plan, today, revised=False, signing=False, signed_only=False, helpers=True, forms=None
+    folder,
+    plan,
+    today,
+    revised=False,
+    signing=False,
+    signed_only=False,
+    helpers=True,
+    forms=None,
+    kept=None,
 ):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
@@ -936,7 +977,8 @@ def checks_compose(
     (`revised`), on a re-check not begun or not whole, and a teaching sentence the re-check still
     finds is taken out of the kit (checks_cut). `signing`: the learner has a signing page, so each
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
-    checks_uses; `helpers`, `forms`: as in checks_read. A claim read in both parts counts by its worse
+    checks_uses; `helpers`, `forms`: as in checks_read; `kept`: {claim id: the form two earlier
+    readers gave of a bank claim} (readings.kept_readings). A claim read in both parts counts by its worse
     verdict. Returns the counts, never content."""
     bank = checks_bank_claims(folder)
     parts = [
@@ -992,6 +1034,8 @@ def checks_compose(
     claims = dict(bank, **{c["id"]: c for c in all_new})
     signed_ids = {cid for cid, c in bank.items() if c.get("standing") == "signed"}
     signed_ids -= {c["id"] for c in all_new}
+    held_to = _held_to(claims, verdicts, kept or {}, signed_ids, {c["id"] for c in all_new})
+    held_to.update(dict.fromkeys(clashes, []))
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -1020,6 +1064,7 @@ def checks_compose(
             waits,
             signed_ids,
             signing,
+            held_to,
         )
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
@@ -1148,6 +1193,7 @@ def _compose_part(
     waits=None,
     signed_ids=(),
     signing=False,
+    held_to=None,
 ):
     """One part's evidence file, its counts added to `out`."""
     cut, kept = checks_cut(folder, sealed) if revised else (set(), 0)
@@ -1218,7 +1264,7 @@ def _compose_part(
             "**Note:** " + settle[why],
             "",
         ]
-    findings = _findings(folder, sealed, claims, uses, status, cited, revised)
+    findings = _findings(folder, sealed, claims, uses, status, cited, revised, held_to or {})
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
         if any(status.get(cid, ("",))[0] == "changed" for cid in ids):
@@ -1259,7 +1305,9 @@ def _compose_part(
         for card in cards:
             ids = citation_ids("[%s]" % (card.get("claims") or ""))
             flagged = card.get("fact") in flagged_cards
-            lines.append(_card_line(card, ids, claims, status, uses, flagged, today, waits))
+            lines.append(
+                _card_line(card, ids, claims, status, uses, flagged, today, waits, held_to)
+            )
             verdict = card_verdict(lines[-1], card.get("fact"))["verdict"]
             if verdict == "verified" and _card_replaces_mark(card, ids, claims, signed_ids):
                 plan[CARDS_GATED_KEY][card_digest(card)] = ids
@@ -1295,10 +1343,42 @@ def _compose_part(
     return "\n".join(lines)
 
 
-def _findings(folder, sealed, claims, uses, status, cited, revised=False):
+def _held_to(claims, verdicts, kept, signed_ids, new):
+    """{claim id: what a card or a key's sentence on it is held to} (readings.claim_holds): the form
+    this round's readers agreed on, or earlier rounds' (`kept`), or the statement a physician
+    signed."""
+    out = {}
+    for cid, c in claims.items():
+        v, reading = verdicts.get(cid) or {}, None if cid in new else kept.get(cid)
+        if v.get("verdict") == "confirmed" and not v.get("one_reading") and v.get("reading"):
+            theirs = c.get("reading") if isinstance(c.get("reading"), dict) else {}
+            names = [r.get("names") for r in (v["reading"], theirs)]
+            names = [x for n in names if isinstance(n, list) for x in n]
+            reading = dict(v["reading"], names=names[:READING_NAMES_MAX])
+        out[cid] = claim_holds(
+            dict(c, standing="signed" if cid in signed_ids else "checked"), reading
+        )
+    return out
+
+
+def _key_beyond(prose, held_to):
+    """The first sentence of a key's prose that states a figure or patients that no claim it cites
+    holds (#840), or None; a sentence that cites none is held to the key's claims."""
+    every = citation_ids(prose)
+    for sentence in block_sentences(prose) if every else ():
+        ids = citation_ids(sentence)
+        said = re.sub(r"\bQ\d+\b", " ", strip_citations(sentence))
+        held = [x for cid in ids or every for x in held_to.get(cid, [])]
+        if not text_holds([said], held, strict=bool(ids)):
+            return sentence
+    return None
+
+
+def _findings(folder, sealed, claims, uses, status, cited, revised=False, held_to=None):
     """The part's findings: the item checker's lines, then what the engine finds itself (a key on
-    a claim a round may not key on; a claim id where the learner reads; after the one revision, a
-    key's sentence with a word of rank or comparison its claims do not hold, which the lint no
+    a claim a round may not key on, or one that states another figure than its
+    claims; a claim id where the learner reads; after the one
+    revision, a key's sentence with a word of rank or comparison its claims do not hold, which the lint no
     longer stops on, issue #423), each once."""
     found, seen = [], set()
 
@@ -1324,6 +1404,7 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
                 }
             )
     text = read_text(os.path.join(folder, sealed))
+    prose = key_prose(text)
     for kid, ids in checks_key_claims(text).items():
         for cid in ids:
             u = uses.get(cid)
@@ -1346,6 +1427,19 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
                     }
                 )
                 break
+        else:
+            beyond = _key_beyond(prose.get(kid) or "", held_to or {})
+            if beyond:
+                add(
+                    {
+                        "kind": "teach_only_key",
+                        "item": kid,
+                        "block": "%s model" % kid,
+                        "sentence": strip_citations(beyond),
+                        "note": "its figure or its patients are not all as a claim it cites has them: "
+                        "prepared, and taught as expert opinion",
+                    }
+                )
     if revised:
         for kid, sentence, words in key_rank_sentences(text, folder_claim_statements(folder) or {}):
             add(
@@ -1621,7 +1715,7 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=
 
 
 def checks_forms(folder, helpers=True, forms=None):
-    """[(the claim's id in the bank, the claim, the digest, its readers)] for readings.py's
+    """[(the claim's id in the bank, the claim, the digest, its readers, the form)] for readings.py's
     note_figure_forms: each figure claim the checker confirmed with a sound form. The readers: ""
     the checker, ":writer" the author when his form is the same."""
     out, used = {}, checks_used(folder)
@@ -1635,5 +1729,5 @@ def checks_forms(folder, helpers=True, forms=None):
             if digest:
                 mine = cid in new
                 readers = [":writer"] if mine and digest == _form_id(c) else []
-                out[checks_claim_id(c) if mine else cid] = (c, digest, readers + [""])
+                out[checks_claim_id(c) if mine else cid] = (c, digest, readers + [""], v["reading"])
     return [(cid,) + row for cid, row in out.items()]

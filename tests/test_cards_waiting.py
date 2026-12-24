@@ -52,7 +52,7 @@ def entry(fact, rnd_id="S0000", signed=None, **card):
                 "subtopic": "WID-01a",
                 "tags": ["WID-01"],
                 "context": "When a widget hums.",
-                "cloze": "Tune a humming widget every {{c1::7}} days.",
+                "cloze": "{{c1::Colchicine}} is cleared in part by CYP3A4.",
                 "source": "Widget society, Widget handbook",
                 "date": "2025",
                 "guideline": None,
