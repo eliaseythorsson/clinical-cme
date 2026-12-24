@@ -654,3 +654,215 @@ def test_a_warning_leaves_out_no_word_that_the_front_has_too(front, warned, cont
     assert cme.card_holds(dict(card_on, context=""), said)
     assert cme.card_holds(dict(card_on, context=warned), said)
     assert not cme.card_holds(dict(card_on, context=context), said)
+
+
+# ---------------------------------------------------------------- a front keeps its claim's conditions
+
+
+CONDITIONS = [
+    (
+        "In suspected gout, adults are given widgetol 5 mg once daily by mouth with folic acid.",
+        ["In suspected gout, ", " by mouth", " with folic acid", "suspected "],
+    ),
+    ("Widgetol 5 mg is given to adults by slow infusion.", [" by slow infusion", " slow"]),
+    (
+        "Widgetol 5 mg is given to adults by slow infusion over 30 minutes.",
+        [" by slow infusion over 30 minutes"],
+    ),
+    (
+        "Give intravenous widgetol 5 mg once daily to adults after dialysis.",
+        [" intravenous", " after dialysis"],
+    ),
+    ("In adults with gout and croup, widgetol 5 mg is given.", [" and croup"]),
+    ("In suspected gout, give widgetol 5 mg, then 3 mg in croup.", ["In suspected gout, "]),
+]
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+@pytest.mark.parametrize(
+    "statement, left_out", [(s, x) for s, some in CONDITIONS for x in some], ids=str
+)
+def test_a_cards_front_leaves_out_no_condition_of_its_claim(how, statement, left_out):
+    """Each of these is all in the claim's words and order, and states another dose without them."""
+    assert left_out in statement
+
+    def goes(text):
+        blank = text.replace("5 mg", "{{c1::5 mg}}", 1)
+        return cme.card_holds({"cloze": blank, "context": "", "date": "2026"}, [(how, statement)])
+
+    assert goes(statement)
+    assert not goes(statement.replace(left_out, ""))
+
+
+def test_a_condition_left_out_by_two_equal_forms_holds_the_card():
+    said = "In suspected gout, adults are given widgetol 5 mg once daily by mouth."
+    claims = held(said, "adults", ("5", "", "mg", "once daily"))
+    front = {"context": "", "date": "2026"}
+    blank = said.replace("5 mg", "{{c1::5 mg}}")
+    assert cme.card_holds(dict(front, cloze=blank), claims)
+    moved = "Adults are given widgetol {{c1::5 mg}} once daily by mouth in suspected gout."
+    assert cme.card_holds(dict(front, cloze=moved), claims)
+    for left_out in ("In suspected gout, ", " by mouth"):
+        assert not cme.card_holds(dict(front, cloze=blank.replace(left_out, "")), claims)
+    # a key is of a patient whose conditions the question gives
+    assert cme.text_holds("Adults are given widgetol 5 mg once daily by mouth.", claims)
+
+
+GIVEN = "In adults, widgetol 5 mg is given once daily."
+
+
+@pytest.mark.parametrize("how", ["form", "signed", "read", "said"])
+@pytest.mark.parametrize(
+    "statement, text, goes",
+    [
+        (GIVEN, GIVEN, True),
+        (GIVEN, GIVEN.replace("is given", "should be given"), True),
+        (GIVEN, GIVEN.replace("is given", "may be given"), False),
+        (GIVEN, GIVEN.replace("is given", "can be given"), False),
+        (GIVEN, GIVEN.replace("is given", "must be given"), False),
+        (GIVEN.replace("is given", "may be given"), GIVEN, False),
+        (GIVEN.replace("is given", "may be given"), GIVEN.replace("is", "must be"), False),
+        (GIVEN.replace("is given", "may be given"), GIVEN.replace("is", "may be"), True),
+        (GIVEN.replace("is given", "must be given"), GIVEN.replace("is", "must be"), True),
+    ],
+)
+def test_a_cards_front_gives_its_advice_as_strongly_as_its_claim(how, statement, text, goes):
+    claims = [(how, statement)]
+    if how == "form":
+        claims = held(statement, "adults", ("5", "", "mg", "once daily"))
+        claims = claims or held(statement, "adults", ("5", "", "mg"), ("", "", "", "once daily"))
+        assert claims
+    on = {"cloze": text.replace("5 mg", "{{c1::5 mg}}"), "context": "", "date": "2026"}
+    assert cme.card_holds(on, claims) is goes
+
+
+def test_a_may_of_another_verb_is_not_the_advices():
+    """`because it can cause gout`, left out of the front."""
+    said = "Widgetol 5 mg is given to adults, because it can cause gout."
+    on = {"cloze": "Widgetol {{c1::5 mg}} is given to adults.", "context": "", "date": "2026"}
+    assert cme.card_holds(on, [("said", said)])
+
+
+@pytest.mark.parametrize(
+    "context, goes",
+    [
+        ("Increase the dose in croup.", False),
+        ("Increase the widgetol dose in croup.", False),
+        ("Increase widgetol dose in croup.", False),
+        ("Reduce the daily widgetol dose in croup.", False),
+        ("Reduce the low molecular weight widgetol dose in croup.", False),
+        ("The widgetol dose is reduced in croup.", False),
+        ("Reduce the dose of widgetol in croup.", False),
+        ("Widgetol reduces bleeding at any dose.", True),
+        ("Widgetol lowers the risk of a stroke.", True),
+        ("Widgetol reduces bleeding dose-dependently.", True),
+    ],
+)
+def test_another_dose_is_seen_with_the_drug_named_too(context, goes):
+    dosed = held(DOSE, "adults", ("5", "", "mg", "once daily"))
+    on = {"cloze": FITS, "context": context, "date": "2026"}
+    assert cme.card_holds(on, dosed) is goes
+    assert cme.card_holds(on, dosed + [("said", context)])  # a claim it cites says it
+
+
+def on_front(text):
+    return {"cloze": text.replace("5 mg", "{{c1::5 mg}}", 1), "context": "", "date": "2026"}
+
+
+ONCE = ("5", "", "mg", "once daily")
+WEEK = ("7", "", "days")
+
+
+@pytest.mark.parametrize(
+    "said, left_out, who, figures",
+    [
+        (
+            "Adults are given widgetol 5 mg once daily, up to 20 mg, with folic acid.",
+            ", with folic acid",
+            "adults",
+            [ONCE, ("20", "≤", "mg")],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days in suspected gout.",
+            " in suspected gout",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days with cardiac telemetry.",
+            " with cardiac telemetry",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults are given widgetol 5 mg once daily for 7 days by central line.",
+            " by central line",
+            "adults",
+            [ONCE, WEEK],
+        ),
+        (
+            "Adults with a clearance above 30 mL/min are given widgetol 5 mg once daily with folic acid.",
+            " with folic acid",
+            "adults with a clearance above 30 mL/min",
+            [("30", ">", "mL/min"), ONCE],
+        ),
+    ],
+)
+def test_a_claim_held_by_its_form_keeps_every_clause_whatever_its_figures(
+    said, left_out, who, figures
+):
+    """A dose claim often has its maximum, its duration or a limit of its patients beside the dose."""
+    claims = held(said, who, *figures)
+    assert cme.card_holds(on_front(said), claims)
+    assert left_out in said
+    assert not cme.card_holds(on_front(said.replace(left_out, "")), claims)
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+@pytest.mark.parametrize(
+    "said, cut",
+    [
+        ("Widgetol 5 mg is given to adults alongside sprocketol.", " alongside sprocketol"),
+        (
+            "Widgetol 5 mg is given to adults with gout alongside sprocketol.",
+            " alongside sprocketol",
+        ),
+        ("Widgetol 5 mg plus sprocketol is given to adults.", " plus sprocketol"),
+        ("Give adults widgetol 5 mg plus sprocketol.", " plus sprocketol"),
+        ("Give adults widgetol 5 mg and sprocketol.", " and sprocketol"),
+        ("Give adults widgetol 5 mg, alongside sprocketol.", ", alongside sprocketol"),
+        ("Widgetol 5 mg and sprocketol are given to adults.", " and sprocketol"),
+        ("Intrathecal widgetol 5 mg is given to adults.", "Intrathecal "),
+        ("Widgetol 5 mg is given intrathecally to adults.", " intrathecally"),
+        ("Widgetol 5 mg should be considered in adults.", " should be considered"),
+    ],
+)
+def test_a_front_leaves_out_no_companion_route_or_doubt(how, said, cut):
+    assert cme.card_holds(on_front(said), [(how, said)])
+    assert not cme.card_holds(on_front(said.replace(cut, "")), [(how, said)])
+
+
+def test_has_to_be_given_is_must():
+    for text in ("has to be given", "have to be given"):
+        front = on_front(GIVEN.replace("is given", text))
+        assert not cme.card_holds(front, [("said", GIVEN)])
+
+
+NOT_BELOW = "Widgetol is contraindicated in adults with a clearance below 30 mL/min."
+
+
+@pytest.mark.parametrize("how", ["signed", "read", "said"])
+def test_a_limited_contraindication_is_not_cut_to_an_absolute_one(how):
+    def goes(cloze, *more):
+        on = {"cloze": cloze, "context": "", "date": "2026"}
+        return cme.card_holds(on, [(how, NOT_BELOW), *more])
+
+    assert goes(NOT_BELOW)
+    assert not goes("Widgetol is contraindicated in {{c1::adults}}.")
+    assert not goes("In adults, widgetol is {{c1::contraindicated}}.")
+    # a claim it cites says it of all of them; and a front on something else is no part of this one
+    assert goes(
+        "Widgetol is contraindicated in {{c1::adults}}.",
+        ("said", "Widgetol is contraindicated in adults."),
+    )
+    assert goes("Widgetol is cleared by the {{c1::kidney}}.")

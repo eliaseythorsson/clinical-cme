@@ -720,14 +720,18 @@ def _no_edition(text):
     return _EDITION.sub(" ", _one_spelling(text))
 
 
-def text_holds(text, held, year=0, context=""):
+def text_holds(text, held, year=0, context="", card=False):
     """Whether one of `held` (claim_holds of each claim it cites) holds what a text says of figures and
     people. `context`: a card's own, held sentence by sentence (the comment above). A text that states no
-    figure is held only to what claims on a figure negate: it may not turn them all round."""
+    figure is held only to what claims on a figure negate: it may not turn them all round. `card`: the text
+    is a card's front, which keeps its claim's conditions too (_keeps); a key's sentence is of a patient
+    whose conditions the question has given."""
     said = [s for s in re.split(r"(?<=[.!?])\s+", " ".join(str(context or "").split())) if s]
     figures = [s for s in said if text_has_number(_SENTENCE_ONLY.sub(" ", s), year)]
     plain = [s for s in said if s not in figures]
     stated = text_has_number(text, year)
+    if card and not stated and _unlimited(text, held):
+        return False
     if not stated:
         ours = [_statement(x) for x in held if x[0] != "said"]
         turns = _words_said(_no_edition(text))[1]
@@ -735,11 +739,14 @@ def text_holds(text, held, year=0, context=""):
             return False
         if not figures and not ours:
             return True  # nothing here is on a figure
+    fronts = held  # those that may hold a card's front: it keeps what they tie to the figure
+    if card and stated:
+        fronts = [x for x in held if _keeps(x, text)]
     signed = {_statement(x) for x in held if x[0] == "signed"}
     free = signed and all(x[0] == "said" or _statement(x) in signed for x in held)
-    if free and (not stated or any(_holds(x, text) for x in held if _statement(x) in signed)):
+    if free and (not stated or any(_holds(x, text) for x in fronts if _statement(x) in signed)):
         return True
-    for one in held:
+    for one in fronts:
         front = not stated or _holds(one, text)
         if figures and not _holds_all(one, text, figures):
             front = front and all(
@@ -750,6 +757,66 @@ def text_holds(text, held, year=0, context=""):
         if front and not any(_adds(_statement(one), s) and not _warns(s, held) for s in plain):
             return True
     return False
+
+
+# What a claim ties to its figure, a card's front keeps: a front without `in suspected gout`, `with folic
+# acid` or `by slow infusion` states another dose, though every word of it is the claim's. Every clause
+# that one of _OPENS begins, what is joined on (`and`, `plus`, `alongside`), and each word for a route, a
+# rate or a doubt. So of a claim with one figure, and of any that is held by its form: a card on that
+# says all its figures as it is. One with several figures that is signed may be quoted in part: its
+# opening clause and those words.
+_KEPT_WORDS = re.compile(
+    r"(?i)\b(?:oral(?:ly)?|mouth|iv|intravenous\w*|im|intramuscular\w*|sc|subcutaneous\w*|intrathecal\w*"
+    r"|inhal\w*|nebuli\w*|topical\w*|rectal\w*|infus\w*|bolus\w*|slow\w*|rapid\w*|alongside|plus"
+    r"|consider\w*)\b"
+)
+
+
+def _keeps(held, text):
+    """Whether a card's front says every condition of a claim it cites (`held`, an entry of claim_holds;
+    the comment above)."""
+    statement = _no_edition(_statement(held))
+    whole, said = _clauses(statement), set(_words_said(_no_edition(text))[0])
+    one = sum(isinstance(w[0], tuple) for w in whole) + _loose(statement) == 1
+    every, inside, joined_on = one or held[0] == "form", False, False
+    for n, (word, opens, ends, joined) in enumerate(whole):
+        inside = (opens and (every or not n)) or (inside and not ends and not joined)
+        joined_on = every and (joined or joined_on)
+        if (inside or joined_on) and isinstance(word, str) and word not in said:
+            return False
+    if not all(_base(w) in said for w in _KEPT_WORDS.findall(statement)):
+        return False
+    theirs, mine = _strengths(statement), _strengths(text)
+    return all(theirs[w] == strength for w, strength in mine.items() if w in theirs)
+
+
+def _unlimited(text, held):
+    """Whether a front without a figure makes a limited `never` an absolute one: `contraindicated in adults`,
+    cut from a claim that says so of adults below a figure, and no other claim it cites says it."""
+    said, turns = _words_said(_no_edition(text))
+    of = [
+        (_words_said(_no_edition(_statement(x)))[0], text_has_number(_statement(x)))
+        for x in held
+        if turns and turns <= _words_said(_no_edition(_statement(x)))[1]
+    ]
+    whole = [limited for words, limited in of if set(said) <= set(words)]
+    return bool(whole) and all(whole)
+
+
+def _strengths(text):
+    """{a word: the `may`, `can` or `must` said of it}: `may be given` is weaker advice than `is given`, and
+    `must be given` stronger. `should` is neither: a card may say `is given` for it."""
+    out, now = {}, set()
+    text = re.sub(r"(?i)\b(?:has|have)\s+to(?=\s+be\b)", "must", _no_edition(text))
+    for m in _TOKEN.finditer(_in_digits(text)):
+        word = (m.group("word") or "").lower()
+        if word in ("may", "can", "must"):
+            now.add(word)
+        elif word and word not in _FREE:
+            out.setdefault(_base(word), set()).update(now)
+        if word not in _FREE:
+            now = set()
+    return out
 
 
 def _warns(sentence, held):
@@ -1112,7 +1179,8 @@ _MORE_LESS = (
 _OTHER_AMOUNT = re.compile(  # `a lower dose`, `reduce the dose`, `the dose is higher`
     r"\b(?:%s|maxim(?:um|al)|minim(?:um|al)|highest|lowest)\s+(?:[\w-]+\s+)?%s\b"
     r"|\b(?:increas|reduc|lower|rais|adjust|cut|titrat)\w*\s+(?:(?:the|this|that|its|each|your|daily"
-    r"|total|starting|initial|maintenance)\s+){0,3}%s\b"
+    r"|total|starting|initial|maintenance)\s+){0,3}(?:(?!(?:at|in|with|by|on|for|of|and|or)\b)[\w-]+\s+){0,4}"
+    r"%s\b(?!-)"
     r"|\b%s\s+(?:(?:in|for|with|of)\s+(?:[\w-]+\s+){1,3})?(?:is|are|be|(?:should|must|may|can|needs? to)"
     r"\s+be)\s+(?:\w+ly\s+)?(?:%s)\b" % (_MORE_LESS, _AMOUNT, _AMOUNT, _AMOUNT, _MORE_LESS),
     re.I,
