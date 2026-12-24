@@ -210,8 +210,7 @@ class Folder:
         self.manifest = os.path.join(path, ei().MANIFEST)
         self.told = {}
         if os.path.exists(self.manifest):
-            with open(self.manifest, encoding="utf-8") as f:
-                self.told = json.load(f)
+            self.told = read_whole(self.manifest, {})
         if not isinstance(self.told, dict) or not isinstance(self.told.get("documents", []), list):
             raise ValueError("%s is not a list of documents: put it right first" % ei().MANIFEST)
         self.entries = self.told.setdefault("documents", [])
@@ -237,6 +236,30 @@ class Folder:
         put(self.manifest, text)
         self.had = text
         return True
+
+
+def read_whole(path, default):
+    """The JSON of a file `put` writes. Where the folder lets no file be renamed over another, a
+    write cut off leaves the file broken and the whole text beside it: that is read then."""
+    try:
+        return read_json(path, default)
+    except ValueError:
+        if not os.path.isfile(path + ".new"):
+            raise
+        return read_json(path + ".new", default)
+
+
+def placeholders(root):
+    """The documents a Mac holds in iCloud only (`.X.pdf.icloud` for `X.pdf`), by their paths."""
+    out = []
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith((".", "_"))]
+        for name in files:
+            if name.startswith(".") and name.endswith(".icloud"):
+                rel = os.path.relpath(os.path.join(base, name[1 : -len(".icloud")]), root)
+                if rel.lower().endswith(ei().READ):
+                    out.append(rel.replace(os.sep, "/"))
+    return sorted(out)
 
 
 def put(path, text):
@@ -666,7 +689,7 @@ class Update:
         self.until = time.time() + seconds
         self.answers, self.problems = read_answers(self.f.private("answers.jsonl"), bp)
         self.wrote, self.ask, self.left, self.duplicates = [], [], 0, []
-        self.before = []
+        self.before = {}
 
     def run(self):
         first = ei().lf.RECORDS_MARK not in self.f.told
@@ -750,8 +773,9 @@ class Update:
             finally:
                 con.close()
         rest = []
-        # these stood in the library before it had records: they keep their file names (#798)
-        self.before = sorted(sha for _, sha, _ in new if sha in held)
+        # every file here now is the owner's from before: it moves for the first time only by a
+        # plan he saw, and keeps its name (true) unless it came in after the last build (#798)
+        self.before = {sha: not held or sha in held for _, sha, _ in new}
         for rel, sha, entry in new:
             year, tag = ei().lf.document_tag(rel, entry)
             typed = (entry or {}).get("type")  # by the owner's hand: his word, not this rule's
@@ -783,8 +807,9 @@ class Update:
                 del entry[k]
             entry["replaced"] = old
         entry["sha"], entry["added"] = sha, self.today
-        if sha in (self.f.told.get(ei().lf.RECORDS_MARK) or {}).get("before", self.before):
-            entry["keeps_name"] = True
+        before = (self.f.told.get(ei().lf.RECORDS_MARK) or {}).get("before", self.before)
+        if sha in before:  # a plain list, in a folder #797 alone has recorded: all to keep
+            entry["keeps_name"] = before[sha] if isinstance(before, dict) else True
         return entry
 
     def metadata(self, rec, hit, answer):
@@ -923,6 +948,7 @@ class Update:
             "left": self.left,
             "new": [line_of(r, self.f) for r in self.wrote],
             "duplicates": sorted(self.duplicates, key=lambda d: d["file"]),
+            "not_downloaded": placeholders(self.f.path),
             "pubmed_waiting": len(self.pubmed.waiting),
             "problems": self.problems,
         }
@@ -988,6 +1014,8 @@ def correct(folder, bp, file, kind=None, specialty=None, link=(), unlink=(), tag
         rec["tag"] = free_tag(rec.get("tag") or "document", taken_tags(f, rec, bp))
     if specialty:
         rec["specialty"] = specialty
+    if (tag or kind or specialty) and "placed" in rec:
+        rec["placed"] = rec["file"]  # its place is worked out again (library_names.py)
     if link or unlink:
         drop = set(unlink)
         points = set(rec.get("points") or []) | {i for i in link if "#" in i}

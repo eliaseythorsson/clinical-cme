@@ -204,14 +204,12 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short "
-        "questions, a "
-        "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the "
-        "work "
+        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
+        "round's **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -243,8 +241,9 @@ COMMANDS = (
         "next `turn` "
         "starts the round with the options given, its first `say` line that the reflection is "
         "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input under "
-        "that label, refused in one line (why, and the labels the phase takes) where the phase "
+        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "or with `--sent`: the app's copy, ADR 0047) under that label, "
+        "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
         "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the "
         "learner ends the "
@@ -1660,10 +1659,9 @@ WORK_FILES = (
     ("`verify.json`", "`verify`", "`testing-note`"),
     (
         "`times.json`",
-        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round "
-        "happened"
-        " (§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
-        "--label end-round`) and `load` (§1.3)",
+        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step happened "
+        "(§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
+        "--label end-round`) and `load` (§1.3), `copies`",
         "`save`, `close`, `usage-note`",
     ),
     (
