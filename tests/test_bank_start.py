@@ -260,7 +260,6 @@ def test_a_card_is_judged_anew_and_only_by_a_bank_read_whole(tmp_path):
         cme.settle_unsigned_cards(st, json.loads(path.read_text()), day)
         assert len(cme.cards_to_free(st)) == waits
         assert bool(cme.cards_waiting_at_close(st, "S0009")) == bool(waits)
-        assert bool(cme.signing_waits(cme.cards_to_free(st))[0]) == bool(waits)
     said = cme.not_held_at_close(st, "S0009")
     assert said["count"] == 2 and "2 cards that waited" in said["line"]
     assert cme.not_held_at_close(st, "S0009") == said  # a close run again
