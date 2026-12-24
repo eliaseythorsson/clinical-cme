@@ -11,6 +11,7 @@ import os
 import pytest
 
 from examples import cme
+from test_claims_checks import compose_one_card
 from test_claims_plan import claim, claims, learner, plan_subtopics
 from test_claims_search import bundle, search
 from test_own_bank import out_doc
@@ -127,7 +128,7 @@ def test_confirmed_once_more_it_may_do_what_it_did():
 
 def test_a_search_of_the_whole_bank_honours_it(tmp_path):
     w = learner(tmp_path)
-    c, other = run_claim("GI-01a"), None
+    c = run_claim("GI-01a")
     bundle(w, [c], pair(c))
     (got,) = search(w, "widgets sprocketol")["searches"][0]["claims"]
     assert got["uses"]["key"] is got["uses"]["card"] is True
@@ -301,20 +302,18 @@ def test_a_finding_a_disputed_entry_and_a_claim_take_no_mark():
 
 def test_what_a_checker_writes_never_becomes_a_mark(tmp_path):
     """The round's own readings are built field by field: a mark on a verdict line goes nowhere."""
-    from test_claims_checks import compose_one_card
-
-    c = dict(run_claim("RHEUM-01b"), reread=True, uses=MAY, if_confirmed=MAY)
-    form = {"figures": [{"n": "5", "unit": "mg", "often": "once daily"}]}
-    form.update(names=["sprocketol"], who="adults short of widgets")
+    c = run_claim("RHEUM-01b", kind="recommendation", statement="Widgets are tuned by hand.")
+    c.update(reread=True, uses=MAY, if_confirmed=MAY)
     compose_one_card(
         tmp_path / "x",
         [c],
         plan_claims=[c],
         verdicts={CID: "confirmed"},
-        readings={CID: {"reading": form, "exact": cme.claim_exact(c)}},
+        readings={CID: {"exact": cme.claim_exact(c)}},
     )
     (kit,) = tmp_path.rglob("kit_questions.md")
     day = cme.parse_date("2031-02-01")
+    cme.checks_inputs(str(kit.parent), "sealed_questions.md")
     rows, _ = cme.checks_readings(str(kit.parent), day, LATER, {})
     assert [r["verdict"] for r in rows] == ["agree"] and "exact" not in rows[0]
 

@@ -378,6 +378,12 @@ A figure's form (number, sign, unit, how often, who it applies to) filled in fro
 that has not seen the first one, its writer's or an earlier reader's; the engine compares the two (#840).
 _Avoid_: confirmation, double check
 
+**Marked reading**:
+The agreeing reading of a claim by one of the two reviewers of the whole-library run, written by that
+run's filing with a digest of exactly what the claim said (`exact`); two of them count as two separate
+readings while the claim stands unchanged and undoubted (#840).
+_Avoid_: signature, confirmed claim
+
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.
 _Avoid_: new card, correction
