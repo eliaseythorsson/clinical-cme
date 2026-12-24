@@ -95,7 +95,7 @@ This replaces ADR 0033's rule that only the owner sees a signing page. The owner
 Approved by the owner on 2026-12-24. The older page stays as it is until he says that he is content with the view.
 
 - **A page cannot read a private repository, so the weekly task puts the bank beside the page.** After the
-  signatures lie on the bank's `main`, `signing_list.py` writes the whole bank out as at most 256 small files under
+  signatures lie on the bank's `main`, `signing_list.py` writes the whole bank out in small files under
   `data/signing/`, and the task publishes them to the owner's page, only while nobody else can open it. No queue of
   400: with 49,726 claims the list is 249 files and 31 MB, and the view reads about 0.6 MB to open and one to five
   files for ten more claims or a search. The preparation does not make it: that would publish 30 MB each night for
@@ -103,17 +103,28 @@ Approved by the owner on 2026-12-24. The older page stays as it is until he says
 - **The list says how fresh it is** (`generated`), and through when the page's signatures are in it (`merged`). For
   an entry up to that time the bank's word stands, also when the claim has come into doubt since; for a later one,
   the entry's. A file of another list than the one opened is refused, so a list made anew is never mixed with it.
+  A bank whose commit has not changed is not published again.
+- **It may grow.** The number of files stays the same (at most 249) and their size grows. Each list lies in a folder of its own
+  name, and `list.json` says which is in force: a list too large for one publish (64 MB) goes up in several, and the
+  one before stays whole until the last of them.
+- **A page that is shared.** Whoever can open the page can read all of it. The task takes the list off a page that others
+  can open, and says so first in its report; the owner is told, in the steps and on the view, to have it taken off before he shares.
+  That is true of the new version only: a file stays in the versions made before.
 - **Order**: in use and unsigned; in doubt, with every reading; claims that cards wait for; what the bank did not
   take; edits suggested from his comments; the others behind cards and answers; the rest that needs a signature, what
   rounds wrote or read first; what needs none. Signed claims are found by search or filter. What is in use is the engine's word
   alone, and the bank's standing goes before a card's: a claim the list has in doubt is never shown as agreed.
 - **A signature is of words.** An entry made in the view holds `seen.digest`, the engine's `claim_exact` of the
   kind, statement, source, place and addresses that were on the screen. In the engine and in the bank's merge one that does not match
-  never counts, and the claim is shown again. One that matches may reject a claim and settle a doubt it showed, also
-  beside the older page. An objection on older words still holds the claim back. An entry on a card has no digest and
+  never counts, and the claim is shown again. One that matches may reject a claim, also
+  beside the older page. It settles a doubt only when every reading that disagrees and every dispute the bank holds was on the
+  screen: `seen.doubt` is their digest (`claim_doubt`), and no day is compared. An entry that does not say so settles none. The refused
+  claim comes back with all that puts it in doubt. An objection on older words still holds the claim back. An entry on a card has no digest and
   is held to statement, place and address as before.
-- **The older page's entries have none.** The merge refuses a sign or an edit there when the claim was changed after
-  that page's list was made, or was withdrawn or lapsed before the run; everything else counts as it did.
+- **The older page's entries have none.** A sign or an edit there is held to the list it was made on: its queue keeps the times of
+  the lists before it (`earlier`), so that a list published before the merge hides nothing, and a list counts as seen an
+  hour after its time. When the claim was changed since that list, the entry is older than every list known, or the claim was withdrawn or lapsed
+  before the run, it does not count and he is asked again. The bank's merge and his own rounds judge alike.
 - **A signed claim is corrected by the physician alone**: found in the view, then "Edit and sign".
 - **Who carries it**: while `claims_signing` names the older page, the weekly merge carries the entries of both
   pages, and his rounds read both at once. With `"page"` the engine carries them after each preparation.

@@ -120,14 +120,26 @@
   }
   const add = (list) => { for (const e of list) if (!listed.has(e.claim.id)) { listed.add(e.claim.id); queue.push(e); } };
   const partOf = (point) => (parseInt(DeckCount.sha256(String(point).split("#")[0]).slice(-2), 16) % PARTS).toString(16).padStart(2, "0");
+  // what puts a claim in doubt goes with it: only what is on the screen is settled by a signature
+  const doubtful = (c, differ, disputes) => Object.assign(c, {differ: (differ || []).filter(r => r && typeof r.date === "string"), disputes: (disputes || []).filter(d => typeof d === "string")});
+  const lines = (text) => String(text || "").split("\n").map(t => { try { return t.trim() ? JSON.parse(t) : null; } catch (e) { return null; } }).filter(x => x && typeof x === "object");
+  let disputes = null;                                     // of a bank on the page: {claim id: [day]}
+  async function disputedHere(){
+    if (disputes) return disputes;
+    let doc = null;
+    try { doc = await F.files.json(`data/bank/${partOf("candidates")}.json`); } catch (e) { if (!e || !e.absent) throw e; }
+    const out = {};
+    for (const x of lines(doc && doc.files && doc.files["candidates/disputed.jsonl"])) (out[x.claim] = out[x.claim] || []).push(x.date);
+    return disputes = out;
+  }
   async function readPart(p){
     let doc = null;
     try { doc = await F.files.json(`data/bank/${p}.json`); } catch (e) { if (!e || !e.absent) throw e; }
-    const out = [];
-    for (const [rel, text] of Object.entries((doc && doc.files) || {})) if (rel.startsWith("claims/")) for (const line of String(text).split("\n")) {
-      let c = null;
-      try { c = line.trim() ? D.claimsOf([JSON.parse(line)]) : null; } catch (e) { /* a damaged line is not shown */ }
-      if (c && c[0].id && waits(c[0])) out.push({claim: c[0], cards: 0});
+    const out = [], files = Object.entries((doc && doc.files) || {}), differ = {};
+    for (const [rel, text] of files) if (rel.startsWith("readings/")) for (const x of lines(text)) if (x.verdict === "disagree") (differ[x.claim] = differ[x.claim] || []).push({date: x.date, says: x.says});
+    for (const [rel, text] of files) if (rel.startsWith("claims/")) for (const raw of lines(text)) {
+      const c = (D.claimsOf([raw]) || [])[0];                // a damaged line is not shown
+      if (c && c.id && waits(c)) out.push({claim: doubtful(c, differ[c.id], D.doubted(c) ? (await disputedHere())[c.id] : []), cards: 0});
     }
     return out.sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim));
   }
@@ -142,7 +154,7 @@
   }
   // signed on words that have changed since: shown as the bank has them, or they could never be signed
   const notTaken = () => sigs.filter(s => D.latest(sigs, s.claim) === s).map(s => D.refusal(s, state)).filter(r => r && r.claim)
-    .map(r => ({claim: claimOf(r.claim), cards: 0, group: "again"})).filter(e => e.claim && waits(e.claim));
+    .map(r => { const c = claimOf(r.claim); return {claim: c && doubtful(c, r.claim.differ, r.claim.disputes), cards: 0, group: "again"}; }).filter(e => e.claim && waits(e.claim));
   // ---- the list of a bank in a repository -----------------------------------------------------------------------
   const openSugg = (id) => suggs.filter(x => x.claim === id && x.status === "open" && !sigs.some(s => s.suggestion === x._id));
   const idsOf = (rows) => (Array.isArray(rows) ? rows : []).map(a => a && a.id).filter(id => typeof id === "string");
@@ -156,7 +168,7 @@
   }
   function claimIn(raw){
     const c = (D.claimsOf([raw]) || [])[0];
-    return c && c.id ? asIs(Object.assign(c, {list: true, signed: raw.signed, agree: raw.agree || 0, differ: raw.differ || [], readings: raw.readings || [], edited: raw.edited, comments: raw.comments || []})) : null;
+    return c && c.id ? asIs(Object.assign(c, {list: true, signed: raw.signed, agree: raw.agree || 0, differ: (raw.readings || raw.differ || []).filter(r => r.verdict !== "agree"), disputes: raw.disputes || [], readings: raw.readings || [], edited: raw.edited, comments: raw.comments || []})) : null;
   }
   const fits = (group, c) => group === "found" || (group === "suggested" ? c.standing !== "withdrawn" : waits(c) && !(group === "use" && (stands(c) === "contested" || !read2(c))));
   // the two readings that agreed were of the words the engine names: of other words in the bank they say nothing
@@ -226,7 +238,7 @@
   const more = () => queue.length - gone > shown || list && plan.length > 0 && !(plan.length === 1 && (plan[0].at || 0) >= (plan[0].places || plan[0].ids).length) || !list && !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
 
   async function read(){
-    index = own = state = list = null; sigs = []; cards = []; priv = new Map(); suggs = []; plan = []; held = new Map();
+    index = own = state = list = disputes = null; sigs = []; cards = []; priv = new Map(); suggs = []; plan = []; held = new Map();
     try { index = await F.files.json("cards/index.json"); } catch (e) { if (!e || !e.absent) throw e; }
     if (!index || typeof index.signing !== "string" || !index.signing) return "off";
     if (!await F.owner()) return "guest";
@@ -262,6 +274,11 @@
       F.signing.count();
       return "on";
     }
+    // a card does not say why its claim is in doubt: the bank's part does
+    if (own && own.bank === "page") for (const p of new Set(behind.filter(e => D.doubted(e.claim) && !now.has(e.claim.id)).map(e => partOf(e.claim.point)))) {
+      const found = new Map((await readPart(p)).map(e => [e.claim.id, e.claim])), why = (c) => found.get(c.id);
+      for (const e of behind) if (D.doubted(e.claim) && !now.has(e.claim.id) && why(e.claim)) doubtful(e.claim, why(e.claim).differ, why(e.claim).disputes);
+    }
     add(use.filter(safe));
     add(waiting);
     add(notTaken());
@@ -289,9 +306,9 @@
   }
   const item = (day, text) => `<li><b>${esc(F.longDate(day))}</b> ${text}</li>`;
   function historyHTML(c, i){
-    const rows = c.readings.length ? c.readings : c.differ.map(r => Object.assign({verdict: "disagree"}, r));
-    const read = rows.map(r => item(r.date, r.verdict === "agree" ? "Read alike." : "Read differently: " + seen(r.says)));
-    const said = c.comments.map(n => item(n.at, seen(n.note)));
+    const rows = c.readings && c.readings.length ? c.readings : (c.differ || []).map(r => Object.assign({verdict: "disagree"}, r));
+    const read = rows.map(r => item(r.date, r.verdict === "agree" ? "Read alike." : "Read differently: " + seen(r.says))).concat((c.disputes || []).map(d => item(d, "Put in doubt in a round, by your dispute.")));
+    const said = (c.comments || []).map(n => item(n.at, seen(n.note)));
     const mine = (((priv.get(c.id) || {}).comments) || []).map((n, k) => n && typeof n.text === "string" ? `<li><b>${esc(F.longDate(n.at))}</b> ${esc(n.text)} <button class="mini" type="button" id="sg-forget-${i}-${k}" data-i="${i}" data-act="forget" data-at="${esc(n.at)}">Remove</button></li>` : "").filter(Boolean);
     return (read.length ? `<h3 class="h3">Every reading</h3><ul class="readings">${read.join("")}</ul>` : "") + (said.length || mine.length ? `<h3 class="h3">Comments</h3><ul class="readings">${said.concat(mine).join("")}</ul>` : "");
   }
@@ -326,7 +343,7 @@
     const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.answer ? "An answer rested on it. " : "") + (e.group === "use" ? "Two helpers read it separately and agreed." : c.list ? bankSays(c) : says[stands(c)] || "");
     const acts = made || c.standing === "withdrawn" ? "" : (c.standing === "signed" ? "" : b("sign", "Sign")) + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own || list ? b("withdraw", "Reject") : "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${seen(now.statement)}</p><p class="source">${src}${c.anchor ? ` · Find: “${seen(c.anchor)}”` : ""}</p>`
-      + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>${c.list ? historyHTML(c, i) + (made ? "" : suggHTML(c, i)) : ""}`
+      + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>${c.differ ? historyHTML(c, i) : ""}${c.list && !made ? suggHTML(c, i) : ""}`
       + `<div class="row">${undo ? b("undo", "Undo") : acts}${list ? b("notes", notes && String(notes.passage || "").trim() ? "Comment, source text" : "Comment") : ""}</div>`
       + `<div id="sg-panel-${i}">${open && open.i === i ? panelHTML(e) : ""}</div></li>`;
   }
@@ -361,7 +378,7 @@
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";
     root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="lead">Check that no condition is missing: who it applies to, what must be given with it, and for how long.</p>${list ? findHTML() : ""}<p class="status" id="sg-status" role="status"></p></div>
       <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
-      <div id="sg-done"></div><p class="lead" id="sg-end"></p></div>`;
+      <div id="sg-done"></div><p class="lead" id="sg-end"></p>${list ? `<p class="lead">Your whole claims bank lies on this page, and whoever can open the page can read it. Before you share the page, say “take my claims bank off my page” in a chat. Its earlier versions keep the bank all the same.</p>` : ""}</div>`;
     $("sg-end").innerHTML = list ? listSays(elsewhere) : elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. Doses and thresholds that decided an answer are here too. The others lie in your repository: name one in a chat to go through it." : "";
     paint();
   }
@@ -455,7 +472,7 @@
         await save(at, state, (now) => {
           const s = D.entry(D.objects({action: act}) && e.card || {}, shown, act, more, Date.now(), now, sigs, Math.random().toString(36).slice(2, 10));
           // for these words and no others; a card may not know the claim's kind, and then cannot say
-          return shown.kind ? Object.assign(s, {seen: Object.assign({}, s.seen, {digest: DeckCount.exactOf(shown)})}) : s;
+          return Object.assign(s, {seen: Object.assign({}, s.seen, {doubt: DeckCount.doubtOf(c.differ || [], c.disputes || [])}, shown.kind ? {digest: DeckCount.exactOf(shown)} : {})});
         });
         await tryCount();
       });

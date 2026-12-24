@@ -278,19 +278,21 @@ window.Folio = (function(){
     // that every document has}; {ids: true}: each with the name it is stored under, as `_id`.
     async list(name, opts){
       const o = opts || {}, out = [], PAGE = 500, key = o.key || "id", d = await db.open();
-      let after = null;
+      let after = null, op = key === "id" ? ">" : ">=";   // another field may stand in more than one document
+      const had = new Set();
       out.copy = false;
       for (;;) {
         let q = d.collection(name).orderBy(key);
-        if (after !== null) q = q.where(key, ">", after);
+        if (after !== null) q = q.where(key, op, after);
         const ask = () => q.limit(PAGE).get();
         const snap = o.fresh ? await db.fresh(ask, o.ms) : await inTime(ask(), o.ms);
         if (!isSure(snap)) out.copy = true;
         const docs = snap && snap.docs ? snap.docs : [];
-        for (const x of docs) { const v = x.data(); if (v && typeof v === "object") out.push(o.ids ? Object.assign({}, v, {_id: x.id}) : v); }
+        for (const x of docs) { const v = x.data(); if (had.has(x.id)) continue; had.add(x.id); if (v && typeof v === "object") out.push(o.ids ? Object.assign({}, v, {_id: x.id}) : v); }
         if (docs.length < PAGE) return out;
         const last = docs[docs.length - 1].data();
-        if (!last || typeof last[key] !== "string" || last[key] === after) return out;
+        if (!last || typeof last[key] !== "string" || last[key] === after && op === ">") return out;
+        op = key === "id" || last[key] === after ? ">" : ">=";    // a whole page of one value: on past it
         after = last[key];
       }
     },

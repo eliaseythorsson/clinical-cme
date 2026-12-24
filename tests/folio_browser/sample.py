@@ -654,7 +654,9 @@ def listed(files, database, day, extra=0):
         if c["standing"] == "signed":
             c["signed"] = "2026-12-%02d" % (n % 9 + 1)
         readings[sub, c["id"]] = rows
-    docs = signing_list.build(claims, readings, "2026-12-13T22:41:00Z", "2026-12-20T23:10:00Z")
+    docs = signing_list.build(
+        claims, readings, None, "2026-12-13T22:41:00Z", "2026-12-20T23:10:00Z"
+    )
     files.update(docs)
     index = files["cards/index.json"]
     was = index.pop("signing_own")

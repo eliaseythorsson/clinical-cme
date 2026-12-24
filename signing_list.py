@@ -6,20 +6,28 @@
 A page cannot read a private repository, so the job that merges signatures into the bank writes the
 bank out in small files and publishes them to the owner's own private page, beside the page's others:
 
-    python3 signing_list.py --bank DIR --out DIR [--merged ISO] [--before list.json] [--at ISO]
+    python3 signing_list.py --bank DIR --out DIR [--merged ISO] [--page FILES.json]
+                            [--before list.json] [--at ISO]
+    python3 signing_list.py --take-off FILES.json
 
 `--bank`: a checkout of the bank's `main`. `--merged`: through when the signatures made on the page
-are in it (`merged` of the bank's state/deck_signing.json). `--before`: the page's data/signing/list.json
-as it is, so that files the new list no longer has are taken away. It writes, under OUT/data/signing/:
+are in it (`merged` of the bank's state/deck_signing.json). `--page`: what list_files says of the page.
+`--before`: the page's data/signing/list.json as it is; when it was made of the same commit of the bank
+nothing is written. Under OUT/data/signing/:
 
-    list.json   how many, in which order, and an area and a kind for each claim
-    c000.json … the claims, PART_CLAIMS or more to a file, in the order they are shown
-    w00.json …  the words of the claims, each with the places of the claims that hold it, for the search
-    i00.json …  the place of each claim, by its id
+    list.json            how many, in which order, an area and a kind for each claim, and the list's name
+    <name>/c000.json …   the claims, PART_CLAIMS or more to a file, in the order they are shown
+    <name>/w00.json …    the words of the claims, each with the places of the claims that hold it
+    <name>/i00.json …    the place of each claim, by its id
 
-and OUT/publish.json, {"files": [{"as", "path"}], "remove": [paths]}: what publish_files takes. It
-prints counts and sizes only. The view (templates/folio/js/signing-list.js) opens list.json and one or
-two files more for each ten claims, however large the bank is.
+and OUT/publish.json, {"calls": [{"files": [{"as", "path"}], "remove": [paths]}]}: one publish_files
+for each, in this order. Mostly it is one. A list too large for one publish goes up in several, under a
+name of its own; the last of them brings list.json, which names it, and only then do the files of the
+list before go. So the page has a whole list at every moment. The number of files does not grow with the bank; their
+size does. It prints counts and sizes only. The view (templates/folio/js/signing-list.js) opens list.json and
+one or two files more for each ten claims.
+
+`--take-off` prints {"calls"} that take every file of the list off the page: for a page that others can open.
 
 The order: claims in doubt (demoted from signed first); then those waiting for a signature (a dose, a
 threshold, a figure under another kind, or tier 3), those that rounds wrote or read again before the
@@ -40,6 +48,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -54,9 +63,11 @@ VERSION = 1
 FOLDER = "data/signing"
 LIST = FOLDER + "/list.json"
 PART_CLAIMS = 250  # claims in a file, more only when the files would be over PARTS_MAX
-PARTS_MAX = 160  # with the words and the ids under the 256 files that one publish takes
+PARTS_MAX = 160
 WORD_FILES = 48
 ID_FILES = 40
+CALL_FILES = 250  # of the 256 files, and as many to remove, that one publish takes
+CALL_BYTES = 48 * 2**20  # of its 64 MB
 GONE = ("withdrawn", "lapsed")
 KIND_ORDER = {"dose": 0, "threshold": 1}
 OF_A_ROUND = ("rnd-", "exm-")  # how the id of a claim starts that a round wrote
@@ -95,8 +106,9 @@ def id_file(cid):
 
 
 def read_bank(root):
-    """(claims, {(sub-topic, claim id): its readings}) of the bank under `root`."""
-    claims, readings = [], {}
+    """(claims, {(sub-topic, claim id): its readings}, the same: the days of its disputes) of the
+    bank under `root`."""
+    claims, readings, disputes = [], {}, {}
     for path in sorted(glob.glob(os.path.join(root, "claims", "*", "*.jsonl"))):
         with open(path, encoding="utf-8") as fh:
             found, problems = cme.read_bank_file(fh.read(), point=os.path.basename(path)[:-6])
@@ -113,11 +125,17 @@ def read_bank(root):
             readings.setdefault((sub, r["claim"]), []).append(r)
     if not claims:
         raise ListRefused("no claims: is this a checkout of the bank?")
-    return claims, readings
+    path = os.path.join(root, *cme.BANK_DISPUTED.split("/"))
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            for (cid, sub), days in cme.dispute_days(fh.read()).items():
+                disputes[sub, cid] = sorted(days)
+    return claims, readings, disputes
 
 
-def entry(claim, readings):
-    """What the view shows of a claim. A reading's round is left out."""
+def entry(claim, readings, disputes=()):
+    """What the view shows of a claim. A reading's round is left out, and a dispute is its day. All that
+    puts the claim in doubt is there: a signature settles that and no more (claim_doubt)."""
     out = {k: claim[k] for k in KEPT if claim.get(k) is not None}
     if claim["standing"] == "contested":
         out["readings"] = [
@@ -129,6 +147,8 @@ def entry(claim, readings):
         differ = [dict({"date": r["date"]}, **_says(r)) for r in readings if _says(r)]
         if differ:
             out["differ"] = differ
+    if disputes:
+        out["disputes"] = list(disputes)
     if claim.get("history"):
         out["edited"] = [len(claim["history"]), claim["history"][-1]["at"][:10]]
     if claim.get("comments"):
@@ -225,9 +245,15 @@ def word_files(rows):
     return files, dict(sorted(home.items()))
 
 
-def build(claims, readings, merged=None, now=None):
+def build(claims, readings, disputes=None, merged=None, now=None, commit=None):
     """{path on the page: its document}."""
     rows, marks = ordered(claims, readings)
+    disputes = disputes or {}
+
+    def shown(c):
+        key = _sub(c), c["id"]
+        return entry(c, readings.get(key, []), disputes.get(key, ()))
+
     size = max(PART_CLAIMS, -(-len(rows) // PARTS_MAX))
     areas = sorted({c["point"].split("-", 1)[0] for c in rows})
     kinds = sorted({c["kind"] for c in rows})
@@ -236,22 +262,21 @@ def build(claims, readings, merged=None, now=None):
     out = {}
     parts = [rows[i : i + size] for i in range(0, len(rows), size)]
     for n, part in enumerate(parts):
-        out["%s/c%03d.json" % (FOLDER, n)] = {
-            "claims": [entry(c, readings.get((_sub(c), c["id"]), [])) for c in part]
-        }
+        out["c%03d.json" % n] = {"claims": [shown(c) for c in part]}
     texts, home = word_files(rows)
     for n, found in enumerate(texts):
-        out["%s/w%02d.json" % (FOLDER, n)] = {"words": found}
+        out["w%02d.json" % n] = {"words": found}
     ids = [{} for _ in range(ID_FILES)]
     for at, c in enumerate(rows):
         ids[id_file(c["id"])][c["id"]] = at
     for n, found in enumerate(ids):
-        out["%s/i%02d.json" % (FOLDER, n)] = {"ids": found}
+        out["i%02d.json" % n] = {"ids": found}
     doc = {
         "kind": KIND,
         "v": VERSION,
         "generated": now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%XZ"),
         "merged": merged,
+        "commit": commit,
         "count": len(rows),
         "part": size,
         **marks,
@@ -260,7 +285,6 @@ def build(claims, readings, merged=None, now=None):
         "area": "".join(CODES[areas.index(c["point"].split("-", 1)[0])] for c in rows),
         "kindof": "".join(CODES[kinds.index(c["kind"])] for c in rows),
         "words": home,
-        "files": sorted(p[len(FOLDER) + 1 :] for p in out),
     }
     said = hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8"))
     for path in sorted(out):
@@ -268,17 +292,78 @@ def build(claims, readings, merged=None, now=None):
     name = said.hexdigest()[:16]
     for part in out.values():  # a file of another list than the one opened is known by this
         part["list"] = name
-    return dict(out, **{LIST: dict(doc, list=name)})
+    docs = {"%s/%s/%s" % (FOLDER, name, rel): part for rel, part in out.items()}
+    return dict(docs, **{LIST: dict(doc, list=name)})
+
+
+def chunks(rows, size):
+    return [rows[i : i + size] for i in range(0, len(rows), size)]
+
+
+def calls(files, there):
+    """The publishes that put `files` ([{"as", "path"}] with "bytes") on a page that holds the paths
+    `there`: first those of the new list, then list.json with what is not of it going."""
+    out, now, size = [], [], 0
+    for f in [f for f in files if f["as"] != LIST]:
+        if now and (len(now) >= CALL_FILES or size + f["bytes"] > CALL_BYTES):
+            out, now, size = out + [{"files": now, "remove": []}], [], 0
+        now, size = now + [{k: f[k] for k in ("as", "path")}], size + f["bytes"]
+    head = next(f for f in files if f["as"] == LIST)
+    head = {k: head[k] for k in ("as", "path")}
+    if len(now) >= CALL_FILES or size + os.path.getsize(head["path"]) > CALL_BYTES:
+        out, now = out + [{"files": now, "remove": []}], []
+    new = {f["as"] for f in files}
+    old = chunks([p for p in there if p not in new], CALL_FILES)
+    out.append({"files": now + [head], "remove": old[0] if old else []})
+    return out + [{"files": [], "remove": x} for x in old[1:]]
+
+
+def paths_there(path):
+    """The files of a list that the page holds, from what list_files said of it."""
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    rows = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(f, dict) and "path" in f for f in rows):
+        raise ListRefused("%s is not what list_files says of a page" % os.path.basename(path))
+    return sorted(f["path"] for f in rows if str(f["path"]).startswith(FOLDER + "/"))
+
+
+def commit_of(root):
+    """The commit that the checkout `root` stands on, or None when it is none or has changes."""
+
+    def git(*args):
+        done = subprocess.run(["git", "-C", root, *args], capture_output=True, encoding="utf-8")
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    if git("rev-parse", "--show-prefix") or git("status", "--porcelain") != "":
+        return None
+    return git("rev-parse", "HEAD")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--bank", required=True, help="a checkout of the private bank's main")
-    ap.add_argument("--out", required=True, help="an empty folder outside every clone")
+    ap.add_argument("--bank", help="a checkout of the private bank's main")
+    ap.add_argument("--out", help="an empty folder outside every clone")
     ap.add_argument("--merged", help="through when the page's signatures are in the bank, ISO")
+    ap.add_argument("--page", help="what list_files says of the page, as JSON")
     ap.add_argument("--before", help="the page's list.json as it is now")
+    ap.add_argument("--take-off", metavar="FILES", help="as --page: what takes the list off it")
     ap.add_argument("--at", help="the time now, ISO")
     args = ap.parse_args(argv)
+    try:
+        if args.take_off:
+            found = chunks(paths_there(args.take_off), CALL_FILES)
+            print(json.dumps({"calls": [{"files": [], "remove": x} for x in found]}))
+            return 0
+        return write(ap, args)
+    except ListRefused as e:
+        print("refused: %s" % e, file=sys.stderr)
+        return 1
+
+
+def write(ap, args):
+    if not args.bank or not args.out:
+        ap.error("--bank and --out, or --take-off")
     for name in ("merged", "at"):
         if getattr(args, name) and not cme.claim_at_ok(getattr(args, name)):
             ap.error("--%s: an ISO time" % name)
@@ -289,42 +374,37 @@ def main(argv=None):
         if os.path.exists(os.path.join(at, ".git")):
             ap.error("--out lies in a clone: these files hold the bank's claims")
         at = os.path.dirname(at)
-    gone = []
+    there, was, commit = paths_there(args.page) if args.page else [], {}, commit_of(args.bank)
     if args.before:
         with open(args.before, encoding="utf-8") as fh:
             was = json.load(fh)
-        if was.get("kind") != KIND:
+        if not isinstance(was, dict) or was.get("kind") != KIND:
             ap.error("--before: not a list of this kind")
-        gone = [FOLDER + "/" + n for n in was["files"] if re.match(r"[ciw][0-9a-f]+\.json\Z", n)]
-    try:
-        docs = build(*read_bank(args.bank), merged=args.merged, now=args.at)
-    except ListRefused as e:
-        print("refused: %s" % e, file=sys.stderr)
-        return 1
-    files, total = [], 0
+    if commit and was.get("commit") == commit and was.get("v") == VERSION:
+        print(json.dumps({"unchanged": True}))
+        return 0
+    docs = build(*read_bank(args.bank), merged=args.merged, now=args.at, commit=commit)
+    files = []
     for rel, doc in sorted(docs.items()):
         path = os.path.join(os.path.abspath(args.out), *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
-        total += os.path.getsize(path)
-        files.append({"as": rel, "path": path})
+        files.append({"as": rel, "path": path, "bytes": os.path.getsize(path)})
+    todo = calls(files, there)
     with open(os.path.join(args.out, "publish.json"), "w", encoding="utf-8") as fh:
-        json.dump({"files": files, "remove": [p for p in gone if p not in docs]}, fh, indent=1)
+        json.dump({"calls": todo}, fh, indent=1)
     doc = docs[LIST]
-    print(
-        json.dumps(
-            {
-                "claims": doc["count"],
-                "in_doubt": doc["doubt"],
-                "waiting": doc["due"] - doc["doubt"],
-                "signed": doc["count"] - doc["signed"],
-                "files": len(files),
-                "bytes": total,
-                "removed": len([p for p in gone if p not in docs]),
-            }
-        )
-    )
+    said = {
+        "claims": doc["count"],
+        "in_doubt": doc["doubt"],
+        "waiting": doc["due"] - doc["doubt"],
+        "signed": doc["count"] - doc["signed"],
+        "files": len(files),
+        "bytes": sum(f["bytes"] for f in files),
+        "calls": len(todo),
+    }
+    print(json.dumps(said))
     return 0
 
 

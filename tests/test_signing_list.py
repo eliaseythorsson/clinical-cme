@@ -3,8 +3,10 @@
 from the list that the weekly job puts beside the page (signing_list.py, js/signing-list.js). Widgets
 only, never a real claim."""
 
+import hashlib
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -13,7 +15,7 @@ import folio
 from examples import cme
 from test_claims_signing import SLUG
 from test_deck_signing import RULES, SINCE
-from test_own_bank import OWN, wid
+from test_own_bank import OWN, POINT_FILE, bank_text, out_doc, wid
 from test_signing_page import POINT, YES, entries, entry, row_of, summed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +50,7 @@ def listed(files):
     return {
         c["id"]: c
         for rel, doc in files.items()
-        if rel.startswith("data/signing/c")
+        if rel.startswith("data/signing/") and "claims" in doc
         for c in doc["claims"]
     }
 
@@ -67,6 +69,16 @@ def look(text, wait=600):
 
 def claim(cid, n=1, **more):
     return dict(wid(cid), point="WID-%02da" % n, **more)
+
+
+DISPUTED = {("WID-03a", "doubt"): ["2026-12-04"]}
+
+
+def folder(docs):
+    """The list's own files, by their names in its folder."""
+    at = "data/signing/%s/" % docs[SL.LIST]["list"]
+    assert all(p.startswith(at) for p in docs if p != SL.LIST)
+    return {p[len(at) :]: d for p, d in docs.items() if p != SL.LIST}
 
 
 def test_the_list_holds_every_claim_once_in_the_order_agreed():
@@ -89,8 +101,8 @@ def test_the_list_holds_every_claim_once_in_the_order_agreed():
             {"date": "2026-12-01", "verdict": "agree", "round": "c" * 16},
         ],
     }
-    docs = SL.build(rows, reads, MERGED, "2026-12-20T00:00:00Z")
-    head, part = docs[SL.LIST], docs["data/signing/c000.json"]["claims"]
+    docs = SL.build(rows, reads, DISPUTED, MERGED, "2026-12-20T00:00:00Z")
+    head, part = docs[SL.LIST], folder(docs)["c000.json"]["claims"]
     order = ["down", "doubt", "used", "dose", "rec", "s2", "s1"]
     assert [c["id"] for c in part] == order
     assert (head["doubt"], head["due"], head["signed"], head["count"]) == (2, 4, 5, 7)
@@ -103,7 +115,8 @@ def test_the_list_holds_every_claim_once_in_the_order_agreed():
     assert by["dose"]["agree"] == 2 and "round" not in json.dumps(docs)
     # a file of another list is known by its name; the same bank gives the same list
     assert {d["list"] for d in docs.values()} == {head["list"]}
-    assert docs == SL.build(rows, reads, MERGED, "2026-12-20T00:00:00Z")
+    assert docs == SL.build(rows, reads, DISPUTED, MERGED, "2026-12-20T00:00:00Z")
+    assert by["doubt"]["disputes"] == ["2026-12-04"] and "disputes" not in by["down"]
 
 
 def test_a_large_bank_stays_under_what_one_publish_takes(monkeypatch):
@@ -112,8 +125,8 @@ def test_a_large_bank_stays_under_what_one_publish_takes(monkeypatch):
     rows = [claim("c%03d" % n, n % 30 + 1) for n in range(101)]
     docs = SL.build(rows, {})
     assert docs[SL.LIST]["part"] == 11
-    assert len([p for p in docs if p.startswith("data/signing/c")]) == 10
-    assert SL.WORD_FILES + SL.ID_FILES + 160 + 1 <= 256
+    assert len([p for p in folder(docs) if p.startswith("c")]) == 10
+    assert SL.WORD_FILES + SL.ID_FILES + 160 + 1 <= SL.CALL_FILES <= 256
 
 
 def write_bank(root, rows):
@@ -125,23 +138,92 @@ def write_bank(root, rows):
     return str(root)
 
 
-def test_the_command_writes_what_publish_files_takes_and_prints_no_claim(tmp_path, capsys):
-    bank, out = (
-        write_bank(tmp_path / "bank", [claim("c1", kind="dose"), claim("c2")]),
-        tmp_path / "o",
-    )
-    before = tmp_path / "list.json"
-    was = ["c000.json", "c001.json", "list.json", "../../data/state.json"]
-    before.write_text(json.dumps({"kind": SL.KIND, "files": was}))
-    args = ["--bank", bank, "--out", str(out), "--merged", MERGED, "--before", str(before)]
-    assert SL.main(args) == 0
-    said = capsys.readouterr().out
-    assert json.loads(said)["claims"] == 2 and wid("c1")["statement"] not in said
-    todo = json.loads((out / "publish.json").read_text())
-    # only files of the list's own kind are ever taken away
-    assert todo["remove"] == ["data/signing/c001.json"]
-    assert all(os.path.isfile(f["path"]) for f in todo["files"])
-    assert all(f["as"].startswith("data/signing/") for f in todo["files"])
+def served(paths):
+    return json.dumps({"note": "x", "files": [{"path": p, "size": 1} for p in paths]})
+
+
+def publish(page, todo):
+    """The page after one publish_files: {path: document}."""
+    assert len(todo["files"]) <= 256 and len(todo["remove"]) <= 256
+    page = {k: v for k, v in page.items() if k not in todo["remove"]}
+    for f in todo["files"]:
+        with open(f["path"], encoding="utf-8") as fh:
+            page[f["as"]] = json.load(fh)
+    return page
+
+
+def whole(page):
+    """Whether the page has every file of the list that its list.json names."""
+    head = page[SL.LIST]
+    names = ["c%03d.json" % n for n in range(-(-head["count"] // head["part"]))]
+    names += ["w%02d.json" % n for n in range(SL.WORD_FILES)]
+    names += ["i%02d.json" % n for n in range(SL.ID_FILES)]
+    return all("data/signing/%s/%s" % (head["list"], n) in page for n in names)
+
+
+@pytest.mark.parametrize("size", [250, 40])
+def test_the_page_has_a_whole_list_after_every_publish_however_many_it_takes(
+    tmp_path, capsys, monkeypatch, size
+):
+    monkeypatch.setattr(SL, "CALL_FILES", size)
+    bank = write_bank(tmp_path / "bank", [claim("c1", kind="dose"), claim("c2")])
+    page = {"index.html": {}, "data/state.json": {}, "data/signing/left-over/c000.json": {}}
+    for run in range(2):
+        out, there = tmp_path / ("o%d" % run), tmp_path / ("files%d.json" % run)
+        there.write_text(served(page))
+        args = ["--bank", bank, "--out", str(out), "--merged", MERGED, "--page", str(there)]
+        assert SL.main([*args, "--at", "2026-12-2%dT00:00:00Z" % run]) == 0
+        said = capsys.readouterr().out
+        assert json.loads(said)["claims"] == 2 and wid("c1")["statement"] not in said
+        todo = json.loads((out / "publish.json").read_text())["calls"]
+        assert (len(todo) == 1) == (size == 250)
+        for one in todo:
+            page = publish(page, one)
+            assert SL.LIST not in page or whole(page)
+        assert page[SL.LIST]["generated"] == "2026-12-2%dT00:00:00Z" % run
+        # only the list's own files ever go, and nothing of an earlier list or of a broken run stays
+        name = page[SL.LIST]["list"]
+        assert {"index.html", "data/state.json"} <= set(page)
+        old = [p for p in page if p.startswith("data/signing/") and p != SL.LIST and name not in p]
+        assert not old
+
+
+def test_a_bank_that_has_not_changed_is_not_published_again(tmp_path, capsys):
+    bank = tmp_path / "bank"
+    write_bank(bank, [claim("c1")])
+
+    def git(*args):
+        who = ["-c", "user.name=x", "-c", "user.email=x@example.org"]
+        subprocess.run(["git", "-C", str(bank), *who, *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "x")
+    assert SL.main(["--bank", str(bank), "--out", str(tmp_path / "a")]) == 0
+    before = ["--before", str(tmp_path / "a" / "data" / "signing" / "list.json")]
+    assert SL.main(["--bank", str(bank), "--out", str(tmp_path / "b"), *before]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"unchanged": True}
+    assert not (tmp_path / "b").exists()
+    write_bank(bank, [claim("c2")])  # not committed: no commit speaks for it
+    assert SL.main(["--bank", str(bank), "--out", str(tmp_path / "c"), *before]) == 0
+    git("add", "-A")
+    git("commit", "-qm", "y")
+    assert SL.main(["--bank", str(bank), "--out", str(tmp_path / "d"), *before]) == 0
+    assert (tmp_path / "c" / "publish.json").exists() and (tmp_path / "d" / "publish.json").exists()
+
+
+def test_the_list_is_taken_off_a_page_that_others_can_open(tmp_path, capsys):
+    paths = ["index.html", "data/state.json", SL.LIST]
+    paths += ["data/signing/%016x/c%03d.json" % (n % 3, n) for n in range(600)]
+    there = tmp_path / "files.json"
+    there.write_text(served(paths))
+    assert SL.main(["--take-off", str(there)]) == 0
+    page = dict.fromkeys(paths)
+    for one in json.loads(capsys.readouterr().out)["calls"]:
+        page = publish(page, one)
+    assert sorted(page) == ["data/state.json", "index.html"]
+    there.write_text("[]")
+    assert SL.main(["--take-off", str(there)]) == 1
 
 
 def test_it_never_writes_into_a_clone_nor_from_a_damaged_bank(tmp_path, capsys):
@@ -224,6 +306,8 @@ def test_a_doubt_is_settled_and_a_claim_rejected_beside_the_older_page(view, mad
     (s,) = entries(view(["sg-sign-" + n, *YES]))
     claim = listed(json.loads(made)[0])[s["claim"]]
     assert s["seen"]["standing"] == "contested" and cme.signature_holds(claim, s) is None
+    held = dict(claim, readings=claim["readings"] + [differs("2026-12-19")])
+    assert cme.signature_holds(held, s) == "doubt"  # one that was not on the screen
     (s,) = entries(view(["sg-withdraw-" + n, *YES]))
     assert s["action"] == "withdraw" and s["sign"] is False
 
@@ -290,7 +374,10 @@ def test_an_entry_the_bank_did_not_take_is_shown_again_in_its_present_words(view
         db["deck/signing"].update(read=MERGED, merged=MERGED, refused={old["id"]: why})
         files["cards/to_sign.json"].update(use=[], claims=[])
         for c in (
-            d for r, f in files.items() if r.startswith("data/signing/c") for d in f["claims"]
+            d
+            for r, f in files.items()
+            if r.startswith("data/signing/")
+            for d in f.get("claims", ())
         ):
             if c["id"] == old["claim"]:
                 c["statement"] = "The new words of the claim."
@@ -319,7 +406,7 @@ def test_the_banks_word_on_a_claim_goes_before_an_older_signature(view, made):
 def test_a_list_made_anew_meanwhile_is_never_mixed_with_the_old_one(view):
     def other(files, db):
         for rel, doc in files.items():
-            if rel.startswith("data/signing/w"):
+            if rel.startswith("data/signing/") and "/w" in rel:
                 doc["list"] = "another"
 
     out = view([look("wobble", wait=500)], change=other)
@@ -404,7 +491,7 @@ def test_what_is_typed_outlives_a_new_list(view):
 def test_marks_nobody_sees_are_shown_by_their_number(view):
     def hidden(files, db):
         for rel, doc in files.items():
-            for c in doc["claims"] if rel.startswith("data/signing/c") else ():
+            for c in doc["claims"] if "claims" in doc and "signing" in rel else ():
                 c["statement"] = "5\u200b0 mg"
 
     assert "5[U+200B]0 mg" in view(change=hidden).seen("signing-root")
@@ -413,10 +500,10 @@ def test_marks_nobody_sees_are_shown_by_their_number(view):
 # ---------------------------------------------------------------- the rounds of the owner of the older page
 
 
-def viewed(cid, action="sign", standing="checked", words=None, **more):
+def viewed(cid, action="sign", standing="checked", words=None, shown=((), ()), **more):
     c = dict(wid(cid), **(words or {}))
     s = entry(cid, action, standing=standing, **more)
-    s["seen"]["digest"] = cme.claim_exact(c)
+    s["seen"].update(digest=cme.claim_exact(c), doubt=cme.claim_doubt(*shown))
     return summed(s)
 
 
@@ -443,9 +530,88 @@ def test_his_rounds_hold_an_entry_to_the_words_it_was_made_on():
     assert applied("contested", viewed("a", standing="contested"))[0] == "signed"
     assert applied("contested", viewed("a"))[1]["doubt"] == 1
     assert applied("contested", entry("a", standing="contested"))[1]["doubt"] == 1
-    key = ("a", cme.claim_subtopic(POINT))
-    got = applied("contested", viewed("a", standing="contested"), (), {key: "2026-11-04"})
-    assert got[1]["doubt"] == 1
+
+
+def differs(date, says="7 mg."):
+    row = {"claim": "a", "point": POINT, "round": hashlib.md5((date + says).encode()).hexdigest()}
+    return dict(row, date=date, verdict="disagree", says=says)
+
+
+def test_only_the_doubt_that_was_on_the_screen_is_settled():
+    """The review of #904: a list of 20 October, a reading or a dispute of the 25th, signed on 4 November."""
+    first, later = differs("2026-10-19"), differs("2026-10-25", "9 mg.")
+    key = "a", cme.claim_subtopic(POINT)
+
+    def after(held, shown, disputes=(), days=()):
+        sig = viewed("a", standing="contested", shown=(shown, days))
+        st, counts = applied("contested", sig, held, {key: list(disputes)})
+        # and the same where the engine itself carries it into a bank of one's own
+        files = {POINT_FILE: bank_text(wid("a", standing="contested"))}
+        files[cme.bank_readings_path(key[1])] = "".join(json.dumps(r) + "\n" for r in held)
+        rows = [
+            {"claim": "a", "point": POINT, "round": "%016x" % n, "date": d}
+            for n, d in enumerate(disputes)
+        ]
+        rows = [json.dumps(dict(x, outcome="learner_right")) + "\n" for x in rows]
+        files[cme.BANK_DISPUTED] = "".join(rows)
+        out, told = cme.bank_merge(files, out_doc(signatures=[sig]))
+        now = json.loads(out[POINT_FILE])["standing"] if out else "contested"
+        assert now == st
+        return st, told.get("refused_signatures", {}).get(sig["id"], {}).get("claim")
+
+    assert after([first], [first])[0] == "signed"
+    assert after([first, later], [later, first])[0] == "signed"
+    st, again = after([first, later], [first])
+    # refused with all that puts it in doubt, so that the page can show it and he can settle it
+    assert st == "contested" and [r["date"] for r in again["differ"]] == [
+        "2026-10-19",
+        "2026-10-25",
+    ]
+    assert (
+        after(again["differ"] and [first, later], again["differ"] and [first, later])[0] == "signed"
+    )
+    again = [dict(r, verdict="disagree") for r in again["differ"]]
+    assert after([first, later], again)[0] == "signed"
+    st, again = after([first], [first], ["2026-10-25"])
+    assert (st, again["disputes"]) == ("contested", ["2026-10-25"])
+    assert after([first], [first], ["2026-10-25"], again["disputes"])[0] == "signed"
+    assert (
+        after([], [], ["2026-10-25", "2026-10-25"], ["2026-10-25"])[0] == "contested"
+    )  # two of a day
+
+
+def on_the_older_page(at, change, *lists, **more):
+    """His round's reading of a signature made at `at` on the older page, whose claim was changed at
+    `change`; `lists`: those the page has had."""
+    st = {"config": dict(OWN, claims_signing=SLUG, claims_bank="made-up/bank"), "deck": {}}
+    was = {k: wid("a")[k] for k in ("statement", "source", "locator", "url")}
+    c = wid("a", history=[dict(was, at=change)]) if change else wid("a", **more)
+    sig = {"point": POINT, "claim": "a", "action": "sign", "note": None, "edit": None, "at": at}
+    doc = {"merged_through": None, "signatures": [dict(sig, sign=True)]}
+    if lists:
+        doc["lists"] = [x for x in lists if x]
+    bank, counts = cme.claims_signed_apply(
+        cme.bank_from_files([c], []), doc, st, "2026-11-20T00:00:00Z"
+    )
+    return bank["claims"][0]["standing"], counts.get("changed", 0)
+
+
+def test_his_rounds_ask_again_for_what_was_signed_on_the_older_page_on_other_words():
+    new, old = "2026-11-08T22:41:00Z", "2026-11-01T22:41:00Z"
+    signed, asked = ("signed", 0), ("checked", 1)
+    at = "2026-11-04T09:00:00Z"
+    assert on_the_older_page(at, "2026-10-30T09:00:00Z", new, old) == signed
+    assert on_the_older_page(at, "2026-11-02T09:00:00Z", new, old) == asked
+    assert on_the_older_page(at, "2026-11-01", new, old) == asked  # the day of the list
+    assert on_the_older_page(at, None, new) == asked  # older than every list known
+    assert (
+        on_the_older_page("2026-11-08T23:00:00Z", "2026-11-05", new, old) == asked
+    )  # just put there
+    assert on_the_older_page(at, None, None) == asked  # the page's times could not be read
+    assert on_the_older_page(at, None, old, standing="withdrawn")[0] == "withdrawn"
+    # a file that says nothing of the lists: a change since the entry itself still counts
+    assert on_the_older_page(at, "2026-11-02T09:00:00Z") == signed
+    assert on_the_older_page(at, "2026-11-05T09:00:00Z") == asked
 
 
 def test_source_texts_are_asked_for_when_there_are_any_and_reach_the_round(tmp_path):
@@ -473,3 +639,26 @@ def test_a_claim_he_signed_or_found_wrong_leaves_his_list_of_what_is_in_use():
     st = {"config": dict(OWN, claims_signing=SLUG, claims_bank="made-up/bank")}
     cme.keep_in_use(st, {"rests_on": [wid("a"), wid("b")]}, ["a@" + POINT, "b@" + POINT])
     assert cme.signing_settled(st, ["a"]) and list(cme.signing_texts(st)) == ["b"]
+
+
+def test_no_document_is_lost_where_two_pages_of_a_list_meet(view):
+    """Two suggestions of one claim, the 500th and the 501st in the order of their claims."""
+
+    def many(files, db):
+        for k in [k for k in db if k.startswith("suggestions/")]:
+            del db[k]
+        point = next(iter(listed(files).values()))["point"]
+        base = {"point": point, "status": "open", "old": {}, "why": "x"}
+        for n in range(499):
+            db["suggestions/a%03d" % n] = dict(base, claim="a%03d" % n, new={"locator": "p. 1"})
+        for n in range(2):
+            row = dict(base, claim=C50, new={"locator": "p. %d" % (90 + n)})
+            db["suggestions/b%d" % n] = dict(row, point=listed(files)[C50]["point"])
+
+    seen = view([look(C50)], change=many).seen("signing-root")
+    assert "p. 90" in seen and "p. 91" in seen
+
+
+def test_the_view_says_what_sharing_the_page_would_show(view):
+    seen = view().seen("signing-root")
+    assert "whoever can open the page can read it" in seen and "earlier versions" in seen

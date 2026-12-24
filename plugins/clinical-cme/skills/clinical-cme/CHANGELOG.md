@@ -14,6 +14,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   sign**. A comment and a source text can be kept with a claim; they stay on your page.
 - A signature counts only for the exact words that were on the screen. When the claim has been changed since, it is
   shown again as it is now.
+- A signature settles a doubt only when every reading and dispute behind it was on the screen. They are now shown, also
+  for a bank on this page.
+- The page then holds your whole claims bank. The view says what to do before you share it.
 - What you signed and your bank does not hold yet stands at the end of the view, with its Undo.
 
 ## Page update 6.1.1

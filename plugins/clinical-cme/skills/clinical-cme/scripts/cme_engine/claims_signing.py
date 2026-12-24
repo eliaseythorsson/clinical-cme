@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .bank_merge import BANK_DISPUTED, disputes_before
+from .bank_merge import BANK_DISPUTED, dispute_days
 from .bank_place import own_bank
 from .cards import (
     PLAIN,
@@ -47,6 +47,7 @@ from .signatures import (
     signature_digest,
     signature_holds,
     signatures_checked,
+    signed_on_old_words,
     signing_here,
     signing_merged,
     signing_state,
@@ -239,9 +240,10 @@ def claims_signed_fetch(work, st):
         "page": slug,
         "save": save,
         "read": "the page's database collection `signatures`, every document (db_list with "
-        "the page's slug, following nextCursor), and `merged_through` from the page's file "
-        "data/queue.json (read_file)",
-        "write": '{"merged_through": <that time or null>, "signatures": [each document\'s data]}',
+        "the page's slug, following nextCursor), and `merged_through`, `generated` and `earlier` from "
+        "the page's file data/queue.json (read_file)",
+        "write": '{"merged_through": <that time or null>, "lists": [its `generated`, then its `earlier`], '
+        '"signatures": [each document\'s data]}',
         "private_save": claims_private_file(work),
         "private_read": "the page's database collection `private` (the owner's alone: source "
         "passages he verified), every document",
@@ -367,7 +369,8 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
     signing page, merged already, stands); and, when there are any, `ahead` (dated more than a day
     after `now`, which the bank refuses, objections apart). `st`: the ledger; `now`: the clock's
     time unless given; `by` is filled with how many of each action were applied (#775);
-    `disputed`: {(claim, sub-topic): the day of the last dispute on it in one's own bank}."""
+    `disputed`: {(claim, sub-topic): the days of the disputes on it in one's own bank}. An entry of the
+    signing page made on words the bank does not hold any more counts as `changed` too (#775)."""
     now = now or now_ts()
     own = own_signing(st or {})
     actions = CLAIMS_DECK_ACTIONS
@@ -407,6 +410,9 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
             counts["ahead"] = counts.get("ahead", 0) + 1
         else:
             todo.append(dict(sig, on_deck=False))
+    lists = doc.get("lists") if isinstance(doc, dict) else None
+    lists = lists if isinstance(lists, list) else None
+    gone = {x["id"] for x in bank["claims"] if x.get("standing") in ("withdrawn", "lapsed")}
     for sig in sorted(todo, key=lambda s: claim_signature_key(s["action"], s["at"])):
         c = next((x for x in bank["claims"] if x["id"] == sig["claim"]), None)
         if c is None or claim_subtopic(str(c.get("point"))) != claim_subtopic(sig["point"]):
@@ -420,6 +426,11 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
             if why:
                 counts[why] = counts.get(why, 0) + 1
                 continue
+        elif signed_on_old_words(c, sig, lists) or (
+            lists is not None and c["id"] in gone and sig["action"] in ("sign", "edit")
+        ):
+            counts["changed"] = counts.get("changed", 0) + 1
+            continue
         after = signature_apply(bank, sig, c["id"])
         if after["changed"]:
             bank = after
@@ -439,7 +450,7 @@ def _disputes(work, st):
     if not signing_here(st) or not os.path.isfile(path):
         return {}
     with open(path, encoding="utf-8", errors="replace") as fh:  # a damaged line is passed over
-        return disputes_before(fh.read())
+        return dispute_days(fh.read())
 
 
 def claims_signed_read(work, st, bank):

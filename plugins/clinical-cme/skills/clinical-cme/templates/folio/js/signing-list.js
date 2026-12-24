@@ -9,7 +9,7 @@
 //   list.pick(places | null, {area, kind, stand})   those of them, or of all, in an area, of a kind, of a standing
 //   list.count .doubt .due .signed .areas .kinds .generated .merged
 //
-// Read: list.json, then a file for some hundreds of claims, one or two for a word, and one for an id. Each file says
+// Read: list.json, which names the folder of the list's files, then a file for some hundreds of claims, one or two for a word, and one for an id. Each file says
 // of which list it is: a list made anew while the page is open gives an error with `renewed`, never a mixture.
 var SigningList = (function(){
   "use strict";
@@ -20,11 +20,11 @@ var SigningList = (function(){
   async function open(){
     let doc = null;
     try { doc = await Folio.files.json(AT + "list.json"); } catch (e) { if (e && e.absent) return null; throw e; }
-    if (!doc || doc.kind !== "signing_list" || doc.v !== VERSION || !Number.isInteger(doc.part) || typeof doc.list !== "string") return null;
+    if (!doc || doc.kind !== "signing_list" || doc.v !== VERSION || !Number.isInteger(doc.part) || !/^[0-9a-f]{16}$/.test(doc.list)) return null;
     const held = new Map();
     // each file once; one that did not come is asked for again
     function file(name){
-      if (!held.has(name)) held.set(name, Folio.files.json(AT + name).then((d) => {
+      if (!held.has(name)) held.set(name, Folio.files.json(`${AT}${doc.list}/${name}`).then((d) => {
         if (!d || d.list !== doc.list) throw Object.assign(new Error("another list"), {renewed: true});
         return d;
       }).catch((e) => { held.delete(name); throw e && e.absent ? Object.assign(e, {renewed: true}) : e; }));

@@ -2349,6 +2349,18 @@ def claim_exact(claim):
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
 
 
+def claim_doubt(readings, disputes):
+    """The digest of what puts a claim in doubt: every reading that disagrees (its day, what it says) and
+    the days of the disputes on it. An entry of the Signing view says so which of them were on the
+    screen (`seen.doubt`, #775); the bank's tools/bank.py `doubt` is the same."""
+    differ = [
+        [r.get("date"), r.get("says")] for r in readings or [] if r.get("verdict") == "disagree"
+    ]
+    differ = sorted(json.dumps(x, separators=(",", ":")) for x in differ)
+    said = json.dumps([differ, sorted(disputes or [])], separators=(",", ":"))
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
+
+
 def claim_read_in_run(record):
     """Whether two reviewers of the whole-library run called the claim right as it now stands
     (`record`: as `bank_from_files` gives it), and nothing has ended that since: an edit (also one
