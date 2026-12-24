@@ -217,7 +217,9 @@ def library_tags(db_path):
         docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
     finally:
         db.close()
-    return sorted({d["tag"] for d in docs if d.get("tag")})
+    # an article is no edition of a guideline (#797)
+    tier = ei().lf.LIBRARY_TYPES
+    return sorted({d["tag"] for d in docs if d.get("tag") and tier.get(d.get("type"), 1) == 1})
 
 
 def editions(tags, claims, recorded=()):

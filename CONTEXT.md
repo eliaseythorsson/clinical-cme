@@ -550,6 +550,18 @@ _Avoid_: guideline cache, text bank
 A learner's own guideline documents and what the library build writes from them, in a private place; its format is owned by `cme_engine/library_format.py` (ADR 0029). Never published or committed.
 _Avoid_: library (the page's list), own library, guideline cache
 
+**Document record**:
+What the library knows of one of its documents, in its `library.json`: the file's hash, its type, title, authors, year, journal, identifiers, specialty and the points it answers, and how the type was decided (ADR 0046). Private.
+_Avoid_: metadata file, catalogue entry
+
+**Linked document**:
+A document whose record says it answers a decision point the blueprint does not name it for. A point's **sources** are its cited tags and its linked documents; the blueprint is never rewritten (ADR 0046).
+_Avoid_: attached source, added tag
+
+**Unclear** (of a document):
+Its type could not be told from its first pages and PubMed, so it stands at the lower trust until the owner says.
+_Avoid_: unknown, untyped
+
 **Confirmed row**:
 A recommendation row a checker read against its page and found to say what the page says; settles a later claim alone, goes **stale** when the document or edition changes (ADR 0030).
 _Avoid_: verdict cache, claim cache; confirmed for an agreed reading

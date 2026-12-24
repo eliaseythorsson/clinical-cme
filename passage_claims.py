@@ -162,6 +162,7 @@ from passage_common import (  # noqa: E402
     named_sources,
     part_terms,
     read_json,
+    with_linked,
     write_json,
 )
 from passage_editions import (  # noqa: E402
@@ -268,6 +269,9 @@ class Library:
             for t in [d.get("tag")] + list(d.get("also") or []):
                 if t:
                     self.by_tag.setdefault(ei().tag_key(t), n)
+        self.sources = ei().lf.PointSources(
+            [self.docs[n] for n in sorted(self.docs)], lambda tag: self.newest(tag)
+        )
         self.cards = []
         if os.path.isfile(self.cards_path):
             with open(self.cards_path, encoding="utf-8") as fh:
@@ -331,7 +335,14 @@ class Library:
         out = {}
         for card in self.cards:
             out.setdefault("%s#%s" % (card["subtopic"], card["point"]), card["decision"])
-        return out
+        return {p: self.linked(p, t) for p, t in out.items()}
+
+    def linked(self, point, decision):
+        """The decision line naming, besides the guidelines it cites, those the library's records
+        link to the point (#797)."""
+        tags = named_sources(decision)
+        more = [s["tag"] for s in self.sources.of(point, tags) if s["linked"] and s["tier"] == 1]
+        return with_linked(decision, tags + more)
 
 
 def read_pages(path, run=subprocess.run):
@@ -879,8 +890,10 @@ def all_decisions(lib, blueprint=None):
     path = ei().blueprint_path(blueprint)
     if path:
         with open(path, encoding="utf-8") as fh:
-            for sid, n, text, _tags in ei().blueprint_points(json.load(fh)):
-                out["%s#%d" % (sid, n)] = text
+            for sid, n, text, _tags in ei().blueprint_points(json.load(fh), every=True):
+                text = lib.linked("%s#%d" % (sid, n), text)
+                if named_sources(text):
+                    out["%s#%d" % (sid, n)] = text
     out.update(lib.decisions())
     return out
 
@@ -1421,7 +1434,9 @@ def main(argv=None):
         # the blueprint still holds it
         points = dict(lib.decisions())
         for p, t in all_decisions(lib).items():
-            if p not in points and any(lib.newest(x) for x in named_sources(t)):
+            # ... and so may one that rests on a linked guideline alone (#797)
+            linked = any(s["linked"] for s in lib.sources.of(p, []))
+            if p not in points and (linked or any(lib.newest(x) for x in named_sources(t))):
                 points[p] = t
         decisions = {
             p: t

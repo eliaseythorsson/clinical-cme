@@ -91,6 +91,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     verdicts
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
+  - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new
+    files, asks the session what it cannot tell, links them to points; part of "update the
+    library" (`docs/tasks/library-update.md`). It loads `passage_common.py`
   - `evidence_rows.py` — guideline recommendations as rows; row format and module map in its
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)
