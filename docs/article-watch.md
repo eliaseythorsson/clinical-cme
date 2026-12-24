@@ -27,7 +27,12 @@ the private bank; `T` the folder with the tools: `article_watch.py`, `library_ar
    and write `answer`: `"none"`, or `"newer"` with `chosen`, the PubMed ids. Then `file-looks
    $W/looks.json --bank $K --date $TODAY`. The document is not asked about again for a year, and its
    claims stay in use.
-4. **Land it:** in `$K`, a commit and `python3 tools/bank_push.py --main`.
+4. **Land it:** in `$K`, a commit on a branch `watch/<RUN>` (the UTC time without colons), then `python3
+   tools/bank_push.py --main` when the task's prompt says that it may put checked changes on the bank's
+   `main` itself. Otherwise `python3 tools/bank_push.py`, which pushes the branch only, and one pull
+   request for it, whose body begins with the sentence that `tasks/README.md`, "Landing a run's work",
+   gives for landing it and "Do not press Merge". The report then says first: "retracted claims stay in
+   use until <the pull request> is landed". Nothing to commit: nothing to land.
 5. **Report**, one line each, nothing where there is nothing: retracted (the file or id, claims
    lapsed; the owner takes the file out of the library), corrected or under concern (claims to
    read again), newer than an old review (title and year of the newer one, for him to add), papers
