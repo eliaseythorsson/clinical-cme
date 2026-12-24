@@ -190,7 +190,7 @@ def test_a_text_on_it_brings_nothing_and_keeps_the_minus(said, text, goes):
     c = run_claim(statement=said)
     bank = cme.bank_from_files([c], pair(c))
     held = cme.claim_holds(c, None, cme.claim_read_in_run(bank["claims"][0]))
-    assert held and cme.text_holds([text or said], held) is goes
+    assert held and cme.text_holds(text or said, held) is goes
 
 
 @pytest.mark.parametrize(
