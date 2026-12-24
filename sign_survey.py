@@ -118,12 +118,11 @@ def sign_of(char, glyph, font):
         return BY_FONT[font][char]
     if char in BY_CHAR:
         return BY_CHAR[char]
-    known = char and char.isalnum() and ord(char) < 0x2000
+    if char.isalnum() and ord(char) < 0x2000:  # two subsets of one name can share a number
+        return None
     if glyph in BY_NAME:
         return BY_NAME[glyph]
-    if NUMBERED_FONTS.search(font or "") and not known:
-        return BY_NUMBER.get(glyph)
-    return None
+    return BY_NUMBER.get(glyph) if NUMBERED_FONTS.search(font or "") else None
 
 
 def _letters(text):
