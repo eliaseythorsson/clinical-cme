@@ -31,7 +31,8 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    repos/<private bank> --jq '[.private, .permissions.push]'` prints `[true,true]`). Only step 6a may
    be missing: then the articles are recognised, named and indexed, and wait for the weekly task.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
-   the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,
+   the library folder: `evidence_index.py`, `evidence_rows.py`, `evidence_text.py`,
+   `evidence_changes.py`, `sign_survey.py`, `passage_claims.py`,
    `library_records.py`, `library_names.py`, `library_articles.py`, `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py` (repo root),
    `library_format.py` and `claims_format.py`
    (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`), `blueprint.json` and
@@ -70,6 +71,10 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    - `failed`: name them in the report. A run that was cut off is finished by the next `sort`.
    - **The way back**, only when the owner asks: `python3 $T/library_names.py undo <library folder>`,
      then steps 3 to 6 again.
+   **2c. Signs of new files** (#823), only where PyMuPDF and fontTools are there (`python3 -c
+   "import pymupdf, fontTools"`; else say so in the report and go on): `python3 $T/sign_survey.py
+   <library folder>`. It looks at the PDFs it has not seen and adds lines to `_rows/_signs.jsonl`,
+   which hold guideline text and stay in the folder.
 3. **Build:** `python3 $T/evidence_index.py library <library folder> --out <library folder>/_index/library.jsonl.gz
    --bank $T/bank --if-changed > $T/summary.json` (`docs/personal-library.md`, "Keeping it current"). It prints
    one JSON line, the summary. `"unchanged": true` in it: report "library unchanged" and stop.
@@ -83,6 +88,12 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    prints one JSON line and exits 1 on a problem: then report its `problems` and stop, nothing
    is pushed and the branch keeps the last good index. Its `notes` (the packed database over
    45 MB: GitHub warns at 50 MB and refuses 100 MB) go into the report.
+   **5a. Compare with the index it replaces** (#823). `git clone --depth 1 --branch index
+   https://github.com/eliaseythorsson/cme-library $T/old` (no such branch: a first push, nothing to
+   compare), then `python3 $T/evidence_changes.py $T/old $T --bank $T/bank --out $T/changed.json`
+   (`--bank` again for a private bank whose clone is there). Where `why.lost`, `rows_gone` or
+   `documents_gone` is not 0, look at those pages in `changed.json` and say what each is; text that
+   is truly gone stops the push.
 6. **Push to `index`**, keeping the way back. The branch holds one commit with those four
    files, and the push replaces it, so first move the tag `index-previous` to the commit about
    to be replaced (one tag, moved each time; the first time it is made):
@@ -115,7 +126,10 @@ tools/bank_push.py`, with `--main` when he says so in this chat; no auto-merge.
    type a lower one (a guideline that is a review), and the private bank may hold claims from the
    file, say it through `library_correct.py` too (fetched into `T` with `article_watch.py`;
    `docs/article-pass.md`, "When the owner corrects a document"): else those claims keep the higher tier. No answer leaves it as it is. He is
-   asked nothing else about a new document. Then: documents indexed; the summary's `check` (files
+   asked nothing else about a new document. Then: what changed since the last index (`why`, `claims`
+   and `claims_closer`: claims on changed pages, to be read again, their ids in
+   `$T/changed.json`); the summary's `text` (signs, corrections shown and `unplaced`, pages with
+   `missing` running text, `unsurveyed`); documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document;
    documents with characters lost at extraction before a number, unreadable passages left out
    or a row with a lost character, #684; documents with a tag and no year, to rename or give

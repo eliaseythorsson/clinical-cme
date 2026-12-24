@@ -23,11 +23,11 @@ use of it before. `same_words`: so many more say just the same as two of those g
 
 A **side problem** is a part of the case that belongs to another branch than the item's own: for
 neutropenic enterocolitis, the potassium, the antibiotics, the growth factor and clot prevention.
-After choosing the case, and for a focused question that has any:
+After choosing the case, and for a focused question that has any, before any web search:
 
-1. List its side problems in `claims_log_<part>.md`, under a heading of their own, one line each: only those that a
-   key, a rubric element or a teaching block will touch.
-2. Search each. Cite what fits by its `id`, like the item's own claims: `uses`, `reread` and
+1. List its side problems: those that a key, a rubric element or a teaching block will touch.
+2. Search every one, a `--find` each, with the item's number: these searches are the list, which
+   the engine seals with the round. Name them nowhere else but in your log. Cite what fits by its `id`, like the item's own claims: `uses`, `reread` and
    `if_confirmed` bind it the same way (`author_claims.md` §2, step 1), and it is checked and
    shown the same way. Use no claim beyond its patients and setting.
 3. `no_longer` in an answer: claims an earlier search gave that the bank has since taken back. Take
