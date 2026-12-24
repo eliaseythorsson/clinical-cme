@@ -31,6 +31,8 @@ maintainer live here, at the repo root, and import the engine by path:
                   list a learner enters (fetch_survey.py, issue #593; docs/fetch-survey.md)
   move-deck       a learner's flashcards from the old deck's artifact into the main page's, on files
                   only (move_deck.py, issue #791; docs/moving-the-deck.md)
+  stable-copy     the plugin of one commit into a clone of the repository colleagues install from
+                  (stable_copy.py, issue #168; docs/stable-version.md)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.
@@ -1578,6 +1580,16 @@ def cmd_move_deck(args):
     return move_deck_module().cmd_move_deck(args.step, args.today, cme)
 
 
+def cmd_stable_copy(args):
+    """The stable version, staged in a clone of the colleagues' repository (issue #168)."""
+    spec = importlib.util.spec_from_file_location(
+        "stable_copy", os.path.join(ROOT, "stable_copy.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.cmd_stable_copy(args)
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -1667,6 +1679,9 @@ def build_parser():
     s.add_argument("--pause", type=float, default=1.0)
     s = command("move-deck", cmd_move_deck)
     s.add_argument("step", nargs=argparse.REMAINDER)
+    s = command("stable-copy", cmd_stable_copy)
+    s.add_argument("--ref", required=True, help="a release tag, or a commit on main")
+    s.add_argument("--to", required=True, help="a clean clone of clinical-cme-stable")
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
     return ap

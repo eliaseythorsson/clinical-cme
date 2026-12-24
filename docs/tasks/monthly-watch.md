@@ -45,9 +45,10 @@ write ids, tags, years and links only.
 **Times** (README "Times", #507): write a line at the start of steps 1 to 3, named `preflight`
 (the first, which starts the file), `part-c` and `part-a`, and `end` just before the report.
 
-1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`.
+1. **Preflight** (`docs/tasks/README.md`): first, run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`,
+   and the same for `eliaseythorsson/clinical-cme-stable`.
    On `true` do not stop (#589): note it for the report (step 4) and go on; never push, commit,
-   open a PR or comment on `clinical-cme` in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
+   open a PR or comment on either in this run. Then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (else
    the fix to name is: make the task again from a chat with that repo added, for push); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
