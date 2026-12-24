@@ -2130,7 +2130,9 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     # the documents in their order, each file once (by its hash): what is to be read, and the
     # second copies of a file, put on the first's entry once it has been read
     documents, tasks, copies, by_sha = [], [], [], {}
-    for rel in library_files(folder, ignore):
+    # of two copies of a file, the one its record names comes first (#797)
+    files = sorted(library_files(folder, ignore), key=lambda x: not listed.get(x, {}).get("sha"))
+    for rel in files:
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
         # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list

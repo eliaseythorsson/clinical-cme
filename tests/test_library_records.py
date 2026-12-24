@@ -233,6 +233,15 @@ def test_a_review_named_after_a_cited_tag_never_stands_as_that_guideline(shelf):
     assert shelf.header()["sub/WS widgets 2031.txt"]["type"] == "review"
 
 
+def test_a_copy_that_sorts_first_does_not_take_the_place_of_the_recorded_file(shelf):
+    shelf.read("m.txt", REVIEW, type="review", points=["WID-01a#2"])
+    shelf.add("a 2029.txt", REVIEW)
+    shelf.update()
+    shelf.build()
+    doc = shelf.header()["m.txt"]
+    assert doc["type"] == "review" and doc["same_file"] == ["a 2029.txt"]
+
+
 def test_a_file_added_without_an_update_has_no_type_in_the_index(shelf):
     shelf.update()
     shelf.add("WS widgets 2031 b.txt", REVIEW)

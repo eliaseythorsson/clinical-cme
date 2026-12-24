@@ -599,13 +599,17 @@ class Update:
         self.until = time.time() + seconds
         self.answers, self.problems = read_answers(self.f.private("answers.jsonl"), bp)
         self.wrote, self.ask, self.left, self.duplicates = [], [], 0, []
+        self.before = []
 
     def run(self):
         first = ei().lf.RECORDS_MARK not in self.f.told
         new = self.match()
         if first:
             new = self.baseline(new)
-            self.f.told[ei().lf.RECORDS_MARK] = {"v": RECORDS_VERSION, "since": self.today}
+            mark = {"v": RECORDS_VERSION, "since": self.today}
+            if self.before:
+                mark["before"] = self.before
+            self.f.told[ei().lf.RECORDS_MARK] = mark
             self.f.save()
         since = 0
         jobs = [(self.look_again, r) for r in self.f.records() if r.get("pubmed") == "waiting"]
@@ -679,6 +683,8 @@ class Update:
             finally:
                 con.close()
         rest = []
+        # these stood in the library before it had records: they keep their file names (#798)
+        self.before = sorted(sha for _, sha, _ in new if sha in held)
         for rel, sha, entry in new:
             year, tag = ei().lf.document_tag(rel, entry)
             if sha not in held or ei().lf.source_key(tag) not in self.bp.cited:
@@ -708,6 +714,8 @@ class Update:
                     del entry[k]
             entry["replaced"] = old
         entry["sha"], entry["added"] = sha, self.today
+        if sha in (self.f.told.get(ei().lf.RECORDS_MARK) or {}).get("before", self.before):
+            entry["keeps_name"] = True
         return entry
 
     def metadata(self, rec, hit, answer):
