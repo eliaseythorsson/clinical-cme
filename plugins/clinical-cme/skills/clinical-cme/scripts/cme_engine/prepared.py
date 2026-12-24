@@ -448,6 +448,20 @@ def ladder_steps(text):
     return {s: out[s] for s in LADDER_STEPS + ("unrecorded",) if s in out}
 
 
+def settled_by(texts):
+    """How a played round's claims were settled, over its evidence files `texts`: {step: n} as
+    `ladder_steps` counts them, with `bank` apart (a claim of the learner's claims bank that was
+    not read again; claims first), which the ladder does not name (issue #551)."""
+    out = {}
+    for text in texts:
+        for block in claim_blocks(text):
+            said = SETTLED_RE.search(block)
+            word = said.group(1).strip(" \t*_`.").lower() if said else ""
+            step = "bank" if word == "bank" else block_step(block)
+            out[step] = out.get(step, 0) + 1
+    return {s: out[s] for s in ("bank",) + LADDER_STEPS + ("unrecorded",) if s in out}
+
+
 # A claim settled on the web from a paper names it (issue #277; evidence_check.md §4):
 # `**Paper:** doi:<doi> | pmid:<pmid>; kind: RCT; journal: <name>; year: <yyyy>; author: <first
 # author's surname>; acronym: <trial's>; contradicts row: <row id or none>`, every part but an id

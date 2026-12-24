@@ -15,6 +15,7 @@ from .bank_own import BANK_OUT, bank_leave, bank_send, bank_settle
 from .bank_place import own_bank
 from .blueprint import bp_topics, topic_domain
 from .cards import (
+    CARD_RE,
     anki_text,
     card_files,
     cards_second_reading,
@@ -99,7 +100,13 @@ from .lint import (
 )
 from .listen import note_cases
 from .network import suggest_network, take_network
-from .prepared import close_submission, round_claims_used, round_paper_notes, round_submission
+from .prepared import (
+    close_submission,
+    round_claims_used,
+    round_paper_notes,
+    round_submission,
+    settled_by,
+)
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -135,6 +142,7 @@ from .work import (
     ANSWER_MARK_RE,
     ANSWERS_FILE,
     CLOSE_FROM_FILE,
+    EVIDENCE_FOR,
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
     KIT_FOR,
@@ -215,6 +223,26 @@ def prepared_feedback(work, warnings):
             )
         return None
     return out
+
+
+def prepared_words(work, adapted):
+    """How much of the text prepared for the feedback was sent (issue #718): {kind of block:
+    {"blocks", "words", "offered", "sent"}} over the kits, a card apart. `offered`: blocks a draft
+    held; `sent`: the words of those, each by its share in the feedback as sent (block_share), so
+    an estimate. None without a draft (`adapted`) or without blocks."""
+    out = {}
+    for path in (in_work(work, k) for k in KIT_FOR.values()) if adapted else ():
+        for bid, text in parse_blocks(CARD_RE.sub("", read_text(path)))[0].items() if path else ():
+            words, share = len(text.split()), adapted["shares"].get(bid)
+            row = out.setdefault(
+                bid.split()[-1], {"blocks": 0, "words": 0, "offered": 0, "sent": 0}
+            )
+            row["blocks"] += 1
+            row["words"] += words
+            if share is not None:
+                row["offered"] += 1
+                row["sent"] += int(round(words * share))
+    return out or None
 
 
 def under_the_hood_note(work, rnd):
@@ -643,6 +671,7 @@ def cmd_save(args):
     _note_claims_used(doc, work, rnd, warnings, st, sid)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
+    _measured_parts(doc, work, adapted, warnings)
     _note_saved_cards(work, info, st, sid, cards, plan_path, today)
     sent_deck, fed = _save_deck(deck, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
@@ -868,6 +897,25 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
                 "the %s as sent still holds the draft's comment lines or a [live: …] part: "
                 "logged as sent (grading.md section 2)" % label
             )
+
+
+def _measured_parts(doc, work, adapted, warnings):
+    """Two counts for the choice of how rounds are prepared (issues #718, #551), in the session
+    document only: `prepared_words` and `settled_by`. A fault in them never stops a save, and is
+    said: a missing count would look like a round without a draft."""
+    try:
+        words = prepared_words(work, adapted)
+        if words:
+            doc["prepared_words"] = words
+        paths = [in_work(work, name) for name in EVIDENCE_FOR.values()]
+        steps = settled_by(read_text(p) for p in paths if p)
+        if steps:
+            doc["settled_by"] = steps
+    except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
+        warnings.append(
+            "how much of the prepared text was sent, or what settled the claims, was not counted "
+            "for the log (%s): the round is saved" % type(exc).__name__
+        )
 
 
 def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
