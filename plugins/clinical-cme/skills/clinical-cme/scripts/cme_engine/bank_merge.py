@@ -23,7 +23,13 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
-from .signatures import claims_signature_problem, signature_apply, signature_holds, signature_order
+from .signatures import (
+    claims_signature_problem,
+    signature_apply,
+    signature_holds,
+    signature_order,
+    signature_taken,
+)
 
 # ---------------------------------------------------------------- what a round adds, merged into the bank
 #
@@ -45,7 +51,12 @@ BANK_OUT_LISTS = ("claims", "readings", "findings", "disputed")
 # what the learner signed on their own page (#841): in a document, and in its sum, only when it holds any
 BANK_OUT_SIGNATURES = "signatures"
 BANK_OUT_FIELDS = ("kind", "checksum", BANK_OUT_SIGNATURES) + BANK_OUT_SUMMED
-BANK_REFUSED_SIGNATURES = "refused_signatures"  # beside the counts: {entry id: {"why", "reason"}}
+BANK_REFUSED_SIGNATURES = (
+    "refused_signatures"  # beside the counts: {entry id: {"why", "reason", "claim"}}
+)
+# the claim as it stands, for the view: the card it was signed on still says the old words
+BANK_REFUSED_CLAIM = ("id", "point", "kind", "tier", "standing", "statement", "source", "locator")
+BANK_REFUSED_CLAIM += ("url", "fulltext_url", "anchor")
 BANK_SIGNATURE_WHY = {
     "changed": "the claim has changed since you signed it: look at it again",
     "doubt": "the claim was in doubt by then: settle it here",
@@ -134,9 +145,13 @@ def _appended(text, lines):
 
 def _merge_signatures(bank, sigs, counts, refused):
     """The bank after the learner's own entries, in the order of their times; those that no longer
-    hold go into `refused` ({entry id: {"why", "reason"}})."""
+    hold go into `refused` ({entry id: {"why", "reason", "claim": as it stands, when the bank has it}}).
+    One the bank has taken already is passed over."""
     for sig in sorted(sigs, key=signature_order):
         claim = next((c for c in bank["claims"] if c["id"] == sig["claim"]), None)
+        if claim is not None and signature_taken(claim, sig):
+            counts["passed_over"] += 1
+            continue
         why = "unknown" if claim is None else signature_holds(claim, sig)
         after = None if why else signature_apply(bank, sig, sig["claim"])
         if after and after["changed"]:
@@ -145,7 +160,11 @@ def _merge_signatures(bank, sigs, counts, refused):
         elif why or sig["action"] == "edit":
             why = why or "other"
             counts["refused"] += 1
-            refused[str(sig.get("id"))] = {"why": why, "reason": BANK_SIGNATURE_WHY[why]}
+            row = {"why": why, "reason": BANK_SIGNATURE_WHY[why]}
+            if claim is not None:
+                filed = _as_filed(claim)
+                row["claim"] = {k: filed[k] for k in BANK_REFUSED_CLAIM if k in filed}
+            refused[str(sig.get("id"))] = row
         else:
             counts["passed_over"] += 1  # an objection to a claim that is held back already
     return bank

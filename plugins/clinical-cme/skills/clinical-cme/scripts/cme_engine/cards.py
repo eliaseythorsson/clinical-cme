@@ -51,7 +51,14 @@ from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
-from .signatures import SIGNING_OWN, own_signing, signing_for_page
+from .signatures import (
+    SIGNING_OWN,
+    SIGNING_WAITS_FILE,
+    SIGNING_WAITS_SENT,
+    own_signing,
+    signing_for_page,
+    signing_waits_doc,
+)
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit
 from .usage import (
@@ -2737,6 +2744,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
     unmarked = sent_suspensions(signed) != (led.get("signed_sent") or []) and known
     replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
     replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and known
+    # #841: the claims that cards wait for, wherever the bank lies, for the Signing view
+    waits, waits_sum = signing_waits_doc(st, cards_still_waiting(st))
+    asked = waits is not None and waits_sum != led.get(SIGNING_WAITS_SENT)
+    asked = asked and known and bool(led.get("signing"))
     if cards:
         rounds.append((sid, cards))
     rounds.extend(late)
@@ -2759,6 +2770,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         and not moved
         and not unmarked
         and not replied
+        and not asked
         and (deck is None or not isinstance(st.get("deck"), dict))
     ):
         if isinstance(
@@ -2792,7 +2804,7 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         st[CARDS_ON_PAGE].update(sent=list(led["sessions"]), page_signing=led.get("signing"))
     st["deck"] = led
     files = []
-    if rounds or moved or unmarked or replied:
+    if rounds or moved or unmarked or replied or asked:
         root = os.path.join(work, DECK_DIR)
         os.makedirs(os.path.join(root, "cards"), exist_ok=True) if own else None
 
@@ -2811,7 +2823,10 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         index = {"schema": DECK_SCHEMA, "sessions": led["sessions"]}
         if deck_signing(st) and led.get("signing"):
             index["signing"] = led["signing"]  # #757: without it the page shows no signing controls
-            index.update(signing_for_page(st))  # #841
+            index.update(signing_for_page(st, cards_still_waiting(st)))  # #841
+            if waits_sum or asked:  # an empty list too, once it had one
+                put(SIGNING_WAITS_FILE, waits)
+                led[SIGNING_WAITS_SENT] = waits_sum
         put("cards/index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             sent = [deck_card(x) for x in c]
@@ -2926,6 +2941,7 @@ DECK_FEEDBACK_KEYS = (
     "replies_sent",  # the learner's suggestions
     "deleted",  # #758
     "signing",  # #757: since when only the owner can write a signature in his deck
+    SIGNING_WAITS_SENT,  # #841
     "signing_was",  # that of the deck known before by another link
     "claims_moved",
     "signed_sent",  # #756

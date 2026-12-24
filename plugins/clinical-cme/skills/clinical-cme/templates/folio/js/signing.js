@@ -4,28 +4,77 @@
 // the same rules; js/cards.js changes the cards on a claim when it next reads them.
 //
 // The order gives the most for the learner's time, and only what is on the screen has been read:
-//   1 claims behind their cards      from the cards themselves (`rests_on`)
-//   2 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
-//   3 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
-// 2 and 3 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own
-// kind, group 1 is all there is: claims in doubt, and the rest, stay on that page.
-// Folio.signing.count() writes how many entries there are and a sum over them (#775): js/cards.js too.
+//   1 claims a card waits for        cards/to_sign.json: no such card is in the database yet
+//   2 claims signed that the bank did not take   as the bank has them now (`signing_own.refused`)
+//   3 claims behind their cards      from the cards themselves (`rests_on`)
+//   4 claims that decided an answer  named in cards/index.json (`signing_own.answers`), read from the bank
+//   5 the others                     the bank's parts, data/bank/<two digits>.json, one at a time
+// 4 and 5 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own
+// kind, group 3 is all there is: claims in doubt, and the rest, stay on that page.
+// Folio.signing is how both scripts write entries: js/cards.js has no way of its own.
 (function(){
   "use strict";
   const F = window.Folio, D = DeckSigning, {esc} = F, $ = F.$;
   const STEP = 10, SETTLE_MS = 600, PARTS = 64;
   const FIELDS = [["statement", "The claim", "area"], ["title", "Source title"], ["body", "Published by"], ["year", "Year"], ["locator", "Where in the source"], ["url", "Source address"], ["fulltext_url", "Full-text address (optional)"]];
-  const GROUPS = {cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
+  const GROUPS = {waits: "Cards wait for these", again: "Not taken by your bank", cards: "Behind your cards", answers: "Behind an answer", rest: "Everything else"};
   let index = null, own = null, state = null, sigs = [], cards = [], queue = [], listed = new Set(), parts = null, answers = null, shown = STEP, open = null, busy = false, gone = 0;
 
-  // one count at a time, over the entries as the database has them
-  const count = () => F.db.change(DeckCount.COUNT, async (was) => {
-    const all = await F.db.list("signatures", {fresh: true, ms: 60000});
+  // ---- the entries, for this view and for js/cards.js -------------------------------------------------------
+  // One turn at a time for whatever writes an entry, or changes cards by one: an Undo never overtakes the
+  // carrying out of what it undoes. Nothing inside a turn may wait for another turn (count() is one).
+  let line = Promise.resolve(), asked = false;
+  const turn = (fn) => { const p = line.then(fn); line = p.catch(() => {}); return p; };
+  // An entry that was undone here, or was said not to be saved, may land late all the same. This browser
+  // remembers it, and it is taken out again instead of being shown, carried out or counted.
+  const REFUSED = "cme-no-signature-", no = new Set();
+  const refused = (id) => no.has(id) || F.local.get(REFUSED + id) === true;
+  const refuse = (id) => { no.add(id); F.local.set(REFUSED + id, true); };
+  const accept = (id) => { no.delete(id); F.local.del(REFUSED + id); };
+  const takeOut = async (id) => { await F.db.del("signatures/" + id); F.local.del(REFUSED + id); };
+  const counted = () => F.db.change(DeckCount.COUNT, async (was) => {
+    const all = await F.db.list("signatures", {fresh: true, ms: 60000}), stay = [];
     if (all.copy) return undefined;
-    const now = DeckCount.countOf(all);
+    for (const s of all) if (refused(s.id)) await takeOut(s.id); else stay.push(s);
+    const now = DeckCount.countOf(stay);
     return was && was.count === now.count && was.sum === now.sum ? undefined : Object.assign(now, {at: new Date().toISOString()});
   });
-  F.signing = {count: () => count().catch(() => { /* counted at the next visit; until then the list only holds claims back */ })};
+  const tryCount = () => counted().catch(() => { /* counted at the next visit; until then the list only holds claims back */ });
+  const count = () => { if (asked) return line; asked = true; return turn(() => { asked = false; return tryCount(); }); };
+  const summed = (s) => Object.assign({}, s, {sum: DeckCount.sumOf(s)});
+  async function put(s){
+    try { await F.db.set("signatures/" + s.id, s); }
+    catch (e) {
+      refuse(s.id);                                        // unless a later try is taken, it goes when it lands
+      if (e && e.late) e.call().then(() => turn(() => refused(s.id) ? tryCount() : null), () => {});
+      throw e;
+    }
+    accept(s.id);
+  }
+  // A new entry, in the caller's turn. `at.entry` is kept for another try: the same entry, so that a first try
+  // whose answer was lost does not leave two, but a new one (`make(state)`) once a preparation has read the
+  // page since: it takes what is dated later than its last reading. The same when it read during the write.
+  async function save(at, state, make){
+    if (at.entry && DeckSigning.stateOf(at.entry, state) !== "new") { refuse(at.entry.id); at.entry = null; }
+    if (!at.entry) at.entry = summed(make(state));
+    for (let i = 0; ; i++) {
+      const s = at.entry;
+      await put(s);
+      const now = i < 2 ? await F.db.sure("deck/signing").catch(() => null) : null;
+      if (!now || DeckSigning.stateOf(s, now) === "new") return s;
+      refuse(s.id); at.entry = summed(make(now));
+    }
+  }
+  // Fields of an entry that is still there; null when it is not (undone meanwhile, in another window too).
+  const mark = (s, fields) => F.db.change("signatures/" + s.id, (now) => now ? summed(Object.assign({}, now, fields)) : undefined, {sure: true});
+  // The cards first: an entry left on cards put back is carried out again, one gone never is.
+  async function takeBack(s, cardsBack){
+    await mark(s, {done: false});
+    await cardsBack();
+    refuse(s.id);
+    await F.db.del("signatures/" + s.id);
+  }
+  F.signing = {turn, count, save, mark, takeBack, refused};
 
   const setUp = (s) => !!s && !s.setting_up && s.since === index.signing;
   // the bank's own word on what it took reaches the page in cards/index.json for a bank of one's own
@@ -59,6 +108,17 @@
     }
     return out.sort((a, b) => D.doubted(b.claim) - D.doubted(a.claim) || gates(a.claim) - gates(b.claim));
   }
+  const claimOf = (c) => (D.claimsOf([c]) || [])[0];
+  // what cards wait for that are not here yet: they come once their claims are signed
+  async function waitedFor(){
+    if (!own || !own.waits) return [];
+    let doc = null;
+    try { doc = await F.files.json("cards/to_sign.json"); } catch (e) { if (!e || !e.absent) throw e; }
+    return (doc && Array.isArray(doc.claims) ? doc.claims : []).map(c => ({claim: claimOf(c), cards: c.cards || 1, group: "waits"})).filter(e => e.claim && waits(e.claim));
+  }
+  // signed on words that have changed since: shown as the bank has them, or they could never be signed
+  const notTaken = () => sigs.filter(s => D.latest(sigs, s.claim) === s).map(s => D.refusal(s, state)).filter(r => r && r.claim)
+    .map(r => ({claim: claimOf(r.claim), cards: 0, group: "again"})).filter(e => e.claim && waits(e.claim));
   // reads on until `n` claims can be shown, or there are no more
   async function fill(n){
     const page = !!own && own.bank === "page";
@@ -94,8 +154,13 @@
     state = known(s);
     const [all, deck] = await Promise.all([F.db.list("signatures", {fresh: true, ms: 60000}), F.db.list("cards", {ms: 60000})]);
     if (all.copy) throw new Error("not confirmed");
-    sigs = all; cards = deck;
+    sigs = all.filter(s => !refused(s.id)); cards = deck;
     queue = []; listed = new Set(); parts = answers = null; gone = 0; shown = STEP; open = null;
+    add(await waitedFor());
+    // the bank's present words before those on a card
+    const now = new Map(notTaken().map(e => [e.claim.id, e.claim]));
+    for (const e of queue) if (now.has(e.claim.id)) e.claim = now.get(e.claim.id);
+    add(notTaken());
     add(behindCards());
     await fill(STEP);
     F.signing.count();
@@ -111,7 +176,7 @@
     const now = s && s.edit && last(c) ? D.edited(c, s.edit) : c;
     const from = [now.source.title, now.source.body, now.source.year, now.locator].filter(Boolean).map(esc).join(" · ");
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
-    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[stands(c)] || "");
+    const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (says[stands(c)] || "");
     return `<li class="claim" id="sg-row-${i}"><p class="said">${esc(now.statement)}</p><p class="source">${from}${c.anchor ? ` · Find: “${esc(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>`
       + `<div class="row">${undo ? b("undo", "Undo") : made ? "" : b("sign", "Sign") + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own ? b("withdraw", "Reject") : "")}</div>`
@@ -149,7 +214,7 @@
     root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. It is optional: your rounds and cards never wait for it unless you asked for that.</p><p class="status" id="sg-status" role="status"></p></div>
       <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
       <p class="lead" id="sg-end"></p></div>`;
-    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims behind your cards. The others lie in your repository: name one in a chat to go through it." : "";
+    $("sg-end").innerHTML = elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. The others lie in your repository: name one in a chat to go through it." : "";
     paint();
   }
   // Rows keep their numbers, also when one is done: nothing moves under the thumb.
@@ -185,6 +250,7 @@
     if (busy || !open) return;
     if (open.act === "edit" && open.step === 2) { open.step = 1; return panel(); }
     const id = `sg-${open.act}-${open.i}`;
+    if (open.entry) F.signing.count();                                   // one said not to be saved: out, should it be there
     open = null; paint(); if ($(id)) $(id).focus();
   }
   const fail = (text) => { const p = $("sg-err"); if (p) p.textContent = text; };
@@ -208,19 +274,18 @@
     if (act === "edit") more = {edit: at.edit};
     busy = true; $("sg-go").disabled = true;
     try {
-      const s = await F.db.sure("deck/signing");                         // read since? Still set up?
-      if (!setUp(s)) { open = null; paint(); return status("Signing is not set up any more, so nothing was signed.", true); }
-      state = known(s);
-      // tried again: the same entry, so that a first try whose answer was lost does not leave two. It says how
-      // the claim stood here: only an entry made on a claim shown as in doubt settles one.
-      if (!at.entry || at.said !== JSON.stringify(more)) {
-        at.said = JSON.stringify(more);
-        at.entry = D.entry(D.objects({action: act}) && e.card || {}, Object.assign({}, c, {standing: stands(c)}), act, more, Date.now(), state, sigs, Math.random().toString(36).slice(2, 10));
-        at.entry.sum = DeckCount.sumOf(at.entry);
-      }
-      await F.db.set("signatures/" + at.entry.id, at.entry);
+      const off = await turn(async () => {
+        const s = await F.db.sure("deck/signing");                       // read since? Still set up?
+        if (!setUp(s)) return true;
+        state = known(s);
+        if (at.said !== JSON.stringify(more)) { at.said = JSON.stringify(more); at.entry = null; }
+        // it says how the claim stood here: only an entry made on a claim shown as in doubt settles one
+        const shown = Object.assign({}, c, {standing: stands(c)});
+        await save(at, state, (now) => D.entry(D.objects({action: act}) && e.card || {}, shown, act, more, Date.now(), now, sigs, Math.random().toString(36).slice(2, 10)));
+        await tryCount();
+      });
+      if (off) { open = null; paint(); return status("Signing is not set up any more, so nothing was signed.", true); }
       sigs.push(at.entry); open = null; gone++;
-      await F.signing.count();
       F.emit("signed");
       paint(); status({sign: "Signed.", edit: "Signed as edited.", dispute: "Marked wrong.", withdraw: "Rejected."}[act]);
       if ($(`sg-undo-${at.i}`)) $(`sg-undo-${at.i}`).focus({preventScroll: true});
@@ -229,17 +294,25 @@
   }
   // The cards an entry has changed already are put back first, each from what the database holds.
   async function undo(i){
-    const e = queue[i], s = D.latest(sigs, e.claim.id);
-    busy = true;
+    const e = queue[i], s = D.latest(sigs, e.claim.id), back = [];
+    busy = true; status("Undoing it");                                    // its cards may still be on their way
     try {
-      const now = await F.db.sure("deck/signing");
-      if (!setUp(now) || D.stateOf(s, state = known(now)) !== "new") { paint(); return status("It has been read, so it cannot be undone. A new entry on the claim replaces it.", true); }
-      const all = await F.db.list("cards", {fresh: true, ms: 60000});
-      for (const c of all) if (((c && c.signs) || []).some(x => x.sig === s.id)) await F.db.change("cards/" + c.id, (d) => d ? D.unapply([d], s.id)[0] : undefined, {sure: true});
-      await F.db.del("signatures/" + s.id);
+      const late = await turn(async () => {
+        const now = await F.db.sure("deck/signing");
+        if (!setUp(now) || D.stateOf(s, state = known(now)) !== "new") return true;
+        await takeBack(s, async () => {
+          const all = await F.db.list("cards", {fresh: true, ms: 60000});
+          if (all.copy) throw new Error("not confirmed");
+          for (const c of all) if (((c && c.signs) || []).some(x => x.sig === s.id)) {
+            await F.cardTurn(() => F.db.change("cards/" + c.id, (d) => d ? D.unapply([d], s.id)[0] : undefined, {sure: true}));
+            back.push(c.id);
+          }
+        });
+        await tryCount();
+      });
+      if (late) { paint(); return status("It has been read, so it cannot be undone. A new entry on the claim replaces it.", true); }
       sigs = sigs.filter(x => x.id !== s.id); gone--;
-      await F.signing.count();
-      F.emit("signed");
+      F.emit("signed", {back, undone: e.claim.id});
       paint(); status("Undone.");
       if ($(`sg-sign-${i}`)) $(`sg-sign-${i}`).focus({preventScroll: true});
     } catch (x) { status("Could not undo it. Check the connection and try again.", true); }

@@ -278,8 +278,10 @@ def signatures_leave(work, info, st, engine):
     state = dict(st.get(SIGNING_KEY) or {})
     oid = SIGNING_DOC + re.sub(r"[^0-9TZ]", "", new["read"])
     doc = {"id": oid, "created": new["read"], "round": None, "engine": engine}
+    # run again in the same job: the row still says from when, else they would read as merged
+    was = next((x for x in bank_listed(st) if x["id"] == oid), {"from": state.get("carried")})
     rel, doc = bank_leave(st, dict(doc, signatures=new["signatures"]))
-    st[BANK_OUT][-1]["from"] = state.get("carried")
+    st[BANK_OUT][-1]["from"] = was.get("from")
     st[SIGNING_KEY] = dict(state, carried=new["read"])
     publish_json(work, rel, doc)
     return True

@@ -370,7 +370,11 @@ def test_a_wrong_that_has_been_read_is_settled_here_by_a_new_signature(tmp_path)
         for s in entries(view(tmp_path, ["sg-sign-" + n, *YES], change=read))
         if s["action"] == "sign"
     ]
-    assert new and new[0]["seen"]["standing"] == "contested" and cme.signature_settles(new[0])
+    assert (
+        new
+        and new[0]["seen"]["standing"] == "contested"
+        and cme.signature_settles(new[0], wid("x"))
+    )
 
 
 def test_a_claim_is_rejected_on_the_back_of_a_card_too_but_not_by_the_owner_of_another_page(
@@ -404,3 +408,255 @@ def test_a_claim_is_rejected_on_the_back_of_a_card_too_but_not_by_the_owner_of_a
 def test_what_happens_next_is_said_as_it_is_for_a_bank_of_ones_own(tmp_path):
     seen = view(tmp_path, ["sg-sign-0", *YES]).seen("signing-root")
     assert "your claims bank with the rounds you prepare next" in seen and "weekly" not in seen
+
+
+# ---------------------------------------------------------------- what a slow answer or a second try does
+
+
+def slow(tmp_path, acts, latency, change=None):
+    """The deck opened, then the Signing view, on a database that answers after `latency` ms."""
+    import sample
+
+    files, db = sample.sample("sign", folio.DAY)
+    if change:
+        change(files, db)
+    acts = [{"go": "#signing"}, {"wait": 20000}, *acts, {"wait": 60000}]
+    spec = dict(extra=files, db=db, owner=True, hash="cards", latency=latency, load=20000)
+    return folio.run(tmp_path, acts, strict=False, **spec)
+
+
+def traces(out):
+    cards = [c for k, c in out["db"].items() if k.startswith("cards/")]
+    return [c["id"] for c in cards if c.get("signs")]
+
+
+@pytest.mark.parametrize("n", [4, 6, 8, 11, 16])
+def test_an_undo_waits_for_the_cards_and_leaves_nothing(tmp_path, n):
+    """The deck was opened on this visit, so its script carries the rejection out while Undo is tapped."""
+    act = ["sg-withdraw-0", {"wait": 1000}, "sg-go", *[{"wait": 300}] * n, "sg-undo-0"]
+    out = slow(tmp_path, act, 300)
+    if "sg-undo-0" in out["missed"]:
+        assert n == 4  # not offered so soon
+        return
+    assert not entries(out) and not traces(out)
+    assert out["db"]["deck/signatures"]["count"] == 0
+    assert out.seen("sg-status") == "Undone."
+
+
+def test_an_entry_undone_in_another_window_is_not_written_again(tmp_path):
+    """The entry goes while the cards are changed by it: they are put back, and it stays gone. Only
+    between one confirmed reading of it and the write after it is there a gap, one call long."""
+    first = view(tmp_path, ["sg-withdraw-0", *YES])
+    (old,) = entries(first)
+    import sample
+
+    files, db = sample.sample("sign", folio.DAY)
+    path, left = "signatures/" + old["id"], []
+    db[path] = old
+    for wait in (900, 1500, 2100, 2700, 3300, 3900, 4500):
+        acts = [{"wait": wait}, {"remove": path}, {"wait": 60000}]
+        spec = dict(extra=files, db=db, owner=True, hash="cards", latency=300, load=0)
+        out = folio.run(tmp_path, acts, strict=False, **spec)
+        if entries(out) or traces(out):
+            left.append(wait)
+    assert len(left) <= 1, left
+
+
+@pytest.mark.parametrize("act", ["sign", "withdraw"])
+def test_a_write_that_lands_after_not_saved_is_taken_out_again(tmp_path, act):
+    acts = [f"sg-{act}-0", {"wait": 1000}, {"hang": "late:30000"}, "sg-go", {"wait": 15000}]
+    out = view(tmp_path, [*acts, {"hang": None}])
+    assert "Not saved" in out.seen("sg-err")
+    out = view(tmp_path, [*acts, {"hang": None}, "sg-cancel", {"wait": 120000}])
+    assert not entries(out) and out["db"].get("deck/signatures", {"count": 0})["count"] == 0
+    # but the one tried again stays, whenever the first lands
+    out = view(tmp_path, [*acts, {"hang": None}, "sg-go", {"wait": 120000}])
+    assert [s["action"] for s in entries(out)] == [act]
+    assert out["db"]["deck/signatures"]["count"] == 1
+
+
+def test_a_wrong_tried_again_after_a_reading_is_dated_after_it(tmp_path):
+    import sample
+
+    read = "2026-12-22T12:06:00.000Z"
+    acts = ["sg-dispute-0", {"type": "sg-note", "value": "7 mg"}, {"wait": 1000}]
+    acts += [{"hang": "set"}, "sg-go", {"wait": 30000}, {"hang": None}, {"wait": 600000}]
+    mark = {"put": "deck/signing", "data": {"since": sample.SIGNING, "read": read}}
+    out = view(tmp_path, [*acts, mark, "sg-go", {"wait": 60000}], tz="UTC")
+    (s,) = entries(out)
+    assert s["at"] > read and s["sum"] == cme.signature_sum(s)
+    assert out.seen("sg-status") == "Marked wrong." and out["db"]["deck/signatures"]["count"] == 1
+
+
+# ---------------------------------------------------------------- cards that wait for a signature
+
+
+def waiting_ledger(bank="page", **config):
+    held = {
+        "fact": "w/x/y",
+        "rests_on": [dict(wid("w1"), statement="Wait for me."), wid("w2")],
+        "claims": ["w1@" + POINT, "w3@" + POINT],
+    }
+    st = {"config": dict(OWN, claims_bank=bank, claims_signing="page", **config)}
+    st.update(claims_out=[], sessions=[], deck={"signing": SINCE, "home": "page"})
+    st[cme.CARDS_ON_PAGE] = {"on": "2026-11-01", "url": None, "page_signing": SINCE}
+    day = cme.parse_date("2026-11-04")
+    cme.note_waiting_cards(st, "S0001", [held, dict(held, fact="w/x/z")], day)
+    return st, day
+
+
+@pytest.mark.parametrize("bank", ["page", "made-up/bank"])
+def test_the_claims_cards_wait_for_are_sent_to_the_page_wherever_the_bank_lies(tmp_path, bank):
+    st, day = waiting_ledger(bank)
+    deck = {"summary": None}
+
+    def send(name):
+        os.makedirs(tmp_path / name)
+        cme.write_deck(str(tmp_path / name), {}, st, "S0001", [], deck, day)
+        cards = tmp_path / name / "publish" / "cards"
+        return {p.name: json.loads(p.read_text()) for p in cards.glob("*.json")}
+
+    sent = send("a")  # no card was released in this round
+    (c,) = sent["to_sign.json"]["claims"]
+    assert (c["id"], c["statement"], c["cards"]) == ("w1", "Wait for me.", 2)
+    own = sent["index.json"]["signing_own"]
+    assert own["waits"] is True and own["answers"] == [{"id": "w3", "point": POINT}]
+    assert "to_sign.json" not in send("b")  # nothing new to say
+    st["cards_waiting"] = []
+    sent = send("c")
+    assert sent["to_sign.json"]["claims"] == [] and "waits" not in sent["index.json"]["signing_own"]
+
+
+def test_the_owner_of_another_page_gets_no_list_of_them(tmp_path):
+    st, day = waiting_ledger()
+    st["config"].update(claims_signing=SLUG)
+    cme.write_deck(str(tmp_path), {}, st, "S0001", [], {"summary": None}, day)
+    assert not (tmp_path / "publish" / "cards" / "to_sign.json").exists()
+
+
+@pytest.mark.parametrize("bank", ["page", "github"])
+def test_claims_that_cards_wait_for_come_first_and_can_be_signed(tmp_path, bank):
+    def held(files, db):
+        files["cards/index.json"]["signing_own"].update(bank=bank, waits=True)
+        claims = [dict(wid("w1"), statement="Wait for me.", cards=2)]
+        files["cards/to_sign.json"] = {"schema": 1, "claims": claims}
+
+    out = view(tmp_path, change=held)
+    seen = out.seen("signing-root")
+    assert seen.index("Cards wait for these") < seen.index("Wait for me.")
+    assert seen.index("Wait for me.") < seen.index("Behind your cards")
+    assert "Two cards wait for it" in seen
+    (s,) = entries(view(tmp_path, ["sg-sign-0", *YES], change=held))
+    assert (s["claim"], s["action"], s["sum"]) == ("w1", "sign", cme.signature_sum(s))
+    assert cme.claims_signature_problem(s) is None
+
+
+@pytest.mark.parametrize("bank", ["page", "github"])
+def test_a_claim_changed_since_it_was_signed_is_shown_as_it_is_now(tmp_path, bank):
+    def refused(files, db):
+        old = entry("w1", at="2026-12-20T09:00:00.000Z", id="sg-old")
+        db["signatures/sg-old"] = dict(old, done=True)
+        db["deck/signing"]["read"] = "2026-12-21T00:00:00Z"
+        now = dict(wid("w1"), statement="New words.")
+        row = {"why": "changed", "reason": "the claim has changed", "claim": now}
+        own = files["cards/index.json"]["signing_own"]
+        own.update(bank=bank, merged="2026-12-21T00:00:00Z", refused={"sg-old": row})
+
+    assert "New words." in view(tmp_path, change=refused).seen("sg-row-0")
+    out = view(tmp_path, ["sg-sign-0", *YES], change=refused)
+    (s,) = [x for x in entries(out) if x["id"] != "sg-old"]
+    assert s["claim"] == "w1" and s["seen"]["statement"] == "New words."
+
+
+# ---------------------------------------------------------------- an entry met twice, and a list that is not whole
+
+
+def test_an_edit_is_taken_once_and_not_reported_the_second_time():
+    e = entry("a", "edit", edit={"statement": "A widget takes 9 mg."})
+    files = {POINT_FILE: bank_text(wid("a"))}
+    files.update(cme.bank_merge(files, out_doc(signatures=[e]))[0])
+    again = entry("a", "edit", at="2026-11-04T09:00:09.000Z", edit=e["edit"], id="sg-again")
+    for sig in (e, again):
+        out, counts = cme.bank_merge(files, out_doc(signatures=[sig]))
+        assert not out and "refused_signatures" not in counts and counts["passed_over"] == 1
+    # an edit to other words is still refused, with the claim as it stands
+    other = entry("a", "edit", edit={"statement": "A widget takes 8 mg."}, id="sg-other")
+    other = summed(other, at="2026-11-05T09:00:00.000Z")
+    _, counts = cme.bank_merge(files, out_doc(signatures=[other]))
+    row = counts["refused_signatures"]["sg-other"]
+    assert row["why"] == "changed" and row["claim"]["statement"] == "A widget takes 9 mg."
+
+
+def test_a_signature_never_settles_a_reading_its_signer_had_not_seen():
+    c = dict(
+        wid("a", standing="contested"), readings=[{"verdict": "disagree", "date": "2026-11-03"}]
+    )
+    s = entry("a", standing="contested")
+    assert cme.signature_holds(c, s) is None
+    c["readings"].append({"verdict": "disagree", "date": "2026-11-05"})
+    assert cme.signature_holds(c, s) == "doubt"
+    assert cme.signature_holds(c, entry("a", "withdraw")) is None
+
+
+def test_the_cards_of_the_owner_of_another_page_settle_no_doubt():
+    rules = [{"path": p, "read": "owner", "write": "owner"} for p in ("signatures", "deck/signing")]
+    s = entry("a", standing="contested")
+    row = {"updatedAt": "2026-11-04T09:30:00Z", "data": s}
+    deck = {"audience": "owner", "rules": rules, "since": SINCE, "read": "2026-11-04T10:00:00Z"}
+    deck.update(merged=None, count=cme.signatures_count([s]), signatures=[row])
+    for to, standing in (("page", "signed"), (SLUG, "contested")):
+        st = {"config": dict(OWN, claims_signing=to), "deck": {"signing": SINCE}, "claims_out": []}
+        st[cme.CARDS_ON_PAGE] = {"on": "2026-11-01", "url": None, "page_signing": SINCE}
+        bank = cme.bank_from_files([wid("a", standing="contested")], [])
+        bank, counts = cme.claims_signed_apply(bank, {"deck": deck}, st)
+        assert bank["claims"][0]["standing"] == standing, (to, counts)
+
+
+class Folder:
+    def __init__(self, path):
+        self.path = str(path)
+        os.makedirs(path / "claims_bank")
+        os.makedirs(path / "publish")
+
+
+def test_a_list_that_is_not_the_one_counted_is_not_carried(tmp_path):
+    st, _ = waiting_ledger()
+    w = Folder(tmp_path)
+    deck_file(w, [entry("a"), entry("b", "dispute", note="No.")])
+    assert len(cme.signatures_to_carry(w.path, st)["signatures"]) == 2
+    path = cme.claims_signed_file(w.path)
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    doc["deck"]["signatures"].pop()
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+    assert cme.signatures_to_carry(w.path, st) is None
+
+
+def test_signatures_on_their_way_are_not_called_merged_also_when_left_twice(tmp_path):
+    st, _ = waiting_ledger()
+    w, info = Folder(tmp_path), {}
+    deck_file(w, [entry("a")])
+    st["signing"] = {"carried": "2026-11-02T00:00:00Z"}
+    assert cme.signatures_noted(w.path, info, st) == 1
+    for _ in range(2):  # finish-prepare run again in the same job
+        assert cme.signatures_leave(w.path, info, st, "8")
+        (row,) = st["claims_out"]
+        assert row["from"] == cme.signing_merged(st) == "2026-11-02T00:00:00Z"
+    assert st["signing"]["carried"] == "2026-11-04T10:00:00Z"
+
+
+@pytest.mark.parametrize("days, said", [(None, True), (0, False)])
+def test_the_close_keeps_to_the_setting(tmp_path, days, said):
+    from test_cards_waiting import Round, closed, with_waiting
+
+    rnd = Round(tmp_path).setup(config={"signing_reminder_days": days})
+    with_waiting(rnd).save()
+    assert ("cards_waiting" in closed(rnd)) is said
+
+
+def test_the_claims_an_answer_rested_on_are_those_of_the_bank_too(monkeypatch):
+    rc = sys.modules[cme._round_points.__module__]
+    part = {"claims": [wid("own")], "readings": [{"claim": "read", "point": POINT}]}
+    monkeypatch.setattr(rc, "round_claims", lambda work: {"q": dict(part, held={"held": POINT})})
+    assert [x["id"] for x in rc._round_points("w")] == ["own", "read", "held"]

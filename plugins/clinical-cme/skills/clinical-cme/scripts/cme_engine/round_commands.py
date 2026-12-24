@@ -780,7 +780,7 @@ def _save_answers(work, st):
 
 
 def _round_points(work):
-    """The round's own claims and the bank's that it read again, as {"id", "point"}."""
+    """The round's own claims, and the bank's that it read again or only cited, as {"id", "point"}."""
     parts = round_claims(work) or {}
     for part in parts.values():
         for kind, key in (("claims", "id"), ("readings", "claim")):
@@ -789,6 +789,10 @@ def _round_points(work):
                     isinstance(line.get(k), str) for k in (key, "point")
                 ):
                     yield {"id": line[key], "point": line["point"]}
+        held = part.get("held") if isinstance(part, dict) else None
+        for cid, point in (held if isinstance(held, dict) else {}).items():
+            if isinstance(point, str):
+                yield {"id": cid, "point": point}
 
 
 def _for_bank(doc):

@@ -159,7 +159,7 @@ var DeckSigning = (function(){
       if (objects(s)) {
         // the card he was on goes to the author as one flagged wrong, his note with it; so do the
         // others on the claim, without being counted as flagged
-        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: flat(s.note) || "Its claim was rejected".slice(0, DeckCore.SUGGEST_MAX), on: today}});
+        if (here) put(c, {suspended: "flagged", flag: c.flag || {on: today}, suggestion: c.suggestion || {text: (flat(s.note) || "Its claim was rejected").slice(0, DeckCore.SUGGEST_MAX), on: today}});
         else if (!c.suspended) put(c, {suspended: ASIDE});
         continue;
       }

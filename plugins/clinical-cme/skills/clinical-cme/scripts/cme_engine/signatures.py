@@ -41,6 +41,8 @@ SIGNING_OWN = "page"  # config.claims_signing: the Signing view of the learner's
 SIGNING_KEY = "signing"  # the ledger's
 SIGNING_DOC = "sign-"  # how the id of a document of signatures starts
 SIGNING_ANSWERS_MAX = 200
+SIGNING_WAITS_FILE = "cards/to_sign.json"  # the claims cards still wait for, for the Signing view
+SIGNING_WAITS_SENT = "waits_sent"  # the ledger's `deck`: a checksum of that file as last sent
 SIGNATURES_COUNT = "deck/signatures"  # the page's own document of the count and the sum
 
 
@@ -122,11 +124,28 @@ def claim_in_doubt(claim):
     return claim.get("standing") in CLAIMS_DOUBT or bool(claim.get("dispute"))
 
 
-def signature_settles(sig):
-    """Whether the entry was made where the claim was shown as being in doubt: only then may a
-    signature lift it (the signing page; a card never offers it)."""
+def signature_settles(sig, claim):
+    """Whether the entry was made where `claim` was shown as being in doubt: only then may a
+    signature lift it (the signing page; a card never offers it). A reading that disagrees, dated
+    after the day of the entry, is one the signer never saw: it does not."""
     seen = sig.get("seen")
-    return isinstance(seen, dict) and seen.get("standing") in CLAIMS_DOUBT
+    later = any(
+        r.get("verdict") == "disagree" and str(r.get("date") or "") > sig["at"][:10]
+        for r in claim.get("readings") or []
+        if isinstance(r, dict)
+    )
+    return isinstance(seen, dict) and seen.get("standing") in CLAIMS_DOUBT and not later
+
+
+def signature_taken(claim, sig):
+    """Whether the edit `sig` is in `claim` already: made from it, or the same words signed by
+    another entry (one tried again on the page)."""
+    if sig["action"] != "edit":
+        return False
+    if any(h.get("at") == sig["at"] for h in claim.get("history") or [] if isinstance(h, dict)):
+        return True
+    same = all(claim.get(k) == v for k, v in sig["edit"].items())
+    return same and (claim.get("standing") == "signed" or sig.get("sign") is not True)
 
 
 def signature_holds(claim, sig, settles=True):
@@ -134,7 +153,7 @@ def signature_holds(claim, sig, settles=True):
     or None. An objection always holds. `settles` false: none lifts a doubt here."""
     if sig["action"] in CLAIM_OBJECTIONS:
         return None
-    if claim_in_doubt(claim) and not (settles and signature_settles(sig)):
+    if claim_in_doubt(claim) and not (settles and signature_settles(sig, claim)):
         return "doubt"
     return None if claim_seen(claim, sig) else "changed"
 
@@ -192,15 +211,47 @@ def signing_answers(st, found):
         st[SIGNING_KEY] = dict(state, answers=(found + old)[:SIGNING_ANSWERS_MAX])
 
 
-def signing_for_page(st):
+def signing_waits(waiting):
+    """(claims, without): the claims the cards still waiting (cards.py, cards_still_waiting) wait
+    for. `claims`: in full as the card holds them, with `cards`, how many wait for each, the most
+    first; `without`: [{"id", "point"}] of those a card names only."""
+    claims, without = {}, {}
+    for e in waiting:
+        held = {c.get("id"): c for c in e["card"].get("rests_on") or [] if isinstance(c, dict)}
+        for x in e["claims"]:
+            cid, _, point = x.partition("@")
+            if held.get(cid, {}).get("statement"):
+                n = claims.get(cid, {}).get("cards", 0)
+                claims[cid] = dict(held[cid], cards=n + 1)  # the newest card's words
+            else:
+                without[cid] = {"id": cid, "point": point}
+    rows = sorted(claims.values(), key=lambda c: -c["cards"])
+    return rows, [x for cid, x in without.items() if cid not in claims]
+
+
+def signing_waits_doc(st, waiting):
+    """(SIGNING_WAITS_FILE's text, its checksum) for a page of one's own, (None, None) without."""
+    if not own_signing(st):
+        return None, None
+    doc = {"schema": 1, "claims": signing_waits(waiting)[0]}
+    text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+    return text, _sha(json.dumps(doc, sort_keys=True)) if doc["claims"] else None
+
+
+def signing_for_page(st, waiting=()):
     """What cards/index.json says of a page of one's own (#841), {} for any other learner:
-    `signing_own` {"bank": where the bank lies, "merged", "refused", "answers"}."""
+    `signing_own` {"bank": where the bank lies, "merged", "refused", "answers", "waits": whether
+    SIGNING_WAITS_FILE names claims that cards wait for}."""
     if not own_signing(st):
         return {}
     refused = signing_state(st).get("refused")
     out = {"bank": own_bank(st).kind, "merged": signing_merged(st)}
     if isinstance(refused, dict) and refused:
         out["refused"] = refused
-    if signing_state(st).get("answers"):
-        out["answers"] = signing_state(st)["answers"]
+    rows, without = signing_waits(waiting)
+    if rows:
+        out["waits"] = True
+    answers = without + [x for x in signing_state(st).get("answers") or [] if x not in without]
+    if answers:
+        out["answers"] = answers
     return {"signing_own": out}
