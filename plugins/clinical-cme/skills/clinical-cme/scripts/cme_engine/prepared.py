@@ -62,6 +62,7 @@ from .claims_format import (
 )
 from .claims_search import claims_found_ok
 from .claims_signing import claims_signing
+from .claims_used import SIDE_KEY, claims_used, side_searches
 from .clock import read_times, stamp
 from .constants import (
     CLAIMS_CLOSE_FILE,
@@ -1189,7 +1190,10 @@ def _write_claims_out(work, info, st, today):
         doubted = checks_read_differently(folder, sealed, bank)
         if doubted:
             part["doubted"] = doubted
-        if part["claims"] or part["readings"] or held or doubted:
+        side = side_searches(folder, sealed)  # sealed until the save (issue #803)
+        if side:
+            part[SIDE_KEY] = side
+        if part["claims"] or part["readings"] or held or doubted or side:
             own["parts"][sealed] = part
     return (
         out,
@@ -1268,6 +1272,20 @@ def drop_round_claims(work):
 SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": SEALED_FILES[1]}
 
 
+def _graded_parts(rnd):
+    """The sealed files of the parts that the round as recorded has an item of."""
+    return {
+        SUBMISSION_PARTS.get(it.get("type"))
+        for it in rnd.get("items") or []
+        if isinstance(it, dict)
+    }
+
+
+def round_claims_used(work, rnd):
+    """The session document's `claims_used` (claims_used.py), None with nothing to say."""
+    return claims_used(_round_claims(work), _graded_parts(rnd))
+
+
 def round_submission(work, st, rnd, created, warnings=None):
     """With a bank of the learner's own (ADR 0044) the document alone, with its `id`: the caller
     leaves it in the store (bank_own.bank_leave), and nothing here goes to an inbox. Otherwise:
@@ -1289,11 +1307,7 @@ def round_submission(work, st, rnd, created, warnings=None):
     parts = _round_claims(work) if place or inbox else None
     if not parts:
         return None
-    graded = {
-        SUBMISSION_PARTS.get(it.get("type"))
-        for it in rnd.get("items") or []
-        if isinstance(it, dict)
-    }
+    graded = _graded_parts(rnd)
     claims, readings = [], []
     left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed

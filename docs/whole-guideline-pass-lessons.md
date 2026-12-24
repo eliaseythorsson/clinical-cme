@@ -10,12 +10,12 @@ when a pass finds something new.
 | Found | Done | Where |
 |---|---|---|
 | **The text the readers get** | | |
-| Comparison and minus signs lost or misread in the extracted text, some without a trace | Signs read from the glyphs and drawings in the PDFs and put back; doubtful ones named at the end of the unit's text, no cut-off written from them | #823; until then `notices.jsonl` puts a doubtful sign at the end of its unit (`context.py`) |
-| Claims written before a sign was mended | Claims on those pages, new and old, read again | #823 (a command that lists the claims on changed pages) |
-| Corrigenda on a PDF's last page change an earlier page | Found by search, a notice added to the unit that holds the page | `units` with `notices.jsonl` (`context.py`); finding them: #823 |
+| Comparison and minus signs lost or misread in the extracted text, some without a trace | Signs read from the glyphs and drawings in the PDFs and put back; doubtful ones named at the end of the unit's text, no cut-off written from them | The library build: `sign_survey.py`, `evidence_text.py`; a cut-off beside a doubtful sign is refused (`checker.py`, `passage_claims.py copytest`) |
+| Claims written before a sign was mended | Claims on those pages, new and old, read again | `evidence_changes.py OLD NEW --bank BANK` lists the claims on changed pages |
+| Corrigenda on a PDF's last page change an earlier page | Found by search, a notice added to the unit that holds the page | The library build finds them and shows each with the page it changes (`evidence_text.py`); `notices.jsonl` for what a run finds itself |
 | Tables and flowcharts that are pictures, or whose columns are mixed, never reach the text | Readers write only what is certain and list the page; the pages are transcribed from images by one agent, checked by another against the image, and read as units (73 transcripts audited blind: 72 right, 1 small fault). A page that prints a caption and not its table goes on the list by itself | `pictures.py`, briefs `transcriber`, `pictures` |
 | Two print errors or two parts of one guideline that disagree (a table against its text, a figure against its corrigendum) | Copied as printed and marked; no claim from a line that contradicts itself; where both readings are usable, the claim says which part it comes from and what the other says | brief `reader`; found by script: #829 |
-| Running text missing from about 150 pages: paragraphs with several author-year citations taken for reference lists, first lines of numbered items taken for headings, passages dropped beside an unreadable figure; ranges joined (`75-100` to `75100`) | Compared with every PDF's own text; the pages read afterwards | #823 (four of five faults mended on a branch) |
+| Running text missing from about 150 pages: paragraphs with several author-year citations taken for reference lists, first lines of numbered items taken for headings, passages dropped beside an unreadable figure; ranges joined (`75-100` to `75100`) | Compared with every PDF's own text; the pages read afterwards | The library build keeps them (`evidence_index.py`), compares its text with the PDF's own and names the pages where running text is missing (the summary's `text`) |
 | A flattened table joined one row's dose to the text of the next row; the page's text alone looked right | Readers and reviewers open the picture of any page with a table before they pass a row; claims written earlier from such pages are checked against it | brief `reader` ("The picture decides"), brief `pictures` for the earlier claims |
 | **Writing** | | |
 | Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | briefs `reader`, `reviewer`: the twelve faults |
@@ -88,10 +88,10 @@ would have been refused.
 | Twins paired 40 of 48 rows of one side-effect table | Claims that share only a list of drugs are not paired | #829 |
 | A failing line named by its number: the wrong claim was mended; a point named without its question | The claim's first words, the matching words, the question | `check`, `verdicts`, the reviewers' sheets; `mend` finds a line by its text |
 | **Corrections and filing** | | |
-| 45 corrected claims were too long or too close to the wording | The full check on each | `fixes`; #830 |
-| Two files changed one claim, the later silently (9 claims) | Named | `fixes` (`OVERWRITTEN`); stopping for it: #830 |
+| 45 corrected claims were too long or too close to the wording | The full check on each; another agent compares it with the old text | `fixes`, brief `comparing` |
+| Two files changed one claim, the later silently (9 claims) | They stop the step and a reader merges them | `fixes` (`corrections.py`) |
 | A corrected page did not change the address where one file holds several papers | It does | `fixes` |
-| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched | brief `rescue`; by script: #830 |
+| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched, by script | `lost`, `fixes` (`corrections.py`), brief `rescue` |
 | **The judged pairs answer to the bank as it was**: every picture batch, and every text batch once the bank had changed, would have been refused | The bank they were judged against is named | `file --judged-on`, `file-all`, `fixes` |
 | A claim was left out for a twin that was itself held back or not filed (14 in two batches) | Only for one that is in the bank filed into; text batches first | `file`, `file-all` |
 | Two units gave the very same claim: paired with its own copy and judged the same, both went (22 claims); a claim went because another close claim, judged a different fact, was in the bank (2) | Left out only while one judged the same stands | `file` (`left_out`) |
@@ -121,8 +121,15 @@ the claim on the sheet. The rest is why the last groups are read too. The correc
 figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
 claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
 
+### Measured for the corrections (#830)
+
+Of 3,703 claims corrected in the first two sessions, 66 had been corrected twice in different ways (62
+in their wording): each would now stop until a reader merges them. Of 259 claims left
+unsettled after three rounds, 160 have a claim that shares three quarters of their words, in the run, the
+bank or a waiting correction. The finished batches keep the rules they were corrected under.
+
 ### Left in the run on purpose
 
 Scripts used once, or whose work another ticket builds from the ground: the repair of lost signs in
-the index and putting recovered text into units (#823), saving the run folder to its private branch
+the index and putting recovered text into units (now the library build's), saving the run folder to its private branch
 (#832), subject labels for finished claims (#802), planted faults to test reviewers with (#833).
