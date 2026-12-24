@@ -34,6 +34,7 @@ from .cards import (
     note_card_sources,
     note_cards_to_sign,
     note_deck_deleted,
+    note_reworded,
     release_cards,
     requested_at_close,
     waiting_at_save,
@@ -43,6 +44,7 @@ from .claims_checks import checks_key_claims
 from .claims_signing import (
     cards_unsigned_at_close,
     cards_waiting_at_close,
+    cards_wording_at_close,
     signing_reminded,
     signing_reminder_due,
     unsigned_cards,
@@ -1019,6 +1021,7 @@ def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
     note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
     plan = load_json(plan_path) if plan_path else None
     note_cards_to_sign(st, sid, cards[0] if cards else [], plan, today)  # signed later (ADR 0042)
+    note_reworded(st, sid, plan)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
     if (
@@ -1175,7 +1178,10 @@ def cmd_close(args):
         marked_cards = cards_unsigned_at_close(st, sid)  # cards marked UNSIGNED in the deck (#756)
         if marked_cards:
             res["cards_unsigned"] = marked_cards
-        if waiting_cards or marked_cards:
+        wording = cards_wording_at_close(st)  # cards no signature releases as they are worded
+        if wording:
+            res["cards_wording"] = wording
+        if waiting_cards or marked_cards or wording:
             signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))

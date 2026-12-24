@@ -9,7 +9,17 @@ import os
 import re
 
 from .bank_merge import BANK_DISPUTED, disputes_before
-from .cards import PLAIN, cards_to_free, cards_unsigned, deck_deleted, deck_ledger
+from .cards import (
+    PLAIN,
+    REWORDED,
+    caps_off,
+    card_caps,
+    cards_off_wording,
+    cards_to_free,
+    cards_unsigned,
+    deck_deleted,
+    deck_ledger,
+)
 from .claims_format import (
     CLAIM_OBJECTIONS,
     CLAIM_POINT_RE,
@@ -36,7 +46,7 @@ from .signatures import (
     signing_merged,
     signing_state,
 )
-from .usage import signed_only
+from .usage import claims_first, signed_only
 from .utilities import die, now_ts
 
 # ---------------------------------------------------------------- the owner's signatures (issue #427)
@@ -625,3 +635,40 @@ def cards_waiting_at_close(st, sid):
         "line": "%s: once a physician signs those claims in the claims bank, a later round "
         "releases them with its cards.%s" % (head, also),
     }
+
+
+def cards_wording_at_close(st):
+    """What `close` prints as `cards_wording`, or None: the waiting cards that no signature releases, as
+    their own text does not say what their claims do. `count`, `again` (of them, those a preparation is
+    still to word anew) and `line`, the close's one line."""
+    off = [] if caps_off(card_caps(st)) else cards_off_wording(st)
+    if not off:
+        return None
+    n, again = len(off), sum(1 for e in off if not e.get(REWORDED))
+    one = n == 1
+    line = (
+        "%d card%s held back because %s wording does not match the claim %s on: signing the claim "
+        "does not release %s."
+        % (
+            n,
+            " is" if one else "s are",
+            "its" if one else "their",
+            "it rests" if one else "they rest",
+            "it" if one else "them",
+        )
+    )
+    them = ("it" if one else "them") if again == n else "%d of them" % again
+    if again and claims_first(st):
+        line += (
+            " The next preparation that finds the claim sound in the bank words %s anew from it, once."
+            % them
+        )
+    elif again:
+        line += " A round prepared with claims first on would word %s anew from the claim." % them
+    if n > again:
+        left = n - again
+        line += " %s worded anew once already and still %s not match." % (
+            ("It was" if one else "%d %s" % (left, "was" if left == 1 else "were")),
+            "does" if left == 1 else "do",
+        )
+    return {"count": n, "again": again, "line": line}
