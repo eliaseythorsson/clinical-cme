@@ -684,6 +684,17 @@ def test_no_figure_changes_its_owner(claimed, other):
         assert cme.text_holds([claimed], held) and not cme.text_holds([other], held)
 
 
+def test_by_is_not_to():
+    held = held_to("Mortality fell by 20% in adults.", kind="threshold", signed=True)
+    assert not cme.text_holds(["Mortality fell to 20% in adults."], held)
+
+
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("sign", "½⅓²Ⅳ②")
+def test_a_sign_that_is_a_number_is_seen_without_a_word_beside_it(sign, signed):
+    assert not cme.text_holds([DOSE + " " + sign], held_to(DOSE, signed=signed))
+
+
 def test_heart_failure_is_not_atrial_fibrillation():
     said = "Give widgetol 5 mg once daily in %s."
     held = held_to(said % "atrial fibrillation", signed=True)
