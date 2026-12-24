@@ -20,8 +20,10 @@ has passed. Finished claims are not read again.
 
 **The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold
-guideline text: they stay in a run folder outside every repository. What the tool prints, reports
-and PR bodies carry ids, tags, page numbers and counts only.
+guideline text: they stay in a run folder outside every repository. Reports and
+PR bodies carry ids, tags, page numbers and counts only, and so does what the tool prints, but for
+`check`, `verdicts` and `mend`: these quote claims, and the words a line shares with the guideline.
+Never paste their output outside the run folder.
 
 ## Setting up a run
 

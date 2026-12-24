@@ -21,6 +21,7 @@ import collections
 import json
 import os
 
+from . import lint
 from .alike import dedupe
 from .base import names_of, pc, read_json, save
 from .layout import bank_for, is_pictures, run_of, setting
@@ -89,6 +90,7 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
     ids = set(in_bank)
     judged_on = judged_bank(folder, bank, judged_on)
     then = held if judged_on == bank else pc.bank_claims(judged_on)
+    pages = lint.Pages(run_of(folder))
     by_sub, refused, n = collections.defaultdict(list), {}, collections.Counter()
     # corrections, read by a second reader: applied as the claims are written, since the judged
     # pairs answer to the statements as they were
@@ -129,6 +131,11 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
             os.path.join(folder, "filed", doc + ".held.jsonl"),
             [c for c in kept if c["id"] in hold],
         )
+        # the checks by script once more, on the wording that is filed: notes, for a reader
+        odd = [(c, lint.notes(doc, c, pages)) for c in kept if c["id"] not in ids | hold]
+        odd = [{"id": c["id"], "notes": [x[2] for x in found]} for c, found in odd if found]
+        save(os.path.join(folder, "filed", doc + ".notes.jsonl"), odd)
+        n["with a note"] += len(odd)
         said = [{"id": c["id"], "twin": k["id"]} for c, k in twice]
         save(os.path.join(folder, "filed", doc + ".jsonl"), said)
         for c in kept:
