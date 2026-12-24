@@ -28,6 +28,7 @@ from .claims_format import (
     CLAIM_OPTIONAL,
     CLAIM_POINT_RE,
     CLAIM_STATEMENT_MAX,
+    CLAIM_SUBJECTS_MAX,
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
@@ -60,6 +61,7 @@ from .lint import (
     strip_citations,
 )
 from .round_text import BANK_RE, key_id, present_blocks
+from .subjects import subject_list
 from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 
@@ -1417,6 +1419,12 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
             )
             if rnd:
                 claim["round"] = rnd
+            named = claim.get("subjects")
+            if isinstance(named, list):  # a label the list lacks costs the label, not the claim
+                known = [x for x in named if isinstance(x, str) and x in subject_list()]
+                claim["subjects"] = list(dict.fromkeys(known))[:CLAIM_SUBJECTS_MAX]
+                if not claim["subjects"]:
+                    del claim["subjects"]
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
