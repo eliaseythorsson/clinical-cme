@@ -188,7 +188,7 @@ def test_a_correction_changes_nothing_but_text_point_page_and_kind(batch, dose, 
 def test_a_line_whose_batch_does_not_exist_is_named(batch, dose, capsys):  # noqa: F811
     fix_file(batch, "a.jsonl", {"id": dose, "to": FOOD, "batch": "wrok"})
     fix(batch)
-    assert "NO SUCH BATCH wrok (a.jsonl)" in capsys.readouterr().out
+    assert "NO SUCH BATCH wrok (a.jsonl, 1 lines)" in capsys.readouterr().out
     fix_file(batch, "a.jsonl", {"id": dose, "to": FOOD})
     fix(batch)
     assert "NO SUCH BATCH" not in capsys.readouterr().out

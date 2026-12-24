@@ -272,11 +272,14 @@ def gather(folder, of, bank, filed=()):
     name = os.path.basename(os.path.abspath(folder))
     run = run_of(folder)
     all_of_run = waiting(run)
-    for f, r in all_of_run:
-        other = str(r.get("batch"))
-        if other != name and not os.path.isfile(os.path.join(run, other, "meta.json")):
+    lines = collections.Counter((str(r.get("batch")), f) for f, r in all_of_run)
+    for other in sorted({b for b, _ in lines} - {name}):
+        if not os.path.isfile(os.path.join(run, other, "meta.json")):
+            files = ["%s, %d lines" % (f, n) for (b, f), n in sorted(lines.items()) if b == other]
             out.n["no such batch"] += 1
-            out.said.append("NO SUCH BATCH %s (%s): this line changes nothing" % (other, f))
+            out.said.append(
+                "NO SUCH BATCH %s (%s): they change nothing" % (other, "; ".join(files[:5]))
+            )
     rows = [(f, r) for f, r in all_of_run if r.get("batch") == name]
     signed = {c["id"] for c in filed if is_signed(c)}
     for f, r in rows:
