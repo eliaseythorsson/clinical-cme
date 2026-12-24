@@ -35,7 +35,8 @@ the top of its part what it does.
    with the page they concern.
 2. `$RUN/run.json`: `index` (the folder with `library.db`, branch `index` of `cme-library`, unpacked),
    `bank` (a fresh clone of the bank), `sources`, `skip`, and `save` (a clone of the private
-   repository that keeps the run, on a branch of its own, never `main`). Then `$TOOL split-index $RUN`: many agents
+   repository that keeps the run, on an empty branch of its own: `git checkout --orphan NAME`, then
+   `git rm -rf .`; the clone lies outside the run). Then `$TOOL split-index $RUN`: many agents
    open one small index each instead of the whole.
 3. `$TOOL batch $RUN b01`, `b02` and so on: about 70 parts each, the documents that most decision
    points name first.
@@ -67,7 +68,8 @@ the top of its part what it does.
 While it runs, the lead also sees to three things:
 
 - **The copy.** `next` saves the whole run with its inputs to the private branch every hour, from the
-  first assignment on; `status` says how many minutes ago. Run `$TOOL save $RUN` once by hand at the
+  first assignment on; `status` says how many minutes ago, and `the last saving failed` or `not in the
+  copy` when something is wrong: mend it at once. Run `$TOOL save $RUN` once by hand at the
   start (the first copy, with its pictures, takes minutes), then **try a restore once**: clone the branch
   afresh, `$TOOL restore <clone> <new folder>`, and `status` there must say the same. Save again after
   the last agent.
@@ -78,7 +80,8 @@ While it runs, the lead also sees to three things:
 - **Files elsewhere.** `$TOOL strays $RUN` names files outside the places that `layout.py` lists.
 
 **In a new session**, from the saved copy alone: clone the branch, `$TOOL restore`, set `save` in
-`run.json`, `stop --clear`, and start workers under new ids. Only filing needs more: a clone of the
+`run.json`, see with `status` whether a limit is set, `stop --clear` (a restored run stands still until
+then), and start workers under new ids. Only filing needs more: a clone of the
 private bank.
 
 A unit's round is settled when all its verdicts are in and hold no fault: a claim every reviewer calls
