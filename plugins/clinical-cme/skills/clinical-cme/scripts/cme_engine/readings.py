@@ -216,7 +216,8 @@ _TURNS = re.compile(
 )
 # a figure in words that names no number the parser compares, and abbreviations of how often
 _CHANGES = re.compile(
-    r"\b(?:doubl\w+|halv\w+|half|tripl\w+|quadrupl\w+|thirds?|quarters?|\w*fold|twice|thrice|once"
+    r"\b(?:doubl\w+|halv\w+|half|tripl\w+|quadrupl\w+|thirds?|quarters?|\w*fold|twice|thrice"
+    r"|once(?!\s+(?:the|a|an|it|they|he|she|this|these|their|his|her|there)\b)"
     r"|bd|bid|b\.i\.d|tds|tid|qid|qds|od|qd|qod|nocte|mane|fortnight\w*|couple|dozen|hundred|thousand"
     r"|million|at\s+night|at\s+bedtime|every|each|alternate)\b",
     re.I,

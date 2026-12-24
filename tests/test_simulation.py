@@ -366,9 +366,7 @@ class Script:
         self.put("sealed_case.md", case)
         kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
         if "card_number_in_kit" in self.faults:  # not a fault: a number the kit gives (#114)
-            kit_q = kit_q.replace(
-                "## Q1\n", "## Q1\n\nFerritin at stage 3 confirms it.\n"
-            )
+            kit_q = kit_q.replace("## Q1\n", "## Q1\n\nFerritin at stage 3 confirms it.\n")
         if "card_number_in_kit" in self.faults or "card_number_off" in self.faults:
             kit_q = kit_q.replace("{{c1::a low ferritin}}", "{{c1::ferritin at stage 3}}")
         if "too_many_cards" in self.faults:  # 16 cards for an MCQ, whose cap is 15 (#203, #664)
