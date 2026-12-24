@@ -7,6 +7,7 @@ import json
 import os
 import re
 
+from .card_readings import card_holds
 from .cards import (
     CARD_OPEN_RE,
     CARD_RE,
@@ -29,7 +30,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
-from .readings import reading_digest
+from .readings import claim_holds, reading_digest, text_holds, text_measures
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
@@ -581,11 +582,27 @@ def repeated_claims_problem(folder, plan):
     ]
 
 
+def key_beyond(prose, held_to):
+    """The first sentence of a key's prose that states a figure or patients that no claim it cites
+    holds (#840), or None; a sentence that cites none is held to the key's claims."""
+    every = citation_ids(prose)
+    for sentence in block_sentences(prose) if every else ():
+        ids = citation_ids(sentence)
+        said = re.sub(r"\bQ\d+\b", " ", strip_citations(sentence))
+        held = [x for cid in ids or every for x in held_to.get(cid, [])]
+        if not ids and not text_measures(said):
+            continue  # a bare number in a sentence of no source: "Topic 1", "2 points"
+        if not text_holds([said], held, strict=bool(ids)):
+            return sentence
+    return None
+
+
 def forms_note(folder, plan):
-    """[a line with the ids of the author's claims on a figure whose `reading` is missing or is not what
-    the statement says (readings.py, #840)], or []: `keys` alone says it, and it stops nothing."""
+    """Lines, or [], that `keys` alone says and that stop nothing (readings.py, #840): the ids of the
+    author's claims on a figure whose `reading` is missing or is not what the statement says, and the
+    cards and keys on his claims that state another figure or other patients than those do."""
     names = sorted(os.listdir(folder)) if (plan or {}).get("claims_first") and folder else []
-    ids = []
+    ids, held = [], {}
     for name in (n for n in names if CLAIMS_PART_RE.match(n)):
         for line in read_text(os.path.join(folder, name)).splitlines():
             try:
@@ -594,14 +611,39 @@ def forms_note(folder, plan):
                 continue
             if not (isinstance(c, dict) and re.match(r"[qc]c\d+\Z", str(c.get("id")))):
                 continue
+            held[c["id"]] = claim_holds(dict(c, standing="checked"), c.get("reading"))
             if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
                 ids.append(c["id"])
-    if not ids:
-        return []
-    return [
-        "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that the "
-        "statement says of figures and people (figure_form.md)" % ", ".join(ids)
-    ]
+    out = []
+    if ids:
+        out.append(
+            "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that "
+            "the statement says of figures and people (figure_form.md)" % ", ".join(ids)
+        )
+    unlike = _unlike_claims(folder, names, held)
+    if unlike:
+        out.append(
+            "%s: a figure or its patients are not as one claim cited there has them, so it will wait or "
+            "be marked unsigned (figure_form.md, the last rule)" % ", ".join(unlike)
+        )
+    return out
+
+
+def _unlike_claims(folder, names, held):
+    """The cards and keys (`card <fact>`, `key <id>`) that rest on the author's claims alone (`held`,
+    {id: readings.claim_holds}; a bank claim's form is not known here) and say another figure."""
+    out = []
+    for name in (n for n in names if n in KIT_FOR.values()):
+        for card in parse_cards(read_text(os.path.join(folder, name)), name)[0]:
+            ids = citation_ids("[%s]" % (card.get("claims") or ""))
+            known = ids and all(cid in held for cid in ids)
+            if known and not card_holds(card, [x for cid in ids for x in held[cid]]):
+                out.append("card %s" % card.get("fact"))
+    for name in (n for n in names if n in SEALED_FILES):
+        for kid, prose in key_prose(read_text(os.path.join(folder, name))).items():
+            if all(cid in held for cid in citation_ids(prose)) and key_beyond(prose, held):
+                out.append("key %s" % kid)
+    return out
 
 
 def folder_claim_statements(folder):

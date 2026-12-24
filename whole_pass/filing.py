@@ -38,6 +38,7 @@ import os
 import re
 import subprocess
 
+from . import lint
 from .alike import dedupe
 from .base import ROUNDS, cf, ei, gated, load, names_of, path_of, pc, read_json, rpath, save
 from .layout import bank_for, batches, is_pictures, run_of, setting
@@ -343,6 +344,7 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, c
     text = text_waits(folder, tags, copy_of or bank, held, judged_on, useful_first)
     judged_on = judged_bank(folder, copy_of or bank, judged_on)
     then = held if judged_on == bank else pc.bank_claims(judged_on)
+    pages = lint.Pages(run_of(folder))
     by_sub, readings = collections.defaultdict(list), collections.defaultdict(list)
     refused, n = {}, collections.Counter()
     amend, more = amendments(folder)
@@ -365,6 +367,12 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None, c
             save(os.path.join(folder, "filed", doc + ".held.jsonl"), later)
             said = [{"id": c["id"], "twin": k["id"]} for c, k in got["twice"]]
             save(os.path.join(folder, "filed", doc + ".jsonl"), said)
+            # the checks by script once more, on the wording that is filed: notes, for a reader
+            odd = [c for c in got["kept"] if c["id"] not in ids | got["hold"]]
+            odd = [(c, lint.notes(doc, c, pages)) for c in odd]
+            odd = [{"id": c["id"], "notes": [x[2] for x in found]} for c, found in odd if found]
+            save(os.path.join(folder, "filed", doc + ".notes.jsonl"), odd)
+            n["with a note"] += len(odd)
         who = readings_of(folder, d["units"], got["kept"], amend, more)
         for c in got["kept"]:
             if c["id"] in ids:

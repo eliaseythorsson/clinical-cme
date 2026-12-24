@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-from .readings import reading_digest, reading_problem, text_has_figure
+from .readings import reading_digest, reading_problem, text_has_figure, text_holds
 from .usage import helpers_on, signed_only
 from .utilities import iso, parse_date, read_text
 
@@ -75,6 +75,19 @@ def card_has_figure(card):
         text_has_figure(t, _card_year(card))
         for t in (card_statement(card), card.get("context") or "")
     )
+
+
+def card_texts(card):
+    """What a card says as readings.text_holds takes it: its sentence and its context, in both orders."""
+    said, context = card_statement(card), " ".join(str(card.get("context") or "").split())
+    said, context = (x + "" if not x or x[-1] in ".!?:" else x + "." for x in (said, context))
+    return ["%s %s" % (said, context), "%s %s" % (context, said)] if context else [said]
+
+
+def card_holds(card, held):
+    """Whether one of the claims a card rests on (`held`, readings.claim_holds of each) holds every
+    figure the card states, and its patients; true of a card that states none (#840)."""
+    return text_holds(card_texts(card), held, _card_year(card), strict=True)
 
 
 def first_form(card, evidence):

@@ -1314,7 +1314,10 @@ def cards_line(name, counts):
     """A warning on a part's cards that will not be released: counts only."""
     held = []
     for key, words in (
-        ("waiting", "waiting for a physician's signature or a second reading that agrees"),
+        (
+            "waiting",
+            "waiting for a physician's signature, a second reading that agrees or a text that says its claim's figure",
+        ),
         ("dropped", "dropped by the source check"),
         ("missing", "without a verdict"),
         ("out_of_form", "with a verdict out of form"),

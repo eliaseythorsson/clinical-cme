@@ -14,6 +14,7 @@ import shlex
 
 from .bank_own import BANK_OK, bank_fetch, bank_read
 from .bank_place import own_bank
+from .card_readings import card_holds
 from .cards import (
     CARDS_SIGNED_FILE,
     cards_still_waiting,
@@ -33,6 +34,7 @@ from .claims_format import (
     bank_readings_path,
     bank_text_known,
     claim_needs_signature,
+    claim_read_in_run,
     claim_reading_known,
     claim_reread,
     claim_reread_draw,
@@ -60,7 +62,14 @@ from .constants import (
     CLAIMS_SIGNED_SAMPLE,
 )
 from .lint import CLAIMS_PLAN_FILE
-from .readings import figures_agreed, forms_before, once_more_waits, waits_to_be_signed
+from .readings import (
+    claim_holds,
+    figures_agreed,
+    forms_before,
+    kept_reading,
+    once_more_waits,
+    waits_to_be_signed,
+)
 from .usage import claims_first, claims_reread, signed_only
 from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
@@ -554,7 +563,8 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     which `finish-prepare` reads), and counts, {"waiting", "signed"}; None when no card waits.
 
     A waiting card one of whose claims a physician has edited since it was written says the old
-    text: it is never released (`edited`, dropped from the list). Unless the learner requires
+    text: it is never released (`edited`, dropped from the list); nor is one whose own text states a
+    figure or patients that no claim of it holds (readings.text_holds; `unlike`, a count). Unless the learner requires
     signatures (`signed_only`, #840), `unsigned` names the waiting cards whose claims lack nothing but
     the signature of a dose, threshold or figure that two readings agree on. `settled` says of each
     card already released unsigned (#756)
@@ -597,6 +607,18 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
         it stands are equal."""
         return claim_card_unsigned(bank, cid) and figures_agreed(st, have[cid])
 
+    def holds(e, ids):
+        """Whether the card's own text says what its claims do (#840): why it waits may be that."""
+        held = [
+            x
+            for cid in ids
+            if cid in have
+            for x in claim_holds(
+                have[cid], kept_reading(st, have[cid]), claim_read_in_run(have[cid])
+            )
+        ]
+        return card_holds(e["card"], held)
+
     def claims_of(e):
         return (
             {signature_claim(x)[0] for x in e.get("claims") or []},
@@ -616,15 +638,23 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     if not pending and not released and not later:
         return None
 
-    facts, stale, unsigned, settled, on = [], [], [], {}, {}
+    facts, stale, unsigned, settled, on, unlike = [], [], [], {}, {}, 0
     for e in pending:
         waited, ids = claims_of(e)
         if edited(e, ids):
             stale.append(e["card"]["fact"])
-        elif all(carries(cid, cid in waited) for cid in ids):
+            continue
+        signed = all(carries(cid, cid in waited) for cid in ids)
+        if not signed and (
+            signed_only(st) or not all(carries(cid, cid in waited) or agreed(cid) for cid in ids)
+        ):
+            continue
+        if not holds(e, ids):
+            unlike += 1
+        elif signed:
             facts.append(e["card"]["fact"])
             on[e["card"]["fact"]] = signed_on(ids)
-        elif not signed_only(st) and all(carries(cid, cid in waited) or agreed(cid) for cid in ids):
+        else:
             unsigned.append(e["card"]["fact"])
     for e in released:
         waited, ids = claims_of(e)
@@ -647,6 +677,8 @@ def claims_cards_signed(bank, st, path, corrected=None, times=None):
     out = {"waiting": len(pending), "signed": len(facts)}
     if stale:
         doc["edited"], out["edited"] = stale, len(stale)
+    if unlike:  # ready but for their own text, which says a figure or patients its claims do not
+        out["unlike"] = unlike
     if unsigned:
         doc["unsigned"], out["unsigned"] = unsigned, len(unsigned)
     on = {f: day for f, day in on.items() if day}

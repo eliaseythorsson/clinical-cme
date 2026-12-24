@@ -15,7 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from second_reading import forms_of, verdict_line, with_form
+from second_reading import forms_of, reading_of, verdict_line, with_form
 from test_author_claims import cite
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
@@ -67,7 +67,7 @@ def cited_round(folder):
     )
     write(folder, "kit_questions.md", text)
     sealed = read(folder, "sealed_questions.md")
-    sealed = sealed.replace("SEALED KEY Q1:", "Tune the widget weekly [qc1]. SEALED KEY Q1:", 1)
+    sealed = sealed.replace("SEALED KEY Q1:", "Tune the widget by hand [qc1]. SEALED KEY Q1:", 1)
     write(folder, "sealed_questions.md", sealed)
     sealed = read(folder, "sealed_case.md")
     write(
@@ -821,7 +821,7 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
                 finding("overstated", "Q1 teach", "Widgets are always tuned on Mondays [qc1]."),
                 finding("unsupported", "Q1 teach", "Widgets never rattle."),
                 finding("unsupported", "Q1 teach", "A sentence the block does not hold."),
-                finding("overstated", "Q1 model", "Tune the widget weekly [qc1]."),
+                finding("overstated", "Q1 model", "Tune the widget by hand [qc1]."),
             ]
         },
     )
@@ -835,9 +835,9 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
     assert "Widgets hum when cold [qc1]." in block and "A tuned widget is quiet [qc1]." in block
     # the key's sentence stays, shown to the examiner; so does the one the block does not hold
     sealed = on.payload()["files"]["sealed_questions.md"]
-    assert "Tune the widget weekly [qc1]." in sealed
+    assert "Tune the widget by hand [qc1]." in sealed
     flags = cme.checks_flags(read(folder, "evidence_questions.md"))
-    assert any("Tune the widget weekly" in f for f in flags["Q1 model"])
+    assert any("Tune the widget by hand" in f for f in flags["Q1 model"])
     assert len(flags["Q1 teach"]) == 1 and "does not hold" in flags["Q1 teach"][0]
 
 
@@ -862,7 +862,7 @@ CARD = """
 
 <!-- card: Q1 -->
 fact: widget/tuning/%s
-cloze: Widgets are tuned {{c1::once a week}}.
+cloze: Widgets are tuned {{c1::by hand}}.
 context: Upkeep.
 tags: WID-01
 source: Widget handbook
@@ -1046,6 +1046,7 @@ def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=N
     agrees unless `readings` ({id: fields of its verdict line}) says otherwise: the evidence text."""
     tmp_path.mkdir()
     how.setdefault("forms", forms_of(plan_claims))  # an earlier round has read the bank's alike
+    how.setdefault("kept", {c["id"]: reading_of(c) for c in plan_claims})
     folder = folder_with(
         tmp_path,
         [with_form(c) if c["id"].startswith("qc") else c for c in claims] + [claim("qc2")],
@@ -1055,7 +1056,7 @@ def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=(), readings=N
     if cme.claim_needs_signature(claims[0]):  # a card on a figure says its claim's, no other (#840)
         kit = read(folder, "kit_questions.md")
         said = "cloze: " + re.sub(r"^(\S+)", r"{{c1::\1}}", claims[0]["statement"])
-        kit = kit.replace("cloze: Widgets are tuned {{c1::once a week}}.", said, 1)
+        kit = kit.replace("cloze: Widgets are tuned {{c1::by hand}}.", said, 1)
         write(folder, "kit_questions.md", kit)
     new = [c for c in claims + [claim("qc2")] if c["id"].startswith("qc")]
     verdicts = dict({c["id"]: "confirmed" for c in new}, **(verdicts or {}))

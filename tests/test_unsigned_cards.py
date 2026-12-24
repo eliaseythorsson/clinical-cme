@@ -982,7 +982,7 @@ def test_the_source_is_that_of_the_claim_the_card_waits_for(tmp_path):
     claims_ = [new_claim("qc1"), new_claim("qc3", kind="dose", **page_of)]
     compose_one_card(folder, claims_ + [new_claim("qc4", kind="threshold")])
     kit = next(folder.rglob("kit_questions.md"))
-    text = kit.read_text(encoding="utf-8").replace("{{c1::once a week}}", "{{c1::by hand}}", 1)
+    text = kit.read_text(encoding="utf-8")
     kit.write_text(
         re.sub(r"claims: qc1\b", "claims: qc1, qc3, qc4", text, count=1), encoding="utf-8"
     )

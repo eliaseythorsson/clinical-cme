@@ -326,7 +326,8 @@ _BESIDE = {
 _BESIDE = {k: frozenset(v.split()) for k, v in _BESIDE.items()}
 _WHO_AFTER = re.compile(  # the people go on: the form has only a part of them
     r"\s*(?:[-/]|(?:,\s*)?(?:or|and|with|without|who|whose|on|off|if|unless|except|but|aged|over|under"
-    r"|above|below|not|in|during|while|taking|receiving|using|needing|having|than|after|before)\b)",
+    r"|above|below|not|in|during|while|taking|receiving|using|needing|having|than|after|before"
+    r"|(?!need\b)\w+(?:ed|ing))\b)",
     re.I,
 )
 _PEOPLE = (
@@ -334,17 +335,20 @@ _PEOPLE = (
     r"|adolescen\w*|teenage\w*|elderly|frail\w*|patients?|people|persons?|\w*wom[ae]n|females?|m[ae]n"
     r"|males?|boys?|girls?|\w*pregnan\w*|breast-?\s?fe\w*|lactat\w*|\w*dialysis\w*|ha?emofiltration"
     r"|(?:renal|kidney|hepatic|liver)\s+(?:impair\w*|fail\w*|disease|insuff\w*)|cirrho\w*"
+    r"|\w*smok\w*|hospitali[sz]\w*|(?:in|out)patients?|ventilated|intubated|obes\w*"
     r"|immuno(?:suppress|compromis)\w*|sever(?:e|ely|ity)|preterm|premature"
 )
 _TIME = (
     r"\w*(?:hour|dai|day|night|week|month|year|annual|minute)\w*|seconds|quarterly|mornings?|evenings?"
-    r"|noon|bedtime|meals?|bd|bid|tds|tid|qid|qds|od|qd|qod|qhs|qw|biw|tiw|om|prn|nocte|mane|per|each"
+    r"|noon|bedtime|meals?|breakfasts?|lunch\w*|dinners?|suppers?|teatime|bd|bid|tds|tid|qid|qds|od|qd|qod|qhs|qw|biw|tiw|om|prn|nocte|mane|per|each"
     r"|needed|required|necessary|food|every|alternate|times|intervals?|apart|prior|ago"
 )
 _COMPARES = (
     r"above|below|over|under|exceed\w*|than|least|most|max\w*|min(?:imum|imal)?|more|less|higher|lower"
     r"|greater|fewer|older|younger|longer|shorter|up|upwards?|onwards?|downwards?|beyond|beneath|about"
     r"|around|approx\w*|roughly|nearly|almost|circa|ca|between|within|plus|minus|equal\w*|ceiling|cap"
+    r"|highest|lowest|upper|largest|smallest|greatest|biggest|top|bottom|tenths?|fifths?|sixths?"
+    r"|sevenths?|eighths?|ninths?|hundredths?|thousandths?|fractions?"
     r"|limit\w*|surpass\w*|short|past|tops|outside|inside|north|delta|reach\w*|cross\w*|excess|much"
     r"|weight|bodyweight|surface|total|little|some|close|near|extra|further|additional"
 )
@@ -362,7 +366,7 @@ _UNIT_WORDS = "|".join(
     re.escape(f) for forms in _UNIT_SAID.values() for f in forms if f[0].isalpha() and len(f) > 1
 )
 _LEFT = re.compile(
-    r"\d|[<>≤≥⩽⩾=~≈±%%‰°℃℉×/^·]|\b(?i:%s)\b|\b(?:%s)\b|(?:\b[A-Za-z]\.){2}"
+    r"\d|(?<!\S)-\s*(?=[\d\x01])|[<>≤≥⩽⩾=~≈±%%‰°℃℉×/^·]|\b(?i:%s)\b|\b(?:%s)\b|(?:\b[A-Za-z]\.){2}"
     % ("|".join((_PEOPLE, _TIME, _COMPARES, _COUNTS, _NOT)), _UNIT_WORDS)
 )
 _INSTRUCTS = (
@@ -522,7 +526,8 @@ def reading_problem(claim, first, second):
 # The bank's lines hold no form (its format is shared with older engines, which refuse a field they
 # do not know), so what this learner's rounds have read is kept in the ledger, `figure_forms`:
 # {the claim's id in the bank: {"form": the digest both readers gave, "by": who read it: a round's
-# id, and `<round>:writer`}}. Two readers with one digest: the claim's figures are read twice. A
+# id, and `<round>:writer`, "reading": the form itself, only once two agree, for the cards that rest
+# on it}}. Two readers with one digest: the claim's figures are read twice. A
 # reader who gives another form starts it anew. A claim nobody's form is kept of, as every claim
 # from before this, needs two readers; one that two reviewers of the whole-library run called right
 # as it stands has had them (claims_format.claim_read_in_run).
@@ -558,6 +563,23 @@ def figures_agreed(st, claim):
     return bool(e) and len(set(e["by"])) > 1 and e.get("said") == said_digest(claim)
 
 
+def kept_reading(st, claim):
+    """The form two readers gave of `claim` as it now stands, or None."""
+    e = figure_forms(st).get(claim.get("id")) if figures_agreed(st, claim) else None
+    reading = e and e.get("reading")
+    return reading if e and reading_digest(claim, reading) == e["form"] else None
+
+
+def kept_readings(st):
+    """{claim id: the form two readers gave of a bank claim}: whoever uses one has the claim itself
+    (claim_holds: a form that is not all its statement says holds nothing)."""
+    return {
+        cid: e["reading"]
+        for cid, e in figure_forms(st).items()
+        if len(set(e["by"])) > 1 and isinstance(e.get("reading"), dict)
+    }
+
+
 def waits_to_be_signed(st, claim):
     """Whether claim_uses is to ask a signature of a figure in `claim`: the learner requires one, or no
     two readers agree on it yet."""
@@ -576,9 +598,9 @@ def said_digest(claim):
 
 def note_figure_forms(st, sid, rows, today):
     """`finish-prepare` of round `sid`: the forms its readers gave, `rows` of (claim id, claim,
-    digest, the readers). Written again, the round's own are written anew. Returns whether any was."""
+    digest, the readers, the form). Written again, the round's own are written anew. Returns whether any was."""
     kept = figure_forms(st)
-    for cid, claim, digest, readers in rows:
+    for cid, claim, digest, readers, reading in rows:
         e = kept.pop(cid, None) or {}
         by = [b for b in e.get("by") or [] if str(b).split(":")[0] != sid]
         by = by if e.get("form") == digest else []
@@ -588,6 +610,8 @@ def note_figure_forms(st, sid, rows, today):
             "by": (by + ["%s%s" % (sid, r) for r in readers])[-4:],
             "date": iso(today),
         }
+        if len(set(kept[cid]["by"])) > 1:  # agreed: no later reader is the second of it any more
+            kept[cid]["reading"] = reading
     if rows:
         st[FIGURE_FORMS_KEY] = dict(list(kept.items())[-FIGURE_FORMS_MAX:])
     return bool(rows)
@@ -610,31 +634,180 @@ _LIMIT = re.compile(
     r"|\d\s?(?:%%|%s)(?!\w)|\d\s+or\s+(?:more|less|fewer|above|below|higher|lower)\b" % _UNIT_WORDS,
     re.I,
 )
+_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand"
+_NUMBER_WORD = "(?:%s|%s)" % ("|".join(_NUMBER_WORDS), _TENS)
+_LIMIT_WORDS = re.compile(  # `aged sixty or over`, `at least three`, `below seven`
+    r"\b(?:above|below|over|under|than|least|most|exceed\w*|up to|within|maximum(?: of)?|aged|score of"
+    r"|dose of|between)\s+%s\b|\b%s\s+or\s+(?:more|less|fewer|above|below|higher|lower|over|under|older"
+    r"|younger|greater|longer|shorter)\b" % (_NUMBER_WORD, _NUMBER_WORD),
+    re.I,
+)
+
+
+def text_measures(text):
+    """Whether `text` states a figure with a unit, a comparison or how often: a bare number is none."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
+    return any(rx.search(s) for rx in (_FIGURE_WORDS, _LIMIT, _LIMIT_WORDS))
 
 
 def text_has_figure(text, year=0):
     """Whether `text` states a dose, a limit, how often or another figure: by the screen of
     claims_format, a number with a comparison or a unit, or a figure in words."""
-    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
-    return claim_figures(text, year) > 0 or bool(_FIGURE_WORDS.search(s) or _LIMIT.search(s))
+    return claim_figures(text, year) > 0 or text_measures(text)
 
 
-_YEAR = re.compile(r"(?<![\d.])(?:19|20)\d\d(?![\d.]*\s?(?:%s|%%)(?!\w))(?!\.\d)" % _UNIT_WORDS)
-_STATED = re.compile(
-    r"(?:(?:above|below|over|under|than|least|most|exceeds?|up to|maximum|within|[<>≤≥])\s*)?"
-    r"-?\d[\d.,]*(?:\s?[^\s\d]\S*)?(?:\s+or\s+(?:more|less|fewer|above|below|higher|lower|older))?",
+# ---- a card and a key's sentence against the claims they cite
+#
+# A card and a key are the learner's: what two readers agreed on is worth nothing if the card says it
+# otherwise. So a text that states a figure is held to **one** claim it cites (text_holds):
+#
+# - a claim that needs two readings or a signature: to the form both readers gave, by `explains`, all
+#   its figures and its patients, and no other;
+# - signed, with no form kept: to the statement the physician signed. Every figure of the text, read
+#   by the closed lists above with its sign, unit and how often, is one of the statement's, and what
+#   is left of the two (people, comparisons, negations, times) is the same;
+# - one the rule asks no second reading of: to its statement likewise, save that the text may leave
+#   out some of it.
+#
+# A claim with neither a form nor a signature holds no text that states a figure.
+
+
+def claim_holds(claim, reading, exact=False):
+    """What a text on `claim` is held to: [(`form`, a form) or (`signed` or `said`, its statement)].
+    `reading`: the form two readers gave of it as it stands, or None; `exact`: two reviewers of the
+    whole-library run called exactly this statement right (claim_read_in_run), as a signature does."""
+    statement, form = str(claim.get("statement") or ""), read_form(reading)
+    if not claim_needs_signature(claim):
+        return [("said", statement)]
+    out = [("form", form)] if form and explains(form, statement) is None else []
+    return out + ([("signed", statement)] if exact or claim.get("standing") == "signed" else [])
+
+
+_EDITION = re.compile(  # the year of a text, not a number of the patient's
+    r"\b(?:in|the|a|an|of|since|from)\s+(?:19|20)\d\d(?=[\s,;:.)]+(?!%s)(?:text|guid\w+|edition|update"
+    r"|statement|consensus|recommendation\w*|trial|review|handbook)\b)" % "\\d",
     re.I,
+)
+_ANY_PATIENT = re.compile(r"\b(?:(?:an?|the|your|this)\s+)?(?:patients?|people|persons?)\b", re.I)
+
+
+def _no_edition(text):
+    return _EDITION.sub(" ", _one_spelling(text))
+
+
+def text_holds(texts, held, year=0, strict=False):
+    """Whether one of `held` (claim_holds of each claim it cites) holds what a text says of figures and
+    people; true of one that states none. `texts`: the text in one or more orders of its parts.
+    `strict`: any number in it is a figure."""
+    said = _no_edition(texts[0])
+    if not (text_has_figure(said, year) or (strict and _has_number(said))):
+        return True
+    for how, what in held:
+        for text in texts:
+            text = _no_edition(text)
+            if how != "form":
+                if _says_as(what, text, how == "signed"):
+                    return True
+                continue
+            who = what[2]
+            if explains(what, text) is None or (
+                not _ANY_PATIENT.search(who) and explains(what, _ANY_PATIENT.sub(" ", text)) is None
+            ):
+                return True
+    return False
+
+
+_NUMBERS = re.compile(r"\d|\b(?!(?:zero|one)\b)%s\b" % _NUMBER_WORD, re.I)
+
+
+def _has_number(text):
+    return bool(_NUMBERS.search(_KNOWN_NAME.sub(" ", text)))
+
+
+def _any_of(words):
+    said = sorted(words, key=len, reverse=True)
+    return "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in said)
+
+
+_SIGN_OF = {w.strip(): sign for sign, words in _SIGN_BEFORE.items() for w in words}
+_ONE_UNIT = "(?:%s)" % "|".join(
+    re.escape(f).replace(r"1\.73m2", r"1\.73\s?m2") for f in sorted(_UNIT_OF, key=len, reverse=True)
+)
+_NO_WORDS = (  # words that say nothing of what the number counts
+    _BESIDE["before"]
+    | _BESIDE["after"]
+    | {"then", "when", "while", "plus", "after", "before", "if", "not", "no", "than", "per", "each"}
+    | {"every", "once", "twice"}
+)
+_FIGURE_SAID = re.compile(
+    r"(?:(?<![\w])(?P<sign>(?i:%s))\s*)?"
+    r"(?<![\w.,/^])(?P<n>-?\d+(?:\.\d+)*(?:(?:\s+to\s+|\s?[-/]\s?)-?\d+(?:\.\d+)*)?)"
+    r"(?:\s?-?(?P<unit>%s(?:(?:\s?/\s?|\s+per\s+)%s)*)(?![\w^]))?"
+    r"(?:\s+(?P<often>(?i:%s|every\s+\d+(?:(?:\s+to\s+|-)\d+)?\s+(?:hour|day|week|month)s))\b)?"
+    r"(?:\s+(?:(?P<more>(?i:%s))|(?P<less>(?i:%s)))\b)?"
+    r"(?:\s+(?P<late>(?i:%s))\b)?"
+    % (
+        _any_of(_SIGN_OF),
+        _ONE_UNIT,
+        _ONE_UNIT,
+        _any_of(_OFTEN_OF),
+        _SIGN_AFTER["≥"],
+        _SIGN_AFTER["≤"],
+        _any_of(_OFTEN_OF),
+    )
 )
 
 
-def figures_stated(text, statements):
-    """Whether each figure of a card's `text`, with the comparison and the unit beside it, and each word
-    of how often, stands so in one of the `statements` of its claims: a card may not say another
-    figure than the one two have read."""
-    s = _YEAR.sub(" ", _KNOWN_NAME.sub(" ", _one_spelling(text)))
-    said = [m.group(0) for rx in (_STATED, _FIGURE_WORDS) for m in rx.finditer(s)]
-    held = " | ".join(_one_spelling(x) for x in statements).lower()
-    return all(
-        re.search(r"(?<![\w.])%s(?![\w/^]|\.\d)" % re.escape(x.lower().rstrip(".,;:)")), held)
-        for x in said
+def _says(text):
+    """(the figures a text states, the people it names, the other words of the screen _LEFT), read by
+    the same lists as a form; a number no list knows keeps the word after it."""
+    s = re.sub(
+        r"(?i)\b(%s)\b(?!\s+of\b)" % "|".join(_NUMBER_WORDS),
+        lambda m: str(_NUMBER_WORDS.index(m.group(1).lower())),
+        _one_spelling(text),
     )
+    s = re.sub(r"(\d),(?=\d{3}\b)", r"\1", s)
+    figures = set()
+
+    def take(m):
+        sign = _SIGN_OF.get(" ".join((m.group("sign") or "").lower().split()), "")
+        after = "≥" if m.group("more") else "≤" if m.group("less") else ""
+        unit = _unit(m.group("unit") or "") or (m.group("unit"), None)
+        often = _often(m.group("often") or m.group("late") or "")
+        n = re.sub(
+            r"\s*(-|/|\bto\b)\s*(?=-?\d)", lambda r: "/" if r.group(1) == "/" else " to ", m[0]
+        )
+        n = re.sub(r"\s+", " ", re.search(r"-?\d[\d.]*(?:(?:/| to )-?\d[\d.]*)?", n).group(0))
+        word = re.match(r"\s?-?\s?([^\W\d_]+)", s[m.end() :]) if not (unit[0] or often) else None
+        word = word.group(1).lower() if word else ""
+        figures.add((n, sign + after, unit[0], unit[1] or often, "" if word in _NO_WORDS else word))
+        return " " + _MARK + " "
+
+    rest = _KNOWN_NAME.sub(lambda m: m.group(0) if m.group(0)[0].islower() else " ", s)
+    rest = _FIGURE_SAID.sub(take, rest)
+    rest = rest.lower()
+    people, other = set(), set()
+    for m in _LEFT.finditer(rest):
+        word = m.group(0)
+        if re.fullmatch(_PEOPLE, word):
+            if _ANY_PATIENT.fullmatch(word):
+                word = ""  # `patients` alone names nobody; `patients with asthma` does
+            limit = _WHO_AFTER.match(rest[m.end() :])
+            more = (
+                re.match(r"\W*\w+(?:\W+(?:an?|the|for))*\W*\w*", rest[m.end() :]) if limit else None
+            )
+            people.add(" ".join((word + (more.group(0) if more else "")).split()))
+        else:
+            other.add(" ".join(word.split()))
+    return figures, people - {""}, other
+
+
+def _says_as(statement, text, whole):
+    """Whether `text` says no other figure, no other people and no other comparison, negation or time
+    than `statement`; `whole`: and leaves out none of its people and other words."""
+    theirs, mine = _says(statement), _says(text)
+    if not mine[0] <= theirs[0]:
+        return False
+    if whole:
+        return mine[1:] == theirs[1:]
+    return mine[1] <= theirs[1] and mine[2] <= theirs[2]

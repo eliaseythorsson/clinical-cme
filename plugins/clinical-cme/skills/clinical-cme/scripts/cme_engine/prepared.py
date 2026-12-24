@@ -101,7 +101,7 @@ from .lint import (
 )
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
-from .readings import forms_before, note_figure_forms
+from .readings import forms_before, kept_readings, note_figure_forms
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -638,6 +638,7 @@ def cmd_finish_prepare(args):
             signed_only=signed_only(st),
             helpers=helpers_on(st),
             forms=forms_before(st, st.get("next_id")),
+            kept=kept_readings(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None

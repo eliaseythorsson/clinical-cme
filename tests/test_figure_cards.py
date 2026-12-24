@@ -410,6 +410,13 @@ def test_no_wrong_pair_of_the_reviews_releases_an_earlier_card(tmp_path, first):
     ],
 )
 def test_how_often_alone_is_a_figure(said):
+    for limit in (
+        "aged sixty or over",
+        "at least three times",
+        "more than two",
+        "at a pH below seven",
+    ):
+        assert cme.card_has_figure({"cloze": "Give {{c1::widgetol}} %s." % limit})
     assert cme.card_has_figure({"cloze": "Give {{c1::widgetol}} %s." % said})
     assert cme.card_has_figure({"cloze": "Start {{c1::widgetol}} at a score of four or more."})
     assert not cme.card_has_figure({"cloze": "{{c1::Widgetol}} binds IL-6, e.g. in covid-19."})
