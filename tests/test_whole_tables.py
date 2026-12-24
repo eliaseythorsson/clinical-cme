@@ -12,7 +12,7 @@ from test_evidence import ei
 from test_passage_claims import filler
 from test_whole_claims import DOSE, PLAIN, batch, wc  # noqa: F401
 from test_whole_run import finish, listed, run  # noqa: F401
-from whole_pass import checker, pictures, units_check
+from whole_pass import base, checker, pictures, units_check
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -231,7 +231,9 @@ def test_a_unit_of_tables_holds_the_text_beside_them(run, capsys):  # noqa: F811
     assert before < table < after and "Lever rust." in text[after:]
     assert "Sprocketol 5 mg daily." in text[table:after]  # the page's own running text
     assert "[CHECK: 3 of 30 is 10.0%, not 40%]" in text
-    meta = json.loads(run.text("pic01/meta.json"))["units"]["D000-61"]
+    batch = json.loads(run.text("pic01/meta.json"))
+    assert batch["rules"] == base.RULES  # a new picture batch is held to the present rules
+    meta = batch["units"]["D000-61"]
     assert meta["pages"] == [2] and meta["words"] == len(text.split())
     # the pages beside it are read, not cited
     run.lines("pic01/out/D000-61.jsonl", dict(PLAIN, page=3))
