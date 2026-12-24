@@ -152,9 +152,9 @@ def page_marks(chars, drawings=()):
             if abs((d[1] + d[3]) / 2 - middle) < 0.35 * width and -1.5 <= low <= 0.35 * c.size:
                 bars.add(c)
         for o in near(c.base):
-            if o is not c and o.text[:1] in ("_", "\u2212", "\u2013", "\u00af", "-"):
-                if abs((o.x0 + o.x1) / 2 - middle) < 0.35 * width:
-                    bars.update((c, o))
+            under = abs((o.x0 + o.x1) / 2 - middle) < 0.35 * width
+            if o is not c and under and o.text[:1] in ("_", "\u2212", "\u2013", "\u00af", "-"):
+                bars.update((c, o))
     for c in chars:
         if not c.sign or (c in bars and c.sign not in ("<", ">")):
             continue
@@ -379,11 +379,9 @@ def main(argv=None):
     failed, tasks = [], []
     for rel in ei.library_files(args.library):
         path = os.path.join(args.library, rel)
-        if rel.lower().endswith(".pdf") and (
-            not args.only or any(x.casefold() in rel.casefold() for x in args.only)
-        ):
-            if ei.file_sha(path) not in known:
-                tasks.append(path)
+        wanted = not args.only or any(x.casefold() in rel.casefold() for x in args.only)
+        if rel.lower().endswith(".pdf") and wanted and ei.file_sha(path) not in known:
+            tasks.append(path)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     said["to_look_at"] = len(tasks)
     with concurrent.futures.ProcessPoolExecutor(max(1, args.jobs)) as pool:
