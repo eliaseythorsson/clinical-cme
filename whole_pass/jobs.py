@@ -65,7 +65,7 @@ from .layout import (
 )
 from .pictures import held_back, list_captions, transcribed, wanted_pages, words_transcribed
 from .review import make_sheets, settle_unit
-from .saving import is_due, minutes_since
+from .saving import is_due, minutes_since, trouble
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
 from .units import linked_subtopics, make_units, subtopics
@@ -565,7 +565,8 @@ def _advance(a):
                     where = bank_for(folder)
                     if where not in banks:
                         banks[where] = pc.bank_claims(where)
-                    bad = advance(folder, a.date, banks[where])
+                    with locked(os.path.join(a.folder, "settlelock")):  # `save` waits for it
+                        bad = advance(folder, a.date, banks[where])
                     if bad:
                         with locked(os.path.join(a.folder, "lock")):
                             set_faulty_aside(folder, bad)
@@ -590,6 +591,7 @@ def _status(a):
         got["kept back"] = {"workers": kept, "start them now": at_the_end(a.folder)}
     if setting(a.folder, "save"):
         got["minutes since saved"] = minutes_since(a.folder)
+        got.update(trouble(a.folder))
     print(json.dumps(got))
     return 0
 

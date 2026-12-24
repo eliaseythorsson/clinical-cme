@@ -36,7 +36,7 @@ COUNTED = ("reading", "review", "twins")  # of these the limit speaks
 
 RUN_FILES = {
     "run.json", "BATCHES", "STOP", "LIMIT.json", "KEPT.json", "LEFTOUT.md", "notices.jsonl",
-    "errors.log", "lock", "advlock", "savelock", "heartbeat", "saved.json", "handed.jsonl",
+    "errors.log", "lock", "advlock", "savelock", "settlelock", "heartbeat", "saved.json", "handed.jsonl",
     "tokens.jsonl", "sources.json", "skip.json", "blueprint.json", "private_titles.json",
 }  # fmt: skip
 RUN_FOLDERS = {
@@ -48,7 +48,7 @@ BATCH_FILES = {
 }  # fmt: skip
 BATCH_FOLDERS = {
     "in", "ref", "out", "r1", "r2", "r3", "r4", "sheets", "rev", "log", "final", "left", "dups",
-    "sorting", "filed", "work", "chk", "bank", "judged", "extra", "bad",
+    "sorting", "filed", "work", "chk", "bank", "judged", "extra", "bad", "searched",
 }  # fmt: skip
 RESULTS = re.compile(r"D\d{3,}(?:-\d+)?(?:\.\d)?(?:\.[A-Z])?\.jsonl")
 LOOSE = (".py", ".sh", ".json", ".jsonl", ".txt", ".md", ".jpg", ".png")

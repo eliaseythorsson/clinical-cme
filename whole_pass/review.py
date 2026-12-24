@@ -35,7 +35,7 @@ from .base import (
     save,
 )
 from .checker import checkers, checking_args
-from .layout import write_lines
+from .layout import locked, run_of, write_lines
 
 
 def sheet(claims, which, unit, n, also=()):
@@ -295,7 +295,8 @@ def _settle(a):
                 continue
             if a.round > 1 and not load(rpath(a.folder, a.round, unit)):
                 continue
-            got = settle_unit(of(name), a.folder, unit, a.round)
+            with locked(os.path.join(run_of(a.folder), "settlelock")):  # `save` waits for it
+                got = settle_unit(of(name), a.folder, unit, a.round)
             if "problems" in got:
                 bad[unit] = got["problems"]
             else:

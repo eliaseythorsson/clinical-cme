@@ -7,12 +7,18 @@ that lie outside it (index, bank, source records), commits it on the clone's bra
 holds guideline text, so every remote of the clone must be private by GitHub's own answer, and the
 branch is never `main`. Only what changed is copied, so it can run every hour: `next` starts it in
 the background when the last one is an hour old, from the first assignment on. A page picture goes
-once. Left out: `idx/` (made again from the index), `trial/`, locks.
+once. Agents write meanwhile, so what they changed is copied a second time while nothing is settled
+or handed out (`settlelock`, `lock`): the copy is the run as it stood at one moment. Left out:
+`idx/` (made again from the index), `trial/`, locks, the `.git` of an input. The branch holds a copy
+of a run and nothing else: one with other files is refused. A folder that is a link is followed;
+what cannot be read is named by `save` and `status`, as is a saving that failed.
 
 `restore CLONE RUN` makes a run folder from such a branch alone, checks each file against the hash
-it was saved with, points run.json at the inputs beside it, and splits the index again. It says what
-is still to be fetched: a clone of the bank to file into."""
+it was saved with, points run.json at the inputs beside it, and splits the index again. The run is
+stopped until `stop RUN --clear`: it may have been stopped or limited after it was saved. It says
+what is still to be fetched: a clone of the bank to file into."""
 
+import contextlib
 import hashlib
 import json
 import lzma
@@ -29,40 +35,70 @@ EVERY = 3600  # seconds between two savings
 LARGE = 45 * 1024 * 1024  # bytes above which a file goes in pieces: GitHub refuses 100 MB
 AT_ONCE = 400 * 1024 * 1024  # bytes of new files in one push
 INPUTS = ("index", "bank", "judged_on", "sources", "skip", "blueprint")
-NOT_SAVED = {"idx", "trial", "__pycache__", ".git"}
-NOT_FILES = {"lock", "advlock", "savelock", "heartbeat", "saved.json"}
+NOWHERE = {
+    "__pycache__",
+    ".git",
+}  # a worktree has a file `.git`: git would take its folder for a link
+# of the run folder itself, by their paths in it
+NOT_SAVED = {"idx", "trial"}
+NOT_FILES = {"lock", "advlock", "savelock", "settlelock", "heartbeat", "saved.json", "pics/lock"}
 PLACES = ("run", "inputs", "big")  # the folders of the clone that are ours
+OURS = PLACES + ("SAVED.json", "files.jsonl", ".gitattributes")
+NO_BRANCH = ("main", "master", "gh-pages", "no branch")  # gh-pages may be a public site
 
 
 # ---------------------------------------------------------------- what is saved
 
 
-def files_under(folder):
-    """({path under it: (size, time of change)}, [folders with nothing in them])."""
-    out, empty = {}, []
-    for here, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if d not in NOT_SAVED)
-        rel = os.path.relpath(here, folder)
+def files_under(folder, own=False):
+    """({path under it: (size, time of change)}, [folders with nothing in them], [what could not be
+    read]). `own`: it is the run folder, whose locks and passing files are left out."""
+    out, empty, lost = {}, [], []
+
+    def unread(e):
+        if not isinstance(e, FileNotFoundError):
+            lost.append(os.path.relpath(e.filename, folder))
+
+    for here, dirs, files in os.walk(folder, followlinks=True, onerror=unread):
+        rel, keep = os.path.relpath(here, folder), []
+        for name in sorted(dirs):
+            path = os.path.join(here, name)
+            if name in NOWHERE or (own and rel == "." and name in NOT_SAVED):
+                continue
+            if os.path.islink(path) and _within(here, path):
+                lost.append(os.path.normpath(os.path.join(rel, name)))  # a link to where it stands
+                continue
+            keep.append(name)
+        dirs[:] = keep
         if not dirs and not files:
             empty.append(rel)
         for name in files:
-            if name in NOT_FILES or name.endswith(".tmp"):
+            path, as_named = os.path.join(here, name), os.path.normpath(os.path.join(rel, name))
+            if name in NOWHERE:
                 continue
-            path = os.path.join(here, name)
+            if own and (as_named.replace(os.sep, "/") in NOT_FILES or name.endswith(".tmp")):
+                continue
             try:
                 st = os.stat(path)
             except OSError:
-                continue  # an agent moved it meanwhile
-            out[os.path.normpath(os.path.join(rel, name))] = (st.st_size, st.st_mtime_ns)
-    return out, empty
+                if os.path.islink(path):
+                    lost.append(as_named)
+                continue  # else an agent moved it meanwhile
+            out[as_named] = (st.st_size, st.st_mtime_ns)
+    return out, empty, lost
+
+
+def _within(path, folder):
+    """Whether a path lies in a folder, or is it, all links followed."""
+    return (os.path.realpath(path) + os.sep).startswith(os.path.realpath(folder) + os.sep)
 
 
 def inputs_of(run):
     """{setting of run.json: its path} of those that lie outside the run folder."""
-    out, root = {}, os.path.realpath(run) + os.sep
+    out = {}
     for name in INPUTS:
         path = setting(run, name)
-        if path and not (os.path.realpath(path) + os.sep).startswith(root):
+        if path and not _within(path, run):
             if not os.path.exists(path):
                 raise SystemExit("%s of %s is not there: %s" % (name, CONFIG, path))
             out[name] = path
@@ -125,13 +161,20 @@ def _put(source, clone, rel, large):
 
 
 def branch_of(clone):
-    """The branch the copy goes to; never the main one."""
+    """The branch the copy goes to: never the main one, nor one that holds something else."""
     try:
         name = _git(clone, "symbolic-ref", "--short", "HEAD")
     except SystemExit:
         name = "no branch"
-    if name in ("main", "master", "no branch"):
+    if name in NO_BRANCH:
         raise SystemExit("the clone for the copy is on %s: check out a branch of its own" % name)
+    held = _git(clone, "ls-files").splitlines()
+    others = [x for x in held if x.split("/")[0] not in OURS]
+    if others and "SAVED.json" not in held:
+        raise SystemExit(
+            "branch %s holds other files (%s ...): make an empty one for the copy,"
+            " `git checkout --orphan NAME` and `git rm -rf .`" % (name, others[0])
+        )
     return name
 
 
@@ -142,66 +185,97 @@ def push(clone, branch, text):
     _git(clone, "push", "-q", "origin", "HEAD:refs/heads/" + branch)
 
 
-def save_run(run, clone, now=None):
-    """Counts of what was saved. The caller holds the run's `savelock`."""
-    now = now or time.time()
-    branch = branch_of(private_clone(clone))
-    cache_path = os.path.join(run, "saved.json")
-    cache = read_json(cache_path, {}).get("files", {})
-    known = {}  # what the clone holds, by its own list
-    listed = os.path.join(clone, "files.jsonl")
-    if os.path.isfile(listed):
-        with open(listed, encoding="utf-8") as fh:
-            known = {r["path"]: r for r in map(json.loads, fh)}
-    here, empty = files_under(run)
+def wanted(run, inputs):
+    """({path in the clone: (path here, (size, time of change))}, empty folders, what is unread)."""
+    here, empty, lost = files_under(run, own=True)
     want = {os.path.join("run", rel): (os.path.join(run, rel), st) for rel, st in here.items()}
-    inputs = inputs_of(run)
     for name, path in inputs.items():
         if os.path.isdir(path):
-            for rel, st in files_under(path)[0].items():
+            files, _, more = files_under(path)
+            lost += [os.path.join(name, x) for x in more]
+            for rel, st in files.items():
                 want[os.path.join("inputs", name, rel)] = (os.path.join(path, rel), st)
         else:
             st = os.stat(path)
             want[os.path.join("inputs", name + ".json")] = (path, (st.st_size, st.st_mtime_ns))
-    rows, copied, size, places = [], 0, 0, set(PLACES)
+    return want, empty, lost
+
+
+def drop(gone, known, clone):
+    """Takes files that are no more out of the clone, and the folders they leave empty: a folder
+    may stand now where a file did."""
+    for rel in gone:
+        for p in known.pop(rel)["at"]:
+            path = os.path.join(clone, p)
+            if os.path.exists(path):
+                os.remove(path)
+                with contextlib.suppress(OSError):  # not empty
+                    os.removedirs(os.path.dirname(path))
+
+
+def bring(want, known, clone, branch=None):
+    """Copies what the clone does not hold as it is here, by the clone's own list `known`, which is
+    brought up to date; how many. With a branch, many files go in several pushes."""
+    copied = size = 0
     for rel, (path, st) in sorted(want.items()):
         old = known.get(rel)
-        if old and cache.get(rel) == list(st) and old["size"] == st[0]:
-            rows.append(old)
+        same = old and [old["size"], old["time"]] == list(st)
+        if same and all(_there(clone, p) for p in old["at"]):
             continue
         try:
             sha, wrote = _put(path, clone, rel, st[0] > LARGE)
         except FileNotFoundError:
             continue  # moved meanwhile: the next saving has it where it went
         for p in set((old or {}).get("at", [])) - set(wrote):
-            os.remove(os.path.join(clone, p))
-        rows.append({"path": rel, "size": st[0], "time": st[1], "sha": sha, "at": wrote})
+            if _there(clone, p):
+                os.remove(os.path.join(clone, p))
+        known[rel] = {"path": rel, "size": st[0], "time": st[1], "sha": sha, "at": wrote}
         copied += 1
         size += st[0]
-        cache[rel] = list(st)
-        if size > AT_ONCE:  # a first copy with its pictures goes in several pushes
-            _git(clone, "add", "-A", "-f", *sorted(p for p in places if _there(clone, p)))
+        if branch and size > AT_ONCE:  # a first copy with its pictures
+            _git(clone, "add", "-A", "-f", *(p for p in PLACES if _there(clone, p)))
             push(clone, branch, "Run copy, a part")
             size = 0
-    kept = {r["path"] for r in rows}
-    for rel, old in known.items():
-        if rel not in kept:
-            for p in old["at"]:
-                if _there(clone, p):
-                    os.remove(os.path.join(clone, p))
-    write_lines(listed, [json.dumps(r, sort_keys=True) for r in rows])
+    return copied
+
+
+def save_run(run, clone, now=None):
+    """Counts of what was saved. The caller holds the run's `savelock`."""
+    now = now or time.time()
+    inputs = inputs_of(run)
+    for path in [run, *(p for p in inputs.values() if os.path.isdir(p))]:
+        if _within(clone, path) or _within(path, clone):
+            raise SystemExit("the clone for the copy and %s lie in each other" % path)
+    branch = branch_of(private_clone(clone))
+    known = {}  # what the clone holds, by its own list: it may not be the one last saved to
+    listed = os.path.join(clone, "files.jsonl")
+    if os.path.isfile(listed):
+        with open(listed, encoding="utf-8") as fh:
+            known = {r["path"]: r for r in map(json.loads, fh)}
+    want = wanted(run, inputs)[0]
+    drop(set(known) - set(want), known, clone)
+    copied = bring(want, known, clone, branch)
+    # what changed while that was copied; `advance` takes the two locks in this order too
+    with locked(os.path.join(run, "settlelock")), locked(os.path.join(run, "lock")):
+        want, empty, lost = wanted(run, inputs)
+        drop(set(known) - set(want), known, clone)
+        copied += bring(want, known, clone)
+    write_lines(listed, [json.dumps(r, sort_keys=True) for _, r in sorted(known.items())])
     write_lines(os.path.join(clone, ".gitattributes"), ["* -text"])
     clones = {name: _commit_of(path) for name, path in inputs.items() if os.path.isdir(path)}
-    head = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "files": len(rows)}
-    head.update(inputs=sorted(inputs), clones=clones, empty=empty)
+    head = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "files": len(known)}
+    head.update(inputs=sorted(inputs), clones=clones, empty=empty, unread=lost)
     put_json(os.path.join(clone, "SAVED.json"), head)
     _git(clone, "add", "-A", "-f", ".gitattributes", "SAVED.json", "files.jsonl")
     for p in PLACES:
         if _there(clone, p) or _git(clone, "ls-files", "--", p):
             _git(clone, "add", "-A", "-f", "--", p)
     push(clone, branch, "Run copy %s" % head["at"])
-    put_json(cache_path, {"at": now, "files": {r: cache[r] for r in sorted(kept)}})
-    return {"files": len(rows), "copied": copied, "commit": _git(clone, "rev-parse", "HEAD")[:12]}
+    put_json(
+        os.path.join(run, "saved.json"), dict({"at": now}, **({"unread": lost} if lost else {}))
+    )
+    got = {"files": len(known), "copied": copied, "commit": _git(clone, "rev-parse", "HEAD")[:12]}
+    return dict(got, **({"could not be read": lost} if lost else {}))
 
 
 def _there(clone, rel):
@@ -212,6 +286,13 @@ def minutes_since(run, now=None):
     """Minutes since the last saving that reached GitHub; None when there was none."""
     at = read_json(os.path.join(run, "saved.json"), {}).get("at")
     return None if at is None else int(((now or time.time()) - at) / 60)
+
+
+def trouble(run):
+    """{what to say: about the last saving} for `status`; {} when it went well."""
+    last = read_json(os.path.join(run, "saved.json"), {})
+    said = {"the last saving failed": last.get("failed"), "not in the copy": last.get("unread")}
+    return {k: v for k, v in said.items() if v}
 
 
 def is_due(run):
@@ -266,10 +347,14 @@ def restore(clone, run):
         config[name] = path if os.path.isdir(os.path.join(run, path)) else path + ".json"
     config.pop("save", None)  # the clone is another now
     put_json(os.path.join(run, CONFIG), config)
+    open(os.path.join(run, "STOP"), "w", encoding="utf-8").close()
     index = setting(run, "index")
     if index and os.path.isfile(os.path.join(index, "library.db")):
         split_index(run, index)
     got = {"files": n, "not as saved": len(bad), "saved at": head["at"]}
+    got["stopped"] = "`stop RUN --clear` lets it go on"
+    if head.get("unread"):
+        got["was not in the copy"] = head["unread"]
     clones = {k: v for k, v in head["clones"].items() if v}
     return dict(got, **({"clones to make again": clones} if clones else {})), bad
 
@@ -290,7 +375,13 @@ def _save(a):
         if not mine:
             print("another one is saving")
             return 0
-        print(json.dumps(save_run(a.folder, clone)))
+        try:
+            print(json.dumps(save_run(a.folder, clone)))
+        except (Exception, SystemExit) as e:  # nobody sees what one in the background says
+            path = os.path.join(a.folder, "saved.json")
+            why = "%s: %s" % (time.strftime("%Y-%m-%d %H:%M"), e or type(e).__name__)
+            put_json(path, dict(read_json(path, {}), failed=why))
+            raise
     return 0
 
 

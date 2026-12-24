@@ -12,7 +12,7 @@ the folder that holds the batches and what they share. Both lie outside every re
     RUN/KEPT.json       workers kept back for the end (`keep`)
     RUN/handed.jsonl    each job handed out: to whom, what, how many words
     RUN/tokens.jsonl    what each agent used (`tokens`)
-    RUN/saved.json      when the run was last saved, and of which files (`save`)
+    RUN/saved.json      when the run was last saved, and what went wrong (`save`)
     RUN/notices.jsonl   lines put at the end of a unit's text (`units.py`)
     RUN/idx/<doc>/      the index of one document alone (`split-index`): quick to open
     RUN/pics/           page pictures and their transcriptions (`pictures.py`)

@@ -68,6 +68,10 @@ def test_a_run_goes_on_from_its_saved_copy_alone(run, clone, tmp_path_factory, c
     assert json.loads(capsys.readouterr().out)["not as saved"] == 0
     assert abs(os.path.getmtime(str(back / "work" / "out" / "D000-01.jsonl")) - old) < 1
     assert (back / "idx" / "D000" / "library.db").is_file()
+    # it may have been stopped, or limited, after it was saved
+    assert wc.main(["next", str(back), "w2", "--no-advance"]) == 0
+    assert capsys.readouterr().out == "FINISHED\n"
+    assert wc.main(["stop", str(back), "--clear"]) == 0
     assert wc.main(["next", str(back), "w2", "--no-advance"]) == 0
     got = capsys.readouterr().out
     assert "reviewer A, round 1" in got and str(back) in got
@@ -134,6 +138,180 @@ def test_the_queue_saves_every_hour_from_the_start(run, clone, monkeypatch, caps
     run.write("saved.json", json.dumps(dict(saved, at=saved["at"] - 3700)))
     run("next", "w1")
     assert begun[-1] == "save"
+
+
+def test_a_round_settled_while_the_copy_is_made_is_in_it_whole(run, clone, monkeypatch):  # noqa: F811
+    listing, times = saving.files_under, []
+
+    def files_under(folder, own=False):
+        got = listing(folder, own)
+        if own and not times:  # after the listing, `advance` settles a round
+            run.write("work/log/D000-01.1.jsonl", "{}\n")
+            run.write("work/final/D000-01.1.jsonl", "{}\n")
+            run.write("work/dups/D000-01.2.jsonl", "{}\n")
+            run.write("work/r2/D000-01.jsonl", "")
+        elif own:  # and now it may not
+            for name in ("settlelock", "lock"):
+                with saving.locked(str(run.folder / name), wait=False) as mine:
+                    assert not mine, name
+        times.append(own)
+        return got
+
+    monkeypatch.setattr(saving, "files_under", files_under)
+    run("save")
+    copy = afresh(clone) / "run" / "work"
+    for name in ("log/D000-01.1", "final/D000-01.1", "dups/D000-01.2", "r2/D000-01"):
+        assert (copy / (name + ".jsonl")).is_file(), name
+    assert times == [True, True]
+
+
+def test_nothing_is_settled_while_a_copy_is_made(run, monkeypatch, capsys):  # noqa: F811
+    from whole_pass import review
+
+    run.batch.to_review(PLAIN)
+    held = []
+
+    def settling(*a):
+        with saving.locked(str(run.folder / "settlelock"), wait=False) as mine:
+            held.append(not mine)
+        return {}
+
+    monkeypatch.setattr(jobs, "advance", settling)
+    monkeypatch.setattr(review, "settle_unit", settling)
+    run("advance", "--once")
+    wc.main(["settle", str(run.batch.folder), "--round", "1"])
+    assert held == [True, True]
+
+
+def test_what_a_part_was_searched_for_and_what_others_hold_is_saved_too(run, clone):  # noqa: F811
+    names = ("searched/D000-01.jsonl", "dups/D000-01.2.jsonl", "ref/held/D000.jsonl")
+    for name in names:
+        run.write("work/" + name, '{"q": "rust"}\n')
+    run("save")
+    copy, back = afresh(clone), clone.parent / "back"
+    assert wc.main(["restore", str(copy), str(back)]) == 0
+    assert all((back / "work" / name).read_text(encoding="utf-8") for name in names)
+    assert not [x for x in watch.strays(str(back)) if "searched" in x or "D000-01.2" in x]
+
+
+def with_bank(run, path):  # noqa: F811
+    run.write("run.json", json.dumps(dict(json.loads(run.text("run.json")), bank=str(path))))
+
+
+def test_an_input_that_is_a_worktree_is_saved_with_its_files(run, clone):  # noqa: F811
+    bank = clone.parent / "bank"
+    for place in (bank / "claims" / "trial", bank / "idx"):
+        place.mkdir(parents=True)
+    for name in ("claims/trial/a.jsonl", "idx/b.jsonl", "lock"):  # left out of a run, not of it
+        (bank / name).write_text("{}\n", encoding="utf-8")
+    (bank / ".git").write_text("gitdir: /nowhere\n", encoding="utf-8")
+    with_bank(run, bank)
+    run("save")
+    git(clone, "worktree", "add", "-q", "--detach", str(clone.parent / "tree"))
+    shutil.copyfile(str(clone.parent / "tree" / ".git"), str(bank / ".git"))  # a true one
+    run("save")
+    copy = afresh(clone) / "inputs" / "bank"
+    assert sorted(p.name for p in copy.rglob("*") if p.is_file()) == ["a.jsonl", "b.jsonl", "lock"]
+
+
+@pytest.mark.parametrize("how", ["another clone", "an older commit"])
+def test_a_copy_that_is_behind_gets_what_changed_since(run, clone, how):  # noqa: F811
+    run.write("todo/a.jsonl", "dose 5\n")
+    run("save")
+    behind = afresh(clone)
+    run.write("todo/a.jsonl", "dose 9\n")  # as long as before
+    run("save")
+    if how == "an older commit":
+        git(clone, "reset", "-q", "--hard", "HEAD~1")
+        git(clone, "push", "-q", "-f", "origin", "HEAD:refs/heads/run-copy")
+        behind = clone
+    else:
+        git(behind, "checkout", "-q", "-b", "second")
+    run("save", "--to", str(behind))
+    assert (behind / "run" / "todo" / "a.jsonl").read_text(encoding="utf-8") == "dose 9\n"
+
+
+def test_a_file_that_went_from_the_clone_is_copied_again(run, clone, capsys):  # noqa: F811
+    run.write("todo/a.jsonl", "one\n")
+    run("save")
+    (clone / "run" / "todo" / "a.jsonl").unlink()
+    assert run.json(capsys, "save")["copied"] == 1
+
+
+def test_a_folder_where_a_file_stood_and_the_other_way(run, clone):  # noqa: F811
+    run.write("todo/a", "one\n")
+    run.write("todo/b/c", "one\n")
+    run("save")
+    (run.folder / "todo" / "a").unlink()
+    shutil.rmtree(str(run.folder / "todo" / "b"))
+    run.write("todo/a/c", "two\n")
+    run.write("todo/b", "two\n")
+    run("save")
+    copy = afresh(clone) / "run" / "todo"
+    assert (copy / "a" / "c").is_file() and (copy / "b").is_file()
+
+
+def test_a_folder_on_another_disk_comes_along(run, clone, capsys):  # noqa: F811
+    other = clone.parent / "disk"
+    other.mkdir()
+    (other / "p2.jpg").write_text("a picture", encoding="utf-8")
+    os.symlink(str(other), str(run.folder / "pics"))
+    assert "could not be read" not in run.json(capsys, "save")
+    copy, back = afresh(clone), clone.parent / "back"
+    assert wc.main(["restore", str(copy), str(back)]) == 0
+    assert (back / "pics" / "p2.jpg").read_text(encoding="utf-8") == "a picture"
+
+
+def test_a_link_that_leads_nowhere_or_round_is_named(run, clone, capsys):  # noqa: F811
+    (run.folder / "todo").mkdir(exist_ok=True)
+    os.symlink(str(clone.parent / "gone"), str(run.folder / "todo" / "away"))
+    os.symlink(str(run.folder), str(run.folder / "todo" / "round"))
+    lost = [os.path.join("todo", x) for x in ("away", "round")]
+    assert sorted(run.json(capsys, "save")["could not be read"]) == lost
+    assert sorted(run.json(capsys, "status")["not in the copy"]) == lost
+    capsys.readouterr()
+    assert wc.main(["restore", str(afresh(clone)), str(clone.parent / "back")]) == 0
+    assert sorted(json.loads(capsys.readouterr().out)["was not in the copy"]) == lost
+
+
+def test_a_branch_that_holds_something_else_is_left_alone(run, clone):  # noqa: F811
+    (clone / "library.txt").write_text("not ours\n", encoding="utf-8")
+    git(clone, "add", "library.txt")
+    with pytest.raises(SystemExit, match=r"holds other files \(library.txt"):
+        run("save")
+    assert not (clone / "run").exists()
+    git(clone, "rm", "-q", "-f", "library.txt")
+    git(clone, "checkout", "-q", "-b", "gh-pages")
+    with pytest.raises(SystemExit, match="gh-pages"):
+        run("save")
+    # a first copy that broke off after some of its files goes on
+    git(clone, "checkout", "-q", "-b", "run-copy-2")
+    (clone / "run").mkdir()
+    (clone / "run" / "BATCHES").write_text("work\n", encoding="utf-8")
+    git(clone, "add", "run")
+    assert run("save") == 0
+
+
+def test_a_clone_inside_what_it_saves_is_refused(run, clone):  # noqa: F811
+    shutil.copytree(str(clone), str(run.folder / "copy"))
+    with pytest.raises(SystemExit, match="lie in each other"):
+        run("save", "--to", str(run.folder / "copy"))
+    with_bank(run, clone)
+    with pytest.raises(SystemExit, match="lie in each other"):
+        run("save")
+
+
+def test_a_saving_that_failed_is_seen_in_status(run, clone, capsys):  # noqa: F811
+    run("save")
+    git(clone, "remote", "set-url", "origin", str(clone.parent / "gone.git"))
+    run.write("todo/a.jsonl", "one\n")
+    with pytest.raises(SystemExit):
+        run("save")
+    got = run.json(capsys, "status")
+    assert "git push" in got["the last saving failed"] and got["minutes since saved"] == 0
+    git(clone, "remote", "set-url", "origin", str(clone.parent / "there.git"))
+    run("save")
+    assert "the last saving failed" not in run.json(capsys, "status")
 
 
 # ---------------------------------------------------------------- the queue
