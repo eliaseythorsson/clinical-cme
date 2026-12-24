@@ -167,7 +167,7 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   installed skill). `library-update` is exempt: it runs in the owner's chat on the Mac, reads
   no web page, and pushes only to `cme-library`. How each task reads sources, and where that is measured: ADR 0038,
   "Where it holds". `claims-weekly` reads no web page (the library's index text); `monthly-watch`
-  searches, and its tag checkers fetch with their own tool, not the shell reader (#605).
+  searches, and its tag checkers read pages with the shell reader of its clone, `fetch_source.py` (#605).
 - **A failed check is final: a run cannot add a repository** (#761). Never look for `add_repo` or
   another way in. For a repo the task cannot work without (`claims-weekly`: the bank and the
   library; `monthly-watch`: the library), the failed check is the task's first failure: its line,
