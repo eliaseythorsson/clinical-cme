@@ -12,10 +12,21 @@ second agent against it, and read as units of their own.
     RUN/prose/list.jsonl        {"doc", "page"}: pages whose running text the extraction lost;
                                 the text recovered is `prose/<doc>/p<N>.md`
 
+`pictures-captions RUN BATCH ...` puts pages on the list that print a caption and not what it
+belongs to; `batch` does it for each new batch. A part of a text is not handed out to a reader while
+one of its listed pages is unchecked, nor a part of tables to anybody while a picture is missing:
+the queue names those pages (`held_back`).
+
 `pictures-next RUN WORKER` hands out up to eight pages to transcribe or to check (never both of one
-page to one worker), `pictures-next RUN --status` counts them. `pictures-units RUN NAME` makes a
-batch of the documents whose every listed page is checked and whose text batch is finished, with a
-copy of the bank and of all finished claims in its `bank/`, and puts it in BATCHES.
+page to one worker), `pictures-next RUN --status` counts them. `pictures-check RUN DOC/PAGE ...`
+tests how a page was written: rows without the contraindications the others have, "as above", and
+lines that cannot be right (`units_check.py`).
+
+`pictures-units RUN NAME` makes a batch of the documents whose every listed page is checked and
+whose text batch is finished, with a copy of the bank and of all finished claims in its `bank/`, and
+puts it in BATCHES. A unit holds each table with the running text of its page and of the pages
+before and after; what is printed once for all rows is repeated on each (`every_row`), and a line
+that cannot be right is marked.
 
 `pictures-figures` names checked pages with figures that the page's own text does not hold: a hint
 of a misread one. `pictures-left` names the pages that readers reported as unreadable
@@ -29,9 +40,19 @@ import re
 import shutil
 import time
 
-from . import context
-from .base import load, pc, read_json
-from .layout import add_batch, bank_for, batches, is_pictures, locked, put_json, write_lines
+from . import context, units_check
+from .base import ROOT, load, pc, read_json
+from .layout import (
+    add_batch,
+    bank_for,
+    batches,
+    index_for,
+    is_pictures,
+    locked,
+    put_json,
+    run_of,
+    write_lines,
+)
 from .state import standing
 
 UNIT_WORDS = 5000  # words of a unit of transcriptions at most; a claim to be checked counts 25
@@ -42,6 +63,24 @@ WRITTEN = "ALREADY WRITTEN FROM THESE PAGES (do not write again; first check eac
 WRITTEN += " transcription)"
 LOST_TEXT = "[running text lost from the first reading]"
 NOTHING = "NOTHING CLINICAL"
+BESIDE = "---- BESIDE THE TABLES: running text of p. %d (for the conditions; write nothing from it alone)"
+SHARED = "FOR EVERY ROW:"  # what a table prints once and means for all its rows
+FEW = 60  # words after a table's caption below which the table itself is not there
+
+CAPTION = re.compile(
+    r"^[ \t]*(?:Supplementary |Online )?(table|box|figure|fig\.|algorithm|flow ?chart)[ \t]*"
+    r"(?:[A-Z]{0,2}\d+(?:[.-]\d+)*[a-z]?|[IVX]+)\b[ \t]*[.:|–—-]?[ \t]*(?=(\S))",
+    re.I | re.M,
+)
+IN_A_SENTENCE = re.compile(r"[a-z,;)]")  # "Table 3 lists ...": no caption
+NOT_FOR_US = re.compile(
+    r"evidence profile|GRADE|forest plot|funnel plot|kaplan|survival curve|PRISMA|search strategy"
+    r"|study selection|risk of bias|abbreviations",
+    re.I,
+)
+ROW = re.compile(r"^\s*(?:[-*•]\s*)?(?P<head>[^=]+?): (?P<cells>.+ = .+)$")
+WARNING = re.compile(r"contra-?indicat", re.I)
+AS_ABOVE = re.compile(r"\b(?:as above|see above|ditto|same as (?:above|before))\b", re.I)
 
 
 def wanted_pages(run):
@@ -57,9 +96,155 @@ def picture(run, doc, page, end):
     return os.path.join(run, "pics", doc, "p%d.%s" % (page, end))
 
 
+def open_pages(run):
+    """[(doc, page)] of the pages worth a transcription that have no checked one."""
+    pages = [(r["doc"], r["page"]) for r in wanted_pages(run)]
+    return [(d, p) for d, p in pages if not os.path.isfile(picture(run, d, p, "v.md"))]
+
+
+def book(folder, given=None):
+    """book(...)(doc): the text of each page of a document, one document at a time in memory."""
+    kept = {}
+
+    def pages_of(doc):
+        if doc not in kept:
+            kept.clear()
+            lib = pc.Library(index_for(folder, given, doc), from_index=True)
+            kept[doc] = lib.pages(int(doc[1:]))
+        return kept[doc]
+
+    return pages_of
+
+
 def missing_pictures(run, pages):
     """[(doc, page)] of the pages whose picture is not in the run folder."""
     return [(d, p) for d, p in pages if not os.path.isfile(picture(run, d, p, "jpg"))]
+
+
+def missing_content(text):
+    """The captions of a page whose table, figure or flowchart is not in its text: a table with
+    next to nothing after its caption, and every figure, since its content is a picture."""
+    caps, out = list(CAPTION.finditer(text)), []
+    for n, m in enumerate(caps):
+        end = caps[n + 1].start() if n + 1 < len(caps) else len(text)
+        rest = text[m.end() : end]
+        if IN_A_SENTENCE.match(m.group(2)) or NOT_FOR_US.search(rest[:200]):
+            continue
+        if m.group(1).lower() not in ("table", "box") or len(rest.split()) < FEW:
+            out.append(m.group(1).lower())
+    return out
+
+
+def list_captions(run, folder, pages_of):
+    """Puts such pages of a batch on the list, unless somebody has looked at them before. Returns
+    how many. `pages_of(doc)`: the text of each page of a document, from page 1."""
+    path = os.path.join(run, "pics", "list.jsonl")
+    known = load(path)
+    seen = {(r["doc"], r["page"]) for r in known}
+    seen |= {(r["doc"], r["page"]) for r in load(os.path.join(run, "pics", "leftjudged.jsonl"))}
+    meta, new = read_json(os.path.join(folder, "meta.json"), {"docs": {}, "units": {}}), []
+    for doc, d in sorted(meta["docs"].items()):
+        pages = pages_of(doc)
+        for page in sorted(p for u in d["units"] for p in meta["units"][u]["pages"]):
+            if (doc, page) in seen or not missing_content(pages[page - 1]):
+                continue
+            row = {"doc": doc, "tag": d["tag"], "page": page, "what": "table or figure"}
+            new.append(dict(row, why="a caption without its content", worth=1, layer=False))
+    if new:
+        write_lines(path, [json.dumps(r, ensure_ascii=False) for r in known + new])
+    return len(new)
+
+
+def held_back(run, folder, meta, wanted=None):
+    """{unit: [(doc, page, "no picture" or "not transcribed yet")]}: the parts that wait for their
+    pages. The reader of a text needs its tables checked first; whoever reads a part of tables
+    needs the pictures."""
+    if wanted is None:
+        wanted = {(r["doc"], r["page"]) for r in wanted_pages(run)}
+    out = {}
+    for unit, x in meta["units"].items() if wanted else ():
+        pages = [(x["doc"], p) for p in x["pages"] if (x["doc"], p) in wanted]
+        if not is_pictures(folder, meta):
+            pages = [(d, p) for d, p in pages if not os.path.isfile(picture(run, d, p, "v.md"))]
+        gone = set(missing_pictures(run, pages))
+        if is_pictures(folder, meta):
+            pages = sorted(gone)
+        if pages:
+            out[unit] = [
+                (d, p, "no picture" if (d, p) in gone else "not transcribed yet") for d, p in pages
+            ]
+    return out
+
+
+def transcribed(run, x):
+    """The pages of a unit that have a checked transcription."""
+    return [p for p in x["pages"] if os.path.isfile(picture(run, x["doc"], p, "v.md"))]
+
+
+# ---------------------------------------------------------------- how a page was written
+
+
+def cells_of(line):
+    """{column heading: value} of a table's row, {} of any other line."""
+    m = ROW.match(line)
+    if not m:
+        return {}
+    cells = (c.partition(" = ") for c in m.group("cells").split("; "))
+    return {k.strip().lower(): v for k, eq, v in cells if eq}
+
+
+def tables_of(lines):
+    """The numbers of the lines of each table or figure: a caption begins the next."""
+    out = [[]]
+    for n, line in enumerate(lines):
+        if CAPTION.match(line) and out[-1]:
+            out.append([])
+        out[-1].append(n)
+    return out
+
+
+def bare_rows(lines):
+    """The numbers of rows without a contraindications column that other rows of their table, with
+    the same columns otherwise, have."""
+    out = []
+    for table in tables_of(lines):
+        rows = {n: cells_of(lines[n]) for n in table}
+        have = {n for n, cells in rows.items() if any(WARNING.match(k) for k in cells)}
+        columns = {k for n in have for k in rows[n] if not WARNING.match(k)}
+        out += [n for n in rows if n not in have and columns & set(rows[n])]
+    return out
+
+
+def every_row(text):
+    """The text with what a table prints once for all its rows on each of them, and a word where a
+    row lacks the contraindications that its table has."""
+    lines = text.split("\n")
+    bare = set(bare_rows(lines))
+    for table in tables_of(lines):
+        shared = []
+        for n in table:
+            if lines[n].strip().startswith(SHARED):
+                shared.append(lines[n].strip()[len(SHARED) :].strip())
+            elif " = " in lines[n]:
+                lines[n] += "".join(" [every row: %s]" % s for s in shared)
+            if n in bare:
+                lines[n] += " [contraindications not transcribed for this row: open the picture]"
+    return "\n".join(lines)
+
+
+def written_badly(text):
+    """([what the transcriber must mend], [what to look at again])."""
+    if not text.strip():
+        return ["nothing is written"], []
+    lines = text.split("\n")
+    bad = [
+        "line %d: other rows of this table give contraindications; write them, or `= none printed`"
+        % (n + 1)
+        for n in bare_rows(lines)
+    ]
+    bad += ["line %d: say it in full" % n for n, x in enumerate(lines, 1) if AS_ABOVE.search(x)]
+    look = [(n, units_check.reasons(x)) for n, x in enumerate(lines, 1)]
+    return bad, ["line %d: %s" % (n, "; ".join(why)) for n, why in look if why]
 
 
 # ---------------------------------------------------------------- the queue of pages
@@ -132,8 +317,8 @@ def in_picture_batches(run):
     return gone, last
 
 
-def picture_batch(run, name, bank, most=80):
-    """Makes the batch `name`; its counts."""
+def picture_batch(run, name, bank, most=80, index=None):
+    """Makes the batch `name`; its counts. `index`: where the running text is read from."""
     out = os.path.join(run, name)
     if os.path.exists(out):
         raise SystemExit("%s exists" % name)
@@ -161,6 +346,7 @@ def picture_batch(run, name, bank, most=80):
     for doc, _, c in finished:
         by_page[(doc, context.page_of(c))].append(c)
     meta = {"pictures": True, "docs": {}, "units": {}}
+    pages_of = book(out, index)
     texts = {}
     for d in ready:
         if len(texts) >= most:
@@ -181,12 +367,18 @@ def picture_batch(run, name, bank, most=80):
             continue
         source = metas[home[d]]["docs"][d]
         first = max(FIRST, last[d] + 1)
-        cuts = cut_pages(pages, lambda p, d=d: 25 * len(by_page[(d, p)]))
+        texts_of = pages_of(d)
+
+        def cost(p, d=d, texts_of=texts_of):
+            return 25 * len(by_page[(d, p)]) + pc.n_words(texts_of[p - 1])
+
+        cuts = cut_pages(pages, cost)
         names = ["%s-%d" % (d, first + i) for i in range(len(cuts))]
         meta["docs"][d] = dict(source, units=names)
         head = head_of(os.path.join(run, home[d]), source["units"][0])
         for unit, nums in zip(names, cuts):
-            body = table_unit(run, d, source["tag"], unit, len(cuts), head, nums, pages, by_page)
+            title = "UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, len(cuts), source["tag"])
+            body = table_unit(run, d, title, head, nums, pages, by_page, texts_of)
             texts[unit] = body
             meta["units"][unit] = {
                 "code": hashlib.sha256(body.encode("utf-8")).hexdigest()[:12],
@@ -243,13 +435,17 @@ def head_of(folder, unit):
     return text[start : text.index("\n" + context.HELD, start)].rstrip()
 
 
-def table_unit(run, doc, tag, unit, of, head, nums, pages, by_page):
-    lines = ["UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, of, tag), "", head, ""]
+def table_unit(run, doc, title, head, nums, pages, by_page, running):
+    """The text of a unit. `pages`: {page: its tables}, `running`: the text of each page of the
+    document, from page 1, as the index has it."""
+    lines = [title, "", head, ""]
     where = os.path.join(os.path.abspath(run), "pics", doc)
     lines.append(
         "This unit holds pages whose tables or figures were lost or scrambled at the first reading:"
-        " checked transcriptions, not running text. The page itself: %s/p<N>.jpg (open it with Read"
-        " whenever a row is unclear)." % where
+        " checked transcriptions. The page itself: %s/p<N>.jpg (open it with Read whenever a row is"
+        " unclear). Between them stands the running text of the same pages and of those before and"
+        " after, as the index has it: it gives strength, caution and the second group; its own"
+        " tables may be scrambled." % where
     )
     lines += ["", WRITTEN]
     old = [
@@ -258,8 +454,12 @@ def table_unit(run, doc, tag, unit, of, head, nums, pages, by_page):
         for c in by_page[(doc, p)]
     ]
     lines += old or ["- none"]
-    for p in nums:
-        lines += ["", context.PAGE % p, pages[p]]
+    beside = {q for p in nums for q in (p - 1, p, p + 1) if 1 <= q <= len(running)}
+    for p in sorted(beside | set(nums)):
+        if p in nums:
+            lines += ["", context.PAGE % p, units_check.marked(every_row(pages[p]))]
+        if p in beside and running[p - 1].strip():
+            lines += ["", BESIDE % p, units_check.marked(running[p - 1].strip())]
     return "\n".join(lines) + "\n"
 
 
@@ -354,7 +554,8 @@ def _next(a):
     with locked(os.path.join(a.folder, "pics", "lock")):
         role, got = next_pages(a.folder, None if a.status else a.worker)
     if role == "STATUS":
-        print(json.dumps(got))
+        gone = ["%s p. %d" % x for x in missing_pictures(a.folder, open_pages(a.folder))]
+        print(json.dumps(dict(got, **({"pages without a picture": gone} if gone else {}))))
     elif role in ("WAIT", "FINISHED"):
         print(role)
     else:
@@ -364,6 +565,51 @@ def _next(a):
             more = " | the PDF's own text: same name .txt" if r.get("layer") else ""
             what = [r.get("tag") or r["doc"], "page %d" % r["page"], r.get("what"), r.get("why")]
             print(" | ".join(str(x) for x in what + [path] if x) + more)
+        names = " ".join("%s/%d" % (r["doc"], r["page"]) for r in got)
+        tool = "python3 " + os.path.join(ROOT, "whole_claims.py")
+        print(
+            "CHECK at the end: %s pictures-check %s %s" % (tool, os.path.abspath(a.folder), names)
+        )
+    return 0
+
+
+def _check_args(p):
+    p.add_argument("folder", help="the run folder")
+    p.add_argument("pages", nargs="+", help="as D012/7")
+
+
+def _check(a):
+    failing = 0
+    for name in a.pages:
+        doc, _, page = name.partition("/")
+        paths = [picture(a.folder, doc, int(page), end) for end in ("v.md", "w.md")]
+        path = next((p for p in paths if os.path.isfile(p)), None)
+        if not path:
+            bad, look = ["not written yet"], []
+        else:
+            with open(path, encoding="utf-8") as fh:
+                bad, look = written_badly(fh.read())
+        for b in bad:
+            print("%s FAIL: %s" % (name, b))
+        for x in look:
+            print("%s LOOK AGAIN: %s (leave it when it is printed so)" % (name, x))
+        failing += len(bad)
+    print("%d failing" % failing)
+    return 1 if failing else 0
+
+
+def _captions_args(p):
+    p.add_argument("folder", help="the run folder")
+    p.add_argument("batches", nargs="+")
+    p.add_argument("--from-index")
+
+
+def _captions(a):
+    n = {}
+    for name in a.batches:
+        folder = os.path.join(a.folder, name)
+        n[name] = list_captions(run_of(folder), folder, book(folder, a.from_index))
+    print(json.dumps({"put on the list": n}))
     return 0
 
 
@@ -371,12 +617,13 @@ def _units_args(p):
     p.add_argument("folder", help="the run folder")
     p.add_argument("name", help="the new batch, by habit pic01, pic02 ...")
     p.add_argument("--bank")
+    p.add_argument("--from-index")
     p.add_argument("--max", type=int, default=80, help="units at most")
 
 
 def _units(a):
     bank = bank_for(os.path.join(a.folder, a.name), a.bank)
-    print(json.dumps(picture_batch(a.folder, a.name, bank, a.max)))
+    print(json.dumps(picture_batch(a.folder, a.name, bank, a.max, a.from_index)))
     return 0
 
 
@@ -401,7 +648,9 @@ def _run_only(p):
 
 
 COMMANDS = {
+    "pictures-captions": (_captions_args, _captions, "pages with a caption and not its content"),
     "pictures-next": (_next_args, _next, "pages for a transcriber or a verifier"),
+    "pictures-check": (_check_args, _check, "how a transcription is written, and what is odd"),
     "pictures-units": (_units_args, _units, "a batch of checked transcriptions"),
     "pictures-figures": (
         _run_only,

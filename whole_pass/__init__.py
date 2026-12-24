@@ -10,6 +10,7 @@ of it. None of it ships."""
 #   base.py      ids, kinds, which claims two reviewers read, the names of a unit's files
 #   layout.py    where the files of a run lie, run.json, locks -> split-index
 #   context.py   what stands before and after a unit's own pages
+#   units_check.py   lines that cannot be right, marked
 #   units.py     documents cut into units -> units, unread
 #   state.py     which units are settled, which claims came out right, with their corrections
 #   alike.py     the same thing said twice -> dedupe
@@ -22,14 +23,15 @@ of it. None of it ships."""
 #   lint.py      cheap checks of finished claims, notes only -> lint
 #   readings.py  sheets of the readings after a batch -> place-sheets, place-apply, audit-sample
 #   safety.py    all claims of a document, read once for warnings -> safety-sheets
-#   pictures.py  tables and figures from the page's picture -> pictures-next, pictures-units,
-#                pictures-figures, pictures-left
+#   pictures.py  tables and figures from the page's picture -> pictures-captions, pictures-next,
+#                pictures-check, pictures-units, pictures-figures, pictures-left
 #   jobs.py      the queue of a run -> batch, next, advance, status, limit, stop
 #   report.py    counts by document -> report
 MODULES = (
     "base",
     "layout",
     "context",
+    "units_check",
     "units",
     "state",
     "alike",

@@ -14,6 +14,11 @@ and nothing else (no running text, header, references, photographs, survival cur
 - first the printed number and title, then the content so that each line can be understood alone: a
   table row as `row heading: column heading = value; column heading = value`. Repeat headings, never
   "as above"; a merged cell is repeated for every row it covers;
+- **what must not be lost from a row.** A contraindications column stands on every row, also where
+  the cell is empty (`contraindications = none printed`). What is printed once above, below or beside
+  a set of rows and holds for all of them (the patients, "with food", a kidney limit, when not to
+  use any of them) goes on a line of its own under the title, `FOR EVERY ROW: ...`: the reader then
+  gets it on each row. Where it holds for some rows only, write it on those;
 - a flowchart as its branches, following the printed arrows:
   `If <condition> -> <step>. If not -> <step>`;
 - colours, ticks, arrows and symbols in words, by the figure's own key;
@@ -23,6 +28,11 @@ and nothing else (no running text, header, references, photographs, survival cur
   at each;
 - what you cannot read or place with certainty: `[unreadable: ...]`. Never guess, never fill in from
   knowledge. A value that looks misprinted is copied and marked `[as printed]`.
+
+At the end run the check that your assignment names. Mend each `FAIL`. `LOOK AGAIN` names a line
+that cannot be right (blood cells per mL, a concentration per day, a percentage that does not fit its
+counts): look at the picture again. If you misread it, mend it; if it is printed so, copy it as it
+is, with `[as printed]`.
 
 A page with no such content: one line, `NOTHING CLINICAL: <what is there>`.
 

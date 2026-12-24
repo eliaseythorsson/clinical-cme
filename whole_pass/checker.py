@@ -14,7 +14,7 @@ import os
 
 from passage_common import eight_words, grams
 
-from . import units
+from . import units, units_check
 from .alike import same_fact
 from .base import (
     AMOUNT,
@@ -30,7 +30,7 @@ from .base import (
     rpath,
     save,
 )
-from .layout import blueprint_for, index_for, pictures_of
+from .layout import blueprint_for, index_for, pictures_of, run_of
 
 
 class Checker:
@@ -44,6 +44,7 @@ class Checker:
             self.points.add(s)
             self.points |= {"%s#%d" % (s, i) for i in range(1, len(points) + 1)}
         self.pictures = pictures_of(folder)
+        self.checked = os.path.join(run_of(folder), "pics")
         self._grams = {}
 
     def grams(self, name):
@@ -58,6 +59,20 @@ class Checker:
                         text += "\n" + fh.read()
             self._grams = {name: grams(eight_words(text))}  # one document at a time in memory
         return self._grams[name]
+
+    def misprinted(self, name, page, statement):
+        """The figures of a claim that its document gives only in a line marked as impossible."""
+        path = os.path.join(self.checked, name, "p%s.v.md" % page)
+        if not os.path.isfile(path):
+            return []
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+
+        def elsewhere():
+            pages = self.lib.pages(int(name[1:]))
+            return "\n".join(t for p, t in enumerate(pages, 1) if p != page)
+
+        return units_check.only_marked(statement, text, elsewhere)
 
     def claim(self, unit, line):
         """(claim, [problems])."""
@@ -97,6 +112,12 @@ class Checker:
             "checked": self.date,
         }
         bad += ["the bank refuses it: " + p for p in cf().claim_problems(claim, submission=True)]
+        odd = self.misprinted(name, page, st)
+        if odd:
+            bad.append(
+                "%s stands only in a line that cannot be right as printed ([CHECK] in the"
+                " transcription): leave it out" % ", ".join(odd)
+            )
         words = eight_words(st)
         own = self.grams(name)
         at = [i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in own]
