@@ -9,6 +9,8 @@ only which blocks were used as prepared, changed or left out."""
 import json
 import os
 
+import pytest
+
 from examples import cme
 from test_forms import answered, fill, form, item
 from test_keys import Q_KEYS
@@ -362,6 +364,12 @@ def test_save_records_which_blocks_were_used_changed_or_left_out(rnd):
         "shares" not in counts and pf["shares"]["Q1 model"] == 1.0
     )  # the shares: the log's (#706)
     assert any("[live: …]" in w and "final feedback" in w for w in out["warnings"])
+    # how much of the prepared text was sent, by kind, over the whole kits (#718)
+    words = doc["prepared_words"]
+    assert words["missed"]["blocks"] > words["missed"]["offered"]  # most marks are never offered
+    assert sum(w["offered"] for w in words.values()) == pf["offered"]
+    assert 0 < sum(w["sent"] for w in words.values()) < sum(w["words"] for w in words.values())
+    assert "prepared_words" not in json.dumps(rnd.read_json("publish", "data", "state.json"))
     # the log only: not in the feedback, not in the ledger
     assert "prepared_feedback" not in json.dumps(rnd.read_json("publish", "data", "state.json"))
     assert "as_prepared" not in doc["transcript"] and "discarded" not in doc["transcript"]
@@ -401,3 +409,17 @@ def test_a_case_first_round_has_one_draft_with_the_case_first(rnd):
     text = read(rnd, "draft.md")
     assert text.index("**Case**") < text.index("**Q1**") < text.index("**Q2 (focused)**")
     assert "The case follows." not in text and "the reflection prompt" in text
+
+
+def test_a_fault_in_the_measured_counts_never_stops_a_save(rnd, monkeypatch):
+    doc = {}
+    monkeypatch.setitem(cme.prepared_words.__globals__, "parse_blocks", None)
+    adapted = {"shares": {}}
+    rnd.write("kit_questions.md", "x")
+    with pytest.raises(TypeError):
+        cme.prepared_words(rnd.path, adapted)
+    warnings = []
+    cme._measured_parts(doc, rnd.path, adapted, warnings)
+    assert doc == {}
+    # said, so that it does not look like a round without a draft
+    assert len(warnings) == 1 and "not counted for the log (TypeError)" in warnings[0]
