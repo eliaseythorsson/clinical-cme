@@ -275,6 +275,16 @@ def test_each_part_compared_lets_the_whole_pass_and_nobody_agrees_with_it(batch,
     assert agreed(batch) == [None]
 
 
+@pytest.mark.parametrize("compared, page, n", [("w2", None, 1), ("w2", "w6", 0)])
+def test_only_who_read_the_final_text_is_filed_as_a_reading(batch, dose, compared, page, n):  # noqa: F811
+    fix_file(batch, "a.jsonl", {"id": dose, "to": FOOD}, by="w1", compared=compared)
+    if page:
+        fix_file(batch, "b.jsonl", {"id": dose, "to": MOVED}, by="w5", compared=page)
+    assert fix(batch, "--write") == 0 and file(batch) == 0
+    path = batch.bank_dir / "readings" / "WID" / "WID-01a.jsonl"
+    assert len([r for r in base.load(str(path)) if r["claim"] == dose]) == n
+
+
 def test_who_agreed_goes_when_the_text_changes(batch, dose):  # noqa: F811
     fix_file(batch, "a.jsonl", {"id": dose, "to": FOOD})
     assert fix(batch, "--write") == 0 and agreed(batch) == [["w2"]]

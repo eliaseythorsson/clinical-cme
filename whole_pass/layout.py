@@ -18,8 +18,11 @@ the folder that holds the batches and what they share. Both lie outside every re
     RUN/safe/ place/ audit/     sheets of the readings after a batch
     RUN/problems/       what went wrong, a file a worker
     RUN/<batch>/        in ref out r1..r4 sheets rev log final left dups sorting filed work,
-                        meta.json, assigned.json, hist.json, amend.jsonl, fixes.json, DONE;
-                        `bank/` where the batch is judged against a copy of the bank of its own
+                        meta.json, assigned.json, hist.json, amend.jsonl, fixes.json,
+                        DONE (all is judged), CLOSED.json (it was filed on trial with no problem);
+                        `bank/` where the batch is judged against a copy of the bank of its own,
+                        `judged/` what `close` kept of the bank the others were judged against
+    RUN/trial/          throwaway copies of the bank, while `close` runs
 
 A folder named `pic...`, or one whose meta.json says {"pictures": true}, is a batch of tables and
 figures. `split-index` writes `idx/`."""
@@ -98,6 +101,15 @@ def bank_for(folder, given=None):
     if not found:
         raise SystemExit("name the bank: --bank, or `bank` in the run's %s" % CONFIG)
     return found
+
+
+def questions_of(folder):
+    """{decision point: its question} of a batch's `ref/points.txt`."""
+    path = os.path.join(folder, "ref", "points.txt")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return dict(x.rstrip("\n").split(" ", 1) for x in fh if " " in x)
 
 
 def references(run):

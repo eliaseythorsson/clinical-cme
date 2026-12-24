@@ -16,9 +16,10 @@ dropped claim for which another was left out: nothing then says the fact. If it 
 other back with {"batch", "unit", "id", "keep": true}; if it was wrong too, drop it. Each changed or
 new claim goes through the reader's full check, and a changed page changes the address with it. The
 claim that stays of two judged the same takes over the strength that only the other names. Printed:
-ids and counts; a claim refused goes with its reasons to `todo/refused_<batch>.jsonl`, and nothing
-is written while one is refused. An `OVERWRITTEN` line names a claim that two files give a new
-wording: read both. Without `--write` it only looks.
+ids, pages, figures and counts, never a guideline's words: a claim refused goes with its reasons,
+and the words it copied, to `todo/refused_<batch>.jsonl`, and nothing is written while one is
+refused. An `OVERWRITTEN` line names a claim that two files give a new wording: read both. Without
+`--write` it only looks.
 
 A batch made since #830 is held to more (`corrections.py`): each line names the claim's old text and
 its writer, two that differ stop the step, and what nobody else has compared goes on a sheet.
@@ -45,7 +46,7 @@ from .base import (
     strict,
     write_json,
 )
-from .checker import checkers, checking_args
+from .checker import checkers, checking_args, unquoted
 from .context import page_of
 from .corrections import (
     APPLIED,
@@ -141,9 +142,11 @@ class Fixes:
             doc = self.meta["units"][row["unit"]]["doc"]
             claim, bad = self.of(doc).claim(row["unit"], row["new"])
             if bad:
-                self.refuse(row["unit"], None, row["new"].get("statement"), bad)
+                new = row["new"]
+                self.refuse(row["unit"], None, new.get("statement"), bad, new.get("page"))
                 return None
             claim.pop("gate", None)
+            self.note(row["unit"], claim["id"], claim)
             self.amend[claim["id"]] = {"doc": doc, "new": claim}
             self.n["new"] += 1
             return claim
@@ -233,7 +236,9 @@ class Fixes:
             # a correction may cite the page of another unit, where the fact really stands
             bad = [b for b in bad if "is not in this unit" not in b]
             if bad:
-                self.refuse(unit, cid, claim["statement"], bad)
+                self.refuse(unit, cid, claim["statement"], bad, page_of(claim))
+            else:
+                self.note(unit, cid, claim)
 
     def compare(self, first, wrote):
         """What nobody but its writer has compared with the old text goes on a sheet. `first`:
@@ -258,9 +263,17 @@ class Fixes:
         if self.comparison.items:
             self.n["to compare"] = len(self.comparison.items)
 
-    def refuse(self, unit, cid, statement, why):
+    def note(self, unit, cid, claim):
+        doc = self.meta["units"][unit]["doc"]
+        for x in self.of(doc).notes(unit, claim):
+            self.n["notes"] += 1
+            self.said.append("NOTE %s: %s" % (cid, x))
+
+    def refuse(self, unit, cid, statement, why, page=None):
         self.n["refused"] += 1
-        self.said.append("REFUSED %s: %s" % (cid or "a new claim of " + unit, "; ".join(why)))
+        name = cid or "a new claim of " + unit
+        at = " p. %s" % page if page else ""
+        self.said.append("REFUSED %s%s: %s" % (name, at, "; ".join(unquoted(why))))
         row = {"batch": os.path.basename(os.path.abspath(self.folder)), "unit": unit, "id": cid}
         self.refused.append(dict(row, statement=statement, why=why))
 
