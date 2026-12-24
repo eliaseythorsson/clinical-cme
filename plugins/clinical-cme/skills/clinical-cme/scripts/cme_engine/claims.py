@@ -330,7 +330,8 @@ CLAIMS_PLAN_NOTE = (
     "bank claim may state the same fact: cite the bank claim's id. An item with `more` is offered "
     "only its best claims: `more` counts those left out and says what the likest of three kinds among them are "
     "about: `contested` (a reader read the source differently) and `disputed` (a physician doubts it): "
-    "never teach that as settled; `signed`: doses and figures a physician has signed. None of them can "
+    "never teach that as settled; `signed`: what a physician has signed. Every other disputed or signed one is "
+    "in its `others` by id; of the contested past the likest there is only the `count`. None of them can "
     "be cited from here: search the whole bank for what the item needs of them, by what it is about. "
     "`set_aside_ids`, last in this file, is for the engine alone."
 )

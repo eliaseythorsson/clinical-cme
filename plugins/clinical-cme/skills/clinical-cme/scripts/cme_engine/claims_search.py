@@ -50,7 +50,7 @@ from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
 from .subjects import subject_list, subject_words
 from .utilities import CmeError, die, load_json, now_ts, save_json, today_from
-from .work import NEXT_DIR, PLAN_FILE, current_ledger, job
+from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 
 # ---------------------------------------------------------------- a search's words
 #
@@ -650,6 +650,17 @@ def _bundle_of(work, info, st, path):
     if said != (place.repo if place else None):
         return "the one here is another bank's", run
     return None, run
+
+
+def bank_fetch_line(work):
+    """The shell line that brings the whole bank while the learner answers, so that a search while
+    grading finds it in the work folder (issue #804): the learner's own repository, else the
+    public bank. None when there is nothing to bring: a bank on the page is searched as it is here."""
+    st, _ = current_ledger(work, work_info(work))
+    place = own_bank(st)
+    if place:
+        return None if place.kind == BANK_PAGE else bank_bundle_line(work, st)
+    return claims_bundle_line(work)
 
 
 def _with_bank(path, ask):

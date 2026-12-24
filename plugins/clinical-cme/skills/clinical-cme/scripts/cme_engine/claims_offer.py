@@ -46,10 +46,10 @@ from .lint import CLAIMS_PLAN_ASIDE
 #
 # What is left out is said, never silent. `more` counts it (`claims`), and of it the doses, the
 # thresholds and the statements of a contraindication (`of_them`). It names the contested claims,
-# those under an open dispute (`disputed`) and the signed doses, thresholds and figures (`signed`):
-# how many, and the CLAIMS_OFFER_NAMED likest by id, point and what each is `about`, its text under a
-# name that is not a claim's (`statement`), so that the lint lets none be cited. Of the disputed and the
-# signed, few in any bank, the `others` are named by id too, so none of them is ever hidden.
+# those under an open dispute (`disputed`, the contested among them too) and the signed ones, of
+# whatever kind (`signed`): how many, and the CLAIMS_OFFER_NAMED likest by id, point and what each is
+# `about`, its text under a name that is not a claim's (`statement`), so that the lint lets none be
+# cited. Of the disputed and the signed, few in any bank, the `others` are named by id too, so none of them is ever hidden.
 
 PLAN_LINE = 1000  # characters: well under what a reading tool cuts a line at
 OFFER_LIKE = 0.1  # a cosine under this is a common word or two
@@ -194,8 +194,10 @@ def claims_offer(item, claims, uses):
     of_them = {k: n for k, n in of_them.items() if n}
     if of_them:
         more["of_them"] = of_them
-    likest = sorted(rest, key=lambda c: (-score(c), c["id"]))
-    signed = [c for c in likest if c["standing"] == "signed" and firm(c)]
+    likest = sorted(
+        claims, key=lambda c: (-score(c), c["id"])
+    )  # a contested one may be disputed too
+    signed = [c for c in likest if c["standing"] == "signed"]
     disputed = [c for c in likest if c.get("dispute")]
     for k, found in (
         ("contested", named(contested, every=False)),
