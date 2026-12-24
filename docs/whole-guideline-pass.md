@@ -85,9 +85,10 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
     with every batch that holds parts of the same documents: one agent reads all claims on a drug
     beside every warning on it. Drugs with claims from tables and figures come first: warnings are
     missing in 5 to 8% of those, in about 2% of claims from text.
+    Then **conflicts** ([conflicts.md](whole-pass/conflicts.md)) after `$TOOL conflicts $RUN <batches>
+    --set k1`: claims that give one limit with another sign, value or unit.
 11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
-12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
-    proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
+12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11 proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
 13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left: a claim corrected twice in different ways
     is merged by a reader, never overwritten. What its writer alone has seen is compared with the old
