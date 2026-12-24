@@ -590,6 +590,10 @@ _Avoid_: second source (alone: another title is not enough), different source
 Said of a claim whose document a physician chose for the library. The bank's own word, never a submission's; it says who chose the source, not that anyone checked the claim.
 _Avoid_: approved, signed, trusted
 
+**Two positions** (of a key):
+Where a guideline and an endorsed review disagree on a decision, the key holds both answers; either is a hit when the learner reasons for it, and the feedback sets out both (`either` in the rubric). Never for a dose, threshold or figure (ADR 0033).
+_Avoid_: position note (the learner's own), second answer (an item check's finding), disagreement of readings (contested)
+
 **Claims bank**:
 The public set of claims every learner's rounds read from and add to, one file per sub-topic; claims only (ADR 0032).
 _Avoid_: shared library, knowledge base, central repository (with a learner)

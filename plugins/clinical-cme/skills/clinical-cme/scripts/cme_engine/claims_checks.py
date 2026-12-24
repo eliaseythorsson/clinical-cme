@@ -147,12 +147,13 @@ ITEM_FINDINGS = {
     # issue #554: against the rulebook, read by the item checker without it (item_check.md)
     "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
     "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
-    # the engine's own (#795): `either` in a rubric whose two claims do not allow it, or one side left out
-    "either": (True, "the two positions of a key do not stand"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
 }
+# what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
+# claims do not allow it, or with one side left out
+ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
@@ -1095,8 +1096,8 @@ def _compose_part(
         kind = f["kind"]
         if (kind, f.get("item"), f.get("block"), f.get("sentence")) in cut:
             continue  # taken out of the kit: nothing left to show
-        if kind in ITEM_FINDINGS:
-            back, label = ITEM_FINDINGS[kind]
+        if kind in ITEM_FINDINGS or kind in ENGINE_FINDINGS:
+            back, label = ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS[kind]
             out["findings"][kind] = out["findings"].get(kind, 0) + 1
         else:  # kept and named, never a silent drop (#584 review)
             back, label = False, UNKNOWN_KIND_LABEL % kind_name(kind)

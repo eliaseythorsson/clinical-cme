@@ -91,8 +91,8 @@ def two_sided(
     tmp_path, one=None, two=None, model="b1, b2", teach="b1, b2", key="b1, b2", pair="b1, b2"
 ):
     """finish-prepare on Q1, whose rubric accepts the guideline's answer and the review's."""
-    b1 = bank("b1", "corroborated", **(one or {}))
-    b2 = bank("b2", "corroborated", **{**dict(tier=3, type="review", endorsed=True), **(two or {})})
+    b1 = dict(bank("b1", "corroborated"), **(one or {}))
+    b2 = dict(bank("b2", "corroborated", tier=3, type="review", endorsed=True), **(two or {}))
     folder = folder_with(tmp_path, [b1, b2], plan_claims=[b1, b2])
     write(
         folder,

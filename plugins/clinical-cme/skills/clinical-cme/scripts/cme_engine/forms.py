@@ -201,11 +201,12 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
         it["rubric"] = [
-            dict(
-                {"id": "%s.%d" % (kid, n)},
-                **dict(e, mark=None, quote="", note="", cause=None),
+            {
+                "id": "%s.%d" % (kid, n),
+                **e,
+                **dict(mark=None, quote="", note="", cause=None),
                 **({"either": True, "reason": ""} if e.get("either") else {}),
-            )
+            }
             for n, e in enumerate(rubric or [], 1)
         ]
     it["mastery"] = None
