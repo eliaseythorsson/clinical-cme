@@ -29,7 +29,7 @@ says, and change nothing without their yes.
 view of their page, for this bank only; set it up once as `deck.md` §8 says. There, and on the back of a
 card, they sign, edit, mark wrong or reject a claim; those a card waits for come first. A signature means
 that they read the claim against its source; nothing waits for it. A preparation carries the entries into
-the bank. The close speaks of it at most every `signing_reminder_days` (7; 0: never): set it as they ask.
+the bank. The close speaks of it at most every `signing_reminder_days` (7; 0: never).
 
 Export it, or move it from the page to GitHub: `claims_bank_move.md`.
 

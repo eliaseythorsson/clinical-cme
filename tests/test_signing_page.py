@@ -12,13 +12,28 @@ import sys
 
 import pytest
 
+import examples
 import folio
+import test_own_bank
 from examples import cme
+from second_reading import verdict_line
+from test_cards import card
+from test_claims_out import given, verdicts
 from test_claims_plan import bank_file, claim, claims, learner, plan_subtopics
 from test_claims_signing import SLUG, plan_claims
+from test_claims_submit import PLAYED_DAY, save
 from test_deck_signing import SINCE, in_ledger, on_card, read_back, set_up
 from test_finish_prepare import DAY, Next
-from test_own_bank import OWN, POINT_FILE, Page, bank_text, out_doc, prepare_next, wid
+from test_live_findings import close
+from test_own_bank import (
+    OWN,
+    POINT_FILE,
+    Page,
+    bank_text,
+    out_doc,
+    prepare_next,
+    wid,
+)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "folio_browser"))
 POINT = wid("x")["point"]
@@ -164,7 +179,7 @@ def test_an_older_document_keeps_its_sum_and_one_changed_on_the_way_waits():
 SIGNING = dict(OWN, claims_signing="page")
 
 
-def deck_file(nxt, sigs):
+def deck_file(nxt, sigs, **more):
     rules = [{"path": p, "read": "owner", "write": "owner"} for p in ("signatures", "deck/signing")]
     doc = {
         "audience": "owner",
@@ -173,7 +188,7 @@ def deck_file(nxt, sigs):
         "merged": None,
         "read": "2026-11-04T10:00:00Z",
     }
-    doc.update(count=cme.signatures_count(sigs))
+    doc.update(dict({"count": cme.signatures_count(sigs)}, **more))
     doc["signatures"] = [{"updatedAt": "2026-11-04T09:30:00Z", "data": s} for s in sigs]
     with open(cme.claims_signed_file(nxt.path), "w", encoding="utf-8") as fh:
         json.dump({"deck": doc}, fh)
@@ -657,3 +672,137 @@ def test_the_claims_an_answer_rested_on_are_those_of_the_bank_too(monkeypatch):
     part = {"claims": [wid("own")], "readings": [{"claim": "read", "point": POINT}]}
     monkeypatch.setattr(rc, "round_claims", lambda work: {"q": dict(part, held={"held": POINT})})
     assert [x["id"] for x in rc._round_points("w")] == ["own", "read", "held"]
+
+
+# ---------------------------------------------------------------- a whole round, with the engine's commands
+
+
+DOSE = "Give widgetol 5 mg once daily to adults."
+
+
+def dose_round(nxt, read_again, fact, figure):
+    """write_round's round with a card on a dose that its writer gave no form of: one reading, so
+    the card waits (#840)."""
+    folder = nxt.p("next")
+    dose = wid("qc2", kind="dose", statement=DOSE)
+    given(
+        folder, [wid("qc1", statement="ALPHA widgets are tuned once a week."), dose], [wid("cc1")]
+    )
+    for part, new in (("questions", [wid("qc1"), dose]), ("case", [wid("cc1")])):
+        verdicts(folder, part, [verdict_line(c) for c in new + [wid(x) for x in read_again[part]]])
+    with open(nxt.p("next", "sealed_questions.md"), encoding="utf-8") as fh:
+        topic = fh.read().split("topic: ", 1)[1].split()[0]
+    cloze = "Give widgetol {{c1::%s}} once daily to adults." % figure
+    said = card("Q1", fact, topic=topic, claims="qc2", cloze=cloze)
+    with open(nxt.p("next", "kit_questions.md"), encoding="utf-8") as fh:
+        kit = fh.read()
+    nxt.write(os.path.join("next", "kit_questions.md"), kit.rstrip("\n") + "\n\n" + said)
+
+
+@pytest.mark.parametrize("figure, frees", [("5 mg", True), ("50 mg", False)])
+def test_a_dose_card_waits_is_signed_in_the_view_and_goes_out_with_the_next_round(
+    tmp_path, monkeypatch, figure, frees
+):
+    """Every step by the engine's own commands on a page's files; the view is the page's own script in
+    node on what the engine published. A card that says another figure than its claim waits signed or
+    not, so nobody is asked to sign for it."""
+    fact = "widgetol/adults/dose"
+    unkeyed = examples.round_for
+
+    def round_for(st, plan):  # each item names its key, as the grading form has it
+        rnd = unkeyed(st, plan)
+        shorts = [it for it in rnd["items"] if it["type"] != "case"]
+        for n, it in enumerate(shorts):
+            it["key"] = "Q%d" % (n + 1)
+        return rnd
+
+    monkeypatch.setattr(examples, "round_for", round_for)
+    nxt = Next(tmp_path / "w")
+    os.makedirs(nxt.path)
+    nxt.init(today=DAY, config=SIGNING)
+    page = Page(tmp_path, nxt)
+    ledger = page.folder / "data" / "state.json"
+    st = json.loads(ledger.read_text())
+    st[cme.CARDS_ON_PAGE] = {"on": DAY, "url": None, "page_signing": SINCE}
+    st["deck"] = {"signing": SINCE}
+    ledger.write_text(json.dumps(st))
+
+    # the first round: prepared, played, closed
+    page.open()
+    with monkeypatch.context() as m:
+        plain = test_own_bank.write_round
+
+        def with_a_dose(nxt, tag, n):
+            dose_round(nxt, plain(nxt, tag, n), fact, figure)
+
+        m.setattr(test_own_bank, "write_round", with_a_dose)
+        prepare_next(page, DAY, "ALPHA", 0)
+    page.publish()
+    page.open("start", day=PLAYED_DAY)
+    save(nxt)
+    page.publish()
+    (held,) = page.json("data/state.json")["cards_waiting"]
+    assert held["card"]["fact"] == fact and not held.get("signed")
+    said = close(nxt)[0].get("cards_waiting")
+    page.publish()
+    listed = page.folder / "cards" / "to_sign.json"
+    if not frees:
+        assert said is None and not (listed.is_file() and json.loads(listed.read_text())["claims"])
+        return
+    assert said["count"] == 1 and "Signing view" in said["line"]
+
+    # signed in the view
+    db = {"deck/signing": {"since": SINCE}}
+    out = folio.run(
+        tmp_path,
+        ["sg-sign-0", *YES],
+        store=page.folder,
+        db=db,
+        owner=True,
+        hash="signing",
+        today=PLAYED_DAY,
+    )
+    assert "One card waits for it" in folio.run(
+        tmp_path, store=page.folder, db=db, owner=True, hash="signing", today=PLAYED_DAY
+    ).seen("signing-root")
+    (sig,) = entries(out)
+    assert sig["seen"]["statement"] == DOSE
+
+    # the next preparation merges the round's claims, reads the signature and carries it
+    page.open(day="2026-11-04")
+    real = nxt.run_json
+
+    def run(*args):
+        if args[:1] == ("claims",) and "--fetched" in args:
+            read = "2026-11-04T10:00:00Z"
+            deck_file(nxt, [dict(sig)], read=read, count=out["db"]["deck/signatures"])
+            got = real(*args)
+            own.update(nxt.read_json("work.json")["engine_files"])
+            return got
+        return real(*args)
+
+    own, finish = {}, nxt.finish
+
+    def finished(*args, **how):  # prepare_next forgets which files are the engine's: not this one
+        info = nxt.read_json("work.json")
+        name = cme.CARDS_SIGNED_FILE
+        nxt.write("work.json", dict(info, engine_files={name: own[name]}))
+        return finish(*args, **how)
+
+    monkeypatch.setattr(nxt, "run_json", run)
+    monkeypatch.setattr(nxt, "finish", finished)
+    _, got = prepare_next(page, "2026-11-04", "BRAVO", 1)
+    assert got["bank"] == "ok" and got["signed"]["by_action"] == {"sign": 1}
+    assert got["signed"]["to_bank"] == 1 and got["cards_waiting"] == {"waiting": 1, "signed": 1}
+    page.publish()
+
+    # and the round it prepared releases the card
+    page.open("start", day="2026-11-04")
+    assert save(nxt)[1]["cards"]["signed"] == 1
+    page.publish()
+    st = page.json("data/state.json")
+    session = st["sessions"][-1]["id"]
+    sent = {c["fact"]: c for c in page.json("cards/%s.json" % session)["cards"]}
+    assert "5 mg" in sent[fact]["cloze"] and sent[fact].get("signed") is not False
+    assert json.loads(listed.read_text())["claims"] == []
+    assert [x["id"][:5] for x in st["claims_out"]][0] == "sign-"
