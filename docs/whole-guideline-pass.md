@@ -80,8 +80,10 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
    --seed <n>`: it measures what got through. Over 2% wrong: find the cause before anything is filed.
 9. **Placing** ([placing.md](whole-pass/placing.md)) after `$TOOL place-sheets $RUN <batch> --set p1`;
    then `place-apply`.
-10. **Safety** ([safety.md](whole-pass/safety.md)) after `$TOOL safety-sheets $RUN <batch> --set s1`,
-    picture batches first: warnings are missing in 5 to 8% of claims from figures, about 2% from text.
+10. **Safety** ([safety.md](whole-pass/safety.md)) after `$TOOL safety-drugs $RUN <batches> --set s1`,
+    with every batch that holds parts of the same documents: one agent reads all claims on a drug
+    beside every warning on it. Drugs with claims from tables and figures come first: warnings are
+    missing in 5 to 8% of those, in about 2% of claims from text.
 11. **Rescue** ([rescue.md](whole-pass/rescue.md)) of what three rounds could not settle.
 12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
     proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on

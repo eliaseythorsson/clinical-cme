@@ -21,9 +21,9 @@ when a pass finds something new.
 | Claims true but missing the condition, exception or second group beside them: nearly every fault the audits found | The briefs ask for the next sentence and the rest of the item, a larger or later trial with the opposite result, and the limit below which the guideline advises against | briefs `reader`, `reviewer`: the twelve faults |
 | A rewrite saved on another claim's line | Changes go by the old text, not the line number; two lines that say the same fail the check | `check`; `mend` (`fixes.py`) |
 | A claim that is clear under its chapter heading and misleading without it (a widget score that did not say it was for night use) | Second reading of what the audits found; the brief's test is a reader who has not seen the page | brief `reader` |
-| Doses true to their page and dangerous alone, because the guideline names elsewhere who must not have the drug: the gravest faults the audits found | One reading of all claims of a guideline together, looking only for this (1 to 2.4% of a guideline's claims rewritten, most in long drug-heavy ones); the brief asks for the warning from the start | `safety-sheets` (`safety.py`), brief `safety`; one pass per drug: #827 |
+| Doses true to their page and dangerous alone, because the guideline names elsewhere who must not have the drug: the gravest faults the audits found | One reading of all claims of a guideline together, looking only for this (1 to 2.4% of a guideline's claims rewritten, most in long drug-heavy ones); the brief asks for the warning from the start | `safety-drugs` (`safety.py`), brief `safety`: one reading per drug |
 | One claim in eight stood under a decision point it does not help to answer, most from long guidelines on one narrow point | One reading of all claims grouped by point (14,259 read, 1,831 moved); the brief names what does not belong | `place-sheets`, `place-apply` (`readings.py`), brief `placing` |
-| The same recommendation stands in the text, a table and the summary, so a missing warning is missing in each copy | The second reader corrects every claim on the same drug in that guideline, not only the ones named | briefs `safety`, `second-reader`; by script: #827 |
+| The same recommendation stands in the text, a table and the summary, so a missing warning is missing in each copy | The second reader corrects every claim on the same drug in that guideline, not only the ones named | `safety-check`, `sisters` (`safety.py`), briefs `safety`, `second-reader` |
 | A proposed warning that the page does not print ("check kidney function first") | The second reader keeps only what a page says, and says where the guideline gives it for one indication only | briefs `safety`, `second-reader` |
 | **Reviewing** | | |
 | A claim no two reviewers could agree on in three rounds is lost | Rewritten once from the page by a fresh reader, then read by another (206 lost: 154 rewritten, 51 already said elsewhere, 1 given up) | brief `rescue`, filed through `fixes` |
@@ -76,8 +76,8 @@ would have been refused.
 | Parts of tables show only the table's text; pages were read before their transcription, or without their picture | The text beside the table is added; a part waits until its pages are transcribed and checked, and the queue names them | `pictures-units`, `status`, `next` |
 | A part that is only references went through reviewers | It closes by itself | #825 |
 | **Warnings** | | |
-| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | #827; the row's own: `pictures-check`, `pictures-units`; meanwhile briefs `safety`, `second-reader` |
-| To make room, a true condition of the old claim was dropped | Old and new compared element by element | brief `second-reader`; #827 |
+| A warning reached one claim, not its sisters; the contraindication column did not follow each row; two places with different lists; a figure still offers a withdrawn product; a stop rule without those in whom one must act | One reading per drug over the document | `safety-drugs`, `safety-check` (`safety.py`); the row's own: `pictures-check`, `pictures-units` |
+| To make room, a true condition of the old claim was dropped | Old and new compared element by element, by script and by the reader | `safety-check` (`alike.dropped`), brief `second-reader` |
 | **Checks by script** | | |
 | A number of a dose or threshold is not on the cited page | 208 hits in 55,689 finished claims: 5 stand nowhere in the document, 52 on another page only | `lint.py` (`number`), at hand-back, on corrections and at filing. 194 of the 208 were right as they stood (36 of those it no longer names): a note, never a fault |
 | A recommendation that holds a number with a unit | 20 hits looked at, 13 true | `lint.py` (`amount`): a note |
@@ -111,6 +111,15 @@ would have been refused.
 - About 120,000 helper tokens a part for reading and reviewing.
 - Joint reading for warnings: missing in 5 to 8% of the claims from figures, about 2% from text.
 - Misplaced under a decision point: 1.8%, against 13% before the brief was tightened.
+
+### Measured for the reading per drug (#827)
+
+`safety-drugs` was run over the 55,883 finished claims (208 guidelines) to see whether it would have
+shown 1,269 warnings that second readers had confirmed there. In 1,171 (92%) the claim names a drug,
+class, test, device or procedure the script knows; in 1,069 (84%) the page of the warning stands beside
+the claim on the sheet. The rest is why the last groups are read too. The corrections had dropped a
+figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
+claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
 
 ### Left in the run on purpose
 
