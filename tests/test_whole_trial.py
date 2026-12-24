@@ -265,6 +265,45 @@ def test_the_reviewers_agreement_goes_with_a_dose_and_not_with_a_plain_fact(own,
     assert "work" not in json.dumps([a, b]) and "D000" not in json.dumps([a, b])
 
 
+def marked(batch):  # noqa: F811
+    return [r for r in readings(batch) if "exact" in r]
+
+
+def test_the_two_reviewers_readings_of_the_final_wording_are_marked(own, capsys):
+    """#840: the engine takes them for two readers (tests/test_run_readings.py)."""
+    settled(own, DOSE, PLAIN)
+    assert close(own, capsys)[0] == 0
+    capsys.readouterr()
+    assert file(own) == 0
+    assert json.loads(capsys.readouterr().out)["filed"]["read by both"] == 1
+    (dose,) = [c for c in in_bank(own) if c["kind"] == "dose"]
+    assert [r["exact"] for r in marked(own)] == [base.cf().claim_exact(dose)] * 2
+    (record,) = base.cf().bank_from_files([dose], readings(own))["claims"]
+    assert base.cf().claim_read_in_run(record)
+
+
+@pytest.mark.parametrize(
+    "how", ["one reviewer", "reworded", "reworded, agreed by two", "kind", "page", "by hand"]
+)
+def test_no_mark_without_both_reviewers_of_the_final_wording(own, capsys, how):
+    settled(own, DOSE)
+    cid = own.finals()[0]["id"]
+    to = {"kind": {"kind": "threshold"}, "page": {"locator": "p. 1"}}
+    if how == "one reviewer":
+        own.votes(1, "B", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": BETTER}})
+    elif how == "by hand":
+        path = "final/D000-01.1.jsonl"
+        row = own.rows(path)[0]
+        own.write(path, [dict(row, statement=row["statement"].replace("5 mg", "50 mg"))])
+    else:
+        row = {"id": cid, "to": to.get(how, {"statement": BETTER})}
+        if "agreed" in how:
+            row["agreed"] = ["w7", "w8"]
+        own.write("amend.jsonl", [row])
+    assert close(own, capsys)[0] == 0 and file(own) == 0
+    assert marked(own) == []
+
+
 def test_a_verdict_changed_afterwards_is_no_agreement(own, capsys):
     settled(own, DOSE)
     own.votes(1, "B", {"n": 1, "v": "fix", "why": "condition", "to": {"statement": BETTER}})
@@ -347,4 +386,4 @@ def test_the_readings_of_a_claim_written_in_two_parts_are_those_of_its_page(own,
     read = {"u1": [(claim, "a" * 32)], "u2": [(dict(claim, locator="p. 9"), "b" * 32)]}
     monkeypatch.setattr(filing, "readers", lambda folder, unit: read[unit])
     got = filing.readings_of(str(own.folder), ["u1", "u2"], [claim], {}, [])
-    assert got == {claim["id"]: ["a" * 32]}
+    assert got == {claim["id"]: {"a" * 32: False}}

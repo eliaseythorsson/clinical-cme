@@ -60,7 +60,7 @@ from .constants import (
     CLAIMS_SIGNED_SAMPLE,
 )
 from .lint import CLAIMS_PLAN_FILE
-from .readings import figures_agreed, forms_before, waits_to_be_signed
+from .readings import figures_agreed, forms_before, once_more_waits, waits_to_be_signed
 from .usage import claims_first, claims_reread, signed_only
 from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
@@ -209,7 +209,8 @@ def claims_read_readings(work, sid, found):
     except (OSError, UnicodeDecodeError):
         return [], 1
     text = bank_text_known(text, claim_reading_known)
-    readings, problems = read_readings_file(text, point=sid, claims={c["id"]: c for c in found})
+    held = {c["id"]: c for c in found}
+    readings, problems = read_readings_file(text, point=sid, claims=held, own=True)
     return readings, len(problems)
 
 
@@ -429,7 +430,7 @@ def cmd_claims(args):
             if cid not in uses_of:
                 uses_of[cid] = claim_uses(bank, cid, rnd, waits_to_be_signed(st, records[cid]))
                 if cid in rereads:
-                    once_more = signed_only(st) or cid not in forms
+                    once_more = once_more_waits(st, records[cid], forms)
                     confirmed_of[cid] = claims_if_confirmed(bank, cid, rnd, today, once_more)
             uses = uses_of[cid]
             mine = [x for x in records[cid]["readings"] if x.get("who") == rnd]
