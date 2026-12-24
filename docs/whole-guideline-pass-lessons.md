@@ -94,6 +94,7 @@ would have been refused.
 | A rescued claim was said already in the older bank or in a waiting correction | Three places are searched | brief `rescue`; by script: #830 |
 | **The judged pairs answer to the bank as it was**: every picture batch, and every text batch once the bank had changed, would have been refused | The bank they were judged against is named | `file --judged-on`, `file-all`, `fixes` |
 | A claim was left out for a twin that was itself held back or not filed (14 in two batches) | Only for one that is in the bank filed into; text batches first | `file`, `file-all` |
+| Two units gave the very same claim: paired with its own copy and judged the same, both went (22 claims); a claim went because another close claim, judged a different fact, was in the bank (2) | Left out only while one judged the same stands | `file` (`left_out`) |
 | Filing had been tried on one batch | A trial filing closes every batch | step 14 of the pass; #831 |
 | **Running** | | |
 | "Do 100 parts and stop" was not possible | | `limit` (`jobs.py`) |

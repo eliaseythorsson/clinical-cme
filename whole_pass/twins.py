@@ -49,11 +49,19 @@ def sheet(doc, pairs):
     return "\n".join(lines) + "\n"
 
 
-def same_pairs(path):
-    """The numbers of the pairs a verdict file calls one fact; read it with `votes` first."""
+def same_pairs(path, pairs):
+    """[(the claim that gives way, the one that says it, "b"|"bank")] of the pairs a verdict file
+    calls one fact. The file is one that `votes` found no fault in."""
+    if not pairs:
+        return []
     with open(path, encoding="utf-8") as fh:
-        rows = [json.loads(x) for x in fh if x.strip()]
-    return {r["p"] for r in rows[1:] if r["v"] == "same"}
+        rows = [json.loads(x) for x in fh if x.strip()][1:]
+    out = []
+    for r in rows:
+        if r["v"] == "same":
+            c, o, kind = pairs[r["p"] - 1]
+            out.append((o, c, kind) if r["keep"] == "a" else (c, o, kind))
+    return out
 
 
 def votes(path, pairs):

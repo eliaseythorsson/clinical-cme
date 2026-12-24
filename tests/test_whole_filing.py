@@ -12,7 +12,7 @@ import pytest
 
 from test_evidence import ei
 from test_whole_claims import DOSE, PLAIN, URL, batch, wc  # noqa: F401
-from whole_pass import base, fixes
+from whole_pass import base, filing, fixes
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -113,6 +113,24 @@ def test_only_the_twin_it_was_judged_the_same_as_can_hold_a_fact(batch, tmp_path
     bank_file(batch).write_text(json.dumps(two) + "\n", encoding="utf-8")
     assert file(batch, "--judged-on", then) == 0
     assert batch.finals()[0]["id"] in [c["id"] for c in in_bank(batch)]
+
+
+@pytest.mark.parametrize(
+    "out, same, in_bank, stay",
+    [
+        ("ab", "a>b b>c", "", "ab"),  # a chain that ends in one that stands
+        ("ab", "a>b b>O", "", "a"),  # its end is not there: the last claim comes back, and says it
+        ("ab", "a>b b>O", "O", "ab"),
+        ("ab", "a>O b>O", "", ""),  # each may hold another part of what O said
+        ("a", "a>O a>P", "P", "a"),
+        ("a", "a>a", "", ""),  # written alike in two units: a claim gives way to no copy of itself
+        ("ab", "a>b b>a", "", "b"),
+    ],
+)
+def test_what_is_left_out_is_said_by_one_that_stands(out, same, in_bank, stay):
+    pairs = [x.split(">") for x in same.split()]
+    pairs = [({"id": g}, {"id": s}, "bank" if s.isupper() else "b") for g, s in pairs]
+    assert filing.left_out(set(out), pairs, set(in_bank)) == (set(stay), set(out) - set(stay))
 
 
 def test_a_batchs_own_bank_goes_before_the_runs(batch, tmp_path):  # noqa: F811

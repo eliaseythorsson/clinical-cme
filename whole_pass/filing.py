@@ -38,21 +38,30 @@ def judged_bank(folder, bank, given=None):
 
 
 def left_out(out, same, in_bank):
-    """(ids left out, ids that stay after all). `same`: the pairs judged one fact. A claim is left
-    out only while another that was judged the same stands: one of the bank that is really in the
-    bank filed into, or one of the batch that is not left out itself. A twin that was held back or
-    not filed yet must not take the fact with it."""
-    twins_of = collections.defaultdict(list)
-    for c, o, kind in same:
-        twins_of[c["id"]].append((o["id"], kind))
-        if kind != "bank":
-            twins_of[o["id"]].append((c["id"], kind))
-    stay, lost = set(out), set()
-    for cid in sorted(out):
-        if not any(o in in_bank if k == "bank" else o not in stay for o, k in twins_of[cid]):
-            stay.discard(cid)
-            lost.add(cid)
-    return stay, lost
+    """(ids left out, ids that stay after all). `same`: [(the claim that gives way, the one that
+    says it, "b" or "bank")]. A claim is left out only while the one that says it stands: one of
+    the bank that is really in the bank filed into, or one of the batch that is not left out, or
+    that gives way in turn to one that stands. A twin that was held back or not filed yet must not
+    take the fact with it. Of a chain with nothing left at its end, its last claim comes back."""
+    to = collections.defaultdict(list)
+    for gone, says, kind in same:
+        to[gone["id"]].append((says["id"], kind))
+    stay = set(out)
+
+    def said(cid, seen):
+        for other, kind in to[cid]:
+            if other in in_bank if kind == "bank" else other not in stay:
+                return True
+            if kind != "bank" and other not in seen and said(other, seen | {other}):
+                return True
+        return False
+
+    while True:
+        bare = {cid for cid in stay if not said(cid, {cid})}
+        if not bare:
+            return stay, out - stay
+        ends = {cid for cid in bare if not any(o in bare for o, k in to[cid] if k != "bank")}
+        stay -= ends or {min(bare)}
 
 
 def write_into(bank, by_sub):
@@ -102,8 +111,7 @@ def file_claims(folder, bank, names, date, useful_first=False, judged_on=None):
             if bad:
                 refused[d["tag"]] = ["sorting: " + b for b in bad]
                 continue
-        numbers = same_pairs(verdicts_of(folder, doc)) if pairs else ()
-        out, lost = left_out(out, [pairs[p - 1] for p in sorted(numbers)], in_bank)
+        out, lost = left_out(out, same_pairs(verdicts_of(folder, doc), pairs), in_bank)
         out -= {i for i in out if amend.get(i, {}).get("keep")}
         n["twin not in the bank"] += len(lost)
         n["twins"] += len(out)
