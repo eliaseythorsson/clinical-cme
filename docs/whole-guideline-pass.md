@@ -50,8 +50,14 @@ the top of its part what it does.
    keep two or three ids back for the end, since the last parts need reviewers who have not seen
    them.
 5. **Transcribers** ([transcriber.md](whole-pass/transcriber.md)) turn the pages whose tables and
-   figures the text lost into text. `$TOOL pictures-units $RUN pic01` makes a batch of those that are
-   checked, once the documents' text batches are done.
+   figures the text lost into text, and a second one checks each page against its picture. Start them
+   first: `batch` puts pages on their list that print a caption and not its table or figure
+   (`$TOOL pictures-captions $RUN <batch>` does it for a batch made earlier), and **a part is not
+   handed out to a reader while one of its listed pages is not checked**. `status` and a `WAIT` name
+   the pages that hold parts back, also those whose picture is missing: fetch these. A page that
+   nobody needs gets a file that says `NOTHING CLINICAL`.
+   `$TOOL pictures-units $RUN pic01` makes a batch of those that are checked, once the documents'
+   text batches are done, each table with the running text of its page and the pages beside it.
    `pictures-left` names pages that readers reported and nobody has judged, `pictures-figures`
    transcriptions to look at again.
 6. `$TOOL status $RUN` shows where it stands: `parts`, `settled`, and the jobs waiting by role.

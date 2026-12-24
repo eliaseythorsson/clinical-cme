@@ -517,8 +517,20 @@ def citation_problems(files, plan=None, known=None):
 
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
+CLAIMS_PLAN_ASIDE = "set_aside_ids"  # its key for the ids set aside that no item names
 CLAIMS_FOUND_FILE = "claims_found.json"  # from the whole bank, by a search (issue #801)
 CLAIMS_PART_RE = re.compile(r"^claims_[a-z]+\.jsonl$")  # the author's new claims, per part
+
+
+def plan_set_aside(plan):
+    """The ids of the bank's claims that a claims_plan.json's document set aside: those its items
+    name, and the rest (CLAIMS_PLAN_ASIDE)."""
+    if not isinstance(plan, dict):
+        return set()
+    out = {x for x in plan.get(CLAIMS_PLAN_ASIDE) or [] if isinstance(x, str)}
+    for item in plan.get("items") or []:
+        out.update(c.get("id") for c in (item or {}).get("set_aside") or [])
+    return out
 
 
 def folder_claim_ids(folder):
