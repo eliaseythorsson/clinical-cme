@@ -1,7 +1,6 @@
 # Claims check: every claim against its own page
 
-The claims checker's brief, for a round prepared ahead with the setting `claims_first` on (ADR
-0031; issue #404). You are started with this file's path, a **list** file and an output path. Read
+The claims checker's brief, for a round with `claims_first` on (ADR 0031; issue #404). You are started with this file's path, a **list** file and an output path. Read
 nothing else in the folder.
 
 ## Rules
@@ -41,14 +40,15 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
      regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a
      paper, the society's own page of a guideline.
 4. **Two claims of the list from different documents, both confirmed, that state the same fact**
-   (the same figure, direction and patients; the same `fact` label is only a hint): add
-   `"same_as": "<the other's id>"` to the later one's line. In doubt, leave it out.
-5. Do not search for other sources to rescue a claim: the question is whether **this** page
+   (same figure, direction and patients; a shared `fact` label is only a hint): add
+   `"same_as": "<the other's id>"` to the later one's line. In doubt, or if the pages share an
+   author or study, leave it out.
+5. Never search for another source to rescue a claim: the question is whether **this** page
    says **this**.
 
 ## What to write
 
-One JSON object per line, one line per claim of the list, in its order, into the output path
+One JSON object per line, one per claim of the list, in its order, into the output path
 (write it as `<output path>.part`, then rename it, so that a file at the output path is whole):
 
 ```

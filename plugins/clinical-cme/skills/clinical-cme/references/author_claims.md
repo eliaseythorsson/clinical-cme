@@ -61,16 +61,15 @@ claim the folder already holds. Memory only tells you where to look.
 
    `point` is the decision point (the sub-topic id of the plan, or one of its numbered points,
    `RHEUM-01b#2`). A guideline a point names in brackets is titled by that tag, as written. The
-   statement is one fact, short, plain text,
-   paraphrased: the anchor is the only copied text. A claim
+   statement is one fact, short, plain text, paraphrased: the anchor is the only copied text. A claim
    from the library has `origin` `library`, the row's id as its `locator` and no `anchor`.
    **Never write a `standing` or a `checked` date**: the checker writes them once it has read
    the claim against its page.
    **The last four say what the document is**; leave out what the page does not show. `type`:
    `guideline`, `product text` (tier 1), `trial`, `systematic review` (2), `review`, `teaching`
    (3), none for another page. For tier 2 and 3: `authors`, every one; `ids`, the paper's own;
-   `rests_on`, the studies (`doi:…`, else `pmid:…`) and guidelines (by tag) the passage cites for
-   the fact, `[]` when none. A dose or threshold with no tier 1 source needs two independent
+   `rests_on`, the studies and guidelines cited for the fact (`doi:…`, else `pmid:…`,
+   else by name: never comparable), `[]` when none. A dose or threshold with no tier 1 source needs two independent
    sources: two claims with the same `fact`, sharing no author, study or guideline.
 4. **Log what you could not find** in `claims_log_<part>.md`: searches and fetches made, the
    pages that did not load and why, and one line per fact you wanted and found no page for.

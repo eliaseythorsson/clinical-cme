@@ -1039,6 +1039,21 @@ def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path
     assert verified["date"] == "2025"
 
 
+def alike(*pair):
+    """Two bank claims that a reader judged to state one fact, from documents shown to be
+    independent (#796): what each then says of its document, and of the other."""
+    for one, two, author in ((pair[0], pair[1], "Berg A"), (pair[1], pair[0], "Dahl C")):
+        judged = {"round": "ab" * 8, "date": "2026-12-20", "counts": True}
+        one.update(
+            source=dict(one["source"], title="Widgets, by " + author),
+            authors=[author],
+            ids=["doi:10.1000/" + one["id"]],
+            rests_on=[],
+            same_fact=[dict(judged, claim=two["id"], point=two["point"])],
+        )
+    return list(pair)
+
+
 def compose_one_card(tmp_path, claims, verdicts=None, plan_claims=()):
     """A part whose first card rests on the first of `claims` (qc2, a plain one, carries the
     second card), every claim confirmed unless `verdicts` says otherwise: the evidence text."""
@@ -1105,17 +1120,14 @@ def test_a_card_waits_only_for_a_signature_never_for_more(tmp_path):
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
     # the same bank dose with a twin in the bank: the plan says only the signature lacks
     t3["uses"] = dict(t3["uses"], teach=True, why=[unsigned, cme.CLAIM_KEY_ONLY_WHY])
-    t3["same_fact"] = [
-        {
-            "claim": "b9",
-            "point": "WID-01b",
-            "round": "ab" * 8,
-            "date": "2026-12-20",
-            "counts": True,
-        }
-    ]
-    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=[t3])
+    t3["statement"] = "Widgets are tuned 5 times."
+    b9 = bank("b9", "corroborated", kind="dose", tier=3, statement=t3["statement"])
+    plan = alike(t3, b9)
+    text = compose_one_card(tmp_path / "g", [t3, twin], plan_claims=plan)
     assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "waiting"
+    # the twin is not at hand (#796): nobody can say here how it stands, so the card does not wait
+    text = compose_one_card(tmp_path / "h", [t3, twin], plan_claims=[t3])
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
 
 
 def test_a_tier_3_key_without_a_second_source_is_marked(tmp_path):

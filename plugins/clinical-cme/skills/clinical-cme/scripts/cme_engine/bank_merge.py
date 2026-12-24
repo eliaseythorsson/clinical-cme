@@ -20,6 +20,7 @@ from .claims_format import (
     claim_reading_problems,
     claim_same_as,
     claim_subtopic,
+    claims_judged,
     claims_reduce,
     claims_same_fact,
     read_bank_file,
@@ -127,7 +128,7 @@ def _appended(text, lines):
 
 
 def _merge_subtopic(files, sid, claims, readings, counts, aside):
-    """The changed texts of one sub-topic's two files."""
+    """(the changed texts of one sub-topic's two files, the readings counted)."""
     rel, read_rel = bank_path(sid), bank_readings_path(sid)
     text, read_text = files.get(rel) or "", files.get(read_rel) or ""
     held, problems = read_bank_file(text, point=sid)
@@ -146,7 +147,7 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
             continue
         bank = claims_reduce(bank, {"type": "submit", "who": claim.get("round"), "claim": claim})
         counts["claims" if bank["changed"] else "refused"] += 1
-    new = []
+    new, counted = [], []
     for reading in readings:
         record = None
         if not claim_reading_problems(reading):
@@ -163,6 +164,7 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
             continue
         counts["readings"] += 1
         new.append(claim_reading_line(reading))
+        counted.append(reading)
     now = [{k: v for k, v in c.items() if k not in CLAIM_PRIVATE} for c in bank["claims"]]
     out = {}
     if [c for c in now if before.get(c["id"]) != c]:
@@ -174,22 +176,27 @@ def _merge_subtopic(files, sid, claims, readings, counts, aside):
         )
     if new:
         out[read_rel] = _appended(read_text, new)
-    return out
+    return out, counted
 
 
-def _merge_same_fact(files, out, sids):
-    """The claims of the files at hand that state the same fact as another there, worked out again
-    (claims_same_fact, #796): the changed texts go into `out`. A pair with one claim in a file that
-    is not at hand is worked out when a tool next writes the whole bank."""
+def _merge_same_fact(files, out, sids, readings):
+    """The judgements of the counted `readings` that two claims state the same fact, put on both, and
+    those of the files at hand worked out again (claims_judged, claims_same_fact, #796): the changed
+    texts go into `out`. A claim whose other one is in a file not at hand keeps its note of it, on
+    which nothing is decided (claim_uses looks at the other claim itself)."""
     lines = {}
     for sid in sids:
         rel = bank_path(sid)
         raw = [x for x in (out.get(rel) or files.get(rel) or "").splitlines() if x.strip()]
         lines[rel] = [(json.loads(x), x) for x in raw]  # each file has passed the format's check
-    bank = {"claims": [c for rows in lines.values() for c, _ in rows]}
-    if not any(c.get("same_fact") for c in bank["claims"]):
-        return
-    bank, changed = claims_same_fact(bank)
+    before = {"claims": [c for rows in lines.values() for c, _ in rows]}
+    bank = before
+    for reading in readings:
+        if reading.get("same_as"):
+            bank = claims_judged(bank, reading)
+    bank, _ = claims_same_fact(bank)
+    held = {c["id"]: c for c in before["claims"]}
+    changed = {c["id"] for c in bank["claims"] if c != held[c["id"]]}
     now = {c["id"]: c for c in bank["claims"]}
     for rel, rows in lines.items():
         if any(c["id"] in changed for c, _ in rows):
@@ -216,10 +223,12 @@ def bank_merge(files, doc, aside=()):
                 by_sid[sid][n].append(line)
             else:
                 counts["refused"] += 1
-    out = {}
+    out, counted = {}, []
     for sid, (claims, readings) in sorted(by_sid.items()):
-        out.update(_merge_subtopic(files, sid, claims, readings, counts, aside))
-    _merge_same_fact(files, out, by_sid)
+        changed, new = _merge_subtopic(files, sid, claims, readings, counts, aside)
+        out.update(changed)
+        counted += new
+    _merge_same_fact(files, out, by_sid, counted)
     for kind, rel, test, key in (
         ("findings", BANK_FINDINGS, claim_finding_problems, lambda x: x["id"]),
         ("disputed", BANK_DISPUTED, claim_disputed_problems, lambda x: (x["claim"], x["round"])),
