@@ -61,6 +61,16 @@ def same_fact(a, b):
     return a[:2] == b[:2] and bool(a[2] and b[2]) and (a[2] <= b[2] or b[2] <= a[2])
 
 
+def dropped(old, new):
+    """What a corrected statement no longer holds of the old one: (figures with their units and
+    signs, words that turn a fact, other words), each in the order they stood."""
+    was, now = words_of(old), set(words_of(new))
+    gone = [w for w in dict.fromkeys(was) if w not in now and w not in FILLER]
+    exact = [w for w in gone if re.search(r"[\d≥≤<>±=~×/%]", w)]
+    turns = [w for w in gone if w in TURNS]
+    return exact, turns, [w for w in gone if w not in exact and w not in turns]
+
+
 def dedupe(claims, bank):
     """(kept, [(claim, the one that stays)]): `claims` of one document, in page order."""
     order = sorted(claims, key=lambda c: (-len(c["statement"]), c["id"]))

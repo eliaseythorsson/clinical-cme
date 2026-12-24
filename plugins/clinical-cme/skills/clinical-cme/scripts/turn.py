@@ -490,7 +490,12 @@ def run(E, args):
             "--printed goes with --sent alone: a message that is `present`'s text, filed without "
             "being typed again"
         )
-    if args.label or (args.sent and not printed):
+    as_sent = getattr(args, "as_sent", False)  # from the app's copy, nothing typed (#705)
+    if as_sent and (printed or not (args.label or args.sent)):
+        E.die(
+            "--as-sent goes with --label or --sent: the message filed from the app's own copy of it"
+        )
+    if (args.label or (args.sent and not printed)) and not as_sent:
         message = sys.stdin.read()
         if not message.strip():
             E.die(
@@ -503,7 +508,7 @@ def run(E, args):
     if getattr(args, "resume", False) and not args.store:
         E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
-        if message is not None or args.sent:
+        if message is not None or args.sent or as_sent:
             E.die(
                 "--store starts a round: give the learner's message or the sent text in a later turn"
             )
@@ -524,8 +529,10 @@ def run(E, args):
                 "a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                 "another work folder" % ph["phase"]
             )
-        age = store_read_age(E, args)
+        kept, age = None, store_read_age(E, args)
         filed, nxt = None, turn_start(E, args)
+        if read_phase(E, work)["phase"] != START:  # a round is open: not before it is (#705)
+            COPIES.begin(E, work, start=True)
         note_engine(E, work, nxt, start=True)
         if age is not None and age > STORE_READ_MAX_MINUTES:
             nxt["store_age"] = (
@@ -538,14 +545,18 @@ def run(E, args):
             "stopped in this conversation or another, its work folder gone: add `--resume`, store.md §6)"
             % (work, work)
         )
+    else:
+        ph, message, kept = COPIES.before(E, args, ph, message)
+    if args.store:
+        pass
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
         if args.label != "dispute":
             nxt = reply_first(E, work, nxt)
     elif args.sent:
-        if printed:  # the text is the engine's own: `present`'s, never typed again (#714)
-            message = SENT.printed(E, args, ph)
         filed, nxt = turn_sent(E, args, ph, message)
+    elif (kept["mended"] or {}).get("next"):  # after the message just filed; then the next `turn`
+        filed, nxt = None, kept["mended"]["next"]
     else:
         filed, nxt = None, turn_on(E, args, ph)
     if not args.store:
@@ -558,6 +569,7 @@ def run(E, args):
         first = ph["phase"] in (ASKED, CASE) and filed == "sent:%s" % ph.get("first")
         words = len(message.split()) + len((getattr(args, "also_sent", None) or "").split())
         E.note_turn_load(work, "start" if first else usage_phase(ph), None, words)
+    COPIES.after(E, args, now, nxt, kept)
     helper_ids(E, nxt, usage_phase(now))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     if getattr(
@@ -1797,6 +1809,16 @@ def why_not(ph, label):
     return why or "this phase does not take it"
 
 
+# a text the examiner writes that no file shows to be out: sent, perhaps, in a turn that ended before
+# its filing (#705)
+SENT_ALREADY = {
+    STAGE2: "Stage 2 is",
+    QFEEDBACK: "the questions' feedback is",
+    FEEDBACK: "the final feedback is",
+}
+IF_SENT = "if it went out already, give it as sent to `turn --sent` now, and do not send it again"
+
+
 def turn_message(E, args, ph, label, message):
     """File the learner's message under its label, if the phase takes it."""
     p, work = ph["phase"], args.work
@@ -1805,6 +1827,11 @@ def turn_message(E, args, ph, label, message):
         E.die(
             "a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
             % (label, p, why_not(ph, label), ", ".join(allowed) or "no message")
+            + (
+                "; %s not filed as sent: %s" % (SENT_ALREADY[p], IF_SENT)
+                if p in SENT_ALREADY
+                else ""
+            )
         )
     if label == "end-round":
         return "end-round:notes", ending(E, args, ph, message)
@@ -1824,7 +1851,10 @@ def turn_message(E, args, ph, label, message):
     out = step(E, ["answer", "--work", work, "--part", part, "--text=" + message], at=args.at)
     filed = "%s:%s" % (label, part)
     if label == "notes":
-        return filed, {"then": AFTER[p]}
+        nxt = {"then": AFTER[p]}
+        if p in SENT_ALREADY:
+            nxt["fix"] = ["%s not filed as sent: %s" % (SENT_ALREADY[p], IF_SENT)]
+        return filed, nxt
     if label == "reflection":
         nxt = reflecting(E, work, out)
         if p in (LATE, LATE_CLOSING):
@@ -2120,6 +2150,10 @@ pieces_open = SENT.pieces_open
 first_filed = SENT.first_filed
 file_first_late = SENT.file_first_late
 first_late_next = SENT.first_late_next
+
+# In turn_copies.py beside this file (issue #705): the messages as the plugin's hook kept them, filed
+# without being typed again, and the message that went out and was never filed.
+COPIES = beside("turn_copies.py")
 
 
 def behind_the_scenes(E, work, shape, flags):
@@ -2905,12 +2939,6 @@ def flags_own_bank(E, work):
     return E.own_bank(E.current_ledger(work, E.work_info(work))[0]) is not None
 
 
-def bank_line(E, work):
-    """The one line on the learner's own claims bank, once a round is prepared: it gave the round
-    nothing, or a file of it is damaged; None when there is nothing to say."""
-    return E.BANK_SAY.get(prep_mark(E, work).get("bank")) or E.bank_stuck_say(E.work_info(work))
-
-
 def prep_own_bank(out):
     """What a preparation brings from the learner's own claims bank (ADR 0044): the page's files,
     by names that say nothing of the round, or a repository's by a shell line."""
@@ -2921,7 +2949,8 @@ def prep_own_bank(out):
             "claims first: bring each file of `fetch.read` (`path`: in the learner's store) into its "
             "`save`, with the tool that reads the store's files into local files; one the store "
             "lacks: repeat the read without it, and where it has `if_none`, run that line (only when "
-            "the tool says that the file is not there, never when a read failed)"
+            "the tool says that the file is not there, never when a read failed); with a `call`, one "
+            "read call for each number"
         )
     if out["run"]:
         fetch["run"] = out["run"]
@@ -3411,6 +3440,17 @@ def sweeping(E, args):
     if code:
         return {"fix": [error_of(out)], "result": {"filed": 0}}
     return {"result": trimmed(out), "publish": publish(E, work, out)}
+
+
+def bank_line(E, work):
+    """The one line on the learner's own claims bank: it gave this round nothing, or a file
+    of it is damaged, or it has grown large for a page; None when there is nothing to say."""
+    info = E.work_info(work)
+    return (
+        E.BANK_SAY.get(prep_mark(E, work).get("bank"))
+        or E.bank_stuck_say(info)
+        or E.bank_large_say(info, E.current_ledger(work, info)[0])
+    )
 
 
 def prep_done(E, work, flags):

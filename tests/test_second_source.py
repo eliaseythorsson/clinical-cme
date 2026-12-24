@@ -204,6 +204,12 @@ def test_sources_not_shown_to_be_independent_count_as_one(a, b, why):
         ("Widget Society", "The Widget Society"),
         ("Smith AB", "Widget Society UK"),
         ("Smith AB", "NICE UK"),
+        ("Smith AB", "Smith FRCP"),
+        ("Djordjevic A", "\u0110or\u0111evi\u0107 A"),
+        ("Djordjevic A", "\u0110ordjevic A"),
+        ("Smith AB", "Infectious Diseases IDSA"),
+        ("Smith AB", "Cochrane Airways UK"),
+        ("Smith AB", "Widget Airways UK"),
     ],
 )
 def test_one_author_in_two_spellings_is_never_two_people(a, b):
@@ -236,6 +242,38 @@ def test_one_author_in_two_spellings_is_never_two_people(a, b):
         ("Give 5 mg.", "Give a little.", False),
         ("Give 5 mg.", "Give 5 mg, for up to 48 hours.", False),  # one says more
         ("Halve the amount.", "Double the amount.", False),
+        ("Give .5 mg daily.", "Give 5 mg daily.", False),
+        ("Give .5 mg daily.", "Give 0.5 mg daily.", True),
+        ("Give \u00b75 mg daily.", "Give 5 mg daily.", False),
+        ("Give 5 mg b.i.d.", "Give 5 mg t.i.d.", False),
+        ("Give 5 mg b.i.d.", "Give 5 mg bid.", True),
+        ("Give 5 mg b. i. d.", "Give 5 mg t. i. d.", False),
+        ("Give 5 mg a day.", "Give 5 mg an hour.", False),
+        ("Give 5 mg a day.", "Give 5 mg/day.", True),
+        ("Give 5 mg per day.", "Give 5 mg per hour.", False),
+        ("Act when greater than or equal to 5.", "Act when less than or equal to 5.", False),
+        ("Act at more than about 5.", "Act at less than about 5.", False),
+        ("Act above a level of 5.", "Act below a level of 5.", False),
+        ("Act at \u2a7e 5.", "Act at \u2a7d 5.", False),
+        ("Act at \u2a7e 5.", "Act at at least 5.", True),
+        ("Act at \u226f 5.", "Act at \u226e 5.", False),
+        ("Treat those older than 65.", "Treat those younger than 65.", False),
+        ("Give 5 mg at least.", "Give 5 mg at most.", False),
+        ("Act when not above 5.", "Act when above 5.", False),
+        ("Act when it isn't above 5.", "Act when it is above 5.", False),
+        ("Give 5 mg.", "Do not give 5 mg.", False),
+        (
+            "Give 5 mg in the morning and 10 mg in the evening.",
+            "Give 5 mg in the evening and 10 mg in the morning.",
+            False,
+        ),
+        ("Cut it by 5 mg.", "Cut it to 5 mg.", False),
+        ("Give a bi-weekly amount.", "Give a weekly amount.", False),
+        ("Act at a low-grade 5.", "Act at a high-grade 5.", False),
+        ("Give 5 mg every other day.", "Give 5 mg every day.", False),
+        ("Give 5 mg every second day.", "Give 5 mg every third day.", False),
+        ("Give 5 mg within 3 hours.", "Give 5 mg after 3 hours.", False),
+        ("Give 5 mg qam.", "Give 5 mg qpm.", False),
     ],
 )
 def test_figures_that_differ_are_never_one_fact(a, b, same):
@@ -576,3 +614,20 @@ def test_a_rounds_judgement_reaches_both_files_of_a_private_bank():
     rows = [json.loads(lost[cme.bank_path("RENAL-02c")])]
     assert rows[0]["same_fact"][0]["counts"] is True
     assert uses(cme.bank_from_files(rows)) == "B-TC"
+
+
+def test_a_bank_that_holds_one_id_in_two_files_keeps_both_lines():
+    """An id names one claim; where a bank is broken already, a merge never writes one over the other."""
+    rows = [{k: v for k, v in c.items() if k not in cme.CLAIM_PRIVATE} for c in pair()["claims"]]
+    rows[1]["id"] = "A"
+    files = {cme.bank_path(c["point"]): cme.claim_line(c) + "\n" for c in rows}
+    doc = dict(dict.fromkeys(cme.BANK_OUT_LISTS, []), kind=cme.BANK_OUT_KIND, id="x")
+    doc["readings"] = [
+        dict(read("A")["reading"], point=c["point"], round=who)
+        for c, who in zip(rows, (READER, OTHER))
+    ]
+    doc["checksum"] = cme.bank_out_checksum(doc)
+    after = dict(files, **cme.bank_merge(files, doc)[0])
+    for c in rows:
+        assert json.loads(after[cme.bank_path(c["point"])])["statement"] == c["statement"]
+        assert json.loads(after[cme.bank_path(c["point"])])["source"] == c["source"]

@@ -16,6 +16,7 @@ import sys
 from . import (
     backfill,
     bank_merge,
+    bank_move,
     bank_own,
     bank_place,
     blueprint,
@@ -69,6 +70,7 @@ from . import (
     work,
 )
 from .backfill import cmd_backfill, cmd_finish_backfill
+from .bank_move import cmd_bank
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
 from .claims_search import cmd_claims_search
@@ -468,6 +470,7 @@ MODULES = (
     claims_signing,
     bank_merge,
     bank_own,
+    bank_move,
     claims_bundle,
     claims,
     claims_index,
@@ -603,6 +606,8 @@ def build_parser():
     s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
+    # with --label or --sent: from the app's own copy, nothing typed (#705)
+    s.add_argument("--as-sent", action="store_true")
     s.add_argument("--store")
     s.add_argument("--version")
     s.add_argument("--prefs")
@@ -704,6 +709,13 @@ def build_parser():
     s = command("position", cmd_position)
     s.add_argument("--drop")
     s.add_argument("--reopened")
+    s = command("bank", cmd_bank)
+    what = s.add_mutually_exclusive_group()
+    what.add_argument("--bring", action="store_true")
+    what.add_argument("--export", metavar="FILE")
+    what.add_argument("--copy-to", metavar="OWNER/NAME")
+    what.add_argument("--switch", metavar="OWNER/NAME")
+    what.add_argument("--drop-page", action="store_true")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
     s = command("network", cmd_network)
