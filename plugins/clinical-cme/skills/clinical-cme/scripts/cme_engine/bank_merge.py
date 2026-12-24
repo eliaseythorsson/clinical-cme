@@ -90,13 +90,18 @@ def bank_out_subtopics(doc):
 
 def bank_rels(doc):
     """The bank files a document needs to be merged, by their paths in the bank. A candidates file
-    only when the document has entries for it: the ledger's row (bank_leave) names its part only
-    then, and a file nobody brought keeps the document waiting."""
+    only when the document has a use for it: its own entries, and for new claims the disputes that
+    may have come before them."""
     out = []
     for sid in bank_out_subtopics(doc):
         out += [bank_path(sid), bank_readings_path(sid)]
     return out + [
-        rel for k, rel in (("findings", BANK_FINDINGS), ("disputed", BANK_DISPUTED)) if doc[k]
+        rel
+        for rel, needed in (
+            (BANK_FINDINGS, doc["findings"]),
+            (BANK_DISPUTED, doc["disputed"] or doc["claims"]),
+        )
+        if needed
     ]
 
 
@@ -124,6 +129,21 @@ def _bank_lines(rel, text, key, test):
     return out
 
 
+def _disputes_before(text):
+    """{(claim, sub-topic): the latest day} of the disputes merged so far. A damaged line is passed
+    over: it holds up only a document with disputes of its own."""
+    out = {}
+    for line in (text or "").splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not claim_disputed_problems(entry):
+            key = entry["claim"], claim_subtopic(entry["point"])
+            out[key] = max(entry["date"], out.get(key, ""))
+    return out
+
+
 def _appended(text, lines):
     text = text or ""
     if text and not text.endswith("\n"):
@@ -135,6 +155,7 @@ def _merge_subtopic(files, sid, lines, counts, aside):
     """The changed texts of one sub-topic's two files. `lines`: the document's claims, readings and
     the claims a dispute has newly put in doubt, {id: its day}."""
     claims, readings, disputed = lines
+    earlier = _disputes_before(files.get(BANK_DISPUTED)) if claims else {}
     rel, read_rel = bank_path(sid), bank_readings_path(sid)
     text, read_text = files.get(rel) or "", files.get(read_rel) or ""
     held, problems = read_bank_file(text, point=sid)
@@ -153,6 +174,10 @@ def _merge_subtopic(files, sid, lines, counts, aside):
             continue
         bank = claims_reduce(bank, {"type": "submit", "who": claim.get("round"), "claim": claim})
         counts["claims" if bank["changed"] else "refused"] += 1
+        # the document with a dispute on it may have been merged before the one that brings it
+        day = earlier.get((claim["id"], sid))
+        if day:
+            disputed[claim["id"]] = max(day, disputed.get(claim["id"], ""))
     new = []
     for reading in readings:
         record = None
@@ -176,7 +201,8 @@ def _merge_subtopic(files, sid, lines, counts, aside):
         # on a dose they showed to be wrong; one of a later day settles the dispute (ADR 0044)
         day = disputed.get(record["id"])
         settled = record["standing"] == "signed" and record.get("signed", "") > (day or "")
-        if day and not settled and record["standing"] in ("checked",) + CLAIMS_LIVE:
+        # (a claim demoted from signed is contested already, and keeps its `signed` until now)
+        if day and not settled and record["standing"] in ("checked", "contested") + CLAIMS_LIVE:
             record["standing"] = "contested"
             record.pop("signed", None)
     now = [{k: v for k, v in c.items() if k not in CLAIM_PRIVATE} for c in bank["claims"]]
