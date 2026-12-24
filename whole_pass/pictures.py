@@ -53,6 +53,7 @@ from .layout import (
     limits,
     locked,
     put_json,
+    rest_words,
     run_of,
     write_lines,
 )
@@ -456,7 +457,7 @@ def picture_batch(run, name, bank, most=80, index=None):
         said = running_text(run, d)
         said.update((p, said.get(p, "") + "\n" + t) for p, t in pages.items())
         with_tables = [said.get(p, "") for p in range(1, source["pages"] + 1)]
-        whole = context.Document(d, source["tag"], with_tables, {}, [], [])
+        whole = context.Document(d, source["tag"], with_tables, {}, [], [], room=rest_words(out))
         for unit, nums in zip(names, cuts):
             more = context.whole_document(whole, nums)
             title = "UNIT %s of %d | %s | TABLES AND FIGURES" % (unit, len(cuts), source["tag"])

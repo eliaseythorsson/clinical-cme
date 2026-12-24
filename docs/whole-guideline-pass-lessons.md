@@ -112,6 +112,19 @@ would have been refused.
 - Joint reading for warnings: missing in 5 to 8% of the claims from figures, about 2% from text.
 - Misplaced under a decision point: 1.8%, against 13% before the brief was tightened.
 
+### Found by the trial that was stopped (#833)
+
+| Problem | Solution | Where |
+|---|---|---|
+| In round 3 a claim stood beside its own older wording as `CLOSE TO IT`, so good claims were dropped as duplicates | Only finished claims and those still to be judged are shown | `review.py` (`close_to`) |
+| A `fix` in round 3 leaves the claim out, and no brief said so | It is said | brief `reviewer` |
+| The last claims of a sheet stood again under `SAID ELSEWHERE` | What is numbered on the sheet is not listed there | `review.py` (`sheet`) |
+| Is a summary page to be written from? | Only what the full text lacks: the heading says it | `context.py` (`REPEATS`) |
+| `next` gave new work while the last file still failed its check | `YOURS FIRST`, with the parts | `jobs.py` (`not_right`) |
+| An audit's sample held claims without their corrections | They are drawn as they would be filed | `audit-sample` |
+| A page names "ACE inhibitors", the warning ramipril | The drugs of a class that is named count as the part's own | `context.py` (`drugs`) |
+| Rounds 2 and 3 cost about as much an assignment as the first, with few claims on a sheet | A sheet that holds the cited pages: tried by script only, no agent has read one | `short_rounds`, off |
+
 ### Measured for the reading per drug (#827)
 
 `safety-drugs` was run over the 55,883 finished claims (208 guidelines) to see whether it would have

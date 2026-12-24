@@ -10,7 +10,8 @@ points name first; a document whose text lost signs waits for `--with-lost-signs
 `next RUN WORKER` prints one assignment (role, brief, units, the check to run) or `WAIT` or
 `FINISHED`. A worker never gets a second role on a unit, so no one judges what it wrote or judged;
 what is handed out and not done after 45 minutes is handed out again; the nearest to its end goes
-first. It starts `advance` when none is alive, unless `--no-advance`.
+first. It starts `advance` when none is alive, unless `--no-advance`. A worker whose own file still
+fails its check gets `YOURS FIRST` with the parts, and nothing new.
 
 `advance RUN` sets duplicates aside, settles the rounds whose verdicts are in, prints the sheets of
 the next, lists twins; for about 25 minutes, or once with `--once`. A verdict file with a fault
@@ -62,9 +63,10 @@ from .layout import (
     put_json,
     run_of,
     setting,
+    short_rounds,
 )
 from .pictures import held_back, list_captions, transcribed, wanted_pages, words_transcribed
-from .review import make_sheets, needs_no_reviewer, settle_unit
+from .review import make_sheets, needs_no_reviewer, settle_unit, verdicts
 from .saving import is_due, minutes_since, trouble
 from .state import document_settled, settled
 from .twins import make_twin_sheets, verdicts_of
@@ -156,6 +158,10 @@ def weight(folder, meta, role, name):
     """The words an assignment costs its reader, roughly."""
     if role == "T":
         return (twin_pairs(folder, name) or 0) * 70
+    sheet = os.path.join(folder, "sheets", "%s.%s.%s.txt" % (name, role[-1], role[0]))
+    if role[-1] in "23" and short_rounds(folder) and os.path.isfile(sheet):
+        with open(sheet, encoding="utf-8") as fh:  # its reviewer reads the sheet alone
+            return len(fh.read().split())
     x = meta["units"][name]
     words = x["words"] + x.get("context_words", 0)
     tables = len(x["pages"]) if is_pictures(folder, meta) else 0
@@ -225,6 +231,31 @@ def take(run, worker, now=None):
     return role, folder, units
 
 
+def not_right(run, worker, now=None):
+    """["batch/unit"] of the jobs a worker was given and has written, whose check does not pass: it
+    asked for the next one too early. What it has not begun, or gave up long ago, is not named."""
+    now, out = now or time.time(), []
+    for name in open_batches(run):
+        folder = os.path.join(run, name)
+        meta, of = meta_of(folder), checkers(folder, None, pc.today())
+        for job, x in read_json(os.path.join(folder, "assigned.json"), {}).items():
+            role, unit = job.split(" ")
+            if x["w"] != worker or role == "T" or now - x["t"] >= STALE:
+                continue
+            if not os.path.isfile(result_of(folder, role, unit)):
+                continue
+            if role == "R":  # its check writes r1/ when nothing fails
+                bad = not os.path.isfile(rpath(folder, 1, unit))
+            elif load(path_of(folder, "log", unit, int(role[1:]))):
+                bad = False
+            else:
+                n, checker = int(role[1:]), of(meta["units"][unit]["doc"])
+                bad = verdicts(checker, folder, unit, n, role[0], load(rpath(folder, n, unit)))[2]
+            if bad:
+                out.append("%s/%s" % (name, unit))
+    return out
+
+
 def kept_back(run):
     return read_json(os.path.join(run, "KEPT.json"), [])
 
@@ -290,13 +321,20 @@ def assignment(role, folder, units):
         head = "reviewer %s, round %s" % (role[0], role[1])
         briefs.append("reviewer.md")
         check = "%s verdicts %s --round %s --reviewer %s <UNIT>" % (tool, folder, role[1], role[0])
-    tables = []
+    short, tables = role[-1] in "23" and short_rounds(folder), []
+    if short:
+        tables.append(
+            "READ: the sheets alone; each holds the pages its claims cite. Not $B/in/<UNIT>.txt"
+        )
     if is_pictures(folder) and role != "T":
         briefs.append("pictures.md")  # it changes the brief for this batch
     elif role != "T":
         all_units = meta_of(folder)["units"]
         for u in units:
             pages = transcribed(run_of(folder), all_units[u])
+            if short:
+                cited = {int(c["locator"][3:]) for c in load(rpath(folder, int(role[1:]), u))}
+                pages = [p for p in pages if p in cited]
             if pages:
                 doc = all_units[u]["doc"]
                 names = " ".join("p%d.v.md" % p for p in pages)
@@ -540,9 +578,17 @@ def _next(a):
         start("advance", a.folder)
     if not a.no_advance and is_due(a.folder):
         start("save", a.folder)
-    with locked(os.path.join(a.folder, "lock")):
-        role, folder, units = take(a.folder, a.worker)
+    mine = [] if os.path.exists(os.path.join(a.folder, "STOP")) else not_right(a.folder, a.worker)
+    if mine:
+        role, folder, units = "YOURS FIRST", None, mine
+    else:
+        with locked(os.path.join(a.folder, "lock")):
+            role, folder, units = take(a.folder, a.worker)
     print(role if folder is None else assignment(role, folder, units))
+    if role == "YOURS FIRST":
+        print(
+            "\n".join("%s: its check does not pass yet; mend it, then ask again" % u for u in units)
+        )
     if role == "WAIT":
         say_pages(a.folder)
     return 0

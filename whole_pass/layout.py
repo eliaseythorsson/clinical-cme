@@ -5,7 +5,9 @@ the folder that holds the batches and what they share. Both lie outside every re
 
     RUN/run.json        {"index": DIR, "bank": DIR, "sources": FILE, "skip": FILE,
                         "blueprint": FILE, "judged_on": DIR, "save": DIR}; paths may be relative to RUN; every
-                        entry may be left out, and the command's own option goes before it
+                        entry may be left out, and the command's own option goes before it.
+                        "short_rounds": true gives rounds 2 and 3 only the pages cited (`review.py`);
+                        "rest_words": N words of the document's other pages for a part (`context.py`)
     RUN/BATCHES         the batches in the order they are read, one name a line
     RUN/STOP            while it is there the queue hands nothing out (`stop`)
     RUN/LIMIT.json      [[batch, unit]]: the queue hands out these only (`limit`)
@@ -53,7 +55,21 @@ def run_of(folder):
 def setting(run, name):
     """A path of run.json, made absolute; None where it is not given."""
     value = read_json(os.path.join(run, CONFIG), {}).get(name)
-    return os.path.normpath(os.path.join(run, value)) if value else None
+    return os.path.normpath(os.path.join(run, value)) if isinstance(value, str) and value else None
+
+
+def short_rounds(folder):
+    """Whether the run's sheets of rounds 2 and 3 hold the pages they need (`review.py`). Off
+    unless run.json says so; never in a batch of tables, whose parts are short."""
+    on = read_json(os.path.join(run_of(folder), CONFIG), {}).get("short_rounds")
+    return on is True and not is_pictures(folder)
+
+
+def rest_words(folder):
+    """Words that a part gets of what the rest of its document says (`context.ROOM`), where the run
+    wants another number; what contraindicates its own drugs keeps its room beside these."""
+    n = read_json(os.path.join(run_of(folder), CONFIG), {}).get("rest_words")
+    return n if type(n) is int and n >= 0 else None
 
 
 def batches(run):

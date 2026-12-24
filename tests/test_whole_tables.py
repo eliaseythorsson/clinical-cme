@@ -4,6 +4,7 @@
 that belongs to it, and a misprint becomes no claim. Through the real commands on invented
 material."""
 
+import collections
 import json
 
 import pytest
@@ -238,6 +239,14 @@ def test_a_unit_of_tables_holds_the_text_beside_them(run, capsys):  # noqa: F811
     # the pages beside it are read, not cited
     run.lines("pic01/out/D000-61.jsonl", dict(PLAIN, page=3))
     assert wc.main(["check", str(run.folder / "pic01"), "D000-61"]) == 1
+
+
+def test_a_unit_of_tables_holds_what_the_rest_of_its_document_says():
+    more = ["", "- p. 7 [contraindicated] Sprocketol is contraindicated in brass levers."]
+    text = pictures.table_unit(
+        "", "D000", "T", "H", [2], {2: TABLE}, collections.defaultdict(list), ["a", "b"], more
+    )
+    assert text.index(more[1]) < text.index("Table 1. Sprocketol")
 
 
 # ---------------------------------------------------------------- lines that cannot be right

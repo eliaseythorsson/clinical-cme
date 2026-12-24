@@ -18,11 +18,16 @@ In a batch made since #825 (`strict` in `base.py`): a fix for `condition` or `po
 the words that `search` was asked for. The second round waits until every part of the document has
 its first behind it: what a claim of it then says that a finished one says already is set aside in
 `dups/<unit>.2.jsonl`, and its sheet shows the close ones below each claim. A part whose pages are
-lists of references, and in which the reader wrote nothing, is closed without reviewers."""
+lists of references, and in which the reader wrote nothing, is closed without reviewers.
+
+Where run.json says "short_rounds": true, a sheet of round 2 or 3 also holds the pages its claims
+cite, with the end of the page before and the beginning of the one after; its reviewer reads the
+sheet alone, not the whole part, and `search` for the rest."""
 
 import collections
 import json
 import os
+import re
 
 from .alike import dropped, near, same_words
 from .base import (
@@ -44,9 +49,13 @@ from .base import (
     strict,
 )
 from .checker import begin, checkers, checking_args, unquoted
-from .layout import locked, questions_of, run_of, write_lines
+from .context import NOTICES, PAGE
+from .layout import locked, questions_of, run_of, short_rounds, write_lines
 from .search import likely_pages, says_what_about, was_searched
 from .state import finals
+
+SHEET_PAGES = "THE PAGES CITED ABOVE (your text for this round: `search` for what stands elsewhere)"
+EDGE = 200  # words of the page before and after a cited one
 
 
 def sheet(claims, which, unit, n, also=(), asked=None, close=None):
@@ -62,6 +71,8 @@ def sheet(claims, which, unit, n, also=(), asked=None, close=None):
             lines.append("   the point asks: " + asked[c["point"]])
         for x in (close or {}).get(c["id"], ()):
             lines.append("   CLOSE TO IT (p. %s, a claim): %s" % (x["locator"][3:], x["statement"]))
+    numbered = {c["statement"] for c in claims}
+    also = [s for s in dict.fromkeys(also) if s not in numbered]
     if also and which == "A":
         lines += ["", "SAID ELSEWHERE (already claims; not missing, do not judge)"]
         lines += ["- " + s for s in also]
@@ -260,11 +271,21 @@ def ready_for_two(folder, meta, doc, only=None):
     return True
 
 
+def still_judged(folder, unit):
+    """The claims of a unit that a later round has still to judge. Those of a settled round are
+    finished, left out or stand rewritten in the next: the old wording says nothing any more."""
+    for n in range(2, ROUNDS + 1):
+        if not load(path_of(folder, "log", unit, n)):
+            return load(rpath(folder, n, unit))
+    return []
+
+
 def close_to(folder, meta, doc, claims):
-    """{claim: [close claims of the document, finished or in the same round elsewhere]}."""
+    """{claim: [close claims of the document, finished or still to be judged elsewhere]}. Never the
+    superseded wording of a claim: beside it the new one looks like a repeat and is dropped."""
     others = {c["id"]: c for c in held_of(folder, meta, doc)}
     for u in meta["docs"][doc]["units"]:
-        others.update((c["id"], c) for c in load(rpath(folder, 2, u)))
+        others.update((c["id"], c) for c in still_judged(folder, u))
     return {
         c["id"]: near(c["statement"], [o for i, o in others.items() if i != c["id"]])
         for c in claims
@@ -343,6 +364,32 @@ def settle_unit(checker, folder, unit, n):
 # ---------------------------------------------------------------- commands
 
 
+def pages_of_part(folder, unit):
+    """({page: its lines} of a unit's text, [the notices on them]), without what stands before."""
+    with open(os.path.join(folder, "in", unit + ".txt"), encoding="utf-8") as fh:
+        text, _, notices = ("\n" + fh.read()).partition("\n" + NOTICES)
+    found = re.split(r"\n---- PDF p\. (\d+)\n", text)
+    pages = {int(p): x.strip() for p, x in zip(found[1::2], found[2::2])}
+    return pages, notices.splitlines()[1:]
+
+
+def with_pages(pages, notices, claims):
+    """The lines at the end of a sheet that hold what its reviewer reads: each cited page whole,
+    and `EDGE` words of its neighbours, where a sentence, table or list may go on."""
+    cited = {int(c["locator"][3:]) for c in claims}
+    lines = ["", SHEET_PAGES]
+    for p in sorted(q for q in {x + d for x in cited for d in (-1, 0, 1)} if q in pages):
+        words = pages[p].split()
+        if p in cited or len(words) <= 2 * EDGE:
+            lines += ["", PAGE % p, pages[p]]
+            continue
+        if p - 1 in cited:
+            lines += ["", PAGE % p + ", its beginning", " ".join(words[:EDGE]) + " ..."]
+        if p + 1 in cited:
+            lines += ["", PAGE % p + ", its end", "... " + " ".join(words[-EDGE:])]
+    return lines + (["", NOTICES] + notices if notices else [])
+
+
 def _sheets_args(p):
     p.add_argument("folder")
     p.add_argument("--round", type=int, required=True)
@@ -356,7 +403,8 @@ def make_sheets(folder, n, docs=(), units=(), only=None):
     meta = read_json(os.path.join(folder, "meta.json"), {})
     os.makedirs(os.path.join(folder, "sheets"), exist_ok=True)
     os.makedirs(os.path.join(folder, "rev"), exist_ok=True)
-    out, asked = [], questions_of(folder)
+    out, asked, texts = [], questions_of(folder), {}
+    short = n > 1 and short_rounds(folder)
     for name in names_of(folder, docs):
         done = os.path.join(folder, "dups", name + ".jsonl")
         if n == 1 and not os.path.isfile(done):
@@ -376,9 +424,16 @@ def make_sheets(folder, n, docs=(), units=(), only=None):
             also = [x["twin"] for x in dups if n == 1 and first <= x["page"] <= last]
             close = close_to(folder, meta, name, claims) if n > 1 and strict(meta) else {}
             b = sum(gated(c) for c in claims)
+            if short and name not in texts:  # a neighbour may stand in the part before or after
+                parts = {u: pages_of_part(folder, u) for u in meta["docs"][name]["units"]}
+                texts[name] = {p: x for pages, _ in parts.values() for p, x in pages.items()}
             for which in ("A", "B") if b else ("A",):
                 path = os.path.join(folder, "sheets", "%s.%d.%s.txt" % (unit, n, which))
-                write_lines(path, sheet(claims, which, unit, n, also, asked, close).splitlines())
+                lines = sheet(claims, which, unit, n, also, asked, close).splitlines()
+                if short:
+                    mine = [c for c in claims if which == "A" or gated(c)]
+                    lines += with_pages(texts[name], parts[unit][1], mine)
+                write_lines(path, lines)
             out.append({"unit": unit, "claims": len(claims), "twice": b})
     return out
 

@@ -11,6 +11,7 @@ You are one of many workers on the pass, with a worker id. Read [rules.md](rules
 
 - **Run the check and `next` in separate commands**, and ask for the next assignment only when you
   have read `0 failing` for every unit.
+- `YOURS FIRST`: the parts it names still fail their check. Mend them, then ask again.
 - `WAIT`: wait 50 seconds and ask again; after six in a row stop. `FINISHED`: stop.
 - `TOO EARLY`: you are kept back for the last parts. Stop; the lead calls you again.
 - **Write your file in steps of about ten lines**, not at the end: the queue names a job that shows no
