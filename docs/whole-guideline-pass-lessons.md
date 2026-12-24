@@ -88,10 +88,10 @@ would have been refused.
 | Twins paired 40 of 48 rows of one side-effect table | Claims that share only a list of drugs are not paired | #829 |
 | A failing line named by its number: the wrong claim was mended; a point named without its question | The claim's first words, the matching words, the question | `check`, `verdicts`, the reviewers' sheets; `mend` finds a line by its text |
 | **Corrections and filing** | | |
-| 45 corrected claims were too long or too close to the wording | The full check on each | `fixes`; #830 |
-| Two files changed one claim, the later silently (9 claims) | Named | `fixes` (`OVERWRITTEN`); stopping for it: #830 |
+| 45 corrected claims were too long or too close to the wording | The full check on each; another agent compares it with the old text | `fixes`, brief `comparing` |
+| Two files changed one claim, the later silently (9 claims) | They stop the step and a reader merges them | `fixes` (`corrections.py`) |
 | A corrected page did not change the address where one file holds several papers | It does | `fixes` |
-| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched | brief `rescue`; by script: #830 |
+| A rescued claim was said already in the older bank or in a waiting correction | Three places are searched, by script | `lost`, `fixes` (`corrections.py`), brief `rescue` |
 | **The judged pairs answer to the bank as it was**: every picture batch, and every text batch once the bank had changed, would have been refused | The bank they were judged against is named | `file --judged-on`, `file-all`, `fixes` |
 | A claim was left out for a twin that was itself held back or not filed (14 in two batches) | Only for one that is in the bank filed into; text batches first | `file`, `file-all` |
 | Two units gave the very same claim: paired with its own copy and judged the same, both went (22 claims); a claim went because another close claim, judged a different fact, was in the bank (2) | Left out only while one judged the same stands | `file` (`left_out`) |
@@ -120,6 +120,13 @@ class, test, device or procedure the script knows; in 1,069 (84%) the page of th
 the claim on the sheet. The rest is why the last groups are read too. The corrections had dropped a
 figure, a sign or a word that turns a fact in 34 of 1,272 claims, another word in 91. `sisters` names 55
 claims for 1,582 corrections. These are counts by script: no agent has worked with the new sheets yet.
+
+### Measured for the corrections (#830)
+
+Of 3,703 claims corrected in the first two sessions, 66 had been corrected twice in different ways (62
+in their wording): each would now stop until a reader merges them. Of 259 claims left
+unsettled after three rounds, 160 have a claim that shares three quarters of their words, in the run, the
+bank or a waiting correction. The finished batches keep the rules they were corrected under.
 
 ### Left in the run on purpose
 

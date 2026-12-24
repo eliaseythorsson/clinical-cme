@@ -89,8 +89,13 @@ It then holds a file `DONE`. In this order, each with agents who had no part in 
 12. **Second readers** ([second-reader.md](whole-pass/second-reader.md)) decide on what 8, 10 and 11
     proposed, on the fixes in `chk/` of a picture batch, on `$TOOL late $RUN` and on
     `todo/disagree.txt`, into `$RUN/fixes/`. `$TOOL lint $RUN <batch>` gives them more places to look.
-13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left, and each `OVERWRITTEN` line is read.
-    Then the same with `--write`.
+13. `$TOOL fixes $RUN/<batch>`: no `REFUSED` line may be left: a claim corrected twice in different ways
+    is merged by a reader, never overwritten. What its writer alone has seen is compared with the old
+    text by another agent ([comparing.md](whole-pass/comparing.md)). Read each `TWIN GONE` line: the
+    claim that stood for two was dropped, so the other comes back (`"keep": true`) or is dropped
+    too. `DROPPED BEFORE` names a correction of a claim that is already dropped: it stays dropped.
+    `todo/owner_signed.jsonl` lists what was proposed for signed claims: the owner's to decide. Then
+    the same with `--write`.
 14. **The trial filing**: `$TOOL close $RUN <batch> --useful-first --bank <clone of the private
     bank>`. It files the batch into a throwaway copy of the bank, twice (as the bank is, and with the
     bank changed since the batch was judged), and runs the bank's `check.py` each time. Only at 0

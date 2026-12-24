@@ -32,6 +32,7 @@ import re
 from .alike import FILLER, dropped, words_of
 from .base import load, read_json, save
 from .context import page_of
+from .corrections import squeezed
 from .doctext import running_text, sentences, transcriptions
 from .layout import batches as all_batches
 from .layout import is_pictures, put_json, write_lines
@@ -291,10 +292,6 @@ def drug_sheets(run, name, batches, size=LINES):
 
 
 # ---------------------------------------------------------------- what an answer leaves open
-
-
-def squeezed(text):
-    return " ".join(str(text or "").split())
 
 
 def lost_words(old, new, more=()):

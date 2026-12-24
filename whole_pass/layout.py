@@ -18,8 +18,8 @@ the folder that holds the batches and what they share. Both lie outside every re
     RUN/safe/ place/ audit/     sheets of the readings after a batch
     RUN/problems/       what went wrong, a file a worker
     RUN/<batch>/        in ref out r1..r4 sheets rev log final left dups sorting filed work,
-                        meta.json, assigned.json, hist.json, amend.jsonl, DONE (all is judged),
-                        CLOSED.json (it was filed on trial with no problem);
+                        meta.json, assigned.json, hist.json, amend.jsonl, fixes.json,
+                        DONE (all is judged), CLOSED.json (it was filed on trial with no problem);
                         `bank/` where the batch is judged against a copy of the bank of its own,
                         `judged/` what `close` kept of the bank the others were judged against
     RUN/trial/          throwaway copies of the bank, while `close` runs
