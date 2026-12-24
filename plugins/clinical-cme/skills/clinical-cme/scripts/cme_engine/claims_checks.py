@@ -582,7 +582,7 @@ def checks_missing(folder, sealed, revised=False):
 # ---- reading them (finish-prepare)
 
 
-def _read_differently(verdict):
+def _verdict_differs(verdict):
     """Whether this round's checker read a claim's page and found something else there. An
     unreachable page says nothing of the claim; a verdict not known here counts as different."""
     return bool(verdict) and verdict.get("verdict") not in ("confirmed", "unreachable")
@@ -623,7 +623,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         ):
             rec["standing"] = "corroborated"
             rec.pop("signed", None)
-        elif _read_differently(verdicts.get(cid)):
+        elif _verdict_differs(verdicts.get(cid)):
             rec["standing"] = "contested"
             rec.pop("signed", None)
         records.append(claim_record(rec, None))
@@ -671,7 +671,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
         verdict = (verdicts.get(cid) or {}).get("verdict")
         if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
             out[cid] = c["if_confirmed"]
-        elif _read_differently(verdicts.get(cid)):
+        elif _verdict_differs(verdicts.get(cid)):
             out[cid] = {
                 "key": False,
                 "teach": False,
@@ -684,7 +684,7 @@ def checks_uses(bank, new, verdicts, today, waits=None):
             continue
         # the plan judged it with a second source that this round read differently
         alike = c.get("same_fact") if isinstance(c.get("same_fact"), list) else []
-        lost = [e for e in alike if _read_differently(verdicts.get(e.get("claim")))]
+        lost = [e for e in alike if _verdict_differs(verdicts.get(e.get("claim")))]
         if lost and c.get("tier") == CLAIM_EXPERT_TIER:
             now = claim_uses(pool, cid)
             out[cid] = {k: bool(out[cid].get(k) and now[k]) for k in ("key", "teach", "card")}
