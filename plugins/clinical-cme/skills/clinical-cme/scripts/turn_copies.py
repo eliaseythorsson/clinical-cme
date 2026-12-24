@@ -263,7 +263,7 @@ def noted(E, work):
 
 def note(E, work, count=None, same=None, lost=None):
     doc = E.read_times(work)
-    if not doc.get("session"):
+    if not doc.get("session") or not (count or same or lost):
         return
     here = doc["copies"] = dict(doc["copies"] if isinstance(doc.get("copies"), dict) else {})
     if count:
@@ -319,16 +319,15 @@ def take(E, args, ph, entries):
                 else "--sent",
             )
         )
-    note(E, args.work, count="as_sent")
     args.at = args.at or pool[0]["at"]
-    return text
+    return text, {"count": "as_sent"}
 
 
 def compare(E, args, entries, message, printed=False):
     """A text given the usual way, beside this turn's copy: the same words, and the copy is filed (its
     line breaks and its time) and copies of its kind are trusted from now on in this round.
     `printed`: `present`'s text, which the message holds among the opening lines (it may have gone
-    out in two): only its time is taken."""
+    out in two): only its time is taken. Returns (the text, what to `note` once it is filed)."""
     kind = "learner" if args.label else "sent"
     pool = this_turn(entries, kind)
     texts = [text_of(e) for e in pool]
@@ -339,12 +338,11 @@ def compare(E, args, entries, message, printed=False):
         same = normal(message) in normal("\n\n".join(texts))
     else:
         same = len(pool) == 1 and normal(message) == normal(texts[0])
+    count = None if printed else "typed"
     if not same:
-        note(E, args.work, count=None if printed else "typed")
-        return message
-    note(E, args.work, count=None if printed else "typed", same=kind)
+        return message, {"count": count}
     args.at = args.at or pool[-1]["at"]
-    return message if printed else texts[0]
+    return message if printed else texts[0], {"count": count, "same": kind}
 
 
 def mend(E, args, ph, entries):
@@ -410,13 +408,15 @@ def before(E, args, ph, message):
                 "%s (%s). Run `turn` for the round's next step, then file it"
                 % (line, ph["phase"], args.label, T.why_not(ph, args.label))
             )
+    count = {}
     if getattr(args, "as_sent", False):
-        message = take(E, args, ph, entries)
+        message, count = take(E, args, ph, entries)
     elif getattr(args, "printed", False):
-        message = compare(E, args, entries, T.SENT.printed(E, args, ph), printed=True)
+        message, count = compare(E, args, entries, T.SENT.printed(E, args, ph), printed=True)
     elif message is not None:
-        message = compare(E, args, entries, message)
-    return ph, message, {"mended": mended, "entries": entries, "waited": awaits(E, work, ph)}
+        message, count = compare(E, args, entries, message)
+    kept = {"mended": mended, "entries": entries, "waited": awaits(E, work, ph), "note": count}
+    return ph, message, kept
 
 
 def after(E, args, now, nxt, kept):
@@ -426,6 +426,7 @@ def after(E, args, now, nxt, kept):
         return
     if kept["mended"] and args.label:
         nxt["fix"] = [kept["mended"]["line"]] + (nxt.get("fix") or [])
+    note(E, args.work, **kept["note"])  # only now: a message refused leaves no mark
     settle(args, kept["waited"], kept["entries"])
     if now["phase"] == T.ENDED or (now["phase"] == T.CLOSED and args.sent):
         end(E, args.work)

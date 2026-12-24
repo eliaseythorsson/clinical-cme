@@ -162,8 +162,8 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: the copy's time not used for an --as-sent message",
-        '    note(E, args.work, count="as_sent")\n    args.at = args.at or pool[0]["at"]\n',
-        '    note(E, args.work, count="as_sent")\n',
+        '    args.at = args.at or pool[0]["at"]\n',
+        "",
     ),
     (
         "engine: the copy's time not used for a typed message",
