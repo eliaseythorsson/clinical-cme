@@ -456,6 +456,15 @@ def test_a_draft_with_nothing_to_know_the_feedback_by_is_typed(t, chatting):
     assert "does not read as" in r.stdout and not os.path.exists(t.p("feedback.md"))
 
 
+def test_the_only_copy_waiting_is_not_filed_when_it_is_another_message(t, chatting):
+    assert to_feedback(t, chatting)["next"]["then"] == TYPED + " --as-sent"
+    chatting.sent(
+        "One moment, I am checking one more source before I write this up for you.", "08:14"
+    )
+    r = t.turn("--sent", "--as-sent", ok=False)
+    assert "does not read as" in r.stdout and not os.path.exists(t.p("feedback.md"))
+
+
 def test_a_second_message_of_the_learners_is_never_left_out_without_a_word(t, chatting):
     to_feedback(t, chatting)
     t.turn("--sent", input=FEEDBACK)

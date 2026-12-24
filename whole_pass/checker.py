@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson.
+"""A reader's or reviewer's light line made into the bank's claim, or the reasons why not.
+
+`check` reads the reader's lines `out/<unit>.jsonl`, each {"point", "statement", "kind", "page"}
+and, where the statement does not name what it is about, "about": [terms]. It checks each as the
+bank will, tests it for runs of eight words shared with the document, and writes the full claims to
+`r1/<unit>.jsonl`. Exit 1 while a line fails. A test that only looks at finished claims and gives
+notes, not faults, belongs in `lint.py`."""
+
+import glob
+import json
+import os
+
+from passage_common import eight_words, grams
+
+from . import units
+from .alike import same_fact
+from .base import (
+    AMOUNT,
+    LINE_FIELDS,
+    LINE_OPTIONAL,
+    cf,
+    claim_id,
+    load,
+    needs_two,
+    path_of,
+    pc,
+    read_json,
+    rpath,
+    save,
+)
+from .layout import blueprint_for, index_for, pictures_of
+
+
+class Checker:
+    """Turns the light lines of a reader or reviewer into the bank's claims, or says why not."""
+
+    def __init__(self, lib, folder, date, blueprint=None):
+        self.lib, self.date = lib, date
+        self.meta = read_json(os.path.join(folder, "meta.json"), {})
+        self.points = set()
+        for s, (_, points) in units.subtopics(blueprint).items():
+            self.points.add(s)
+            self.points |= {"%s#%d" % (s, i) for i in range(1, len(points) + 1)}
+        self.pictures = pictures_of(folder)
+        self._grams = {}
+
+    def grams(self, name):
+        if name not in self._grams:
+            doc = int(name[1:])
+            text = "\n".join(self.lib.pages(doc))
+            for lines in units.doc_rows(self.lib.db_path, doc, every=True).values():
+                text += "\n" + "\n".join(lines)
+            if self.pictures:  # a unit of tables: the transcriptions are the guideline's words too
+                for path in sorted(glob.glob(os.path.join(self.pictures, name, "*.v.md"))):
+                    with open(path, encoding="utf-8") as fh:
+                        text += "\n" + fh.read()
+            self._grams = {name: grams(eight_words(text))}  # one document at a time in memory
+        return self._grams[name]
+
+    def claim(self, unit, line):
+        """(claim, [problems])."""
+        name = self.meta["units"][unit]["doc"]
+        doc = self.meta["docs"][name]
+        bad = []
+        fields = set(line) - {"n"}
+        if LINE_FIELDS - fields:
+            return None, ["missing " + ",".join(sorted(LINE_FIELDS - fields))]
+        if fields - LINE_FIELDS - LINE_OPTIONAL:
+            return None, ["not a field: " + ",".join(sorted(fields - LINE_FIELDS - LINE_OPTIONAL))]
+        st = " ".join(str(line["statement"]).split())
+        page = line["page"]
+        if line["point"] not in self.points:
+            bad.append("no such sub-topic or point: %s" % line["point"])
+        if type(page) is not int or not 1 <= page <= doc["pages"]:
+            bad.append("page must be a page number of the document")
+        elif page not in self.meta["units"][unit]["pages"]:
+            bad.append("page %d is not in this unit" % page)
+        if "\ufffd" in st:
+            bad.append("holds the mark of an unreadable character")
+        about = line.get("about") or []
+        if not isinstance(about, list) or not all(isinstance(a, str) and a.strip() for a in about):
+            bad.append("about must be a list of terms")
+            about = []
+        claim = {
+            "id": claim_id(line["point"], st),
+            "point": line["point"],
+            "statement": st,
+            "kind": line["kind"],
+            "tier": 1,
+            "source": doc["source"],
+            "url": units.page_url(doc, page if type(page) is int else 1),
+            "locator": "p. %s" % page,
+            "standing": "checked",
+            "origin": "library",
+            "checked": self.date,
+        }
+        bad += ["the bank refuses it: " + p for p in cf().claim_problems(claim, submission=True)]
+        words = eight_words(st)
+        own = self.grams(name)
+        at = [i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in own]
+        if at:
+            bad.append("eight words in a row from the guideline, from word %s: rephrase" % at)
+        if needs_two(claim):
+            claim["gate"] = True
+        if about:
+            claim["about"] = [" ".join(a.split()) for a in about][:6]
+        return claim, bad
+
+
+def check_unit(checker, folder, unit):
+    """(claims, [(line number, [problems])], [(line number, note)])."""
+    path = os.path.join(folder, "out", unit + ".jsonl")
+    if not os.path.isfile(path):
+        return None, [(0, ["no file %s" % path])], []
+    good, bad, notes, seen = [], [], [], set()
+    with open(path, encoding="utf-8") as fh:
+        for n, raw in enumerate(fh, 1):
+            if not raw.strip():
+                continue
+            try:
+                line = json.loads(raw)
+            except ValueError as e:
+                bad.append((n, ["not JSON: %s" % e]))
+                continue
+            claim, problems = checker.claim(unit, line)
+            if claim and claim["id"] in seen:
+                problems.append("the same claim twice")
+            twin = claim and next(
+                (k for k, c in good if same_fact(c["statement"], claim["statement"])), 0
+            )
+            if twin and not problems:
+                problems.append(
+                    "says the same as line %d: did a rewrite land on the wrong line?" % twin
+                )
+            if problems:
+                bad.append((n, problems))
+                continue
+            seen.add(claim["id"])
+            if pc.kind_flag(claim) or (
+                claim["kind"] != "dose" and AMOUNT.search(claim["statement"])
+            ):
+                notes.append((n, "a figure under `%s`: dose or threshold?" % claim["kind"]))
+            good.append((n, claim))
+    return [c for _, c in good], bad, notes
+
+
+def checkers(folder, given, date, blueprint=None):
+    """checkers(...)(doc) gives the `Checker` of a document: one for all where an index is named
+    or the run has not split it, else one a document, opened when first asked for."""
+    kept = {}
+
+    def of(doc):
+        index = index_for(folder, given, doc)
+        if index not in kept:
+            if len(kept) > 40:
+                kept.clear()
+            lib = pc.Library(index, from_index=True)
+            kept[index] = Checker(lib, folder, date, blueprint_for(folder, blueprint))
+        return kept[index]
+
+    return of
+
+
+# ---------------------------------------------------------------- commands
+
+
+def checking_args(p):
+    p.add_argument("--from-index")
+    p.add_argument("--blueprint")
+    p.add_argument("--date", type=pc.day_arg, default=pc.today())
+
+
+def _check_args(p):
+    p.add_argument("folder")
+    p.add_argument("units", nargs="+")
+    checking_args(p)
+
+
+def _check(a):
+    meta = read_json(os.path.join(a.folder, "meta.json"), {"units": {}})
+    of = checkers(a.folder, a.from_index, a.date, a.blueprint)
+    failing = 0
+    for unit in a.units:
+        if unit not in meta["units"]:
+            print("%s: not a unit of this folder" % unit)
+            return 2
+        if load(path_of(a.folder, "log", unit, 1)):
+            print("%s: already reviewed, so not read again" % unit)
+            return 2
+        good, bad, notes = check_unit(of(meta["units"][unit]["doc"]), a.folder, unit)
+        for n, problems in bad:
+            print("%s line %d FAIL: %s" % (unit, n, "; ".join(problems)))
+        for n, note in notes:
+            print("%s line %d note: %s" % (unit, n, note))
+        print("%s: %d right, %d failing" % (unit, len(good or []), len(bad)))
+        failing += len(bad)
+        if not bad:
+            save(rpath(a.folder, 1, unit), good)
+    return 1 if failing else 0
+
+
+COMMANDS = {"check": (_check_args, _check, "a reader's lines, made into claims or refused")}
