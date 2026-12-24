@@ -5,6 +5,111 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 9.0.0
+
+- **One page** now holds your sessions, flashcards, progress, blueprint, library, reviews and settings.
+- **You get a private bank of the facts behind your rounds**, each with its source. The shared bank has ended.
+- **Doses and thresholds** are used at once when two of Claude's helpers have read each one separately and agree.
+- **Signing them is yours to do, and your responsibility.** Until you do, no physician has checked them for you.
+- **Feedback** explains each rule once, and looks at why you missed a point.
+- **You need to do nothing.** Your rounds never wait for a signature, and the page updates itself.
+- **What stays as it was:** your sessions and scores, your cards and their reviews, and your mix of questions.
+- **What changes in your settings:** the bank and signing are turned on. You can turn either off again.
+
+### Your page
+
+- It is made for a phone and a computer, in light and dark. Ask Claude how to put it on your phone
+  as an icon.
+- The blueprint opens your own rounds on each topic. It can also show what you once believed that was
+  wrong, beside what is right.
+- A setting changed on one device no longer undoes one changed on another.
+
+### Your bank of facts, and signing
+
+- The bank comes with your next round, and the closing message says so. It starts empty and is kept on your
+  page. New questions are written from it, each round adds to it, and it is searched while your answers are
+  graded. Settings show how many facts it holds and how full it is.
+- Nobody else sees it unless you share your page. Say "export my claims bank" to save it as a file. If it
+  grows large, Claude tells you and can move it to a private GitHub repository of yours.
+- If you used the shared bank: your rounds no longer read it, and nothing is sent to it any more.
+- Your page gets a **Signing** view. There you read a fact against its source, then sign it, correct it or
+  reject it. Doses and thresholds in use that nobody has signed stand first.
+- A signature counts only while you keep the page to yourself. You are reminded at most once in seven days;
+  say "stop reminding me to sign" to end that.
+- If your cards are on a page of their own (CME Flashcards), they stay there and you use them as before. The
+  Signing view comes once they are moved. If you keep your record in a folder, there is no page to sign on.
+- Say "claims first off" to do without the bank, or "turn signing off" to do without signing. If you had
+  turned claims first off before, or your rounds are not prepared ahead, nothing is turned on.
+
+### Rounds
+
+- Two kinds of round can take turns, such as two focused questions one time and a full case the next.
+  New learners usually start that way. You keep the mix you have until you change it under Settings.
+- The first question of a prepared round is sent by itself, and the others straight after. A set of
+  blood results is shown as a table.
+- About one focused question or case in eight asks again, in a new case, about something you were tested
+  on at least three weeks before. You are not told which. Your progress review says whether the
+  teaching lasts, once there are enough of them.
+- A round goes on where it was when the plugin is updated in the middle of it, or when another of your
+  devices has saved something meanwhile.
+- While a round is open, a copy of the messages in that chat is kept in a temporary folder, so that your
+  log can hold them as they were sent. It is sent to nobody. It is deleted when the round is closed; that
+  of a round left unfinished stays until a later round starts there.
+
+### Feedback
+
+- A miss is given its cause, such as a rule you did not know or a slip. Your earlier answers on the topic
+  are taken into account. A rule you knew but did not use is not taught again as if it were new.
+- When a case follows, the feedback on the short questions can come one question at a time.
+- Claude no longer asks again for feedback that it has already sent.
+- For an ECG or an image, the feedback can link to Radiopaedia or LITFL. The link comes from a search;
+  Claude does not open the page, and no answer rests on it.
+- The one-minute reflection no longer asks how many minutes you will read.
+
+### Flashcards
+
+- On the new page, Undo takes back your last rating. A rating made without a connection is kept
+  and saved later. At the end of the day you see what comes tomorrow.
+- You can delete all your old cards with several blanks at once, and bring them back.
+- On the new page, the back of a card says whether a physician has signed the fact, or that this is not recorded.
+- A card with a dose or a cut-off can come a round or more after the others, as it waits for its
+  second reading. If you want only doses that you have signed yourself, say "only signed doses".
+- A card held back because its words did not match its facts is written anew and checked again. It can then
+  come with a later round. It gets three tries.
+
+### Sources
+
+- The plugin reads web pages with a small reader of its own, and only from a fixed list of medical
+  sites. It no longer uses the tool that stopped to ask you about each website.
+- Your Claude account decides which websites that reader may open. Say "set up my websites" at any time,
+  and Claude shows you which to allow and where. Rounds work without it, but more facts may then be
+  marked "not verified".
+- Fractions, powers and signs such as "at least" are read more carefully, so that a dose or a cut-off
+  is not mistaken for another number. Preprints are not accepted as evidence.
+
+### Podcasts
+
+- Up to three episodes for each point that mattered. Tell Claude that one was good or weak, and later
+  choices take it into account. One you have marked as done rests for six weeks before it can come again.
+- The line about an episode is written from more of the episode's own notes.
+- Say "save my episodes to Spotify" to have them saved there too. It needs Claude's Spotify connector.
+
+Many smaller faults in the log, the scores, the cards and the guideline checks are mended too.
+
+### For developers
+
+- The ledger's format is unchanged (1): a device still on 8.x goes on working.
+- The page is several files in `templates/folio/` (ADR 0042); `deck.html` stays for decks not moved.
+- Sources are read from the shell, under the shipped list alone; a learner's own list of hosts is no
+  longer read (ADR 0037, 0038).
+- Decisions since 8.16.0: one home per point (ADR 0040), hidden retests (0041), a private claims bank for
+  every learner (0044), one search over it (0045), document types (0046), messages filed from the app's copy
+  (0047), a private bank's checks in the session (0049). A dose or threshold is released by two equal
+  readings, unless `signed_only` is on (ADR 0033, amended).
+- The shared claims bank, its inbox and the setting `claims_inbox` are removed; a ledger that holds the
+  setting loses it at its next save.
+- The podcast list shipped for when the weekly one cannot be downloaded is of 2026-12-21.
+
 ## Page update 6.2.1
 
 - The link to the inbox of the shared claims bank is gone, as that bank is (#839). It was only ever shown to its owner.

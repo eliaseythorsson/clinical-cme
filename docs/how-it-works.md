@@ -216,7 +216,7 @@ from the engine), given in the R2C2 feedback structure and ending in an agreed c
 
 ## Evaluation so far
 
-**The test suite.** More than 5,800 pytest tests (8.16.0), run by CI on Python 3.12 and 3.8 for every
+**The test suite.** More than 10,000 pytest tests (9.0.0), run by CI on Python 3.12 and 3.8 for every
 pull request, cover the engine, the learner page and deck, and the simulation harness; synthetic
 ledgers pin the scheduler's behaviour ([`tests/fixtures/`](../tests/fixtures/)). They test the
 code, not the clinical content.

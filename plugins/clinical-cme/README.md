@@ -6,7 +6,7 @@ cases, graded against current guidelines with cited sources, followed by a one-m
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 
-Current version: **8.16.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **9.0.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 This guide takes you from a Claude account to your first finished round. It needs no technical
@@ -180,8 +180,9 @@ The plugin holds no personal data and sends nothing about you to its author. It 
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with
   podcast picks on, podcast episodes (Apple Podcasts, and pod.link, a page that opens the
-  episode in your own podcast app). Claude opens the source and figure pages only to check them, as above; your
-  own browser contacts those sites only when you open a link.
+  episode in your own podcast app). Links to Radiopaedia and LITFL come from a web
+  search, and Claude never opens those pages. It opens the source pages and other figure pages only to
+  check them, as above; your own browser contacts any of these sites only when you open a link.
 
 Reminders and preparing rounds overnight, if you ask for them, use scheduled tasks in your own
 Claude account. If setup drafts an outline for a specialty the plugin does not yet cover, Claude

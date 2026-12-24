@@ -432,9 +432,9 @@ mattered, short or long: for each point the few episodes that fit it best are li
 one that teaches it best is chosen, or none when none is good enough; the section says when an
 episode only touches the point. Each comes with a link for Apple Podcasts and one that opens
 the episode in whichever podcast app you use. The episodes come from a list of about a hundred
-medical shows that is refreshed weekly; nothing is searched while you answer. An episode is not
-given twice, and what you say of an episode ("that one was weak") is kept and moves its show up
-or down. Name shows you want avoided at any time, or say "listening off".
+medical shows that is refreshed weekly; nothing is searched while you answer. An episode may
+come again; one you mark as done in the Library rests for six weeks first. What you say of an episode
+("that one was weak") is kept and moves its show up or down. Name shows you want avoided at any time, or say "listening off".
 
 **Whose guidelines does it use, and for which specialty?** The ones you chose at setup
 (International, meaning the major European and US societies, and internal/hospital medicine
