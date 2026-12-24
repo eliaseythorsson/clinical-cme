@@ -45,6 +45,7 @@ from .claims_format import (
     new_bank,
 )
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
+from .constants import EXPERT_MARK
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .lint import (
     BLOCK_RE,
@@ -173,7 +174,6 @@ CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence fil
 # a claim of tier 3 is expert opinion, signed or not (#794). The engine says so, never the author: the
 # evidence file names the source under the claim (EXPERT_FIELD), the draft ends each block the claim is
 # cited in with it (checks_experts), and a card's source line opens with it (_card_source)
-EXPERT_MARK = "Expert opinion"
 EXPERT_FIELD = "Rests on"
 EXPERT_NAME_MAX = 160  # characters of a source's name in the mark
 CHECKS_HEADER = (

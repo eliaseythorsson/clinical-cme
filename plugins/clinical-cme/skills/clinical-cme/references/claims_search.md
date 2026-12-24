@@ -38,10 +38,15 @@ An item with no claims of its own, or too few on its point, is searched for too.
 
 ## The examiner: while grading
 
-Only once the part's answers are in, and only for what they raise (an alternative, a stated
-uncertainty, a dispute); never for an item still to come. Without `--item`.
+Only once the part's answers are in, before the web, and only for what they raise that the
+evidence file does not cover (an alternative, a stated uncertainty, a dispute); never for an item
+still to come. Without `--item`. All of a message's searches in one call, once: the learner waits.
 
 A claim with `teach` true may carry a sentence of the feedback; one with `key` true may also
-correct a key or settle whether an answer is right. Name its source as for any other; tier 3 is
-expert opinion: say so. Neither: leave it, and go to the web. A page then read is a live finding
-(`live_findings.md`).
+correct a key or settle whether an answer is right. Neither: leave it, and go to the web. A page
+then read is a live finding (`live_findings.md`).
+
+- **Name it**: its `source_line` as printed is the point's source line, "Expert opinion"
+  included. Its id, and that it came from a bank, are never said.
+- **Note it** once the message is out, before the save, one `--used` a claim:
+  `claims-search --work <work> --used <id> '<what in the answer called for it>'`. The log keeps it.

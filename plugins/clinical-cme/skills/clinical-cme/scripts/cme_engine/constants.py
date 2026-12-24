@@ -375,6 +375,10 @@ CLAIMS_SUBMISSION_FILE = "claims_submission.json"
 # claims a dispute put in doubt, #719), which `close` writes from it and the reflection.
 LIVE_FINDINGS_FILE = "live_findings.json"
 CLAIMS_CLOSE_FILE = "claims_close.json"
+# The searches of the whole bank while grading, and which claims were used and why (issues #801,
+# #804): of this round alone, dropped when the next begins; `save` and `close` read them
+CLAIMS_SEARCHES_FILE = "claims_searches.jsonl"
+EXPERT_MARK = "Expert opinion"  # what rests on a tier 3 claim is shown under it (#794)
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).
