@@ -35,7 +35,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - About one focused question or case in eight asks again, in a new case, about something you were tested
   on at least three weeks before. You are not told which. Your progress review says whether the
   teaching lasts, once there are enough of them.
-- A round can go on in another chat, or after the plugin has been updated.
+- A round goes on where it was when the plugin is updated in the middle of it, or when another of your
+  devices has saved something meanwhile.
 - While a round is open, a copy of the messages in that chat is kept in a temporary folder, so that your
   log can hold them as they were sent. It is sent to nobody. It is deleted when the round is closed; that
   of a round left unfinished stays until a later round starts there.
