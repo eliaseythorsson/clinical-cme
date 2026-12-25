@@ -80,4 +80,9 @@ def test_a_bank_that_does_not_come_says_so_in_one_line(tmp_path, monkeypatch, co
     line = line.replace(line[line.index("&& ") : line.index("; }")], "&& true")
     done = subprocess.run(["sh", "-c", line], stdout=subprocess.PIPE, encoding="utf-8")
     assert done.returncode == 0
-    assert done.stdout.strip() == ("" if comes else cme.BANK_NOT_BROUGHT)
+    if comes:
+        assert done.stdout == ""
+    else:
+        assert json.loads(done.stdout) == {"ok": False, "say": cme.BANK_NOT_BROUGHT}
+    # a preparation says itself what the bank gave: its line stays silent
+    assert "echo" not in cme.bank_bundle_line(str(tmp_path), st, note=False)
