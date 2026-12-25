@@ -403,15 +403,25 @@ def _parts_owed(st, parts):
     return out | {bank_part(BANK_CANDIDATES)} if needed and not _disputes_none(parts) else out
 
 
-def bank_bundle_line(work, st):
+BANK_NOT_BROUGHT = (
+    "the claims bank did not come: out of reach, empty or not private. If its repository is not "
+    "added to this session, add it and run this once more; else go on without it"
+)
+
+
+def bank_bundle_line(work, st, note=True):
     """The shell line that makes the whole of the learner's repository one file to search, and its
-    index. It prints nothing and never fails: a round goes on without the search."""
+    index. It never fails, as a round goes on without the search, and prints nothing unless the bank
+    did not come: BANK_NOT_BROUGHT then, as nobody knew of it before the save. Without `note` not
+    even that: a preparation says once itself what the bank gave."""
     at = os.path.abspath(work)
     search = ["python3", os.path.join(os.path.dirname(BANK_SCRIPT), "cme.py"), "claims-search"]
     index = " ".join(shlex.quote(x) for x in search + ["--work", at, "--index"])
-    return "{ %s && %s; } > /dev/null || true" % (
+    said = json.dumps({"ok": False, "say": BANK_NOT_BROUGHT})
+    return "{ %s && %s; } > /dev/null || %s" % (
         bank_script("bundle", own_bank(st), "--work", at),
         index,
+        "echo " + shlex.quote(said) if note else "true",
     )
 
 
@@ -448,7 +458,9 @@ def bank_fetch(work, info, st, sids):
         run = bank_script("fetch", place, "--work", at)
         if bank_listed(st):
             run = bank_script("add", place, "--work", at) + "; " + run
-        run += "; " + bank_bundle_line(work, st)  # the whole bank, for `claims-search` (issue #844)
+        run += "; " + bank_bundle_line(
+            work, st, note=False
+        )  # the whole bank, for `claims-search` (issue #844)
         how = BANK_ACCESS % place.repo
         return {"read": read, "run": run, "how": how}
     if store_kind(info) != "page":  # the store is a folder: the engine reads it where it lies

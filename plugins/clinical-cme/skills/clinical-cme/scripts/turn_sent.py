@@ -339,17 +339,28 @@ def first_sent(E, work, args, ph, message):
     if helpers:
         nxt["helpers"] = helpers
     nxt["read"] = first_reads(E, work, flags)
-    run = E.bank_fetch_line(work) if flags["claims_first"] else None
-    if run:  # the whole bank, so that a search while grading costs no wait (#801, #804)
-        nxt["fetch"] = {
-            "run": run,
-            "files": 1,
-            "why": "run it in the shell while the learner answers: it brings the claims bank for "
-            "`claims-search` while grading; if it does not come, go on without",
-        }
+    nxt.update(bring_own(E, work, flags))
     nxt["end"] = "Answer when ready."
     nxt["then"] = "wait"
     return nxt
+
+
+def bring_own(E, work, flags):
+    """The learner's private repositories to attach, once the first message is out so that they cost
+    no wait, and the line that brings the whole bank, for a search while grading (#801, #804)."""
+    out = {}
+    own = E.own_repositories(work)
+    if own:
+        out["repositories"] = own
+    run = E.bank_fetch_line(work) if flags["claims_first"] else None
+    if run:
+        out["fetch"] = {
+            "run": run,
+            "files": 1,
+            "why": "run it in the shell while the learner answers, after `repositories`: it brings the "
+            "claims bank for `claims-search` while grading; if it does not come, do as it says",
+        }
+    return out
 
 
 def first_reads(E, work, flags, now=False):
@@ -389,6 +400,7 @@ def first_late_next(E, work, nxt, part, shape):
     examiner's references, and the helpers that still have work (the case not yet written, when the
     short questions were answered); a checker of a part now answered is not, as its answers are in."""
     flags = T.ledger_flags(E, work)
+    nxt.update(bring_own(E, work, flags))
     nxt["read"] = first_reads(E, work, flags, now=True) + (nxt.get("read") or [])
     if flags["helpers"] and shape["case"] and part == "questions":
         case = os.path.join(os.path.abspath(work), E.SEALED_FILES[1])

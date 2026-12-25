@@ -42,6 +42,8 @@ COMMANDS = (
         "With the setting `claims_signing` (the owner's signing page, issue #427) also "
         "`claims_signing`: `page` (its slug) and `comment_review` (where the procedure that turns "
         "his private comments on the page into suggested edits is, issue #436; `requests.md` §1). "
+        "`repositories`: the learner's private repositories this program reaches (`add`: each `repo`, and its "
+        "`access`; `how`), to attach before anything needs one; absent without any. "
         "`deck_home` (a page store): `page`, or `own` for cards on a deck page of their own (`deck_own.md`). "
         "`websites` (issue #597, `state_settings.md` §1.1), only for a learner who has begun the "
         "websites' setup and closed a round: `state` `setup` (a site missing "

@@ -852,6 +852,9 @@ def started(E, args, out, resume=False, late=None):
         nxt["send"] = "nothing yet: `say` goes out with the %s, once `turn` prints %s" % (
             ("questions", "them") if first == "questions" else ("case", "it")
         )
+        own = E.own_repositories(args.work)
+        if own:  # its library is needed before the round is written
+            nxt["repositories"] = own
         if out.get(
             "library"
         ):  # the ladder (issue #273): its small files before the round is written
