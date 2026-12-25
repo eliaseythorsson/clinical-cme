@@ -130,7 +130,8 @@ keep it free of that part's content:
 
 `python3 <skill>/scripts/cme.py turn --work <work>` reads where the round stands from the work
 folder, files what you give it, takes the engine's steps and prints `phase` and **`next`**. Do
-what `next` holds, in its order: start its `helpers`; read its `read`; open its `open`; `verify`;
+what `next` holds, in its order: add its `repositories` as their `how` says (any job's `open` may
+print them too), then run its `fetch`; start its `helpers`; read its `read`; open its `open`; `verify`;
 mark the form in `mark`; write the files in `write`; correct what `fix` names; send what `send`
 describes (with `say`'s lines as each `as` says, `present` exactly as printed, Stage 2 from
 `bank`, and the files in `attach` attached to that message; `say` without `send` is your whole reply);

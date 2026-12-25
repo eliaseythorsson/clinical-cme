@@ -403,15 +403,23 @@ def _parts_owed(st, parts):
     return out | {bank_part(BANK_CANDIDATES)} if needed and not _disputes_none(parts) else out
 
 
+BANK_NOT_BROUGHT = (
+    "The claims bank did not come. Add its repository to this session, run this once more, "
+    "then go on without it."
+)
+
+
 def bank_bundle_line(work, st):
     """The shell line that makes the whole of the learner's repository one file to search, and its
-    index. It prints nothing and never fails: a round goes on without the search."""
+    index. It never fails, as a round goes on without the search, and prints nothing but
+    BANK_NOT_BROUGHT when the bank did not come: nobody knew of it until the save before."""
     at = os.path.abspath(work)
     search = ["python3", os.path.join(os.path.dirname(BANK_SCRIPT), "cme.py"), "claims-search"]
     index = " ".join(shlex.quote(x) for x in search + ["--work", at, "--index"])
-    return "{ %s && %s; } > /dev/null || true" % (
+    return "{ %s && %s; } > /dev/null || echo %s" % (
         bank_script("bundle", own_bank(st), "--work", at),
         index,
+        shlex.quote(BANK_NOT_BROUGHT),
     )
 
 

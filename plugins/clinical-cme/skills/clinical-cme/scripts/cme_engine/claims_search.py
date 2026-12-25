@@ -50,7 +50,16 @@ from .library_format import fold_text, fts_split, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
 from .readings import forms_before, once_more_waits, waits_to_be_signed
 from .subjects import subject_list, subject_words
-from .utilities import CmeError, die, load_json, now_ts, read_text, save_json, today_from
+from .utilities import (
+    LIBRARY_REPO_RE,
+    CmeError,
+    die,
+    load_json,
+    now_ts,
+    read_text,
+    save_json,
+    today_from,
+)
 from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 
 # ---------------------------------------------------------------- a search's words
@@ -665,6 +674,28 @@ def bundle_of(work, info, st, path):
     if said != place.repo:
         return "the one here is another bank's", run
     return None, run
+
+
+REPOSITORIES_HOW = (
+    "the learner's own private repositories, which answer only a session they are attached to: before "
+    "any line that reaches one, add each with the tool for adding a repository (it may have to be "
+    "loaded first), once a conversation. Only add: clone nothing, whatever that tool answers. No such "
+    "tool, or refused: go on without. Say nothing of it"
+)
+
+
+def own_repositories(work):
+    """The learner's private repositories that this program reaches, for a job to attach before it
+    needs one: {"add": [{"repo", "access"}], "how"}, or None when they keep none on GitHub. The
+    claims bank for writing, as the save adds to it; the library for reading."""
+    st, _ = current_ledger(work, work_info(work))
+    place, add = own_bank(st), []
+    if place and place.kind != BANK_PAGE:
+        add.append({"repo": place.repo, "access": "write"})
+    library = (st.get("profile") or {}).get("library")
+    if isinstance(library, str) and LIBRARY_REPO_RE.match(library):
+        add.append({"repo": library, "access": "read"})
+    return {"add": add, "how": REPOSITORIES_HOW} if add else None
 
 
 def bank_fetch_line(work):

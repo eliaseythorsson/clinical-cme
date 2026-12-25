@@ -80,7 +80,7 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .bank_move import cmd_bank
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
-from .claims_search import cmd_claims_search
+from .claims_search import cmd_claims_search, own_repositories
 from .claims_signing import claims_signing_status
 from .claims_wanted import cmd_claims_wanted
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
@@ -167,6 +167,9 @@ def cmd_open(args):
     signing = claims_signing_status(st)
     if signing:  # the owner's signing page: "process my comments" (issue #436)
         status["claims_signing"] = signing
+    own = own_repositories(args.work)
+    if own:  # attached at the start of any job, not when the first of them is missing
+        status["repositories"] = own
     if store_kind(info) == "page":  # which file holds the steps for the cards: deck.md, deck_own.md
         status["deck_home"] = deck_home(st)
     if args.reread:
