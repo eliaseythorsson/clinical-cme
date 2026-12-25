@@ -135,12 +135,12 @@ start its `helpers`; read its `read`; open its `open`; `verify`; mark the form i
 in `write`; correct what `fix` names; send what `send` describes (with `say`'s lines as each `as` says,
 `present` exactly as printed, Stage 2 from `bank`, and the files in `attach` attached to that message;
 `say` without `send` is your whole reply); publish `publish`; end your message with `end`. Then `then`:
-`turn` (again, once the marks, files or
-fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the message just sent, on
-standard input, exactly as sent, straight after sending), `turn --sent --printed` (no standard input: the
-engine files its own `present` text; only for a message that held `present` unchanged: one you changed goes,
-as sent, to plain `turn --sent`, so its `fix` fires), `turn --sent --as-sent` (no standard input: the app's
-copy is filed; refused, do as it says), `wait` (the learner's next message; `expect`: its labels) or `done`.
+`turn` (again, once the marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn
+--sent` (the message just sent, on standard input, exactly as sent, straight after sending), `turn --sent
+--printed` (no standard input: the engine files its own `present` text; only for a message that held
+`present` unchanged: one you changed goes, as sent, to plain `turn --sent`, so its `fix` fires), `turn
+--sent --as-sent` (no standard input: the app's copy is filed; refused, do as it says), `wait` (the
+learner's next message; `expect`: its labels) or `done`.
 `keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
 `start` output"; `relocate`: below); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
