@@ -9,6 +9,8 @@ import json
 import os
 import re
 
+from .bank_place import BANK_PAGE, own_bank
+from .claims_bundle import bundle_header, claims_bundle_path
 from .keys import parse_key_headers, parse_rubrics
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE
@@ -32,6 +34,7 @@ from .utilities import (
 from .work import (
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
+    NEXT_DIR,
     PLAN_FILE,
     SEALED_FILES,
     STAGE2_FILE,
@@ -325,7 +328,10 @@ USAGE_HELPER_NAMED = "helper_figures"  # times.json `load`: {helper's name: toke
 USAGE_NOTE_MAX = 200  # the host's `note`: why the main conversation's figures are blank (#730)
 USAGE_ENGINE = ("words_sent", "messages_sent", "reference_bytes", "helpers_started")
 USAGE_MODEL_MAX = 80
-USAGE_RECORD = ("filed", "settings", "engine", "host")
+USAGE_RECORD = ("filed", "settings", "engine", "host", "prepared")
+USAGE_COPIES = ("as_sent", "typed", "mended")  # times.json `copies` (turn_copies.py, #705)
+USAGE_BANK = ("came", "missing")  # times.json `bank`: was it there to search while grading (#913)
+PREP_COST_FILE = "prep_cost.json"  # in next/: when the preparation began, its helpers' tokens
 USAGE_SETTINGS = ("usage", "claims_first", "helpers")
 
 
@@ -423,10 +429,20 @@ def usage_problems(rec, where="usage"):
     if eng is not None and not isinstance(eng, dict):
         out.append("%s.engine is not an object" % where)
     for k, v in (eng or {}).items() if isinstance(eng, dict) else ():
-        if k not in USAGE_ENGINE or not isinstance(v, dict):
+        if k == "bank":
+            if v not in USAGE_BANK:
+                out.append("%s.engine.bank is not %s" % (where, " or ".join(USAGE_BANK)))
+        elif k == "copies":
+            if not isinstance(v, dict) or not all(
+                x in USAGE_COPIES and _count(n) for x, n in v.items()
+            ):
+                out.append("%s.engine.copies holds what it should not" % where)
+        elif k not in USAGE_ENGINE or not isinstance(v, dict):
             out.append("%s.engine.%s is not a count per phase" % (where, k))
         elif not all(p in USAGE_PHASES and _count(n) for p, n in v.items()):
             out.append("%s.engine.%s holds a phase or count it should not" % (where, k))
+    if "prepared" in rec:
+        out += prep_cost_problems(rec["prepared"], where + ".prepared")
     sets = rec.get("settings")
     if "settings" in rec and not isinstance(sets, dict):
         out.append("%s.settings is not an object" % where)
@@ -438,6 +454,82 @@ def usage_problems(rec, where="usage"):
             if k not in USAGE_SETTINGS
         ]
     return out
+
+
+def prep_cost_problems(cost, where):
+    """What in a round's own preparation's cost ({"minutes", "helpers", "tokens"}, each optional and
+    a whole number) does not fit."""
+    if not isinstance(cost, dict):
+        return ["%s is not an object" % where]
+    return [
+        "%s.%s is not a whole number of minutes, helpers or tokens" % (where, k)
+        for k, v in cost.items()
+        if k not in ("minutes", "helpers", "tokens") or not _count(v)
+    ]
+
+
+def note_grading_bank(work):
+    """Whether the learner's repository was here to search while the round was graded (#913), in
+    times.json (`bank`: `came` once it is, `missing` until then), for the round's usage. Nothing for a
+    bank on the page or none. Never fails."""
+    try:
+        doc = read_times(work)
+        st, _ = current_ledger(work, work_info(work))
+        place = own_bank(st)
+        if not doc.get("session") or not place or place.kind == BANK_PAGE:
+            return
+        path = claims_bundle_path(work)
+        came = os.path.isfile(path) and bundle_header(path).get("place") == place.repo
+        if doc.get("bank") != "came" and doc.get("bank") != ("came" if came else "missing"):
+            doc["bank"] = "came" if came else "missing"
+            save_json(doc, os.path.join(work, TIMES_FILE))
+    except (CmeError, OSError, ValueError, TypeError, AttributeError):
+        return
+
+
+def note_prep_cost(work, helper_tokens=None, begin=False):
+    """A preparation's own cost (#913), in next/ beside its plan: when it began (`begin`: this call
+    planned it) and each finished helper's tokens by its id, given again replacing it. Kept there
+    because a session that only prepares has no round's times to note them in. Never fails."""
+    path = os.path.join(work, NEXT_DIR, PREP_COST_FILE)
+    try:
+        if begin:
+            doc = {"began": now_ts(), "helpers": {}}
+        elif helper_tokens and os.path.isfile(path):
+            doc = load_json(path)
+            doc["helpers"] = dict(doc["helpers"], **dict(helper_tokens))
+        else:
+            return
+        save_json(doc, path)
+    except (CmeError, OSError, ValueError, TypeError, KeyError):
+        return
+
+
+def prep_cost(folder):
+    """What the preparation in `folder` (next/) has cost by now, for the prepared round to carry:
+    {"minutes", "helpers", "tokens"}, the last two only with a figure given; None when not noted."""
+    try:
+        doc = load_json(os.path.join(folder, PREP_COST_FILE))
+        spent = parse_stamp(now_ts()) - parse_stamp(doc["began"])
+        out = {"minutes": max(0, int(round(spent.total_seconds() / 60)))}
+        figures = [n for n in doc["helpers"].values() if _count(n)]
+    except (CmeError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+    if figures:
+        out.update(helpers=len(figures), tokens=sum(figures))
+    return out
+
+
+def round_prep_cost(work, sid):
+    """What round `sid`, the one in the work folder, cost to prepare; None for a round written at the
+    session, another's, or one prepared by an engine that did not note it."""
+    try:
+        plan = load_json(os.path.join(work, PLAN_FILE))
+        made = plan.get("prepared") if plan.get("session_id") == sid else None
+        cost = (made or {}).get("cost") if (made or {}).get("used") else None
+    except (CmeError, OSError, ValueError, TypeError, AttributeError):
+        return None
+    return cost if cost and not prep_cost_problems(cost, "cost") else None
 
 
 def helper_id(phase, role, brief, again=False):
@@ -502,10 +594,11 @@ def note_turn_load(work, phase, nxt, words=None, helper_tokens=None):
 def usage_engine(times, sid):
     """The engine's part of a round's usage from its times.json `load`: {"words_sent",
     "messages_sent", "reference_bytes", "helpers_started"}, each {phase: n} for the phases with
-    any; None when the times are not this round's or noted nothing."""
-    load = times.get("load") if sid and times.get("session") == sid else None
-    if not isinstance(load, dict):
+    any, `copies` (messages filed from the app's copies, and typed) and `bank` (was it there to
+    search while grading); None when the times are not this round's or noted nothing."""
+    if not sid or times.get("session") != sid:
         return None
+    load = times.get("load") if isinstance(times.get("load"), dict) else {}
     out = {k: {} for k in USAGE_ENGINE}
     for ph in USAGE_PHASES:
         here = load.get(ph)
@@ -520,6 +613,9 @@ def usage_engine(times, sid):
         ):
             if _count(n) and n:
                 out[key][ph] = n
+    copies = times.get("copies") if isinstance(times.get("copies"), dict) else {}
+    out["copies"] = {k: copies[k] for k in USAGE_COPIES if _count(copies.get(k)) and copies[k]}
+    out["bank"] = times.get("bank") if times.get("bank") in USAGE_BANK else None
     out = {k: v for k, v in out.items() if v}
     return out or None
 
@@ -587,10 +683,11 @@ def merge_host(old, new):
     return out
 
 
-def round_usage(st, sess, times, today, host=None):
+def round_usage(st, sess, times, today, host=None, prepared=None):
     """File a round's usage on its session entry `sess`: the engine's part from `times` (kept as
     it was when the times are not this round's), the helpers' tokens noted there (#712), then
-    `host` merged over what was filed, the settings as first filed. Nothing is written when there
+    `host` merged over what was filed, the settings as first filed, and what the round itself cost to
+    prepare (`prepared`, round_prep_cost; the `preparation` phase is the next round's). Nothing is written when there
     is nothing to file. Returns the record or None."""
     old = sess.get("usage") if isinstance(sess.get("usage"), dict) else {}
     rec = dict(old)
@@ -602,7 +699,9 @@ def round_usage(st, sess, times, today, host=None):
         rec["host"] = merge_host(rec.get("host"), {"helpers": helpers})
     if host:
         rec["host"] = merge_host(rec.get("host"), host)
-    if not rec.get("engine") and not rec.get("host"):
+    if prepared:
+        rec["prepared"] = prepared
+    if not any(rec.get(k) for k in ("engine", "host", "prepared")):
         return None
     rec.setdefault("settings", usage_settings(st))
     rec["filed"] = iso(today)
@@ -636,7 +735,7 @@ def cmd_usage_note(args):
             "figures (%s) with --session ID, so that they are not filed on another round"
             % (sid, ", ".join(main_counts))
         )
-    rec = round_usage(st, sess, read_times(work), today, host)
+    rec = round_usage(st, sess, read_times(work), today, host, round_prep_cost(work, sid))
     if rec is None:
         die(
             "nothing to file for %s: give what the app reports with --usage, or run it in the "

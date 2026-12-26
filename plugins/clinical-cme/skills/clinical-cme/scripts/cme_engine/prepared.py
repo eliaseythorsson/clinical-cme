@@ -70,7 +70,7 @@ from .claims_format import (
 from .claims_search import claims_found_ok
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
-from .clock import read_times, stamp
+from .clock import prep_cost, read_times, stamp
 from .constants import (
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
@@ -465,6 +465,26 @@ def settled_by(texts):
     return {s: out[s] for s in ("bank",) + LADDER_STEPS + ("unrecorded",) if s in out}
 
 
+NEW_CLAIM_RE = re.compile(r"^###\s*\d+\.\s*[qc]c\d")  # the author's own ids (author_claims.md §2)
+WEB_PAGE_RE = re.compile(r"^[ \t>*_`-]*Source[ \t*_`]*:.*?(https?://[^\s<>)\]]+)", re.M | re.I)
+
+
+def settled_web(texts):
+    """What the claims settled on the web were (#914): `new` (written for this round), `bank_again` (a
+    bank claim read again on its page) and `pages`, the different pages their sources name. One page
+    settles many claims, so `pages` is what the web cost, and `settled_by`'s `web` is not."""
+    out, pages = {"new": 0, "bank_again": 0}, set()
+    for text in texts:
+        for block in claim_blocks(text):
+            if block_step(block) != "web":
+                continue
+            out["new" if NEW_CLAIM_RE.match(block.lstrip()) else "bank_again"] += 1
+            page = WEB_PAGE_RE.search(block)
+            if page:
+                pages.add(page.group(1).split("#")[0].rstrip("/.,;"))
+    return dict(out, pages=len(pages)) if out["new"] or out["bank_again"] else None
+
+
 # A claim settled on the web from a paper names it (issue #277; evidence_check.md §4):
 # `**Paper:** doi:<doi> | pmid:<pmid>; kind: RCT; journal: <name>; year: <yyyy>; author: <first
 # author's surname>; acronym: <trial's>; contradicts row: <row id or none>`, every part but an id
@@ -704,6 +724,9 @@ def cmd_finish_prepare(args):
     # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
     # engine that prepared them (kits_in_statement_form, ADR 0039)
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
+    cost = prep_cost(folder)
+    if cost:  # carried into the usage of the round once it is played (#913)
+        plan["prepared"]["cost"] = cost
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))

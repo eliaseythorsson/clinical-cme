@@ -572,6 +572,8 @@ def run(E, args):
     COPIES.after(E, args, now, nxt, kept)
     helper_ids(E, nxt, usage_phase(now))
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
+    if usage_phase(now) in ("questions", "case"):
+        E.note_grading_bank(work)
     if getattr(
         args, "helper_tokens", None
     ):  # the helpers that finished (#712), by the phase given in
@@ -2804,6 +2806,8 @@ def run_prepare(E, args):
             )
     flags = ledger_flags(E, work)
     ph = read_prep_phase(E, work, flags["helpers"])
+    # its own cost (#913), before the step that may stash the round with it
+    E.note_prep_cost(work, getattr(args, "helper_tokens", None))
     nxt = prep_step(E, args, ph, flags)
     now = read_prep_phase(E, work, flags["helpers"])
     if now in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING) and nxt.get("then") != "done":
@@ -2865,6 +2869,7 @@ def planning(E, args, flags):
     for name in E.PREPARED_FILES + (
         PREP_LINT,
         PREP_MARK,
+        E.PREP_COST_FILE,
         E.CLAIMS_PLAN_FILE,
         E.CLAIMS_FOUND_FILE,
         E.LIBRARY_REACH,
@@ -2897,6 +2902,7 @@ def planning(E, args, flags):
             ]
             nxt["send"] = "only the line in `say`"
         return nxt
+    E.note_prep_cost(work, begin=True)
     nxt = {
         "result": {
             k: out.get(k) for k in ("items", "mcqs", "focused", "case", "session_id") if k in out

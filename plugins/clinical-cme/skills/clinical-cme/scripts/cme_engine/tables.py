@@ -408,7 +408,7 @@ COMMANDS = (
         "the "
         "output), and the words of each part of the feedback as sent with those an earlier part "
         "of the same message said (`feedback_words`, there too; ADR 0040), and there too "
-        "`prepared_words` and `settled_by` (counts; #718, #551). "
+        "`prepared_words`, `settled_by` and, claims first, `settled_web` (counts; #718, #551, #914). "
         "The cards of the items graded leave the kits for the session document (`cards`, "
         "`standards_cards.md` rule 13; `round_forms.md` §2) only when the checker verified them (a "
         "`verified` line in "
@@ -1137,7 +1137,10 @@ COMMANDS = (
         "it) and prints `bank`: `ok`, `empty`, `unreachable` or `public`.",
     ),
     (
-        "`claims-search --work W --find WORDS… [--item N] [--subtopic S] \\| --index \\| --used ID WHY…`",
+        (
+            "`claims-search --work W --find WORDS… \\| --fact SENTENCE… [--item N] [--subtopic S] \\| "
+            "--index \\| --used ID WHY…`"
+        ),
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
         "ADR 0045; `claims_search.md`). The subject list (`templates/subjects.json`) gives each "
@@ -1150,7 +1153,9 @@ COMMANDS = (
         "stands), `lacks` (parts of the search it does not hold) and, when contested, a `note`: to "
         "be read again; or `say`: the bank holds nothing in use on it. `same_words`: so many more "
         "say the same in the same words as two of those given; `passed_over`: so many are in a form "
-        "this version does not read. Never a withdrawn or lapsed "
+        "this version does not read. `--fact` (#914): one fact as a sentence, at most 500 characters, looked "
+        "for by all its words, each by its rarity: `fact`, `found`, at most four `claims` that hold much of it, "
+        "`lacks` the rarest words each does not hold, and `say`. Never a withdrawn or lapsed "
         "claim. The same bank and words give the same claims in the same order. With `--item N`, "
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
@@ -1281,7 +1286,8 @@ COMMANDS = (
         "pieces only) and to its last, each with its number of rounds; the pace; the hint); "
         "`positions`, the notes in force with their topic's "
         "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
-        "`by_settings`, `note`: what is and is not counted; null with none); `hidden_retests`, "
+        "`by_settings`, with what the rounds cost to prepare, messages copied and whether the bank came "
+        "(#913), `note`: what is and is not counted; null with none); `hidden_retests`, "
         "totals for the progress review alone (`line`: below `minimum`, no scores); `guidelines`, "
         "what the guideline tags' check records "
         "say "
@@ -1659,7 +1665,8 @@ WORK_FILES = (
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the "
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
-        "asked for), `claims` (`claims_plan.json`, the items' claims from the bank, #401; "
+        "asked for; `prep_cost.json`: when it began and its helpers' tokens, #913), `claims` "
+        "(`claims_plan.json`, the items' claims from the bank, #401; "
         "`claims-search`: `claims_found.json`, #801; "
         "`cards_signed.json`, #711), `cards_to_read.jsonl` and the checker's `cards_read.jsonl` "
         "(#773; at a session in `W/`), "
@@ -1694,7 +1701,7 @@ WORK_FILES = (
         "`times.json`",
         "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step happened "
         "(§6.2); `turn` through them, `end_round` when the learner ended the round (`turn "
-        "--label end-round`) and `load` (§1.3), `copies`",
+        "--label end-round`) and `load` (§1.3), `copies`, `bank`",
         "`save`, `close`, `usage-note`",
     ),
     (

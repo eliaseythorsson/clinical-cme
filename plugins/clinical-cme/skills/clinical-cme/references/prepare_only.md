@@ -19,6 +19,8 @@ The learner is not there: ask nothing, and never write anything about the round'
    `--replace` (issue #390). The round prepared stays in the store until the new one is
    published over it, so it is not lost if the preparation stops; say nothing of its content.
 3. Act on each `next` as `preparing.md` §2 says, `turn --prepare` again until `then` is `done`.
+   Give each finished helper's tokens to the next call, `--helper-tokens ID=N` (`id` from
+   `next.helpers`): the round carries what it cost.
    Publish its `files` pinned to the version you read; if the store changed in between, stop: a
    round is being played.
 4. Reply with the line in `next.say` ("Next round prepared.", or that a round is already

@@ -68,6 +68,7 @@ from .clock import (
     measured_time,
     part_keys,
     read_times,
+    round_prep_cost,
     round_usage,
     stamp,
     stamp_time,
@@ -125,6 +126,7 @@ from .prepared import (
     round_paper_notes,
     round_submission,
     settled_by,
+    settled_web,
 )
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
@@ -978,16 +980,20 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
 
 def _measured_parts(doc, work, adapted, warnings):
     """Two counts for the choice of how rounds are prepared (issues #718, #551), in the session
-    document only: `prepared_words` and `settled_by`. A fault in them never stops a save, and is
+    document only: `prepared_words`, `settled_by` and `settled_web`. A fault in them never stops a save, and is
     said: a missing count would look like a round without a draft."""
     try:
         words = prepared_words(work, adapted)
         if words:
             doc["prepared_words"] = words
         paths = [in_work(work, name) for name in EVIDENCE_FOR.values()]
-        steps = settled_by(read_text(p) for p in paths if p)
+        texts = [read_text(p) for p in paths if p]
+        steps = settled_by(texts)
         if steps:
             doc["settled_by"] = steps
+        web = settled_web(texts)
+        if web and (web["new"] or "bank" in steps):  # claims first alone: others have no such ids
+            doc["settled_web"] = web
     except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
         warnings.append(
             "how much of the prepared text was sent, or what settled the claims, was not counted "
@@ -1180,7 +1186,7 @@ def cmd_close(args):
     if sess is not None:  # the round's usage as it stands at the close (issue #669)
         if isinstance(filed, dict):
             sess["usage"] = filed
-        round_usage(st, sess, times, today)
+        round_usage(st, sess, times, today, prepared=round_prep_cost(work, sid))
     md_b = _part_b(work)
     doc = _reflected_session_doc(work, info, sid)
     # the podcast sources are asked for once, in the first Listening section: what the learner

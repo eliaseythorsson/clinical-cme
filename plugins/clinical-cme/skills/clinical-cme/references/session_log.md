@@ -63,8 +63,8 @@ sent (`questions_feedback`, `feedback`), its parts as `{"part", "words", "repeat
 `repeated` the words of the part's sentences that an earlier part of the same message already
 said. `save` warns from four such sentences in a message; nothing is cut by it. And, counts for
 the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
-`settled_by` (the round's claims by what settled each; `bank`: a bank claim not read again). And,
-claims first, `claims_used` (#803): `other_branches`, how many claims of the bank from other
+`settled_by` (claims by what settled each; `bank`: not read again); claims first,
+`settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims of the bank from other
 branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
 parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
 `searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`).

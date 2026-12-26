@@ -360,7 +360,7 @@ def snapshot(w):
     for top in ("publish", "next"):
         for folder, _, names in os.walk(w.p(top)):
             for n in names:
-                if n == "turn_prepare.json":
+                if n in ("turn_prepare.json", "prep_cost.json"):  # `turn`'s own
                     continue
                 path = os.path.join(folder, n)
                 with open(path, encoding="utf-8") as fh:
@@ -369,6 +369,9 @@ def snapshot(w):
                     doc = json.loads(text)
                     if isinstance(doc, dict):
                         doc.pop("applied_steps", None)
+                        if doc.get("payload"):  # what it cost only `turn` can note (#913)
+                            doc["payload"] = load_engine().unpack(doc["payload"])
+                            doc["payload"]["plan"]["prepared"].pop("cost", None)
                         doc = json.loads(json.dumps(doc).replace(w.path, "W"))
                     text = doc
                 elif isinstance(text, str):

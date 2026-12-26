@@ -416,7 +416,7 @@ READING_LOAD = (
     ("Request: the claims bank exported or moved", ("claims_bank_move.md",), 2250),
     ("Setup, or after a close: a page set up for signing", ("signing_setup.md",), 3800),
     ("Lookup: a session entry", ("state_session.md",), 6250),
-    ("Lookup: a round's usage record", ("state_usage.md",), 3000),
+    ("Lookup: a round's usage record", ("state_usage.md",), 3750),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review, check-in only",
