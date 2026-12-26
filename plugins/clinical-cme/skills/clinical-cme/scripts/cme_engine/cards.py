@@ -2740,7 +2740,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.7.2"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.2">
+DECK_VERSION = "1.7.3"  # templates/deck.html carries <meta name="cme-deck-version" content="1.7.3">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
 DECK_SESSIONS_KEPT = (

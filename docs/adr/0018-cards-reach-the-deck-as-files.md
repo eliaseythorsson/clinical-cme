@@ -29,7 +29,8 @@ page's **Review cards (~N due as of <date>)** button.
   the count is then this round's new cards up to the day's limit.
 - **The scheduler lives in the page.** FSRS-5 with its default weights, target retention 0.9,
   Again / Hard / Good / Easy, 15 new cards a day, a gap's cards first; Again brings a card back
-  the same day (FSRS-5's same-day stability), the others give at least a day, Hard < Good < Easy.
+  the same day, after every other card of the day (FSRS-5's same-day stability), the others give
+  at least a day, Hard < Good < Easy.
   Each card holds its own state and its review log (`[date, rating, elapsed days, interval]`),
   one `db` document per card, well inside the store's limits. The engine never schedules cards.
 - **A round's cards are owed until a close sends them.** `save` marks a page-store round that

@@ -133,6 +133,7 @@
   let today = F.today();
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
+  const failedNow = [];     // the ids of the cards rated Again in this sitting, in order (DeckCore.queue)
   let marks = new Map(), figTarget = null, figBusy = false;                // #207
   const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
@@ -532,6 +533,7 @@
     const card = cur, next = rated(card, e);
     ratings.push(e); keepCopy(e);
     take(next);
+    if (g === 1) failedNow.push(card.id);
     last = {e, card, next, on: today};
     ratedOn[today] = (ratedOn[today] || 0) + 1;
     status("");
@@ -589,7 +591,7 @@
   function inWords(){ $("only-say").textContent = filterTag ? `Only ${label(filterTag)}.` : ""; $("cram-tag").textContent = cramList ? label(cramTag) : ""; }
   // The next card of the day, or `card`; none left: the end of the day.
   function showCard(card){
-    q = DeckCore.queue(cards, today, set, {tag: filterTag});
+    q = DeckCore.queue(cards, today, set, {tag: filterTag, failed: failedNow});
     renderComforts();
     $("cram-bar").hidden = !cramList; $("only").hidden = !!cramList || !filterTag;
     inWords();

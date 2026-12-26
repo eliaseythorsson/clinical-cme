@@ -5,6 +5,12 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.2.2
+
+- **A card you rate Again comes back at the end of the day's cards**, after the new ones too. Before, it could be
+  the very next card. Several such cards take turns; one comes back at once only when no other card is left.
+  The older flashcard page does the same (deck 1.7.3).
+
 ## Page update 6.2.1
 
 - The link to the inbox of the shared claims bank is gone, as that bank is (#839). It was only ever shown to its owner.

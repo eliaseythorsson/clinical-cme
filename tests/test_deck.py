@@ -286,15 +286,32 @@ def test_new_cards_already_started_today_count_against_the_days_allowance(tmp_pa
       cards[0] = DeckCore.review(cards[0], 3, "2026-11-28", set);
       cards[1] = DeckCore.review(cards[1], 1, "2026-11-28", set);
       const q = DeckCore.queue(cards, "2026-11-28", set);
-      [q.length, q.filter(DeckCore.isNew).length, q[q.length - 1].id === cards[1].id || q[0].id === cards[1].id,
+      [q.length, q.filter(DeckCore.isNew).length, q[q.length - 1].id === cards[1].id,
        cards[1].log, cards[1].state]"""
         % json.dumps([round_card(n) for n in range(6)]),
     )
     length, new, again_in_queue, log, state = out
-    assert (
-        new == 1 and length == 2 and again_in_queue
-    )  # 3 a day, 2 begun; the failed one comes back today
+    # 3 a day, 2 begun; the failed one comes back today, after the new one
+    assert new == 1 and length == 2 and again_in_queue
     assert log == [["2026-11-28", 1, 0, 0]] and state == "learning"
+
+
+def test_failed_cards_come_last_the_one_failed_longest_ago_first(tmp_path):
+    out = core(
+        tmp_path,
+        """
+      const set = DeckCore.settings(null), day = "2026-11-28";
+      const all = %s.map((c, n) => DeckCore.fromRound(c, "2026-11-20", n)).sort((a, b) => a.id < b.id ? -1 : 1);
+      const failed = all.slice(0, 3).map(c => DeckCore.review(c, 1, day, set));
+      const twice = [DeckCore.review(failed[0], 1, day, set), failed[1], failed[2]];
+      const at = (cards, opts) => DeckCore.queue(cards.concat(all[3]), day, set, opts)
+        .map(c => all.findIndex(x => x.id === c.id));
+      [at(failed, {failed: [1, 2, 0].map(n => all[n].id)}), at(failed, {failed: [0, 1, 0].map(n => all[n].id)}),
+       at(failed), at(twice)]"""
+        % json.dumps([round_card(n) for n in range(4)]),
+    )
+    # in the order given in this sitting (before it: first); without one, the fewest looks today first
+    assert out == [[3, 1, 2, 0], [3, 2, 1, 0], [3, 0, 1, 2], [3, 1, 2, 0]]
 
 
 def test_the_summary_is_counts_only_and_merging_a_card_twice_adds_nothing(tmp_path):

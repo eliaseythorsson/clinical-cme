@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.7.2">
+<meta name="cme-deck-version" content="1.7.3">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -346,7 +346,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.7.2";
+  const VERSION = "1.7.3";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -596,13 +596,17 @@ var DeckCore = (function(){
   // cards from a gap first, then the rounds' cards, then the cards from past rounds (#110's
   // backfill, whenever it was run), each in the order they were released. `opts.tag` keeps one tag
   // (#107's filter and cram use it).
+  // A card failed today (Again) comes after all of them, the new ones too, so it is the next card only
+  // when no other is left. Of several, the one failed longest ago first: by `opts.failed`, the ids in the
+  // order they were failed in this sitting; a card not in it was failed before, fewest looks today first.
   function queue(cards, today, set, opts){
     const o = opts || {};
     const pool = cards.filter(c => active(c) && (!o.tag || (c.tags || []).includes(o.tag)));
-    // a card failed today (Again) comes back after the others
-    const due = pool.filter(c => !isNew(c) && c.due && c.due <= today)
-                    .sort((a, b) => (a.last === today) - (b.last === today) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0)
-                                    || (a.id < b.id ? -1 : 1));
+    const byDue = (a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.id < b.id ? -1 : 1);
+    const due = pool.filter(c => !isNew(c) && c.due && c.due <= today).sort(byDue);
+    const turn = (c) => (o.failed || []).lastIndexOf(c.id);
+    const looks = (c) => (Array.isArray(c.log) ? c.log : []).filter(r => r[0] === today).length;
+    const again = due.filter(c => c.last === today).sort((a, b) => turn(a) - turn(b) || looks(a) - looks(b) || byDue(a, b));
     const left = Math.max(0, set.new_per_day - newDoneOn(cards, today));
     const fresh = pool.filter(isNew).sort((a, b) =>
       (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
@@ -626,7 +630,8 @@ var DeckCore = (function(){
       taken.add(g);
       return true;
     };
-    return due.filter(free).concat(fresh.filter(free).slice(0, left));
+    const first = due.filter(c => c.last !== today).filter(free), later = again.filter(free);
+    return first.concat(fresh.filter(free).slice(0, left), later);
   }
   // The card after rating g today, with the review in its log: [date, rating, elapsed days, interval]
   function review(card, g, today, set){
@@ -1485,6 +1490,7 @@ var DeckSigning = (function(){
   const read = new Map();                                                  // card id → the card as last read from the database or written there
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
+  const failedNow = [];     // the ids of the cards rated Again in this sitting, in order (DeckCore.queue)
   let marks = new Map(), figTarget = null, figBusy = false;               // #207
   const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
@@ -1505,7 +1511,7 @@ var DeckSigning = (function(){
   }
   function showCard(){
     if (cramList) return showCram();
-    q = DeckCore.queue(cards, today, set, {tag: filterTag});
+    q = DeckCore.queue(cards, today, set, {tag: filterTag, failed: failedNow});
     counts();
     renderComforts();
     cur = q[0] || null;
@@ -1601,7 +1607,7 @@ var DeckSigning = (function(){
     today = localDay();          // a review after midnight counts on the new day
     const next = DeckCore.review(cur, g, today, set);
     try {
-      if (await putAll([next], {whole: true})) movedOn(); else status("");
+      if (await putAll([next], {whole: true})) movedOn(); else { status(""); if (g === 1) failedNow.push(next.id); }
     } catch (e) {
       status("Could not save this review. Check the connection and rate it again.", true);
     } finally { busy = false; }

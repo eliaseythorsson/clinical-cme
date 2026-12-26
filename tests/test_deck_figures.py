@@ -269,7 +269,7 @@ def test_a_picture_added_this_visit_shows_on_the_back_at_once(tmp_path):
     again = run(
         tmp_path,
         db_of(a, b, **image_marked(a)),
-        actions=["show-answer", "rate-1", "show-answer", "rate-3", "show-answer"],
+        actions=["show-answer", "rate-3", "show-answer", "rate-1", "show-answer"],  # b, a, a
     )
     assert not again["ids"]["back"]["hidden"]
     assert not again["ids"]["figure-img"]["hidden"] and again["ids"]["figure-img"]["src"] == SMALL
