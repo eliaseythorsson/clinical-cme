@@ -344,8 +344,11 @@ def _usage_row(s):
         "date": s.get("date"),
         "items": len(s.get("items") or []),
         "settings": u.get("settings"),
-        "engine": {k: sum(v.values()) for k, v in eng.items() if isinstance(v, dict)},
+        "engine": {k: sum(v.values()) for k, v in eng.items() if k in USAGE_ENGINE},
     }
+    row.update({k: eng[k] for k in ("copies", "bank") if k in eng})
+    if u.get("prepared"):
+        row["prepared"] = u["prepared"]
     host = u.get("host") or {}
     if host:
         row["host"] = {k: host[k] for k in USAGE_COUNTS + ("model",) if k in host}
@@ -385,6 +388,16 @@ def usage_stats(st):
             v = [r["host"][k] for r in rs if k in (r.get("host") or {})]
             if v:
                 med["host_" + k] = median(v)
+        for k in ("minutes", "tokens"):  # what the rounds themselves cost to prepare (#913)
+            v = [r["prepared"][k] for r in rs if k in (r.get("prepared") or {})]
+            if v:
+                med["prepared_" + k] = median(v)
+        v = [r["copies"].get("as_sent", 0) for r in rs if r.get("copies")]
+        if v:
+            med["messages_copied"] = median(v)
+        v = [r["bank"] == "came" for r in rs if r.get("bank")]
+        if v:
+            med["bank_came"] = "%d of %d" % (sum(v), len(v))
         by[name] = med
     return {
         "rounds": len(rows),

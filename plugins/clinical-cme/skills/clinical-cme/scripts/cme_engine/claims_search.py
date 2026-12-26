@@ -390,6 +390,47 @@ def search_claims(bank, parts, prefer=None):
     ]
 
 
+# A fact given as a sentence (`--fact`, #914) is looked for by all its words, not by its subject: the
+# author asks whether the bank holds it before a page is read for it, and a few words of a subject
+# find too much where a sub-topic has hundreds of claims (99 searches for one round, and the facts
+# of a guideline the bank holds were read on the web again). Each word counts by its rarity; a claim
+# that holds FACT_SHARE of the fact's weight is given, the most first, then the sub-topic's own.
+# `lacks`: the rarest words it does not hold, as it may be on another drug or patient.
+
+FACT_TOP = 4
+FACT_CHARS_MAX = 500
+FACT_SHARE = 0.4
+FACT_LACKS = 4
+FACT_RARE = 5  # held by fewer than one claim in sixteen or so (a bit length)
+
+
+def search_fact(bank, text, prefer=None):
+    """(how many claims hold much of the fact `text`, the best of them: [(number, the rarest of its
+    words that it lacks)])."""
+    words, said = {}, {}  # {stem: the word as the index folds it}, {that: as it was written}
+    for raw in re.findall(r"[^\s;,()]+", text):
+        for w in _folded(raw):
+            if w not in SEARCH_STOP and (len(w) > 1 or w.isdigit()):
+                words.setdefault(fts_words(w)[0], w)
+                said.setdefault(w, raw.strip(".:?!'\"").lower())
+    held = {w: bank.holding("says", [(w,)]) for w in words.values()}
+    worth = {w: (bank.total // max(1, len(some))).bit_length() for w, some in held.items()}
+    scores = {}
+    for w, some in held.items():
+        for n in some:
+            scores[n] = scores.get(n, 0) + worth[w]
+    least = FACT_SHARE * sum(worth.values())
+    prefer = bank.sub_names.index(prefer) if prefer in bank.sub_names else None
+    best = sorted(
+        (n for n, s in scores.items() if s >= least),
+        key=lambda n: (-scores[n], bank.sub_of[n] != prefer, n),
+    )
+    rare = sorted((w for w in worth if worth[w] >= FACT_RARE), key=lambda w: (-worth[w], w))
+    return len(best), [
+        (n, [said[w] for w in rare if n not in held[w]][:FACT_LACKS]) for n in best[:SEARCH_POOL]
+    ]
+
+
 # the signs that turn a statement round, which its words do not show: `< 30` and `> 30`, `-5`, `HLA+`
 SAME_SIGNS_RE = re.compile(
     r"[<>\u2264\u2265=\u00b1]|(?<![\w)])[-\u2212+](?=\s?\d)|(?<=\w)[-\u2212+](?!\w)"
@@ -479,6 +520,11 @@ CLAIMS_SEARCH_GONE = (
     "write nothing on it"
 )
 CLAIMS_SEARCH_NOTHING = "the bank holds nothing in use on this: go on to the web"
+CLAIMS_SEARCH_FACT = (
+    "when one of these says it of the same patients, drug and setting, and may do what you need "
+    "(`uses`, `if_confirmed`), cite it and read no page for it; `lacks`: words it does not hold. "
+    "None does: go on to the web"
+)
 CLAIMS_SEARCH_UNREAD = "the bank holds %d on this in a form this plugin does not read (an update may): go on to the web"
 
 
@@ -767,20 +813,28 @@ def cmd_claims_search(args):
     began = time.monotonic()
     work, info = job(args)
     if args.used:
-        if args.find or args.item is not None or args.index:
+        if args.find or args.fact or args.item is not None or args.index:
             die("--used goes alone: it notes claims that a search while grading gave")
         _note_used(work, args.used)
         return
     st, _ = current_ledger(work, info)
     texts = [" ".join(t.split()) for t in args.find or []]
+    facts = [" ".join(t.split()) for t in args.fact or []]
+    asked = [(t, False) for t in texts] + [(t, True) for t in facts]
+    texts += facts
     if args.index and not texts:
         pass  # only the index: `claims_bundle_line` asks for it once the bundle has come
     elif not texts or not all(texts):
-        die("claims-search takes --find 'a few words', once for each thing looked for")
-    if len(texts) > SEARCHES_MAX or any(len(t) > SEARCH_WORDS_MAX for t in texts):
         die(
-            "claims-search: at most %d searches in a call, each at most %d characters"
-            % (SEARCHES_MAX, SEARCH_WORDS_MAX)
+            "claims-search takes --find 'a few words', once for each thing looked for, or --fact 'a "
+            "sentence', once for each fact"
+        )
+    if len(texts) > SEARCHES_MAX or any(
+        len(t) > (FACT_CHARS_MAX if fact else SEARCH_WORDS_MAX) for t, fact in asked
+    ):
+        die(
+            "claims-search: at most %d searches in a call, each at most %d characters (a fact %d)"
+            % (SEARCHES_MAX, SEARCH_WORDS_MAX, FACT_CHARS_MAX)
         )
     folder, slot, own, subtopic, rnd, secret = None, None, {}, None, None, None
     aside = _read_differently(work) if args.item is None else set()
@@ -797,13 +851,17 @@ def cmd_claims_search(args):
         each, claims in a form not read, claims that say the same)], {id: entry} for the found
         file)."""
         got, fresh = [], {}
-        for text in texts:
-            parts = search_parts(text, index)
-            total, rows = search_claims(bank, parts, args.subtopic or subtopic)
+        for text, fact in asked:
+            if fact:
+                parts = []
+                total, rows = search_fact(bank, text, args.subtopic or subtopic)
+            else:
+                parts = search_parts(text, index)
+                total, rows = search_claims(bank, parts, args.subtopic or subtopic)
             pool, unread, same = search_pool(bank, rows, aside)
             lacks = {c["id"]: missing for c, missing in pool}
             best = _judge(bank, [c for c, _ in pool], work, st, rnd, today_from(args))
-            best = best[:SEARCH_TOP]
+            best = best[: FACT_TOP if fact else SEARCH_TOP]
             given = [_search_entry(*x, lacks[x[0]["id"]], own.get(x[0]["id"])) for x in best]
             if not folder:  # while grading: as the feedback names it
                 for x, entry in zip(best, given):
@@ -860,20 +918,20 @@ def cmd_claims_search(args):
     out = {"ok": True, "bank": version}
     out["how"] = CLAIMS_SEARCH_HOW_ITEM if folder else CLAIMS_SEARCH_HOW
     out["searches"] = []
-    for text, parts, total, given, unread, same in got:
-        one = {
-            "find": text,
-            "subjects": [x for p in parts for x in p["labels"]],
-            "words": [p["name"] for p in parts if not p["labels"]],
-            "found": total if given else 0,
-            "claims": given,
-        }
+    for (_, fact), (text, parts, total, given, unread, same) in zip(asked, got):
+        one = {"fact" if fact else "find": text}
+        if not fact:
+            one["subjects"] = [x for p in parts for x in p["labels"]]
+            one["words"] = [p["name"] for p in parts if not p["labels"]]
+        one.update(found=total if given else 0, claims=given)
         if same:
             one["same_words"] = same
         if unread:
             one["passed_over"] = unread
         if not given:
             one["say"] = CLAIMS_SEARCH_UNREAD % unread if unread else CLAIMS_SEARCH_NOTHING
+        elif fact:
+            one["say"] = CLAIMS_SEARCH_FACT
         out["searches"].append(one)
     if folder:  # the plan's own claims stand in its file already
         fresh = {cid: entry for cid, entry in fresh.items() if cid not in own}
@@ -891,7 +949,8 @@ def cmd_claims_search(args):
             "bank": version["version"],
             "ms": int((time.monotonic() - began) * 1000),
             "searches": [
-                {"find": o["find"], "ids": [c["id"] for c in o["claims"]]} for o in out["searches"]
+                {"find": o.get("find") or o["fact"], "ids": [c["id"] for c in o["claims"]]}
+                for o in out["searches"]
             ],
             "claims": {
                 c["id"]: {

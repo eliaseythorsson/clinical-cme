@@ -36,6 +36,12 @@ Two kinds of figure, never added together.
 - The phases: `start` (the plan and the first message), `questions` (their marking and
   feedback), `case`, `close` (the save, the reflection, the close) and `preparation` (the next
   round, prepared after the close).
+- In `engine` too (#913): `copies` (`as_sent`, `typed`, `mended`: messages filed from the app's
+  copies, and typed) and `bank` (`came` or `missing`: a claims bank in a repository, to search while
+  grading).
+- `prepared`: what **this** round cost to prepare, `minutes` and its `helpers`' number and `tokens`,
+  noted by `turn --prepare` in `next/prep_cost.json` and carried in the prepared round, an overnight
+  one too. The phase `preparation` is the next round's: never add the two.
 - `settings`: the usage preset, `claims_first` and `helpers` when first filed (`stats`
   `usage` compares by them).
 

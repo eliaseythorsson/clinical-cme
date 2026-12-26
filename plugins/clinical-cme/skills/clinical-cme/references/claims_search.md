@@ -32,7 +32,14 @@ After choosing the case, and for a focused question that has any, before any web
    shown the same way. Use no claim beyond its patients and setting.
 3. `no_longer` in an answer: claims an earlier search gave that the bank has since taken back. Take
    each out of what you have written.
-4. Fetch from the web only what neither the item's claims nor the bank hold.
+4. **Before you read a page for a fact, ask whether the bank holds it**: `claims-search … --item N
+   --fact '<the drug or test> in <these patients> <does what>'`, the fact as
+   one sentence with its patients and drug, without the figure you do not know; up to 12 in a call.
+   Do it for the item's own sub-topic too: the plan offers the best 20 of what may be hundreds. A
+   claim given that says it, of the same patients, drug and setting: cite it and read no page.
+   `lacks` names the rarest words it does not hold: a drug among them is another drug. Only a card
+   on one of several figures still takes a claim of its own (`author_claims.md` §1).
+5. Fetch from the web only what neither the item's claims nor the bank hold.
 
 An item with no claims of its own, or too few on its point, is searched for too.
 

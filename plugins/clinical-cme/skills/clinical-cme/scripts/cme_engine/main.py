@@ -690,6 +690,7 @@ def build_parser():
     s.add_argument("--fetched", action="store_true")
     s = command("claims-search", cmd_claims_search)
     s.add_argument("--find", action="append")
+    s.add_argument("--fact", action="append")
     s.add_argument("--item", type=int)
     s.add_argument("--plan")
     s.add_argument("--subjects")
