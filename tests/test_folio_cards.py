@@ -117,7 +117,9 @@ def test_what_a_rating_says(tmp_path, g, said):
 AGAIN = ["c-show-answer", "c-rate-1"]
 
 
-@pytest.mark.parametrize("others", [(due(2), due(3)), (new(2), new(3)), (due(2), new(3))])
+@pytest.mark.parametrize(
+    "others", [(due(2), due(3)), (new(2), dict(new(3), n=1)), (due(2), new(3))]
+)
 def test_a_card_failed_comes_back_after_every_other_card_of_the_day(tmp_path, others):
     """New cards too: with only those left, the card just failed was the next one."""
     cards = db_of(due(1), *others)
