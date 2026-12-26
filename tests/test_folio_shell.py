@@ -197,7 +197,7 @@ def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.2.1">' in html
+    assert '<meta name="cme-page-version" content="6.2.2">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 

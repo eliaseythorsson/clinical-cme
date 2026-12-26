@@ -5,7 +5,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.7.2";
+  const VERSION = "1.7.3";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -257,13 +257,17 @@ var DeckCore = (function(){
   // cards from a gap first, then the rounds' cards, then the cards from past rounds (#110's
   // backfill, whenever it was run), each in the order they were released. `opts.tag` keeps one tag
   // (#107's filter and cram use it).
+  // A card failed today (Again) comes after all of them, the new ones too, so it is the next card only
+  // when no other is left. Of several, the one failed longest ago first: by `opts.failed`, the ids in the
+  // order they were failed in this sitting; a card not in it was failed before, fewest looks today first.
   function queue(cards, today, set, opts){
     const o = opts || {};
     const pool = cards.filter(c => active(c) && (!o.tag || (c.tags || []).includes(o.tag)));
-    // a card failed today (Again) comes back after the others
-    const due = pool.filter(c => !isNew(c) && c.due && c.due <= today)
-                    .sort((a, b) => (a.last === today) - (b.last === today) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0)
-                                    || (a.id < b.id ? -1 : 1));
+    const byDue = (a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.id < b.id ? -1 : 1);
+    const due = pool.filter(c => !isNew(c) && c.due && c.due <= today).sort(byDue);
+    const turn = (c) => (o.failed || []).lastIndexOf(c.id);
+    const looks = (c) => (Array.isArray(c.log) ? c.log : []).filter(r => r[0] === today).length;
+    const again = due.filter(c => c.last === today).sort((a, b) => turn(a) - turn(b) || looks(a) - looks(b) || byDue(a, b));
     const left = Math.max(0, set.new_per_day - newDoneOn(cards, today));
     const fresh = pool.filter(isNew).sort((a, b) =>
       (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
@@ -287,7 +291,8 @@ var DeckCore = (function(){
       taken.add(g);
       return true;
     };
-    return due.filter(free).concat(fresh.filter(free).slice(0, left));
+    const first = due.filter(c => c.last !== today).filter(free), later = again.filter(free);
+    return first.concat(fresh.filter(free).slice(0, left), later);
   }
   // The card after rating g today, with the review in its log: [date, rating, elapsed days, interval]
   function review(card, g, today, set){

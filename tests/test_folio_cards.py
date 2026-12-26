@@ -5,6 +5,7 @@ states before there are cards. What the old deck page did is tested on Folio by 
 two devices on a bad connection by test_folio_cards_devices.py, the chain by test_folio_chain.py."""
 
 import json
+import re
 
 import pytest
 
@@ -111,6 +112,38 @@ def test_a_rating_says_when_the_card_is_back_and_can_be_taken_back(tmp_path):
 def test_what_a_rating_says(tmp_path, g, said):
     out = opened(tmp_path, db_of(new(1), new(2)), ["c-show-answer", "c-rate-%d" % g])
     assert out.seen("c-rated").startswith(said)
+
+
+AGAIN = ["c-show-answer", "c-rate-1"]
+
+
+@pytest.mark.parametrize("others", [(due(2), due(3)), (new(2), new(3)), (due(2), new(3))])
+def test_a_card_failed_comes_back_after_every_other_card_of_the_day(tmp_path, others):
+    """New cards too: with only those left, the card just failed was the next one."""
+    cards = db_of(due(1), *others)
+    for n, shown in ((0, "2 mg"), (1, "3 mg"), (2, "1 mg")):
+        out = opened(tmp_path, cards, [*AGAIN, *RATE * n, "c-show-answer"])
+        assert shown in out.seen("c-cloze"), n
+
+
+def test_failed_cards_take_turns_and_only_the_last_one_comes_at_once(tmp_path):
+    # by id alone, the card just failed could be the next one again
+    cards = sorted((due(1), due(2), due(3)), key=lambda c: c["id"], reverse=True)
+    cards = [dict(c, due="2026-12-%d" % (15 + n)) for n, c in enumerate(cards)]
+    names = [re.search(r"\d+ mg", c["cloze"]).group() for c in cards]
+    for n in range(1, 8):
+        out = opened(tmp_path, db_of(*cards), [*AGAIN * n, "c-show-answer"])
+        assert names[n % 3] in out.seen("c-cloze"), n
+    out = opened(tmp_path, db_of(due(1)), [*AGAIN * 2, "c-show-answer"])
+    assert "1 mg" in out.seen("c-cloze") and out.seen("c-left") == "1 left"
+
+
+def test_a_failed_card_waits_its_turn_when_the_page_is_opened_anew(tmp_path):
+    out = opened(tmp_path, db_of(due(1), new(2)), AGAIN)
+    out = opened(
+        tmp_path, {k: v for k, v in out["db"].items() if k.startswith("cards/")}, ["c-show-answer"]
+    )
+    assert "2 mg" in out.seen("c-cloze")
 
 
 @pytest.mark.parametrize(
