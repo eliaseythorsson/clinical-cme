@@ -42,7 +42,9 @@ class Clock(Timed):
                 self.cmd("start", *w, "--store", self.store(), *t)
                 self.write("sealed_questions.md", SEALED_QUESTIONS)
                 self.write("sealed_case.md", SEALED_CASE)
-                self.write("round.json", ROUND)
+                self.write(
+                    "round.json", dict(ROUND, log_id=self.read_json("times.json")["session"])
+                )
             elif kind == "present":
                 self.run("present", *w, "--block", part, *t)
             elif kind == "sent":
@@ -140,6 +142,22 @@ def test_the_save_is_a_wait_only_where_the_reflection_arrived_before_it(c):
     t = c.entry()["timing"]
     assert t["waits_outside"] == {"save": {"minutes": 1.0}, "close": {"minutes": 5.0}}
     assert adds_up(t) and t["waiting"] == 7.5
+
+
+def test_a_reflection_in_the_second_of_the_save_did_not_wait_for_it(c):
+    c.go(*moved(save="08:40"))
+    assert c.entry()["timing"]["waits_outside"] == {"close": {"minutes": 5.0}}
+
+
+def test_another_session_named_gains_no_wait_from_this_rounds_clock(c):
+    c.go(*WHOLE[:11])  # its closing message never filed: no close wait
+    c.publish()
+    c.forget_job()
+    c.go(*WHOLE[:-1])
+    c.cmd("usage-note", "--work", c.path, "--usage", '{"requests": 1}', "--session", "S0001")
+    first, second = c.read_json("publish", "data", "state.json")["sessions"]
+    assert (first["id"], second["id"]) == ("S0001", "S0002")
+    assert first["usage"]["host"] == {"requests": 1} and "waits_outside" not in first["timing"]
 
 
 def test_the_saves_wait_is_filed_by_the_close_itself(c):

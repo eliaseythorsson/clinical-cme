@@ -33,8 +33,8 @@ which defines `waiting`; #922). Nothing in a round depends on them: they are onl
 **`waits_outside`: no part of `waiting`, of `minutes` or of `idle_cut`.** Never add them to these.
 
 - `close`: from the reflection's arrival until the closing message is out. That is after `close` has
-  filed the time, so `usage-note`, run after every round, files it; without that run, or the message's stamp, it
-  is absent. The session document, written at the close, does not have it.
+  filed the time, so `usage-note`, run after every round, files it; without that run, or the message's stamp, or
+  with a reflection given in a later chat, it is absent. The session document, written at the close, does not have it.
 - `save`: from the reflection's arrival until the round was saved, only where the reflection came first; it
   is then part of `close` too. Otherwise the learner was reading, and there is none. Only a message filed
   from the app's copy says when it came; one typed again is timed when it was filed, after the save.

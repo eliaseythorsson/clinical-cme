@@ -48,7 +48,7 @@ seen in a round.
 | Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,996 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 12,386 | 12,500 |
 | Lookup: the round's clock | `round_clock.md` | 3,976 | 4,000 |
-| Lookup: a round's waits by name | `round_waits.md` | 3,498 | 3,750 |
+| Lookup: a round's waits by name | `round_waits.md` | 3,542 | 3,750 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
