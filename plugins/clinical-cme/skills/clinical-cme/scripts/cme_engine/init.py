@@ -42,6 +42,7 @@ from .settings import check_setting_changes, round_estimate
 from .signatures import own_signing
 from .spacing import spacing_status
 from .store import ROUND, commit, written
+from .themed_blocks import waits_problems
 from .usage import (
     MIX_KEYS,
     OTHER_ROUND,
@@ -386,6 +387,7 @@ def cmd_validate(args):
             problems.append("duplicate session id %s" % s.get("id"))
         if "usage" in s:  # optional (#669): a ledger without it is as valid as ever
             problems += usage_problems(s["usage"], "session %s usage" % s.get("id"))
+        problems += waits_problems(s.get("timing"), "session %s timing" % s.get("id"))  # #922
         seen.add(s.get("id"))
     if st["next_id"] in seen:
         problems.append("next_id %s already used" % st["next_id"])

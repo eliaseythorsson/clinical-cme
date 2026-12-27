@@ -206,6 +206,16 @@ def measured_time(doc, sid):
     return measured
 
 
+def note_close_wait(sess, times):
+    """The close's wait on the session entry `sess` (#922): its message went out after `close` had filed
+    the round's time, so `usage-note`, which runs once it has, files `waits_outside` again. Nothing
+    else of the time is touched, and nothing at all where the clock is not this round's."""
+    measured = measured_time(times, sess.get("id"))
+    outside = measured["timing"].get("waits_outside") if measured else None
+    if outside and isinstance(sess.get("timing"), dict):
+        sess["timing"]["waits_outside"] = outside
+
+
 def cmd_sent(args):
     """Note when a message went out, for a part the engine cannot time itself (no file written
     as sent, or the file written late). Replaces the time taken from the file."""
@@ -917,7 +927,8 @@ def round_usage(st, sess, times, today, host=None, prepared=None):
 def cmd_usage_note(args):
     """File a round's usage (default: this job's round, else the last): what the app reports,
     from --usage, with the engine's own counts from the work folder when they are this round's.
-    The ledger goes into the publish set; a content-neutral write (a prepared round stands)."""
+    With them the close's wait, which ended after `close` (note_close_wait). The ledger goes into
+    the publish set; a content-neutral write (a prepared round stands)."""
     today = today_from(args)
     work, info = job(args)
     st, _ = current_ledger(work, info)
@@ -946,4 +957,5 @@ def cmd_usage_note(args):
             "nothing to file for %s: give what the app reports with --usage, or run it in the "
             "round's work folder (the engine's counts are noted there by `turn`)" % sid
         )
+    note_close_wait(sess, read_times(work))
     commit(work, info, {"ok": True, "session": sid, "usage": rec}, st, today, NEUTRAL, indent=1)
