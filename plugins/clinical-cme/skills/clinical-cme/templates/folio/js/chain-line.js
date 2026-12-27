@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The chain as a picture, for the end of the day (js/cards.js) and, small, for the header of home. Its days
+// The chain as a picture, for the end of the day (js/cards.js) and, small, for the header of every view. Its days
 // come from js/chain.js. The shape says how the cards went: it climbs with every day of cards, dips over one or
 // two days missed, and is open where it broke, with a loose end in the wind. The colour says whether a round was
 // played that day as well: strong with one, light without.
@@ -133,10 +133,9 @@ var ChainLine = (function(){
     pic.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); zoom(n * Math.exp(e.deltaY * 0.01)); }, {passive: false});
   }
 
-  // ---- in the header of home ---------------------------------------------------------------------------------
+  // ---- in the header, on every view ---------------------------------------------------------------------------------
   const KEPT = "cme-days", STEP = 8, HIGH = 28, box = F.$("thread");
   let doc = F.local.get(KEPT), asked = 0, soon = null;
-  const onHome = () => !!F.router.current && F.router.current.name === "home";
   const here = () => { const d = F.state.page && F.state.page.deck; return !!d && d.home === "page"; };
   // The cards view writes the days on which nothing was waiting when it is next opened. Until then the deck's own
   // forecast says it, so that a free day does not look missed here.
@@ -154,19 +153,19 @@ var ChainLine = (function(){
         + (broken ? "" : `<span aria-hidden="true">${v.count.toLocaleString("en-GB")}<span class="wide"> ${v.count === 1 ? "day" : "days"}</span></span>`)};
   }
   function paint(){
-    const s = onHome() && here() && doc ? small(upToDate(doc, F.state.deckSummary || F.local.get("cme-count"))) : null;
+    const s = here() && doc ? small(upToDate(doc, F.state.deckSummary || F.local.get("cme-count"))) : null;
     box.hidden = !s;
     if (!s || box._html === s.html) return;
     box._html = s.html; box.innerHTML = s.html;
     box.setAttribute("aria-label", s.words); box.setAttribute("title", s.words);
   }
   function take(d){ asked++; doc = d; F.local.set(KEPT, d); paint(); }
-  function ask(){                                                         // the view and its file come together: one reading
+  function ask(){                                                         // asked for twice at once: one reading
     paint();
     clearTimeout(soon); soon = setTimeout(read, 0);
   }
   async function read(){
-    if (!onHome() || !here()) return;
+    if (!here()) return;
     const mine = ++asked;
     try {
       const d = await F.db.get("deck/days");
@@ -176,7 +175,6 @@ var ChainLine = (function(){
       take(d);
     } catch (e) { /* what this browser read last stands */ }
   }
-  F.on("route", ask);
   F.on("page", ask);
   F.on("visible", ask);
   F.on("day", paint);

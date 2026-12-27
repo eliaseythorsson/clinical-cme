@@ -73,7 +73,7 @@ button:disabled,.disabled{opacity:.5;cursor:default}
 .corner{display:flex;gap:26px}
 .nav{min-height:44px;display:inline-flex;align-items:center;color:var(--mut);text-underline-offset:8px;text-decoration-thickness:1px}
 .nav[aria-current]{color:var(--ink);text-decoration-line:underline}
-/* the chain of days, small, on home: the oldest days go first where the room is short, a whole day at a time */
+/* the chain of days, small, on every view: the oldest days go first where the room is short, a whole day at a time */
 .thread{flex:0 9999 auto;margin-left:auto;min-width:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-right:14px;color:var(--mut);font-size:.875rem;line-height:1.4;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
 .thread svg{justify-self:end;max-width:100%;max-width:round(down, 100%, 8px);fill:none;stroke-linecap:round}
 @media (max-width:640px){.head-top{gap:14px}.thread{gap:8px;margin-right:0}}
