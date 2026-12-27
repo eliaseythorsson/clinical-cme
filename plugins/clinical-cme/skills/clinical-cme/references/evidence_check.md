@@ -1,16 +1,16 @@
 # Evidence check
 
-How the evidence behind a round's feedback is verified. Two readers:
+How the evidence behind a round's feedback is verified. <!--if apart-->Two readers:
 
 - a **checker agent**, started in the background with only this file's path, a list file and
   an output path. You have no other context and need none;
-- the **assistant running the round**, when there is no helper, or to fill a gap.
+- the **assistant running the round**, when there is no helper, or to fill a gap.<!--end-->
 
 The check runs either when a round is prepared ahead (nobody is waiting) or while the learner
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in three files of the rulebook (`standards.md`), each read whole:
+<!--if apart-->The rules a checker works to are in three files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers), `standards_cards.md`
 (rule 13: cards; rule 15: no pure-recall MCQs). Two more **only when** the round calls for them,
 since nothing in them applies otherwise: `standards_positions.md` (rule 12: position notes), when
@@ -18,12 +18,12 @@ a line of the list asks whether guidance has changed since a date (§1); `standa
 (rule 16: rows the author cites from a topic card), with `evidence_rows.md`, when
 `evidence-match` prints a `read` line (§0, step 3).
 
-A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
+A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.<!--end-->
 
 ## Rules for a checker agent
 
-Read `checker_rules.md` first and whole: its §1 applies to you, and its §2 is this file's §3.
-On top of it:
+<!--if apart-->Read `checker_rules.md` first and whole: its §1 applies to you, and its §2 is this file's §3.
+On top of it:<!--end-->
 
 - Besides your output file you may write the `## Figures` section of the kit beside the list
   file (`evidence_figures.md`); the engine writes the rows you confirm (§0). The figures come
@@ -93,13 +93,13 @@ claim (`[Q1 missed, Q4.2 missed]`; rule 8, `standards_kits.md`): the feedback's 
 will send. Check those claims, and any other specific number, dose or recommendation in the
 keys or in those blocks that could have changed or that you are not certain of, and that
 the section each reading pointer names exists (rule 8, when the kit is beside the list file).
-A list line that names a study for a kit's `deeper` block (rule 8) is checked like any other
+<!--if depth-->A list line that names a study for a kit's `deeper` block (rule 8) is checked like any other
 claim, from the paper's own abstract or full text: its population, comparison, primary result
-and the design feature the note relies on.
-A list line that names a kit's Under the hood note (`[Q2 hood]`, rule 8) is checked like any
+and the design feature the note relies on.<!--end-->
+<!--if hood-->A list line that names a kit's Under the hood note (`[Q2 hood]`, rule 8) is checked like any
 other claim: the mechanism as the note states it (how the test measures, how the dose or the
 breakpoint was derived), from a primary or reference source, and the practice its closing
-paragraph says follows from it, against rule 2.
+paragraph says follows from it, against rule 2.<!--end-->
 A list line that asks whether guidance on a point has changed since a date (a learner's
 position note, `standards_positions.md` rule 12) gets **changed** only for a change on that exact point
 published after that date, with the source and its date; otherwise **confirmed** (unchanged).
@@ -112,8 +112,8 @@ learner's usage setting (Full or Economy, `usage.evidence` in the `start` output
 they chose fewer sources checked for less of their Claude usage.
 
 - **`full`**: everything in §1, by every route in §3.
-- **`keys`** (Economy) and **`cards`**: in `evidence_scope.md`, read only when the prompt names
-  that scope.
+<!--if !scope_full-->- **`keys`** (Economy) and **`cards`**: in `evidence_scope.md`, read only when the prompt names
+  that scope.<!--end-->
 
 ### 1.2 Pure-recall MCQs
 
@@ -198,9 +198,9 @@ surname; `acronym` the trial's, if it has one; `contradicts row` the id of a lib
 the paper contradicts on this claim, else `none`. Never search for it: it costs nothing beyond
 the source already read, with either scope. The ids follow §2: never one you did not see.
 
-After the last claim block, and before the two end lines, comes the `## Cards` section with one
+<!--if cards-->After the last claim block, and before the two end lines, comes the `## Cards` section with one
 verdict line per card of the kit (§8), when the kit has cards. The cards are not claims: they are
-not numbered, and the end lines do not count them.
+not numbered, and the end lines do not count them.<!--end-->
 
 Write **Blocks:** for every claim that names blocks: where the status is not "confirmed", the
 examiner sees the flag above each of those blocks and corrects it before sending. You do not
@@ -235,9 +235,10 @@ MCQs flagged pure recall (§1.2), each item once. What the script then does:
   one pass the round is kept as it is, and the examiner states what is still not verified
   qualitatively or leaves it out.
 
+<!--if apart-->
 ## 5. When the assistant checks for itself
 
-In `evidence_self_check.md`: the examiner without a checker, after each part's answers.
+In `evidence_self_check.md`: the examiner without a checker, after each part's answers.<!--end-->
 
 ## 6. Listening: nothing to check
 
@@ -246,11 +247,13 @@ The kits' `## Listening` sections hold keywords only (the author's rule for them
 are matched after grading, from the episode index (`listening.md`). A checker searches for no
 episode and writes nothing into those sections.
 
+<!--if apart-->
 ## 7. Figures: a verified link for each visual finding
 
 In `evidence_figures.md`, read only when the kit beside the list file has a `## Figures`
-section with finding lines: the figures under them and on visual cards.
+section with finding lines: the figures under them and on visual cards.<!--end-->
 
+<!--if cards-->
 ## 8. Cards: every card source-checked
 
 Do this with the claims, in the same batches: it is part of the output file, not an extra. It
@@ -322,12 +325,12 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    revision), not today's.
 
 **A card on a figure** you verify: your `reading` of it under its line (`figure_readings.md` §2). Your
-brief names a list of earlier rounds' cards: do its §1 last.
+brief names a list of earlier rounds' cards: do its §1 last.<!--end-->
 
-**Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.
+<!--if !scope_full-->**Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.<!--end-->
 
-A card without a line, a line out
+<!--if cards-->A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but
 a contradiction sends you back once (the retry pass above: only those cards, by routes not yet
 tried). After that pass the round is kept as it is, and a card still without a `verified` line is
-never released.
+never released.<!--end-->

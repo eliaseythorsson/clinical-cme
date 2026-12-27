@@ -1,6 +1,6 @@
 # Rule 13. Cards: rewrites, suggestions and a changed guideline
 
-Part of rule 13 (`standards_cards.md`), read only for a round with cards to rewrite.
+<!--if apart-->Part of rule 13 (`standards_cards.md`), read only for a round with cards to rewrite.<!--end-->
 
 The plan's `cards_rewrite`, when present, lists suspended cards (flagged wrong, or their guideline
 changed) to write again as `<!-- card: rewrite -->`, each `update: yes`

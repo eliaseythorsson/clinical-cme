@@ -5,6 +5,15 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
+  in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
+  sent back about a third less, and one writing the questions while you wait about half.
+- **Shorter wait for feedback**: what the assistant reads about coding and episodes is now read while you
+  answer, not after.
+- The skill's own page of instructions, which stays in the conversation all round, is about a sixth shorter.
+
 ## Page update 6.2.2
 
 - **A card you rate Again comes back at the end of the day's cards**, after the new ones too. Before, it could be

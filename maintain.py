@@ -48,6 +48,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -283,10 +284,7 @@ AUTHOR_ALWAYS = (
     "standards_cards.md",
     "standards_cards_writing.md",
 )
-# case design: the common file and each part's own (author.md §1, step 2)
 DESIGN = ("case_design.md", "question_design.md", "case_formats.md")
-DESIGN_QUESTIONS = ("case_design.md", "question_design.md")
-DESIGN_CASE = ("case_design.md", "case_formats.md")
 # ... and these only when the plan turns them on: listening, positions, a basis question, topic
 # cards, cards to rewrite
 AUTHOR_OPTIONAL = (
@@ -297,101 +295,25 @@ AUTHOR_OPTIONAL = (
     "author_library.md",
     "standards_cards_rewrite.md",
 )
-ROUND_CHECK = (
-    "round_check.md",
-    "solver.md",
-    "claims_check.md",
-    "figure_form.md",  # #840: the second reading of a dose, threshold or figure
-    "figure_readings.md",  # #773: when the brief names cards of earlier rounds
-    "item_check.md",
-    "standards_region.md",
-    "standards_kits.md",
-    "standards_kits_claims.md",
-    "standards_lint_claims.md",
-)
 # in a role's files: whichever of references/commands/ is the largest now (largest_command_file)
 LARGEST_COMMAND_FILE = "commands/<the largest>.md"
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
-    (
-        "Examiner, turn 1",
-        (
-            "grading.md",
-            "feedback_guide.md",
-            "feedback_live.md",
-            "coding_cause.md",
-            "publishing.md",
-        ),
-        # +2,500 (#716): the cause rules moved here from coding.md (turn 2), read before marking
-        # +1,000 (#749): one home per point, the steps, the numbered points, the round summary;
-        # every row that reads feedback_guide.md rises by the same
-        # +500 (#840, #773): a figure decides an answer once read twice
-        44000,
-    ),
-    (
-        "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
-        "without an evidence file)",
-        (
-            "grading.md",
-            "feedback_guide.md",
-            "feedback_live.md",
-            "coding_cause.md",
-            "publishing.md",
-            "publishing_stores.md",
-            "publishing_page_update.md",
-            "grading_verify.md",
-        ),
-        48500,  # +500 (#840), +2,500 as turn 1 (#716), +1,000 (#749)
-    ),
-    # -2,000 (#716): the cause rules went to turn 1
-    # +750 (#815): up to three episodes a point, and what the learner marked as done lately
-    ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 13750),
-    (
-        "Examiner, turn 2, the episodes to Spotify too",
-        ("coding.md", "listening.md", "spotify.md"),
-        15750,
-    ),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
+    # without helper agents the assistant is the author: the references as they are, unmarked and whole
     (
-        "Author, nothing optional on",
-        ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        99000,  # +1,000 (#749), as the examiner's: rule 9's step, rule 8 without hit and pearls
-    ),
-    (
-        "Author, Parts: questions (or questions+kit), nothing optional on",
-        ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        95500,  # +1,000 (#749)
-    ),
-    (
-        "Author, Parts: case (the questions' kit already written), nothing optional on",
-        ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        92000,  # +1,000 (#749)
-    ),
-    (
-        "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
-        ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        117500,  # +1,000 (#749)
-    ),
-    (
-        "Author, claims first (author_claims.md beside author.md), every option on",
+        "Author without helpers, claims first, every option on (the references read whole)",
         ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        127500,  # +1,000 (#749)
+        132000,  # +4,500 (ADR 0050): the marks of the composed briefs
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (
-        "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
+        "Evidence checker of requested cards, or none composed (every option on)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        65500,  # +3,000 (#773): the second reading of a figure
-    ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 28000),
-    (
-        "Round checker with a tag list (tag_check.md reads checker_rules.md)",
-        ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        35000,
+        66500,  # +1,000 (ADR 0050): the marks
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
@@ -402,7 +324,8 @@ READING_LOAD = (
         (LARGEST_COMMAND_FILE,),
         COMMAND_FILE_CEILING,
     ),
-    ("Lookup: the work folder", ("work_folder.md",), 12250),
+    # +250 (ADR 0050): the row of the composed briefs
+    ("Lookup: the work folder", ("work_folder.md",), 12500),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
     ("Lookup: a block or the theme", ("spacing_theme.md",), 6500),
@@ -433,7 +356,8 @@ READING_LOAD = (
             "coding_cause.md",
             "publishing.md",
         ),
-        37000,  # +500 (#716): coding.md's cause rules are a file of their own, with its heading
+        # +250 (ADR 0050): the marks of the composed briefs
+        37250,  # +500 (#716): coding.md's cause rules are a file of their own, with its heading
     ),
 )
 # the helper briefs the engine starts (scripts/turn.py): each must be in a role above
@@ -444,6 +368,134 @@ HELPER_BRIEFS = (
     "tag_check.md",
     "round_check.md",
 )
+
+
+# The briefs composed for a round (ADR 0050, scripts/turn_briefs.py): what a helper, or the examiner,
+# reads in place of the references, measured on the plans below. (role, how it is made, ceiling)
+_ITEM = {"topic": "X-01", "subtopic": {"id": "X-01a"}, "reason_code": "due"}
+USUAL_PLAN = {
+    "counts": {"mcqs": 1, "focused": 2, "case": 1},
+    "case_format": "unfolding",
+    "item_order": "mcqs_first",
+    "listening": True,
+    "figures": {"on": True, "prepared": 3, "round": None},
+    "under_the_hood": True,
+    "cards_per_round": 40,
+    "items": [
+        dict(_ITEM, slot="case"),
+        dict(_ITEM, slot="mcq"),
+        dict(_ITEM, slot="focused", retest_gap={"id": "G0001"}),
+    ],
+}
+FULLEST_PLAN = dict(
+    USUAL_PLAN,
+    figures={"on": True, "prepared": 1, "round": 1},
+    usage={"evidence": "keys"},
+    basis_question={"why": "x"},
+    cards_rewrite=[{}],
+    items=USUAL_PLAN["items"]
+    + [
+        dict(_ITEM, slot="focused", reason_code="new_in_domain", drill={"code": "x"}),
+        dict(_ITEM, slot="focused", positions=[{}], depth={"level": 3}, decision_point="x"),
+    ],
+)
+EXAMINER_FLAGS = {"claims_first": True, "figures": True, "listening": True, "spotify": False}
+ROUND_SHAPE = {"case": True, "shorts": True, "case_first": False}
+
+
+def _author(plan, parts, brief="author_claims.md", library=False):
+    def make(briefs, folder):
+        with open(os.path.join(folder, "plan.json"), "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        if library:
+            open(os.path.join(folder, "cards.jsonl"), "w", encoding="utf-8").close()
+        return briefs.author_brief_file(folder, parts, brief)
+
+    return make
+
+
+COMPOSED_LOAD = (
+    (
+        "Examiner, while the learner answers (coding and listening with it)",
+        lambda b, d: b.examiner_file(d, EXAMINER_FLAGS, ROUND_SHAPE, False),
+        54500,
+    ),
+    (
+        "Examiner, a folder or carried files, the episodes to Spotify too",
+        lambda b, d: b.examiner_file(d, dict(EXAMINER_FLAGS, spotify=True), ROUND_SHAPE, True),
+        57500,
+    ),
+    ("Author, claims first, a usual round", _author(USUAL_PLAN, "all"), 90500),
+    (
+        "Author, claims first, every option on",
+        _author(FULLEST_PLAN, "all", library=True),
+        118500,
+    ),
+    ("Author, claims first, the revision", _author(USUAL_PLAN, "revise"), 73500),
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61500),
+    ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
+    (
+        "Author, the questions alone, while the learner waits",
+        _author(USUAL_PLAN, "questions", "author.md"),
+        48500,
+    ),
+    ("Author, the revision", _author(USUAL_PLAN, "revise", "author.md"), 64500),
+    (
+        "Evidence checker, a list whose kit is not there yet",
+        lambda b, d: b.evidence_check_file(d, "sealed_case.md", None, "full"),
+        39000,
+    ),
+    (
+        "Round checker, claims first (one a round)",
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
+        27500,
+    ),
+    (
+        "Round checker with a tag list",
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
+        36500,
+    ),
+    (
+        "Round checker, after the revision (no stem changed)",
+        lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
+        21500,
+    ),
+)
+
+
+def turn_briefs():
+    """scripts/turn_briefs.py as turn.py loads it, its `T` given what it reads of turn.py."""
+    skill = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
+    path = os.path.join(skill, "scripts", "turn_briefs.py")
+    part = {"__name__": "turn_briefs", "__file__": path}
+    with open(path, encoding="utf-8") as fh:
+        exec(compile(fh.read(), path, "exec"), part)
+
+    def plan_in(folder):
+        with open(os.path.join(folder, "plan.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    part["T"] = type("T", (), {"SKILL": skill, "plan_in": staticmethod(plan_in)})
+    return type("Briefs", (), {k: staticmethod(v) if callable(v) else v for k, v in part.items()})
+
+
+def composed_load():
+    """[(role, the references in it, chars, ceiling)] of COMPOSED_LOAD: each composed as in a round."""
+    briefs, out = turn_briefs(), []
+    for role, make, ceiling in COMPOSED_LOAD:
+        with tempfile.TemporaryDirectory() as folder:
+            if not make(briefs, folder):
+                sys.exit("reading-load: no brief composed for %s" % role)
+            text = ""
+            for name in sorted(os.listdir(folder)):
+                if name.startswith("brief_"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                        text += fh.read()
+        files = tuple(dict.fromkeys(re.findall(r"^<!-- ([a-z_]+\.md) -->$", text, re.M)))
+        # the folder's own path is in the head: a constant length, whatever the machine
+        text = text.replace(folder, "<work>").replace(ROOT, "<skill>")
+        out.append((role, files, len(text), ceiling))
+    return out
 
 
 def reference_chars(name):
@@ -467,7 +519,7 @@ def largest_command_file():
 def reading_load():
     """[(role, files, chars, ceiling)] for every role of READING_LOAD, LARGEST_COMMAND_FILE
     replaced by the file it stands for."""
-    out = []
+    out = composed_load()
     for role, files, ceiling in READING_LOAD:
         files = tuple(largest_command_file() if f == LARGEST_COMMAND_FILE else f for f in files)
         out.append((role, files, sum(reference_chars(f) for f in files), ceiling))

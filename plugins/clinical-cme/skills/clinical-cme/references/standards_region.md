@@ -1,6 +1,6 @@
 # Rule 2. Guideline region
 
-A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.
+<!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.<!--end-->
 
 Items are written, keyed, checked and graded against the guidelines of the plan's
 `guideline_region` (the `start` output gives the examiner the same value), in the edition

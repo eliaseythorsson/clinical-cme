@@ -70,8 +70,9 @@ scripts/cme.py                the state engine (turn, start, present, save, clos
 scripts/cme_engine/           the engine's code, one module per part (cme.py runs it)
 scripts/turn.py               a round's steps: `cme.py turn` reads the phase and prints `next`
 scripts/turn_sent.py          the part of turn.py that files what was sent (`turn --sent`)
+scripts/turn_briefs.py        the part of turn.py that composes each reader's brief from references/, cut to the round
 scripts/turn_copies.py        the part of turn.py that files a message from the app's copy of it (`--as-sent`)
-references/                   small files, each read whole when its row in SKILL.md's table says; each
+references/                   small files, listed in index.md; in a round, composed into one brief per reader; each
                               opens with who reads it and when. Good ones to start with:
                               standards.md (the rulebook for items), grading.md and
                               feedback_guide.md (the examiner), author.md, evidence_check.md (the

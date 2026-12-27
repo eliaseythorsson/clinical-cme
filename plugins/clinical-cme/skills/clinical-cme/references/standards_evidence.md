@@ -38,7 +38,7 @@ holds, and the row is cited and checked by its `text`).
    <row id>; <row id>`. Only rows read as governing that claim, never a card's other rows. Every
    claim the feedback rests on stays on the list, cited or not: a citation tells the checker
    where to look first, it does not replace the check.
-4. **The checker settles a cited claim by key, and judges the row itself.** It asks for the cited
+<!--if checker-->4. **The checker settles a cited claim by key, and judges the row itself.** It asks for the cited
    rows by their ids (`evidence_rows.md` §1) and decides on its own whether each says what the
    claim says: the author's citation is no evidence that a row governs. A `confirmed` or
    `agreed` row that says what the claim says settles it alone (`Settled by:` names which). An `unconfirmed` or `stale` row is first read
@@ -57,7 +57,7 @@ holds, and the row is cited and checked by its `text`).
    `context` are the build's reading, a help and not evidence: when the passage shows an
    abbreviation means something else, or the row stands under another sub-heading, the passage
    is right, the row is not confirmed, and the claim's Note says `row <id>: abbreviation <X>
-   written out wrongly` or `row <id>: context wrong`.
+   written out wrongly` or `row <id>: context wrong`.<!--end-->
 5. **The card's text stays in the work folder.** `topic_cards.json` is never published, attached
    or copied into a sealed file, a kit, a card or the log: they hold a paraphrase, the source and
    the row's id only.

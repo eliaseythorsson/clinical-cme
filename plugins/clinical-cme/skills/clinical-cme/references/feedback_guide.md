@@ -1,8 +1,8 @@
 # The feedback: what it says
 
-What the feedback on a round says and how it is written. Two readers: the **examiner**, with
+<!--if apart-->What the feedback on a round says and how it is written. Two readers: the **examiner**, with
 `grading.md` and `feedback_live.md` (the parts only it writes, live), and the **author**, who
-writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).
+writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).<!--end-->
 
 The learner is a busy clinician who reads the feedback in the round, not later. The
 feedback therefore teaches the missing point itself — the decision rule, the numbers and the
@@ -32,8 +32,8 @@ to the same, by rules 2 and 3 and rule 4 (the pitch) of `standards.md`:
 
 ## 2. Structure of the feedback
 
-The order of the messages and of their sections, written live: `feedback_live.md` §2. What
-each section says, below.
+<!--if apart-->The order of the messages and of their sections, written live: `feedback_live.md` §2. What
+each section says, below.<!--end-->
 
 **One home per point.** A message explains each rule once. An element answered well has its
 step line and no more; an element marked down is a numbered point, the only place its rule is
@@ -54,7 +54,7 @@ verdict. Then why the correct option is right (the decisive data point in the st
 tempting distractor is wrong, in one line each — what scenario it would be correct for; and an
 evidence briefing scaled to the answer (§4), with a granular source, holding nothing those lines said.
 
-The mastery score: `feedback_live.md` §2 B.
+<!--if apart-->The mastery score: `feedback_live.md` §2 B.<!--end-->
 
 ### B2. Focused questions
 In the order answered. Grade the reasoning against the key, not how well it is written:
@@ -69,8 +69,8 @@ In the order answered. Grade the reasoning against the key, not how well it is w
 4. **What to take from it**: a numbered point for each element marked down that the decisive
    point does not teach (§3, §4), most important first.
 
-The mastery score, 0–5, and when an answer outside the key is credited: `feedback_live.md`
-§2 B2.
+<!--if apart-->The mastery score, 0–5, and when an answer outside the key is credited: `feedback_live.md`
+§2 B2.<!--end-->
 
 ### C. Case
 1. **The result**, as for a focused question, then the final diagnosis in one or two sentences.
@@ -83,8 +83,9 @@ The mastery score, 0–5, and when an answer outside the key is credited: `feedb
    diagnosis | features for | features against | test that separates | expected result.
    No rule a point states; include the incidental findings and say why they were noise.
 
+<!--if apart-->
 ### D. Round summary
-Written live: `feedback_live.md` §2 D.
+Written live: `feedback_live.md` §2 D.<!--end-->
 
 ### E. Further reading (optional, short)
 At most two items, each with a reason it fits the gap, an estimated reading time and its link,
@@ -93,7 +94,7 @@ for surgery) and its surgery table — about 8 minutes". Use verified sources (t
 `resource_preferences`, e.g. free only, apply; flag paid sources). The draft carries the kit's
 pointers; `templates/resource_library.md` lists dependable starting points by domain.
 
-What of them goes into the grading form: `feedback_live.md` §2 E.
+<!--if apart-->What of them goes into the grading form: `feedback_live.md` §2 E.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
 Podcast episodes for points that mattered, straight after Further reading: how each is chosen,
@@ -108,7 +109,7 @@ Sent live: `feedback_live.md` §2, E3.
 
 ### F. Reflection prompt (ends the final message)
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when
-the learner replies. One reflection covers the whole round.
+the learner replies. One reflection covers the whole round.<!--end-->
 
 ## 3. The evidence briefing
 
@@ -147,6 +148,7 @@ Lead with the learner's own words: if they said "I'm never sure when to stop
 aminoglycosides", answer exactly that first. A prepared block is written before the answer,
 so this opening is always yours (§7).
 
+<!--if examiner|!claims-->
 ## 4. Scale feedback to the answer, and to the learner's record on the topic
 
 Two things set what an item's feedback holds: how it was answered today, and how often the
@@ -166,8 +168,9 @@ For focused questions and the case, "correct" means mastery ≥ 4; a focused ans
 the right decision but weak reasoning gets a briefing on the reasoning that was missing.
 
 `feedback_depth: standard` shortens full briefings to about 120 words and halves the word
-ranges of §4.1; `detailed` (the default) allows up to about 300 per point.
+ranges of §4.1; `detailed` (the default) allows up to about 300 per point.<!--end-->
 
+<!--if apart-->
 ### 4.1 Evidence depth
 
 How far behind the recommendation the feedback on an item answered well goes, by its `depth`:
@@ -180,13 +183,14 @@ Written live: `feedback_live.md` §4.2.
 
 ## 5. Length and time
 
-The examiner's: `feedback_live.md` §5.
+The examiner's: `feedback_live.md` §5.<!--end-->
 
 ## 6. Rules the feedback keeps
 
 These bind the prepared blocks as much as what you write live. The rulebook (`standards.md`)
 points here as rules 5.3, 10 and 11.
 
+<!--if examiner-->
 ### 6.1 The glossary line (rule 5.3)
 
 Each feedback message opens with a one-line glossary of the abbreviations it uses ("Abbreviations:
@@ -195,7 +199,7 @@ common abbreviations (rule 5.2) excepted: the draft names the ones its prepared 
 are not on that list; add those your own text brings. The line starts with the word "Abbreviations:" and
 comes before the reveal (in pieces: the first's covers the part). Each
 message's line is complete on its own, the second repeating what it uses. It is part of the
-message as sent, so it is logged with it (`grading.md` §4). A message that uses no abbreviation has no line.
+message as sent, so it is logged with it (`grading.md` §4). A message that uses no abbreviation has no line.<!--end-->
 
 ### 6.2 Results the learner did not see (rule 10)
 
@@ -234,6 +238,7 @@ holds where it is used; where the source does not say, the text says so. Within 
 rule is named by its point's number (`→ ①`), never by "above" or "earlier" (`save` warns);
 what another message or an earlier round taught is restated, briefly, where it decides the answer.
 
+<!--if examiner-->
 ## 7. Prepared text and live text
 
 What does not depend on the answer (the answer and its steps, why each distractor is wrong, the
@@ -247,4 +252,4 @@ order of the points and the round summary, the sibling and record lines (`feedba
 §2 D, §4.2, §4.3); **credit for a defensible answer outside the key** and **corrections to the
 key** (`grading.md` §2.4); the reading and listening picks (§2 E, `listening.md`), the figure
 links (`feedback_live.md` §2, Figures) and the reflection prompt. A prepared block is written so
-that it can be sent as it stands.
+that it can be sent as it stands.<!--end-->

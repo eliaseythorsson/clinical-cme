@@ -650,7 +650,7 @@ _Avoid_: maintenance tools (in `commands.md` §6 that names the engine's own), d
 The comment in `cme_engine/__init__.py` naming the engine's modules in import order and what each holds (ADR 0024).
 
 **Reading load**:
-The reference text a role reads in one turn of a round, counted in characters of whole files (`docs/reading-load.md`, ADR 0014).
+The reference text a role reads in one turn of a round, counted in characters of whole files (`docs/reading-load.md`, ADR 0014), or of the brief composed for it (ADR 0050).
 _Avoid_: context size
 
 **Example ledger**:

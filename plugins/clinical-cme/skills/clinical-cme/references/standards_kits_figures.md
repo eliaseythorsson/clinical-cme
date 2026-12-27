@@ -1,6 +1,6 @@
 # Rule 8. The kits' Figures section
 
-Part of rule 8 (`standards_kits.md`); a checker reads it only with `evidence_figures.md`.
+<!--if apart-->Part of rule 8 (`standards_kits.md`); a checker reads it only with `evidence_figures.md`.<!--end-->
 
 **Figures** (`## Figures`, in both kits; left out only when the plan has `figures.on` false):
 links to real figures of the visual findings the feedback teaches, so the learner sees what

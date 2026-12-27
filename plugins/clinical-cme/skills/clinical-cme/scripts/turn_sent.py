@@ -367,6 +367,13 @@ def first_reads(E, work, flags, now=False):
     """The examiner's references, named once the first message is out so that they are read while
     the learner answers and grading starts warm (#667); `now`: the answer has come first."""
     when = "at once: the answer is in" if now else "now, while the learner answers"
+    folder = E.store_kind(E.work_info(work)) == "folder"
+    brief = T.BRIEFS.examiner_file(os.path.abspath(work), flags, T.shape_of(E, work), folder)
+    if (
+        brief
+    ):  # one file, the coding and the episodes in it, so that no reference waits for the answer
+        read = [{"file": brief, "why": "the examiner's brief, before grading: read it %s" % when}]
+        return read + labels_read(flags)
     read = [
         T.ref("grading.md", "the examiner's brief, before grading: read it %s" % when),
         T.ref("feedback_guide.md", "what the feedback says"),
@@ -374,11 +381,22 @@ def first_reads(E, work, flags, now=False):
         T.ref("coding_cause.md", "the cause of a miss, given with its mark"),
         T.ref("publishing.md", "publishing the save"),
     ]
-    if E.store_kind(E.work_info(work)) == "folder":
+    if folder:
         read.append(T.ref("publishing_stores.md", "the store is a folder or carried files"))
-    if flags["labels"]:
-        read.append(T.ref("requests.md", "display labels to set (`labels_needed`)", "§1, last row"))
-    return read
+    return read + labels_read(flags)
+
+
+def joined(first, rest):
+    """The examiner's references with those the answer names, less what the composed brief holds."""
+    composed = any(os.path.basename(r["file"]).startswith(T.BRIEFS.EXAMINER_BRIEF) for r in first)
+    held = ("coding.md", "listening.md", "spotify.md") if composed else ()
+    return first + [r for r in rest or [] if os.path.basename(r["file"]) not in held]
+
+
+def labels_read(flags):
+    if not flags["labels"]:
+        return []
+    return [T.ref("requests.md", "display labels to set (`labels_needed`)", "§1, last row")]
 
 
 def file_first_late(E, work, ph):
@@ -401,7 +419,7 @@ def first_late_next(E, work, nxt, part, shape):
     short questions were answered); a checker of a part now answered is not, as its answers are in."""
     flags = T.ledger_flags(E, work)
     nxt.update(bring_own(E, work, flags))
-    nxt["read"] = first_reads(E, work, flags, now=True) + (nxt.get("read") or [])
+    nxt["read"] = joined(first_reads(E, work, flags, now=True), nxt.get("read"))
     if flags["helpers"] and shape["case"] and part == "questions":
         case = os.path.join(os.path.abspath(work), E.SEALED_FILES[1])
         keep = [

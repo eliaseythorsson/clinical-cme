@@ -1,6 +1,6 @@
 # The examiner's brief: grading
 
-Grading a part once its answers are in: verifying, the marks, the draft and what
+<!--if apart-->Grading a part once its answers are in: verifying, the marks, the draft and what
 is written live, the reflection prompt and the log. What the feedback says is in
 `feedback_guide.md`, what only the examiner writes live in `feedback_live.md`, and the cause of a
 miss in `coding_cause.md`. Read all four before grading (`next.read` names them once the first message is
@@ -12,7 +12,7 @@ trigger holds (`evidence_depth.md`, `listening.md`, `coding.md`, `grading_verify
 or `positions` printed for an item.
 
 The rules for writing items are in the rulebook (`standards.md`); the few that bind the
-feedback are written in `feedback_guide.md` (§1, §6) and here (§1).
+feedback are written in `feedback_guide.md` (§1, §6) and here (§1).<!--end-->
 
 **How a part is graded** (ADR 0009), once its answers are in:
 

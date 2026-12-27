@@ -1090,6 +1090,27 @@ def author_brief(flags):
     return "author_claims.md" if flags.get("claims_first") else "author.md"
 
 
+def plan_in(folder):
+    """The plan a round in `folder` is written to, or {} when it cannot be read."""
+    try:
+        with open(os.path.join(folder, "plan.json"), encoding="utf-8") as fh:
+            plan = json.load(fh)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return plan if isinstance(plan, dict) else {}
+
+
+def follow(reference, composed):
+    """What a helper's brief tells it to follow: the brief composed for this round (turn_briefs.py),
+    with the reference it is cut from named for a reader of the job; without one, the reference."""
+    if composed:
+        return "%s (%s and what it reads, cut to this round; the one file to read first)" % (
+            composed,
+            reference,
+        )
+    return os.path.join(SKILL, "references", reference)
+
+
 def author(work, parts, model, wait, brief="author.md"):
     """The author's helper; with `author_claims.md` its brief names the bank's claims for the plan,
     `claims_plan.json` in the folder it writes into (issue #422), and it is started as the agent
@@ -1109,7 +1130,7 @@ def author(work, parts, model, wait, brief="author.md"):
         "wait": wait,
         "brief": 'Follow %s. Plan: %s.%s Write into: %s. Parts: %s.%s Reply only "done".'
         % (
-            os.path.join(SKILL, "references", brief),
+            follow(brief, BRIEFS.author_brief_file(folder, parts, brief)),
             os.path.join(folder, "plan.json"),
             claims,
             folder,
@@ -1130,7 +1151,10 @@ def checker(E, work, sealed, scope, model=None):
         "wait": False,
         "brief": 'Follow %s. List: %s. Write: %s. Scope: %s.%s Reply only "done".'
         % (
-            os.path.join(SKILL, "references", "evidence_check.md"),
+            follow(
+                "evidence_check.md",
+                BRIEFS.evidence_check_file(folder, sealed, E.KIT_FOR.get(sealed), scope),
+            ),
             os.path.join(folder, sealed),
             os.path.join(folder, E.EVIDENCE_FOR[sealed]),
             scope,
@@ -1363,8 +1387,11 @@ def to_mark(E, work, ph, nxt):
     if any_mark(E, work, ph["part"]):
         return dict(nxt, open=out["open"], verify=out["verify"])
     out.pop("result")
-    out["mark"], out["fix"] = nxt["mark"], nxt["fix"] + (out.get("fix") or [])
-    briefs = SENT.first_reads(E, work, ledger_flags(E, work), now=True) + (out.get("read") or [])
+    coding = {k: v for k, v in out["mark"].items() if k == "coding"}  # when the items are coded
+    out["mark"], out["fix"] = dict(nxt["mark"], **coding), nxt["fix"] + (out.get("fix") or [])
+    briefs = SENT.joined(
+        SENT.first_reads(E, work, ledger_flags(E, work), now=True), out.get("read")
+    )
     out["read"] = [
         dict(r, why="unless this conversation has read it: %s" % r["why"]) for r in briefs
     ]
@@ -1775,6 +1802,7 @@ def ledger_flags(E, work):
             "helpers": False,
             "testing": False,
             "listening": False,
+            "figures": True,
             "spotify": False,
             "evidence": "full",
             "author": None,
@@ -1791,6 +1819,7 @@ def ledger_flags(E, work):
         "signed_only": E.signed_only(st),
         "testing": E.speed_settings(st)["testing"],
         "listening": E.listening_status(st)["on"],
+        "figures": E.figures_status(st)["on"],
         "spotify": bool(st["config"]["spotify"]),
         "evidence": E.usage_status(st).get("evidence") or "full",
         "author": E.usage_status(st).get("author"),
@@ -1936,13 +1965,16 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         else:
             unchecked.append(name)
     read = []
-    # coding (and listening) before the final feedback, which carries the coding line and the episodes
+    # coding (and listening) are in the examiner's composed brief, read while the learner answered; named
+    # here only where none was composed. Before the final feedback, which carries both
+    coding = None  # when the items are coded: never inside the wait for the questions' feedback
     if part == "questions" and shape["case"]:
-        read.append(
-            ref("coding.md", "coding the items; a case follows, so behind the scenes this turn")
-        )
+        coding = "coding the items; a case follows, so behind the scenes this turn"
     elif part == "questions" or part == "all" or not shape["shorts"]:
-        read.append(ref("coding.md", "coding the items, before the final feedback"))
+        coding = "coding the items, before the final feedback"
+    briefed = E.in_work(work, BRIEFS.EXAMINER_BRIEF + ".md")
+    if coding and not briefed:
+        read.append(ref("coding.md", coding))
     if flags["listening"] and read:
         read.append(ref("listening.md", "listening is on: the final feedback's Listening section"))
         if flags["spotify"]:
@@ -1959,6 +1991,8 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
         "mark": grading_form(work, part, by_item=each and not from_form),
         "result": trimmed(out),
     }
+    if coding and briefed:
+        nxt["mark"]["coding"] = coding + " (coding.md)"
     if unchecked:
         nxt["verify"] = (
             "no evidence file for %s: run its verification list now (grading_verify.md)"
@@ -2205,6 +2239,10 @@ pieces_open = SENT.pieces_open
 first_filed = SENT.first_filed
 file_first_late = SENT.file_first_late
 first_late_next = SENT.first_late_next
+
+# In turn_briefs.py beside this file (ADR 0050): one brief per helper, and the examiner's, composed from
+# the references and cut to the round.
+BRIEFS = beside("turn_briefs.py")
 
 # In turn_copies.py beside this file (issue #705): the messages as the plugin's hook kept them, filed
 # without being typed again, and the message that went out and was never filed.
@@ -3210,6 +3248,9 @@ def round_checker(parts, flags, tags=None, folder=None):
     text = "; ".join("Part %s: %s" % (p["part"], ", ".join(p["steps"])) for p in parts)
     if tags:
         text += ("; " if text else "") + "Tags: %s -> %s" % (tags["list"], tags["results"])
+    steps = {s.split(" ", 1)[0] for p in parts for s in p["steps"]}
+    one, after = BRIEFS.round_check_files(folder, steps, tags) if folder else (None, None)
+    then = " Then, once every solver file is written and never before: %s." % after if after else ""
     return [
         {
             "role": "checker",
@@ -3218,9 +3259,10 @@ def round_checker(parts, flags, tags=None, folder=None):
             "model": flags["checker"] or "opus",
             "background": True,
             "wait": True,
-            "brief": 'Follow %s. %s.%s Reply only "done".'
+            "brief": 'Follow %s.%s %s.%s Reply only "done".'
             % (
-                os.path.join(SKILL, "references", "round_check.md"),
+                follow("round_check.md", one),
+                then,
                 text,
                 network_log(folder, "checker") if folder else "",
             ),

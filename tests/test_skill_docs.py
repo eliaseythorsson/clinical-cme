@@ -9,6 +9,7 @@ from conftest import ROOT, SKILL, engine_modules
 
 SKILL_MD = os.path.join(SKILL, "SKILL.md")
 REFERENCES = os.path.join(SKILL, "references")
+INDEX = os.path.join(REFERENCES, "index.md")  # every reference and when it is read (ADR 0050)
 
 
 def read(path):
@@ -41,7 +42,7 @@ def test_blinding_rules_are_in_the_skill_file_itself():
 
 
 def test_moved_sections_have_a_reference_file_and_a_pointer():
-    text = read(SKILL_MD)
+    text = read(INDEX)
     for name, headings in {
         "preparing.md": ["After the close", "Prepare only", "Always-ready rounds"],
         "prepare_only.md": ["Prepare only", "Always-ready rounds"],
@@ -62,10 +63,14 @@ def test_every_reference_file_named_exists():
     ):
         for name in re.findall(r"references/([a-z_]+\.md)", read(path)):
             assert name in names, "%s names %s" % (os.path.basename(path), name)
-    # every reference file is listed in the skill file's table, so it is found when needed
-    table = read(SKILL_MD)
-    for name in names:
+    # every reference file is in the index, which the skill file names, so it is found when needed
+    table = read(INDEX)
+    assert "`references/index.md`" in read(SKILL_MD)
+    for name in names - {"index.md"}:
         assert "`references/%s`" % name in table, name
+    # the skill file's own short table names files that exist, and stays short
+    short = read(SKILL_MD).split("| When | Read (in `references/`) |")[1].split("\n\n")[0]
+    assert set(re.findall(r"`([a-z_]+\.md)`", short)) <= names and len(short) < 2500
 
 
 def test_section_pointers_into_the_new_references_exist():
@@ -226,7 +231,8 @@ def test_the_examiner_reads_one_brief_before_grading():
     11; the coding moved too. Issue #92: the brief is split so that each turn reads only what it
     uses: grading.md (the examiner's procedure) and feedback_guide.md (what the feedback says, the
     author's too) before grading; coding, disputes, evidence depth and listening when needed."""
-    skill = read(SKILL_MD)
+    skill = read(INDEX)
+    assert "Only what `next.read` names" in read(SKILL_MD)
     row = next(
         line
         for line in skill.splitlines()

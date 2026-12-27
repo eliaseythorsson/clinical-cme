@@ -393,7 +393,11 @@ def test_the_old_commands_and_turn_write_the_same_files(tmp_path):
     turn(b, "--store", b.store())
     b.draft(lines(b.listed()))
     turn(b)
-    sa, sb = snapshot(a), snapshot(b)
+    # (the helpers' composed briefs apart: ADR 0050, `turn`'s alone)
+    sa, sb = (
+        {k: v for k, v in snapshot(w).items() if "brief_" not in os.path.basename(k)}
+        for w in (a, b)
+    )
     assert sorted(sa) == sorted(sb)
     for name in sa:
         assert sa[name] == sb[name], name

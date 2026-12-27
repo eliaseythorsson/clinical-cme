@@ -20,13 +20,7 @@ def t(tmp_path):
     return Turns(tmp_path).setup()
 
 
-EXAMINER = [
-    "grading.md",
-    "feedback_guide.md",
-    "feedback_live.md",
-    "coding_cause.md",
-    "publishing.md",
-]
+EXAMINER = ["brief_examiner.md"]  # one file, the coding and the episodes in it (ADR 0050)
 
 
 def stamps(t):
@@ -54,7 +48,7 @@ def test_an_answer_to_a_first_message_never_filed_files_it_at_the_time_it_was_pr
     # what the first message's filing names comes with the answer, first, to read at once
     assert files(out["next"])[: len(EXAMINER)] == EXAMINER
     assert "the answer is in" in out["next"]["read"][0]["why"]
-    assert "coding.md" in files(out["next"])
+    assert "coding.md" not in files(out["next"])  # in the brief
     # filed once: a `turn --sent` for it now is refused, and moves no stamp
     assert t.turn("--sent", input="the questions", ok=False).returncode == 2
     assert stamps(t)["sent:questions"]["at"] == at("08:01")

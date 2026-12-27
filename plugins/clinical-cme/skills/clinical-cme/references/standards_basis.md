@@ -1,7 +1,7 @@
 # Rule 14. Basis questions
 
-A rule of the rulebook (`standards.md`), kept in its own file because the author reads it only
-when the plan has a `basis_question` (`author.md` §1).
+<!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the author reads it only
+when the plan has a `basis_question` (`author.md` §1).<!--end-->
 
 About one round in five, the plan's `basis_question` turns one focused question into a **basis
 question**: the decision is asked together with what it rests on, inside its clinical setting
@@ -29,6 +29,6 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
    round that skips it has no basis question, so it has its Under the hood note as any round
    does (rule 8; a `none:` line there too when no mechanism changes a decision).
 
-Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
+<!--if examiner-->Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
 topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the
-examiner wrote none there.
+examiner wrote none there.<!--end-->

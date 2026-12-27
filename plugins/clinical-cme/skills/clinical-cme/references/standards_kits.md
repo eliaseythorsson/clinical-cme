@@ -1,6 +1,6 @@
 # Rule 8. What a kit contains
 
-A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.
+<!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.<!--end-->
 
 A kit holds the feedback's text that does not depend on the answers, written as **finished text
 for the learner** when the round is prepared, and checked with it (ADR 0009). It is sealed with
@@ -42,12 +42,12 @@ How they are written:
    profile's paragraphs (§1), in the plan's units. Never an outline, never a note to the
    examiner, no `(verify)` marks, nothing about the learner's answer, which is not known yet:
    the examiner opens with the learner's words (`feedback_guide.md` §7).
-2. **By the mark**: `missed`, the full briefing on that element (§3: the rule, why, the
+<!--if !claims-->2. **By the mark**: `missed`, the full briefing on that element (§3: the rule, why, the
    evidence, the source line; 120–300 words, about 120 with `feedback_depth: standard`);
    `partial`, what a part-answer usually lacks and the rule that completes it (60–120 words;
    none with `claims_first`);
    an MCQ's `hit`, two or three lines confirming why it is right, with the source. A missed
-   testing element of the case is written for the test not ordered (`feedback_guide.md` §6.2).
+   testing element of the case is written for the test not ordered (`feedback_guide.md` §6.2).<!--end-->
 3. **Checked**: every figure, recommendation and source a block states is on the verification
    list, the line ending with the ids of the blocks that state it (`… [Q4.2 missed, Q4 model]`),
    so the checker can name the blocks a correction touches. The examiner sees those flags in the
@@ -69,15 +69,15 @@ holding that question's blocks.
 | `## Briefing` | the element blocks, `case.1 missed` … , two per element of the rubric block |
 | `## Reading` | the reading pointers for the round (notes, below) |
 
-**Deeper** (`<id> deeper`): only for an item that has `depth` in the plan. Where the block sits
-and what it holds: `evidence_depth.md`, which the author reads then.
+<!--if depth-->**Deeper** (`<id> deeper`): only for an item that has `depth` in the plan. Where the block sits
+and what it holds: `evidence_depth.md`, which the author reads then.<!--end-->
 
 **Reading pointers** (`## Reading`; in `kit_questions.md` when the round has no case): notes,
 not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (the exact
 section, why it fits, a reading time) with the document's link and the key id of the topic it
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
 
-**Under the hood** (`## Under the hood`, only when the plan asks for the note; the block
+<!--if apart-->**Under the hood** (`## Under the hood`, only when the plan asks for the note; the block
 `<id> hood`): `standards_kits_hood.md`.
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
@@ -86,4 +86,4 @@ it is graded. What the section holds and the form of a topic line:
 `standards_listening.md`.
 
 **Figures** (`## Figures`, in both kits unless the plan has `figures.on` false):
-`standards_kits_figures.md`.
+`standards_kits_figures.md`.<!--end-->

@@ -418,8 +418,7 @@ def named(nxt, key):
 
 
 def coding_why(out):
-    why = next(r["why"] for r in out["next"]["read"] if r["file"].endswith("coding.md"))
-    return why.replace("unless this conversation has read it: ", "")
+    return out["next"]["mark"]["coding"]  # the reference is in the examiner's brief (ADR 0050)
 
 
 def test_marking_carried_on_after_the_learner_ended_the_round_is_its_last_grading(tmp_path):
@@ -434,9 +433,9 @@ def test_marking_carried_on_says_again_what_to_open_and_read(tmp_path):
     again = t.turn()
     assert again["next"]["open"] == first["next"]["open"]
     assert again["next"]["verify"] == first["next"]["verify"]
-    assert {"grading.md", "coding_cause.md"} | set(named(first["next"], "read")) == set(
+    assert {"brief_examiner.md"} | set(named(first["next"], "read")) == set(
         named(again["next"], "read")
-    ) - {"feedback_guide.md", "feedback_live.md", "publishing.md", "publishing_stores.md"}
+    )
     assert all(r["why"].startswith("unless this conversation") for r in again["next"]["read"])
     assert "sealed_case.md" not in json.dumps(again)  # the case is still sealed
     assert coding_why(again) == coding_why(first)
