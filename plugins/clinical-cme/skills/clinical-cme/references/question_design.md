@@ -1,8 +1,9 @@
 # Question design: MCQs and focused questions
 
-`case_design.md` §6 and §11, in their own file: read with it when you write the short questions
-or their kit. A § without a file name is a section of this file.
+<!--if apart-->`case_design.md` §6 and §11, in their own file: read with it when you write the short questions
+or their kit. A § without a file name is a section of this file.<!--end-->
 
+<!--if mcq-->
 ## 6. MCQs (single best answer)
 
 - Clinical stem (patient, setting, findings) followed by a single, focused lead-in
@@ -25,8 +26,9 @@ or their kit. A § without a file name is a section of this file.
   and no reference to the case.
 - Write the key before the stem (in the sealed file: the correct answer and its one-line
   reason, then a few words per distractor on the scenario in which it would be right). A
-  distractor without such a scenario is not plausible; replace it.
+  distractor without such a scenario is not plausible; replace it.<!--end-->
 
+<!--if focused-->
 ## 11. Focused questions (mini-case, one free-text decision)
 
 A focused question sits between the MCQ and the case. Like an MCQ it is short and on one topic;
@@ -102,11 +104,12 @@ End the message with one answer prompt covering both kinds, for example:
 > Feedback on these comes as soon as you answer, then the case.
 
 Without a case in the round, end with "Feedback comes as soon as you answer."; without MCQs,
-ask only for the free-text answers.
+ask only for the free-text answers.<!--end-->
 
+<!--if focused drill-->
 ### 11.5 Drills
 
 When the round has no case, `plan` may attach a drill to the first focused question (never the
 patterns that need two stages or a full differential: anchoring, search satisficing, problem
 representation, differential). Build one tempting wrong turn into the vignette, as in `drills.md`, and
-keep it fair and invisible.
+keep it fair and invisible.<!--end-->

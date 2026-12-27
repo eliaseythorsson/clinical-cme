@@ -55,8 +55,9 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
   - `scripts/cme.py` — the engine entry point (Python 3.8+, standard library only); it only
     calls `main` of `scripts/cme_engine/`: one module per part, each importing only from modules
     above it, module map in its `__init__.py` (ADR 0024). `scripts/turn.py` — a round's steps
-    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683) and `turn_copies.py`
-    (from the app's copies, #705) from beside it, so the three ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
+    (ADR 0020); it loads `turn_sent.py` (the filing of what was sent, #683), `turn_copies.py`
+    (from the app's copies, #705) and `turn_briefs.py` (one brief per reader, composed from
+    `references/`, ADR 0050) from beside it, so the four ship together. `scripts/fetch_source.py` — the shell reader (ADR 0038): one address in, an
     outcome line and the page's text out, under the fetch gate's list; it loads
     `hooks/fetch_gate.py` by path and imports nothing from the engine
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
@@ -67,8 +68,10 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     printed (`tests/test_check_sites.py`). `scripts/bank_repo.py` — a learner's own claims bank in
     a private GitHub repository (ADR 0044): the one program that reaches it, `check`, `fetch` and `add`;
     it merges with the engine's `bank_merge.py` (`tests/test_own_bank.py`)
-  - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's
-    table; `docs/reading-load.md`): split a file rather than point into part of a large one;
+  - `references/` — small files, listed with when each is read in `index.md`; in a round the
+    engine composes what each reader needs of them into one brief (ADR 0050,
+    `docs/reading-load.md`). Text only some readers need stands between `<!--if WORDS-->` and
+    `<!--end-->` (the words: `scripts/turn_briefs.py`), its rule still written once;
     `state_schema.md` is only an index of the ledger and command files;
     `references/commands/` holds one generated file per command (ADR 0036)
   - `templates/` — `folio/`, the learner's page (Folio) as several files published at the same paths

@@ -1,7 +1,7 @@
 # Author, claims first: writing a prepared round from claims
 
-The author's brief when the plan says `"claims_first": true`. Everything of `author.md` holds,
-read whole with what its §1 lists (`standards.md`, `case_design.md` …), `standards_kits_claims.md` (rule 8) and `figure_form.md`.
+<!--if apart-->The author's brief when the plan says `"claims_first": true`. Everything of `author.md` holds,
+read whole with what its §1 lists (`standards.md`, `case_design.md` …), `standards_kits_claims.md` (rule 8) and `figure_form.md`.<!--end-->
 
 **The one rule: state no fact you have not read** on a page fetched in this preparation or in a
 claim the folder already holds.

@@ -1,9 +1,9 @@
 # Figures: a verified link for each visual finding
 
-The evidence checker's figures (`evidence_check.md` §7 points here). Read it only when the kit
+<!--if apart-->The evidence checker's figures (`evidence_check.md` §7 points here). Read it only when the kit
 beside the list file has a `## Figures` section with finding lines; without one, or where it says
 `none:` (no finding qualifies), nothing in it applies and visual cards get no figure. The rules of
-`evidence_check.md` and `checker_rules.md` apply as for the claims.
+`evidence_check.md` and `checker_rules.md` apply as for the claims.<!--end-->
 
 Do this after the output file is written. What the section holds, what qualifies and the form of a figure line is rule 8's Figures section (`standards_kits_figures.md`, read with this file);
 this is how the figures are found. Figures are **links only**: nothing is downloaded, copied or

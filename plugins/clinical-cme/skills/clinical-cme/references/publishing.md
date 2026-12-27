@@ -1,8 +1,8 @@
 # Reading and publishing the store
 
-How every job reads the learner's store and publishes what it wrote. Read it behind the scenes
+<!--if apart-->How every job reads the learner's store and publishes what it wrote. Read it behind the scenes
 of a round's first turn, before the first publish; what the documents and the kinds of store
-are, setup, recovery and export are in `store.md`.
+are, setup, recovery and export are in `store.md`.<!--end-->
 
 Every job, whatever it is (a round, a settings change, preparing a round, a review):
 
@@ -44,13 +44,14 @@ late reflection closed first): `--today <date> start --work <work> --utc-offset 
   not null, is one line for the learner: add it to your next message, never stop to ask. Refused
   again → `store.md` §6.
 
+<!--if apart-->
 ## 2. A folder
 
 In `publishing_stores.md` §2, read only when the store is a folder (`open` prints `store_kind`).
 
 ## 3. Files carried by the learner, and carry-over
 
-In `publishing_stores.md` §3, read only when the learner carries their files.
+In `publishing_stores.md` §3, read only when the learner carries their files.<!--end-->
 
 ## 4. Rules for every store
 

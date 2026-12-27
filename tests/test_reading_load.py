@@ -69,13 +69,16 @@ def helper_briefs():
     for m in re.finditer(r'"brief":', turn):
         found |= set(re.findall(r'"references", "([a-z_]+\.md)"', turn[m.end() : m.end() + 400]))
     found |= set(re.findall(r'"(author(?:_[a-z]+)?\.md)"', turn))
+    found |= set(
+        re.findall(r'follow\(\s*"([a-z_]+\.md)"', turn)
+    )  # composed for the round (ADR 0050)
     return found
 
 
 def test_every_helper_brief_the_engine_starts_is_in_a_role():
     briefs = helper_briefs()
     assert {"author.md", "evidence_check.md", "tag_check.md", "round_check.md"} <= briefs
-    counted = {f for _, files, _ in maintain.READING_LOAD for f in files}
+    counted = {f for _, files, _, _ in maintain.reading_load() for f in files}
     assert briefs <= counted, "a helper brief is in no role of READING_LOAD: %s" % sorted(
         briefs - counted
     )

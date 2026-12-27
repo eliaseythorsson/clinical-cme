@@ -1,7 +1,7 @@
 # Author: writing from the learner's library
 
-Part of the author's brief (`author.md` §1, step 5), kept in its own file: read only when
-`cards.jsonl` is in the output folder, with `standards_evidence.md` (rule 16).
+<!--if apart-->Part of the author's brief (`author.md` §1, step 5), kept in its own file: read only when
+`cards.jsonl` is in the output folder, with `standards_evidence.md` (rule 16).<!--end-->
 
 ## 1. The topic cards
 

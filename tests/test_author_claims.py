@@ -204,7 +204,10 @@ def test_preparing_ahead_sends_the_author_to_the_claims_brief_only_with_the_sett
     off = Learner(tmp_path / "off").setup(tmp_path / "off")
     helper = turn(off, "--store", off.store())["next"]["helpers"][0]
     brief = helper["brief"]
-    assert "references/author.md" in brief and "author_claims.md" not in brief
+    assert (
+        "brief_author_write.md (author.md and what it reads" in brief
+        and "author_claims.md" not in brief
+    )
     assert helper["agent"] == "clinical-cme:cme-author"
 
 

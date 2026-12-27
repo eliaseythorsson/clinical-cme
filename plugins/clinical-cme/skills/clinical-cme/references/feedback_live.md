@@ -1,10 +1,10 @@
 # The feedback: what the examiner writes live
 
-The parts of the feedback that only the examiner writes, once the answers are in: the order of
+<!--if apart-->The parts of the feedback that only the examiner writes, once the answers are in: the order of
 the messages, the scores, the round summary, the figure links, the sibling line, and the
 feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
 feedback says and which the author reads too. Letters A–F and a § without a file name are
-`feedback_guide.md`'s, where each part moved here leaves a pointer.
+`feedback_guide.md`'s, where each part moved here leaves a pointer.<!--end-->
 
 ## 2. Structure of the feedback
 
@@ -17,8 +17,8 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   `standards.md`). The case is sent straight after it. A session that can send mid-turn sends
   it item by item, each once drafted (`turn --sent --piece`), the first with
   the glossary line and A; the case goes with the last, given to `turn --sent` without the case.
-- **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
-  **whole round** (short questions included), E, E2, E3, F.
+<!--if case-->- **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
+  **whole round** (short questions included), E, E2, E3, F.<!--end-->
 
 A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_first`, one message
 at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary
@@ -78,6 +78,7 @@ form): `save` writes them into the session document and the learner's page lists
 "Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
 None that `listen-match --done` prints as `read_lately` (`listening.md`, step 1).
 
+<!--if figures-->
 ### Figures (when `figures.on` is true in the `start` output)
 
 A link to a real figure, so the learner sees the visual finding they read about (ADR 0016). Not
@@ -105,7 +106,7 @@ a section of its own: each link sits **inline, beside what it belongs to**.
 
 Each figure given also goes into `round.json` as `figures`, one entry each, with `found` `kit`
 or `search` (its shape is in the form): `save` writes them into the session document and the
-page lists them under "Reading, listening & figures". None given → an empty list.
+page lists them under "Reading, listening & figures". None given → an empty list.<!--end-->
 
 ### E3. Under the hood (when the draft carries the note)
 

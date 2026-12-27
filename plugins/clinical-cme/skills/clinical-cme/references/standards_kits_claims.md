@@ -1,6 +1,6 @@
 # Rule 8. Kits with `claims_first`: teaching blocks
 
-Part of rule 8 (`standards_kits.md`), read only when the plan has `claims_first`.
+<!--if apart-->Part of rule 8 (`standards_kits.md`), read only when the plan has `claims_first`.<!--end-->
 
 With `claims_first` in the plan (issue #452), no finished text is written for a mark: every
 element of a rubric gets one **teaching block**, `n teach`, and an MCQ one `teach` block in place

@@ -269,19 +269,15 @@ def test_a_running_round_is_not_started_again_and_no_round_is_not_carried_on(t):
 def test_next_read_lists_the_references_whose_triggers_hold(t):
     o = play(t)
     assert files(o["start"]["next"]) == ["unprepared.md"]
-    assert files(o["sent_first"]["next"]) == [
-        "grading.md",
-        "feedback_guide.md",
-        "feedback_live.md",
-        "coding_cause.md",
-        "publishing.md",
-    ]
-    # no case follows: coding before the final feedback; listening is on for this learner; no checker
-    # ran here, so the part has no evidence file and its verification list is the examiner's (#484)
-    assert files(o["answer"]["next"]) == ["coding.md", "listening.md", "grading_verify.md"]
+    # one brief, composed for the round, the coding and the episodes in it (ADR 0050): with the answer
+    # only what it sets off; no checker ran here, so the part has no evidence file and its
+    # verification list is the examiner's (#484)
+    assert files(o["sent_first"]["next"]) == ["brief_examiner.md"]
+    assert files(o["answer"]["next"]) == ["grading_verify.md"]
     assert files(o["reflection"]["next"]) == ["session_log.md"]
     for r in sum((v["next"].get("read") or [] for v in o.values()), []):
-        assert os.path.isfile(r["file"]) and r["file"].startswith(os.path.join(SKILL, "references"))
+        assert os.path.isfile(r["file"])
+        assert r["file"].startswith((os.path.join(SKILL, "references"), t.p("brief_")))
     # what only the learner's words set off is never in it
     named = set(sum((files(v["next"]) for v in o.values()), []))
     assert not named & {"disputes.md", "drills.md"}
@@ -296,16 +292,18 @@ def test_the_episodes_go_to_spotify_only_where_the_learner_asked(tmp_path):
         (tmp_path / str(n)).mkdir()
         t = Turns(tmp_path / str(n)).setup(config=config)
         play(t, until="asked")
-        o = t.turn("--label", "answer", input=ANSWERS)["next"]
-        assert ("spotify.md" in files(o)) is named, config
-        assert ("listening.md" in files(o)) is (config.get("listening") is not False)
+        brief = Path(t.p("brief_examiner.md")).read_text(encoding="utf-8")
+        assert ("<!-- spotify.md -->" in brief) is named, config
+        assert ("<!-- listening.md -->" in brief) is (config.get("listening") is not False)
 
 
 def test_listening_off_drops_its_reference(tmp_path):
     t = Turns(tmp_path).setup(config={"listening": False})
     play(t, until="asked")
     out = t.turn("--label", "answer", input=ANSWERS)
-    assert files(out["next"]) == ["coding.md", "grading_verify.md"]
+    assert files(out["next"]) == ["grading_verify.md"]
+    brief = Path(t.p("brief_examiner.md")).read_text(encoding="utf-8")
+    assert "<!-- coding.md -->" in brief and "<!-- listening.md -->" not in brief
 
 
 def test_the_conditional_publishing_files_are_named_only_when_their_trigger_holds(tmp_path):
@@ -315,7 +313,9 @@ def test_the_conditional_publishing_files_are_named_only_when_their_trigger_hold
     t.page = False
     t.setup()
     o = play(t, until="asked")
-    assert files(o["sent_first"]["next"])[-2:] == ["publishing.md", "publishing_stores.md"]
+    assert files(o["sent_first"]["next"]) == ["brief_examiner.md"]
+    brief = Path(t.p("brief_examiner.md")).read_text(encoding="utf-8")
+    assert "<!-- publishing_stores.md -->" in brief
     turn = load_turn()
     assert turn.publishing_reads({"files": [{"as": "data/state.json"}]}) == []
     (update,) = turn.publishing_reads({"files": [{"as": "index.html"}]})
@@ -431,7 +431,12 @@ def engine_stub():
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
-    for name in ("turn.py", "turn_sent.py", "turn_copies.py"):  # parts of it, loaded from beside it
+    for name in (
+        "turn.py",
+        "turn_sent.py",
+        "turn_copies.py",
+        "turn_briefs.py",
+    ):  # parts of it, loaded from beside it
         path = os.path.join(SKILL, "scripts", name)
         assert os.path.isfile(path)
         src = Path(path).read_text(encoding="utf-8")

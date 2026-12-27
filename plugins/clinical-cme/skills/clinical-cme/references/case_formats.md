@@ -1,6 +1,6 @@
 # Case formats
 
-`case_design.md` §5, in its own file: read with it when you write the case.
+<!--if apart-->`case_design.md` §5, in its own file: read with it when you write the case.<!--end-->
 
 ## 5. Case formats
 
@@ -23,6 +23,7 @@ Give the presentation and the standard workup only. Ask:
 Grade the quality of the reasoning and the discriminating strategy. The feedback reveals
 the final diagnosis and shows the actual results of the decisive tests.
 
+<!--if unfolding-->
 ### Unfolding (two steps)
 **Stage 1** is the Discriminate prompt above. After the learner answers Stage 1, present
 **Stage 2** without any grading or comment yet. So that Stage 2 can go out at once, the sealed
@@ -43,7 +44,7 @@ before the final answers. Stage 2 is assembled from it once the learner has answ
 - Ask for the final diagnosis, the specific management plan (drugs, doses where they
   matter, targets, monitoring) and disposition or follow-up.
 
-Do not let Stage 2 grade or hint at Stage 1. Keep both stages in the final feedback.
+Do not let Stage 2 grade or hint at Stage 1. Keep both stages in the final feedback.<!--end-->
 
 ### Answer format prompt
 Close the presentation with a short instruction such as:

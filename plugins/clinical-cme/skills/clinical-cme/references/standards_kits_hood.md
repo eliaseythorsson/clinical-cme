@@ -1,6 +1,6 @@
 # Rule 8. The Under the hood note
 
-Part of rule 8 (`standards_kits.md`), in its own file: no checker reads it.
+<!--if apart-->Part of rule 8 (`standards_kits.md`), in its own file: no checker reads it.<!--end-->
 
 **Under the hood** (`## Under the hood`, in `kit_case.md`, or in `kit_questions.md` when the
 round has no case; only when the plan has `under_the_hood` true, or its basis question is
@@ -24,5 +24,5 @@ every block (points 1 and 3 of "How they are written", `standards_kits.md`), wit
    of the round really changes one; never a note for its own sake. It never becomes a card
    (ADR 0017).
 
-The note is sealed with the kit; the final feedback gives it last, before the reflection prompt
-(`feedback_live.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
+<!--if examiner-->The note is sealed with the kit; the final feedback gives it last, before the reflection prompt
+(`feedback_live.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".<!--end-->

@@ -2,7 +2,7 @@
 
 The numbered rules every item, key and kit of a round must meet. They are the same for every
 learner; what differs per learner (guideline region, specialty, units, profile, mix) is
-settings, and reaches the author through the plan. Each rule is written here once. The briefs
+settings, and reaches the author through the plan. <!--if apart-->Each rule is written here once. The briefs
 (`author.md`, `case_design.md`, `evidence_check.md`, `feedback_guide.md`, `preparing.md`,
 SKILL.md) cite it by number ("rule 5") and do not restate it.
 
@@ -39,7 +39,7 @@ it at any time.
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`);
-which rule `cme.py` checks, and how: `standards_checks.md`.
+which rule `cme.py` checks, and how: `standards_checks.md`.<!--end-->
 
 ## Rule 1. Blinding
 
@@ -63,14 +63,15 @@ until its last answer. Until a part's answers are in, nothing reveals what it te
 5. **The questions' feedback leaves the case sealed.** It reveals the questions' topics and
    why they were chosen, and nothing about the case: not its topic or domain, not that it is
    "something different".
-6. **A requested domain may be acknowledged** ("a cardiology round"); the topic stays hidden.
-7. **No previews.** The close says how many items are due and when, never which.
+<!--if examiner-->6. **A requested domain may be acknowledged** ("a cardiology round"); the topic stays hidden.
+7. **No previews.** The close says how many items are due and when, never which.<!--end-->
 
+<!--if apart-->
 ## Rule 2. Guideline region
 
 Written in `standards_region.md`, so that a checker reads it without the rest of the rulebook:
 items are written, keyed, checked and graded against the guidelines of the learner's region, in
-the edition for their specialty.
+the edition for their specialty.<!--end-->
 
 ## Rule 3. Units and drug names
 
@@ -143,10 +144,10 @@ with the `specialty`, before writing or grading.
    lower-case letters (eGFR, HbA1c, SpO₂, NT-proBNP's "pro") are not caught by the lint and
    need no entry.
 
-3. Each feedback message opens with a one-line glossary of the abbreviations it uses, the
+<!--if examiner-->3. Each feedback message opens with a one-line glossary of the abbreviations it uses, the
    listed ones excepted: the line that starts "Abbreviations:" is written in
    `feedback_guide.md` §6.1. Presented items get no glossary: there the rule is 5.1,
-   in the text itself.
+   in the text itself.<!--end-->
 
 ## Rule 6. One time anchor per case
 
@@ -188,11 +189,12 @@ question (`question_design.md` §11.1).
 4. **In the feedback**: `feedback_guide.md` §6.2. The rubric has an element for asking for
    the crux test, so that the step is graded.
 
+<!--if apart-->
 ## Rule 8. What a kit contains
 
 Written in `standards_kits.md` (its Listening section in `standards_listening.md`), so that a
 checker reads it without the rest of the rulebook: the kits hold the feedback's finished text
-in prepared blocks, checked with the round.
+in prepared blocks, checked with the round.<!--end-->
 
 ## Rule 9. Key headers
 
@@ -299,13 +301,15 @@ Stage 2
    empty or unclosed block, one for an MCQ or for a key with no header, one inside a
    `present` or `bank` block, or a step over 20 words stops the round as a bad header does.
 
+<!--if apart-->
 ## Rule 10. Results the learner did not see
 
 Written in `feedback_guide.md` §6.2, because it binds the feedback: the
 feedback teaches with every result the case was written with, and a result the learner did not
 see is never quoted as if it had been shown. The author follows it there in the case's prepared
-blocks; a result a block may need is in the results bank, so that Stage 2 can show it.
+blocks; a result a block may need is in the results bank, so that Stage 2 can show it.<!--end-->
 
+<!--if apart-->
 ## Rule 11. Text for the learner speaks plainly
 
 Written in `feedback_guide.md` §6.3: everything the learner reads (items,
@@ -341,7 +345,7 @@ is not written; the fact becomes a card and the MCQ tests a decision or an inter
 Written in `standards_evidence.md`, so that a checker reads it without the rest of the rulebook:
 with the learner's own library, the author writes from a row of a topic card that governs the
 decision and cites it by id; the checker reads each cited row by its id and settles the claim from
-it alone only when it is confirmed and says what the claim says.
+it alone only when it is confirmed and says what the claim says.<!--end-->
 
 ## The lint
 

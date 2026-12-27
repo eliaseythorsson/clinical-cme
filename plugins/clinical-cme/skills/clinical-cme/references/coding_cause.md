@@ -1,7 +1,7 @@
 # The cause of a miss
 
-Read by the examiner before marking: every element marked partial or missed, and every wrong
-MCQ, gets its `cause` with its mark, and the feedback follows it (`feedback_live.md` §4). The
+<!--if apart-->Read by the examiner before marking: every element marked partial or missed, and every wrong
+MCQ, gets its `cause` with its mark, and the feedback follows it (`feedback_live.md` §4).<!--end--> The
 cause is the error record's `category` and a knowledge error's `knowledge_type` (`coding.md` §3).
 
 **Category**, after Graber's diagnostic-error categories plus Reason's slips:

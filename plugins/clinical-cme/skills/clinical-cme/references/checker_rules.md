@@ -1,9 +1,9 @@
 # Checker rules: for every checker
 
-Every checker's rules, and its routes before a source is called not reached. Read whole by
+<!--if apart-->Every checker's rules, and its routes before a source is called not reached. Read whole by
 the **evidence checker** (`evidence_check.md`) and the **tag checker**
 (`tag_check.md`), each with its own brief; and by the assistant running a round that checks
-evidence itself, for §2.
+evidence itself, for §2.<!--end-->
 
 ## 1. Rules for every checker
 

@@ -1,7 +1,7 @@
 # Rule 8, Listening: the kits' `## Listening` section
 
-Part of rule 8 of the rulebook (`standards.md`), kept in its own file because the examiner
-reads it too.
+<!--if apart-->Part of rule 8 of the rulebook (`standards.md`), kept in its own file because the examiner
+reads it too.<!--end-->
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the keywords by which the round's episodes are found once it is graded

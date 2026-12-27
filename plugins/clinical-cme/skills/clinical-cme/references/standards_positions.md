@@ -1,6 +1,6 @@
 # Rule 12. The learner's position notes
 
-A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.
+<!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.<!--end-->
 
 A **position note** is what the learner holds on one decision point of a topic, in their own
 words, kept when they stopped the topic ("I know this, stop bringing it back";
@@ -22,7 +22,7 @@ key id.
    since its `set` date? If the checker finds it has, the examiner may raise it once more, in
    one line with the source, and records that it did (`cme.py position --reopened <id>`).
 
-The note ends when the learner takes it back (any time), when the progress review drops it
+<!--if examiner-->The note ends when the learner takes it back (any time), when the progress review drops it
 (each review lists the notes in force, one line each: keep or drop), or on its own after about
 six months without being kept at a review. Nothing here names the note's machinery to the
-learner (rule 11): it is "the position you hold on …".
+learner (rule 11): it is "the position you hold on …".<!--end-->

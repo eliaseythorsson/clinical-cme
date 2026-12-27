@@ -464,7 +464,8 @@ def test_a_stop_after_the_questions_answers_before_their_feedback_sends_them_in_
     assert out["phase"] == "marking" and out["next"]["mark"]["form"] == t.p("round.json")
     assert out["next"]["say"][0]["line"] == UNSEEN  # the case never went out
     names = [os.path.basename(r["file"]) for r in out["next"]["read"]]
-    assert "coding.md" in names and "listening.md" in names  # the final feedback is next
+    # the coding and the episodes for the final feedback: in the brief read while they answered
+    assert "coding.md" not in names and os.path.isfile(t.p("brief_examiner.md"))
     for o in [out]:
         text = json.dumps(o)
         for word in CASE_WORDS + ("sealed_case.md", "kit_case.md", "evidence_case.md"):

@@ -25,6 +25,7 @@ an extension when you report it.
 In the one-step (discriminate) format, score `MGMT` from the interim management only. Leave a
 domain out (do not score 0) when the round gave no opportunity to show it.
 
+<!--if case-->
 ## 2. Quality of the written reasoning (cases only): Revised-IDEA
 
 The Revised-IDEA rubric scores clinical-reasoning documentation in admission notes (Schaye et
@@ -39,7 +40,7 @@ it to the Stage 1 answer. Score content, not prose: terse notes can score full m
 | `A` | Alternative diagnoses explained | 0–2 | Reasons given for each alternative's place in the ranking |
 
 The case prompt asks for a one-sentence problem summary (`case_formats.md` §5), so `I` and
-`PR` always have something to score.
+`PR` always have something to score.<!--end-->
 
 ## 3. Errors
 
@@ -104,6 +105,7 @@ When `config.show_coding` is true (the default), add one line in the round summa
 If nothing went wrong: "**Coding:** no errors; reasoning steps all at full marks." Do not
 show ART tables in the round.
 
+<!--if focused-->
 ## 5. Focused questions
 
 A focused question tests one decision, so it is coded narrowly:
@@ -123,4 +125,4 @@ A focused question tests one decision, so it is coded narrowly:
 - **No Revised-IDEA**: it rates a full write-up; `save` warns if one is given.
 - **Errors** as in §3, one per ✗ or ◐ rubric element, with `art_domain`. A bias needs the
   learner's words as always; a few lines rarely show one.
-- **Calibration**: the outcome is mastery ÷ 5, as for the case (`analysis_framework.md` §1.1).
+- **Calibration**: the outcome is mastery ÷ 5, as for the case (`analysis_framework.md` §1.1).<!--end-->

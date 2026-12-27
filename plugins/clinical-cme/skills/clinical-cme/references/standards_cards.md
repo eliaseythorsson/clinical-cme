@@ -1,8 +1,8 @@
 # Rule 13. Cards
 
-Part of the rulebook (`standards.md`), in its own file for the checker, with rule 15 after it.
+<!--if apart-->Part of the rulebook (`standards.md`), in its own file for the checker, with rule 15 after it.<!--end-->
 
-The author writes the round's **cards** when the round is prepared, with the keys and the kits:
+<!--if cards-->The author writes the round's **cards** when the round is prepared, with the keys and the kits:
 cloze flashcards for the facts a physician has to have by heart, for **every important fact each
 item touches**, not only the ones the learner is likely to miss (ADR 0017). Cards are sealed in
 the kit like the key: the learner sees an item's cards only once that item is graded, and an item
@@ -21,9 +21,9 @@ never one blank. The explanation goes in `context`, never into the cloze.
 
 **Where.** In the item's kit (`kit_questions.md` for a short question, `kit_case.md` for the
 case), under a heading `## Cards` placed before `## Listening`. Never in a sealed file: a card
-there is a blocking problem, so that no card can sit near a `present` block.
+there is a blocking problem, so that no card can sit near a `present` block.<!--end-->
 
-**Form.** One block per card, naming its item's key id:
+<!--if cards-->**Form.** One block per card, naming its item's key id:
 
 ```
 <!-- card: Q1 -->
@@ -48,12 +48,12 @@ guideline: ESC-ENDOCARDITIS-2023
 | `guideline` | the guideline tag the fact rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (Only new facts) |
 | `visual` | optional: only on a card whose fact is **seen** (an imaging sign, an ECG pattern, a rash, a smear): one line on what an image of it must show (`visual: CT with ground glass inside a complete ring of consolidation`). Never a link: you do not search for figures |
-| `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_figures.md`), or `none found`. Shown on the card's back only, as a link with what to look at |
+| `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_figures.md`), or `none found`. Shown on the card's back only, as a link with what to look at |<!--end-->
 
-**Only new facts, the caps, one figure with Economy, what `cme.py` blocks.** In
-`standards_cards_writing.md`: for whoever writes cards, not the checker.
+<!--if apart-->**Only new facts, the caps, one figure with Economy, what `cme.py` blocks.** In
+`standards_cards_writing.md`: for whoever writes cards, not the checker.<!--end-->
 
-**Checked.** Every card is source-checked by the checker against the learner's guideline region
+<!--if checker cards-->**Checked.** Every card is source-checked by the checker against the learner's guideline region
 (`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's
 status: it writes one line per card in its evidence file, `verified` with the source and date it
 checked the fact against (these go on the card's back, and may differ from the ones you cite),
@@ -61,17 +61,17 @@ or `dropped` with the reason, then deletes from the kit any sentence of `context
 that source does not state (the card stays). For a card with a `guideline` tag it checks that guideline first;
 a fact the tagged guideline does not state may still be verified from another reputable source,
 and the back then says so: the checker's source carries the same `(not in <tag>)` mark. A card
-the check drops, or leaves without a verdict, is never released; you do not rewrite it.
+the check drops, or leaves without a verdict, is never released; you do not rewrite it.<!--end-->
 
-**Rewrites, suggestions and a changed guideline.** In `standards_cards_rewrite.md`, read only
+<!--if apart-->**Rewrites, suggestions and a changed guideline.** In `standards_cards_rewrite.md`, read only
 when the plan has `cards_rewrite` (the author) or a kit holds a `<!-- card: rewrite -->` or a
 `<!-- suggestion: declined -->` block (the checker).
 
-**Requested cards.** A card the learner asks for in a round is the examiner's: `requests.md` §4.
+**Requested cards.** A card the learner asks for in a round is the examiner's: `requests.md` §4.<!--end-->
 
 ## Rule 15. No pure-recall MCQs
 
-An MCQ whose only point is recalling a fact (a dose, a named organism, a threshold, an imaging
+<!--if mcq-->An MCQ whose only point is recalling a fact (a dose, a named organism, a threshold, an imaging
 sign's name) is not written. The fact becomes a **card** on an item of the round (rule 13), and
 the MCQ slot tests a **decision or an interpretation**: what to do for this patient, or what
 these findings mean. The fact may still be needed to answer; it is never all the answer needs.
@@ -89,7 +89,7 @@ these findings mean. The fact may still be needed to answer; it is never all the
    is most likely?" is pure recall: the stem names the sign, and the answer is its textbook
    association. Written to this rule, the card carries the sign and the organism, and the MCQ
    gives the CT and the patient on voriconazole prophylaxis and asks for the next step in
-   treatment, so that the learner has to read the finding and act on it.
-4. **Checked.** The checker reads every MCQ against this rule and flags a breach in its
+   treatment, so that the learner has to read the finding and act on it.<!--end-->
+<!--if checker-->4. **Checked.** The checker reads every MCQ against this rule and flags a breach in its
    evidence file (`evidence_check.md` §1.2); the author then rewrites the item once
-   (`author_revise.md`). Focused questions and the case are free text and are not judged by it.
+   (`author_revise.md`). Focused questions and the case are free text and are not judged by it.<!--end-->

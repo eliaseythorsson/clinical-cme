@@ -1,17 +1,18 @@
 # Case and question design
 
-Read this before writing any item: it is how items are designed, for whoever writes them — the
+<!--if apart-->Read this before writing any item: it is how items are designed, for whoever writes them — the
 author agent (`author.md`), or the assistant running the round when there is none. The rules
-every item must meet are numbered in `standards.md` (the rulebook) and cited here by number.
+every item must meet are numbered in `standards.md` (the rulebook) and cited here by number.<!--end-->
 The goal is that the learner reasons from the same information a clinician would actually
 have at that point in the encounter, and that nothing in the format, the order of
 presentation or the choice of tests reveals the answer before they commit.
 
+<!--if apart-->
 ## 1. Topic blinding
 
 Rule 1 (`standards.md`), all of it: the presented text, the blocks, tool activity, reasoning,
 the questions' feedback, a requested domain, no previews. Sections 2–4 below are how an item
-is designed so that its content does not give it away either.
+is designed so that its content does not give it away either.<!--end-->
 
 ## 2. Short questions first, and on other topics
 
@@ -119,6 +120,7 @@ or a recent guideline change; no more than a third should be uncommon diagnoses.
 rare diagnosis is the target, the vignette should be compatible with two or three common
 alternatives as well.
 
+<!--if apart-->
 ## 5. Case formats
 
 In `case_formats.md`, for the case.
@@ -133,7 +135,7 @@ In `question_design.md`, for the short questions.
   tested, and for an exam aim which sources key them). Guidelines: rule 2. Units and drug
   names: rule 3.
 - Abbreviations: rule 5. Timings: rule 6, one anchor per case. The decisive test: rule 7.
-- Cases are fictional. Never request or include identifiable patient information.
+- Cases are fictional. Never request or include identifiable patient information.<!--end-->
 
 ## 8. Pre-flight check (in the sealed draft, before sending)
 
@@ -178,10 +180,11 @@ work through the list in your thinking: there it would expose the content it che
 
 Fix anything that fails before presenting the round.
 
+<!--if drill-->
 ## 9. Drills: provoking a known thinking pattern
 
 Only when the plan attaches a `drill`: how the case (or a focused question, `question_design.md` §11.5) is built
-around it, the drill codes and what the feedback and the round JSON record: `drills.md`.
+around it, the drill codes and what the feedback and the round JSON record: `drills.md`.<!--end-->
 
 ## 10. Novelty: never reuse a vignette
 
@@ -194,6 +197,7 @@ of it rotates; `already_used` carries each earlier stem's sub-topic. The key
 headers keep what later rounds are compared with: the case's compact description, each short
 question's `stem_summary` and each focused question's `aspect` (rule 9).
 
+<!--if apart-->
 ## 11. Focused questions (mini-case, one free-text decision)
 
-In `question_design.md`, for the short questions.
+In `question_design.md`, for the short questions.<!--end-->

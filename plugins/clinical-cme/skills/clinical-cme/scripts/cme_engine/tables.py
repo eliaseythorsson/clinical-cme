@@ -1615,6 +1615,12 @@ WORK_FILES = (
         "evidence file)",
     ),
     (
+        "`brief_*.md`",
+        "`turn`: what a helper or the examiner reads this round, composed from `references/` "
+        "without the parts the plan rules out (ADR 0050)",
+        "the helper or the examiner it was written for",
+    ),
+    (
         "`requested_cards.md`, `evidence_requests.md`",
         "the examiner: the cards the learner asked for in the round (`requests.md` §4); the "
         "checker, "

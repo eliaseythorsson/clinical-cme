@@ -325,9 +325,9 @@ def test_a_case_only_round(tmp_path, shape, expected):
     assert [p for _, p in phases(o)][: len(expected)] == expected
     assert [i["type"] for i in recorded(t)["items"]] == ["case"]
     assert not os.path.exists(t.p("feedback_questions.md"))
-    # no short questions: coding before the final feedback, read when the case's last answer is in
+    # the coding for the final feedback is in the brief read while they answered (ADR 0050)
     last = [x for k, x in o if k in ("answer_case", "answer_final")][-1]
-    assert files(last["next"])[:2] == ["coding.md", "listening.md"]
+    assert "coding.md" not in files(last["next"]) and os.path.isfile(t.p("brief_examiner.md"))
 
 
 @pytest.mark.parametrize(
@@ -369,7 +369,7 @@ def test_a_case_first_round(tmp_path, shape, expected):
         t.p("sealed_questions.md") in graded["next"]["open"]
         and t.p("sealed_case.md") in graded["next"]["open"]
     )
-    assert files(graded["next"])[:2] == ["coding.md", "listening.md"]
+    assert "coding.md" not in files(graded["next"]) and os.path.isfile(t.p("brief_examiner.md"))
 
 
 def test_a_prepared_case_first_round_starts_with_the_case(tmp_path):
@@ -389,12 +389,11 @@ def test_the_questions_answers_with_a_case_to_follow_open_nothing_of_the_case(tm
     o = dict(outs)
     nxt = o["answer_questions"]["next"]
     assert nxt["open"] == [t.p("sealed_questions.md")]
-    assert files(nxt) == [
-        "coding.md",
-        "listening.md",
-        "grading_verify.md",
-    ]  # behind the scenes this turn: a case follows; no checker ran, so no evidence file (#484)
-    assert "coding" in nxt["read"][0]["why"] and "case follows" in nxt["read"][0]["why"]
+    # the coding is in the brief read while they answered (ADR 0050); no checker ran, so no evidence
+    # file (#484)
+    assert files(nxt) == ["grading_verify.md"]
+    # ... but the coding itself waits until the questions' feedback is out: a case follows
+    assert "behind the scenes" in nxt["mark"]["coding"]
     assert "questions" in nxt["verify"] and "case" not in nxt["verify"]
     # the questions' draft: their feedback, then the case exactly as printed, in one message
     d = next(x for k, x in outs if k == "draft")["next"]

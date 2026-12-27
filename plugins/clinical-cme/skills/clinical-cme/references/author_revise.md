@@ -1,8 +1,8 @@
 # Author: a pass back on a written round
 
-Read by the author started with `Parts: headers` or `Parts: revise` (`author.md` §2), after
+<!--if apart-->Read by the author started with `Parts: headers` or `Parts: revise` (`author.md` §2), after
 `cme.py finish-prepare` sent the round back. The rules for an author agent (`author.md`) hold;
-the rules a correction must meet are in the rulebook (`standards.md`).
+the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
 
 - `Parts: headers`: the round is written and `cme.py finish-prepare` refused it for its key
   headers or its kits (the lint's blocking problems, `standards_lint.md`). The
@@ -24,6 +24,8 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     `(verify)` in the kits' notes that the check confirmed with the confirmed figure and
     source, and correct every prepared block that a claim marked changed, regional difference
     or not verified names under **Blocks:** (state a claim not verified qualitatively).
+  - Rewriting a stem, a vignette or the options: read `case_design.md` first, with
+    `question_design.md` for a short question or `case_formats.md` for the case, unless you have.
   - Read the tag results (`tag_results_<n>.md`) in the output folder, if there are any. Where a tag an item's decision
     point rests on is marked `superseded` (or `changed`), make the key, the kit and the
     verification list cite the newer guideline (or the change) and correct any block that
@@ -32,7 +34,7 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     rule it names is broken (rule 5: an abbreviation not spelled out at first use; rule 6:
     more than one time anchor) and correct the presented text where it is. A finding that is
     wrong is left alone.
-  - **Claims first** (`author_claims.md`; issue #404): the evidence files were written by the
+<!--if claims-->  - **Claims first** (`author_claims.md`; issue #404): the evidence files were written by the
     engine from the three checks (`claims_check.md`, `item_check.md`, `solver.md`). Where a claim
     is marked `changed`, open its page again and correct the claim to what you read there (**What the
     source says** is the checker's word, and may be the one in error), with its `reading` filled in
@@ -46,4 +48,4 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" the round is checked once more
     (issue #423): the item check again, the claims you add or change against their pages, the
     solver if a stem changed. A teaching sentence still found beyond its claims is then taken out
-    by the engine; a key's is shown to the examiner. The round is not sent back again.
+    by the engine; a key's is shown to the examiner. The round is not sent back again.<!--end-->

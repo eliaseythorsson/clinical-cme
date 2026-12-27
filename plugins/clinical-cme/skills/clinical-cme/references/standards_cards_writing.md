@@ -1,6 +1,6 @@
 # Rule 13. Cards: for whoever writes them
 
-Part of rule 13 (`standards_cards.md`): the author's and the examiner's, not the checker's.
+<!--if apart-->Part of rule 13 (`standards_cards.md`): the author's and the examiner's, not the checker's.<!--end-->
 
 **Only new facts.** The plan's `card_facts` lists the fact keys the learner already has cards
 for, grouped by subject (`{"levetiracetam": ["status-epilepticus/dose"]}` is
@@ -36,7 +36,7 @@ matter least; never pad a round up to the budget. Rewrites and the learner's own
 count. **Flashcards off**: `cards_per_round` and `card_caps` are 0 when the learner turned
 flashcards off; write no cards and no `## Cards` section (a card is then a blocking problem).
 
-**One figure with Economy** (#232). When the plan's `figures.round` is set (Economy), the
+<!--if one_figure-->**One figure with Economy** (#232). When the plan's `figures.round` is set (Economy), the
 round has one figure in all, and the visual cards share it with the kits' Figures findings (rule 8,
 `standards_kits_figures.md`): findings and `visual:` lines together at most `figures.prepared`. **A finding
 the feedback teaches comes first**: mark a card `visual` only when the Figures sections hold no
@@ -45,7 +45,7 @@ a figure for the findings first and then the visual cards in kit order (the ques
 the case's) up to the cap, and none for the rest. At `save` the feedback's figure (one the examiner
 found after the answers included) comes first; a card keeps its figure only when the feedback gave
 none, a gap card's first, and the others are released without theirs. With Full usage visual cards
-are not capped.
+are not capped.<!--end-->
 
 `cme.py keys` and `finish-prepare` block a card that is malformed (a key that is not a fact key,
 a statement key included; no blank, or more than one; more than two sentences in `cloze`; a
