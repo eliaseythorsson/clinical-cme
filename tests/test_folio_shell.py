@@ -197,7 +197,7 @@ def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.2.2">' in html
+    assert '<meta name="cme-page-version" content="6.3.0">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 
@@ -288,7 +288,8 @@ def test_home_says_how_many_cards_wait_by_the_decks_own_count(tmp_path):
     assert h1(out) == "Twenty-four cards are due today. Four rounds since your last review."
     assert "Mean score 3.5 of 5. Next progress review 30 January." in out.seen("home-root")
     assert '<a class="go" href="#cards">Review cards</a>' in out.html("home-actions")
-    assert out["reads"] == ["deck/summary"]  # and nothing else is asked of the database
+    # for the count and the small chain, once each, and nothing else is asked of the database
+    assert sorted(out["reads"]) == ["deck/days", "deck/summary"]
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,17 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.3.0
+
+- **The chain of days stands small at the top of the sessions view**, on a computer and on a phone, with its number
+  of days. A narrow screen shows the newest days that fit.
+- **It climbs**: a step for every day of cards. One or two missed days are a dip, as before. After three or more the
+  chain is open for as many days as were missed, its loose end sways a little, and the new one begins somewhat lower.
+- **At the end of the day's cards you can look further back**, with the slider under the chain or two fingers on it:
+  from three weeks to your first day, where the chain has become a hill.
+- **A stronger colour marks each day on which you also played a round**, there and in the chain at the end of the
+  day's cards. A round on a day without cards is seen too: the dip stays, in the stronger colour.
+
 ## Page update 6.2.2
 
 - **A card you rate Again comes back at the end of the day's cards**, after the new ones too. Before, it could be

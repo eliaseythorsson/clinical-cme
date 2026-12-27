@@ -56,11 +56,10 @@ var Chain = (function(){
   }
   // What there is to draw: the newest thirty days of the present chain, and the number of days reviewed in
   // it. `missedBefore`: days missed in a row just before today, 3 for three or more. After a break: `broke`
-  // (the first day of the present chain), `held` (the days of the one before) and, on that first day,
-  // `fallen` (what falls: the old chain with its first three missed days).
+  // (the first day of the present chain) and `held` (the days of the one before).
   function view(doc, today){
     const days = copy(doc).days, all = Object.keys(days).filter(d => d <= today);
-    let segments = [], count = 0, run = 0, broke = null, held = 0, fallen = [], missedBefore = 0;
+    let segments = [], count = 0, run = 0, broke = null, held = 0, missedBefore = 0;
     const last = days[today] ? today : next(today, -1);
     for (let d = all.find(x => days[x] === "r"); d && d <= last; d = next(d)) {
       const kind = days[d] || "m";
@@ -68,14 +67,38 @@ var Chain = (function(){
       if (kind === "m") { run++; if (run <= BREAK) segments.push({day: d, kind}); continue; }
       if (run >= BREAK) {
         if (kind === "c") continue;                       // a new chain begins with a review
-        fallen = d === today ? segments.slice(-SHOWN) : [];
         broke = d; held = count; segments = []; count = 0;
       }
       run = 0;
       if (kind === "r") count++;
       segments.push({day: d, kind});
     }
-    return {segments: segments.slice(-SHOWN), count, missedBefore, broke, held, fallen};
+    return {segments: segments.slice(-SHOWN), count, missedBefore, broke, held};
   }
-  return {SHOWN, mark, seed, fill, waited, view};
+  // Every day since the first review, for the picture: {day, kind, alt}. `kind` as above, or "x" for a day of a
+  // break; `alt`: how high the chain stands at the end of the day. A day with a review climbs one step, a dip
+  // comes back to where it was, and each day of a break costs a step: a new chain begins a little lower than
+  // the last one ended. A break of more than GAP days is drawn as one of GAP.
+  const GAP = 14;
+  function path(doc, today){
+    const days = copy(doc).days, first = Object.keys(days).sort().find(d => days[d] === "r" && d <= today), out = [];
+    if (!first) return out;
+    const last = days[today] ? today : next(today, -1), all = [];
+    for (let d = first; d <= last; d = next(d)) all.push({day: d, kind: days[d] || "m"});
+    for (let a = 0; a < all.length; a++) {
+      let b = a; while (b < all.length && all[b].kind === "m") b++;
+      if (b - a < BREAK) { a = Math.max(a, b - 1); continue; }
+      while (b < all.length && all[b].kind !== "r") b++;                  // a new chain begins with a review
+      for (let i = a; i < b; i++) all[i].kind = i - a < GAP ? "x" : "";
+      a = b - 1;
+    }
+    let alt = 0;
+    for (const s of all) {
+      if (!s.kind) continue;
+      alt = Math.max(0, alt + (s.kind === "r" ? 1 : s.kind === "x" ? -1 : 0));
+      out.push({day: s.day, kind: s.kind, alt});
+    }
+    return out;
+  }
+  return {SHOWN, mark, seed, fill, waited, view, path};
 })();
