@@ -16,7 +16,8 @@ import examples
 from examples import cme
 from test_card_check import carded
 from test_cards import verdicts
-from test_claims_checks import FAULTS, checks, drafted, finding, rechecked
+from test_claims_checks import FAULTS, checks, claim, drafted, finding, jsonl, rechecked
+from test_claims_reread import bank_claim, with_rereads
 from test_fetch_source import HTML, Web, fs
 from test_figures import FINDING, with_finding
 from test_finish_prepare import edit, evidence
@@ -96,27 +97,25 @@ def test_an_overnight_preparation_keeps_one_entry_a_helper_beside_the_totals(lea
     put(learner, {n: t for n, t in kept.items() if n != "evidence_case.md"})
     # two checkers at once: one done, the other still at work, listed again under its own id
     again = turn(learner, *figures(first + "=90000", tags + "=20000,150000"))
-    assert ids(again) and ids(again)[0].startswith("preparation:checker:")
+    assert ids(again) == [second]
     later(learner, 3)
     put(learner, kept)
     # the last helper's tokens come with the very call that packs the round
-    done = turn(learner, *figures(ids(again)[0] + "=80000"))
+    done = turn(learner, *figures(second + "=80000"))
     assert done["phase"] == "prepared"
-    got = cost(learner)
-    assert (got["helpers"], got["tokens"], got["minutes"]) == (4, 490000, 22)
-    assert got["by_helper"][:2] == [
-        dict(FIRST, minutes=12.0, tokens=300000),
-        dict(CHECKED, minutes=7.0, tokens=90000),
-    ]
-    assert {"role": "tag_checker", "reason": "first_check", "minutes": 2.5, "tokens": 20000} in got[
-        "by_helper"
-    ]  # the app's own time, in milliseconds, in place of the calls'
-    assert dict(CHECKED, tokens=80000) == {
-        k: v
-        for k, v in next(e for e in got["by_helper"] if e.get("tokens") == 80000).items()
-        if k != "minutes"
+    assert cost(learner) == {
+        "minutes": 22,
+        "helpers": 4,
+        "tokens": 490000,
+        "by_helper": [
+            dict(FIRST, minutes=12.0, tokens=300000),
+            dict(CHECKED, minutes=7.0, tokens=90000),
+            dict(CHECKED, minutes=10.0, tokens=80000),
+            # the app's own time, in milliseconds, in place of the calls'
+            {"role": "tag_checker", "reason": "first_check", "minutes": 2.5, "tokens": 20000},
+        ],
+        "sent_back": {},
     }
-    assert got["sent_back"] == {}
 
 
 def test_a_figure_the_app_does_not_give_is_blank_never_zero(learner):
@@ -268,6 +267,89 @@ def cards_without_a_verdict(w):
     no_guideline_named(w)
 
 
+def problems(out):
+    """How many faults the call names to the author."""
+    said = out["next"]["helpers"][0]["brief"].split("Problems: ")[1].split(". Nothing was")[0]
+    return said.replace("; write ", " ").count("; ") + 1  # one fault's own semicolon
+
+
+def test_faults_that_stop_twice_are_counted_each_time_and_a_call_repeated_is_not(learner):
+    author = ids(turn(learner, "--store", learner.store()))[0]
+    learner.draft(lines(learner.listed()))
+    edit(learner, "sealed_case.md", "setting: ward\n", "")
+    edit(learner, "sealed_case.md", "patient: ", "patent: ")
+    one = turn(learner, *figures(author + "=1000"))
+    assert ids(turn(learner)) == ids(one)
+    edit(learner, "sealed_case.md", "patent: ", "patient: ")
+    two = turn(learner, *figures(ids(one)[0] + "=2000"))
+    turn(learner)
+    assert problems(one) > problems(two) > 0
+    edit(learner, "sealed_case.md", "patient: ", "setting: ward\npatient: ")
+    assert turn(learner)["phase"] == "prepared"
+    got = cost(learner)
+    assert got["sent_back"] == {"key_header": problems(one) + problems(two)}
+    assert [e["reason"] for e in got["by_helper"]] == ["first_writing", "revision", "revision"]
+
+
+def test_the_same_faults_after_a_change_that_mended_nothing_count_again(learner):
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    edit(learner, "sealed_case.md", "setting: ward\n", "")
+    one = turn(learner)
+    in_the_case(learner, "A line more.")
+    turn(learner)
+    edit(learner, "sealed_case.md", "patient: ", "setting: ward\npatient: ")
+    turn(learner)
+    assert cost(learner)["sent_back"] == {"key_header": 2 * problems(one)}
+
+
+def test_only_the_claims_that_sent_the_round_back_are_counted(learner):
+    """Three of twelve not verified is within what is accepted: the one given up untried is not."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    text = evidence(0, claims=12, not_verified=3)
+    text = re.sub(r"\*\*Tried:.*\n", "", text, count=1)
+    learner.write(os.path.join("next", "evidence_case.md"), text)
+    assert turn(learner)["phase"] == "prepare_revising"
+    turn(learner)
+    assert cost(learner)["sent_back"] == {"claim_not_verified": 1}
+
+
+def test_a_bank_claim_both_parts_cite_is_one_fault(tmp_path):
+    w = drafted(tmp_path)
+    turn(w)
+    with_rereads(w.p("next"), [bank_claim("ab-1")])  # as if the bank had given it
+    job = w.read_json("work.json")
+    job[cme.ENGINE_FILES]["claims_plan.json"] = cme.file_sha(w.p("next", "claims_plan.json"))
+    w.write("work.json", job)
+    for kit in ("kit_questions.md", "kit_case.md"):
+        with open(w.p("next", kit), encoding="utf-8") as fh:
+            text = fh.read()
+        w.write(os.path.join("next", kit), re.sub(r"\[(qc1|cc1)\]", r"[\1, ab-1]", text))
+    checks(w.p("next"))
+    for part in ("questions", "case"):
+        with open(w.p("next", "claims_verdicts_%s.jsonl" % part), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"id": "ab-1", "verdict": "changed", "says": "otherwise"}) + "\n")
+    assert turn(w)["phase"] == "prepare_revising"
+    turn(w)
+    rechecked(w.p("next"))
+    turn(w)
+    assert cost(w)["sent_back"] == {"claim_changed": 1}
+
+
+def test_a_claim_changed_after_it_was_read_is_counted_as_unread(tmp_path):
+    w = drafted(tmp_path)
+    turn(w)
+    checks(w.p("next"))
+    path = os.path.join("next", "claims_questions.jsonl")
+    w.write(path, jsonl([claim("qc1", statement="Widgets are tuned by night."), claim("qc2")]))
+    assert turn(w)["phase"] == "prepare_revising"
+    turn(w)
+    rechecked(w.p("next"))
+    turn(w)
+    assert cost(w)["sent_back"] == {"claim_unread": 1}
+
+
 def test_kits_not_whole_are_counted(learner):
     turn(learner, "--store", learner.store())
     learner.draft(lines(learner.listed()))
@@ -278,6 +360,17 @@ def test_kits_not_whole_are_counted(learner):
     assert cost(learner)["sent_back"] == {"kit": 1}
 
 
+def a_judgement_in_a_blank(w):
+    """The case's one card asks for a judgement in its blank."""
+    carded(w)
+    no_guideline_named(w)
+    with open(w.p("next", "kit_case.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    text, n = re.subn(r"\{\{c1::.*?\}\}", "{{c1::when appropriate}}", text, count=1)
+    assert n == 1
+    w.write(os.path.join("next", "kit_case.md"), text)
+
+
 def in_the_case(w, text):
     edit(w, "sealed_case.md", "<!-- present: case -->\n", "<!-- present: case -->\n%s\n" % text)
 
@@ -286,6 +379,7 @@ def in_the_case(w, text):
     "plant, kinds",
     [
         (cards_without_a_verdict, {"card": 2}),
+        (a_judgement_in_a_blank, {"judgement_card": 1}),
         (lambda w: with_finding(w, figure="", finding=FINDING), {"figure": 1}),
         (lambda w: in_the_case(w, "D-dimer 0.8 mg/L."), {"unit": 1}),
         (lambda w: in_the_case(w, "The QXZ was high."), {"abbreviation": 1}),
@@ -376,17 +470,19 @@ def test_a_helper_started_anew_by_the_assistant_is_a_retry_and_its_unknown_start
     }
 
 
-def test_a_checker_started_once_more_is_a_retry_where_the_app_gives_no_figure_at_all(learner):
+def test_a_checker_listed_again_before_any_figure_came_is_no_second_entry(learner):
+    """Its file is half written: it may still be at work, or have stopped. No figure tells which."""
     turn(learner, "--store", learner.store())
     kept = written(learner)
     first = ids(turn(learner))[0]
-    put(learner, dict(kept, **{"evidence_questions.md": "nothing checked\n"}))
-    assert ids(turn(learner)) == [first + ".2"]
-    assert ids(turn(learner)) == [first + ".2"]  # the call repeated
+    put(learner, dict(kept, **{"evidence_questions.md": "half of it\n"}))
+    assert ids(turn(learner)) == [first]
+    later(learner, 6)
     put(learner, kept)
-    turn(learner)
+    turn(learner, *figures(first + "=40000"))
     got = cost(learner)["by_helper"]
-    assert [e["reason"] for e in got] == ["first_writing"] + ["first_check"] * 3 + ["retry"]
+    assert [e["reason"] for e in got] == ["first_writing"] + ["first_check"] * 3
+    assert got[1] == dict(CHECKED, minutes=6.0, tokens=40000)
 
 
 def test_a_helper_listed_again_and_then_started_anew_is_timed_from_that_call(learner):
@@ -415,18 +511,56 @@ def test_an_author_asked_for_again_after_it_reported_is_a_retry(learner, figure)
     assert cost(learner)["by_helper"][1] == dict(FIRST, reason="retry", minutes=5.0, tokens=300000)
 
 
-def test_a_round_checker_that_stopped_half_way_is_started_anew_as_a_retry(tmp_path):
-    w = drafted(tmp_path)
-    turn(w)
+CHECKS_DONE = ("claims_verdicts_%s.jsonl", "item_check_%s.jsonl", "solver_%s.jsonl")
+
+
+def half_checked(w):
+    """The round's checker has written what it solved blind, and no more: (its first id, the rest)."""
+    first = ids(turn(w))
     checks(w.p("next"))
-    with open(w.p("next", "item_check_case.jsonl"), encoding="utf-8") as fh:
-        whole = fh.read()
-    w.write(os.path.join("next", "item_check_case.jsonl"), "")
-    out = turn(w)
-    assert roles(out["next"]) == [("checker", True, None)]
-    w.write(os.path.join("next", "item_check_case.jsonl"), whole)
-    turn(w)
-    assert [e["reason"] for e in cost(w)["by_helper"]] == ["first_writing", "first_check", "retry"]
+    names = [n % p for n in CHECKS_DONE[:2] for p in ("questions", "case")]
+    return first[0], take_aside(w, names)
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_a_round_checker_listed_again_while_it_works_stays_one_entry_under_any_id_printed(
+    tmp_path, which
+):
+    w = drafted(tmp_path)
+    first, rest = half_checked(w)
+    printed = [first]
+    later(w, 3)
+    printed += ids(turn(w))  # called too early: fewer steps are left, another brief
+    put(w, {n: t for n, t in rest.items() if n.startswith("claims_")})
+    later(w, 4)
+    printed += ids(turn(w))  # and once more
+    put(w, rest)
+    later(w, 5)
+    assert turn(w, *figures(printed[which] + "=150000"))["phase"] == "prepared"
+    got = cost(w)
+    assert (got["helpers"], got["tokens"]) == (1, 150000)
+    assert got["by_helper"] == [FIRST, dict(CHECKED, minutes=12.0, tokens=150000)]
+
+
+@pytest.mark.parametrize("reported", [True, False])
+def test_a_round_checker_started_anew_is_a_retry_with_its_own_figures(tmp_path, reported):
+    w = drafted(tmp_path)
+    first, rest = half_checked(w)
+    later(w, 3)
+    out = turn(w, *(figures(first + "=90000") if reported else ()))
+    if reported:  # it had ended: what is listed now is another
+        assert ids(out) == [first + ".2"]
+        assert ids(turn(w)) == [first + ".2"]
+    later(w, 6)
+    put(w, rest)
+    # one that stopped without a figure: the assistant says so by the id it gives the new one
+    turn(w, *figures(first + ".2=60000"))
+    one = dict(CHECKED, minutes=3.0, tokens=90000) if reported else CHECKED
+    assert cost(w)["by_helper"] == [
+        FIRST,
+        one,
+        dict(CHECKED, reason="retry", minutes=6.0, tokens=60000),
+    ]
 
 
 # ---- after a close, and into the session entry
@@ -440,8 +574,9 @@ def next_round(t, **evid):
     return evidence(0)
 
 
+@pytest.mark.parametrize("late", ["77000", "77000,60000", ",60000"])
 def test_after_a_close_the_new_rounds_record_holds_its_own_helpers_alone_and_is_filed_when_played(
-    tmp_path,
+    tmp_path, late
 ):
     t = Turns(tmp_path / "w")
     os.makedirs(t.path)
@@ -454,7 +589,7 @@ def test_after_a_close_the_new_rounds_record_holds_its_own_helpers_alone_and_is_
     ev = next_round(t)
     later(t, 11)
     # the played round's own checker reports late, in the same call as the new round's author
-    late = "case:checker:0a1b2c3d=77000"
+    late = "case:checker:0a1b2c3d=" + late
     check = turn(t, *figures(late, ids(author)[0] + "=200000"), today=None)
     t.write(os.path.join("next", "evidence_questions.md"), ev)
     t.write(

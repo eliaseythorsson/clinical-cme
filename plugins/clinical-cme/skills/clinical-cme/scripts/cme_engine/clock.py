@@ -36,6 +36,7 @@ from .utilities import (
 from .work import (
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
+    KIT_FOR,
     NEXT_DIR,
     PLAN_FILE,
     SEALED_FILES,
@@ -597,24 +598,24 @@ def note_prep_cost(work, helper_tokens=None, begin=False, times=None):
         return
 
 
-def note_prep_helpers(work, helpers, again=False, one_checker=False):
+def note_prep_helpers(work, helpers, again=False):
     """The helpers this call asks for (`next.helpers`), noted with the time, their role and why
-    (#921): once each, however often they are listed. A helper started anew gets an id of its own
-    (`.2`): one whose figure came already, or one marked `retry` in its `why`, which is taken off here.
-    `again`: the pass after the round went back. `one_checker`: a pass has one checker (claims first),
-    so a second one in it, whatever is left for it to do, is that one started anew. Never fails."""
-    whys = [h.pop("why", None) for h in helpers]
+    (#921). One entry a helper: one listed again for the same `job` (what it is to write, given by
+    `turn` and taken off here) in the same pass keeps the id it was first given, though its brief now
+    names fewer steps, since it may still be at work. Only when its figure came already is the next one
+    started anew: a retry, under an id of its own (`.2`). `again`: the pass after the round went back;
+    a `why` given with a helper is its reason. Never fails."""
+    given = [(h.pop("job", None), h.pop("why", None)) for h in helpers]
     try:
         path, doc = _prep_notes(work)
         if doc is None:
             return
         asked = doc["asked"]
         done = set(doc["helpers"]) | set(doc["ms"])
-        for h, why in zip(helpers, whys):
-            first = name = h["id"]
+        for h, (job_key, why) in zip(helpers, given):
+            same = [k for k, e in asked.items() if job_key and [job_key, again] == e.get("job")]
+            first = name = same[0] if same else h["id"]
             n = 1
-            if why == "retry" and name in asked:
-                n, name = 2, first + ".2"
             while name in done:
                 n, name = n + 1, "%s.%d" % (first, n + 1)
             h["id"] = name
@@ -622,31 +623,37 @@ def note_prep_helpers(work, helpers, again=False, one_checker=False):
                 asked[name]["last"] = now_ts()
                 continue
             role = str(h.get("role") or "").replace(" ", "_")
-            if n > 1 or (
-                one_checker
-                and role == "checker"
-                and any(e["role"] == role and e["again"] == again for e in asked.values())
-            ):
+            if n > 1:
                 why = "retry"
             elif not why and role == "author":
                 why = "revision" if again else "first_writing"
             elif not why:
                 why = "recheck" if again else "first_check"
-            asked[name] = {"at": now_ts(), "role": role, "reason": why, "again": again}
+            asked[name] = {"at": now_ts(), "role": role, "reason": why, "job": [job_key, again]}
         save_json(doc, path)
     except (CmeError, OSError, ValueError, TypeError, KeyError, AttributeError):
         return
 
 
 def note_sent_back(folder, kinds, settled=None):
-    """Why the round in `folder` (next/) goes back, {kind of SENT_BACK_KINDS: n}, and how many
-    findings were settled without the author; a kind noted again (a call repeated) is replaced. Only
-    for a preparation `turn` keeps the cost of. Never fails."""
+    """Why the round in `folder` (next/) goes back, {kind of SENT_BACK_KINDS: n}, added to what sent it
+    back before, and how many findings were settled without the author. The same faults in the same
+    drafts are the call repeated, and count once. Only for a preparation `turn` keeps the cost of.
+    Never fails."""
     try:
         path, doc = _prep_notes(os.path.dirname(os.path.abspath(folder)))
         if doc is None or not isinstance(doc.get("sent_back"), dict):
             return
-        doc["sent_back"].update({k: n for k, n in kinds.items() if n})
+        kinds = {k: n for k, n in kinds.items() if n}
+        drafts = [
+            read_text(p) if os.path.isfile(p) else ""
+            for p in (os.path.join(folder, f) for s in SEALED_FILES for f in (s, KIT_FOR[s]))
+        ]
+        state = hashlib.sha1(json.dumps([kinds, drafts], sort_keys=True).encode()).hexdigest()
+        if kinds and doc.get("sent_back_at") != state:
+            doc["sent_back_at"] = state
+            for k, n in kinds.items():
+                doc["sent_back"][k] = doc["sent_back"].get(k, 0) + n
         if settled is not None:
             doc["settled"] = settled
         save_json(doc, path)

@@ -1139,6 +1139,7 @@ def checks_compose(
         "keys_not_signed": 0,
         "claim_clash": 0,  # claims of the round's own that the author settles, by why (#921)
         "claim_unread": 0,
+        "back": {"changed": set(), "overstated": set()},  # their ids: one two parts cite is one
         "send_back": False,
         "contradicted": {},
         "cut": 0,
@@ -1327,6 +1328,7 @@ def _compose_part(
         out["bank"] += by == "bank"
         if st in ("changed", "overstated"):  # the page says otherwise, or less
             out["send_back"] = True
+            out["back"][st].add(cid)
         src = c.get("source") if isinstance(c.get("source"), dict) else {}
         n += 1
         lines += [

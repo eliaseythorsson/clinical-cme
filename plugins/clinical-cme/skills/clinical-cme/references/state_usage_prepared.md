@@ -23,12 +23,16 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
   - `reason`: `first_writing`, `first_check`, `revision` (the author again on a round written: sent
     back, or its headers or kits not whole), `recheck` (a checker after the round went back) or
     `retry` (a helper started anew because one stopped or left its file not whole).
+  - A helper listed again keeps its entry and its first id: it may still be at work. A retry is known
+    by the first one's figure, given before the next is listed, or by the id given with the new one's
+    (`ID.2`). Where no such figure came, a helper started anew has no entry of its own.
   - `minutes`: from the call that asked for it to the call that first handed in its tokens; the app's
     own time instead when it was given (`turn --helper-tokens ID=N,MS`, the milliseconds of the helper's
     result; `ID=,MS` without tokens). Helpers run at once, so these do not add up to the whole.
   - A round written in two steps has two entries for its author. The review sweep's tag checkers
     report after the round is packed: their figures stay blank.
-- `sent_back`: how many findings of each kind sent the round back, `{}` when none did; no `sent_back`:
+- `sent_back`: how many findings of each kind sent the round back, each time it went (a call
+  repeated on the same drafts counts once), `{}` when none did; no `sent_back`:
   not noted. The item check's kinds (`item_check.md`), `either`, `claim_changed`,
   `claim_overstated`, `claim_clash`, `claim_unread`, `claim_not_verified`, `key_contradicted`,
   `key_header`, `kit`, `guideline_tag`, `card`, `figure`, and the lint's `unit`, `abbreviation`,

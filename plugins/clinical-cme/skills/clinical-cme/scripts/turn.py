@@ -2858,11 +2858,26 @@ def run_prepare(E, args):
     helper_ids(E, nxt, "preparation", again)
     if nxt.get("helpers"):  # each one's role and why it was started (#921)
         one = (prep_plan(E, work) or {}).get("claims_first") is True
-        E.note_prep_helpers(work, nxt["helpers"], again, one)
+        for h in nxt["helpers"]:
+            h["job"] = helper_job(h, one)
+        E.note_prep_helpers(work, nxt["helpers"], again)
     # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
     E.note_turn_load(work, "preparation", nxt, helper_tokens=tokens)
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
+
+
+def helper_job(helper, one_checker):
+    """What a helper of a preparation is there to write, by its brief, so that one listed again while
+    it works is known though its brief changed (#921): an author's Parts, a checker's file; `one_checker`
+    (claims first): the round. None for an author who mends headers or kits: each time another job."""
+    if helper["role"] == "checker" and one_checker:
+        return "round"
+    said = re.search(
+        r" Parts: ([a-z+]+)\." if helper["role"] == "author" else r" Write: (.*?)\. ",
+        helper["brief"],
+    )
+    return None if not said or said.group(1) == "headers" else os.path.basename(said.group(1))
 
 
 def helper_figures(args):
@@ -3483,18 +3498,14 @@ def finish_error(E, work, flags, error, revised=False):
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
         helpers = round_checker(helpers, flags, folder=folder)
         return {
-            "helpers": helpers,  # a second checker in a pass is a retry (note_prep_helpers)
+            "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],
         }
     named = [s for s in E.SEALED_FILES if E.EVIDENCE_FOR[s] in error]
     if E.STOP_EVIDENCE in error and named:
         return {
             "helpers": [
-                dict(
-                    checker(E, folder, s, flags["evidence"], flags["checker"]),
-                    wait=True,
-                    why="retry",  # note_prep_helpers takes it off
-                )
+                dict(checker(E, folder, s, flags["evidence"], flags["checker"]), wait=True)
                 for s in named
             ],
             "fix": [
@@ -3510,7 +3521,7 @@ def finish_error(E, work, flags, error, revised=False):
             fixer["brief"] = fixer["brief"].replace(
                 ' Reply only "done".', ' Problems: %s Reply only "done".' % error
             )
-            fixer["why"] = "revision"
+            fixer["why"] = "revision"  # note_prep_helpers takes it off
             return {"helpers": [fixer], "fix": ["the author corrects them, then `turn --prepare`"]}
         return {
             "read": [ref("standards_kits.md", "the kits are not complete (rule 8)")],

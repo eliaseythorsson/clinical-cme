@@ -623,8 +623,15 @@ def checked_counts(text):
 def needs_recheck(counts):
     """Does this part go back to its checker for one retry pass? Yes when more than a third of its
     claims is not verified, or when a claim was given up without another route being tried."""
+    return claims_to_recheck(counts) > 0
+
+
+def claims_to_recheck(counts):
+    """How many of a part's claims send it back to its checker (needs_recheck): all not verified when
+    they are too many, else only those given up without another route tried."""
     num, den = NOT_VERIFIED_MAX
-    return counts["not_verified"] * den > counts["claims"] * num or counts["untried"] > 0
+    many = counts["not_verified"] * den > counts["claims"] * num
+    return counts["not_verified"] if many else counts["untried"]
 
 
 def not_verified_line(name, counts):
@@ -1007,8 +1014,8 @@ def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded
         if checks is None:  # claims first, a key is contradicted by a changed claim, counted below
             add("key_contradicted", total)
         else:
-            add("claim_changed", checks["claims"]["changed"])
-            add("claim_overstated", checks["claims"]["overstated"])
+            add("claim_changed", len(checks["back"]["changed"]))
+            add("claim_overstated", len(checks["back"]["overstated"]))
             add("claim_clash", checks["claim_clash"])
             add("claim_unread", checks["claim_unread"])
             for kind, n in checks["findings"].items():
@@ -1016,7 +1023,7 @@ def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded
                     add(kind, n)
     for name in recheck:
         if name in flagged:
-            add("claim_not_verified", checked[name]["not_verified"])
+            add("claim_not_verified", claims_to_recheck(checked[name]))
         if name in carded:
             add("card", cards_to_recheck(carded[name]))
         kit = next(KIT_FOR[s] for s, e in EVIDENCE_FOR.items() if e == name)

@@ -60,7 +60,7 @@ seen in a round.
 | Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 3,567 | 3,750 |
-| Lookup: what preparing a round cost | `state_usage_prepared.md` | 3,398 | 4,250 |
+| Lookup: what preparing a round cost | `state_usage_prepared.md` | 3,760 | 4,250 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,238 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,433 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 37,014 | 37,250 |
