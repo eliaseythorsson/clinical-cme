@@ -11,7 +11,9 @@ import re
 
 from .bank_place import BANK_PAGE, own_bank
 from .claims_bundle import bundle_header, claims_bundle_path
+from .claims_checks import ENGINE_FINDINGS, ITEM_SEND_BACK
 from .keys import parse_key_headers, parse_rubrics
+from .network import page_text, page_text_lines
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE
 from .scheduling import evidence_depth, sibling_of
@@ -316,6 +318,12 @@ def answer_siblings(keys):
 # figure each finished helper's result gave, handed to the next `turn` call (`--helper-tokens
 # ID=N`, the id `next.helpers` gave it), noted in `load` under that call's phase by that id, so
 # that a call run again notes it once (#730), and filed as the host's `helpers`, every round.
+#
+# What each helper of a preparation did (#921; references/state_usage_prepared.md): `turn --prepare`
+# notes in next/prep_cost.json when a call first asked for a helper, its role and why, and when a
+# call handed in its tokens; finish-prepare notes why the round went back, as counts per kind. The
+# prepared round carries roles, reasons, minutes and counts alone: an id, a host, a file or a word
+# of the round never leaves that file. What is not known is left out, never estimated.
 
 USAGE_PHASES = ("start", "questions", "case", "close", "preparation")
 USAGE_COUNTS = ("requests", "input", "cache_read", "cache_write", "output")
@@ -331,7 +339,20 @@ USAGE_MODEL_MAX = 80
 USAGE_RECORD = ("filed", "settings", "engine", "host", "prepared")
 USAGE_COPIES = ("as_sent", "typed", "mended")  # times.json `copies` (turn_copies.py, #705)
 USAGE_BANK = ("came", "missing")  # times.json `bank`: was it there to search while grading (#913)
-PREP_COST_FILE = "prep_cost.json"  # in next/: when the preparation began, its helpers' tokens
+PREP_COST_FILE = "prep_cost.json"  # in next/: when the preparation began, its helpers' figures
+PREP_COUNTS = ("minutes", "helpers", "tokens")  # the totals (#913)
+HELPER_ROLES = ("author", "checker", "tag_checker")
+HELPER_REASONS = ("first_writing", "first_check", "revision", "recheck", "retry")
+# why a round goes back, once: the item check's kinds that send back, what is wrong with a claim or a
+# key, and what the lint, the tag check and the cards' and figures' check find
+SENT_BACK_KINDS = (
+    ITEM_SEND_BACK
+    + tuple(ENGINE_FINDINGS)
+    + ("claim_changed", "claim_overstated", "claim_clash", "claim_unread", "claim_not_verified")
+    + ("key_contradicted", "key_header", "kit", "guideline_tag", "card", "figure")
+    + ("unit", "abbreviation", "time_anchor", "known_fact", "judgement_card")
+)
+PAGE_TEXT = ("reads", "held", "printed", "not_counted")
 USAGE_SETTINGS = ("usage", "claims_first", "helpers")
 
 
@@ -457,15 +478,60 @@ def usage_problems(rec, where="usage"):
 
 
 def prep_cost_problems(cost, where):
-    """What in a round's own preparation's cost ({"minutes", "helpers", "tokens"}, each optional and
-    a whole number) does not fit."""
+    """What in a round's own preparation's cost does not fit: the totals (PREP_COUNTS) and `settled`,
+    whole numbers; `by_helper`, a list of {"role", "reason", "minutes", "tokens"}; `sent_back`,
+    {kind of finding: n}; `page_text`, {PAGE_TEXT: n}. Every part is optional (#921)."""
     if not isinstance(cost, dict):
         return ["%s is not an object" % where]
-    return [
-        "%s.%s is not a whole number of minutes, helpers or tokens" % (where, k)
-        for k, v in cost.items()
-        if k not in ("minutes", "helpers", "tokens") or not _count(v)
-    ]
+    out = []
+    for k, v in cost.items():
+        at = "%s.%s" % (where, k)
+        if k == "by_helper":
+            out += by_helper_problems(v, at)
+        elif k in ("sent_back", "page_text"):
+            allowed, what = (
+                (SENT_BACK_KINDS, "a kind of finding")
+                if k == "sent_back"
+                else (PAGE_TEXT, "one of %s" % ", ".join(PAGE_TEXT))
+            )
+            if not isinstance(v, dict):
+                out.append("%s is not an object" % at)
+                continue
+            for name, n in v.items():
+                if name not in allowed:
+                    out.append("%s.%s is not %s" % (at, name, what))
+                elif not _count(n):
+                    out.append("%s.%s is not a whole number of 0 or more" % (at, name))
+        elif k not in PREP_COUNTS + ("settled",) or not _count(v):
+            out.append(
+                "%s is not a whole number of minutes, helpers, tokens or findings settled" % at
+            )
+    return out
+
+
+def by_helper_problems(entries, where):
+    """What in the entries, one a helper, does not fit."""
+    if not isinstance(entries, list):
+        return ["%s is not a list" % where]
+    out = []
+    for i, e in enumerate(entries):
+        at = "%s[%d]" % (where, i)
+        if not isinstance(e, dict):
+            out.append("%s is not an object" % at)
+            continue
+        for k, v in e.items():
+            if k in ("role", "reason"):
+                allowed = HELPER_ROLES if k == "role" else HELPER_REASONS
+                if v not in allowed:
+                    out.append("%s.%s is not one of %s" % (at, k, ", ".join(allowed)))
+            elif k == "minutes":
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not v >= 0:
+                    out.append("%s.minutes is not a number of 0 or more" % at)
+            elif k != "tokens":
+                out.append("%s.%s is not role, reason, minutes or tokens" % (at, k))
+            elif not _count(v):
+                out.append("%s.tokens is not a whole number of 0 or more" % at)
+    return out
 
 
 def note_grading_bank(work):
@@ -487,36 +553,168 @@ def note_grading_bank(work):
         return
 
 
-def note_prep_cost(work, helper_tokens=None, begin=False):
-    """A preparation's own cost (#913), in next/ beside its plan: when it began (`begin`: this call
-    planned it) and each finished helper's tokens by its id, given again replacing it. Kept there
-    because a session that only prepares has no round's times to note them in. Never fails."""
+def _prep_notes(work):
+    """(path, next/prep_cost.json as it stands with its parts in place), or (path, None)."""
     path = os.path.join(work, NEXT_DIR, PREP_COST_FILE)
+    if not os.path.isfile(path):
+        return path, None
+    doc = load_json(path)
+    for k in ("helpers", "asked", "handed", "ms"):
+        if not isinstance(doc.setdefault(k, {}), dict):
+            doc[k] = {}
+    return path, doc
+
+
+def _other_part(name):
+    """Is this the id of a helper another part of the job asked for (the round just closed)?"""
+    phase = name.split(":", 1)[0]
+    return ":" in name and phase in USAGE_PHASES and phase != "preparation"
+
+
+def note_prep_cost(work, helper_tokens=None, begin=False, times=None):
+    """A preparation's own cost (#913), in next/ beside its plan: when it began (`begin`: this call
+    planned it) and each finished helper's tokens by its id, given again replacing it, with the time
+    its first figure came (#921); `times`: {id: milliseconds} the app itself gave for a helper. Kept
+    there because a session that only prepares has no round's times to note them in. A helper of the
+    round just closed is not this preparation's. Never fails."""
     try:
+        path, doc = _prep_notes(work)
         if begin:
-            doc = {"began": now_ts(), "helpers": {}}
-        elif helper_tokens and os.path.isfile(path):
-            doc = load_json(path)
-            doc["helpers"] = dict(doc["helpers"], **dict(helper_tokens))
+            doc = {"began": now_ts(), "helpers": {}, "sent_back": {}}
+            before = page_text_lines(os.path.join(work, NEXT_DIR))
+            if before:  # lines a step has not taken yet, of an earlier preparation
+                doc["lines_before"] = before
+        elif doc is not None and (helper_tokens or times):
+            for name, n in helper_tokens or ():
+                if not _other_part(name):
+                    doc["helpers"][name] = n
+                    doc["handed"].setdefault(name, now_ts())
+            doc["ms"].update({k: ms for k, ms in (times or {}).items() if not _other_part(k)})
         else:
             return
         save_json(doc, path)
-    except (CmeError, OSError, ValueError, TypeError, KeyError):
+    except (CmeError, OSError, ValueError, TypeError, KeyError, AttributeError):
         return
+
+
+def note_prep_helpers(work, helpers, again=False, one_checker=False):
+    """The helpers this call asks for (`next.helpers`), noted with the time, their role and why
+    (#921): once each, however often they are listed. A helper started anew gets an id of its own
+    (`.2`): one whose figure came already, or one marked `retry` in its `why`, which is taken off here.
+    `again`: the pass after the round went back. `one_checker`: a pass has one checker (claims first),
+    so a second one in it, whatever is left for it to do, is that one started anew. Never fails."""
+    whys = [h.pop("why", None) for h in helpers]
+    try:
+        path, doc = _prep_notes(work)
+        if doc is None:
+            return
+        asked = doc["asked"]
+        done = set(doc["helpers"]) | set(doc["ms"])
+        for h, why in zip(helpers, whys):
+            first = name = h["id"]
+            n = 1
+            if why == "retry" and name in asked:
+                n, name = 2, first + ".2"
+            while name in done:
+                n, name = n + 1, "%s.%d" % (first, n + 1)
+            h["id"] = name
+            if name in asked:
+                asked[name]["last"] = now_ts()
+                continue
+            role = str(h.get("role") or "").replace(" ", "_")
+            if n > 1 or (
+                one_checker
+                and role == "checker"
+                and any(e["role"] == role and e["again"] == again for e in asked.values())
+            ):
+                why = "retry"
+            elif not why and role == "author":
+                why = "revision" if again else "first_writing"
+            elif not why:
+                why = "recheck" if again else "first_check"
+            asked[name] = {"at": now_ts(), "role": role, "reason": why, "again": again}
+        save_json(doc, path)
+    except (CmeError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        return
+
+
+def note_sent_back(folder, kinds, settled=None):
+    """Why the round in `folder` (next/) goes back, {kind of SENT_BACK_KINDS: n}, and how many
+    findings were settled without the author; a kind noted again (a call repeated) is replaced. Only
+    for a preparation `turn` keeps the cost of. Never fails."""
+    try:
+        path, doc = _prep_notes(os.path.dirname(os.path.abspath(folder)))
+        if doc is None or not isinstance(doc.get("sent_back"), dict):
+            return
+        doc["sent_back"].update({k: n for k, n in kinds.items() if n})
+        if settled is not None:
+            doc["settled"] = settled
+        save_json(doc, path)
+    except (CmeError, OSError, ValueError, TypeError, AttributeError):
+        return
+
+
+def _started(name, asked):
+    """(what is noted of a helper, whether a call asked for this very start): its own note, or for
+    one the assistant started anew itself (`ID.2`) that of the helper it took the place of."""
+    if name in asked:
+        return asked[name], True
+    while re.search(r"\.[0-9]+\Z", name):
+        name = name.rsplit(".", 1)[0]
+        if name in asked:
+            return asked[name], False
+    return {}, False
+
+
+def by_helper(doc):
+    """One entry a helper of a preparation, in the order asked for: {"role", "reason", "minutes",
+    "tokens"}, each only when known. The minutes are the app's own where it gave them, else from the
+    call that asked for it to the call that handed in its tokens."""
+    out = []
+    asked = doc["asked"]
+    for name in list(dict.fromkeys(list(asked) + list(doc["helpers"]) + list(doc["ms"]))):
+        note, own = _started(name, asked)
+        role, reason = note.get("role"), note.get("reason") if own or not note else "retry"
+        if not note and name.count(":") >= 2:  # asked for by an engine that noted none
+            role = name.split(":")[1].replace("-", "_")
+        e = {}
+        if role in HELPER_ROLES:
+            e["role"] = role
+        if reason in HELPER_REASONS:
+            e["reason"] = reason
+        # a helper started anew by the assistant was asked for by the last call that listed it again
+        a = parse_stamp(note.get("at" if own else "last"))
+        b = parse_stamp(doc["handed"].get(name))
+        if _count(doc["ms"].get(name)):
+            e["minutes"] = round(doc["ms"][name] / 60000.0, 1)
+        elif a and b and b >= a:
+            e["minutes"] = round((b - a).total_seconds() / 60.0, 1)
+        if _count(doc["helpers"].get(name)):
+            e["tokens"] = doc["helpers"][name]
+        out.append(e)
+    return out
 
 
 def prep_cost(folder):
     """What the preparation in `folder` (next/) has cost by now, for the prepared round to carry:
-    {"minutes", "helpers", "tokens"}, the last two only with a figure given; None when not noted."""
+    {"minutes", "helpers", "tokens"}, the last two only with a figure given, and beside these totals
+    what each helper did, why the round went back and the page text the helpers were given (#921),
+    each only when noted; None when the preparation's beginning was not."""
     try:
-        doc = load_json(os.path.join(folder, PREP_COST_FILE))
+        doc = _prep_notes(os.path.dirname(os.path.abspath(folder)))[1]
         spent = parse_stamp(now_ts()) - parse_stamp(doc["began"])
         out = {"minutes": max(0, int(round(spent.total_seconds() / 60)))}
         figures = [n for n in doc["helpers"].values() if _count(n)]
+        more = {"by_helper": by_helper(doc)}
+        for k in ("sent_back", "settled"):
+            if doc.get(k) is not None:
+                more[k] = doc[k]
+        more["page_text"] = page_text(folder, doc.get("lines_before") or 0)
     except (CmeError, OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
     if figures:
         out.update(helpers=len(figures), tokens=sum(figures))
+    out.update({k: v for k, v in more.items() if v or k in ("sent_back", "settled")})
     return out
 
 

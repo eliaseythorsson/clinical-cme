@@ -1137,6 +1137,8 @@ def checks_compose(
         "findings": {},
         "unknown_kinds": {},
         "keys_not_signed": 0,
+        "claim_clash": 0,  # claims of the round's own that the author settles, by why (#921)
+        "claim_unread": 0,
         "send_back": False,
         "contradicted": {},
         "cut": 0,
@@ -1369,6 +1371,7 @@ def _compose_part(
         if revised or why not in settle:
             continue  # after the revision it is shown at the key that rests on it, if one does
         out["send_back"] = True  # the author settles it, and what changes is read again
+        out["claim_clash" if why == CLASH_WHY else "claim_unread"] += 1
         n += 1
         lines += [
             "### %d. Claim %s: %s" % (n, cid, why),

@@ -334,7 +334,9 @@ def test_turn_refuses_a_helper_figure_it_cannot_read(tmp_path):
 
 
 def test_a_helper_figure_needs_its_name():
-    assert E.helper_figure(" checker = 30 ") == ("checker", 30)
+    assert E.helper_figure(" checker = 30 ") == ("checker", 30, None)
+    assert E.helper_figure("checker=30,1500") == ("checker", 30, 1500)
+    assert E.helper_figure("checker=,1500") == ("checker", None, 1500)
     for bad in ("120000", "checker 30"):
         with pytest.raises(E.argparse.ArgumentTypeError, match="ID=N"):
             E.helper_figure(bad)

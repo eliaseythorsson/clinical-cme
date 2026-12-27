@@ -574,11 +574,10 @@ def run(E, args):
     E.note_turn_load(work, usage_phase(now), nxt)  # what `next` has read and started
     if usage_phase(now) in ("questions", "case"):
         E.note_grading_bank(work)
-    if getattr(
-        args, "helper_tokens", None
-    ):  # the helpers that finished (#712), by the phase given in
+    tokens = helper_figures(args)[0]
+    if tokens:  # the helpers that finished (#712), by the phase given in
         given = "start" if args.store else usage_phase(ph)
-        E.note_turn_load(work, given, None, helper_tokens=args.helper_tokens)
+        E.note_turn_load(work, given, None, helper_tokens=tokens)
     out = {"ok": True, "phase": now["phase"]}
     if filed:
         out["filed"] = filed
@@ -2845,7 +2844,8 @@ def run_prepare(E, args):
     flags = ledger_flags(E, work)
     ph = read_prep_phase(E, work, flags["helpers"])
     # its own cost (#913), before the step that may stash the round with it
-    E.note_prep_cost(work, getattr(args, "helper_tokens", None))
+    tokens, times = helper_figures(args)
+    E.note_prep_cost(work, tokens, times=times)
     nxt = prep_step(E, args, ph, flags)
     now = read_prep_phase(E, work, flags["helpers"])
     if now in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING) and nxt.get("then") != "done":
@@ -2854,11 +2854,24 @@ def run_prepare(E, args):
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
     nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
-    helper_ids(E, nxt, "preparation", again=now == PREP_REVISING)  # the revision's pass
+    again = now == PREP_REVISING  # the revision's pass
+    helper_ids(E, nxt, "preparation", again)
+    if nxt.get("helpers"):  # each one's role and why it was started (#921)
+        one = (prep_plan(E, work) or {}).get("claims_first") is True
+        E.note_prep_helpers(work, nxt["helpers"], again, one)
     # the round's usage (#669), its preparation: what `next` read and started, the helpers that finished (#712)
-    E.note_turn_load(work, "preparation", nxt, helper_tokens=getattr(args, "helper_tokens", None))
+    E.note_turn_load(work, "preparation", nxt, helper_tokens=tokens)
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
+
+
+def helper_figures(args):
+    """What `--helper-tokens` gave: ([(id, tokens)], {id: milliseconds}), each for those that have it."""
+    given = getattr(args, "helper_tokens", None) or []
+    return (
+        [(name, n) for name, n, _ in given if n is not None],
+        {name: ms for name, _, ms in given if ms is not None},
+    )
 
 
 def helper_ids(E, nxt, phase, again=False):
@@ -3470,14 +3483,18 @@ def finish_error(E, work, flags, error, revised=False):
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
         helpers = round_checker(helpers, flags, folder=folder)
         return {
-            "helpers": helpers,
+            "helpers": helpers,  # a second checker in a pass is a retry (note_prep_helpers)
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],
         }
     named = [s for s in E.SEALED_FILES if E.EVIDENCE_FOR[s] in error]
     if E.STOP_EVIDENCE in error and named:
         return {
             "helpers": [
-                dict(checker(E, folder, s, flags["evidence"], flags["checker"]), wait=True)
+                dict(
+                    checker(E, folder, s, flags["evidence"], flags["checker"]),
+                    wait=True,
+                    why="retry",  # note_prep_helpers takes it off
+                )
                 for s in named
             ],
             "fix": [
@@ -3493,6 +3510,7 @@ def finish_error(E, work, flags, error, revised=False):
             fixer["brief"] = fixer["brief"].replace(
                 ' Reply only "done".', ' Problems: %s Reply only "done".' % error
             )
+            fixer["why"] = "revision"
             return {"helpers": [fixer], "fix": ["the author corrects them, then `turn --prepare`"]}
         return {
             "read": [ref("standards_kits.md", "the kits are not complete (rule 8)")],

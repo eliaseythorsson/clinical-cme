@@ -52,9 +52,10 @@ def test_a_new_plan_starts_its_cost_anew(tmp_path):
     (tmp_path / "next").mkdir()
     cme.note_prep_cost(str(tmp_path), begin=True)
     cme.note_prep_cost(str(tmp_path), [("a", 5)])
-    assert cme.prep_cost(str(tmp_path / "next")) == {"minutes": 0, "helpers": 1, "tokens": 5}
+    totals = {"minutes": 0, "helpers": 1, "tokens": 5}
+    assert totals.items() <= cme.prep_cost(str(tmp_path / "next")).items()
     cme.note_prep_cost(str(tmp_path), begin=True)
-    assert cme.prep_cost(str(tmp_path / "next")) == {"minutes": 0}
+    assert cme.prep_cost(str(tmp_path / "next")) == {"minutes": 0, "sent_back": {}}
 
 
 @pytest.mark.parametrize("text", [None, "not json", "[]", '{"began": "soon", "helpers": {}}'])
