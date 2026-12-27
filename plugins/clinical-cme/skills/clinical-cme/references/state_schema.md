@@ -22,6 +22,7 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 | 6 | `commands.md`, `commands/<command>.md` | Every command's options (generated list); what one command reads, writes and prints, a file each (generated) | A command's options; one command |
 | 6.1 | `work_folder.md` | The work folder's files (generated table) | A work file |
 | 6.2 | `round_clock.md` | The round's clock, the learner's pace and the hint | The round's clock |
+| 6.2 | `round_waits.md` | The waits of a round by name (`timing.waits`, `timing.waits_outside`) | A field of `waits` |
 | 7 | `page_state.md` | The page file (`data/page.json`) and the page settings (`cme/prefs`, §7.1) | The page or its settings |
 | 8 | `prepared_round.md` | The prepared round (`data/prepared.json`) | Whether a prepared round stands |
 | 9 | `ledger_mapping.md` | Moving a ledger to a two-level blueprint: the mapping file | Only for that move (maintainer) |

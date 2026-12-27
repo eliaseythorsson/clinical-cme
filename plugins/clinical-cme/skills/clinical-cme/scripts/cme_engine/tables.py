@@ -1274,7 +1274,8 @@ COMMANDS = (
         "last), every round after the preparation: `J`, what the app reports (requests, tokens, "
         "model, `phases`, `helpers`), merged over what was filed; the engine's own counts and the "
         "helpers' tokens `turn --helper-tokens` noted, again, when the work folder's `times.json` "
-        "is that round's. Main-conversation counts outside the round's job need `--session`. "
+        "is that round's, and with them the close's wait (`round_waits.md`). "
+        "Main-conversation counts outside the round's job need `--session`. "
         "A content-neutral write: a prepared round stands.",
     ),
     (
@@ -1283,7 +1284,8 @@ COMMANDS = (
         "unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, "
         "waiting, reading, delivering; `questions_feedback` and `feedback` (the final feedback), "
         "the medians of the minutes from the answers to the feedback's first words (sent in "
-        "pieces only) and to its last, each with its number of rounds; the pace; the hint); "
+        "pieces only) and to its last, each with its number of rounds; the waits by name, by round and "
+        "as medians, the save and the close outside the sum (`round_waits.md`); the pace; the hint); "
         "`positions`, the notes in force with their topic's "
         "`label` and the day each `lapses`; `usage`, the rounds' usage records (`last`, medians "
         "`by_settings`, with what the rounds cost to prepare, by helper too (`state_usage_prepared.md`), "

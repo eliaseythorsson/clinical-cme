@@ -41,7 +41,7 @@ item, the first's), `composing_seconds` (draft→first piece), `writing_seconds`
 the start in seconds, `asked_seconds` (the learner's message to `start`; up to 59 too long, as
 the app gives the minute) and `typed_seconds` (`start` to the first message filed; prepared rounds only). A
 session without `timing` (older: `minutes` from start to end, capped at 180) counts
-in no median or estimate.
+in no median or estimate. `waits`: `round_waits.md`.
 `reading_minutes`: further reading once reported in the reflection (#710).
 
 `undo` is the round's **undo record**: only what the round changed, so that it can be taken

@@ -47,7 +47,8 @@ seen in a round.
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,646 | 4,650 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,996 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 12,386 | 12,500 |
-| Lookup: the round's clock | `round_clock.md` | 3,992 | 4,000 |
+| Lookup: the round's clock | `round_clock.md` | 3,976 | 4,000 |
+| Lookup: a round's waits by name | `round_waits.md` | 3,498 | 3,750 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
@@ -58,7 +59,7 @@ seen in a round.
 | Lookup: the learner's own claims bank | `claims_bank.md` | 2,309 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
 | Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
-| Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
+| Lookup: a session entry | `state_session.md` | 6,232 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 3,567 | 3,750 |
 | Lookup: what preparing a round cost | `state_usage_prepared.md` | 3,760 | 4,250 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,238 | 17,500 |

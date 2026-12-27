@@ -120,6 +120,7 @@ def test_section_pointers_into_the_split_references_exist():
         "commands.md",
         "work_folder.md",
         "round_clock.md",
+        "round_waits.md",
         "page_state.md",
         "prepared_round.md",
         "ledger_mapping.md",

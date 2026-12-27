@@ -17,6 +17,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   tokens, how often each kind of fault sent the round back, and how much page text the helpers were given. A figure
   the app does not give is left blank. You see it with your statistics once the round is played; nothing in it says
   what the round is about, and noting it adds no wait. Rounds you already have stay as they are.
+- **Your statistics say what you waited for** (#922): the start, the questions' feedback, Stage 2 of the case and the
+  final feedback each have a figure, for every round and as a median. The time between two messages of one answer
+  is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
+  total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
 
 ## Page update 6.3.1
 

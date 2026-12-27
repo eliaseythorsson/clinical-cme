@@ -1,7 +1,7 @@
 # The round's clock
 
 How the engine times a round, measures the learner's pace and gives the time hint (§6.2).
-Section numbers are those of the old single `state_schema.md`, kept so that pointers stay stable.
+What `waiting` is made of, by name, and the save and the close: `round_waits.md`.
 
 ### 6.2 The round's clock, the learner's pace and the hint
 
