@@ -424,6 +424,8 @@ TIMING_MORE = (  # only in a round that has them; `opening`: opening_wait (clock
     "questions_feedback",
     "feedback",
     "opening",
+    "waits",  # what `waiting` is made of (named_waits, #922)
+    "waits_outside",  # the save and the close: no part of `waiting` or the minutes (outside_waits)
 )
 
 
@@ -447,7 +449,10 @@ def round_timing(stamps):
     after anything else. The short questions' feedback and the case go out in one message, so
     the time after it is answering, less the time its words take to read (READING_WPM, at most
     half). A stretch between two stamps longer than IDLE_GAP_MINUTES counts for that long; the
-    rest is `idle_cut`. The round ends when the reflection arrives."""
+    rest is `idle_cut`. The round ends when the reflection arrives.
+
+    `waits` names what `waiting` is made of (named_waits), `waits_outside` the save and the close,
+    which are no part of it (outside_waits); each only in a round that had one (#922)."""
     events = []
     for i, e in enumerate(stamps or []):
         t = parse_stamp(e.get("at")) if isinstance(e, dict) else None
@@ -485,8 +490,8 @@ def round_timing(stamps):
     pieces = QFEEDBACK_COMPLETE in [ev[2] for ev in kept]
     if pieces:
         secs["delivering"] = 0.0
-    mode, words = "waiting", None
-    for (t0, _, w, e), (t1, _, _, _) in zip(kept, kept[1:]):
+    mode, words, waited = "waiting", None, {}
+    for i, ((t0, _, w, e), (t1, _, _, _)) in enumerate(zip(kept, kept[1:])):
         if w == QFEEDBACK_SENT and pieces:
             mode, words = "delivering", None  # the first piece is out, the rest still to come
         elif w.startswith(("sent:", "complete:")):
@@ -508,6 +513,8 @@ def round_timing(stamps):
             secs["reading"] += read
             counted -= read
             words = None  # read once
+        if mode == "waiting":
+            waited[i] = (counted, gap - counted)
         secs[mode] += counted
     active = sum(v for k, v in secs.items() if k != "idle_cut")
     timing = {k: round(v / 60.0, 1) for k, v in secs.items()}
@@ -515,12 +522,134 @@ def round_timing(stamps):
         wait = feedback_wait(kept, message)
         if wait:
             timing[message] = wait
+    for name, waits in (
+        ("waits", named_waits([ev[2] for ev in kept], waited, timing["waiting"])),
+        ("waits_outside", outside_waits(stamps)),
+    ):
+        if waits:
+            timing[name] = waits
     return {
         "started_at": kept[0][3]["at"],
         "ended_at": kept[-1][3]["at"],
         "minutes": max(1, int(round(active / 60.0))),
         "timing": timing,
     }
+
+
+# ---- the waits by name (issue #922; references/round_waits.md)
+
+WAITS = ("opening", "questions_feedback", "stage2", "feedback", "split_answer", "unnamed")
+WAITS_OUTSIDE = ("save", "close")
+
+
+def is_answer(what):
+    """A stamp of the learner's answer to a part (not a note, not the reflection)."""
+    return what.startswith("answer:") and what not in NOT_AWAITED
+
+
+def named_waits(whats, waited, total):
+    """What `waiting` is made of: {name: {"minutes", "cut"}}, a name of WAITS, only those the round
+    had; the minutes add up to `total`, the `waiting` filed. `whats`: the round's steps in time order;
+    `waited`: {i: (seconds counted, seconds cut)} of each stretch from step i to the next that the
+    learner waited in. A wait runs from what arrived last to the message that ended it. Between two
+    answers to the same part lies `split_answer`. What no name fits is `unnamed`: the short questions
+    after Stage 1 (case first), a message without a stamp."""
+    found, since, arrived = {}, [], None
+    for i in sorted(waited):
+        what, then = whats[i], whats[i + 1]
+        if what == "start" or is_answer(what):
+            arrived = what
+        since.append(waited[i])
+        name = "unnamed"
+        if then.startswith("sent:"):
+            part = then.split(":", 1)[1]
+            if arrived == "start" and part in ("questions", "case"):
+                name = "opening"
+            elif arrived != "start" and part in FEEDBACK_MESSAGES + ("stage2",):
+                name = part
+        elif is_answer(then):
+            name = "split_answer" if then == arrived else "unnamed"
+        elif i + 1 in waited:
+            continue  # a draft, a note: the same wait goes on
+        found[name] = found.get(name, []) + since
+        since = []
+    secs = {n: sum(s for s, _ in found[n]) for n in WAITS if n in found}
+    secs = {n: s for n, s in secs.items() if s > 0}
+    # in tenths of a minute (6 s), as `waiting` is: each rounded down, then the tenths still missing
+    # to `total` given to the largest remainders, so that no part is a tenth off and the sum holds
+    tenths = {n: int(s // 6) for n, s in secs.items()}
+    missing = int(round(total * 10)) - sum(tenths.values())
+    for n in sorted(secs, key=lambda n: -(secs[n] % 6))[:missing]:
+        tenths[n] += 1
+    return {n: wait_entry(tenths[n] / 10.0, sum(c for _, c in found[n])) for n in secs}
+
+
+def wait_entry(minutes, cut):
+    """One wait as filed; `cut`, in seconds, what its stretches of over IDLE_GAP_MINUTES lost."""
+    out = {"minutes": minutes}
+    if cut > 0:
+        out["cut"] = max(0.1, round(cut / 60.0, 1))
+    return out
+
+
+def outside_waits(stamps):
+    """The waits that are no part of `waiting`, as in named_waits: `save`, from the reflection's
+    arrival to the save, only where it arrived first (else the learner was reading); `close`, from
+    its arrival until the closing message was out, once that is stamped. Of a reflection sent in
+    several messages the last before the step counts. Stretches are cut as in round_timing."""
+    when, steps, came = {}, [], []
+    for e in stamps or []:
+        t = parse_stamp(e.get("at")) if isinstance(e, dict) else None
+        what = e.get("what") if t else None
+        if not isinstance(what, str):
+            continue
+        steps.append(t)
+        if what == "answer:reflection":
+            came.append(t)
+        else:
+            when[what] = t
+    out = {}
+    for name, end, arrived in (
+        ("save", when.get("save"), came),
+        # `close` run by hand on a reflection never filed: it says when that arrived
+        ("close", when.get("sent:close"), came or [when[k] for k in ("close",) if k in when]),
+    ):
+        arrived = [t for t in arrived if end and t < end]
+        if not arrived:
+            continue
+        marks = sorted({t for t in steps if max(arrived) <= t <= end})
+        gaps = [(b - a).total_seconds() for a, b in zip(marks, marks[1:])]
+        counted = sum(min(g, IDLE_GAP_MINUTES * 60.0) for g in gaps)
+        out[name] = wait_entry(round(counted / 60.0, 1), sum(gaps) - counted)
+    return out
+
+
+def waits_problems(timing, where):
+    """What in a session's `waits` and `waits_outside` does not have its shape (validate): plain
+    sentences, [] when it fits. Both are optional, and the older fields are not looked at."""
+    out = []
+    for k, names in (("waits", WAITS), ("waits_outside", WAITS_OUTSIDE)):
+        waits = timing.get(k, {}) if isinstance(timing, dict) else {}
+        if not isinstance(waits, dict):
+            out.append("%s.%s is not an object" % (where, k))
+            continue
+        for name, wait in waits.items():
+            at = "%s.%s.%s" % (where, k, name)
+            if name not in names:
+                out.append("%s is not a wait (%s)" % (at, ", ".join(names)))
+            elif not isinstance(wait, dict) or "minutes" not in wait:
+                out.append("%s is not an object with its minutes" % at)
+            else:
+                for f, v in wait.items():
+                    if f not in ("minutes", "cut"):
+                        out.append("%s.%s is not minutes or cut" % (at, f))
+                    elif not wait_number(v):
+                        out.append("%s.%s is not a number of 0 or more" % (at, f))
+    return out
+
+
+def wait_number(v):
+    return type(v) in (int, float) and v >= 0
 
 
 FEEDBACK_MESSAGES = ("questions_feedback", "feedback")  # each with a wait of its own (#706)

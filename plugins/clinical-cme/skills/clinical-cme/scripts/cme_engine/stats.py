@@ -24,7 +24,15 @@ from .hidden_retests import hidden_retest_stats
 from .page import position_lapses
 from .record import standing_positions
 from .scheduling import item_outcome
-from .themed_blocks import median, pace, time_hint, timed_rounds
+from .themed_blocks import (
+    WAITS,
+    WAITS_OUTSIDE,
+    median,
+    pace,
+    time_hint,
+    timed_rounds,
+    wait_number,
+)
 from .usage import agg_overrides
 from .utilities import domain_of, id_num, is_case, iso, parse_date, today_from
 from .work import current_ledger, job
@@ -275,6 +283,33 @@ def agg_analytics(agg):
     }
 
 
+WAITS_NOTE = (
+    "`waits` names what a round's `waiting` is made of: in `by_round` its minutes add up to it. "
+    "`split_answer` is the learner's own time between the messages of one answer; `unnamed` is what "
+    "no name fits. `waits_outside`, the save and the close, are no part of `waiting` or of the "
+    "round's minutes: never add them. `cut`: minutes left out of a stretch of over 15. A round from "
+    "before the waits were named has none, and each median is over the `rounds` that had that wait."
+)
+
+
+def _waits_of(s, field):
+    """A session's waits by name, less what is not one (a hand-edited ledger)."""
+    waits = s["timing"].get(field)
+    return {
+        k: w
+        for k, w in (waits.items() if isinstance(waits, dict) else ())
+        if isinstance(w, dict) and wait_number(w.get("minutes"))
+    }
+
+
+def _waits_row(s):
+    row = {"session": s.get("id"), "date": s.get("date"), "waiting": s["timing"].get("waiting")}
+    for field in ("waits", "waits_outside"):
+        if _waits_of(s, field):
+            row[field] = _waits_of(s, field)
+    return row
+
+
 def timing_stats(st):
     """Measured time over the last timed rounds, for the review: medians per round, the pace
     against the defaults and the hint. Sessions without stamps (older versions) are left out."""
@@ -303,6 +338,21 @@ def timing_stats(st):
         got = [(s["timing"].get("opening") or {}).get(part) for s in rounds]
         return median([float(v) for v in got if v is not None])
 
+    def named(field, names):  # each wait over the rounds that had it (#922)
+        out = {}
+        for name in names:
+            got = [_waits_of(s, field).get(name) for s in rounds]
+            got = [w for w in got if w]
+            if got:
+                out[name] = {
+                    "median_minutes": median([float(w["minutes"]) for w in got]),
+                    "rounds": len(got),
+                }
+                cut = sum(1 for w in got if "cut" in w)
+                if cut:
+                    out[name]["rounds_cut"] = cut
+        return out
+
     return {
         "timed_rounds": len(rounds),
         "session_ids": [s.get("id") for s in rounds],
@@ -317,6 +367,10 @@ def timing_stats(st):
         "opening": {k: opening(k) for k in ("asked_seconds", "typed_seconds")},
         "questions_feedback": waits("questions_feedback"),
         "feedback": waits("feedback"),
+        "waits": named("waits", WAITS),
+        "waits_outside": named("waits_outside", WAITS_OUTSIDE),
+        "by_round": [_waits_row(s) for s in rounds],
+        "waits_note": WAITS_NOTE,
         "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0) for s in rounds), 1),
         "pace": p["own"],
         "estimate_factor": p["factor"],
