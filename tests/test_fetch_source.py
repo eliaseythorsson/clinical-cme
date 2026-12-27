@@ -1010,7 +1010,7 @@ def test_out_writes_one_plain_file_of_the_callers_alone(tmp_path):
     target = tmp_path / "page.txt"
     target.write_text("an older page, longer than the new one\n", encoding="utf-8")
     code, printed, _asked = out_run(target)
-    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13\n")
+    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13 (to a file)\n")
     assert target.read_text(encoding="utf-8") == "made-up words\n"
     fresh = tmp_path / "fresh.txt"
     assert out_run(fresh)[0] == fs.EXIT_READ
@@ -1121,7 +1121,7 @@ def test_a_read_after_a_failure_still_writes_its_page(tmp_path):
     assert fs.main([NICE, "--out", str(target)], io.StringIO(), {}, Web({NICE: OSError("x")})) == 5
     assert target.read_text(encoding="utf-8") == ""
     code, printed, _asked = out_run(target)
-    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13\n")
+    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13 (to a file)\n")
     assert target.read_text(encoding="utf-8") == "made-up words\n"
 
 
@@ -2173,7 +2173,7 @@ def test_out_holds_a_pdf_s_text_and_the_pdf_itself_is_written_nowhere(tmp_path):
     folder.mkdir()
     target, out = folder / "source.txt", io.StringIO()
     assert fs.main([NICE, "--out", str(target)], out, {}, page(NICE, TWO, PDF)) == fs.EXIT_READ
-    assert out.getvalue() == "read: www.nice.org.uk application/pdf 14 (2 pages)\n"
+    assert out.getvalue() == "read: www.nice.org.uk application/pdf 14 (2 pages) (to a file)\n"
     assert target.read_bytes() == b"first\n\x0c\nsecond\n"
     assert [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")] == [
         "work",

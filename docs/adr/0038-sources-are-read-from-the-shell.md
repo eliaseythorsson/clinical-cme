@@ -321,7 +321,9 @@ for one it composed or was handed.
 - **The network log** (#670): each fetch of a job, the examiner's and the helpers', is one line
   of `network.jsonl` in the work folder (a helper's brief names its file): who, the tool, the
   host and the outcome (`ok`, `not_allowed`, `approval`, `refused`, `failed`), or the reader's
-  first line; never a path, a query or a word of a page. The steps that end a job's parts
+  first line; never a path, a query or a word of a page. From that line a row also keeps (#921)
+  how many characters of text the pages hold and how many the reader printed, blank for a page
+  written to a file, which the line says (`(to a file)`). The steps that end a job's parts
   (`save`, `close`, `finish-prepare`, `finish-backfill`, `review`, `network --add`) take the
   lines into the ledger's `network` once each, so the log merges across devices by the rebase
   as the rest of the ledger does. **The site to add follows how an entry matches, as measured

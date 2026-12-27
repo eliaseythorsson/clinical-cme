@@ -73,6 +73,9 @@ NETWORK_LINE_MAX = 2048  # characters of one line: a longer one is skipped unrea
 NETWORK_FILE_MAX = 1024 * 1024  # bytes read of one network file
 FOLDER_PHASE = {"next": "prepare", "backfill": "backfill"}  # a helper's folder: its lines' phase
 NETWORK_ROW = ("step", "date", "round", "who", "phase", "tool", "host", "outcome", "n")
+# after them, only in a row whose lines gave them (#921): the characters of text the pages hold and
+# those the reader printed of them (None: written to a file, `--out`), summed over the row's `n`
+NETWORK_CHARS = ("page", "printed")
 WHO = ("examiner", "author", "checker", "tag_checker", "other")
 PHASES = ("round", "prepare", "review", "backfill", "other")
 TOOLS = ("web_fetch", "shell", "artifact", "other")
@@ -83,6 +86,10 @@ WANTED = ("not_allowed",)
 # the first line of scripts/fetch_source.py: `<outcome>: <host> …` (ADR 0038); `no gate:` and
 # `not written:` are decided before any request, so they are no fetch
 READER_LINE = re.compile(r"^(read|not allowed|refused|not reached):\s+(\S+)")
+# `read: <host> <type> <characters> … (cut at N) (to a file)`: what the page holds, what was printed
+READER_CHARS = re.compile(r"^read:\s+\S+\s+\S+\s+([0-9]{1,9})(?![0-9])(.*)$")
+READER_CUT = re.compile(r"\(cut at ([0-9]{1,9})\)")
+READER_FILE = "(to a file)"
 READER_OUTCOME = {
     "read": "ok",
     "not allowed": "not_allowed",
@@ -142,21 +149,71 @@ def fetch_row(obj, phase):
     )
 
 
-def read_lines(sources):
+def fetch_chars(obj):
+    """(the characters of text the page holds, those the reader printed or None when it printed
+    none and wrote a file) of one line, or None when the line does not say: a page read by another
+    tool, or none read."""
+    line = obj.get("line") if isinstance(obj, dict) else None
+    m = READER_CHARS.match(line.strip()) if isinstance(line, str) else None
+    if not m:
+        return None
+    page, cut = int(m.group(1)), READER_CUT.search(m.group(2))
+    if READER_FILE in m.group(2):
+        return page, None
+    return page, min(page, int(cut.group(1))) if cut else page
+
+
+def page_text_lines(folder):
+    """How many lines the network file of `folder` holds now (page_text's `before`)."""
+    return len(_read(os.path.join(folder, NETWORK_FILE)).splitlines())
+
+
+def page_text(folder, before=0):
+    """How much page text the helpers that write into `folder` were given by now (#921): {"reads":
+    pages read, "held": the characters they hold, "printed": those printed, "not_counted": reads
+    without both figures, in neither sum}; None when no line says of a page read. `before`: the
+    lines there when their job began, which are not theirs. Counts alone, no site."""
+    lines = _read(os.path.join(folder, NETWORK_FILE)).splitlines()
+    out = {"reads": 0, "held": 0, "printed": 0, "not_counted": 0}
+    for line in lines[before if before <= len(lines) else 0 :][:NETWORK_LINES_MAX]:
+        try:
+            obj = json.loads(line) if len(line) <= NETWORK_LINE_MAX else None
+            row = fetch_row(obj, "prepare")
+        except Exception:  # noqa: BLE001 - as read_lines: a bad line is passed over
+            continue
+        if row is None or row[4] != "ok" or row[0] == "examiner":
+            continue
+        out["reads"] += 1
+        chars = fetch_chars(obj)
+        if chars is None or chars[1] is None:
+            out["not_counted"] += 1
+            continue
+        out["held"] += chars[0]
+        out["printed"] += chars[1]
+    if not out["reads"]:
+        return None
+    if out["not_counted"] == out["reads"]:  # nothing known: blank, not zero
+        return {k: out[k] for k in ("reads", "not_counted")}
+    return out if out["not_counted"] else {k: v for k, v in out.items() if k != "not_counted"}
+
+
+def read_lines(sources, chars=None):
     """({(who, phase, tool, host, outcome, round): count}, lines skipped) of `sources`, each
     (text, phase, round id), in the order first met. A line that is too long, is not JSON, nests
     too deep or names no host or outcome is skipped and counted: nothing a line holds stops the
-    step that takes it."""
+    step that takes it. `chars`, a dictionary given, is filled with the lines' characters
+    (fetch_chars), summed: {the row's key: {whether the printed ones are known: [lines, page, printed]}}."""
     rows, skipped, seen = {}, 0, 0
     for text, phase, round_id in sources:
         for line in text.splitlines():
             if not line.strip():
                 continue
             seen += 1
-            row = None
+            row = obj = None
             if seen <= NETWORK_LINES_MAX and len(line) <= NETWORK_LINE_MAX:
                 try:
-                    row = fetch_row(json.loads(line), phase)
+                    obj = json.loads(line)
+                    row = fetch_row(obj, phase)
                 except Exception:  # noqa: BLE001 - a helper's bad line (deep nesting too) is skipped
                     row = None
             if row is None:
@@ -164,6 +221,15 @@ def read_lines(sources):
             else:
                 key = row + (round_id,)
                 rows[key] = rows.get(key, 0) + 1
+                got = fetch_chars(obj) if chars is not None else None
+                if got:
+                    known = got[1] is not None
+                    n, page, printed = chars.setdefault(key, {}).get(known, (0, 0, 0))
+                    chars[key][known] = (
+                        n + 1,
+                        page + got[0],
+                        printed + got[1] if known else None,
+                    )
     return rows, skipped
 
 
@@ -290,12 +356,19 @@ def _take(work, info, st, today, phase, round_id, given):
         (text, FOLDER_PHASE.get(folder, phase), None if folder in FOLDER_PHASE else round_id)
         for folder, text in found
     ]
-    counts, skipped = read_lines(sources)
+    chars = {}
+    counts, skipped = read_lines(sources, chars)
     net = network_of(st)
     if any(isinstance(r, list) and r and r[0] == token for r in net["log"]):
         return {"rows": 0, "skipped": skipped}  # this step's rows are in already
-    for (who, ph, tool, host, outcome, rid), n in counts.items():
-        net["log"].append([token, iso(today), rid, who, ph, tool, host, outcome, n])
+    for key, n in counts.items():
+        who, ph, tool, host, outcome, rid = key
+        row = [token, iso(today), rid, who, ph, tool, host, outcome]
+        for known in chars.get(key, {}).values():  # a row apart: its sums are of all its lines
+            net["log"].append(row + list(known))
+            n -= known[0]
+        if n:
+            net["log"].append(row + [n])
     cut = iso(today - dt.timedelta(days=NETWORK_DAYS))
     net["log"] = [r for r in net["log"] if _row(r) and _row(r)["date"] >= cut][-NETWORK_ROWS_MAX:]
     note_wanted(st)
@@ -303,9 +376,16 @@ def _take(work, info, st, today, phase, round_id, given):
 
 
 def _row(r):
-    if not isinstance(r, list) or len(r) != len(NETWORK_ROW):
+    if not isinstance(r, list) or len(r) not in (
+        len(NETWORK_ROW),
+        len(NETWORK_ROW + NETWORK_CHARS),
+    ):
         return None
-    row = dict(zip(NETWORK_ROW, r))
+    row = dict(zip(NETWORK_ROW + NETWORK_CHARS, r))
+    if any(
+        row.get(k) is not None and (type(row[k]) is not int or row[k] < 0) for k in NETWORK_CHARS
+    ):
+        return None
     if not all(isinstance(row[k], str) for k in ("host", "date", "outcome")):
         return None
     if not isinstance(row["n"], int) or isinstance(row["n"], bool) or row["n"] < 1:
