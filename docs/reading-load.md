@@ -44,9 +44,9 @@ seen in a round.
 | Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 129,998 | 132,000 |
 | Evidence checker of requested cards, or none composed (every option on) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `figure_form.md`, `figure_readings.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 66,295 | 66,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,242 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,641 | 4,650 |
-| Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,991 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 12,394 | 12,500 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,646 | 4,650 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,996 | 9,000 |
+| Lookup: the work folder | `work_folder.md` | 12,386 | 12,500 |
 | Lookup: the round's clock | `round_clock.md` | 3,992 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
@@ -59,8 +59,9 @@ seen in a round.
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
 | Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
 | Lookup: a session entry | `state_session.md` | 6,205 | 6,250 |
-| Lookup: a round's usage record | `state_usage.md` | 3,480 | 3,750 |
-| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,173 | 17,500 |
+| Lookup: a round's usage record | `state_usage.md` | 3,567 | 3,750 |
+| Lookup: what preparing a round cost | `state_usage_prepared.md` | 3,398 | 4,250 |
+| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,238 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,433 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 37,014 | 37,250 |
 <!-- /reading-load-table -->

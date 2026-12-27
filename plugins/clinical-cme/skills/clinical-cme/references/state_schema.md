@@ -13,6 +13,7 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 | 1.1 | `state_settings.md` | The fields of `config` and `profile` | A setting or the profile |
 | 1.2 | `state_session.md` | A session entry | A field of a session |
 | 1.3 | `state_usage.md` | A round's usage record (`usage`) | A session's `usage` |
+| 1.3 | `state_usage_prepared.md` | What preparing the round cost: by helper, why it was sent back, the page text (`usage.prepared`) | A field of `usage.prepared` |
 | 2 | `round_forms.md` | The grading form (`round.json`) and the round record | The grading form `cme.py` printed is unclear |
 | 3 | `reflection_form.md` | The reflection form (`reflection.json`), applying a round again (§3.1) | The reflection form is unclear |
 | 4–5 | `spacing.md` | Spacing rules: the ladder, evidence depth (§4.2), the caps (§5) | How a topic's level and due date move |

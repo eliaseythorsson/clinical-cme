@@ -41,7 +41,8 @@ Two kinds of figure, never added together.
   grading).
 - `prepared`: what **this** round cost to prepare, `minutes` and its `helpers`' number and `tokens`,
   noted by `turn --prepare` in `next/prep_cost.json` and carried in the prepared round, an overnight
-  one too. The phase `preparation` is the next round's: never add the two.
+  one too. The phase `preparation` is the next round's: never add the two. By helper, why it was sent
+  back and its page text (#921): `state_usage_prepared.md`.
 - `settings`: the usage preset, `claims_first` and `helpers` when first filed (`stats`
   `usage` compares by them).
 

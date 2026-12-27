@@ -111,6 +111,7 @@ def test_section_pointers_into_the_split_references_exist():
         "state_settings.md",
         "state_session.md",
         "state_usage.md",
+        "state_usage_prepared.md",
         "round_forms.md",
         "reflection_form.md",
         "spacing.md",

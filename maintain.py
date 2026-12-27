@@ -340,6 +340,7 @@ READING_LOAD = (
     ("Setup, or after a close: a page set up for signing", ("signing_setup.md",), 3800),
     ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3750),
+    ("Lookup: what preparing a round cost", ("state_usage_prepared.md",), 4250),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review, check-in only",

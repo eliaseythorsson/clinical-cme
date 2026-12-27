@@ -13,6 +13,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Less for the assistant to read once you have answered**: what the assistant reads about coding and episodes is now read while you
   answer, not after.
 - The skill's own page of instructions, which stays in the conversation all round, is about a sixth shorter.
+- **What each helper did is kept with the round** (#921): its role, why it was started, its minutes and its
+  tokens, how often each kind of fault sent the round back, and how much page text the helpers were given. A figure
+  the app does not give is left blank. You see it with your statistics once the round is played; nothing in it says
+  what the round is about, and noting it adds no wait. Rounds you already have stay as they are.
 
 ## Page update 6.3.1
 
