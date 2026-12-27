@@ -28,6 +28,7 @@ from .cards import (
     cards_line,
     cards_need_recheck,
     cards_rewrite,
+    cards_to_recheck,
     deck_input,
     deck_suspensions,
     mark_signed_cards,
@@ -42,6 +43,8 @@ from .cards import (
 )
 from .claims import claims_round, claims_secret
 from .claims_checks import (
+    ENGINE_FINDINGS,
+    ITEM_SEND_BACK,
     checks_bank_claims,
     checks_bank_points,
     checks_cited,
@@ -70,7 +73,7 @@ from .claims_format import (
 from .claims_search import claims_found_ok
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
-from .clock import prep_cost, read_times, stamp
+from .clock import note_sent_back, prep_cost, read_times, stamp
 from .constants import (
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
@@ -620,8 +623,15 @@ def checked_counts(text):
 def needs_recheck(counts):
     """Does this part go back to its checker for one retry pass? Yes when more than a third of its
     claims is not verified, or when a claim was given up without another route being tried."""
+    return claims_to_recheck(counts) > 0
+
+
+def claims_to_recheck(counts):
+    """How many of a part's claims send it back to its checker (needs_recheck): all not verified when
+    they are too many, else only those given up without another route tried."""
     num, den = NOT_VERIFIED_MAX
-    return counts["not_verified"] * den > counts["claims"] * num or counts["untried"] > 0
+    many = counts["not_verified"] * den > counts["claims"] * num
+    return counts["not_verified"] if many else counts["untried"]
 
 
 def not_verified_line(name, counts):
@@ -724,13 +734,19 @@ def cmd_finish_prepare(args):
     # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
     # engine that prepared them (kits_in_statement_form, ADR 0039)
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
-    cost = prep_cost(folder)
-    if cost:  # carried into the usage of the round once it is played (#913)
-        plan["prepared"]["cost"] = cost
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))
     recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
+    note_sent_back(
+        folder,
+        _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks),
+        # sentences the engine took out after the re-check (#423): nobody was asked again
+        checks["cut"] if checks is not None and args.revised else None,
+    )
+    cost = prep_cost(folder)
+    if cost:  # carried into the usage of the round once it is played (#913)
+        plan["prepared"]["cost"] = cost
     warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
     if checks is not None:
         warnings = warnings + _checks_warnings(args, checks)
@@ -765,6 +781,7 @@ def _stop_on_incomplete(folder, key_problems, lint):
     """Stop, with nothing stashed, on key headers or kits that are not complete."""
     if not (key_problems or lint["blocking"]):
         return
+    note_sent_back(folder, {"key_header": len(key_problems), "kit": len(lint["blocking"])})
     stops = []
     if key_problems:
         stops.append("%s in %s: %s" % (STOP_HEADERS, folder, "; ".join(key_problems)))
@@ -975,6 +992,43 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=N
     if not args.no_evidence:
         out["recheck"] = recheck
     return recheck
+
+
+LINT_KINDS = {3: "unit", 5: "abbreviation", 6: "time_anchor", 13: "known_fact"}
+
+
+def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks):
+    """What `_sent_back` sent the round back for, as counts per kind (#921; SENT_BACK_KINDS): only
+    the kinds that send back, never which item or sentence. {} when it did not go back."""
+    kinds = {}
+
+    def add(kind, n):
+        if n:
+            kinds[kind] = kinds.get(kind, 0) + int(n)
+
+    if out["revise"]:
+        for r in lint["review"]:
+            kind = LINT_KINDS.get(r["rule"])  # rule 8 never sends back
+            add("judgement_card" if r.get("check") == "judgement" else kind, bool(kind))
+        add("guideline_tag", (tagged or {}).get("items_changed"))
+        if checks is None:  # claims first, a key is contradicted by a changed claim, counted below
+            add("key_contradicted", total)
+        else:
+            add("claim_changed", len(checks["back"]["changed"]))
+            add("claim_overstated", len(checks["back"]["overstated"]))
+            add("claim_clash", checks["claim_clash"])
+            add("claim_unread", checks["claim_unread"])
+            for kind, n in checks["findings"].items():
+                if kind in ITEM_SEND_BACK or kind in ENGINE_FINDINGS:
+                    add(kind, n)
+    for name in recheck:
+        if name in flagged:
+            add("claim_not_verified", claims_to_recheck(checked[name]))
+        if name in carded:
+            add("card", cards_to_recheck(carded[name]))
+        kit = next(KIT_FOR[s] for s, e in EVIDENCE_FOR.items() if e == name)
+        add("figure", sum(1 for r in lint["figures"] if r["by"] == "checker" and r["file"] == kit))
+    return kinds
 
 
 def named_twice_line(tags):

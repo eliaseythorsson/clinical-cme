@@ -566,13 +566,17 @@ HELPER_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
 
 
 def helper_figure(text):
-    """`--helper-tokens ID=N` (argparse type): a finished helper's id, as `next.helpers` gave it
-    (a helper started anew: its id with `.2`), and its tokens, (id, n); the id keeps a call run
-    again from adding the same figure twice (#730)."""
+    """`--helper-tokens ID=N[,MS]` (argparse type): a finished helper's id, as `next.helpers` gave it
+    (a helper started anew: its id with `.2`), and its tokens, (id, n, None); the id keeps a call run
+    again from adding the same figure twice (#730). `,MS`: the milliseconds the app says it took
+    (#921); its time without its tokens is `ID=,MS`, n then None."""
     name, sep, n = text.partition("=")
     if not sep or not HELPER_NAME_RE.match(name.strip()):
         raise argparse.ArgumentTypeError("%r is not ID=N (the helper's id, then its tokens)" % text)
-    return name.strip(), whole_number(n.strip())
+    n, given, ms = n.partition(",")
+    if given and not n.strip():
+        return name.strip(), None, whole_number(ms.strip())
+    return name.strip(), whole_number(n.strip()), whole_number(ms.strip()) if given else None
 
 
 def build_parser():

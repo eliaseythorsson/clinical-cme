@@ -1317,12 +1317,18 @@ def cards_need_recheck(counts):
     """Does this part go back to its checker for its cards (one retry pass, as for its claims)? Yes
     when a card has no verdict in form, was dropped without another route tried, or more than a
     third of them was dropped for a source not reached (NOT_VERIFIED_MAX)."""
+    return bool(cards_to_recheck(counts))
+
+
+def cards_to_recheck(counts):
+    """How many of a part's cards send it back to its checker (cards_need_recheck)."""
     num, den = NOT_VERIFIED_MAX
-    return bool(
+    many = counts["unreached"] * den > counts["cards"] * num
+    return (
         counts["missing"]
-        or counts["out_of_form"]
-        or counts["untried"]
-        or counts["unreached"] * den > counts["cards"] * num
+        + counts["out_of_form"]
+        + counts["untried"]
+        + (counts["unreached"] if many else 0)
     )
 
 

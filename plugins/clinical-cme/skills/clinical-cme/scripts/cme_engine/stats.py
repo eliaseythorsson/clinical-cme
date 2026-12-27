@@ -9,7 +9,7 @@ import re
 from collections import Counter
 
 from .blueprint import bp_weights, significant_tokens
-from .clock import USAGE_COUNTS, USAGE_ENGINE
+from .clock import HELPER_REASONS, USAGE_COUNTS, USAGE_ENGINE
 from .constants import (
     ART_LABELS,
     ART_MAX,
@@ -357,6 +357,49 @@ def _usage_row(s):
     return row
 
 
+def _prepared_medians(costs):
+    """What each reason to start a helper cost a round, why rounds went back and the page text their
+    helpers were given (#921), as medians over the rounds whose record has it. A round's helpers of
+    one reason are summed first, and a round where one of them has no figure is in no median of it."""
+    out = {}
+    each = [c["by_helper"] for c in costs if c.get("by_helper")]
+    reasons = {}
+    for why in HELPER_REASONS:
+        groups = [[e for e in es if e.get("reason") == why] for es in each]
+        groups = [g for g in groups if g]
+        if not groups:
+            continue
+        reasons[why] = {"rounds": len(groups), "helpers": median([len(g) for g in groups])}
+        for k in ("minutes", "tokens"):
+            v = [round(sum(e[k] for e in g), 1) for g in groups if all(k in e for e in g)]
+            if v:
+                reasons[why][k] = median(v)
+    if reasons:
+        out["prepared_by_reason"] = reasons
+    noted = [c for c in costs if "sent_back" in c]
+    if noted:
+        back = [c["sent_back"] for c in noted if c["sent_back"]]
+        out["prepared_sent_back"] = {"rounds": "%d of %d" % (len(back), len(noted))}
+        out["prepared_sent_back"]["findings"] = median(
+            [sum(c["sent_back"].values()) for c in noted]
+        )
+        kinds = {}
+        for b in back:
+            for k, n in b.items():
+                kinds[k] = kinds.get(k, 0) + n
+        if kinds:
+            out["prepared_sent_back"]["kinds"] = kinds
+        settled = [c["settled"] for c in noted if "settled" in c]
+        if settled:
+            out["prepared_sent_back"]["settled"] = median(settled)
+    pages = [c["page_text"] for c in costs if "printed" in (c.get("page_text") or {})]
+    if pages:
+        out["prepared_page_text"] = {"rounds": len(pages)}
+        for k in ("held", "printed"):
+            out["prepared_page_text"][k] = median([p[k] for p in pages])
+    return out
+
+
 def usage_stats(st):
     """The rounds' usage records on record (#669), this period's and earlier ones: the last
     USAGE_SHOWN one by one, medians per round by the settings in force, and what is and is not
@@ -388,6 +431,7 @@ def usage_stats(st):
             v = [r["host"][k] for r in rs if k in (r.get("host") or {})]
             if v:
                 med["host_" + k] = median(v)
+        med.update(_prepared_medians([r["prepared"] for r in rs if r.get("prepared")]))
         for k in ("minutes", "tokens"):  # what the rounds themselves cost to prepare (#913)
             v = [r["prepared"][k] for r in rs if k in (r.get("prepared") or {})]
             if v:

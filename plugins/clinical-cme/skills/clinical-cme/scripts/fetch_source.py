@@ -77,7 +77,7 @@ What it does, and nothing else:
 
 The first line printed is always the outcome, then the page's text:
 
-    read: <final host> <content type> <characters>[ (first N bytes)][ (cut at N)]
+    read: <final host> <content type> <characters>[ (first N bytes)][ (cut at N)][ (to a file)]
     read: <final host> application/pdf <characters> (N pages[, not all read])[ (first ...
     not written: <why>         `--out` names a file the reader does not write (exit 2)
     refused: <host>            the gate's list does not hold the host, or the gate does not
@@ -1389,6 +1389,8 @@ def _main(args, stdout, gate, hosts, opener, folder):
     if code == EXIT_READ and len(text) > max(0, args.max_chars):
         text = text[: max(0, args.max_chars)]
         line += " (cut at %d)" % len(text)
+    if code == EXIT_READ and args.out:
+        line += " (to a file)"  # the network log: nothing of the page was printed (#921)
     if code == EXIT_READ and args.out:
         try:
             write_out(args.out, text, folder)
