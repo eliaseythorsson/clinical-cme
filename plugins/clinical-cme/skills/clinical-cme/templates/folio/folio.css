@@ -3,7 +3,7 @@
 
    INDEX OF PARTS (class names are the agreement between this file and js/*.js)
     1 Tokens and base    :root variables, .sr, .skip, [hidden], .wide / .narrow (over / up to 640 px)
-    2 Shell              .page .head .brand .nav .menu .notices .notice
+    2 Shell              .page .head .brand .thread .nav .menu .notices .notice
     3 Headings, layout   .col .top .h1 .lead .meta .sec .sec-head .h2 .h3 .aside .soft .small .two
     4 Lists              ul.list > li > .row [.dated] with .date .body .title .sub .num | .right ; .row.slim ; .empty
     5 Buttons and links  .go .link [.quiet] .actions .text-link .filters .chosen
@@ -11,7 +11,7 @@
     7 Messages           .status [.err] .line [.err] .wait .dialog .request .fail
     8 Reading            .read (long Markdown), .scroll (a table that scrolls inside itself), .kv, .more, .quote
     9 Cards              .card .card-top .face .cloze .blank .answer .back .source .rates .rate .unsigned .shot
-   10 End of the day     .done .chain (.draw .late .fall) .days
+   10 End of the day     .done .chain (.draw .late .sway .snap .hill) .days .zoom
    11 Blueprint          .dot .tip .dotted, .area-row, .topic .subs .sub .points, .with-note .side, .note .note-was
    12 Motion, contrast, print
    13 The blueprint's views   .bp-*
@@ -26,7 +26,7 @@
 @font-face{font-family:"Public Sans";font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/public-sans-latin-ext-wght-normal.woff2) format("woff2");
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{
-  --bg:#ffffff; --ink:#1d211f; --mut:#5d6461; --acc:#2f5a50; --on:#ffffff; --line:#e3e6e4; --rule:#aab3af;
+  --bg:#ffffff; --ink:#1d211f; --mut:#5d6461; --acc:#2f5a50; --on:#ffffff; --line:#e3e6e4; --rule:#aab3af; --link:#93aba4;
   --err:#8f3325;                    /* an error's words */
   --edge:var(--mut);                /* the outline of a control: 3:1 or more in both themes */
   --serif:Newsreader, Georgia, "Times New Roman", serif;
@@ -37,9 +37,9 @@
 }
 /* Night: as the learner chose (data-look), else as the host says (data-theme), else as the device. */
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-look=day]){
-  --bg:#171b1a; --ink:#e5e6e1; --mut:#a1aaa6; --acc:#9fbab0; --on:#14201c; --line:#2c3331; --rule:#5a6662; --err:#eaa79a; color-scheme:dark}}
+  --bg:#171b1a; --ink:#e5e6e1; --mut:#a1aaa6; --acc:#9fbab0; --on:#14201c; --line:#2c3331; --rule:#5a6662; --link:#586e66; --err:#eaa79a; color-scheme:dark}}
 :root[data-theme=dark]:not([data-look=day]),:root[data-look=night]{
-  --bg:#171b1a; --ink:#e5e6e1; --mut:#a1aaa6; --acc:#9fbab0; --on:#14201c; --line:#2c3331; --rule:#5a6662; --err:#eaa79a; color-scheme:dark}
+  --bg:#171b1a; --ink:#e5e6e1; --mut:#a1aaa6; --acc:#9fbab0; --on:#14201c; --line:#2c3331; --rule:#5a6662; --link:#586e66; --err:#eaa79a; color-scheme:dark}
 
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none !important}
@@ -73,6 +73,11 @@ button:disabled,.disabled{opacity:.5;cursor:default}
 .corner{display:flex;gap:26px}
 .nav{min-height:44px;display:inline-flex;align-items:center;color:var(--mut);text-underline-offset:8px;text-decoration-thickness:1px}
 .nav[aria-current]{color:var(--ink);text-decoration-line:underline}
+/* the chain of days, small, on home: the oldest days go first where the room is short, a whole day at a time */
+.thread{flex:0 9999 auto;margin-left:auto;min-width:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-right:14px;color:var(--mut);font-size:.875rem;line-height:1.4;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
+.thread svg{justify-self:end;max-width:100%;max-width:round(down, 100%, 8px);fill:none;stroke-linecap:round}
+@media (max-width:640px){.head-top{gap:14px}.thread{gap:8px;margin-right:0}}
+@media (max-width:359px){.thread{display:block;text-align:right}.thread>span{display:none}}
 .menu-button{flex:none;min-height:44px;min-width:44px;text-align:right;white-space:nowrap}
 .brand{line-height:1.3}
 /* the keyboard's focus never goes under a bar that stays at the foot, nor under a part's name at the top */
@@ -278,14 +283,26 @@ pre.raw{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* 10 --- End of the day ------------------------------------------------------------------------------ */
 .done{justify-content:center;gap:44px}
-.chain{display:block;width:100%;max-width:342px;height:auto;overflow:visible;fill:none;stroke-linecap:round}
+.chain{display:block;width:100%;max-width:342px;height:auto;overflow:hidden;touch-action:pan-y;fill:none;stroke-linecap:round}
 .days{font-family:var(--serif);font-size:1.5rem;line-height:1.3;font-variant-numeric:lining-nums tabular-nums}
 .draw{stroke-dasharray:1 2;animation:draw .9s .5s cubic-bezier(.3,.1,.2,1) both}      /* pathLength="1" on the path */
 .late{animation-delay:2.3s}
-.fall{transform-box:fill-box;transform-origin:center;animation:fall 1.15s cubic-bezier(.5,0,.9,.6) both}
 @keyframes draw{from{stroke-dashoffset:1.02}to{stroke-dashoffset:0}}
 @keyframes slow{0%{stroke-dashoffset:1.02}60%,85%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-@keyframes fall{to{transform:translateY(58px) rotate(24deg);opacity:0}}
+/* the loose end of a broken chain: links in links, each swaying a little after the one above it; the wind leans it */
+.sway{animation:sway 6.8s ease-in-out infinite both}
+@keyframes sway{0%,100%{transform:rotate(-1deg)}26%{transform:rotate(-3.6deg)}60%{transform:rotate(2.2deg)}}
+.snap{animation:snap 1.7s .35s cubic-bezier(.4,0,.6,1) both}
+@keyframes snap{0%{transform:rotate(-78deg)}36%{transform:rotate(13deg)}62%{transform:rotate(-6deg)}82%{transform:rotate(2deg)}100%{transform:rotate(0)}}
+.thread .sway{animation-iteration-count:1}                        /* at the top of a page to be read: one gust, then still */
+.hill{fill:var(--acc)}
+.zoom{width:100%;max-width:342px;display:flex;flex-direction:column}
+.zoom input{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;outline-offset:-2px}
+.zoom input::-webkit-slider-runnable-track{height:1px;background:var(--rule)}
+.zoom input::-moz-range-track{height:1px;background:var(--rule)}
+.zoom input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-8.5px;border:0;border-radius:50%;background:var(--acc)}
+.zoom input::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--acc)}
+@media (min-width:640.02px){.chain,.zoom{max-width:480px}}
 
 /* 11 --- Blueprint --------------------------------------------------------------------------------------- */
 /* the dot of a past misconception, in the margin of the text it belongs to; that text has position:relative
@@ -321,7 +338,6 @@ button:focus-visible .dot .tip,a:focus-visible .dot .tip,.dot:focus-visible .tip
   *,*::before,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
   .slow{stroke-dasharray:none}
   .draw{stroke-dasharray:none}
-  .fall{opacity:0}
 }
 @media (forced-colors:active){.sw,.rd{appearance:auto;-webkit-appearance:auto}.dot::before{background:CanvasText}.go{border:1px solid ButtonText}}
 @media print{.head nav,.menu-button,.notices,.actions{display:none !important}.page{max-width:none}}

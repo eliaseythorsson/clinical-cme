@@ -69,8 +69,12 @@ something wrong, and to open the case it came from. The new rule is **never that
   a gap's) are as before.
 - **The chain** draws a line for each day on which a card was reviewed or nothing was waiting. One or
   two missed days in a row leave a dip; three or more end it, and a new one begins with the next day
-  finished. It is shown only when the day's cards are done: no warning, no reminder. The page keeps
-  it (`deck/days`); the engine never reads it, and it steers nothing.
+  finished. It climbs a step for each day with a review and loses one for each day of a break
+  (`Chain.path`), drawn as a gap of that length, two weeks at most; at the end of the day the learner
+  can look back to the first day. It is shown when the day's cards are done and, since page 6.3.0, small in the header of home
+  (the owner's wish, 2026-12-27), where a broken chain hangs open: no words of warning, no reminder. Its shape
+  says how the cards went, its colour whether a round was played that day (by the round's own date).
+  The page keeps it (`deck/days`); the engine never reads it, and it steers nothing.
 
 ## Rejected
 
