@@ -5,6 +5,10 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 6.3.1
+
+- The small chain of days stands at the top of every view, not only of the sessions.
+
 ## Page update 6.3.0
 
 - **The chain of days stands small at the top of the sessions view**, on a computer and on a phone, with its number

@@ -309,7 +309,7 @@ def test_an_empty_deck_has_no_chain(tmp_path):
     assert "1 day" in out.seen("c-chain")
 
 
-# ---- small, in the header of home (js/chain-line.js) ------------------------------------------------------
+# ---- small, in the header (js/chain-line.js) --------------------------------------------------------------
 
 
 def played(*ns):
@@ -340,9 +340,15 @@ def test_home_shows_the_chain_and_the_rounds_in_it(tmp_path):
     )
 
 
-def test_only_home_shows_it_there(tmp_path):
-    assert not home(tmp_path, "rrr", actions=[{"go": "#progress"}]).shown("thread")
-    assert home(tmp_path, "rrr", actions=[{"go": "#progress"}, {"go": "#"}]).shown("thread")
+@pytest.mark.parametrize(
+    "view", ["#cards", "#progress", "#blueprint", "#library", "#reviews", "#preferences"]
+)
+def test_every_view_has_it_at_the_top(tmp_path, view):
+    assert home(tmp_path, "rrr", actions=[{"go": view}]).shown("thread")
+    db = db_of(within("rrrr"), **{"deck/days": doc("rrrr")})
+    out = opened(tmp_path, db, page=played(0), hash=view)
+    assert out.shown("thread") and "4<span" in out.html("thread")
+    assert not out.shown("chain-zoom")  # one looks back only at the end of the day
 
 
 def test_a_broken_chain_hangs_open_at_home_until_a_new_one_begins(tmp_path):
