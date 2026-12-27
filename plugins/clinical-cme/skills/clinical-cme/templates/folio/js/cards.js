@@ -833,51 +833,12 @@
     if (!o && daysSaved && days && days.days[F.today()]) return Promise.resolve();
     daysSaved = false;
     return F.db.change("deck/days", (now) => { const next = daysFrom(now, o); days = next; return same(now, next) ? undefined : next; }, {sure: true})
-      .then(() => { daysSaved = true; }, () => { /* at the next review or visit */ }).then(() => { if (built && !$("chain").hidden) paintChain(false); });
-  }
-  const U = 342 / Chain.SHOWN;
-  // How low each end of each line hangs: a dip around the days missed, wider and deeper for two or more.
-  // Today's line climbs all the way back, whatever was missed yesterday.
-  function heights(list){
-    const n = list.length, y = new Array(n + 1).fill(0);
-    for (let a = 0; a < n; a++) {
-      if (list[a].kind !== "m") continue;
-      let b = a; while (b < n && list[b].kind === "m") b++;
-      const one = b - a === 1, D = one ? 8 : 21, H = one ? 2 : 4;
-      for (let i = 0; i <= n; i++) {
-        const d = i === n && b === n - 1 ? H : i < a ? a - i : i > b ? i - b : 0;
-        if (d < H) y[i] = Math.max(y[i], D * Math.pow(1 - d / H, 1.6));
-      }
-      a = b;
-    }
-    return y;
-  }
-  function lineOf(i, y, cls, colour, width, delay){
-    const f = 1.7 / U, p = (t) => ((i + t) * U).toFixed(1) + " " + (12 + y[i] + (y[i + 1] - y[i]) * t).toFixed(1);
-    return `<path${cls ? ` class="${cls}"` : ""} pathLength="1" d="M${p(f)}L${p(1 - f)}" stroke="var(--${colour})" stroke-width="${width}"${delay ? ` style="animation-delay:${delay}s"` : ""}></path>`;
-  }
-  function chainHTML(v, anew){
-    const list = v.segments, n = list.length, y = heights(list), line = (s, i, ys, cls, delay) => lineOf(i, ys, cls, s.kind === "m" ? "rule" : "mut", s.kind === "m" ? 1 : 2, delay);
-    let out = "";
-    if (anew && v.fallen.length) { const o = v.fallen, ys = heights(o); out = o.map((s, i) => line(s, i, ys, "fall", (0.5 + (o.length - 1 - i) * 0.028).toFixed(2))).join(""); }
-    list.forEach((s, i) => { out += i === n - 1 && s.kind !== "m" ? lineOf(i, y, anew ? "draw" + (v.fallen.length ? " late" : "") : "", "acc", 2.4) : line(s, i, y); });
-    return `<svg class="chain" role="img" aria-label="${esc(chainSay(v))}" viewBox="0 0 342 48">${out}</svg>`;
-  }
-  // what the picture shows and the words under it do not say
-  function chainSay(v){
-    if (v.missedBefore >= 3) return "The chain broke after three or more missed days. A new one begins";
-    const n = v.segments.length, missed = v.segments.filter(s => s.kind === "m").length;
-    return (n === 1 ? "The first day" : `The last ${count(n, "day")}`) + (v.missedBefore === 1 && missed === 1 ? ", yesterday missed" : v.missedBefore === 2 && missed === 2 ? ", the two days before today missed" : missed ? `, ${F.words(missed)} missed` : n === 1 ? "" : ", none missed");
+      .then(() => { daysSaved = true; if (days) F.emit("days", days); }, () => { /* at the next review or visit */ }).then(() => { if (built && !$("chain").hidden) paintChain(false); });
   }
   function paintChain(anew){
     const v = days ? Chain.view(days, F.today()) : null, box = $("chain");
     box.hidden = !v || !v.count;
-    if (box.hidden) return;
-    const key = JSON.stringify(v);
-    if (box._shown === key && !anew) return;                       // said and drawn once
-    box._shown = key;
-    box.innerHTML = chainHTML(v, anew) + `<p class="days">${v.count.toLocaleString("en-GB")} ${v.count === 1 ? "day" : "days"}</p>`
-      + (v.broke === F.today() ? `<p class="small meta">The last chain held for ${v.held.toLocaleString("en-GB")} ${v.held === 1 ? "day" : "days"}.</p>` : "");
+    if (!box.hidden) ChainLine.end(box, days, anew);
   }
   function endOfDay(){
     const n = DeckCore.queue(cards, addDays(today, 1), set, {tag: filterTag}).length;

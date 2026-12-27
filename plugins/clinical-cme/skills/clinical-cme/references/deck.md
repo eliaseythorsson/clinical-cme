@@ -112,8 +112,8 @@ older deck page (`deck_own.md`) those are under **More**, and it has none of the
   interval days, mark]`, the mark its own (a review made on an older deck page has four parts).
 - **The day ends at 04:00** (page) on the device's clock, for what is due and for a review's date.
 - **The end of the day** (page): what comes tomorrow, and the chain: a line for each day with a review,
-  or with nothing waiting. One or two days missed are a dip; after three it falls and a new one
-  begins. Days are in `deck/days`; Claude never reads it, and never warns or reminds of it.
+  or with nothing waiting. It climbs with each; one or two days missed are a dip, after three it is broken and a new one
+  begins. A slider looks back to the first day. A day with a round is in a stronger colour. Every view has it small at the top. Days are in `deck/days`; Claude never reads it, and never warns or reminds of it.
 - **What waits stays with its page** (page): `deck-ids/<name>` gives this database a random name, so that
   ratings a browser still holds are saved here and in no other page. Claude never reads, writes or copies it.
 - **Who signed**: the source line ends "Signed by a physician, <date>.", "No physician has signed this

@@ -10,9 +10,24 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
   in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
   sent back about a third less, and one writing the questions while you wait about half.
-- **Shorter wait for feedback**: what the assistant reads about coding and episodes is now read while you
+- **Less for the assistant to read once you have answered**: what the assistant reads about coding and episodes is now read while you
   answer, not after.
 - The skill's own page of instructions, which stays in the conversation all round, is about a sixth shorter.
+
+## Page update 6.3.1
+
+- The small chain of days stands at the top of every view, not only of the sessions.
+
+## Page update 6.3.0
+
+- **The chain of days stands small at the top of the sessions view**, on a computer and on a phone, with its number
+  of days. A narrow screen shows the newest days that fit.
+- **It climbs**: a step for every day of cards. One or two missed days are a dip, as before. After three or more the
+  chain is open for as many days as were missed, its loose end sways a little, and the new one begins somewhat lower.
+- **At the end of the day's cards you can look further back**, with the slider under the chain or two fingers on it:
+  from three weeks to your first day, where the chain has become a hill.
+- **A stronger colour marks each day on which you also played a round**, there and in the chain at the end of the
+  day's cards. A round on a day without cards is seen too: the dip stays, in the stronger colour.
 
 ## Page update 6.2.2
 

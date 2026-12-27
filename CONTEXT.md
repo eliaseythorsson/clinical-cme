@@ -341,7 +341,7 @@ Where a learner's deck lives: the page, or a deck page of its own (**CME Flashca
 The day as the page counts it: it ends at 04:00 local time, for what is due, a review's date and the chain.
 
 **Chain**:
-The line the page draws for each CME day on which a card was reviewed or nothing was waiting (ADR 0042).
+The line the page draws for each CME day on which a card was reviewed or nothing was waiting, stronger in colour where a round was played too (ADR 0042).
 _Avoid_: streak
 
 **Cards from past rounds**:
