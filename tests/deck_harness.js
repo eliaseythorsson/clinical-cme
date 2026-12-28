@@ -43,10 +43,13 @@ const [pagePath, mode, arg] = process.argv.slice(2);
 const html = fs.readFileSync(pagePath, "utf8");
 // the page's logic scripts, in the order the page runs them (#107 added deck-comforts)
 const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing"];
+// The day's cards come shuffled (DeckCore's `place`). A test that is not about the order gets them as they
+// were written and fell due: every place is 0 here, unless CME_SHUFFLE is set (tests/test_card_order.py).
+const unshuffled = (text) => process.env.CME_SHUFFLE ? text : text.split("return (h ^ h >>> 16) >>> 0;").join("return 0;");
 const script = (id) => {
   const m = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));
   if (!m) throw new Error("no script " + id);
-  return m[1];
+  return unshuffled(m[1]);
 };
 if (/<script[^>]*\bsrc=/i.test(html)) throw new Error("the deck loads a script from elsewhere");
 

@@ -2,7 +2,7 @@
 
 A page-store learner's cards (`standards_cards.md`, rule 13) live in their **deck**: the Cards
 view of their Clinical CME page (ADR 0042), which schedules them with FSRS (its default
-parameters, 90% target retention, 15 new cards a day, cards from a gap first; Again / Hard / Good
+parameters, 90% target retention, 15 new cards a day, cards from a gap taken first, the day's cards shuffled; Again / Hard / Good
 / Easy) and keeps every card and review in the page's own database. A deck made before page 6.0.0
 is a page of its own, **CME Flashcards**, until its cards are moved (the ledger's `deck.home`
 `own`): `next.read` then names `deck_own.md`, whose steps take the place of §2's; all else here
