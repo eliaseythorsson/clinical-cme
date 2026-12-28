@@ -22,6 +22,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
   total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
 
+## Page update 6.3.2
+
+- **The day's cards come in a random order**: reviews, overdue cards and new cards mixed, so that cards on one topic no
+  longer follow each other because they were written or fell due together. The order is another one each day and stays
+  the same through the day, on every device. A card you rate Again still comes at the end.
+- When more new cards wait than your day's allowance, those from a gap are still taken first and older ones before
+  newer; among the cards of one day it is chance. The older flashcard page does the same (deck 1.7.4).
+
 ## Page update 6.3.1
 
 - The small chain of days stands at the top of every view, not only of the sessions.

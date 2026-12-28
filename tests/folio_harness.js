@@ -76,10 +76,13 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const [folder, mode, arg] = process.argv.slice(2);
 const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures", "deck-signing", "deck-count", "signing-list", "chain"];
 let spec = {};
+// The day's cards come shuffled (DeckCore's `place`). A test that is not about the order gets them as they
+// were written and fell due: every place is 0 here, unless CME_SHUFFLE is set (tests/test_card_order.py).
+const unshuffled = (text) => process.env.CME_SHUFFLE ? text : text.split("return (h ^ h >>> 16) >>> 0;").join("return 0;");
 const source = (rel) => {
   let text = fs.readFileSync(path.join(folder, ...rel.split("/")), "utf8");
   for (const [a, b] of (spec.replace || {})[rel] || []) text = text.split(a).join(b);
-  return text;
+  return unshuffled(text);
 };
 const own = (name) => fs.readFileSync(path.join(__dirname, name), "utf8");
 
