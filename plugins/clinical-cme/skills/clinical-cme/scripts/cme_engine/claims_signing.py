@@ -451,7 +451,7 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
     return bank, counts
 
 
-def _disputes(work, st):
+def bank_disputes(work, st):
     """The disputes in one's own bank, as bank_read or bank_repo.py laid them in the work folder."""
     path = os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *BANK_DISPUTED.split("/"))
     if not signing_here(st) or not os.path.isfile(path):
@@ -477,7 +477,7 @@ def claims_signed_read(work, st, bank):
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
     by = {}
-    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=_disputes(work, st))
+    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=bank_disputes(work, st))
     out = dict(file=path, **counts)
     if by:  # to set against what the page shows (#775)
         out["by_action"] = by
@@ -541,7 +541,7 @@ def in_use_read(work, st, bank, held=()):
     bank's own list of disputes."""
     texts = signing_texts(st)
     ids = in_use_unsound(texts, bank["claims"]) + [x for x in held or [] if x in texts]
-    ids += [cid for cid, _ in _disputes(work, st) if cid in texts]
+    ids += [cid for cid, _ in bank_disputes(work, st) if cid in texts]
     ids = list(dict.fromkeys(ids))
     lost, path = False, claims_signed_file(work)
     if own_signing(st) and os.path.isfile(path):
@@ -555,7 +555,7 @@ def in_use_read(work, st, bank, held=()):
         for c in bank["claims"]
         if c.get("standing") in CLAIM_UNSIGNED_STANDINGS and not c.get("dispute")
     ]
-    past = {cid for cid, _ in _disputes(work, st)}
+    past = {cid for cid, _ in bank_disputes(work, st)}
     done = signing_state(st).get("settled") or []
     again = [x for x in done if x in sound and x not in past and x not in ids]
     return dict({"ids": ids, "lost": lost}, **({"again": again} if again else {}))

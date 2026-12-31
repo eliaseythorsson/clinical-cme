@@ -1667,6 +1667,9 @@ def closed(E, work, args):
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
+    lost = out.get("cards_lost") or {}
+    if lost.get("line"):  # those on a claim that a dispute of this round put in doubt (#905)
+        say.append({"line": lost["line"], "as": "word for word, one line"})
     lost = out.get("cards_not_held") or {}
     if lost.get("line"):  # those on a claim that the learner's bank does not hold (#839)
         say.append({"line": lost["line"], "as": "word for word, one line"})
