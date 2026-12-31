@@ -424,7 +424,13 @@ def test_a_card_on_what_was_just_lost_is_not_handed_over(tmp_path, monkeypatch, 
     r.prepare(DAY, two_cards)
     saved, closed = r.play(PLAYED_DAY, dispute(claim))
     assert saved["cards"]["released"] == 2
-    assert closed["cards_lost"]["count"] == 1 and "held back" in closed["cards_lost"]["line"]
+    assert closed["cards_lost"] == {
+        "count": 1,
+        "line": "1 card from this round is held back: what it says is in doubt after what we settled.",
+    }
+    assert cme.cards_lost_say(2)["line"].startswith(
+        "2 cards from this round are held back: what they"
+    )
     assert closed["cards"]["count"] == 1
     with open(closed["cards"]["anki"], encoding="utf-8") as fh:
         text = fh.read()

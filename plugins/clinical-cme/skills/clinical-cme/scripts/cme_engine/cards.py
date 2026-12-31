@@ -2640,8 +2640,8 @@ def cards_lost(st, sid, doc, lost, today):
 
 def cards_lost_say(n):
     """What `close` prints as `cards_lost`: how many of the round's cards it held back, and the one line."""
-    line = "%d card%s from this round held back: what %s is in doubt after what we settled."
-    line = line % (n, " is" if n == 1 else "s are", "it says" if n == 1 else "they say")
+    line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
+    line = line % ((n, "", "is", "it says") if n == 1 else (n, "s", "are", "they say"))
     return {"count": n, "line": line}
 
 
