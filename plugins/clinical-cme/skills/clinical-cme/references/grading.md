@@ -101,8 +101,8 @@ point's number), then its numbered points with the blocks their marks call for (
 element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
 figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
-`[live: …]` where only you can write; a `<!-- check: … -->` line above a block that states a
-claim the evidence file does not confirm, or when a key was contradicted; and a
+`[live: …]` where only you can write; a `<!-- check: … -->` line where a claim is not confirmed,
+a key was contradicted, or a sentence narrowed, taken out or left in doubt; and a
 `<!-- repeat: … -->` line above a block whose claims an earlier block carries.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
@@ -116,7 +116,7 @@ Live, in every message: the parts `feedback_guide.md` §7 lists. What the answer
 there, around the blocks.
 
 A finished block is sent as it stands unless it fails one of four tests: a `check` line flags it
-(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), the cause of
+(do what it says), the key was corrected (§1, §2.4: rewrite what teaches the old key), the cause of
 the miss (`feedback_live.md` §4) needs it cut, or it says again what an earlier part of this
 message says (a `repeat` line, or your own reading): keep what is new, or drop it. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
 its line says. Send the message without the comment lines and with no `[live: …]` left, and

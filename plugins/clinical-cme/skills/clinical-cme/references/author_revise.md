@@ -39,13 +39,15 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     is marked `changed`, open its page again and correct the claim to what you read there (**What the
     source says** is the checker's word, and may be the one in error), with its `reading` filled in
     anew from the page, or drop it, and every sentence and key that cites it; `overstated`, keep only what
-    the page holds. Where an item check block quotes a sentence, rewrite it to say no more than its
-    claims, or cite the claim that holds it. Where the solver's answer differs from the key or a
+    the page holds. One that nothing cites needs nothing, unless a cited claim shares its `fact`. Where an
+    item check block quotes a sentence, rewrite it to say no more than its claims, or cite the claim that
+    holds it. **Mended**: done, leave it so, or write the sentence anew on a claim you correct. Where the
+    solver's answer differs from the key or a
     second answer is defensible, make the key accept it, or change the stem so that it has one
     best answer (keeping the `present` block complete). Where a term has no content (`undefined_term`, rule 11),
     name what it holds from its claims, or say the source does not. Where an item asks how a
     document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1). A key
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" the round is checked once more
     (issue #423): the item check again, the claims you add or change against their pages, the
-    solver if a stem changed. A teaching sentence still found beyond its claims is then taken out
-    by the engine; a key's is shown to the examiner. The round is not sent back again.<!--end-->
+    solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken
+    out or left to the examiner; a key's is shown to him. The round is not sent back again.<!--end-->

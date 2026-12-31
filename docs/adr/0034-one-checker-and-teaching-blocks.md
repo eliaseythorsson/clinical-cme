@@ -1,5 +1,9 @@
 # One checker a round, and teaching blocks in place of feedback for every mark
 
+_Amended by ADR 0051: a sentence of a teaching block beyond its claims is narrowed, taken out or left to
+the examiner at the first check, and a fault of its content sends the round back only when it bears on an
+answer or a dose._
+
 Claims first (ADR 0031) made a preparation dearer, not cheaper: on the owner's round S0046 (2026-12-14) it cost about 899k helper tokens and 35 minutes against about 667k and 19 minutes on today's path, and the bank gave that round no claim. Measured the same day (issue #452): a helper that does nothing costs about 60k tokens (the app's own start-up: instructions and tool definitions, the same for every helper whatever its brief); six tool calls add about 2.5k; reading the author's rulebook adds about 45k. A claims-first round started a claims checker, a solver and an item checker for each part, the tag checker and, after a revision, the checkers again: about nine helpers, so more than half its cost was start-up. The author wrote finished feedback for every mark of every rubric element, about 70% of its output; in S0046, 4 of 35 prepared blocks were sent as written. And a checked bank claim was drawn to be read again half the time, so a round re-read more claims of the bank than it checked of its own: a lookup in name only.
 
 ## Decision
