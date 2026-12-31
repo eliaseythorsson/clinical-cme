@@ -225,7 +225,7 @@ for the reflection), then the same message as `reflection`.
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
   nothing that touches the case; it ends "The case follows." and the case follows in the same
-  message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → round summary for the whole
+  message (or item by item, as `next.send` says). The final feedback, in the pieces `next.send` names: glossary line → case reveal → case → round summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
   `listening.on`, an episode for each point that mattered (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,

@@ -75,7 +75,38 @@ DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat|piece)\b|\[live:", re.I)
+
+# The final message in pieces (#928, #929): its draft is written whole, with every mark and cause in, so its
+# words, its order and its `repeat` lines are those of one message. A `piece` line only says where it
+# is cut to be sent as it is written (`turn --sent --piece`); the log's copy is the pieces joined.
+PIECE_RE = re.compile(r"^<!-- piece: (.+) -->\n", re.M)
+PIECE_CASE = "case-steps"  # the names `--piece` takes; a question's is its key id
+PIECE_POINTS = "case-points"
+PIECE_CLOSING = "closing"
+
+
+def piece_line(name):
+    return "<!-- piece: %s -->" % name
+
+
+def final_pieces(work):
+    """[(name, its text)] of the final draft as it is cut (PIECE_RE), in order; [] when none is
+    written or it goes out as one message. What stands above the first line (the glossary line)
+    goes with the first."""
+    path = in_work(work, DRAFT_FILES["final"])
+    cut = PIECE_RE.split(read_text(path)) if path else [""]
+    return list(zip(cut[1::2], cut[2::2]))
+
+
+def case_points(work):
+    """{the number a step of the case sends to: the elements its point is about} as the final draft
+    numbers them now."""
+    points = dict(final_pieces(work)).get(PIECE_POINTS) or ""
+    return {
+        n: re.findall(r"case\.\d+", said)
+        for n, said in re.findall(r"^\[live: point (\S+) of case \(([^)]*)\)", points, re.M)
+    }
 
 
 def live(what):
@@ -434,6 +465,8 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         out.extend(answer_steps(typ, rubric, points))
         if not rubric:
             out.append(live("no rubric block in the key: mark the elements the key holds"))
+        if typ == "case":
+            out.append(piece_line(PIECE_POINTS))
         if typ == "focused":
             put("decisive")
         if groups:
@@ -625,6 +658,7 @@ def write_draft(work, part, at=None):
     if not final:
         lines.append(CLOSING_LINE)
     else:
+        lines.append(piece_line(PIECE_CLOSING))
         lines += _draft_closing(
             work,
             rnd,
@@ -638,12 +672,17 @@ def write_draft(work, part, at=None):
             c["cites"],
             carried,
         )
+    pieces = sum(1 for line in lines if PIECE_RE.match(line + "\n"))
+    if not final or pieces < 2:  # one message: nothing of an ended round but its closing parts
+        lines, pieces = [line for line in lines if not PIECE_RE.match(line + "\n")], 0
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     stamp(work, "draft:" + DRAFT_MESSAGE[name], at, once=True)
     out = _draft_counts(work, {"file": name, "part": part, "final": final}, lines, used, flags)
     out["sent_as"] = DRAFT_SENT[name]
+    if pieces:
+        out["pieces"] = pieces  # sent as they are written, cut at the draft's `piece` lines (#928)
     if set_aside:
         out["case_set_aside"] = True
         out["questions_left"] = [it["key"] for it in left]  # their feedback goes in this message
@@ -916,6 +955,10 @@ def block_cites(work, final, set_aside):
     return cites
 
 
+def _piece_of(it):
+    return PIECE_CASE if it.get("type") == "case" else it["key"]
+
+
 def _feedback_order(items, part, plan, rnd):
     """The items in the feedback's order (feedback_live.md §2): MCQs, focused questions, the case
     (first with `case_first`), each kind in the round's order."""
@@ -972,9 +1015,14 @@ def _draft_feedback(
 ):
     """The items' feedback: the reveals first, for every item of the part (`reveals`: not when an
     earlier piece held them), then each item in the feedback's order, with the figures' notes
-    beside it. Returns its lines."""
-    lines = _draft_reveals(items_shown, blocks, used) if reveals else []
-    for it in _feedback_order(items_shown, part, plan, rnd):
+    beside it; a `piece` line where each may be cut (#928), the reveals with the first. Returns
+    its lines."""
+    order = _feedback_order(items_shown, part, plan, rnd)
+    lines = [piece_line(_piece_of(it)) for it in order[:1]]
+    lines += _draft_reveals(items_shown, blocks, used) if reveals else []
+    for it in order:
+        if it is not order[0]:
+            lines.append(piece_line(_piece_of(it)))
         invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
         lines += _draft_item_lines(
             work, rnd, plan, it, blocks, flags, used, invited, cites, carried
@@ -1067,15 +1115,15 @@ def round_ended(work):
     return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
 
 
-def pieces_sent(times):
+def pieces_sent(times, message="questions_feedback"):
     """How many pieces of the questions' feedback have gone out while the one that holds the case
-    has not (`turn --sent --piece`: the stamp is `open`); None when it did not go out in pieces, or
-    is complete."""
+    has not (`turn --sent --piece`: the stamp is `open`), or with `message` "feedback" of the final
+    one while its last has not; None when it did not go out in pieces, or is complete."""
     return next(
         (
             e.get("pieces") or 0
             for e in times["stamps"]
-            if e.get("what") == "sent:questions_feedback" and e.get("open")
+            if e.get("what") == "sent:" + message and e.get("open")
         ),
         None,
     )

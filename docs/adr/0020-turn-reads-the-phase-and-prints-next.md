@@ -255,3 +255,46 @@ first message a learner answered before it was filed) is now `scripts/turn_sent.
   one handle, as `E`, moves the code and nothing else.
 - The two files ship together and neither runs alone; the helpers' briefs stay in `turn.py`,
   where the reading-load test reads them.
+
+## Note, 2026-12-31: the final feedback in pieces (#928, #929)
+
+The questions' feedback goes out item by item, each item drafted once it is marked (#717). The final
+feedback now goes out in pieces too, but its draft is not made in parts: `draft` writes `draft.md` whole,
+with every mark and cause in, and puts a `piece` line where each piece begins.
+
+- **Why whole and cut.** The points' numbers, the `repeat` lines, the one invitation and the glossary line
+  all depend on the whole message. Drafted at once they are what they were, so the pieces joined are the
+  message it would have been, and the log's copy (`feedback.md`) is that file.
+- **What has gone out is noted by name** in the stamp `sent:feedback` (`names`, with `open` until the last):
+  a draft written again after a dispute may have other text in a piece, never another order. The stamp is
+  written before the file, as the file alone means that the whole is out.
+- **The examiner names the piece; the engine does not guess it** (the second review of #951). `next` prints
+  the command with the name (`turn --sent --piece Q2`, two with a comma, none for the whole). The first way
+  told a piece by signs in the text, and both dangers stayed open: a reply that quoted one block under
+  "**Q2:**" was taken for the whole of Q2, and a prompt in slightly other words held the round for good.
+- **The text is only checked, and one in doubt is kept apart.** A question needs its heading and most of what
+  was prepared for it, the case's parts their title or as much, the closing parts the prompt. A text that
+  lacks this is kept in `times.json` (`in_doubt`), in no log and counted for nothing. It has a number of its
+  own that no other text gets, and every call names it until it is settled in one of three ways, each with
+  its own command: it is the piece (`--piece Q2 --sure 1`), it was a reply to the learner (`--reply 1`), or
+  the same text is given again (the same way twice files it). One slot for one text lost the first of two
+  without a word (the third review), so it is a list, and the save waits for every text in it.
+- **The save waits for every piece, and the way to it is always printed.** For the piece that is due, `next`
+  says what to do when nothing of it is left to send (it went out in a text given before, or the examiner
+  rightly dropped all of it, `grading.md` §2.3): `--sure` without a number, refused while a text given as
+  that piece is in doubt. Every filing prints what it counted (`counted`).
+- **A draft without its `piece` lines after a piece went out** takes no text: it would be filed as the whole,
+  over what the log holds. `turn` drafts it again.
+- **From the app's copies the engine files only a whole final feedback.** Any other copy may be a piece or a
+  reply: it is named with its time and its first words, and `--piece <name> --as-sent --at <time>` files it.
+- **What was filed is never added again**: a piece given twice, or the pieces before inside the whole, a slip
+  of typing allowed but never another number. The stamp notes where each filing ends (`filed`).
+- **The points keep the numbers the steps sent to** when a dispute changes a mark between the two: the
+  stamp holds them (`points`), and `next` says so until the points are out.
+- **One message stays possible**: the same draft, given to `turn --sent` whole.
+- **Every final message is cut** (#929): without a case, or with the case first, item by item, then the
+  closing parts; for a round the learner ended, what is left of the questions' feedback and the closing
+  parts, which alone are one piece and so are not cut. Here too every mark comes before the first piece,
+  where the questions ahead of a case are marked and drafted one at a time (#717): the message is the
+  round's only one, and it is not worth a second way to draft. If the first words come too late in such a
+  round, marking item by item is what is left to gain.

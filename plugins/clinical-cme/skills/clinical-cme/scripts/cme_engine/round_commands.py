@@ -83,7 +83,7 @@ from .constants import (
     PAPER_KINDS_LEADING,
     STOP_SCORE,
 )
-from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
+from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen, pieces_sent
 from .evidence import (
     PAPER_FIELDS,
     leading_journal,
@@ -605,6 +605,11 @@ def cmd_save(args):
     rnd = load_json(round_src) or {}
     cur, _ = current_ledger(work, info)
     refuse_newer(cur, work)  # before anything is written: the round's files stay as they are
+    if pieces_sent(read_times(work), "feedback") is not None:  # #928: the save waits for the last
+        die(
+            "the final feedback is still going out in pieces: `turn` names those not sent yet; the "
+            "round is saved once the last, with the reflection prompt, is out. Nothing was recorded."
+        )
     sid, again = _save_target(work, info, cur, rnd)
     sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
     answers = [p for p in (in_work(work, ANSWERS_FILE),) if p]

@@ -27,6 +27,7 @@ from test_turn import (
     Turns,
     at,
     fill_reflection,
+    final_feedback,
     play,
     sent_first,
 )
@@ -78,13 +79,13 @@ def advance(t, out, files_, case_answer=STAGE1):
         return t.turn()
     if nxt.get("then") == "turn --sent --printed":  # `present`'s text alone (#714)
         return t.turn("--sent", "--printed", input="")
-    if nxt.get("then") == "turn --sent":
+    if str(nxt.get("then")).startswith("turn --sent"):  # in one message, a piece named or not
         if p == "questions_feedback":
             return t.turn("--sent", input=FEEDBACK_Q + "\n\n" + nxt["present"])
         if p == "closed":
             return t.turn("--sent", input="Saved.")
         if p == "feedback":
-            return t.turn("--sent", input=FEEDBACK)
+            return t.turn("--sent", input=final_feedback(t))
         return t.turn("--sent", input=nxt.get("present") or nxt.get("bank") or "sent")
     if p == "asked":
         return t.turn("--label", "answer", input=ANSWERS)
@@ -582,12 +583,14 @@ def test_a_dispute_before_the_final_feedback_goes_out_files_its_reply_first(tmp_
     assert (
         out["filed"] == "sent:dispute"
         and out["phase"] == "feedback"
-        and out["next"]["then"] == "turn --sent"
+        and out["next"]["then"]
+        == "turn --sent --piece case-steps"  # the first of its pieces (#928)
     )
-    out = t.turn("--sent", input=FEEDBACK)
+    feedback = final_feedback(t)
+    out = t.turn("--sent", input=feedback)
     assert out["filed"] == "sent:feedback"
     with open(t.p("feedback.md"), encoding="utf-8") as fh:
-        assert fh.read() == FEEDBACK
+        assert fh.read() == feedback
 
 
 # ---------------------------------------------------------------- card request
@@ -947,7 +950,7 @@ def test_a_reply_sent_with_the_final_feedback_can_be_filed_as_the_feedback_too(t
     t = learner(tmp_path, "questions_unfolding")
     reach(t, "feedback")
     t.turn("--label", "dispute", input=TEXT["dispute"])
-    both = "Upheld, with the source.\n\n" + FEEDBACK
+    both = "Upheld, with the source.\n\n" + final_feedback(t)
     out = t.turn("--sent", input=both)
     assert out["filed"] == "sent:dispute" and "final feedback" in out["next"]["fix"][0]
     out = t.turn("--sent", input=both)
@@ -1042,10 +1045,11 @@ def test_an_answer_given_twice_is_still_added_once_whatever_came_between(tmp_pat
 def test_a_bad_time_files_nothing_and_the_message_can_be_given_again(tmp_path, phase, name):
     t = learner(tmp_path, "questions_unfolding")
     reach(t, phase)
-    r = t.turn("--sent", "--at", "8 o'clock", input="The message.", ok=False)
+    message = final_feedback(t) if phase == "feedback" else "The message."
+    r = t.turn("--sent", "--at", "8 o'clock", input=message, ok=False)
     assert r.returncode == 2 and "--at" in json.loads(r.stdout)["error"]
     assert not os.path.exists(t.p(name))
-    assert t.turn("--sent", input="The message.")["filed"] == "sent:" + phase
+    assert t.turn("--sent", input=message)["filed"] == "sent:" + phase
 
 
 def test_only_a_dispute_labelled_so_waits_for_a_reply(tmp_path):

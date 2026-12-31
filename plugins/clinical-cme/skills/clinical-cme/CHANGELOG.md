@@ -47,6 +47,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **A false alarm about style no longer costs a second pass** (#924): when the author has seen a style finding at the
   last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
   new. How many were accepted this way is kept with the round.
+- **The final feedback of a round with a case arrives in pieces** (#928), so that you read sooner: first the case step by
+  step as marked, then its points, then the summary, the reading and the reflection prompt. What it says and its order are
+  the same, every mark is set before the first piece is written, and the log holds the feedback as one message. A
+  conversation that stops between two pieces goes on with the next one. Where the assistant cannot send while it works, you
+  get one message as before. Your statistics give the time to the first words and to the last.
+- **A round without a case, or with the case first, gets its feedback in pieces too** (#929): item by item, then the
+  summary, the reading and the reflection prompt, in the order you know. A round you end early gets what is left of its
+  feedback the same way, with the line on the case.
 
 ## Page update 6.4.0
 

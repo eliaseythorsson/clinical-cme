@@ -20,10 +20,12 @@ from test_keys import Q_KEYS
 from test_turn import (
     DAY,
     PRINTED,
+    PROMPT,
     REFLECTION,
     Turns,
     at,
     fill_reflection,
+    final_feedback,
     load_turn,
     prepared_store,
 )
@@ -54,9 +56,6 @@ class lines:
             for t in (_T.RESUME_SAME, _T.RESUME_NEW)
             for w in ("today", DAY)
         }
-
-
-FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 correct.\n\nQ2 well reasoned.\n"
 
 
 class Round:
@@ -121,7 +120,7 @@ class Round:
         if p == "questions_feedback":
             return self.send(FEEDBACK_Q + "\n\n" + nxt["present"])
         if p == "feedback":
-            return self.send(FEEDBACK)
+            return self.send(final_feedback(t))
         if p in ("saving", "closing"):
             if p == "closing":
                 fill_reflection(t)
@@ -309,7 +308,7 @@ def test_a_round_stopped_after_its_save_keeps_everything_but_the_reflection(tmp_
         sessions, docs, unreflected = recorded(n)
         assert [s["id"] for s in sessions] == ["S0001"] and unreflected == "S0001"
         assert (
-            ANSWER_Q.splitlines()[0] in docs["S0001"] and FEEDBACK.splitlines()[-1] in docs["S0001"]
+            ANSWER_Q.splitlines()[0] in docs["S0001"] and PROMPT.splitlines()[-1] in docs["S0001"]
         )
         offered = n.begin("--resume", "--at", at("10:00"))
         assert offered["phase"] == "late_reflection"  # its reflection is offered first (#176)

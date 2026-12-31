@@ -223,6 +223,11 @@ def cmd_sent(args):
         die("work folder not found: %s" % args.work)
     doc = read_times(args.work)
     what = "sent:" + args.part
+    if any(e.get("what") == what and e.get("open") for e in doc["stamps"]):  # (#928)
+        die(
+            "the %s is going out in pieces and is not complete: its time is kept piece by piece. Go on "
+            "with `turn`, which says what is still to be sent" % args.part.replace("_", " ")
+        )
     doc["stamps"] = [e for e in doc["stamps"] if e.get("what") != what]
     e = {
         "what": what,

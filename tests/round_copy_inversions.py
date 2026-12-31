@@ -121,8 +121,8 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: an earlier message of the learner's left out",
-        '    pool = [e for e in entries if e["kind"] == kind]  # an earlier',
-        "    pool = this_turn(entries, kind)  # an earlier",
+        '    pool = named or [e for e in entries if e["kind"] == kind]\n',
+        "    pool = named or this_turn(entries, kind)\n",
     ),
     (
         "engine: a message left out not named",
@@ -163,7 +163,7 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: copies trusted without proof",
-        '    if kind not in (noted(E, args.work).get("same") or ()):\n',
+        '    if not named and kind not in (noted(E, args.work).get("same") or ()):\n',
         "    if False:\n",
     ),
     (
