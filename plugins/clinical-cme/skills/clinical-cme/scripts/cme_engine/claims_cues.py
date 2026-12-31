@@ -351,7 +351,7 @@ CUES = (
         2,
         EITHER,
         12,
-        "limited modest marginal minimal negligible small poor weak uncertain unclear doubtful"
+        "limited modest marginal minimal negligible poor weak uncertain unclear doubtful"
         " questionable low",
         _between(2)
         + r"(?:"
@@ -359,6 +359,15 @@ CUES = (
         + r"|benefits?|effects?|efficacy|value|relevance|roles?|gains?|improvements?|yield"
         r"|advantage|use)\b",
     ),
+    (
+        "little benefit",
+        2,
+        EITHER,
+        12,
+        "small",
+        r" (?:[\w-]+ )?(?:benefits?|effects?|gains?|improvements?|advantage)\b",
+    ),
+    ("small studies", 1, EITHER, 12, "small", r" (?:[\w-]+ )?(?:trials?|study|studies|numbers)\b"),
     (
         "evidence is thin",
         3,

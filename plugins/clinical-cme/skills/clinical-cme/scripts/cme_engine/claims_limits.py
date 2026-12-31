@@ -506,6 +506,7 @@ LIMIT_NEAR = (  # where a claim stands to the case
 LIMIT_NAMED = {"own": 9, "under": 6, "over": 3, "general": 1, "none": 0}
 LIMIT_BESIDE = 24  # at most, for what else of the demand a claim holds
 LIMIT_STEP = 6
+LIMIT_OWN_WORD = 6
 _CASE_NEAR = 12  # filed under the item's topic, or on its condition
 
 _CLAUSE_RE = re.compile(
@@ -1147,16 +1148,23 @@ class LimitSearch:
                 bears -= 9
             score = worth + extra + named + bears
             score -= 6 * (not part.action) + 6 * part.condition + 4 * part.general
-            if part.labels and any(
-                _same_run(part.words, read.words[i : i + len(part.words)])
-                for i in range(len(read.words) - len(part.words) + 1)
-            ):
-                score += 3  # in the demand's own word: several drugs may share a label
+            if part.labels and self._in_own_words(read, part):
+                score += LIMIT_OWN_WORD
             said = " ".join(read.claim["statement"][cue.start : cue.end].split())
             note = {"on": part.name, "says": said[:60], "near": near}
             out.append((score, n, note, read.said_words(cue)))
         out.sort(key=lambda x: (-x[0], x[1]))
         return out
+
+    def _in_own_words(self, read, part):
+        """Whether a claim names a part in the demand's word or by the label itself: a label may be
+        shared by several drugs, and what is said of melatonin is not said of zopiclone."""
+        names = [part.words] + [self.names.words[x][0] for x in part.labels if self.names.words[x]]
+        return any(
+            _same_run(name, read.words[i : i + len(name)])
+            for name in names
+            for i in range(len(read.words) - len(name) + 1)
+        )
 
     def _other_patients(self, read, n, how, worth, case, beside, telling):
         """Whether a claim from another branch speaks of other patients than the case's."""
