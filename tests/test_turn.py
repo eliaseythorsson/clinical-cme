@@ -23,7 +23,11 @@ from test_keys import Q_KEYS
 DAY = "2026-11-01"
 NO_CASE = {"mcqs": 1, "focused": 1, "case": False}
 ANSWERS = "Q1 B sure\nQ2: lumbar puncture, CT sensitivity falls after six hours"
-FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 — correct.\n\nQ2 — LP after a late normal CT, well reasoned.\n"
+PROMPT = "**Quick reflection** (about a minute)\n1. Comfort with each area, 1–5: _"
+FEEDBACK = (
+    "Abbreviations: LP, lumbar puncture.\n\n**Q1** — correct.\n\n**Q2** — LP after a late normal CT, well "
+    "reasoned.\n\n%s\n" % PROMPT
+)
 PRINTED = "turn --sent --printed"  # `then` for a message that is `present`'s text alone (#714)
 REFLECTION = "Comfort 4 and 4. Own rating 3. Solid: anaemia. Shaky: headache work-up."
 
@@ -114,6 +118,28 @@ def play(t, until=None, cards=False, deck=None):
     outs["close"] = t.turn("--at", at("08:21"))
     outs["sent_close"] = t.turn("--sent", input="Saved: S0001, score 5.")
     return outs
+
+
+def written(t):
+    """[(name, text)]: the final feedback as an examiner writes it from the draft, piece by piece: the
+    finished blocks as they stand, the live parts written, the comment lines out. [] for a draft
+    that is not cut (#928)."""
+    draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
+    rest = re.split(r"^<!-- piece: (.+) -->\n", draft, flags=re.M)[1:]
+    out = []
+    for name, text in zip(rest[::2], rest[1::2]):
+        text = re.sub(r"<!-- notes: .*?<!-- /notes -->\n?", "", text, flags=re.S)
+        text = re.sub(r"<!--.*?-->\n?", "", text, flags=re.S)
+        text = text.replace("[live: the reflection prompt]", PROMPT)
+        text = re.sub(r"\[live: point (\S+).*?\]\n", r"\1 A made-up rule.\n", text, flags=re.S)
+        text = re.sub(r"\[live:.*?\]", "Written live for %s." % name, text, flags=re.S)
+        out.append((name, (text if out else "Abbreviations: none.\n\n" + text).strip()))
+    return out
+
+
+def final_feedback(t):
+    """The same as one message; a made-up one for a draft that is not cut."""
+    return "\n\n".join(text for _, text in written(t)) or FEEDBACK
 
 
 def files(nxt):

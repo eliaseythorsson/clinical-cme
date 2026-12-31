@@ -15,13 +15,11 @@ import pytest
 from examples import cme
 from test_forms import fill, item
 from test_round_copy import chatting, copies  # noqa: F401  (a fixture)
-from test_turn import REFLECTION, at, fill_reflection
+from test_turn import PROMPT, REFLECTION, at, fill_reflection, written
 from test_turn_case import FEEDBACK_Q, FINAL, STAGE1, authored, learner
 
 STEPS, POINTS, CLOSING = "the case step by step", "the case's points", "the closing parts"
 PIECE = "turn --sent --piece"
-PROMPT = "**Quick reflection** (about a minute)\n1. Comfort, 1-5: _"
-GLOSSARY = "Abbreviations: none."
 
 
 def missed(form):
@@ -75,21 +73,6 @@ def drafted(t, mark=missed):
 def read(t, name):
     with open(t.p(name), encoding="utf-8") as fh:
         return fh.read()
-
-
-def written(t):
-    """[(name, text)]: the final feedback as an examiner writes it from the draft, piece by piece:
-    the finished blocks as they stand, the live parts written, the comment lines out."""
-    head, *rest = re.split(r"^<!-- piece: (.+) -->\n", read(t, "draft.md"), flags=re.M)
-    out = []
-    for name, text in zip(rest[::2], rest[1::2]):
-        text = re.sub(r"<!-- notes: .*?<!-- /notes -->\n?", "", text, flags=re.S)
-        text = re.sub(r"<!--.*?-->\n?", "", text, flags=re.S)
-        text = text.replace("[live: the reflection prompt]", PROMPT)
-        text = re.sub(r"\[live: point (\S+).*?\]\n", r"\1 A made-up rule.\n", text, flags=re.S)
-        text = re.sub(r"\[live:.*?\]", "Written live for %s." % name, text, flags=re.S)
-        out.append((name, (text if out else GLOSSARY + "\n\n" + text).strip()))
-    return out
 
 
 def stamp(t):
@@ -362,8 +345,10 @@ def test_a_dispute_between_two_pieces_is_answered_first_and_the_next_piece_is_na
 def test_a_piece_given_again_is_filed_once_and_moves_nothing_on(t):
     drafted(t)
     pieces = written(t)
-    first = t.turn("--sent", "--piece", input=pieces[0][1])
-    assert t.turn("--sent", "--piece", input=pieces[0][1] + "\n")["next"] == first["next"]
+    first = t.turn("--sent", "--piece", input=pieces[0][1])["next"]
+    second = t.turn("--sent", "--piece", input=pieces[0][1] + "\n")["next"]
+    assert first.pop("counted") == [STEPS] and second.pop("counted") == []
+    assert "filed before" in second.pop("fix")[0] and first == second
     t.turn("--sent", "--piece", input=pieces[1][1])
     again = t.turn("--sent", "--piece", input=pieces[1][1])
     assert again["phase"] == "feedback" and again["next"]["send"].startswith(CLOSING)
@@ -425,24 +410,6 @@ def test_two_pieces_in_one_message_are_both_out(t):
     pieces = [text for _, text in written(t)]
     out = t.turn("--sent", "--piece", input="\n\n".join(pieces[:2]))
     assert out["phase"] == "feedback" and out["next"]["send"].startswith(CLOSING)
-
-
-@pytest.mark.parametrize("before", [0, 1])
-def test_a_last_message_without_a_piece_drafted_names_it(t, before):
-    """`turn --sent` says that it was the last: what the text does not show is named, not lost."""
-    drafted(t)
-    pieces = [text for _, text in written(t)]
-    for text in pieces[:before]:
-        t.turn("--sent", "--piece", input=text)
-    out = t.turn("--sent", input="\n\n".join([] if before else [pieces[0]]) + "\n\n" + pieces[2])
-    assert out["phase"] == "saving"
-    assert out["next"]["fix"][0].startswith("not seen in what was sent: %s (" % POINTS)
-
-
-def test_the_first_piece_given_without_piece_names_the_two_that_are_missing(t):
-    drafted(t)
-    out = t.turn("--sent", input=written(t)[0][1])
-    assert "not seen in what was sent: %s and %s (" % (POINTS, CLOSING) in out["next"]["fix"][0]
 
 
 def test_a_piece_line_left_in_the_text_is_named_at_the_save(t):

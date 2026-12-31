@@ -268,8 +268,20 @@ with every mark and cause in, and puts a `piece` line where each piece begins.
 - **What has gone out is noted by name** in the stamp `sent:feedback` (`names`, with `open` until the last):
   a draft written again after a dispute may have other text in a piece, never another order. The stamp is
   written before the file, as the file alone means that the whole is out.
-- **The last piece ends it**, or a text that holds the reflection prompt; `save` refuses before that. A
-  piece that a last message does not show is named, as an item of the questions' feedback is.
+- **In doubt a piece is not sent, and is named** (the review of #951). A text counts as a piece by the
+  piece's own signs: the case's steps or its points under their title, a question's heading with words that
+  only its feedback was prepared to say, the reflection prompt. A heading alone is none (the reveals name
+  every question), nor are the words of a rule alone (a reply to the learner quotes them). From the app's
+  copy nothing else is filed. A typed text with only the title or heading of the piece that is due counts on
+  the examiner's word; one with no sign at all counts when it is given a second time; the closing parts by
+  their prompt alone. Every filing prints what it counted (`counted`, `on_your_word`).
+- **The save waits for every piece**, with `--piece` or without: `turn` stays in the phase and names what
+  is missing on each call, and `save` refuses. A piece that did go out unseen is counted by its first
+  paragraph.
+- **What was filed is never added again**: a piece given twice, or the pieces before inside the whole. The
+  stamp notes where each filing ends (`filed`).
+- **The points keep the numbers the steps sent to** when a dispute changes a mark between the two: the
+  stamp holds them (`points`), and `next` says so until the points are out.
 - **One message stays possible**: the same draft, given to `turn --sent` whole.
 - **Every final message is cut** (#929): without a case, or with the case first, item by item, then the
   closing parts; for a round the learner ended, what is left of the questions' feedback and the closing

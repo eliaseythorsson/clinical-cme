@@ -13,7 +13,6 @@ from test_final_in_pieces import (
     CLOSING,
     PIECE,
     POINTS,
-    PROMPT,
     STEPS,
     drafted,
     missed,
@@ -22,11 +21,10 @@ from test_final_in_pieces import (
     to_close,
     to_marking,
     untimed,
-    written,
 )
 from test_forms import fill, item
 from test_round_copy import chatting  # noqa: F401  (a fixture)
-from test_turn import DAY, Turns, at
+from test_turn import DAY, PROMPT, Turns, at, written
 from test_turn_case import learner
 
 NO_CASE = {"mcqs": 1, "focused": 2, "case": False, "item_order": "mcqs_first"}
@@ -188,7 +186,9 @@ def test_reveals_in_bold_are_no_items_piece(tmp_path):
     assert stamp(t)["names"] == names[:1] and out["next"]["send"].startswith(names[1])
 
 
-@pytest.mark.parametrize("title", ["", "**The case, step by step**\n- \u2713 A step."])
+@pytest.mark.parametrize(
+    "title", ["- \u2713 A step.", "**The case, step by step**\n- \u2713 A step."]
+)
 def test_reveals_in_bold_above_the_case_are_no_items_piece(tmp_path, title):
     t = round_of(tmp_path, "case_first")
     drafted(t, marked)
@@ -202,41 +202,36 @@ def test_reveals_in_bold_above_the_case_are_no_items_piece(tmp_path, title):
 def test_two_items_in_one_message_are_both_out(tmp_path):
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
-    names = pieces_of(t, "no_case")
-    t.turn("--sent", "--piece", input="**%s** right." % names[0])
-    text = "## %s\n\nRight.\n\n## %s\n\nWrong." % tuple(names[1:3])
-    out = t.turn("--sent", "--piece", input=text)
-    assert stamp(t)["names"] == names[:3] and out["next"]["send"].startswith(CLOSING)
+    names, pieces = pieces_of(t, "no_case"), written(t)
+    t.turn("--sent", "--piece", input=pieces[0][1])
+    out = t.turn("--sent", "--piece", input=pieces[1][1] + "\n\n" + pieces[2][1])
+    assert out["next"]["counted"] == names[1:3] and "on_your_word" not in out["next"]
+    assert out["next"]["send"].startswith(CLOSING)
 
 
 def test_an_item_skipped_is_still_owed(tmp_path):
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
-    names = pieces_of(t, "no_case")
-    t.turn("--sent", "--piece", input="**%s** right." % names[0])
-    out = t.turn("--sent", "--piece", input="**%s** right." % names[2])
-    assert stamp(t)["names"] == [names[0], names[2]]
+    names, pieces = pieces_of(t, "no_case"), written(t)
+    t.turn("--sent", "--piece", input=pieces[0][1])
+    out = t.turn("--sent", "--piece", input=pieces[2][1])
+    assert stamp(t)["names"] == [names[0], names[2]] and out["next"]["counted"] == [names[2]]
     assert out["next"]["send"].startswith(names[1])
 
 
 def test_a_questions_points_are_not_taken_for_the_cases(tmp_path):
     """Both stand under the same title: a question's piece sent before the case's points leaves them
-    owed."""
+    owed, whether it shows what the question is or only its heading."""
     t = round_of(tmp_path, "case_first")
     drafted(t, marked)
-    t.turn("--sent", "--piece", input=written(t)[0][1])
+    pieces = written(t)
+    t.turn("--sent", "--piece", input=pieces[0][1])
     text = "**%s**\n\nRight.\n\n**What to take from it**\n\n\u2460 A made-up rule." % order(t)[0]
     out = t.turn("--sent", "--piece", input=text)
-    assert out["next"]["send"].startswith(POINTS) and POINTS not in stamp(t)["names"]
-
-
-def test_a_last_message_without_an_item_names_it(tmp_path):
-    t = round_of(tmp_path, "no_case")
-    drafted(t, marked)
-    names = pieces_of(t, "no_case")
-    text = "\n\n".join("**%s** right." % k for k in names[:3:2]) + "\n\n" + PROMPT
-    out = t.turn("--sent", input=text)
-    assert "not seen in what was sent: %s (" % names[1] in out["next"]["fix"][0]
+    assert out["next"]["counted"] == [] and out["next"]["send"].startswith(POINTS)
+    out = t.turn("--sent", "--piece", input=pieces[-2][1])  # a focused question, with its points
+    assert "**What to take from it**" in pieces[-2][1]
+    assert out["next"]["counted"] == [order(t)[-1]] and out["next"]["send"].startswith(POINTS)
 
 
 # ---------------------------------------------------------------- a round the learner ended early

@@ -136,7 +136,7 @@ key, and never a block because it was prepared.
 
 ## 3. Reflection prompt (append to the feedback)
 
-Use this wording, adapted to the round's topics:
+Use this wording under this title, adapted to the round's topics:
 
 > **Quick reflection** (about a minute; it shapes when and how these topics return)
 > 1. **Comfort** with each area, 1–5 (1 = would need to look it all up, 5 = could teach it):

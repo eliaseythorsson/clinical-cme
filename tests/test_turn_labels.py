@@ -27,6 +27,7 @@ from test_turn import (
     Turns,
     at,
     fill_reflection,
+    final_feedback,
     play,
     sent_first,
 )
@@ -84,7 +85,7 @@ def advance(t, out, files_, case_answer=STAGE1):
         if p == "closed":
             return t.turn("--sent", input="Saved.")
         if p == "feedback":
-            return t.turn("--sent", input=FEEDBACK)
+            return t.turn("--sent", input=final_feedback(t))
         return t.turn("--sent", input=nxt.get("present") or nxt.get("bank") or "sent")
     if p == "asked":
         return t.turn("--label", "answer", input=ANSWERS)

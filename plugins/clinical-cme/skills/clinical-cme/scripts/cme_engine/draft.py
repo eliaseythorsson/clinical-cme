@@ -99,6 +99,16 @@ def final_pieces(work):
     return list(zip(cut[1::2], cut[2::2]))
 
 
+def case_points(work):
+    """{the number a step of the case sends to: the elements its point is about} as the final draft
+    numbers them now."""
+    points = dict(final_pieces(work)).get(PIECE_POINTS) or ""
+    return {
+        n: re.findall(r"case\.\d+", said)
+        for n, said in re.findall(r"^\[live: point (\S+) of case \(([^)]*)\)", points, re.M)
+    }
+
+
 def live(what):
     return "[live: %s]" % what
 
@@ -1130,12 +1140,6 @@ ITEM_HEADING_RE = re.compile(
 def _headed(text):
     """The items headed in `text`, as key ids."""
     return ["Q" + n for n in ITEM_HEADING_RE.findall(text)]
-
-
-def items_headed(work, text, opening=False):
-    """The short questions headed in a part of the final feedback; in its `opening`, which reveals every
-    item, after the reveals."""
-    return _after_reveals(work, text, True) if opening else _headed(text)
 
 
 def feedback_unsent(work, keys):

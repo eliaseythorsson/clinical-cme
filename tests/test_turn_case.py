@@ -17,7 +17,16 @@ from examples import cme
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
-from test_turn import DAY, FEEDBACK, PRINTED, REFLECTION, Turns, at, files, fill_reflection
+from test_turn import (
+    DAY,
+    PRINTED,
+    REFLECTION,
+    Turns,
+    at,
+    files,
+    fill_reflection,
+    final_feedback,
+)
 
 ADD = "Add if not ordered: CT abdomen; with: serum lactate"
 FEEDBACK_Q = "Abbreviations: none.\n\nQ1 — correct.\n\nQ2 — well reasoned.\n\nThe case follows."
@@ -164,7 +173,7 @@ def drive(t, prepared_round=False, printed=True):
                 input=FEEDBACK_Q if printed else FEEDBACK_Q + "\n\n" + nxt["present"],
             )
         elif p == "feedback":
-            out = go("sent_feedback", "--sent", input=FEEDBACK)
+            out = go("sent_feedback", "--sent", input=final_feedback(t))
         elif p == "saving":
             out = go("save")
         elif p == "reflection":

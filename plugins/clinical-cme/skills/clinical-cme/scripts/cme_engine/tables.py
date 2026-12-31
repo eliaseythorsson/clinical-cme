@@ -204,7 +204,8 @@ COMMANDS = (
         "Not part of a normal round. Notes when a message went out, where the engine cannot tell "
         "(`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp "
         "carries `by: sent` (said "
-        "to be out, not only printed), which `turn` reads, whoever ran it.",
+        "to be out, not only printed), which `turn` reads, whoever ran it. Refused for a feedback that "
+        "is going out in pieces: `turn` times each.",
     ),
     (
         "`turn --work W [--label "
@@ -271,8 +272,8 @@ COMMANDS = (
         "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
         'feedback, given up to "The case follows.", as `W/feedback_questions.md`, Stage 2 as '
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md` (`--piece`: a part of either feedback, added, the phase "
-        "held, `feedback_live.md` §2), and the time each went out noted (`sent`); with "
+        "the final feedback as `W/feedback.md` (`--piece`: a part of either, added, the phase held; "
+        "`counted`: the pieces it shows), and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "

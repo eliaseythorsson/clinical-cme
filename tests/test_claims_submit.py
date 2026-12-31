@@ -27,8 +27,7 @@ from test_claims_out import given, verdicts, wid
 from test_claims_reread import bank_claim
 from test_finish_prepare import DAY, Next
 from test_turn import ANSWERS as TURN_ANSWERS
-from test_turn import FEEDBACK as TURN_FEEDBACK
-from test_turn import Turns, at, fill, prepared_store
+from test_turn import Turns, at, fill, final_feedback, prepared_store
 from test_turn_case import learner as case_learner
 from test_turn_case import prepared as prepared_case
 from test_turn_labels import STOP, advance, finish
@@ -699,7 +698,7 @@ def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
     outs["unmarked"] = t.turn()
     t.write("round.json", fill(t.read_json("round.json")))
     outs["draft"] = t.turn()
-    outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=TURN_FEEDBACK)
+    outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=final_feedback(t))
     for name, out in outs.items():
         text = json.dumps(out)
         for word in ("for_bank", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):

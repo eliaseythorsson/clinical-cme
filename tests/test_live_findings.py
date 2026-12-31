@@ -26,8 +26,7 @@ from test_claims_submit import (
 )
 from test_claims_submit import submission as save_submission
 from test_turn import ANSWERS as TURN_ANSWERS
-from test_turn import FEEDBACK as TURN_FEEDBACK
-from test_turn import Turns, at, fill, prepared_store
+from test_turn import Turns, at, fill, final_feedback, prepared_store
 
 POINT = "RHEUM-01b#1"
 LEARNER = "my registrar said otherwise"  # what prompted a finding: never sent
@@ -314,7 +313,7 @@ def test_turn_names_the_findings_after_the_save_and_counts_them_at_the_close(tmp
     t.turn()
     t.write("round.json", fill(t.read_json("round.json")))
     t.turn()
-    t.turn("--sent", "--at", at("08:14"), input=TURN_FEEDBACK)
+    t.turn("--sent", "--at", at("08:14"), input=final_feedback(t))
     saved = t.turn("--at", at("08:15"), "--deck", "{}")["next"]
     assert saved["findings"] == t.p(cme.LIVE_FINDINGS_FILE)
     assert "live_findings.md" in [os.path.basename(x["file"]) for x in saved["read"]]
@@ -344,7 +343,7 @@ def test_turn_does_not_name_the_findings_without_claims_first(tmp_path):
     t.turn()
     t.write("round.json", fill(t.read_json("round.json")))
     t.turn()
-    t.turn("--sent", "--at", at("08:14"), input=TURN_FEEDBACK)
+    t.turn("--sent", "--at", at("08:14"), input=final_feedback(t))
     saved = t.turn("--at", at("08:15"), "--deck", "{}")["next"]
     assert "findings" not in saved
     assert "live_findings.md" not in json.dumps(saved)

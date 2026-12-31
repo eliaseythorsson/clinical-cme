@@ -233,19 +233,22 @@ def prepared_text(E, work, phase):
 def known(E, work, phase):
     """A test of a text: is it the message `phase` waits for? True when it holds a good part of any
     piece it was to be written from. None when no piece is long enough to tell by: then no copy is
-    taken for it."""
+    taken for it. A final feedback that goes out in pieces is known by the signs of a piece not sent
+    yet, never by words alone, which a reply to the learner may quote (#928)."""
+    if phase == T.FEEDBACK and E.final_pieces(work):
+        left = T.SENT.final_left(E, work)[1]
+        due = dict(E.final_pieces(work)).get(left[0]) if left else ""
+        if not left or not T.SENT.shows_itself(E, left[0], due):
+            return None
+        return lambda text: any(n in left for n in T.SENT.pieces_shown(E, work, text))
     pieces = [g for g in map(grams, prepared_text(E, work, phase)) if len(g) >= KNOWN_MIN]
     if not pieces:
         return None
 
-    left = T.SENT.final_left(E, work)[1] if phase == T.FEEDBACK else []
-
     def test(text):
         have = grams(text)
-        return len(have) >= KNOWN_MIN and (
-            any(len(have & g) >= KNOWN_SHARE * min(len(have), len(g)) for g in pieces)
-            # a piece written live but for a title or the reflection prompt (#928)
-            or bool(left and T.SENT.pieces_held(E, work, left, text))
+        return len(have) >= KNOWN_MIN and any(
+            len(have & g) >= KNOWN_SHARE * min(len(have), len(g)) for g in pieces
         )
 
     return test
@@ -373,18 +376,26 @@ def compare(E, args, entries, message, printed=False):
 
 def mend(E, args, ph, entries):
     """The message this phase waits for went out and was never filed: filed now from its copy, at the
-    time it went out. Returns (what `turn_sent` gave, a line for `next`), or None when there was
-    none. Only a copy that reads as that message; any other is named, never filed or dropped. One
-    that cannot be filed is set aside and named, and the step goes on."""
+    time it went out. Returns (what `turn_sent` gave, a line for `next`, whether that message was
+    found), or None when there is nothing to say. Only a copy that reads as that message; any other
+    is named, never filed or dropped. One that cannot be filed is set aside and named, and the step
+    goes on."""
     if not awaits(E, args.work, ph) or T.dispute_pending(E, args.work):
         return None
-    test = known(E, args.work, ph["phase"])
     out = [e for e in entries if e["kind"] != "learner"]
+    cut = ph["phase"] == T.FEEDBACK and bool(E.final_pieces(args.work))
+    if cut:  # any piece not sent yet, whichever is due
+
+        def test(text):
+            left = T.SENT.final_left(E, args.work)[1]
+            return any(n in left for n in T.SENT.pieces_shown(E, args.work, text))
+
+    else:
+        test = known(E, args.work, ph["phase"])
     found = [e for e in out if test and e["text"] and test(e["text"])]
     if not found:
-        return None
+        return (None, no_piece(out), False) if cut and out else None
     once, again = told_once(found)
-    cut = ph["phase"] == T.FEEDBACK and bool(E.final_pieces(args.work))
     if ph["phase"] == T.STAGE2 or ph["phase"] == T.FEEDBACK and not cut:
         # one message, whatever number it went out in
         parts = [(once, "\n\n".join(e["text"] for e in once))]
@@ -394,12 +405,14 @@ def mend(E, args, ph, entries):
     for used, text in parts:
         if not awaits(E, args.work, ph):
             break
+        if cut and not test(text):
+            continue
         a = type(args)(**vars(args))
         a.sent, a.label, a.at = True, None, used[-1]["at"]
         a.piece = (
             ph["phase"] == T.MARKING
             or (ph["phase"] == T.QFEEDBACK and T.SENT.CASE_FOLLOWS not in text)
-            or cut  # which piece it is, and whether it is the last, `turn_sent` tells
+            or cut  # which piece it is, and whether all is out, `turn_sent` tells
         )
         try:
             nxt = T.turn_sent(E, a, ph, text)[1]
@@ -427,12 +440,24 @@ def mend(E, args, ph, entries):
             "input, to `turn --sent` (`--piece` for one item's feedback)" % failed[0]["at"]
         )
     more = [e for e in out if e["kind"] == "sent" and e not in filed + failed]
-    if more:
+    if more and cut:
+        lines.append(no_piece(more))
+    elif more:
         lines.append(
             "%d other message(s) went out since the last step and are not in the log: one that "
             "belongs to it is added, as sent, to the end of its file in the work folder" % len(more)
         )
-    return nxt, "; ".join(lines)
+    return nxt, "; ".join(lines), True
+
+
+def no_piece(entries):
+    """The line that names messages kept and not filed, since none shows a piece of the final feedback
+    that is still to be sent: a reply to the learner, most often."""
+    return (
+        "%d message(s) went out since the last step that show no piece still to be sent (at %s), and are "
+        "not filed: one that was a piece all the same, give as sent, typed, to `turn --sent --piece`"
+        % (len(entries), ", ".join(e["at"] or "an unknown time" for e in entries))
+    )
 
 
 def told_once(entries):
@@ -454,12 +479,12 @@ def aside(entries):
 
 
 def mended_first(E, args, ph, entries):
-    """`mend`, whatever happens in it: {"next", "line"}, or None."""
+    """`mend`, whatever happens in it: {"next", "line", "found"}, or None."""
     try:
         done = mend(E, args, ph, entries)
     except (Exception, SystemExit):  # noqa: BLE001 - no fault of the copies may stop a round
         return None
-    return done and {"next": done[0], "line": done[1]}
+    return done and {"next": done[0], "line": done[1], "found": done[2]}
 
 
 def left_out(E, args, entries, message):
@@ -489,7 +514,7 @@ def before(E, args, ph, message):
         ph, entries = T.read_phase(E, work), held(E, work)
         if mended["next"] is not None:
             mended["next"]["fix"] = [mended["line"]] + (mended["next"].get("fix") or [])
-        if args.label and args.label not in T.takes(E, work, ph):
+        if mended["found"] and args.label and args.label not in T.takes(E, work, ph):
             E.die(
                 "a message %s. The learner's message is not filed: phase %s does not take the label "
                 "%s (%s). Run `turn` for the round's next step, then file it"
