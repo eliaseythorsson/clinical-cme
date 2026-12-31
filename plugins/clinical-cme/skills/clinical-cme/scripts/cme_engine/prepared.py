@@ -43,8 +43,6 @@ from .cards import (
 )
 from .claims import claims_round, claims_secret
 from .claims_checks import (
-    ENGINE_FINDINGS,
-    ITEM_SEND_BACK,
     checks_bank_claims,
     checks_bank_points,
     checks_cited,
@@ -746,8 +744,8 @@ def cmd_finish_prepare(args):
     note_sent_back(
         folder,
         _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks),
-        # sentences the engine took out after the re-check (#423): nobody was asked again
-        checks["cut"] if checks is not None and args.revised else None,
+        # what the claims check mended or held back without the author, at either check (ADR 0051)
+        checks["settled"] if checks is not None else None,
         accepted=None if args.revised else len(judged),
     )
     cost = prep_cost(folder)
@@ -866,6 +864,7 @@ def _checks_counts(checks, files, out):
                 "bank_claims": checks["bank_claims"],
                 "findings": checks["findings"],
                 "keys_not_signed": checks["keys_not_signed"],
+                "narrowed": checks["narrowed"],
                 "cut": checks["cut"],
             },
         }
@@ -885,10 +884,11 @@ def _checks_warnings(args, checks):
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )
-    if checks["cut"]:
+    if checks["narrowed"] or checks["cut"]:
         out.append(
-            "accepted after one revision: %d teaching sentence(s) still beyond their claims at "
-            "the re-check, taken out of the kits" % checks["cut"]
+            "settled without the author, nothing to do: %d teaching sentence(s) narrowed to their "
+            "claims, %d teaching sentence(s) taken out of the kits; the draft shows the examiner "
+            "which" % (checks["narrowed"], checks["cut"])
         )
     unknown = checks.get("unknown_kinds") or {}
     if unknown:
@@ -897,9 +897,7 @@ def _checks_warnings(args, checks):
             "the examiner, never sent back; item_check.md lists the kinds"
             % (sum(unknown.values()), ", ".join(sorted(unknown)))
         )
-    shown = sum(n for k, n in checks["findings"].items() if k != "teach_only_key")
-    shown += checks["claims"]["changed"] + checks["claims"]["overstated"]
-    shown += checks["claims"]["not verified"]
+    shown = checks["shown"]
     if shown and (args.revised or not checks["send_back"]):
         out.append(
             "%s%d finding(s) of the claims check, the item check and the solver: shown to the "
@@ -973,8 +971,8 @@ def _card_checks(files, plan, out, signed_only=False):
 def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=None):
     """What goes back once, with the lint's summary (its details written to lint.md): to the
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
-    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): a claim changed
-    or overstated on its page, or a finding that sends back goes to the author once; nothing goes back to a checker."""
+    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): what mending.py
+    says is the author's goes to him once; nothing goes back to a checker."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
@@ -1023,13 +1021,8 @@ def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded
         if checks is None:  # claims first, a key is contradicted by a changed claim, counted below
             add("key_contradicted", total)
         else:
-            add("claim_changed", len(checks["back"]["changed"]))
-            add("claim_overstated", len(checks["back"]["overstated"]))
-            add("claim_clash", checks["claim_clash"])
-            add("claim_unread", checks["claim_unread"])
-            for kind, n in checks["findings"].items():
-                if kind in ITEM_SEND_BACK or kind in ENGINE_FINDINGS:
-                    add(kind, n)
+            for kind, n in checks["back"].items():
+                add(kind, n)
     for name in recheck:
         if name in flagged:
             add("claim_not_verified", claims_to_recheck(checked[name]))

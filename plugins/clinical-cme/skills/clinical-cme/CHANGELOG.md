@@ -24,6 +24,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **A false alarm about style no longer costs a second pass** (#924): when the author has seen a style finding at the
   last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
   new. How many were accepted this way is kept with the round.
+- **One sentence of the teaching that says too much no longer sends a whole round back** (#925, ADR 0051). The
+  checker, who has the source open, writes it narrower, or it is taken out, and a card on it is held back. What
+  decides an answer goes back to the author as before and is checked again: a key, a question, a model answer, a
+  second right answer, and any dose or threshold that its source gives otherwise. Whoever writes your feedback sees
+  what was narrowed and what was taken out, and your statistics count it.
 
 ## Page update 6.3.2
 

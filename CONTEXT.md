@@ -49,6 +49,18 @@ _Avoid_: feedback notes
 One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, the answer, distractors, the differential, deeper evidence, or the teaching for one rubric element marked down). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
 _Avoid_: template, canned feedback, snippet
 
+**Teaching block**:
+A prepared block that explains and decides no answer: the `teach` blocks that the feedback on an element is written from, and the decisive point, the differential and the deeper evidence. Not a model answer, the reasons against the other options, a reveal or the Under the hood note (ADR 0034, ADR 0051).
+_Avoid_: teaching point (a numbered part of the message)
+
+**Narrowed sentence**:
+A sentence of a teaching block that said more than its claims, written again by the checker so that it says less, and put in by the engine; one that cannot be narrowed safely is taken out (ADR 0051).
+_Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
+
+**Sent back** (of a prepared round):
+Returned to its author, once, to be mended: for a fault that bears on an answer or a dose, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051).
+_Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
+
 **Step**:
 The line the learner reads for one rubric element in the feedback: an action in at most 20 words, written by the author beside the element (rule 9). Read down, an item's steps are its model answer; the element itself is what the examiner marks against and is never shown (ADR 0040).
 _Avoid_: rubric row, label

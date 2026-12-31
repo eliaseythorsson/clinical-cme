@@ -138,6 +138,9 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
 #     the lint of a written round -> keys
+#   mending.py
+#     who mends a fault (ADR 0051)
+#     a sentence narrowed or taken out
 #   feedback_text.py
 #     the feedback as sent: parts, repeats, points
 #   listen.py

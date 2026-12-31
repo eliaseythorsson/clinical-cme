@@ -244,12 +244,15 @@ def test_a_changed_claim_under_a_key_is_one_fault_and_nothing_is_said_of_settlin
     assert cost(w)["sent_back"] == {"claim_changed": 1, "claim_overstated": 1}
 
 
-def test_a_round_that_did_not_go_back_says_nothing_of_settling(tmp_path):
+def test_a_round_without_a_fault_did_not_go_back_and_had_nothing_to_settle(tmp_path):
+    """Claims first, a fault is settled without the author at the first check too (#925), so the count
+    is there, and nought, where that check found none; a round with no such check says nothing of it
+    (above)."""
     w = drafted(tmp_path)
     turn(w)
     checks(w.p("next"))
     assert turn(w)["phase"] == "prepared"
-    assert cost(w)["sent_back"] == {} and "settled" not in cost(w)
+    assert cost(w)["sent_back"] == {} and cost(w)["settled"] == 0
 
 
 def no_guideline_named(w):

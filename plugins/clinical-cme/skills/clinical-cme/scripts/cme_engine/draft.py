@@ -9,7 +9,14 @@ import re
 
 from .card_readings import card_has_figure
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
-from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_flags
+from .claims_checks import (
+    CHECKS_HEADER,
+    EXPERT_MARK,
+    MENDED_LINE,
+    checks_experts,
+    checks_flags,
+    checks_mendings,
+)
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
@@ -75,7 +82,7 @@ DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|mended|repeat)\b|\[live:", re.I)
 
 
 def live(what):
@@ -120,8 +127,8 @@ def keys_read_once(work, sealed):
 
 
 def flag_line(flag):
-    """A flag above a block: a claims-first check line as written (`checks_flags`), or the evidence
-    checker's (claim number, status)."""
+    """A flag above a block: a claims-first line as written (`checks_flags`, `checks_mendings`), or the
+    evidence checker's (claim number, status)."""
     if isinstance(flag, str):
         return flag
     return "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->" % flag
@@ -739,8 +746,10 @@ def _draft_counts(work, out, lines, used, flags):
     missing = [line for line in lines if line.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
-    if flags:
-        out["checks"] = sum(1 for b in used if b in flags)
+    # what was mended before the round is no check: nothing to correct
+    checks = [b for b, v in flags.items() if any(not str(f).startswith(MENDED_LINE) for f in v)]
+    if checks:
+        out["checks"] = sum(1 for b in used if b in checks)
     return out
 
 
@@ -889,7 +898,8 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
             for k, said in (checks_experts(text) if ours else {}).items():
                 if blocks.get(k):
                     blocks[k] = "%s\n\n*%s*" % (blocks[k].rstrip(), said)
-            for k, v in (checks_flags(text) if ours else evidence_flags(text)).items():
+            found = [checks_flags(text), checks_mendings(text)] if ours else [evidence_flags(text)]
+            for k, v in (kv for f in found for kv in f.items()):
                 if not (case_part and set_aside) or k in blocks:
                     flags.setdefault(k, []).extend(v)
             if not (case_part and set_aside):

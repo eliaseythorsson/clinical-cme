@@ -11,8 +11,8 @@ import re
 
 from .bank_place import BANK_PAGE, own_bank
 from .claims_bundle import bundle_header, claims_bundle_path
-from .claims_checks import ENGINE_FINDINGS, ITEM_SEND_BACK
 from .keys import parse_key_headers, parse_rubrics
+from .mending import ENGINE_FINDINGS, ITEM_SEND_BACK
 from .network import page_text, page_text_lines
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE

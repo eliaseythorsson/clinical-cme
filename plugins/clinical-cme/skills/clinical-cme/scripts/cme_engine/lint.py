@@ -360,8 +360,8 @@ def rank_problems(files, plan=None, statements=None, revised=False):
     graded against, and the author's own `keys` check finds it before handing in), but after the
     one revision (`revised`) a note: the round is never stopped or sent back again for it, and the
     evidence file shows the sentence to the examiner (claims_checks `_findings`). In a prepared
-    block a note (a warning: the item check reads the teaching, and after the revision the engine
-    removes a teaching sentence it still finds beyond its claims). Returns (blocking, notes):
+    block a note (a warning: the item check reads the teaching, and a sentence it finds beyond its
+    claims is narrowed or taken out, mending.py). Returns (blocking, notes):
     file names, key and block ids, the words and counts only."""
     if not (plan or {}).get("claims_first") or not isinstance(statements, dict):
         return [], []

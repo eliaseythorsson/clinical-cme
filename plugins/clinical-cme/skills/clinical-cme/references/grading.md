@@ -102,7 +102,8 @@ element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
 figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
 `[live: …]` where only you can write; a `<!-- check: … -->` line above a block that states a
-claim the evidence file does not confirm, or when a key was contradicted; and a
+claim the evidence file does not confirm, or when a key was contradicted; a `<!-- mended: … -->` line
+where a sentence was narrowed or taken out (nothing to correct; never say what it said); and a
 `<!-- repeat: … -->` line above a block whose claims an earlier block carries.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts

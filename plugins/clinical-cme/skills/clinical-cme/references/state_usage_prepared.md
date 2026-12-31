@@ -37,8 +37,9 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
   `claim_overstated`, `claim_clash`, `claim_unread`, `claim_not_verified`, `key_contradicted`,
   `key_header`, `kit`, `guideline_tag`, `card`, `figure`, and the lint's `unit`, `abbreviation`,
   `time_anchor`, `known_fact`, `judgement_card`.
-- `settled`: findings settled without the author; today the teaching sentences the engine takes out
-  after the re-check (claims first). Absent where no such step ran.
+- `settled`: findings settled without the author (claims first): the teaching sentences narrowed or
+  taken out, at either check, and the cards beyond their claims held back. Absent where no such check
+  ran.
 - `accepted`: the lint's judgement calls that sent nothing back because the author's last check had
   shown them and the text was not changed since (`standards_lint.md`, #924). Absent when none.
 - `page_text`: pages the helpers `reads`, the characters of text those pages `held` and the

@@ -1264,3 +1264,75 @@ def _adds(statement, sentence):
         if any(re.fullmatch(_PEOPLE, x) and new([x]) for x in words):
             return True
     return False
+
+
+# ---- a sentence put in place of another (mending.py, ADR 0051)
+#
+# The checker writes a narrower sentence in place of one that says more than its claims, and nobody reads
+# it after him. So it may state no figure of its own (text_brings_figure), give no advice for or against a
+# treatment that the other did not (text_advises_against), and not say no where the other says yes
+# (text_denies). Compared by these lists and those above, and refused where they cannot tell: the sentence is
+# then taken out.
+
+_CLAUSE_ONCE = re.compile(  # `once stable`, `once the infection is controlled`: no number of times
+    r"\bonce\b(?=\s+(?:stable\b|(?:[\w-]+\s+){1,5}(?:is|are|has|have|was|were)\b))", re.I
+)
+_ROMAN = re.compile(r"(?<![\w-])[IVX]{1,4}(?![\w-])")  # `stage III`
+_SPANS = re.compile(  # a length of time, or a number above twenty in words
+    r"\b(?:\w*(?:hour|day|night|week|month|year)s?|minutes?|seconds|decades?|%s)\b" % _TENS, re.I
+)
+# words of their own: `a drop in pressure`
+_NO_UNIT_ALONE = ("point", "points", "drop", "drops", "beats", "unit", "units", "min", "sec")
+_UNIT_ALONE = re.compile(  # with no number before it: `per kilogram`
+    r"(?<![\w/])(?:%s)(?!\w)"
+    % "|".join(
+        re.escape(f)
+        for forms in _UNIT_SAID.values()
+        for f in forms
+        if f[0].isalpha() and len(f) > 1 and f not in _NO_UNIT_ALONE
+    )
+)
+
+
+def _measures(text):
+    """(the numbers a text holds, a name's too; its figures whole, each with its sign, unit and how
+    often; its words of amount and time)."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
+    s = _SENTENCE_ONLY.sub(" ", _CLAUSE_ONCE.sub(" ", s))
+    numbers = set(re.findall(r"\d+(?:\.\d+)*", _in_digits(s)))
+    numbers |= set(_signs_of_number(s)) | set(_ROMAN.findall(s))
+    found = (_FIGURE_WORDS, _PARTS, _SPANS, _UNIT_ALONE, _OTHER_AMOUNT)
+    words = {" ".join(m.group(0).lower().split()) for rx in found for m in rx.finditer(s)}
+    return numbers, _says(s)[0], words
+
+
+def text_brings_figure(said, text):
+    """Whether `text` states a number, a unit, how often, a length of time or another amount that `said`
+    does not, or takes a figure of it apart: `10 mg` from `at most 10 mg` is another figure."""
+    return any(not mine <= theirs for mine, theirs in zip(_measures(text), _measures(said)))
+
+
+def text_numbers(text):
+    """The numbers a text holds, in digits or in words; not those of a name (`type 2 diabetes`, `HbA1c`)."""
+    return _measures(_KNOWN_NAME.sub(" ", _one_spelling(text)))[0]
+
+
+def text_advises_against(text):
+    """Whether a text advises against giving something: `never give X`, `X is contraindicated`."""
+    return any(rx.search(_no_edition(text)) for rx in _NEVER)
+
+
+_NO = r"(?:not|no|never|nor|neither|none|cannot|\w+n['’]t|seldom|rare(?:ly)?|hardly|uncommon|unlikely)\b"
+_NO_ASIDE = re.compile(  # a condition (`if it is not wet`, `but not in winter`), or `not always`
+    r"\b(?:if|when|where|unless|until|once)\b[^,;:]*|\b(?:who|that|which)\s+(?:\w+\s+)?%s"
+    r"|\b(?:with|but|and|those|patients|people)\s+%s|,\s*not\b"
+    r"|\bnot\s+(?:the\s+)?(?:all|every|only|always|necessarily)\b" % (_NO, _NO),
+    re.I,
+)
+_DENIES = re.compile(r"\b%s" % _NO, re.I)
+
+
+def text_denies(text):
+    """Whether a sentence says that something is not so, or seldom: `X does not help`. Not what only
+    its condition says: `give X if Y does not help`."""
+    return bool(_DENIES.search(_NO_ASIDE.sub(" ", text)))

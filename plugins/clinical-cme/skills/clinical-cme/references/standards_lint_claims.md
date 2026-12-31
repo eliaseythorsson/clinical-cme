@@ -32,6 +32,6 @@ statements holds ("only" before a figure, "only 38%", is not counted). In a key'
 **blocking** (the key is what the learner is graded against, and `keys` finds it before the round
 is handed in), but after the one revision it never stops the round: the sentence is shown to the
 examiner in the draft; in a prepared block a **warning**
-(the item check reads the teaching, and after the revision a teaching sentence it still finds
-beyond its claims is taken out). Off, none of this is checked, and the draft leaves brackets
+(the item check reads the teaching, and a sentence it finds beyond its claims is narrowed or taken
+out). Off, none of this is checked, and the draft leaves brackets
 alone; on, the draft takes the ids out of the blocks it offers the examiner.

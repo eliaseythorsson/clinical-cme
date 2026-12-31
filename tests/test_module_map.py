@@ -67,6 +67,8 @@ def modules():
 def test_the_map_names_every_module_once():
     names = [m for m, _ in the_map()]
     assert sorted(names) == modules() and len(set(names)) == len(names)
+    # and the engine's one namespace (main.MODULES), from which the turn and these tests read
+    assert sorted(m.__name__.rsplit(".", 1)[-1] + ".py" for m in cme._modules) == modules()
 
 
 def test_the_module_map_names_every_section_and_handler_in_order():
