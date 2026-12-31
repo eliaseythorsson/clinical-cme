@@ -60,9 +60,11 @@ from .claims_checks import (
 from .claims_format import (
     CLAIM_DISPUTED_OUTCOMES,
     CLAIM_FINDING_PREFIX,
+    CLAIM_READING_DIGEST,
     CLAIM_STATEMENT_MAX,
     CLAIM_VERDICTS,
     claim_disputed_problems,
+    claim_exact,
     claim_finding_problems,
     claim_line,
     claim_reading_line,
@@ -1328,6 +1330,8 @@ def _write_claims_out(work, info, st, today, keyed=None):
         }
         if held:
             part["held"] = held
+            # and what each said, by its digest: a live finding on one is a reading of those words
+            part["held_words"] = {cid: claim_exact(bank[cid]) for cid in held}
         # those the checker read differently, whether or not its words made a reading: a search
         # while grading gives none of them (claims_search.py)
         doubted = checks_read_differently(folder, sealed, bank)
@@ -1543,7 +1547,15 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
-            bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})
+            words = part.get("held_words")  # none in a round prepared before #906
+            words = words if isinstance(words, dict) else {}
+            bank.update(
+                {
+                    k: {"point": v, CLAIM_READING_DIGEST: words.get(k)}
+                    for k, v in held.items()
+                    if isinstance(v, str)
+                }
+            )
     try:  # what the save's submission sent already: its claims are this round's own
         saved = load_json(os.path.join(work, CLAIMS_SUBMISSION_FILE))
     except (CmeError, OSError):
@@ -1574,6 +1586,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
                 "date": date,
                 "verdict": f.get("verdict"),
             }
+            if entry.get(CLAIM_READING_DIGEST):
+                reading[CLAIM_READING_DIGEST] = entry[CLAIM_READING_DIGEST]
             if reading["verdict"] == "disagree":
                 reading["says"] = statement[:CLAIM_STATEMENT_MAX]
             if reading["verdict"] not in CLAIM_VERDICTS or claim_reading_problems(

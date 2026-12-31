@@ -30,12 +30,14 @@ from .claims_format import (
     CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
     CLAIM_POINT_RE,
+    CLAIM_READING_DIGEST,
     CLAIM_STATEMENT_MAX,
     CLAIM_SUBJECTS_MAX,
     CLAIM_UNSETTLED_WHY,
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
+    claim_exact,
     claim_expert,
     claim_figures,
     claim_line,
@@ -1884,6 +1886,7 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=
                 "round": rnd,
                 "date": iso(today),
                 "verdict": "agree" if v["verdict"] == "confirmed" else "disagree",
+                CLAIM_READING_DIGEST: claim_exact(bank[cid]),  # what the checker's list said (#906)
             }
             if reading["verdict"] == "disagree":
                 says = " ".join(str(v.get("says") or "").split())

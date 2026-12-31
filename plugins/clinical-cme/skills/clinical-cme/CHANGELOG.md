@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
+  the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
+  its standing by this. Two devices on different versions: one that is not updated yet still reads your bank,
+  but what its rounds add to a sub-topic with newer readings waits until it is.
+- **A claim can name the publisher's correction it follows**, or say that a printed figure is taken for a slip, so
+  that whoever reads it again knows what to compare it with.
 - **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
   in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
   sent back about a third less, and one writing the questions while you wait about half.

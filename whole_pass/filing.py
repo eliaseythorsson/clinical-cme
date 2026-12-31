@@ -219,13 +219,14 @@ def as_read(claim, who, date):
     """(the claim as the bank's own rules leave it after these readings, the readings)."""
     bank = cf().new_bank([cf().claim_record(claim)])
     readings = []
+    exact = cf().claim_exact(claim)
     for w, both in who.items():
         row = {"claim": claim["id"], "point": claim["point"], "round": w, "date": date}
         row["verdict"] = "agree"
         bank = cf().claims_reduce(bank, {"type": "read", "reading": row})
-        if claim["id"] in bank["changed"]:
-            mark = {cf().CLAIM_READING_MARK: cf().claim_exact(claim)} if both else {}
-            readings.append(dict(row, **mark))
+        if claim["id"] in bank["changed"]:  # what was read: the mark says it, or the plain digest
+            key = cf().CLAIM_READING_MARK if both else cf().CLAIM_READING_DIGEST
+            readings.append(dict(row, **{key: exact}))
     return dict(claim, standing=bank["claims"][0]["standing"]), readings
 
 

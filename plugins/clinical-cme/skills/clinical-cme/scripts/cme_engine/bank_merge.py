@@ -13,10 +13,12 @@ from .claims_format import (
     bank_from_files,
     bank_path,
     bank_readings_path,
+    bank_text_known,
     claim_disputed_problems,
     claim_finding_problems,
     claim_line,
     claim_problems,
+    claim_reading_known,
     claim_reading_line,
     claim_reading_problems,
     claim_same_as,
@@ -276,7 +278,10 @@ def _merge_subtopic(files, sid, lines, counts, aside, sigs=(), refused=None, edi
     held, problems = read_bank_file(text, point=sid)
     if problems:
         raise BankFileRefused("%s %s" % (rel, problems[0].split(":", 1)[0]))
-    known, problems = read_readings_file(read_text, point=sid, own=True)
+    # a field this version does not know is passed over: the file's own lines are never written again
+    known, problems = read_readings_file(
+        bank_text_known(read_text, claim_reading_known), point=sid, own=True
+    )
     if problems:
         raise BankFileRefused("%s %s" % (read_rel, problems[0].split(":", 1)[0]))
     bank, before = bank_from_files(held, known), {c["id"]: c for c in held}

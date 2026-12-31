@@ -135,8 +135,12 @@ def read_bank(root):
 
 def entry(claim, readings, disputes=()):
     """What the view shows of a claim. A reading's round is left out, and a dispute is its day. All that
-    puts the claim in doubt is there: a signature settles that and no more (claim_doubt)."""
+    puts the claim in doubt is there: a signature settles that and no more (claim_doubt). A reading that
+    agreed with earlier words of it says nothing of these and is not shown (#906)."""
     out = {k: claim[k] for k in KEPT if claim.get(k) is not None}
+    readings = [
+        r for r in readings if r["verdict"] == "disagree" or cme.claim_reading_counts(claim, r)
+    ]
     if claim["standing"] == "contested":
         out["readings"] = [
             dict({"date": r["date"], "verdict": r["verdict"]}, **_says(r))

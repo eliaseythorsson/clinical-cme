@@ -41,6 +41,13 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
      writing this, try one other route to the same document, all such claims in one batch: the
      regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a
      paper, the society's own page of a guideline.
+   **A `locator` may say more than the place**, and what the claim then says is no misreading of the page:
+   - `<place>, with the publisher's correction, <notice>`: read the notice too (`pmid:` and `doi:` with
+     your reader). `confirmed`: the statement says what the page says once the notice is applied. The
+     notice could not be read: `unreachable`.
+   - `<place>, departs from print: prints <A>, taken as <B>`: `confirmed` only when the page does print A,
+     A cannot be meant (the document says B elsewhere, or no such dose, unit or ratio exists), and the
+     statement says B and that A is printed. A may be right, or something else is printed: `changed`.
 4. **Two claims of the list from different documents, both confirmed, that state the same fact**
    (same figure, direction and patients; a shared `fact` label is only a hint): add
    `"same_as": "<the other's id>"` to the later one's line. In doubt, or if the pages share an

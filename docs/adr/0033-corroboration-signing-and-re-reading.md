@@ -176,3 +176,40 @@ Replaces, for endorsed claims only, the rule that a tier 3 claim needs a second 
 - **Limits.** That the second reader has not seen the first form is an instruction, not a lock: the author's file lies in the same folder, and the claim's statement shows what a matching form looks like. The list he is given holds a count in the form's place, against which no guess can be tried. The words that change a figure in a claim's own statement are a list, and a list is never whole. What a card leaves out of a statement with one figure is seen only where it is a figure, people, a negation, a comparison or a time. The order of its words is compared since 2026-12-24 (#841): `stop A and start B` turned round waits, while a clause may move whole to the other end or be left out whole, and the people may stand anywhere when the statement names them once. None of this goes across a join (`and`, `or`, `then`, a semicolon): `A for stroke and B for bleeding` never gives `A for bleeding`, and `stop A when ...` out of `stop A and start B when ...` waits though true. A sentence that keeps every word in its place and changes only the small words between them is not seen. A text without a number is held only to what the claims on a figure negate.
 - **Cost.** One short brief more for the author and the checkers (`figure_form.md`, about 1,700 characters), and up to six pages more a round for a learner without claims first. The error rate for doses and thresholds is still not known well enough to say how often two readings agree and are both wrong (#756; the trial of #833 measures it); no colleague is invited before it is.
 - Rejected: trusting `confirmed` alone (the checker sees the claim, and a slip of sign would pass); a second helper started in each live round (about 60,000 tokens for one or two cards); counting two claims from two sources as two readings (each is still one helper's reading of one page).
+
+## Amendment (2026-12-31, #906: a reading counts only for the words it was made on)
+
+Claims were corrected and kept their readings of the wrong value: a bank showed three that agreed where one was of
+the new wording. The bank's check left out a reading of the day of the correction, its audit counted it.
+
+- **A reading says what it was made on**: `digest`, the digest a signature and the whole-library run's mark have
+  (`claim_exact`: kind, statement, source, place and addresses). The engine writes it from the claim the checker was
+  given, the audit from the claim as it was sampled or stands; never the reader. A mark tells as well.
+- **One rule, asked everywhere** (`claim_reading_counts`): the check, the audit, the merges, the bundle, the
+  Signing view's list and `claim_uses`. With a digest: only when it is that of the claim now. Words that a change took
+  out and a later one brought back are read anew, as an edit has always ended what came before it.
+- **An old reading has none, and its day tells.** A claim that was never changed has had one wording, so every
+  reading of it counts, as before. Of a changed one, only a reading dated after the latest change; of the same day
+  nobody can say. A bank whose own history shows which wording such a reading was made on can write its digest in.
+- **One that does not count stays on file**, and an agreeing one is taken in without raising the standing. A
+  disagreeing one that comes in still makes the claim contested, whichever words it read: the change may have left
+  what it found (#700). **No standing is lowered**: a claim that is corroborated stays so, is read again as often as one that
+  is corroborated once, and the audit counts how many have no reading of their present words.
+- **The bundle has no history**, so it leaves out the agreeing readings that do not count.
+- **An older engine** cuts the field when it reads a bank, and reads the rest as before. One that merges a round's document
+  refuses a sub-topic's file that holds the field, and the document waits until it is updated, as with the mark
+  (#840); given a round that a newer one prepared, it leaves that round's readings out. From this version on a merge passes over a reading's
+  field it does not know, so the next one costs nobody that. An older `check.py` refuses the lines, so a
+  bank with a check of its own takes the new one right after the engine is merged.
+- **A publisher's notice is named in the locator**: `<place>, with the publisher's correction, <notice>`, the notice as
+  `pmid:`, `doi:` or the journal's year;volume:page. The reader reads both and agrees when the claim says what the
+  page says once the notice is applied.
+- **A value that departs from print on purpose** has a form there too: `<place>, departs from print: prints <A>, taken as
+  <B>`, and the statement says so. The reader agrees when A is printed and cannot be meant. Such a dose or threshold is no
+  freer than any other: the form of #840 refuses a statement that gives both figures (a test holds two such wordings),
+  so a round's own reading of it is not recorded and nothing is keyed or carded from it unsigned. The audit's is recorded.
+- **In the locator, not in fields of their own**: every engine shows it, a signature covers it, and an older one loses
+  nothing. An unfinished form is refused on its way into a bank and by the bank's check, never by a round that reads it.
+- Rejected: a digest of the statement alone (every mark and signature is of the whole wording, and a changed
+  place is a changed claim); dropping the readings that no longer count (they are the record of what was found); lowering the
+  standing of claims without a reading of their present words (it would be done unseen).

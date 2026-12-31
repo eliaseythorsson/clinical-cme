@@ -710,6 +710,24 @@ CLAIM_SUBJECT_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%])*\Z"
 # what no text holds: a line end, another control character, a lone surrogate
 CLAIM_UNWRITABLE = r"\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff"
 CLAIM_URL_RE = re.compile(r"^https://[^\s<>\"" + CLAIM_UNWRITABLE + r"]+\Z")
+# Two forms a locator may take after the place (#906), so that a reader knows what to hold the claim
+# against. `p. 2, with the publisher's correction, pmid:12345`: the statement follows the publisher's
+# notice of correction, which it names as `pmid:<number>`, `doi:10...` or the journal's year;volume:page.
+# `p. 9, departs from print: prints 3 mL, taken as 30 mL`: what stands on the page is taken for a
+# slip and the statement departs from it on purpose. In the locator and not in a field of its own,
+# since an engine from before them reads it as the text it is.
+CLAIM_NOTICE_WORDS = "with the publisher's correction"
+CLAIM_NOTICE_RE = re.compile(
+    r"^(?P<place>\S.*?), "
+    + CLAIM_NOTICE_WORDS
+    + r", (?P<notice>doi:10\.\S+/\S+|pmid:[1-9][0-9]*|\S.*\b(?:19|20)[0-9]{2};\s?[0-9]+\S*:\S+)\Z"
+)
+CLAIM_DEPARTS_WORDS = "departs from print"
+CLAIM_DEPARTS_RE = re.compile(
+    r"^(?P<place>\S.*?), "
+    + CLAIM_DEPARTS_WORDS
+    + r": prints (?P<prints>\S.*?), taken as (?P<taken>\S.*)\Z"
+)
 CLAIM_CITED_RE = re.compile(  # an entry of `rests_on` that is no tag
     r"^(?:doi:10\.[0-9]{4,9}/[^\s<>\"" + CLAIM_UNWRITABLE + r"]+|pmid:[1-9][0-9]{0,8})\Z"
 )
@@ -755,6 +773,36 @@ def _claim_text_problems(name, text):
 
 def _claim_string(value):
     return isinstance(value, str) and value.strip() != ""
+
+
+def claim_locator_parts(locator):
+    """What a locator in one of the two forms says: {"place", "notice"} for a statement that follows
+    a publisher's correction, {"place", "prints", "taken"} for one that departs from print on
+    purpose, else None: a place alone."""
+    for form in (CLAIM_NOTICE_RE, CLAIM_DEPARTS_RE):
+        m = form.match(locator) if isinstance(locator, str) else None
+        if m:
+            return m.groupdict()
+    return None
+
+
+def claim_locator_problems(locator):
+    """What is wrong with a locator that begins one of the two forms and does not finish it. Asked of
+    a claim on its way into a bank and by the bank's own check; never by a round that reads one,
+    which would lose the whole file for it."""
+    if not isinstance(locator, str) or claim_locator_parts(locator):
+        return []
+    if CLAIM_NOTICE_WORDS in locator:
+        return [
+            "locator: a publisher's correction is named as `<place>, %s, <notice>`, the notice as "
+            "pmid:<number>, doi:10... or the journal's year;volume:page" % CLAIM_NOTICE_WORDS
+        ]
+    if CLAIM_DEPARTS_WORDS in locator:
+        return [
+            "locator: a value that departs from print is given as `<place>, %s: prints <what "
+            "stands there>, taken as <what is meant>`" % CLAIM_DEPARTS_WORDS
+        ]
+    return []
 
 
 def claims_signed_on(claims):
@@ -1055,6 +1103,8 @@ def claim_problems(claim, points=None, submission=False, subjects=None):
             if len(locator) > CLAIM_TEXT_MAX:
                 out.append("locator over %d characters" % CLAIM_TEXT_MAX)
             out.extend(_claim_text_problems("locator", locator))
+            if submission and len(locator) <= CLAIM_TEXT_MAX:
+                out.extend(claim_locator_problems(locator))
 
     if "anchor" in claim:
         anchor = claim["anchor"]
@@ -1300,6 +1350,13 @@ def read_bank_file(text, points=None, point=None, submission=False, subjects=Non
 # sub-topic's claims file. A round reads a claim once; the round that wrote a claim does not
 # read it.
 #
+# A reading counts only for the words it was made on (#906). CLAIM_READING_DIGEST says which: the
+# digest of all that the claim then said (claim_exact), written by the engine or the tool that takes
+# the reading, never by the reader. One from before the field, or from an older engine, has none, and
+# its day tells: a claim that was never changed has had one wording, and any reading is of it; of a
+# changed one it counts when it is dated after the latest change (claim_reading_counts, the one place
+# that says so: the check, the tools and the rounds all ask it).
+#
 # CLAIM_READING_MARK (#840) says that the reader was one of the two reviewers of the whole-library
 # run who, blind to each other, called exactly this wording right on its page. It holds a digest of
 # what the claim then said (claim_exact, below), so it is worth nothing for any other wording. The
@@ -1308,11 +1365,39 @@ def read_bank_file(text, points=None, point=None, submission=False, subjects=Non
 # and `claims_reduce` are therefore refused one, without having to ask.
 
 CLAIM_READING_FIELDS = ("claim", "point", "round", "date", "verdict")
-CLAIM_READING_OPTIONAL = ("says", "same_as")
+CLAIM_READING_DIGEST = "digest"
+CLAIM_READING_OPTIONAL = ("says", "same_as", CLAIM_READING_DIGEST)
 CLAIM_READING_MARK = "exact"
 CLAIM_MARK_RE = re.compile(r"^[0-9a-f]{32}\Z")
 CLAIM_VERDICTS = ("agree", "disagree")
 BANK_READINGS_FOLDER = "readings"
+CLAIM_EXACT = (
+    "kind",
+) + CLAIM_EDITABLE  # what a digest is of: all that says what was read, and where
+
+
+def claim_exact(claim):
+    """The digest of a claim's words, kind, page and source, letter for letter: what a reading, a mark
+    or a signature was made on. A claim changed in any way has another."""
+    said = json.dumps([claim.get(k) for k in CLAIM_EXACT], sort_keys=True)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
+
+
+def claim_reading_counts(claim, reading):
+    """Whether `reading` was made on what `claim` says now (#906). By its digest, a mark's when it has
+    no other; words that a change took out and a later one brought back are read anew, so there, as
+    without a digest, only a reading dated after the latest change counts: one of that day may have come
+    before it."""
+    changes = claim.get("history")
+    changes = [h for h in changes if isinstance(h, dict)] if isinstance(changes, list) else []
+    since = max((str(h.get("at"))[:10] for h in changes), default="")
+    later = not reading.get("date") or str(reading["date"]) > since
+    digest = reading.get(CLAIM_READING_DIGEST) or reading.get(CLAIM_READING_MARK)
+    if not digest:
+        return later
+    if digest != claim_exact(claim):
+        return False
+    return later or all(claim_exact(dict(h, kind=claim.get("kind"))) != digest for h in changes)
 
 
 def bank_readings_path(point):
@@ -1346,6 +1431,10 @@ def claim_reading_problems(reading, points=None, claim=None, own=False):
             out.append("%s: only on a reading that agrees" % CLAIM_READING_MARK)
         elif isinstance(claim, dict) and claim.get("origin") != "library":
             out.append("%s: only on a claim from the library" % CLAIM_READING_MARK)
+    if CLAIM_READING_DIGEST in reading:
+        digest = reading[CLAIM_READING_DIGEST]
+        if not (isinstance(digest, str) and CLAIM_MARK_RE.match(digest)):
+            out.append("%s: 32 hex digits, of what the claim said" % CLAIM_READING_DIGEST)
     missing = [f for f in CLAIM_READING_FIELDS if f not in reading]
     if missing:
         out.append("missing: %s" % ", ".join(missing))
@@ -1609,7 +1698,8 @@ def claim_disputed_problems(entry, points=None):
 # comment (id, note, at), both a physician's of `clinicians` (issue #426). An edit keeps the
 # claim's id and puts its earlier version on its `history`; the edited claim must pass the entry
 # check; not signed, it reads as checked (withdrawn stays withdrawn), its earlier agreeing
-# readings no longer corroborate it, and it loses `signed`. `claims_reduce` never raises on a
+# readings no longer corroborate it (but for one that a round made of the edit itself, which its
+# digest shows), and it loses `signed`. `claims_reduce` never raises on a
 # refused action: the bank is returned unchanged but for the log.
 
 CLAIM_PRIVATE = (
@@ -1650,7 +1740,8 @@ def bank_from_files(claims, readings=()):
     them (in date order; a reading of no claim here, from the round that wrote its claim or a
     second from one round is left out). Standings stay as the files hold them: the nightly merge
     has applied the readings already. `signed_at` counts the readings dated on or before the
-    claim's `signed` date."""
+    claim's `signed` date. A reading of other words than the claim's present ones is kept with
+    `old_words` and corroborates nothing (claim_reading_counts)."""
     records = [claim_record(c) for c in claims]
     index = {(claim_subtopic(str(r.get("point"))), r["id"]): r for r in records}
     for reading in sorted(readings, key=lambda x: str(x.get("date"))):
@@ -1660,22 +1751,31 @@ def bank_from_files(claims, readings=()):
             continue
         if any(x["who"] == who for x in r["readings"]):
             continue
-        r["readings"].append(_claim_reading_entry(who, reading))
-        if reading.get("verdict") == "agree":
+        entry = _claim_reading_entry(who, reading, r)
+        r["readings"].append(entry)
+        if entry["verdict"] == "agree" and not entry.get(CLAIM_OLD_WORDS):
             r["corroborated_by"].append(who)
         if r.get("signed") and str(reading.get("date")) <= r["signed"]:
             r["signed_at"] = len(r["readings"])
     return {**new_bank(), "claims": records}  # each made fresh above: not copied again
 
 
-def _claim_reading_entry(who, reading):
+CLAIM_OLD_WORDS = (
+    "old_words"  # on a record's reading: it was made on other words, and counts for none
+)
+
+
+def _claim_reading_entry(who, reading, claim):
     entry = {"who": who, "verdict": reading.get("verdict")}
     if reading.get("verdict") == "disagree":
         entry["says"] = reading.get("says")
     if reading.get("date"):
         entry["date"] = reading["date"]
-    if reading.get(CLAIM_READING_MARK):
-        entry[CLAIM_READING_MARK] = reading[CLAIM_READING_MARK]
+    for k in (CLAIM_READING_DIGEST, CLAIM_READING_MARK):
+        if reading.get(k):
+            entry[k] = reading[k]
+    if not claim_reading_counts(claim, reading):
+        entry[CLAIM_OLD_WORDS] = True
     return entry
 
 
@@ -2013,14 +2113,22 @@ def _claim_read_refusal(c, who):
     return None
 
 
-def _claims_read(bank, c, who, verdict, says=None, date=None):
+def _claims_read(bank, c, who, verdict, action):
+    """A round's reading of claim `c`; `action`: its `says`, `date` and `digest`, as far as it has
+    them. One that agrees with other words than the claim's present ones is kept and counts for nothing.
+    One that disagrees holds the claim back all the same: the change may have left what it found."""
     why = _claim_read_refusal(c, who)
     if why:
         return _bank_refuse(bank, why)
-    reading = {"verdict": verdict, "says": says}
-    if date:
-        reading["date"] = date
-    readings = c["readings"] + [_claim_reading_entry(who, reading)]
+    entry = _claim_reading_entry(who, dict(action, verdict=verdict), c)
+    readings = c["readings"] + [entry]
+    if verdict == "agree" and entry.get(CLAIM_OLD_WORDS):
+        return _bank_done(
+            _bank_put(bank, c["id"], readings=readings),
+            [c["id"]],
+            "%s agrees with %s as it was worded before it was changed: kept, and not counted."
+            % (who, c["id"]),
+        )
     if verdict == "agree":
         agreed = c["corroborated_by"] + [who]
         text = "%s fetched the source afresh and agrees with %s" % (who, c["id"])
@@ -2066,9 +2174,19 @@ def claim_demote_due(record):
     if record.get("standing") != "signed":
         return False
     since = record.get("readings", [])[record.get("signed_at") or 0 :]
+    since = [x for x in since if not x.get(CLAIM_OLD_WORDS)]
     disagree = len({x["who"] for x in since if x.get("verdict") == "disagree"})
     agree = len({x["who"] for x in since if x.get("verdict") == "agree"})
     return disagree >= CLAIM_DEMOTE_READERS and disagree > agree
+
+
+def _claim_read_before(claim, entry):
+    """The reading `entry` of a record once `claim`, its claim, has been edited: of the new words only
+    when its digest says so (a round may read a physician's edit before the bank has it)."""
+    out = {k: v for k, v in entry.items() if k != CLAIM_OLD_WORDS}
+    if CLAIM_READING_DIGEST not in entry or not claim_reading_counts(claim, entry):
+        out[CLAIM_OLD_WORDS] = True
+    return out
 
 
 def _claims_edit(bank, c, who, action, clinicians, points):
@@ -2102,15 +2220,23 @@ def _claims_edit(bank, c, who, action, clinicians, points):
         for k in ("endorsed", "authors", "ids", "rests_on"):  # said of the document it named before
             edited.pop(k, None)
     why = claim_problems(edited, points=points) + claim_url_shell_problems(fields)
+    why += claim_locator_problems(fields.get("locator"))
     if why:
         return _bank_refuse(bank, "; ".join(why) + ". The claim is as it was.")
     before = {"at": at}
     before.update({k: copy.deepcopy(c[k]) for k in CLAIM_EDITABLE if k in c})
     record = {k: v for k, v in c.items() if k not in CLAIM_FIELDS + CLAIM_OPTIONAL}
-    record.update(edited)
+    record.update(edited, history=list(c.get("history") or []) + [before])
+    readings = [_claim_read_before(record, x) for x in c["readings"]]
+    now = {
+        v: [x["who"] for x in readings if x["verdict"] == v and CLAIM_OLD_WORDS not in x]
+        for v in CLAIM_VERDICTS
+    }
+    if record["standing"] == "checked" and any(now.values()):
+        record["standing"] = "contested" if now["disagree"] else "corroborated"
     record.update(
-        history=list(c.get("history") or []) + [before],
-        corroborated_by=[],
+        readings=readings,
+        corroborated_by=now["agree"],
         reread=False,
         dispute=None if sign else c.get("dispute"),
         demoted=False,
@@ -2126,7 +2252,7 @@ def _claims_edit(bank, c, who, action, clinicians, points):
             who,
             c["id"],
             ", ".join(sorted(fields)),
-            " and signed it" if sign else "; it reads as %s until signed" % edited["standing"],
+            " and signed it" if sign else "; it reads as %s until signed" % record["standing"],
         ),
     )
 
@@ -2153,11 +2279,12 @@ def claims_reduce(bank, action, clinicians=(), points=None):
 def claims_judged(bank, reading):
     """The bank with the judgement of a counted reading that names another claim (`same_as`), kept on
     both. None is kept when the other claim is not at hand, lies elsewhere than the reading says, or
-    is one that the reader's round wrote."""
+    is one that the reader's round wrote, or when the reading was made on other words."""
     who, (other, point) = reading["round"], claim_same_as(reading["same_as"])
     c, x = _bank_find(bank, reading["claim"]), _bank_find(bank, other)
     if (
         x is None
+        or not claim_reading_counts(c, reading)
         or who in (x.get("by"), x.get("round"))
         or claim_subtopic(x["point"]) != claim_subtopic(point)
     ):
@@ -2193,7 +2320,8 @@ def _claims_step(bank, action, clinicians, points):
                 points,
             )
             return claims_judged(bank, reading) if bank["changed"] else bank
-        action = {"id": reading["claim"], "says": reading.get("says"), "date": reading["date"]}
+        action = {k: reading.get(k) for k in ("says", "date", CLAIM_READING_DIGEST)}
+        action["id"] = reading["claim"]
     c = _bank_find(bank, action["id"]) if action.get("id") else None
     if kind in ("corroborate", "contradict", "review", "dispute", "edit", "comment") and c is None:
         return _bank_refuse(bank, "no claim %s in the bank." % action.get("id"))
@@ -2210,10 +2338,10 @@ def _claims_step(bank, action, clinicians, points):
         return _bank_done(bank, [claim["id"]], "%s submitted %s: checked." % (who, claim["id"]))
 
     if kind == "corroborate":
-        return _claims_read(bank, c, who, "agree", date=action.get("date"))
+        return _claims_read(bank, c, who, "agree", action)
 
     if kind == "contradict":
-        return _claims_read(bank, c, who, "disagree", action.get("says"), action.get("date"))
+        return _claims_read(bank, c, who, "disagree", action)
 
     if kind == "review":
         if who not in clinicians:
@@ -2337,17 +2465,6 @@ def _claims_step(bank, action, clinicians, points):
 
 # ---- a figure two reviewers of the whole-library run read (#840)
 
-CLAIM_EXACT = (
-    "kind",
-) + CLAIM_EDITABLE  # what a mark is of: all that says what was read, and where
-
-
-def claim_exact(claim):
-    """The digest a mark holds (CLAIM_READING_MARK): of the claim's words, kind, page and source,
-    letter for letter, so that a claim changed in any way has no marked reading left."""
-    said = json.dumps([claim.get(k) for k in CLAIM_EXACT], sort_keys=True)
-    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
-
 
 def claim_doubt(readings, disputes):
     """The digest of what puts a claim in doubt: every reading that disagrees (its day, what it says) and
@@ -2403,6 +2520,8 @@ def claim_uses(bank, cid, round=None, signed_only=False):
     if mine and mine.get("verdict") == "disagree":
         out["why"].append("this round read the source differently")
         return out
+    if mine and mine.get(CLAIM_OLD_WORDS):
+        mine = None  # it agreed with what the claim said before
     level = c["standing"]
     if level == "contested":
         if mine:
