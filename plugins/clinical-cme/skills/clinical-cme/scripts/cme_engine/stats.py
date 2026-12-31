@@ -446,6 +446,9 @@ def _prepared_medians(costs):
         settled = [c["settled"] for c in noted if "settled" in c]
         if settled:
             out["prepared_sent_back"]["settled"] = median(settled)
+        accepted = sum(c.get("accepted", 0) for c in noted)
+        if accepted:  # in all, as the kinds are
+            out["prepared_sent_back"]["accepted"] = accepted
     pages = [c["page_text"] for c in costs if "printed" in (c.get("page_text") or {})]
     if pages:
         out["prepared_page_text"] = {"rounds": len(pages)}

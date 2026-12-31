@@ -2934,6 +2934,7 @@ def planning(E, args, flags):
     folder = os.path.join(work, E.NEXT_DIR)
     for name in E.PREPARED_FILES + (
         PREP_LINT,
+        E.LINT_SEEN_FILE,
         PREP_MARK,
         E.PREP_COST_FILE,
         E.CLAIMS_PLAN_FILE,

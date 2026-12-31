@@ -676,13 +676,15 @@ COMMANDS = (
         "the"
         " kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that "
         "lists every one by file, key, field or section, whatever the evidence says and also with "
-        "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation that looks "
-        "undefined, "
-        "rule 5; time anchors that look mixed, rule 6; a card whose key nests with one of the "
+        "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation not "
+        "defined, "
+        "rule 5; time anchors mixed, rule 6; a card whose key nests with one of the "
         "plan's `card_facts`, rule 13): counted in `lint` (`abbreviations`, `time_anchors`, "
         "`known_facts` when any, `where` by file, `details`: the path of `W/next/lint.md`, where "
         "the "
-        "findings are written for the author and never printed). Then reads the last two lines of "
+        "findings are for the author, never printed); one that his last `keys` showed on the same "
+        "text is accepted, a warning (#924). "
+        "Then reads the last two lines of "
         "each evidence file (`Checked: <date>, <n> claims, <n> not verified` and `Keys "
         "contradicted:"
         " <n>`, `evidence_check.md` §4) for every sealed part the round has, and prints counts and "
@@ -709,15 +711,15 @@ COMMANDS = (
         "card not verified then is never released (a warning, counts only). Nothing contradicted, "
         "no judgement call and no file to "
         "recheck → the round is packed and joins the publish set as `data/prepared.json` "
-        "(`prepared_round.md` §8) in the"
-        ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
+        "(`prepared_round.md` §8)."
+        ' Otherwise → `"stashed": false` and a `next` line: the checker retries the '
         'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
         "contradicted or the lint made a judgement call; after a retry it also carries what was "
         "confirmed into the kits), and the command is run again with `--revised`, which stashes; "
-        'what is still found is then listed under `warnings` ("accepted after one revision: …", '
+        'what is still found is under `warnings` ("accepted after one revision: …", '
         '"accepted after one retry: … n of m claims not verified"). An evidence file that is '
         "missing, empty or without either count line in that form (also one that counts no claims, "
-        "or more not verified than claims) is an error (exit 2, nothing stashed), never a count of "
+        "or more not verified than claims) is an error (exit 2), never a "
         "zero. `--no-evidence` is for a session that runs no checker: the round is stashed without "
         "evidence files, so the sources are checked at the session; the lint runs all the same. "
         "The "
@@ -929,7 +931,9 @@ COMMANDS = (
         " only, never a topic or a value; with `--plan`, also whether the number of headers of "
         "each "
         "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
-        "file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a "
+        "file; the findings go to `lint.md` in the folder (`details`). Which it showed is noted in "
+        "`lint_seen.json`, as digests: `finish-prepare` accepts those whose text has not changed "
+        "since (#924). Exit code 1 when there is a "
         "problem; `review` alone does not fail it.",
     ),
     (
@@ -1673,7 +1677,8 @@ WORK_FILES = (
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint "
         "found, "
-        "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the "
+        "for the author), the author's `keys` (`lint_seen.json`, #924), "
+        "`turn --prepare` (`turn_prepare.json`: the round sent back once, the "
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for; `prep_cost.json`: its cost, `state_usage_prepared.md`), `claims` "
@@ -1689,7 +1694,8 @@ WORK_FILES = (
         "noted in `cut_<part>.jsonl`)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` "
         "(`review_results_<n>.md`); the "
-        "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
+        "author for `lint.md`, the tag results and `claims_plan.json`; `finish-prepare` for "
+        "`lint_seen.json`; `keys` (the claim ids of "
         "`claims_plan.json`); a tag checker for its list; the claims checker its list, the solver "
         "its stems alone, the item checker the part's files and the solver's; `finish-prepare` the "
         "three checks' files",

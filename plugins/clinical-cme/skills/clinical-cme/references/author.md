@@ -238,7 +238,9 @@ round"). It prints names and counts only:
   and cards (rule 13) that are missing or malformed. Correct them until it prints `"ok": true`; a round prepared ahead is not kept while one is
   left (`cme.py finish-prepare` runs the same check).
 - `review`: the lint's judgement calls, with the findings in `lint.md` in the
-  output folder. Read it, correct what is a real breach, and run the check once more.
+  output folder. Read it, correct what is a real breach, and run the check once more. A wrong
+  finding you leave alone is then accepted, on the text as that check saw it: edit nothing after it
+  without running it again.
 
 What the lint checks, and what its heuristics look at: `standards_lint.md`.
 
