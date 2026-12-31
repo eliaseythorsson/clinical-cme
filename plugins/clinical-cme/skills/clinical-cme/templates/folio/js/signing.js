@@ -293,14 +293,21 @@
   const link = (u, name) => F.httpsLink(u) ? `<a href="${esc(F.httpsLink(u))}" target="_blank" rel="noopener noreferrer">${name}</a>` : "";
   // marks that hide or turn letters round are shown by their number: he signs what he sees
   const seen = (t) => esc(String(t ?? "").replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, (x) => "[U+" + x.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "]"));
-  const TIER = {1: "Guideline or product text", 2: "Trial or systematic review", 3: "Review or society page"}, times = (n) => n === 1 ? "once" : F.words(n) + " times";
+  // the kind of document a claim comes from, each with its tier (ADR 0046); a claim from before there were types has
+  // its tier alone. What rests on tier 3 is expert opinion, signed or not (the engine's claim_expert)
+  const TYPE = {guideline: ["Guideline", 1], "product text": ["Product text", 1], trial: ["Trial", 2], "systematic review": ["Systematic review", 2], review: ["Review article", 3], teaching: ["Teaching article", 3]};
+  const TIER = {1: "Guideline or product text", 2: "Trial or systematic review", 3: "Review, textbook or society page"};
+  function fromHTML(c){
+    const t = Object.prototype.hasOwnProperty.call(TYPE, c.type) && TYPE[c.type][1] === c.tier ? TYPE[c.type][0] : TIER[c.tier];
+    return t ? `<p class="from">${t}${c.tier === 3 ? " · <b>Expert opinion</b>" : ""}</p>` : "";
+  }
+  const times = (n) => n === 1 ? "once" : F.words(n) + " times";
   // what the bank knows of a claim of the list
   function bankSays(c){
     const out = [];
     if (c.standing === "signed") out.push(`Signed ${F.longDate(c.signed)}.`);
     else if (stands(c) === "contested") out.push(c.signed ? `In doubt: signed ${F.longDate(c.signed)}, and read differently since. Signing settles it.` : says.contested);
     else out.push(c.agree ? `Read against its source again ${times(c.agree)}, and alike.` : says.checked);
-    if (TIER[c.tier]) out.push(TIER[c.tier] + ".");
     if (c.edited) out.push(`Changed ${times(c.edited[0])}, last ${F.longDate(c.edited[1])}.`);
     return out.join(" ");
   }
@@ -342,7 +349,7 @@
     const kind = c.kind ? F.capital(c.kind.replace(/_/g, " ")) + ". " : "";
     const note = s && (made || D.refusal(s, state)) ? D.sayState(s, state, c) : kind + (e.group === "waits" ? `${e.cards === 1 ? "One card waits" : F.capital(F.words(e.cards)) + " cards wait"} for it. ` : e.cards ? `Behind ${e.cards === 1 ? "one card" : F.words(e.cards) + " cards"}. ` : "") + (e.answer ? "An answer rested on it. " : "") + (e.group === "use" ? "Two helpers read it separately and agreed." : c.list ? bankSays(c) : says[stands(c)] || "");
     const acts = made || c.standing === "withdrawn" ? "" : (c.standing === "signed" ? "" : b("sign", "Sign")) + b("edit", "Edit and sign") + b("dispute", "Wrong") + (own || list ? b("withdraw", "Reject") : "");
-    return `<li class="claim" id="sg-row-${i}"><p class="said">${seen(now.statement)}</p><p class="source">${src}${c.anchor ? ` · Find: “${seen(c.anchor)}”` : ""}</p>`
+    return `<li class="claim" id="sg-row-${i}"><p class="said">${seen(now.statement)}</p>${fromHTML(c)}<p class="source">${src}${c.anchor ? ` · Find: “${seen(c.anchor)}”` : ""}</p>`
       + `<p class="links">${link(now.url, "Open the source")}${link(now.fulltext_url, "Full text")}</p><p class="note">${esc(note)}</p>${c.differ ? historyHTML(c, i) : ""}${c.list && !made ? suggHTML(c, i) : ""}`
       + `<div class="row">${undo ? b("undo", "Undo") : acts}${list ? b("notes", notes && String(notes.passage || "").trim() ? "Comment, source text" : "Comment") : ""}</div>`
       + `<div id="sg-panel-${i}">${open && open.i === i ? panelHTML(e) : ""}</div></li>`;

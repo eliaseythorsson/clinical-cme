@@ -22,6 +22,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
   total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
 
+## Page update 6.4.0
+
+- **The Signing view says what kind of document each claim comes from**: a guideline, a product text, a trial, a
+  systematic review, a review or a teaching article (#800). A claim from before there were types says as much as is known.
+- A claim from a review, a textbook or a teaching article is marked **Expert opinion**, signed or not: a signature
+  says that the claim is what the source says, not that the source is more than an opinion.
+
 ## Page update 6.3.2
 
 - **The day's cards come in a random order**: reviews, overdue cards and new cards mixed, so that cards on one topic no

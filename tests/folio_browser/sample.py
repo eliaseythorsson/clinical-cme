@@ -22,6 +22,13 @@ SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
 VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy", "sign", "list")
 MARK = "[UNSIGNED: no physician has signed this figure] "
 SIGNING = "2026-11-01T08:00:00Z"
+DOCUMENTS = (  # what a claim comes from (ADR 0046); the last is a claim from before there were types
+    {"type": "guideline", "tier": 1},
+    {"type": "review", "tier": 3},
+    {"type": "trial", "tier": 2},
+    {"type": "teaching", "tier": 3},
+    {"tier": 1},
+)
 CLINICAL = [
     (
         "In hyperkalaemia with ECG changes, intravenous {{c1::calcium}} protects the heart. It does not"
@@ -562,7 +569,7 @@ def bank(files, database, day):
             "point": point,
             "statement": text,
             "kind": kinds[n % 4],
-            "tier": 1,
+            **DOCUMENTS[n % len(DOCUMENTS)],
             "source": {"title": "Handbook of widgets", "body": "Sample guild", "year": 2024},
             "locator": "p. %d, Table %d" % (n % 200 + 1, n % 9 + 1),
             "url": "https://example.org/handbook#%d" % n,

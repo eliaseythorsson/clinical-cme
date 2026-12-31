@@ -288,6 +288,44 @@ def test_the_engine_alone_says_what_is_in_use_and_the_bank_what_is_in_doubt(view
     assert USE not in groups(out) and groups(out)[0] == "In doubt"
 
 
+FROM = [
+    ({"type": "guideline", "tier": 1}, "Guideline", False),
+    ({"type": "product text", "tier": 1}, "Product text", False),
+    ({"type": "trial", "tier": 2}, "Trial", False),
+    ({"type": "systematic review", "tier": 2}, "Systematic review", False),
+    ({"type": "review", "tier": 3}, "Review article", True),
+    ({"type": "teaching", "tier": 3}, "Teaching article", True),
+    ({"tier": 1}, "Guideline or product text", False),  # a claim from before there were types
+    ({"tier": 3}, "Review, textbook or society page", True),
+    ({"type": "guideline", "tier": 3}, "Review, textbook or society page", True),  # no such claim
+]
+
+
+@pytest.mark.parametrize("standing", ["checked", "signed"])
+@pytest.mark.parametrize("about,name,expert", FROM)
+def test_each_claim_says_what_kind_of_document_it_comes_from(view, about, name, expert, standing):
+    """#800, ADR 0046: and that it is expert opinion where claim_expert says so, signed or not."""
+
+    def typed(files, db):
+        for c in listed(files).values():
+            if c["id"] == C50:
+                c.pop("type", None)
+                c.update(about, standing=standing, signed="2026-12-01")
+
+    assert cme.claim_expert(about) == expert
+    html = view([look(C50)], change=typed).html("sg-row-0")
+    said = html.split('<p class="from">')[1].split("</p>")[0]
+    assert said == name + (" · <b>Expert opinion</b>" if expert else "")
+
+
+def test_the_list_and_the_engines_own_lists_carry_the_type():
+    rows = [claim("a", type="review", tier=3), claim("b", 2)]
+    part = folder(SL.build(rows, {}))["c000.json"]["claims"]
+    assert {c["id"]: c.get("type") for c in part} == {"a": "review", "b": None}
+    (row,) = cme.claim_rows(["a"], {"a": rows[0]}, {"a": ("a@WID-01a", True)}, {})
+    assert (row["type"], row["tier"]) == ("review", 3)
+
+
 def test_a_signature_carries_the_digest_of_the_words_on_the_screen(view, made):
     (s,) = entries(view(["sg-sign-0", *YES]))
     shown = listed(json.loads(made)[0])[s["claim"]]

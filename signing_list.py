@@ -75,6 +75,7 @@ KEPT = (
     "id",
     "point",
     "kind",
+    "type",
     "tier",
     "standing",
     "signed",
