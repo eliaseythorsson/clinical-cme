@@ -9,6 +9,7 @@ bank out in small files and publishes them to the owner's own private page, besi
     python3 signing_list.py --bank DIR --out DIR [--merged ISO] [--page FILES.json]
                             [--before list.json] [--at ISO]
     python3 signing_list.py --take-off FILES.json
+    python3 signing_list.py --answers ANSWERS.json --bank DIR
 
 `--bank`: a checkout of the bank's `main`. `--merged`: through when the signatures made on the page
 are in it (`merged` of the bank's state/deck_signing.json). `--page`: what list_files says of the page.
@@ -28,6 +29,22 @@ size does. It prints counts and sizes only. The view (templates/folio/js/signing
 one or two files more for each ten claims.
 
 `--take-off` prints {"calls"} that take every file of the list off the page: for a page that others can open.
+
+**Decision points proposed to the owner (#808)** go with the list: those of the bank's
+proposals/points.jsonl that are open, or approved and not in the blueprint yet, as `points` of list.json,
+with the ids of the claims behind them. A bank without that file has none. With a line there that cannot be
+read none is shown: it could be a rejection. His answers are proposals/<id> in the page's database: {id,
+action: "approve", "reject" or null (undone), text: the words he approved, at}; the weekly task adds `read`,
+from when he cannot take it back, and `refused`, why the bank did not take it.
+
+`--answers` carries them into the checkout DIR with the bank's own tools/point_proposals.py, which decides.
+ANSWERS.json: {"audience": get_artifact's `read`, "rules": as db_rules_get gives them, "since": of
+deck/signing, "run": the time this run writes as `read`, "answers": [{"id", "updatedAt", "data"}] as listed
+before this run marked any}. It prints {"mark": [ids to mark as read], "again": {id: why it is no answer of
+his}}. The same file with "marked", the listing after that, carries them: {"done": {id: action}, "refused":
+{id: why, for him to mend}, "failed": {id: why the tool could not}}. Whose an answer is is judged by the first
+listing alone, since the mark renews `updatedAt`. Nothing counts unless the page and the collection are the owner's
+alone. Only an open proposal is answered, so doing it again changes nothing, and it commits nothing.
 
 The order: claims in doubt (demoted from signed first); then those waiting for a signature (a dose, a
 threshold, a figure under another kind, or tier 3), those that rounds wrote or read again before the
@@ -75,6 +92,7 @@ KEPT = (
     "id",
     "point",
     "kind",
+    "type",
     "tier",
     "standing",
     "signed",
@@ -85,6 +103,15 @@ KEPT = (
     "fulltext_url",
     "anchor",
 )
+PROPOSALS = "proposals/points.jsonl"  # as the bank's tools/point_proposals.py keeps them
+POINT_KEPT = ("id", "subtopic", "text", "tag", "uncited", "claims", "state")
+POINT_WAITS = ("open", "approved")
+POINT_STATES = POINT_WAITS + ("rejected", "filed")
+POINT_ID = re.compile(r"pp-[0-9a-f]{8}\Z")
+ANSWERS = "proposals"  # the collection of the page's database
+TOOL_SECONDS = 300
+# how the bank's tool says that the answer itself will not do; any other reason is not his to mend
+HIS_TO_MEND = ("the text: ", "the most a sub-topic may have", "approve it with --cme")
 # a letter for each area and kind: a string of them says it for every claim, by its place
 CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 # as signing-list.js cuts a search: a number keeps its decimals ("2.5")
@@ -131,6 +158,30 @@ def read_bank(root):
             for (cid, sub), days in cme.dispute_days(fh.read()).items():
                 disputes[sub, cid] = sorted(days)
     return claims, readings, disputes
+
+
+def read_proposals(root):
+    """The bank's proposals for new decision points, or None when a line cannot be read."""
+    path, out = os.path.join(root, *PROPOSALS.split("/")), []
+    if not os.path.isfile(path):
+        return out
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    p = json.loads(line)
+                    if not POINT_ID.match(p["id"]) or p["state"] not in POINT_STATES:
+                        return None
+                    if not all(isinstance(p[k], str) for k in ("subtopic", "text", "tag")):
+                        return None
+                    if type(p["uncited"]) is not int or p["uncited"] < 0:
+                        return None
+                    if not all(isinstance(c, str) for c in p["claims"]):
+                        return None
+                    out.append({k: p[k] for k in POINT_KEPT})
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return out
 
 
 def entry(claim, readings, disputes=()):
@@ -245,8 +296,8 @@ def word_files(rows):
     return files, dict(sorted(home.items()))
 
 
-def build(claims, readings, disputes=None, merged=None, now=None, commit=None):
-    """{path on the page: its document}."""
+def build(claims, readings, disputes=None, merged=None, now=None, commit=None, points=()):
+    """{path on the page: its document}. `points`: the proposals that wait, if any."""
     rows, marks = ordered(claims, readings)
     disputes = disputes or {}
 
@@ -286,6 +337,8 @@ def build(claims, readings, disputes=None, merged=None, now=None, commit=None):
         "kindof": "".join(CODES[kinds.index(c["kind"])] for c in rows),
         "words": home,
     }
+    if points:
+        doc["points"] = list(points)
     said = hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8"))
     for path in sorted(out):
         said.update(json.dumps(out[path], sort_keys=True).encode("utf-8"))
@@ -328,6 +381,96 @@ def paths_there(path):
     return sorted(f["path"] for f in rows if str(f["path"]).startswith(FOLDER + "/"))
 
 
+def owners_alone(rules):
+    """Whether the page's database lets only its owner read and write ANSWERS."""
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        return False
+    held = False
+    for r in rules:
+        path = str(r.get("path") or "").strip("/")
+        if path in ("", ANSWERS) or path.startswith(ANSWERS + "/"):
+            if r.get("read") != "owner" or r.get("write") != "owner":
+                return False
+            held = held or path in ("", ANSWERS)
+    return held
+
+
+def carry_answers(root, path):
+    """The owner's answers in the file `path` (the docstring at the top): without `marked` what is to be
+    marked as read and what he is asked again, with it what the bank's own tool made of each."""
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    doc = doc if isinstance(doc, dict) else {}
+    since, run, first = doc.get("since"), doc.get("run"), doc.get("answers")
+    marked = doc.get("marked", [])
+    if doc.get("audience") != "owner" or not owners_alone(doc.get("rules")):
+        raise ListRefused("the page and its answers are not the owner's alone: none counts")
+    if not cme.claim_at_ok(since) or not cme.claim_at_ok(run):
+        raise ListRefused("`since` and `run` are ISO times")
+    if not isinstance(first, list) or not isinstance(marked, list):
+        raise ListRefused("no list of answers")
+    held = read_proposals(root)
+    if held is None:
+        raise ListRefused("%s has a line that cannot be read" % PROPOSALS)
+    waits = {p["id"] for p in held if p["state"] == "open"}
+    good, again = {}, {}
+    for cid, at, a in answer_rows(first):
+        if cid not in waits or not a.get("action") or a.get("refused"):
+            continue
+        # a mark renews `updatedAt`, so a listing with this run's own cannot say whose an answer is
+        if cme.claim_at_key(a.get("read")) == cme.claim_at_key(run):
+            raise ListRefused("`answers` was listed after this run's mark: give the one before it")
+        if not cme.claim_at_ok(at) or cme.claim_at_key(at) <= cme.claim_at_key(since):
+            again[cid] = "it was written before this page was set up for your answers alone"
+        elif a.get("id") != cid or not tool_words(a):
+            again[cid] = "it is not an answer as the page writes one"
+        else:
+            good[cid] = a
+    if "marked" not in doc:
+        return {"mark": sorted(c for c, a in good.items() if not a.get("read")), "again": again}
+    out = {"done": {}, "refused": {}, "failed": {}}
+    for cid, _, a in answer_rows(marked):
+        if cid not in good or not a.get("read") or dict(a, read=None) != dict(good[cid], read=None):
+            continue
+        kind, said = ask_tool(root, tool_words(a))
+        out[kind][cid] = a["action"] if kind == "done" else said
+    return out
+
+
+def answer_rows(rows):
+    """(id, updatedAt, data) of each document of a listing."""
+    for r in rows:
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("data"), dict):
+            yield r["id"], r.get("updatedAt"), r["data"]
+
+
+def tool_words(a):
+    """What the bank's tool is told of the answer `a`, or None when it is none."""
+    if a.get("action") == "approve" and isinstance(a.get("text"), str) and "\0" not in a["text"]:
+        return ["approve", a["id"], "--text=" + a["text"]]
+    return ["reject", a["id"]] if a.get("action") == "reject" else None
+
+
+def ask_tool(root, say):
+    """("done", None), ("refused", why) when the answer itself is at fault, or ("failed", why) for anything
+    else: then the proposals are as they were, and the answer is carried again next time."""
+    path = os.path.join(root, *PROPOSALS.split("/"))
+    with open(path, "rb") as fh:
+        was = fh.read()
+    try:
+        tool = [sys.executable, os.path.join("tools", "point_proposals.py")]
+        done = subprocess.run(tool + say, cwd=root, capture_output=True, timeout=TOOL_SECONDS)
+        said = json.loads(done.stdout.decode("utf-8"))
+        if said["ok"] is True:
+            return "done", None
+        why = str(said["error"])
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        why = "the bank's point_proposals.py gave no answer (%s)" % type(e).__name__
+    with open(path, "wb") as fh:
+        fh.write(was)
+    return "refused" if any(x in why for x in HIS_TO_MEND) else "failed", why
+
+
 def commit_of(root):
     """The commit that the checkout `root` stands on, or None when it is none or has changes."""
 
@@ -348,12 +491,18 @@ def main(argv=None):
     ap.add_argument("--page", help="what list_files says of the page, as JSON")
     ap.add_argument("--before", help="the page's list.json as it is now")
     ap.add_argument("--take-off", metavar="FILES", help="as --page: what takes the list off it")
+    ap.add_argument("--answers", metavar="ANSWERS", help="his answers to proposed decision points")
     ap.add_argument("--at", help="the time now, ISO")
     args = ap.parse_args(argv)
     try:
         if args.take_off:
             found = chunks(paths_there(args.take_off), CALL_FILES)
             print(json.dumps({"calls": [{"files": [], "remove": x} for x in found]}))
+            return 0
+        if args.answers:
+            if not args.bank:
+                ap.error("--answers needs --bank")
+            print(json.dumps(carry_answers(args.bank, args.answers), ensure_ascii=False))
             return 0
         return write(ap, args)
     except ListRefused as e:
@@ -363,7 +512,7 @@ def main(argv=None):
 
 def write(ap, args):
     if not args.bank or not args.out:
-        ap.error("--bank and --out, or --take-off")
+        ap.error("--bank and --out, or --take-off, or --answers")
     for name in ("merged", "at"):
         if getattr(args, name) and not cme.claim_at_ok(getattr(args, name)):
             ap.error("--%s: an ISO time" % name)
@@ -383,7 +532,10 @@ def write(ap, args):
     if commit and was.get("commit") == commit and was.get("v") == VERSION:
         print(json.dumps({"unchanged": True}))
         return 0
-    docs = build(*read_bank(args.bank), merged=args.merged, now=args.at, commit=commit)
+    held = read_proposals(args.bank)
+    points = [p for p in held or () if p["state"] in POINT_WAITS]
+    bank = read_bank(args.bank)
+    docs = build(*bank, merged=args.merged, now=args.at, commit=commit, points=points)
     files = []
     for rel, doc in sorted(docs.items()):
         path = os.path.join(os.path.abspath(args.out), *rel.split("/"))
@@ -403,6 +555,7 @@ def write(ap, args):
         "files": len(files),
         "bytes": sum(f["bytes"] for f in files),
         "calls": len(todo),
+        "points": None if held is None else len(points),
     }
     print(json.dumps(said))
     return 0
