@@ -100,6 +100,13 @@ def test_a_short_section_comes_with_those_beside_it_under_the_same_heading():
 def test_subsections_and_the_lines_under_the_headings_above_come_with_a_section():
     text = run(PAGE, "--find", "usual dose")[2]
     assert "Not studied." in section(text, "Children")
+    long = PAGE.replace("Never above 20 mg.", "Never above 20 mg. " + "More words. " * 100)
+    assert "Not studied." in section(run(long, "--find", "usual dose")[2], "Children")
+    # too long to be printed with it, they are named
+    longer = long.replace("Not studied.", "Not studied. " + "More words. " * 1100)
+    text_of_longer = run(longer, "--find", "usual dose")[2]
+    assert "Not studied." not in text_of_longer
+    assert re.search(r"is NOT printed: section 5(-\d+)?\.", text_of_longer)
     assert "With normal kidneys only." in section(text, "> Dosing")
     assert "For adults over 40 kg." in section(text, "Widgetol guideline")
 
