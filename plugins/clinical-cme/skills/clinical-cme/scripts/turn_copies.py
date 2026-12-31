@@ -238,10 +238,14 @@ def known(E, work, phase):
     if not pieces:
         return None
 
+    left = T.SENT.final_left(E, work)[1] if phase == T.FEEDBACK else []
+
     def test(text):
         have = grams(text)
-        return len(have) >= KNOWN_MIN and any(
-            len(have & g) >= KNOWN_SHARE * min(len(have), len(g)) for g in pieces
+        return len(have) >= KNOWN_MIN and (
+            any(len(have & g) >= KNOWN_SHARE * min(len(have), len(g)) for g in pieces)
+            # a piece written live but for a title or the reflection prompt (#928)
+            or bool(left and T.SENT.pieces_held(E, work, left, text))
         )
 
     return test
@@ -380,7 +384,9 @@ def mend(E, args, ph, entries):
     if not found:
         return None
     once, again = told_once(found)
-    if ph["phase"] in (T.STAGE2, T.FEEDBACK):  # one message, whatever number it went out in
+    cut = ph["phase"] == T.FEEDBACK and bool(E.final_pieces(args.work))
+    if ph["phase"] == T.STAGE2 or ph["phase"] == T.FEEDBACK and not cut:
+        # one message, whatever number it went out in
         parts = [(once, "\n\n".join(e["text"] for e in once))]
     else:
         parts = [([e], e["text"]) for e in once]
@@ -390,8 +396,10 @@ def mend(E, args, ph, entries):
             break
         a = type(args)(**vars(args))
         a.sent, a.label, a.at = True, None, used[-1]["at"]
-        a.piece = ph["phase"] == T.MARKING or (
-            ph["phase"] == T.QFEEDBACK and T.SENT.CASE_FOLLOWS not in text
+        a.piece = (
+            ph["phase"] == T.MARKING
+            or (ph["phase"] == T.QFEEDBACK and T.SENT.CASE_FOLLOWS not in text)
+            or cut  # which piece it is, and whether it is the last, `turn_sent` tells
         )
         try:
             nxt = T.turn_sent(E, a, ph, text)[1]

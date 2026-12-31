@@ -78,7 +78,7 @@ def advance(t, out, files_, case_answer=STAGE1):
         return t.turn()
     if nxt.get("then") == "turn --sent --printed":  # `present`'s text alone (#714)
         return t.turn("--sent", "--printed", input="")
-    if nxt.get("then") == "turn --sent":
+    if nxt.get("then") in ("turn --sent", "turn --sent --piece"):  # in one message, either way
         if p == "questions_feedback":
             return t.turn("--sent", input=FEEDBACK_Q + "\n\n" + nxt["present"])
         if p == "closed":
@@ -582,7 +582,7 @@ def test_a_dispute_before_the_final_feedback_goes_out_files_its_reply_first(tmp_
     assert (
         out["filed"] == "sent:dispute"
         and out["phase"] == "feedback"
-        and out["next"]["then"] == "turn --sent"
+        and out["next"]["then"] == "turn --sent --piece"  # the first of its pieces (#928)
     )
     out = t.turn("--sent", input=FEEDBACK)
     assert out["filed"] == "sent:feedback"

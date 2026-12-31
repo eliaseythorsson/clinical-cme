@@ -5,9 +5,9 @@
 
 A part of turn.py (ADR 0020) in a file of its own: `turn_sent` files the message the assistant has
 just sent by the round's phase (the first message, the short questions after Stage 1, the
-questions' feedback whole or item by item with `--piece`, Stage 2, the final feedback, the close,
-the reply to a dispute; with `--printed`, `present`'s text in place of a copy typed again: `printed`,
-#714), and the late first message is here with it: one the learner answered
+questions' feedback whole or item by item with `--piece`, Stage 2, the final feedback whole or in
+pieces with `--piece` (#928), the close, the reply to a dispute; with `--printed`, `present`'s text in
+place of a copy typed again: `printed`, #714), and the late first message is here with it: one the learner answered
 before it was filed (`first_filed`, `file_first_late`, `first_late_next`, `first_reads`).
 
 turn.py loads this file from beside it and sets `T`, its own names read when used, as cme.py
@@ -35,12 +35,13 @@ def turn_sent(E, args, ph, message):
     E.stamp_time(args.at)  # a bad --at stops here, before anything is written
     ahead = p == T.MARKING and T.by_item(E, work, ph)  # drafted item by item (#717)
     if getattr(args, "piece", False) and (
-        p != T.QFEEDBACK and not ahead or T.dispute_pending(E, work)
+        not (p == T.QFEEDBACK or ahead or p == T.FEEDBACK and E.final_pieces(work))
+        or T.dispute_pending(E, work)
     ):
         E.die(
             "--piece is for the questions' feedback sent item by item (phase questions_feedback, or "
-            "marking once an item's draft is written), not phase %s: give the message to `turn "
-            "--sent` alone" % p
+            "marking once an item's draft is written) and the final feedback in the pieces its draft "
+            "is cut in (phase feedback), not phase %s: give the message to `turn --sent` alone" % p
         )
     if ahead and getattr(args, "piece", False) and not T.unsent_items(E, work):
         E.die(
@@ -86,12 +87,7 @@ def turn_sent(E, args, ph, message):
         T.step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
         return "sent:stage2", {"end": "Answer when ready.", "then": "wait"}
     if p == T.FEEDBACK:
-        write(E, work, E.FEEDBACK_FILE, message)
-        T.step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
-        nxt = {"mark": T.completing(work), "then": "turn"}
-        if T.deck_at_save(E, work):  # the save sends the cards to the deck (deck.md §2)
-            nxt.update(T.deck_step(E, work), mark=T.completing(work))
-        return "sent:feedback", nxt
+        return "sent:feedback", final_sent(E, work, args, message)
     if p == T.CLOSED and not any(
         e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]
     ):
@@ -123,16 +119,17 @@ def write(E, work, name, text):
     E.save_text(text, os.path.join(work, name))
 
 
-def add_piece(E, work, text, e):
-    """Add a piece to the questions' feedback, unless it is the last one given again (the command run
-    twice). `e`: the feedback's stamp, whose `words` count the file as it was last filed. Returns
-    whether the piece is still to count: a piece whose filing was cut short before its stamp is in
-    the file, and not counted yet."""
-    path = os.path.join(work, E.FEEDBACK_QUESTIONS_FILE)
-    have, piece = E.read_text(path), text.rstrip() + "\n"
+def add_piece(E, work, text, e, name=None):
+    """Add a piece to the questions' feedback (`name`: another message's file), unless it is the last
+    one given again (the command run twice). `e`: the feedback's stamp, whose `words` count the file
+    as it was last filed. Returns whether the piece is still to count: a piece whose filing was cut
+    short before its stamp is in the file, and not counted yet."""
+    name = name or E.FEEDBACK_QUESTIONS_FILE
+    path = os.path.join(work, name)
+    have, piece = E.read_text(path) if os.path.isfile(path) else "", text.rstrip() + "\n"
     if ("\n\n" + have).endswith("\n\n" + piece):
         return e.get("words") != len(have.split())
-    write(E, work, E.FEEDBACK_QUESTIONS_FILE, have + "\n" + piece)
+    write(E, work, name, have + "\n" + piece if have else piece)
     return True
 
 
@@ -239,13 +236,13 @@ def lost_items(E, work):
     return T.unsent_items(E, work)
 
 
-def pieces_open(E, work, doc=None):
-    """The questions' feedback stamp while it goes out item by item and the case is not out yet, else
-    None (the stamp itself, from `doc` when given, so that it can be changed in place)."""
+def pieces_open(E, work, doc=None, part="questions_feedback"):
+    """The questions' feedback stamp while it goes out item by item and the case is not out yet, or the
+    final feedback's (`part` "feedback") while its last piece is not, else None (the stamp itself,
+    from `doc` when given, so that it can be changed in place)."""
     doc = doc or E.read_times(work)
     return next(
-        (e for e in doc["stamps"] if e.get("what") == "sent:questions_feedback" and e.get("open")),
-        None,
+        (e for e in doc["stamps"] if e.get("what") == "sent:" + part and e.get("open")), None
     )
 
 
@@ -283,6 +280,190 @@ def feedback_piece(E, work, args, message, marking=False):
     if not code:
         nxt["present"] = case.strip()
     return nxt
+
+
+# ---- the final feedback in pieces (#928): its draft is written whole and cut at its `piece` lines
+# (draft.py), so what is filed here, joined in order, is the one message it would have been
+
+# the reflection prompt as grading.md §3 words it, or a heading of its own
+PROMPT_RE = re.compile(
+    r"^[ \t>#*_-]*(?:[A-Z][.)][ \t]+)?(?:quick reflection\b|reflection[ \t:*_]*$)", re.I | re.M
+)
+HELD_SHARE = 0.5  # of a finished block's runs of words, found in a text that holds it
+
+
+def final_left(E, work):
+    """(the names of the pieces the final draft is cut in, those not sent yet), in order; two empty
+    lists when it goes out as one message."""
+    names = [name for name, _ in E.final_pieces(work)]
+    gone = (pieces_open(E, work, part="feedback") or {}).get("names") or []
+    return names, [n for n in names if n not in gone]
+
+
+def pieces_held(E, work, left, text):
+    """Which of the pieces `left` a text plainly holds: the title of the case's steps or of its points,
+    the reflection prompt, or a finished block of the piece in its own words. A piece written wholly
+    live leaves no such sign, so one not found here may be in the text all the same."""
+    titles = {E.PIECE_CASE: E.STEPS_TITLE["case"], E.PIECE_POINTS: E.POINTS_TITLE}
+    have, out = T.COPIES.grams(text), []
+    for name, prepared in E.final_pieces(work):
+        if name not in left:
+            continue
+        runs = [
+            T.COPIES.grams(b) for b in E.parse_blocks(prepared, E.DRAFT_FILES["final"])[0].values()
+        ]
+        if (
+            name in titles
+            and titles[name].strip("*") in text
+            or name == E.PIECE_CLOSING
+            and PROMPT_RE.search(text)
+            or any(
+                len(g) >= T.COPIES.KNOWN_MIN and len(have & g) >= HELD_SHARE * len(g) for g in runs
+            )
+        ):
+            out.append(name)
+    return out
+
+
+def final_sent(E, work, args, message):
+    """The final feedback went out: whole, or with `--piece` a piece of it, added to the log's copy
+    while the phase stays until the last. The piece due is taken as sent, or those the text plainly
+    holds; the last one, or a text with the reflection prompt, ends it."""
+    names, left = final_left(E, work)
+    doc = E.read_times(work)
+    e = pieces_open(E, work, doc, "feedback")
+    held = pieces_held(E, work, left, message)
+    rest = [n for n in left if n not in (held or left[:1])]
+    more = bool(getattr(args, "piece", False) and rest and rest[-1] == names[-1])
+    if e is None and not more:  # one message
+        write(E, work, E.FEEDBACK_FILE, message)
+        T.step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
+        return final_out(E, work, rest if held else [])
+    if e is None:  # its stamp first: the file alone would say that the whole is out
+        doc["stamps"] = [x for x in doc["stamps"] if x.get("what") != "sent:feedback"]
+        e = {"what": "sent:feedback", "at": E.stamp_time(args.at), "by": "sent"}
+        e.update(open=True, pieces=0, names=[])
+        doc["stamps"].append(e)
+        E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+    if not add_piece(E, work, message, e, E.FEEDBACK_FILE):  # given again: filed and counted
+        return piece_next(E, work)
+    e["pieces"] += 1
+    e["names"] = [n for n in names if n not in rest]
+    e["words"] = len(E.read_text(os.path.join(work, E.FEEDBACK_FILE)).split())
+    if not more:
+        e.pop("open")
+        e["complete_at"] = E.stamp_time(args.at)
+    E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+    return piece_next(E, work) if more else final_out(E, work, rest)
+
+
+def final_out(E, work, lost):
+    """The whole final feedback is out: the form to complete, then the save. `lost`: the pieces that
+    the text does not show, which may never have gone out."""
+    nxt = {"mark": T.completing(work), "then": "turn"}
+    if T.deck_at_save(E, work):  # the save sends the cards to the deck (deck.md §2)
+        nxt.update(T.deck_step(E, work), mark=T.completing(work))
+    if lost:
+        nxt["fix"] = [
+            "not seen in what was sent: %s (%s). What did not go out, send now, in a message of its "
+            "own, and add it as sent to the end of %s"
+            % (
+                " and ".join(lost),
+                os.path.join(os.path.abspath(work), E.DRAFT_FILES["final"]),
+                os.path.join(os.path.abspath(work), E.FEEDBACK_FILE),
+            )
+        ]
+    return nxt
+
+
+def piece_then(left):
+    return "turn --sent --piece" if len(left) > 1 else "turn --sent"
+
+
+def piece_next(E, work):
+    """The piece of the final feedback to send now, with the draft it is written from."""
+    names, left = final_left(E, work)
+    return {
+        "draft": os.path.join(os.path.abspath(work), E.DRAFT_FILES["final"]),
+        "send": "%s (piece %d of %d), as soon as it is written, from the draft's part under its `piece` "
+        "line; a rule that a piece before explained is named by its point's number, not said again. "
+        "Give it to `%s`%s"
+        % (
+            left[0],
+            names.index(left[0]) + 1,
+            len(names),
+            piece_then(left),
+            "" if len(left) > 1 else ". It ends with the reflection prompt",
+        ),
+        "then": piece_then(left),
+    }
+
+
+def in_pieces(E, work, nxt, out):
+    """`nxt`, the final feedback to write from its draft as one message, with how it goes out in
+    pieces (`out`: what `draft` printed); once some are out, the piece that comes next instead."""
+    if not out.get("pieces"):
+        return nxt
+    names, left = final_left(E, work)
+    if left != names:
+        return dict(nxt, **piece_next(E, work))
+    ahead = ""  # what the case's first piece takes from the part of the draft under the next line
+    if names[0] == E.PIECE_CASE and out.get("points", 0) > 1:
+        ahead = "; the steps' arrows go out with it, so settle the points' order and numbers first"
+    if names[0] == E.PIECE_CASE and "notes: Figures" in dict(E.final_pieces(work))[E.PIECE_POINTS]:
+        ahead += "; a figure that belongs to a step goes with it (the notes under the next line)"
+    nxt["send"] += (
+        ". In %d pieces (%s), cut at the draft's `piece` lines: send each as soon as it is written and "
+        "give it to `turn --sent --piece`, the last to `turn --sent`; now the first, with the glossary "
+        "line above it%s. Where you cannot send mid-turn, all of it in one message, given to `turn "
+        "--sent`"
+        % (
+            len(names),
+            ", ".join(names),
+            ahead,
+        )
+    )
+    nxt["then"] = piece_then(left)
+    return nxt
+
+
+def unsent_pieces(E, work):
+    """The line that names the pieces of the final feedback that are drafted and not sent, and how to
+    go on; None when there are none, or it goes out as one message."""
+    names, left = final_left(E, work)
+    if not left:
+        return None
+    folder = os.path.abspath(work)
+    return (
+        "drafted, not sent yet: %s, each under its `piece` line in %s: go on there, the first now "
+        "(`%s`)%s. One that went out already: give it as sent, and do not send it again%s"
+        % (
+            ", ".join(left),
+            os.path.join(folder, E.DRAFT_FILES["final"]),
+            piece_then(left),
+            ", or where you cannot send mid-turn all of them in one message (`turn --sent`)"
+            if len(left) > 1
+            else "",
+            "; %s holds what has gone out: nothing of it again"
+            % os.path.join(folder, E.FEEDBACK_FILE)
+            if left != names
+            else "",
+        )
+    )
+
+
+def name_unsent(E, work, nxt):
+    """Every later call names the pieces of the final feedback that are drafted and not sent, so that
+    a chat that stopped goes on from the right place."""
+    names, left = final_left(E, work)
+    if not left:
+        return
+    fix = nxt.get("fix") or []
+    if left != names:  # some of it is filed: the line says which is not
+        fix = [x for x in fix if not x.startswith(T.SENT_ALREADY[T.FEEDBACK])]
+    nxt["fix"] = fix + [unsent_pieces(E, work)]
+    if nxt.get("then") == "turn --sent" and not T.dispute_pending(E, work):
+        nxt["then"] = piece_then(left)
 
 
 def questions_sent(E, work, args, message):

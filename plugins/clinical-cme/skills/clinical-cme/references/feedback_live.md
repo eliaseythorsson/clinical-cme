@@ -18,7 +18,8 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   it item by item, each once drafted (`turn --sent --piece`), the first with
   the glossary line and A; the case goes with the last, given to `turn --sent` without the case.
 <!--if case-->- **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
-  **whole round** (short questions included), E, E2, E3, F.<!--end-->
+  **whole round** (short questions included), E, E2, E3, F. Sent in pieces too, cut at the
+  draft's `piece` lines: still one message, so nothing an earlier piece says is said again.<!--end-->
 
 A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_first`, one message
 at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary

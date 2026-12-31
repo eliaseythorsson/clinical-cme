@@ -255,3 +255,19 @@ first message a learner answered before it was filed) is now `scripts/turn_sent.
   one handle, as `E`, moves the code and nothing else.
 - The two files ship together and neither runs alone; the helpers' briefs stay in `turn.py`,
   where the reading-load test reads them.
+
+## Note, 2026-12-31: the final feedback in pieces (#928)
+
+The questions' feedback goes out item by item, each item drafted once it is marked (#717). The final
+feedback now goes out in pieces too, but its draft is not made in parts: `draft` writes `draft.md` whole,
+with every mark and cause in, and puts a `piece` line where each piece begins.
+
+- **Why whole and cut.** The points' numbers, the `repeat` lines, the one invitation and the glossary line
+  all depend on the whole message. Drafted at once they are what they were, so the pieces joined are the
+  message it would have been, and the log's copy (`feedback.md`) is that file.
+- **What has gone out is noted by name** in the stamp `sent:feedback` (`names`, with `open` until the last):
+  a draft written again after a dispute may have other text in a piece, never another order. The stamp is
+  written before the file, as the file alone means that the whole is out.
+- **The last piece ends it**, or a text that holds the reflection prompt; `save` refuses before that. A
+  piece that a last message does not show is named, as an item of the questions' feedback is.
+- **One message stays possible**: the same draft, given to `turn --sent` whole.

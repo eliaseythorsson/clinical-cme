@@ -158,8 +158,8 @@ on the list for this week."
 
 Part A of the log copies both feedback messages as sent (`session_log.md` §2): give each to
 `turn --sent` right after sending it; it writes part 1 to `feedback_questions.md` (up to "The
-case follows.", never the case) and part 2 to `feedback.md` in the work folder, where `cme.py
-save` finds them. Keep tables and headings
+case follows.", never the case) and part 2 to `feedback.md` in the work folder (pieces joined), where
+`cme.py save` finds them. Keep tables and headings
 in plain Markdown so the copy renders well on the page.
 
 `save` also records which prepared blocks were used as prepared, changed or left out

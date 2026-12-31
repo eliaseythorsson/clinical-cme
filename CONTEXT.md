@@ -68,6 +68,10 @@ The examiner marks every rubric element (tied to the learner's words) and every 
 The feedback message as the state engine assembles it from the marked grading form and the prepared blocks, with the parts only the answer can prompt left to write live.
 _Avoid_: template
 
+**Piece**:
+A part of a feedback message sent as soon as it is written, while the rest is written (`turn --sent --piece`): an item of the questions' feedback, or the stretch from one `piece` line of the final draft to the next. The pieces joined are the message; the log holds no other.
+_Avoid_: chunk, partial feedback
+
 **Live part**:
 What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling and record lines, the round summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
 
