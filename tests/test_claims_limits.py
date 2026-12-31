@@ -251,6 +251,7 @@ READ = (
     ("Screen for depression", "CARD-02b", ["screening", "depression"]),
     ("Give a warm bath", "CARD-02b", ["warm bath"]),  # words of no subject, together
     ("Give zorvin warmol", "CARD-02b", ["warmol", "zorvin"]),  # or apart, when no claim has both
+    ("Before the ultrasound", "CARD-02b", ["ultrasound"]),
     ("Say that this is velkaritis", OWN, []),
 )
 
@@ -282,7 +283,7 @@ def test_a_plural_that_is_folded_otherwise_is_found(w):
 def test_a_level_asked_for_is_what_the_claim_should_speak_of(w):
     rows = [
         say("a", "Dranol is not needed on a cold day.", point=OWN),
-        say("b", "Dranol levels are not needed on a cold day.", point=OWN),
+        say("b", "Monitoring of dranol is not needed on a cold day.", point=OWN),
     ]
     put(w, rows, dict(SUBJECTS, dranol={}))
     assert given(ask(w, "Measure the dranol level")) == ["b", "a"]
@@ -347,11 +348,21 @@ def test_the_name_of_an_abbreviation_or_of_another_word_is_not_the_subject(w):
         say("n4", "A DES is not needed on a warm day.", point="CARD-01a"),
         say("n5", "A long walk does not help before a DES is placed.", point="CARD-01a"),
         say("n6", "An embolic shower is not needed before embolisation.", point="CARD-01a"),
-        say("n7", "An arthritic knee is not needed for this.", point="CARD-01a"),
+        say("n7", "The news is not needed on a warm day: NEWS is a score.", point="CARD-01a"),
+        say("n8", "Hypnotism is not needed on a warm day.", point="CARD-01a"),
+        say("n9", "The last stage is not needed on a warm day.", point="CARD-01a"),
     ]
     put(w, rows)
-    assert given(ask(w, "Place a DES", sub="CARD-01a", shipped=True)) == ["n4"]
-    assert given(ask(w, "Arrange embolisation", sub="CARD-01a", shipped=True)) == []
+    demands = (
+        "Place a DES",
+        "Arrange embolisation",
+        "Chart NEWS",
+        "Give a hypnotic",
+        "Order staging",
+    )
+    out = ask(w, *demands, sub="CARD-01a", shipped=True)["searches"]
+    assert all(one["looked_for"] for one in out)
+    assert [[c["id"] for c in one["claims"]] for one in out] == [["n4"], [], [], [], []]
 
 
 def test_withdrawn_and_lapsed_never_come_and_a_contested_one_is_to_be_read_again(w):
