@@ -67,8 +67,16 @@ LIMIT_WIDE = _set_of(
 )
 # how a thing is given, not what: beside another part only
 LIMIT_MANNER = frozenset(("intravenous therapy",))
-# what `no drug`, `no treatment` limits: anything asked for in that condition
+# these say nothing beside a thing the demand names: `the test is lung ultrasound`
+LIMIT_BARE = _set_of("test|treatment|drug|procedure|device", "|")
+# what `no drug`, `no treatment` limits: anything given in that condition, so no test and no referral
 _NO_DRUG = ("drug", "treatment", "therapy", "medication", "medicine")
+_NOT_GIVEN_RE = re.compile(
+    r"(?:graphy|gram|scopy|metry|sound|tests?|testing|culture|biopsy|scan|imaging|x-ray|level|count"
+    r"|peptide|troponin|dimer|score|scale|index|marker|examination|assessment|screening|monitoring"
+    r"|measurement|puncture|analysis|gas|lactate|protein|antibody|haemoglobin|follow-up|referral"
+    r"|care|planning|education|staging|diagnosis)$"
+)
 # more words for a label, in a demand and in a claim
 _MORE_NAMES = {
     "treatment": ("treat", "manage"),
@@ -115,6 +123,8 @@ _EMPTY = _set_of(
     " years daily twice once single high low severe mild moderate acute chronic new old main correct"
     " right appropriate needed further one two three four five six seven eight nine ten twelve every"
     " least most second third half another same late soon still also few many several units"
+    " whether settle decide judge determine clarify establish verify evaluate assess guide steer"
+    " tell answer question help helps aim aims purpose order"
 )
 _ROLE_RE = re.compile(
     r"^\s*(?:the |an? )?(?:[\w-]+ ){0,2}?(?:decision|reason|element|step|action|plan|answer|test"
@@ -459,13 +469,14 @@ def demand_parts(text, names):
 # In order, by a sum of whole numbers: how strongly the cue bears (LIMIT_WORTH), how near the claim is
 # to the case (LIMIT_NEAR), whether it names the very thing (LIMIT_NAMED), and what else of the demand
 # it holds, by its rarity. Each further claim on the same thing counts for LIMIT_STEP less, so that two
-# actions in one line are both covered. Then the tier, the shorter statement and the id. The weights
-# were tried on demands written from claims read at random: the result hardly moves with them, so they
-# are round. A claim from another branch that names other patients only is left out, unless it shares
-# more of the demand.
+# actions in one line are both covered. At a tie the claim's number, which is its rank by standing,
+# tier, newest source and id (claims_index.py). The weights were tried on demands written from claims
+# read at random: the result hardly moves with them, so they are round. A claim from another branch
+# that names other patients only is left out, unless it shares more of the demand.
 
 LIMITS_TOP = 5
 LIMIT_LOOK = 150  # claims read for each thing asked for
+LIMIT_FEW = 10  # claims with a plain word that make it rare in any bank, however small
 LIMIT_WORTH = {3: (36, 27), 2: (30, 18), 1: (15, 0)}  # by a cue's strength: said of it, loosely so
 LIMIT_NEAR = (  # where a claim stands to the case
     ("this condition, own topic", 21),
@@ -547,6 +558,7 @@ _SAYS = _set_of(
     " favour favours favoured"
 )
 _WHOLE_SENTENCE = ("class iii", "weak grade")
+_SAYS_STUDIED = ("not shown", "no such")
 # said for a demand to stop it, not against
 _FOR_STOPPING = ("stopped", "left out", "held back", "avoided", "contraindicated")
 _HALTING_RE = re.compile(
@@ -667,6 +679,8 @@ def _led_away(read, cue, first):
     `not recommended before X`, `no evidence that Y helps in X`."""
     path = read.low[read.word_at(cue.end - 1) + 1 : first]
     leads = _LEADS.get(cue.name, ())
+    if path and path[0] in ("it", "them"):  # `avoid it and give X`
+        return True
     if cue.name == "not waited for" and not cue.turned:  # `do not delay X`: only what X waits for
         if read.low[read.word_at(cue.end - 1)] not in leads and not leads & set(path):
             return True
@@ -704,8 +718,10 @@ def _bearing(read, first, last, stops, whole=True):
         if halted and not stops and cue.name != "stopped":
             continue  # against stopping it: for the thing
         if cue.start < end and start < cue.end:  # within the cue's own words
-            loose = 1 if cue.side == BEFORE and cue.start < start else 0
-            if loose:
+            loose = 0
+            if cue.side == BEFORE and cue.start < start:
+                continue
+            if cue.name in _SAYS_STUDIED and end == cue.end:  # `has not been tested` is no test
                 continue
         else:
             before = end <= cue.start
@@ -854,12 +870,14 @@ class LimitSearch:
         total = self.bank.total
 
         def rare(p, one_in):
-            return bool(p.held) and len(p.held) * one_in <= total
+            return bool(p.held) and len(p.held) <= max(LIMIT_FEW, total // one_in)
 
         def thing(p):
             return bool(p.labels or p.under) and not p.own and not set(p.labels) & LIMIT_MANNER
 
         first = [p for p in parts if thing(p) and p.action and not p.condition]
+        if any(not set(p.labels) <= LIMIT_BARE for p in first):
+            first = [p for p in first if not p.labels or not set(p.labels) <= LIMIT_BARE]
         named = any(not p.general for p in first)
         plain = [p for p in parts if not p.labels and not p.under and not p.own]
         plain = [p for p in plain if p.words[0].low not in _ORGANS]
@@ -884,8 +902,19 @@ class LimitSearch:
                 out.setdefault(x, "general")
         return out
 
-    def _where(self, read, part, labels):
-        """[(first word, last word, how it names the part)] of a part in a claim."""
+    @staticmethod
+    def _given(part, beside):
+        """Whether a part is something a patient is given, which `no drug` limits: no test, no
+        referral, and a plain word only when it is all the demand asks for."""
+        if part.labels:
+            return not any(_NOT_GIVEN_RE.search(x) for x in part.labels)
+        last = part.words[-1].low
+        named = bool(part.under) or not any(p.action and (p.labels or p.under) for p in beside)
+        return part.action and named and not _NOT_GIVEN_RE.search(last)
+
+    def _where(self, read, part, labels, given=True):
+        """[(first word, last word, how it names the part)] of a part in a claim. `given`: `no drug`
+        names it too (`_given`)."""
         out = []
         if not part.labels:
             n = len(part.words)
@@ -907,7 +936,7 @@ class LimitSearch:
                         how.append(labels[x])
             if how:
                 out.append((first, last, max(how, key=LIMIT_NAMED.get)))
-            elif set(found) & {"drug", "treatment"}:
+            elif given and set(found) & {"drug", "treatment"}:
                 out.append((first, last, "none"))
         return out
 
@@ -921,10 +950,12 @@ class LimitSearch:
                 some.setdefault(n, how)
         if not part.labels:
             some = dict.fromkeys(self.holding(_asked_as(part.words)), "own")
-        nothing = [(a, b) for a in ("no", "other", "any") for b in _NO_DRUG]
-        for n in self.holding(nothing):
-            some.setdefault(n, "none")
         beside = [p for p in parts if p is not part]
+        given = self._given(part, beside)
+        if given:
+            nothing = [(a, b) for a in ("no", "other", "any") for b in _NO_DRUG]
+            for n in self.holding(nothing):
+                some.setdefault(n, "none")
         telling = [
             p
             for p in beside
@@ -962,7 +993,7 @@ class LimitSearch:
         out = []
         for _, n, near, worth, extra in rough[:LIMIT_LOOK]:
             read, best = self.read(n), None
-            for first, last, how in self._where(read, part, labels):
+            for first, last, how in self._where(read, part, labels, given):
                 bears, cue = _bearing(read, first, last, part.stops, how != "none")
                 if how in ("general", "none") and bears < LIMIT_WORTH[2][0]:
                     continue
@@ -990,13 +1021,8 @@ class LimitSearch:
             said = " ".join(read.claim["statement"][cue.start : cue.end].split())
             note = {"on": part.name, "says": said[:60], "near": near}
             out.append((score, n, note, read.said_words(cue)))
-        out.sort(key=lambda x: (-x[0], self._tie(x[1])))
+        out.sort(key=lambda x: (-x[0], x[1]))
         return out
-
-    def _tie(self, n):
-        claim = self.read(n).claim
-        tier = claim.get("tier")
-        return (tier if isinstance(tier, int) else 9, len(claim["statement"]), claim["id"])
 
     def _other_patients(self, read, n, how, worth, case, beside, telling):
         """Whether a claim from another branch speaks of other patients than the case's."""
@@ -1017,10 +1043,10 @@ class LimitSearch:
         ranked = []
         for part in asked:
             for k, (score, n, note, words) in enumerate(self._of_part(part, parts, sid, case)):
-                ranked.append((-(score - LIMIT_STEP * k), k, self._tie(n), n, note, words))
-        ranked.sort(key=lambda x: x[:4])
+                ranked.append((-(score - LIMIT_STEP * k), k, n, note, words))
+        ranked.sort(key=lambda x: x[:3])
         rows, seen = [], set()
-        for _, _, _, n, note, words in ranked:
+        for _, _, n, note, words in ranked:
             if n not in seen:
                 seen.add(n)
                 rows.append((n, note, words))

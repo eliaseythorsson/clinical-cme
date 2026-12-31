@@ -154,6 +154,9 @@ _PATIENTS = (
     " survivors inpatients outpatients cases group"
 )
 
+# `within days of stopping X` tells a time, not that X is stopped
+_AFTER_IT = "!of after on before since following upon when while until despite without by"
+
 # (name, strength, side, reach, first words, then, given); a name in capitals is `turned`
 CUES = (
     ("", 0, EITHER, 0, _CUE_NOT, r" (?:only|just|uncommon\w*|infrequent\w*|rare\b|surprising\w*)"),
@@ -531,7 +534,8 @@ CUES = (
         r" (?:[\w-]+ )?(?:predict\w*|sensitivity|specificity|accuracy|marker|guide|test|threshold"
         r"|measure|correlat\w*|agreement|yield)\b",
     ),
-    ("stopped", 2, AFTER, 5, "stop stopping withhold withholding discontinue discontinuing", ""),
+    ("stopped", 2, AFTER, 5, "stop withhold discontinue", ""),
+    ("stopped", 2, AFTER, 5, "stopping withholding discontinuing", "", _AFTER_IT),
     ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn", ""),
     # allowed, and no more
     (
