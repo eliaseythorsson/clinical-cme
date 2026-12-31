@@ -193,6 +193,8 @@ def test_a_piece_among_replies_is_filed_by_its_time_and_the_reply_stays_out(t, c
     line = t.turn()["next"]["fix"][0]
     whens = re.findall(r"2026-11-01T08:3\d:\d\dZ", line)
     assert "3 message(s) went out" in line and len(whens) == 3
+    r = t.turn("--label", "reflection", input=REFLECTION, ok=False)  # refused for what is owed
+    assert r.returncode == 2 and "not sent yet: %s, " % STEPS in r.stdout
     r = t.turn("--sent", "--piece", STEPS, "--as-sent", ok=False)  # which of the three?
     assert r.returncode == 2 and all(when in r.stdout for when in whens)
     for name, when in ((STEPS, whens[0]), (POINTS, whens[2])):
