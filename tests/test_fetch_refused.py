@@ -217,6 +217,22 @@ def test_every_fetching_brief_says_a_refused_fetch_is_not_gone_round():
     ) == {"claims": 3, "not_verified": 1, "untried": 0}
 
 
+def test_every_fetching_brief_reads_by_section_and_reads_on():
+    """#927: what a helper must not do is take a figure without the limit or the condition that
+    stands elsewhere on the page, nor a missed search for a missing fact."""
+    for name in ("checker_rules.md", "claims_check.md", "author_claims.md"):
+        text = " ".join(ref(name).split())
+        assert "`--find`" in text, name
+        assert "limits or conditions" in text and "not printed" in text, name
+        assert "other words" in text and "the whole page" in text, name
+    claims = " ".join(ref("claims_check.md").split())
+    assert "**Choose the words yourself**" in claims and "never the statement's figure" in claims
+    assert "not only the `locator`'s or the `anchor`'s words" in claims
+    line = claims[claims.index("- `unreachable`:") : claims.index("Before writing this")]
+    assert "could not be found: only after a search with other words, or the whole page" in line
+    assert "words of your own" in " ".join(ref("checker_rules.md").split())
+
+
 def test_no_checker_takes_a_preprint_as_evidence_or_is_sent_to_a_repository():
     """#573, points 5 and 7: PubMed and PubMed Central, both on the list, also index preprints;
     the claims checker does not read checker_rules.md, so each brief says it. A university

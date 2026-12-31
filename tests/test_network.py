@@ -350,6 +350,14 @@ def test_the_close_turn_says_the_line_and_the_sites():
     assert tail.startswith(": then read with WebFetch as before.")
     assert "WebFetch" not in head and tail.count("WebFetch") == 2
     assert '(by WebFetch: {"who": "checker", "tool": "web_fetch"' in tail
+    # #927: it reads by section, keeps the page beside its own files and reads on from there; a
+    # checker's pages are its own, so it never reads the copy the author kept (ADR 0031)
+    keep = " --keep %s --find '<words>'`"
+    assert keep % turn.shell_quote("/w/next/pages_checker") in clause
+    author = turn.network_log("/w/next", "author")
+    assert keep % turn.shell_quote("/w/next/pages_author") in author
+    assert "with no new request" in clause and "--section <N>" in clause
+    assert "no --find at all: then the whole page" in clause
     # the path is quoted for the shell, as shlex.quote would
     assert turn.shell_quote("/a b/it's") == shlex.quote("/a b/it's")
 
@@ -360,7 +368,7 @@ def test_the_reader_says_no_gate_outside_its_plugin(tmp_path):
     skill = os.path.join(os.path.dirname(cme.__file__), "..")
     copy = tmp_path / "skills" / "clinical-cme" / "scripts"
     copy.mkdir(parents=True)
-    for name in ("fetch_source.py", "pdf_text.py"):
+    for name in ("fetch_source.py", "pdf_text.py", "page_sections.py"):
         shutil.copy(os.path.join(skill, "scripts", name), str(copy / name))
     proc = subprocess.run(
         [sys.executable, str(copy / "fetch_source.py"), "https://www.nice.org.uk/x"],

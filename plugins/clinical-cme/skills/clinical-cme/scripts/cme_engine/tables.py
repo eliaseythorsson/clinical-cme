@@ -1359,7 +1359,9 @@ COMMANDS = (
         "with `outcome`: `ok`, `not_allowed` (refused by the account's Allowed websites), "
         "`approval` (it needed the learner's approval), `refused` (by the plugin's list) or "
         "`failed`. A row of `line`s that say so also keeps, after its count, the characters of text the "
-        "pages hold and those the reader printed (null for a page written to a file; #921). "
+        "pages hold and those the reader printed (null for a page written to a file; #921): of a page "
+        "read by section, the headings and sections printed (#927). A further look at a kept page "
+        "(`(kept)`) is no fetch: it adds what it printed to its row. "
         "Never a path, a query or a word of a page. `save`, `close`, `finish-prepare`, "
         "`finish-backfill` and `review` take those lines into the ledger, as `--add` does (`F`: "
         "a file of such lines instead), each step once, so the log merges across devices as the "
@@ -1537,6 +1539,11 @@ WORK_FILES = (
         "`network.jsonl`",
         "the examiner and the helpers, one line a fetch (also in a helper's folder)",
         "`commands/network.md`",
+    ),
+    (
+        "`pages_<who>/`",
+        "the reader's `--keep`, in a helper's folder: pages it read",
+        "the reader",
     ),
     (
         "`suggested.jsonl`",

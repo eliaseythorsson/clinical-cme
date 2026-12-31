@@ -23,11 +23,18 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
 `anchor` (a few words copied from the page; none for a library claim).
 
 1. **Fetch every claim's `url`** with the reader your brief names, all in one parallel batch
-   (one fetch per page, however many claims it holds; a long page or a PDF with `--out`).
+   (one call per page, with a `--find` for each claim's point: six at most, then a further call).
+   **Choose the words yourself**, as a page would name the condition, the drug or the test: never
+   the statement's figure, and not only the `locator`'s or the `anchor`'s words, which lead back to
+   what the author read.
 2. **Read what the page says at the place, never what you expect it to say.** Find the section
    the `locator` names (or the passage round the `anchor`) and read what it says on the claim's
    point, with its figures and units, **before you look at the statement's figure, dose,
    threshold or direction**.
+   **Then read on, before you decide on a figure**, a dose or a threshold: every section the reader
+   names as not printed, and those whose heading may hold its limits or conditions (maximum, kidney,
+   liver, age, pregnancy, contraindications, interactions, a table's notes). In doubt, the whole
+   page.
 3. **Decide from the page alone**, never from memory, one verdict per claim:
    - `confirmed`: the page says what the statement says, figures, signs, units, patients and
      qualifiers included;
@@ -37,7 +44,8 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
      to its figure (maximum, adjustment, route, companion drug, duration);
    - `unreachable`: the reader's first line is not `read:`, or the page read is a sign-in, a
      browser check, a preprint or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
-     cached copy or other shell command goes round it), or the place could not be found. Before
+     cached copy or other shell command goes round it), or the place could not be found: only after
+     a search with other words, or the whole page. Before
      writing this, try one other route to the same document, all such claims in one batch: the
      regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a
      paper, the society's own page of a guideline.
