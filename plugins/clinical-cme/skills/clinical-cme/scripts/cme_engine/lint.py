@@ -1613,6 +1613,25 @@ def _paragraphs_with(text, value):
     return "\n".join(p for p in parts if value in p) or text
 
 
+def _lab_calls(files):
+    """The judgement calls on a lab value (d_dimer_without_feu)."""
+    return [
+        {
+            "rule": 3,
+            "file": name,
+            "where": "a D-dimer value",
+            "detail": value,
+            "on": _paragraphs_with(files[name], value),
+        }
+        for name, value in d_dimer_without_feu(files)
+    ]
+
+
+def _lab_value(detail):
+    """The number and the unit of a lab value, without the words before it."""
+    return re.search(r"\d+(?:[.,]\d+)?\D*\Z", detail).group(0)
+
+
 def _card_text(card):
     """A card's fields, without its number: a card written before it does not change it."""
     return json.dumps({k: v for k, v in card.items() if k != "n"}, sort_keys=True)
@@ -1629,20 +1648,54 @@ def note_lint_seen(folder, lint):
     those of the check before."""
     path = os.path.join(folder, LINT_SEEN_FILE)
     if lint["review"]:
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"seen": [_finding_digest(r) for r in lint["review"]]}, fh)
+        _keep_lint_seen(folder, [_finding_digest(r) for r in lint["review"]])
     elif os.path.exists(path):
         os.remove(path)
+
+
+def _keep_lint_seen(folder, digests):
+    with open(os.path.join(folder, LINT_SEEN_FILE), "w", encoding="utf-8") as fh:
+        json.dump({"seen": digests}, fh)
+
+
+def _lint_seen(folder):
+    """The digests of what the author's last check showed; none of a file that cannot be read."""
+    try:
+        return set(load_json(os.path.join(folder, LINT_SEEN_FILE))["seen"])
+    except (CmeError, OSError, ValueError, TypeError, KeyError):
+        return set()
+
+
+def note_lint_mended(folder, kit, before, after):
+    """The engine has mended a sentence of a kit (mending.py), and the paragraph of a lab value reads otherwise
+    for it. What the author saw there and left alone, he has judged on the text `before`: it is the same call
+    on the text `after` (#924). His own change makes it a new one, as ever. A card is never mended."""
+    seen, now = _lint_seen(folder), _lab_calls({kit: after})
+    judged = {
+        _lab_value(r["detail"]) for r in _lab_calls({kit: before}) if _finding_digest(r) in seen
+    }
+    more = {_finding_digest(r) for r in now if _lab_value(r["detail"]) in judged} - seen
+    if more:
+        _keep_lint_seen(folder, sorted(seen | more))
+
+
+def lint_once(lint, quoting, said):
+    """A round prepared claims first has its evidence files from the engine (`quoting`, their names), which
+    quotes the round's own texts in them: a lab value that those say, or said before a sentence was mended
+    (`said`), is judged where it stands, not a second time where it is quoted."""
+    theirs = {_lab_value(v) for t in said for _, v in d_dimer_without_feu({"": t})}
+    lint["review"] = [
+        r
+        for r in lint["review"]
+        if not (r["rule"] == 3 and r["file"] in quoting and _lab_value(r["detail"]) in theirs)
+    ]
 
 
 def lint_judged(folder, lint):
     """Take out of `lint["review"]`, and return, the judgement calls that the author's last check
     showed on the same text: he saw them and left them alone, so they are accepted (#924). A file
     that cannot be read has shown nothing."""
-    try:
-        seen = set(load_json(os.path.join(folder, LINT_SEEN_FILE))["seen"])
-    except (CmeError, OSError, ValueError, TypeError, KeyError):
-        return []
+    seen = _lint_seen(folder)
     judged = [r for r in lint["review"] if _finding_digest(r) in seen]
     lint["review"] = [r for r in lint["review"] if _finding_digest(r) not in seen]
     return judged
@@ -1704,16 +1757,7 @@ def lint_round(
             }
         )
     lint["blocking"] += assay_unit_problems(files)
-    for name, value in d_dimer_without_feu(files):
-        lint["review"].append(
-            {
-                "rule": 3,
-                "file": name,
-                "where": "a D-dimer value",
-                "detail": value,
-                "on": _paragraphs_with(files[name], value),
-            }
-        )
+    lint["review"] += _lab_calls(files)
     lint["review"] += known_fact_overlaps(files, plan)
     lint["review"] += judgement_cards(files)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)

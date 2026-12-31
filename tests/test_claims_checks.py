@@ -838,7 +838,10 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
     assert "Tune the widget by hand [qc1]." in sealed
     flags = cme.checks_flags(read(folder, "evidence_questions.md"))
     assert any("Tune the widget by hand" in f for f in flags["Q1 model"])
-    assert len(flags["Q1 teach"]) == 1 and "does not hold" in flags["Q1 teach"][0]
+    # and he is told of the two that went, to read what is left (#925)
+    stays, *gone = flags["Q1 teach"]
+    assert "does not hold" in stays and len(gone) == 2
+    assert all(f.startswith("<!-- check: taken out: ") for f in gone)
 
 
 def test_the_only_sentence_of_a_block_is_kept_and_shown(on):

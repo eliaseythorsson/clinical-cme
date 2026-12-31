@@ -450,17 +450,17 @@ COMPOSED_LOAD = (
     (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        28000,
+        28500,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        37000,
+        37500,
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
-        22250,
+        22750,
     ),
 )
 

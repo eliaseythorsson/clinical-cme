@@ -51,6 +51,7 @@ from .claims_checks import (
     checks_compose,
     checks_forms,
     checks_listed,
+    checks_mended,
     checks_new_claims,
     checks_read_differently,
     checks_readings,
@@ -106,6 +107,7 @@ from .lint import (
     folder_claim_statements,
     lint_judged,
     lint_lines,
+    lint_once,
     lint_round,
     lint_summary,
     repeated_claims_problem,
@@ -715,6 +717,12 @@ def cmd_finish_prepare(args):
     )
     _stop_on_incomplete(folder, key_problems, lint)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
+    if checks is not None:
+        own = [text for name, text in files.items() if name not in EVIDENCE_FOR.values()]
+        own += [
+            e["was"] for s in SEALED_FILES for e in checks_mended(folder, s).values() if "was" in e
+        ]
+        lint_once(lint, EVIDENCE_FOR.values(), own)
     # what the author saw at his last check and left alone sends nothing back (#924)
     judged = [] if args.revised else lint_judged(folder, lint)
     out = {"ok": True}
@@ -891,9 +899,9 @@ def _checks_warnings(args, checks):
         )
     if checks["narrowed"] or checks["cut"]:
         out.append(
-            "settled without the author, nothing to do: %d teaching sentence(s) narrowed to their "
-            "claims, %d teaching sentence(s) taken out of the kits; the draft shows the examiner "
-            "which" % (checks["narrowed"], checks["cut"])
+            "settled without the author: %d teaching sentence(s) narrowed to their claims, %d "
+            "teaching sentence(s) taken out of the kits; the draft tells the examiner which, to read "
+            "each block again" % (checks["narrowed"], checks["cut"])
         )
     unknown = checks.get("unknown_kinds") or {}
     if unknown:

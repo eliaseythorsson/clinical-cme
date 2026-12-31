@@ -54,11 +54,11 @@ A prepared block that explains and decides no answer: the `teach` blocks that th
 _Avoid_: teaching point (a numbered part of the message)
 
 **Narrowed sentence**:
-A sentence of a teaching block that said more than its claims, written again by the checker so that it says less, and put in by the engine; one that cannot be narrowed safely is taken out (ADR 0051).
+A sentence of a teaching block that said more than its claims, written again by the checker with something left out, and put in by the engine. One that cannot be narrowed is taken out, or left in for the examiner to correct where the block would then say something else: a limit lost, or the next sentence speaking of another drug (ADR 0051).
 _Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
 
 **Sent back** (of a prepared round):
-Returned to its author, once, to be mended: for a fault that bears on an answer or a dose, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051).
+Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051).
 _Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
 
 **Step**:

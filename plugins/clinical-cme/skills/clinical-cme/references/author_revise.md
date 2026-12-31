@@ -49,5 +49,5 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1). A key
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" the round is checked once more
     (issue #423): the item check again, the claims you add or change against their pages, the
-    solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed or taken
-    out by the engine; a key's is shown to the examiner. The round is not sent back again.<!--end-->
+    solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken
+    out or left to the examiner; a key's is shown to him. The round is not sent back again.<!--end-->

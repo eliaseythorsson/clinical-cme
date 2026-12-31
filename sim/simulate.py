@@ -1145,7 +1145,7 @@ def check_listening(rnd):
 
 # ---------------------------------------------------------------- check 5: prepared feedback
 
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|mended|repeat)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
 
 
 def check_prepared(rnd):

@@ -43,10 +43,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
   new. How many were accepted this way is kept with the round.
 - **One sentence of the teaching that says too much no longer sends a whole round back** (#925, ADR 0051). The
-  checker, who has the source open, writes it narrower, or it is taken out, and a card on it is held back. What
-  decides an answer goes back to the author as before and is checked again: a key, a question, a model answer, a
-  second right answer, and any dose or threshold that its source gives otherwise. Whoever writes your feedback sees
-  what was narrowed and what was taken out, and your statistics count it.
+  checker, who has the source open, writes it narrower, or it is taken out, and a card on it is held back. A dose
+  never loses its limit that way: a doubtful sentence that limits a treatment stays, for whoever writes your
+  feedback to correct. What decides an answer goes back to the author as before and is checked again: a key, a
+  question, a model answer, a second right answer, and any dose, threshold, contraindication or change of a dose
+  that its source gives otherwise. Whoever writes your feedback is told of every such sentence, with what its
+  source says, and your statistics count them.
 
 ## Page update 6.4.0
 
