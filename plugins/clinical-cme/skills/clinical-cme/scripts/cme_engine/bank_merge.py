@@ -9,14 +9,18 @@ import json
 from .claims_format import (
     CLAIM_POINT_RE,
     CLAIM_PRIVATE,
+    CLAIM_READING_DIGEST,
     CLAIMS_LIVE,
     bank_from_files,
     bank_path,
     bank_readings_path,
+    bank_text_known,
+    claim_digest_ok,
     claim_disputed_problems,
     claim_finding_problems,
     claim_line,
     claim_problems,
+    claim_reading_known,
     claim_reading_line,
     claim_reading_problems,
     claim_same_as,
@@ -54,7 +58,13 @@ BANK_OUT_SUMMED = ("id", "created", "round", "claims", "readings", "findings", "
 BANK_OUT_LISTS = ("claims", "readings", "findings", "disputed")
 # what the learner signed on their own page (#841): in a document, and in its sum, only when it holds any
 BANK_OUT_SIGNATURES = "signatures"
-BANK_OUT_FIELDS = ("kind", "checksum", BANK_OUT_SIGNATURES) + BANK_OUT_SUMMED
+# what each claim said when the round read it (#906): {claim id: its digest, claim_exact}, in a document,
+# and in its sum, only when a reading has one. Beside the readings and not in their lines: an engine
+# that does not know the field leaves the whole document waiting, where a line with a field it does not
+# know would be left out, a reading that disagrees with it, and the document called done
+BANK_OUT_WORDS = "read_words"
+BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS)
+BANK_OUT_FIELDS = ("kind", "checksum") + BANK_OUT_IF_HELD + BANK_OUT_SUMMED
 BANK_REFUSED_SIGNATURES = (
     "refused_signatures"  # beside the counts: {entry id: {"why", "reason", "claim"}}
 )
@@ -90,8 +100,7 @@ class BankFileRefused(ValueError):
 
 def bank_out_checksum(doc):
     body = {k: doc.get(k) for k in BANK_OUT_SUMMED}
-    if BANK_OUT_SIGNATURES in doc:
-        body[BANK_OUT_SIGNATURES] = doc[BANK_OUT_SIGNATURES]
+    body.update({k: doc[k] for k in BANK_OUT_IF_HELD if k in doc})
     text = json.dumps(body, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
 
@@ -106,6 +115,8 @@ def bank_out_problem(doc):
         not isinstance(doc.get("id"), str)
         or not all(isinstance(doc.get(k), list) for k in BANK_OUT_LISTS)
         or not isinstance(doc.get(BANK_OUT_SIGNATURES, []), list)
+        or not isinstance(doc.get(BANK_OUT_WORDS, {}), dict)
+        or not all(map(claim_digest_ok, doc.get(BANK_OUT_WORDS, {}).values()))
     ):
         return "not in form"
     if doc.get("checksum") != bank_out_checksum(doc):
@@ -276,7 +287,10 @@ def _merge_subtopic(files, sid, lines, counts, aside, sigs=(), refused=None, edi
     held, problems = read_bank_file(text, point=sid)
     if problems:
         raise BankFileRefused("%s %s" % (rel, problems[0].split(":", 1)[0]))
-    known, problems = read_readings_file(read_text, point=sid, own=True)
+    # a field this version does not know is passed over: the file's own lines are never written again
+    known, problems = read_readings_file(
+        bank_text_known(read_text, claim_reading_known), point=sid, own=True
+    )
     if problems:
         raise BankFileRefused("%s %s" % (read_rel, problems[0].split(":", 1)[0]))
     bank, before = bank_from_files(held, known), {c["id"]: c for c in held}
@@ -372,6 +386,13 @@ def _merge_same_fact(files, out, sids, readings, edited=()):
             )
 
 
+def _with_words(reading, doc):
+    """A reading of `doc` as the bank files it: with the digest of the words it was made on."""
+    cid = reading.get("claim")
+    digest = doc.get(BANK_OUT_WORDS, {}).get(cid) if isinstance(cid, str) else None
+    return dict(reading, **{CLAIM_READING_DIGEST: digest}) if digest else reading
+
+
 def _dispute_key(entry):
     return entry["claim"], entry["round"]
 
@@ -400,7 +421,7 @@ def bank_merge(files, doc, aside=()):
             point = line.get("point") if isinstance(line, dict) else None
             sid = claim_subtopic(point) if isinstance(point, str) else None
             if sid in by_sid:
-                by_sid[sid][n].append(line)
+                by_sid[sid][n].append(_with_words(line, doc) if kind == "readings" else line)
             else:
                 counts["refused"] += 1
     out, refused, counted, edited = {}, {}, [], set()

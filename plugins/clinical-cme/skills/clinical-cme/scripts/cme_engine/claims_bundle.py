@@ -13,6 +13,7 @@ from .claims_format import (
     BANK_FOLDER,
     BANK_READINGS_FOLDER,
     claim_known,
+    claim_reading_counts,
     claim_reading_known,
 )
 from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
@@ -23,7 +24,9 @@ from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 # by the engine for a page bank. Gzip, one JSON object a line: the header, `{"kind":
 # "claims_bundle", "v": 1, "commit": the bank's commit, "date": that commit's, "claims": n,
 # "readings": m, "sha256": of the bytes after the header line}`, then the n claims in the order
-# of their files, as the bank holds them but for `history` and `comments`, then the m readings.
+# of their files, as the bank holds them but for `history` and `comments`, then the m readings. The
+# history tells which agreeing readings were made on earlier words (claim_reading_counts, #906), so
+# those are left out with it.
 # One that did not come whole, or is not what
 # its header says, is not read: a search then says so and the round goes on without it.
 #
@@ -48,6 +51,25 @@ def claims_bundle_path(work):
 # Its header names the `place`, and one of another place is never searched (claims_search.py).
 
 
+def _bank_line_row(line):
+    """The object of a bank file's line, or None."""
+    try:
+        return json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _claims_beside(files, rel):
+    """{id: claim} of the claims file that the readings file `rel` stands beside."""
+    text = files.get(BANK_FOLDER + rel[len(BANK_READINGS_FOLDER) :]) or ""
+    rows = [_bank_line_row(line) for line in text.splitlines() if line.strip()]
+    return {
+        c["id"]: claim_known(c)
+        for c in reversed(rows)  # of one id the first, as below
+        if isinstance(c, dict) and isinstance(c.get("id"), str)
+    }
+
+
 def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
     """The bundle of a bank whose files are `files` ({path in the bank: text}) written to `path`,
     in one step: its header. Each line is cut to the fields this engine knows; one that is no claim
@@ -59,13 +81,11 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
         folder = rel.split("/", 1)[0]
         if folder not in rows:
             continue
+        beside = _claims_beside(files, rel) if folder == BANK_READINGS_FOLDER else {}
         for line in files[rel].splitlines():
             if not line.strip():
                 continue
-            try:
-                row = json.loads(line)
-            except (ValueError, RecursionError):
-                row = None
+            row = _bank_line_row(line)
             cid = (
                 row.get("id" if folder == BANK_FOLDER else "claim")
                 if isinstance(row, dict)
@@ -79,6 +99,9 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
                 row = {k: v for k, v in claim_known(row).items() if k not in BUNDLE_LEAVES_OUT}
             else:
                 row = claim_reading_known(row)
+                now = beside.get(cid, {})
+                if row.get("verdict") == "agree" and not claim_reading_counts(now, row):
+                    continue
             rows[folder].append(json.dumps(row, ensure_ascii=False) + "\n")
     body = "".join(rows[BANK_FOLDER] + rows[BANK_READINGS_FOLDER]).encode("utf-8")
     header = {

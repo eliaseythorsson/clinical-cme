@@ -41,6 +41,7 @@ from .claims_bundle import claims_bundle_path
 from .claims_format import (
     CLAIM_DISPUTED_OUTCOMES,
     CLAIM_FIELDS,
+    CLAIM_OLD_WORDS,
     CLAIM_OPTIONAL,
     CLAIMS_LIVE,
     bank_from_files,
@@ -283,9 +284,10 @@ def disputes_unfiled(work, st, bank):
 
 
 def claims_last_read(record):
-    """The date a claim was last read: its latest reading's, else its `checked` date ("" when it
-    has neither)."""
-    dates = [str(x.get("date") or "") for x in record.get("readings") or []]
+    """The date a claim was last read as it now is worded: its latest such reading's, else its
+    `checked` date ("" when it has neither)."""
+    mine = [x for x in record.get("readings") or [] if not x.get(CLAIM_OLD_WORDS)]
+    dates = [str(x.get("date") or "") for x in mine]
     return max(dates + [str(record.get("checked") or "")])
 
 
@@ -334,8 +336,10 @@ def claim_offered(c, rnd, rereads):
     if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE:
         return False
     mine = next((x for x in c["readings"] if x.get("who") == rnd), None)
-    if mine:
-        return mine.get("verdict") != "disagree"
+    if mine and mine.get("verdict") == "disagree":
+        return False
+    if mine and not mine.get(CLAIM_OLD_WORDS):
+        return True
     return c["standing"] != "contested" or c["id"] in rereads
 
 
