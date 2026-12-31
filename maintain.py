@@ -325,7 +325,7 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     # +250 (ADR 0050): the row of the composed briefs
-    ("Lookup: the work folder", ("work_folder.md",), 12500),
+    ("Lookup: the work folder", ("work_folder.md",), 12750),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: a round's waits by name", ("round_waits.md",), 3750),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
@@ -450,17 +450,17 @@ COMPOSED_LOAD = (
     (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        27500,
+        27750,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        36500,
+        37000,
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
-        21500,
+        22000,
     ),
 )
 

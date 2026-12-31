@@ -90,6 +90,10 @@ READER_LINE = re.compile(r"^(read|not allowed|refused|not reached):\s+(\S+)")
 READER_CHARS = re.compile(r"^read:\s+\S+\s+\S+\s+([0-9]{1,9})(?![0-9])(.*)$")
 READER_CUT = re.compile(r"\(cut at ([0-9]{1,9})\)")
 READER_FILE = "(to a file)"
+# with `--find` or `--section` (#927): the characters of the headings and sections printed; and a
+# page read again from the reader's own copy, which is no fetch: only what it printed is counted
+READER_PRINTED = re.compile(r"\(printed ([0-9]{1,9})\)")
+READER_KEPT = "(kept)"
 READER_OUTCOME = {
     "read": "ok",
     "not allowed": "not_allowed",
@@ -160,7 +164,16 @@ def fetch_chars(obj):
     page, cut = int(m.group(1)), READER_CUT.search(m.group(2))
     if READER_FILE in m.group(2):
         return page, None
+    printed = READER_PRINTED.search(m.group(2))
+    if printed:
+        return page, int(printed.group(1))
     return page, min(page, int(cut.group(1))) if cut else page
+
+
+def is_kept(obj):
+    """True for a line of a page read again from the reader's copy (`--keep`): no website was asked."""
+    m = READER_CHARS.match(obj["line"].strip()) if isinstance(obj.get("line"), str) else None
+    return bool(m) and READER_KEPT in m.group(2)
 
 
 def page_text_lines(folder):
@@ -171,7 +184,8 @@ def page_text_lines(folder):
 def page_text(folder, before=0):
     """How much page text the helpers that write into `folder` were given by now (#921): {"reads":
     pages read, "held": the characters they hold, "printed": those printed, "not_counted": reads
-    without both figures, in neither sum}; None when no line says of a page read. `before`: the
+    without both figures, in neither sum}; None when no line says of a page read. A page looked at
+    again from the reader's copy (is_kept) adds what was printed, and is no further read. `before`: the
     lines there when their job began, which are not theirs. Counts alone, no site."""
     lines = _read(os.path.join(folder, NETWORK_FILE)).splitlines()
     out = {"reads": 0, "held": 0, "printed": 0, "not_counted": 0}
@@ -183,16 +197,19 @@ def page_text(folder, before=0):
             continue
         if row is None or row[4] != "ok" or row[0] == "examiner":
             continue
-        out["reads"] += 1
         chars = fetch_chars(obj)
+        if is_kept(obj):
+            out["printed"] += chars[1] or 0
+            continue
+        out["reads"] += 1
         if chars is None or chars[1] is None:
             out["not_counted"] += 1
             continue
         out["held"] += chars[0]
         out["printed"] += chars[1]
-    if not out["reads"]:
+    if not out["reads"] and not out["printed"]:
         return None
-    if out["not_counted"] == out["reads"]:  # nothing known: blank, not zero
+    if out["not_counted"] and out["not_counted"] == out["reads"]:  # nothing known: blank, not zero
         return {k: out[k] for k in ("reads", "not_counted")}
     return out if out["not_counted"] else {k: v for k, v in out.items() if k != "not_counted"}
 
@@ -202,7 +219,9 @@ def read_lines(sources, chars=None):
     (text, phase, round id), in the order first met. A line that is too long, is not JSON, nests
     too deep or names no host or outcome is skipped and counted: nothing a line holds stops the
     step that takes it. `chars`, a dictionary given, is filled with the lines' characters
-    (fetch_chars), summed: {the row's key: {whether the printed ones are known: [lines, page, printed]}}."""
+    (fetch_chars), summed: {the row's key: {whether the printed ones are known: [lines, page, printed]}}.
+    A line of a page looked at again from the reader's copy (is_kept) is no fetch: it adds what was
+    printed to the fetches of its row, and none when there are none."""
     rows, skipped, seen = {}, 0, 0
     for text, phase, round_id in sources:
         for line in text.splitlines():
@@ -220,9 +239,14 @@ def read_lines(sources, chars=None):
                 skipped += 1
             else:
                 key = row + (round_id,)
-                rows[key] = rows.get(key, 0) + 1
+                kept = is_kept(obj)
+                if not kept:
+                    rows[key] = rows.get(key, 0) + 1
                 got = fetch_chars(obj) if chars is not None else None
-                if got:
+                if got and kept:
+                    n, page, printed = chars.setdefault(key, {}).get(True, (0, 0, 0))
+                    chars[key][True] = (n, page, printed + (got[1] or 0))
+                elif got:
                     known = got[1] is not None
                     n, page, printed = chars.setdefault(key, {}).get(known, (0, 0, 0))
                     chars[key][known] = (
@@ -365,8 +389,9 @@ def _take(work, info, st, today, phase, round_id, given):
         who, ph, tool, host, outcome, rid = key
         row = [token, iso(today), rid, who, ph, tool, host, outcome]
         for known in chars.get(key, {}).values():  # a row apart: its sums are of all its lines
-            net["log"].append(row + list(known))
-            n -= known[0]
+            if known[0]:
+                net["log"].append(row + list(known))
+                n -= known[0]
         if n:
             net["log"].append(row + [n])
     cut = iso(today - dt.timedelta(days=NETWORK_DAYS))

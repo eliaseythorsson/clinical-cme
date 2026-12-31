@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
 """The inversion check for the fetch gate (issue #555), the shell reader (issue #592), its
-PDF reader (issue #594), its papers by number (issue #595) and the site check (issue #596):
+PDF reader (issue #594), its papers by number (issue #595), the sections of a page (issue #927)
+and the site check (issue #596):
 every condition the gate, the reader (`scripts/fetch_source.py`), the PDF reader
 (`scripts/pdf_text.py`), the site check (`scripts/check_sites.py`) and the refused-fetch count
 (and the testing note that carries it, issue #573) rest on is inverted or removed, one at a
@@ -12,6 +13,7 @@ time, and the tests must then fail.
     python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
     python3 tests/fetch_gate_inversions.py "pdf:"     (only the PDF reader's)
     python3 tests/fetch_gate_inversions.py "papers:"  (only the papers by number)
+    python3 tests/fetch_gate_inversions.py "sections:" (only the sections of a page)
     python3 tests/fetch_gate_inversions.py "check:"   (only the site check)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
@@ -29,6 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATE = "plugins/clinical-cme/hooks/fetch_gate.py"
 SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
+SECTIONS = "plugins/clinical-cme/skills/clinical-cme/scripts/page_sections.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
 WEBSITES = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/websites.py"
@@ -556,12 +559,12 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --max-chars does not cut",
-        "        text = text[: max(0, args.max_chars)]\n",
+        "        text = text[:most]\n",
         "",
     ),
     (
         "reader: a negative --max-chars cuts from the end",
-        "        text = text[: max(0, args.max_chars)]\n",
+        "        text = text[:most]\n",
         "        text = text[: args.max_chars]\n",
     ),
     # ---- an honest read
@@ -869,8 +872,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the page is read without a deadline",
-        "        in_time(end)\n        parser.feed(body[at : at + CHUNK])",
-        "        parser.feed(body[at : at + CHUNK])",
+        "    parser = _Text(kind)\n    for at in range(0, len(body), CHUNK):\n        in_time(end)\n",
+        "    parser = _Text(kind)\n    for at in range(0, len(body), CHUNK):\n",
     ),
     (
         "reader: the deadline never passes",
@@ -1035,8 +1038,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --out is refused only after the request",
-        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        if args.out:',
-        '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        if args.out:',
+        "    why, folder = out_check(args.out, gate, env) if args.out else (None, None)\n",
+        "    why, folder = out_check(args.out, gate, env) if args.out else (None, None)\n    if why:\n        read(args.url, gate, hosts, opener)\n",
     ),
     (
         "reader: --out is written by its path, not into the open folder",
@@ -1045,8 +1048,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a pipe at the name of --out is waited for",
-        ' | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)',
-        ' | getattr(os, "O_NOFOLLOW", 0)',
+        'os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)',
+        'os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)',
     ),
     (
         "reader: --out writes into what is no plain file",
@@ -1106,8 +1109,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the opened folder is never closed",
-        "        if folder is not None:\n            os.close(folder)\n",
-        "        pass\n",
+        "    finally:\n        for fd in (folder, shelf and shelf[1]):\n",
+        "    finally:\n        for fd in (shelf and shelf[1],):\n",
     ),
     (
         "reader: the worker keeps the program alive",
@@ -1217,8 +1220,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the pdf reader is loaded for every page",
-        "        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
-        "        load_pdf()\n        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
+        "        if is_pdf(raw):\n",
+        "        load_pdf()\n        if is_pdf(raw):\n",
     ),
     (
         "reader: loading a file of the plugin leaves a cache beside it",
@@ -1228,8 +1231,8 @@ SOURCE_INVERSIONS = [
     # ---- the 2026-12-22 pass: figures kept apart, tables, formulas, bytes
     (
         "reader: a fraction read as a power",
-        "        text = _FRACTION.sub(",
-        '        text = re.compile("(?!)").sub(',
+        "    (_FRACTION, lambda m:",
+        '    (re.compile("(?!)"), lambda m:',
     ),
     (
         "reader: the whole number runs into its fraction",
@@ -1243,8 +1246,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: two figures that touch are one number",
-        '_BETWEEN.sub(" ", ',
-        '_BETWEEN.sub("", ',
+        '(_BETWEEN, lambda m: " ")',
+        '(_BETWEEN, lambda m: "")',
     ),
     (
         "reader: a dose of .5 runs into a note's number",
@@ -1273,8 +1276,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: brackets round one sign",
-        '_ONE_SIGN.sub(_EDGE + r"\\1" + _EDGE, text)',
-        "text",
+        "    (_ONE_SIGN, lambda m: _EDGE + m[1] + _EDGE),\n",
+        "",
     ),
     (
         "reader: a root is not shown",
@@ -1368,7 +1371,7 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a long cell makes a row",
-        "                if len(text) > CELL_LONG:\n                    return None\n",
+        "                if self.shown_length(text) > CELL_LONG:\n                    return None\n",
         "",
     ),
     (
@@ -1504,7 +1507,7 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: bold struck out ends with its paragraph",
-        "        if self.tag in _GO_ON:",
+        "        if self.goes_on:",
         "        if False:",
     ),
     (
@@ -1559,8 +1562,8 @@ PAPER_INVERSIONS = [
     # ---- the forms and their rules
     (
         "papers: a form read as an address",
-        "        code, line, text = find(args.url, gate, hosts, opener)",
-        "        code, line, text = read(args.url, gate, hosts, opener)",
+        "    code, line, text = find(args.url, gate, hosts, opener)",
+        "    code, line, text = read(args.url, gate, hosts, opener)",
     ),
     (
         "papers: an address read as a form",
@@ -3932,6 +3935,669 @@ NOTE_INVERSIONS = [
 ]
 
 
+# The sections of a page (issue #927): conditions of `scripts/page_sections.py`, then those of the
+# reader that keep a page and mark its headings, places and links.
+SECTION_INVERSIONS = [
+    (
+        "sections: a passage parts a table",
+        "            if self.size(first, last) <= WHOLE:\n                yield first",
+        "            if self.size(first, last) <= 0:\n                yield first",
+    ),
+    (
+        "sections: a table that goes on has no head",
+        "        kept += range(first, min(head + 1, piece.first))\n",
+        "",
+    ),
+    (
+        "sections: a table that goes on has no lines before it",
+        "        kept = [row for row in range(first - 3, first) if row >= unit.first]\n",
+        "        kept = []\n",
+    ),
+    (
+        "sections: a table that goes on has no group",
+        "        kept += groups[-1:]\n",
+        "",
+    ),
+    (
+        "sections: a cell from above is not given",
+        "            for row in reversed(rows) if cell == T.ABOVE else ():",
+        "            for row in ():",
+    ),
+    (
+        "sections: a table's head is its first rows whatever it says",
+        "                self.table[1] = len(self.lines) - 1",
+        "                self.table[1] = None",
+    ),
+    (
+        "sections: linked notes are left out",
+        "            out.notes[(start, end) if table or listed else self.whole_note(start, end, most)] = 1",
+        "            pass",
+    ),
+    (
+        "sections: notes told by a sign are left out",
+        "            out.notes.setdefault(span, several if several > 1 or sure else 0)",
+        "            pass",
+    ),
+    (
+        "sections: several notes of one sign are one",
+        "        for line, sure in away:\n",
+        "        for line, sure in away[:1]:\n",
+    ),
+    (
+        "sections: several notes are not said to be",
+        '            which if several > 1 else "",',
+        '            "",',
+    ),
+    (
+        "sections: many notes of one sign are not named",
+        "            out.others.update((self.at[line], True) for line, _sure in away)\n            return",
+        "            return",
+    ),
+    (
+        "sections: a sign without a note is not said to be",
+        "            (out.doubt if own else out.unsigned)[sign] = where\n",
+        "            out.doubt.update({sign: where} if own else {})\n",
+    ),
+    (
+        "sections: a power is a sign without a note",
+        "        return sorted(sign for sign in out if not is_power(shape(sign[1]), *sign[2:]))",
+        "        return sorted(out)",
+    ),
+    (
+        "sections: two letters are one sign",
+        "        if apart and any(",
+        "        if False and any(",
+    ),
+    (
+        "sections: a range of signs is its ends",
+        "            if 0 < last - first < 20:",
+        "            if False:",
+    ),
+    (
+        "sections: notes in one line are the first alone",
+        '            if lead.style in ("^", "*"):  # `^a Not',
+        "            if False:  # `^a Not",
+    ),
+    (
+        "sections: a note that holds its sign alone is its words",
+        "        while end < last and end - start < 3:",
+        "        while False:",
+    ),
+    (
+        "sections: references are followed",
+        "        if listed and (heading or _PAPER.search(text)):",
+        "        if False:",
+    ),
+    (
+        "sections: references are not named",
+        "            out.cites[self.at[start]] = True\n            return",
+        "            return",
+    ),
+    (
+        "sections: a heading that begins as references do is one",
+        'r"|citations|cited literature)(?:\\s*\\(\\d+\\))?\\W*\\Z",',
+        'r"|citations|cited literature)\\b",',
+    ),
+    (
+        "sections: a linked table is only named",
+        "        if heading and _SHOWN.match(unit.title):",
+        "        if False:",
+    ),
+    (
+        "sections: a linked section is not named",
+        "            out.others[self.at[start]] = True",
+        "            pass",
+    ),
+    (
+        "sections: the next section of notes is left out",
+        "                if size <= AROUND:\n                    self.add(at)",
+        "                if size <= AROUND:\n                    pass",
+    ),
+    (
+        "sections: another section's notes are taken",
+        "        found = [at for at in self.noted if around.issuperset(self.above[at])]",
+        "        found = list(self.noted)",
+    ),
+    (
+        "sections: the first passage is left out",
+        "                    printed.add(sections.of[piece.unit][0])",
+        "                    pass",
+    ),
+    (
+        "sections: the passages beside are left out",
+        "            for number in sections.beside(hit):\n                self.add(number)",
+        "            pass",
+    ),
+    (
+        "sections: the other passages are not named",
+        "                rest.update((n, True) for n in sections.of[at])",
+        "                pass",
+    ),
+    (
+        "sections: a short section comes alone",
+        "            near, rest = sections.siblings(hit)",
+        "            near, rest = [], []",
+    ),
+    (
+        "sections: the sections beside a short one are not named",
+        "            self.others.update((number, True) for number in rest)",
+        "            pass",
+    ),
+    (
+        "sections: a long section comes with those beside it",
+        " or self.size(piece.first, piece.last) > SMALL:",
+        ":",
+    ),
+    (
+        "sections: a short section comes with a long heading's all",
+        "            if size > AROUND:\n",
+        "            if False:\n",
+    ),
+    (
+        "sections: subsections are left out",
+        "                if along:\n                    self.add(number)",
+        "                if along:\n                    pass",
+    ),
+    (
+        "sections: subsections too long to come along are not named",
+        "                if along:\n                    self.add(number)\n                else:\n                    self.left[number] = True",
+        "                if along:\n                    self.add(number)",
+    ),
+    (
+        "sections: the lines under the headings above are left out",
+        "                    self.add(number, over=True)",
+        "                    pass",
+    ),
+    (
+        "sections: what has no room is not named",
+        "            self.left[number] = True\n            return False",
+        "            return False",
+    ),
+    (
+        "sections: a section after a box is the box's",
+        "        if not sure or len(self.lines) - now.first < 2:",
+        "        if True:",
+    ),
+    (
+        "sections: a heading alone in its element loses its text",
+        "        if not sure or len(self.lines) - now.first < 2:",
+        "        if not sure:",
+    ),
+    (
+        "sections: the rest of a section after a box is left out",
+        "                if len(sections.of[at]) == 1:\n                    self.add(",
+        "                if False:\n                    self.add(",
+    ),
+    (
+        "sections: a section that may hold another's rest is not named",
+        "                outer.rest.append(inner)",
+        "                pass",
+    ),
+    (
+        "sections: a box is no part of the section it stands in",
+        "                if unit.under is not None:",
+        "                if False:",
+    ),
+    (
+        "sections: what is struck out ends with the line",
+        "        if self.open_at[first]:\n            text = ",
+        "        if False:\n            text = ",
+    ),
+    (
+        "sections: a heading struck out is not said to be",
+        '        struck = "(struck out) " if title and self.open_at[self.units[at].first] else ""',
+        '        struck = ""',
+    ),
+    (
+        "sections: what is struck out does not say that it goes on",
+        "        if self.open_at[last + 1]:",
+        "        if False:",
+    ),
+    (
+        "sections: a sign in a long paragraph is of its first line",
+        "                    end += len(word[0]) + (1 if end else 0)",
+        "                    end = 0",
+    ),
+    (
+        "sections: a section longer than a passage is cut",
+        "        whole = WHOLE if unit.headed or self.pdf else PASSAGE",
+        "        whole = PASSAGE // 40",
+    ),
+    (
+        "sections: what has no room is printed",
+        "        if len(text) + 2 > self.room:\n            return False\n",
+        "",
+    ),
+    (
+        "sections: words of several sections are found in one",
+        "                if not all(word.within(over) for word in missing):\n                    continue\n",
+        "",
+    ),
+    (
+        "sections: words of the headings above do not count",
+        "                if not all(word.within(over) for word in missing):\n",
+        "                if True:\n",
+    ),
+    (
+        "sections: words of the headings above are enough",
+        "            if not any(here):\n                continue\n",
+        "",
+    ),
+    (
+        "sections: a number is found in a longer one",
+        '    after = r"(?!\\d)(?![.,]\\d)" if word[-1].isdigit() else ""',
+        '    after = ""',
+    ),
+    (
+        "sections: a number is found behind a point",
+        '        before += r"(?<!\\d[.,])"',
+        "        pass",
+    ),
+    (
+        "sections: a word is found inside another",
+        '    before = r"(?<![^\\W_])" if word[0].isalnum() else ""',
+        '    before = ""',
+    ),
+    (
+        "sections: a word parted by a dash is not found",
+        "        return bool(self.joined and self.joined.search(joined))",
+        "        return False",
+    ),
+    (
+        "sections: a search that failed is said of the page",
+        '        ". This does not show that the page lacks the fact: it may use other words, another "',
+        '        ". The page lacks the fact: it does not use other words, another "',
+    ),
+    (
+        "sections: a page read in part is not said to be",
+        "    if part:\n",
+        "    if False:\n",
+    ),
+    (
+        "sections: a fault in the markup costs the page",
+        "        except Exception:  # noqa: BLE001 - a fault in the markup costs the headings, not the page\n            pass",
+        "        except ZeroDivisionError:\n            pass",
+    ),
+    (
+        "sections: a page without text is not said to be",
+        ' or ["[page %d shows no text]" % number]',
+        "",
+    ),
+    (
+        "sections: a line of the section's own list is its note",
+        "        if at and any(sure and line > max(at) for line, sure in own):",
+        "        if at and own:",
+    ),
+    (
+        "sections: one of a list with a star before each is a note",
+        "                lead.sure = False  # one of a list",
+        "                lead.sure = True  # one of a list",
+    ),
+    (
+        "sections: a row of a table that begins with a sign is its note",
+        "            if lead.row or self.is_references(number):",
+        "            if self.is_references(number):",
+    ),
+    (
+        "sections: a line before the sign is its note",
+        "any(sure and line > max(at) for",
+        "any(sure for",
+    ),
+    (
+        "sections: a note that is not sure is not said to be",
+        "        if several > 1 or not away[0][1]:",
+        "        if False:",
+    ),
+    (
+        "sections: a line of a list is surely the note",
+        '            "a note" if several else "perhaps a note",',
+        '            "a note",',
+    ),
+    (
+        "sections: a number taken for a reference is not said to be",
+        "                out.maybe[sign] = True\n",
+        "                pass\n",
+    ),
+    (
+        "sections: a link taken for a reference is not said to be",
+        "            out.maybe.update((sign, True) for sign in signs)\n",
+        "",
+    ),
+    (
+        "sections: a limit among the references is one of them",
+        " and dated and not _LIMIT.search(plain(text)):",
+        " and dated:",
+    ),
+    (
+        "sections: a paragraph among the references is one of them",
+        "        if listed and item and dated",
+        "        if listed and dated",
+    ),
+    (
+        "sections: any figure after a unit is a power",
+        '    if text in ("2", "3") and _SQUARED.search(before):',
+        "    if text.isdigit() and _SQUARED.search(before):",
+    ),
+    (
+        "sections: a figure after hours is a power",
+        "[cdkmn\\u00b5\\u03bc]?m|s|sec|[rRI",
+        "[cdkmn\\u00b5\\u03bc]?m|s|sec|h|[rRI",
+    ),
+    (
+        "sections: any figure after 10 is a power",
+        "    return bool(_TIMES.search(before) or _COUNTED.match(after))",
+        "    return True",
+    ),
+    (
+        "sections: a charge is a sign without a note",
+        "        return bool(_CHEMICAL.search(before))",
+        "        return False",
+    ),
+    (
+        "sections: a raised letter of Unicode is none",
+        "    return text if text.isascii() else _HIGH_RUN.sub(high, text)",
+        "    return text",
+    ),
+    (
+        "sections: another form of a star is none",
+        "    text = _SAME_ONE.sub(lambda found: _SAME[found[0]], text)\n",
+        "",
+    ),
+    (
+        "sections: a sign that is not known is dropped",
+        '(?![0-9a-zA-Z])|[^\\s^|\\0]{1,12})" % (_ITEM, _ITEM)',
+        '(?![0-9a-zA-Z]))" % (_ITEM, _ITEM)',
+    ),
+    (
+        "sections: words that are raised are many signs",
+        "        return [text[:20]]",
+        "        pass",
+    ),
+    (
+        "sections: a linked sign settles the same sign without a link",
+        "                before, after = text[:at], text[at + len(shown) :]\n                text = before",
+        '                before, after = text[:at], text[at + len(shown) :].replace(shown, "")\n                text = before',
+    ),
+    (
+        "sections: the sign of a heading above is not followed",
+        "        for head in heads:",
+        "        for head in ():",
+    ),
+    (
+        "sections: a section's note is that of the heading above",
+        "        points = self.sections.points(spans)\n        for head in heads:",
+        "        points = self.sections.points(spans + heads)\n        for head in ():",
+    ),
+    (
+        "sections: a heading that is cut is not said to be",
+        '(title[:most].rstrip() + "..." if len(title) > most else title)',
+        "title[:most]",
+    ),
+    (
+        "sections: a heading above that is cut is not named",
+        "            if len(sections.units[up].title) > NAME:",
+        "            if False:",
+    ),
+    (
+        "sections: headings further above are not said to be there",
+        '["..."] * (len(path) > 5)',
+        "[]",
+    ),
+    (
+        "sections: a note ends where a list in it begins",
+        "            if end + 1 in self.list_end:",
+        "            if False:",
+    ),
+    (
+        "sections: a note ends with its line",
+        "            elif end + 1 in self.breaks or",
+        "            elif",
+    ),
+    (
+        "sections: a note in an item of a list is its first line",
+        "        end = max(end, min(self.item_end.get(start, end), last))\n",
+        "",
+    ),
+    (
+        "sections: the next note is a part of this one",
+        "            if new and lead and self.follows(lead, new):",
+        "            if False:",
+    ),
+    (
+        "sections: a list in a note is the next note",
+        "            if new and lead and self.follows(lead, new):",
+        "            if new:",
+    ),
+    (
+        "sections: a note in broken lines is its first",
+        "self.wrapped and end - start < 4",
+        "False",
+    ),
+    (
+        "sections: a note that is cut is not said to be",
+        "        if (first, last) in sections.cut_notes:",
+        "        if False:",
+    ),
+    (
+        "sections: the section of a note is not named",
+        "        self.others[at] = True  # what else its section says\n",
+        "",
+    ),
+    (
+        "sections: two frames in a row break the chain",
+        "for unit in self.before_it(outer)]",
+        "for unit in [outer]]",
+    ),
+    (
+        "sections: a box after a frame breaks the chain",
+        "        for unit in self.before_it(outer)[1:]:",
+        "        for unit in ():",
+    ),
+    (
+        "sections: the other sections are not named",
+        '; the rest is section " + numbers(rest, most) if rest else ""',
+        '" if rest else ""',
+    ),
+    (
+        "sections: headings not listed are not named",
+        ' are not listed here: section %s]"\n',
+        ' are not listed here%.0s]"\n',
+    ),
+    (
+        "sections: limits elsewhere are not quoted",
+        "        end.insert(0, limits.text(min(quotes, limit - used)))",
+        "        pass",
+    ),
+    (
+        "sections: a kidney is no limit",
+        "limit, about = _LIMIT.search(low), _ABOUT.search(low)",
+        "limit, about = _LIMIT.search(low), None",
+    ),
+    (
+        "sections: what stands under Contraindications is no limit",
+        "        if not (limit or about) and topic is None or not",
+        "        if not (limit or about) or not",
+    ),
+    (
+        "sections: a heading that is a limit is not quoted",
+        "            text, topic = unit.title, None\n",
+        "            return None\n",
+    ),
+    (
+        "sections: limits on another drug are quoted first",
+        "            order = (-self.shared(line), weak,",
+        "            order = (0, weak,",
+    ),
+    (
+        "sections: limits there is no room for are not named",
+        '        if rest:\n            out.append(\n                "[The room',
+        '        if False:\n            out.append(\n                "[The room',
+    ),
+    (
+        "sections: a struck limit is one in force",
+        '            struck = "(struck out) " if self.sections.open_at[line] else ""',
+        '            struck = ""',
+    ),
+    (
+        "sections: a cut limit does not say how many more there are",
+        '    return out + (" (%d more in this line)" % more if more else "")',
+        "    return out",
+    ),
+    (
+        "sections: a quoted line is not said to be cut",
+        '    out += " ..." * (last < len(parts) - 1 and not out.endswith("..."))\n',
+        "",
+    ),
+    (
+        "sections: a limit among the references is not quoted",
+        "        if sections.is_references(line) and (",
+        "        if sections.is_references(line) or (",
+    ),
+    (
+        "sections: references are quoted as limits",
+        "        if sections.is_references(line) and (",
+        "        if False and (",
+    ),
+    (
+        "sections: a limit does not say whose it is",
+        "        path = (sections.above[at] + [at])[-2:]",
+        "        path = [at]",
+    ),
+    (
+        "sections: a sentence in broken lines is quoted to the line's end",
+        '                text += " " + more\n',
+        "                break\n",
+    ),
+    (
+        "sections: a line is quoted as often as it stands there",
+        "            if (title, text) in seen:",
+        "            if False:",
+    ),
+    (
+        "sections: a page printed whole does not say which sign has no note",
+        "        printed.unsigned = {",
+        "        printed.others = {",
+    ),
+]
+KEPT_INVERSIONS = [
+    (
+        "sections: a heading in a cell parts a table",
+        '            out.append(_HEAD_MARK.sub("", part))',
+        "            out.append(part)",
+    ),
+    (
+        "sections: a deletion without an end goes on for ever",
+        "        self.end_strike(self.deleted.pop()[1])",
+        "        self.deleted.pop()",
+    ),
+    (
+        "sections: a link that is a sign alone is looked up as a sign too",
+        "        elif _LINK_SIGN.match(text) and not given:",
+        "        elif False:",
+    ),
+    (
+        "sections: a box ends nowhere",
+        '        if len(self.heads) > heads and self.put(HEAD, self.heads, ["back", now, sure]) and sure:',
+        "        if False:",
+    ),
+    (
+        "sections: a heading in a box ends the section around it",
+        "        for name, _heads, now in reversed(self.holders[-50:]):",
+        "        for name, _heads, now in ():",
+    ),
+    (
+        "sections: a damaged kept page is shown",
+        '        return kept if kept["sum"] == kept_sum(kept) else None',
+        "        return kept",
+    ),
+    (
+        "sections: the host of a kept page is not judged again",
+        '        if kept and gate.judge("https://%s/" % host_in(kept["line"]), hosts)[0]:',
+        "        if kept:",
+    ),
+    (
+        "sections: a kept page of a refused address is shown",
+        "    return gate.judge(asked, hosts)[0] if form is None else form[1] is not None",
+        "    return True",
+    ),
+    (
+        "sections: a kept page of any age is shown",
+        '        if not 0 <= now - kept["at"] < KEPT_HOURS * 3600 or not',
+        "        if not",
+    ),
+    (
+        "sections: a kept page of another address is shown",
+        ' or kept["asked"] != asked:',
+        ":",
+    ),
+    (
+        "sections: a kept page of another form is shown",
+        '        if kept["form"] != KEPT_FORM or kept',
+        "        if kept",
+    ),
+    (
+        "sections: any line of a kept page is printed",
+        ' or not KEPT_LINE.match(kept["line"]):',
+        ":",
+    ),
+    (
+        "sections: a kept page is asked for all the same",
+        "        if kept and gate.judge(",
+        "        if False and gate.judge(",
+    ),
+    (
+        "sections: a kept page is not said to be kept",
+        'kept["line"] + " (kept)"',
+        'kept["line"]',
+    ),
+    (
+        "sections: --keep is judged by nobody",
+        "        why = out_refusal(path, gate, env)\n        if not why and not os.path.lexists(folder):",
+        "        why = None\n        if not why and not os.path.lexists(folder):",
+    ),
+    (
+        "sections: a sign parts a number",
+        '    return settled_round_marks("".join(parser.parts)), parser.heads',
+        '    return settled("".join(parser.parts)), parser.heads',
+    ),
+    (
+        "sections: a line of signs alone is a line of its cell",
+        '            text += "; " + line if shown and any_shown else line',
+        '            text += "; " + line if text else line',
+    ),
+    (
+        "sections: --out and --find together",
+        "        if args.out and (args.find or args.section):",
+        "        if False:",
+    ),
+    (
+        "sections: any link is a sign",
+        '            self.put(REF, self.refs, ["sup", sign if here else "", targets, text])',
+        '            self.put(REF, self.refs, ["sup", sign, targets, text])',
+    ),
+    (
+        "sections: a link in a raised part is a sign without a link",
+        "            self.raised[-1][2].append((start, len(self.parts), sign, targets))",
+        "            pass",
+    ),
+    (
+        "sections: a raised part in a link is two signs",
+        "            self.around[-1][4] = True",
+        "            pass",
+    ),
+    (
+        "sections: lists and new lines are not marked",
+        "_PARTS.get(name)):",
+        "None):",
+    ),
+    (
+        "sections: an item of a list of references is none",
+        '        item = bool(self.held.get("li")) or',
+        "        item = False or",
+    ),
+]
+
+
 # The site check (issue #596). Each is one condition of `scripts/check_sites.py`.
 CHECK_INVERSIONS = [
     (
@@ -4221,6 +4887,8 @@ def main():
         source = ["tests/test_fetch_source.py", "tests/test_fetch_papers.py"]
         open_ += run(copy, SOURCE, SOURCE_INVERSIONS, source)
         open_ += run(copy, SOURCE, PAPER_INVERSIONS, source[::-1])
+        open_ += run(copy, SECTIONS, SECTION_INVERSIONS, ["tests/test_page_sections.py"])
+        open_ += run(copy, SOURCE, KEPT_INVERSIONS, ["tests/test_page_sections.py"])
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
@@ -4232,6 +4900,8 @@ def main():
         GATE_INVERSIONS
         + SOURCE_INVERSIONS
         + PAPER_INVERSIONS
+        + SECTION_INVERSIONS
+        + KEPT_INVERSIONS
         + PDF_INVERSIONS
         + COUNT_INVERSIONS
         + NOTE_INVERSIONS

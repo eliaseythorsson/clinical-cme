@@ -1079,7 +1079,11 @@ READER = os.path.join(SKILL, "scripts", "fetch_source.py")
 # `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
     " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
-    " title:words>'` (the address in single quotes; --out FILE for a PDF); its first line is the"
+    " title:words>' --keep %s --find '<words>'` (the address in single quotes; --find up to"
+    " six times in one call, for as many points): it prints the page's headings and, whole, each section that holds the"
+    " words. Read on, with no new request, by the same call with --section <N> of the headings,"
+    " other words, or no --find at all: then the whole page (a long one or a PDF with --out FILE,"
+    " and read the file). Its first line is the"
     " outcome. Its `no gate:` means the skill runs outside its plugin: then read with WebFetch"
     ' as before. Each read: append one JSON line to %s, {"who": "%s", "line": <that first line>}'
     ' (by WebFetch: {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
@@ -1089,8 +1093,16 @@ NETWORK_LOG = (
 
 def network_log(folder, who):
     """The reader's and the network log's clause of a fetching helper's brief: its file in
-    `folder`."""
-    return NETWORK_LOG % (shell_quote(READER), os.path.join(folder, "network.jsonl"), who, who)
+    `folder`, and the folder there that keeps the pages it read (#927). Each role has its own: a
+    checker asks the website itself and never reads the author's copy (ADR 0031)."""
+    keep = shell_quote(os.path.join(folder, "pages_" + who))
+    return NETWORK_LOG % (
+        shell_quote(READER),
+        keep,
+        os.path.join(folder, "network.jsonl"),
+        who,
+        who,
+    )
 
 
 def author_brief(flags):
