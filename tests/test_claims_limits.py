@@ -154,11 +154,11 @@ def test_each_action_of_one_line_is_looked_for_on_its_own(w):
         say("a%d" % i, "In velkaritis, dranol %d mg is not recommended." % i, point=OWN)
         for i in range(1, 9)
     ]
-    put(w, crowd + twin_claims(), dict(SUBJECTS, dranol={}))
+    put(w, crowd + twin_claims()[2:], dict(SUBJECTS, dranol={}))
     out = ask(w, "Give dranol and measure torvin")
     assert out["searches"][0]["looked_for"] == ["dranol", TEST]
     got = given(out)
-    assert len(got) == 5 and {NOT_NEEDED, NOT_FOLLOWED} & set(got) and any("a" in x for x in got)
+    assert len(got) == 5 and NOT_FOLLOWED in got and got[0].startswith("a")
     assert given(ask(w, "Measure torvin and give dranol"))  # and in the other order
     assert {c["limits"]["on"] for c in out["searches"][0]["claims"]} == {"dranol", TEST}
 
@@ -331,6 +331,106 @@ def test_the_labels_the_search_knows_by_name_are_in_the_shipped_list():
     # and the endings alone do not tell those that are given by name
     told = [x for x in cme._CONDITIONS_TOO if cme._CONDITION_LABEL_RE.search(x)]
     assert [x for x in told if not cme._ACTION_LABEL_RE.search(x)] == []
+
+
+def found(w, demand, *rows, sub=OWN):
+    """{id: how near the case} of the claims among `rows` that limit `demand`, best first, read with
+    the shipped list; and how many limit it in other patients only."""
+    put(w, [say(cid, text, point=point) for cid, point, text in rows])
+    one = ask(w, demand, sub=sub, shipped=True)["searches"][0]
+    return {c["id"]: c["limits"]["near"] for c in one["claims"]}, one.get("other_patients", 0)
+
+
+def test_a_general_word_alone_limits_only_as_such_and_in_the_cases_own_patients(w):
+    """`Ultrasound of the inferior vena cava` in a case of endocarditis."""
+    got, _ = found(
+        w,
+        "Ultrasound of the inferior vena cava",
+        ("such", "CARD-12b", "Ultrasound is not needed in endocarditis."),
+        ("other", "CARD-12b", "Liver ultrasound is not needed in endocarditis."),
+        ("weak", "CARD-12b", "Ultrasound may be considered in endocarditis."),
+        ("topic", "CARD-12b", "Ultrasound is not needed before a splinter is taken out."),
+        (
+            "this",
+            "CARD-12c",
+            "Ultrasound of the inferior vena cava is not useful in endocarditis.",
+        ),
+        sub="CARD-12a",
+    )
+    assert list(got) == ["this", "such"]
+
+
+def test_what_is_said_of_all_imaging_limits_one_kind_only_in_the_cases_own_patients(w):
+    got, _ = found(
+        w,
+        "Lung ultrasound",
+        ("near", "CARD-12b", "Imaging is not needed in endocarditis."),
+        ("weak", "CARD-12b", "Imaging may be considered in endocarditis."),
+        ("topic", "CARD-12b", "Imaging is not needed on a cold day."),
+        ("far", "RENAL-01a", "Imaging is not needed on a cold day."),
+        sub="CARD-12a",
+    )
+    assert list(got) == ["near"]
+
+
+def test_a_claim_on_other_patients_is_counted_unless_it_shares_more_of_the_demand(w):
+    gout = "%s is not needed in gout."
+    rows = [("a", "RHEUM-01a", gout % "Dranol")]
+    assert found(w, "Give dranol", *rows) == ({}, 1)
+    rows = [("a", "RHEUM-01a", gout % "Ultrasound of the inferior vena cava")]
+    assert found(w, "Ultrasound of the inferior vena cava", *rows) == ({"a": "elsewhere"}, 0)
+    rows = [
+        ("a", "RHEUM-01a", gout % "CT of the head")
+    ]  # the head says which CT, not which patient
+    assert found(w, "CT of the head", *rows) == ({}, 1)
+    # unless the demand says that the patient has it
+    rows = [("a", "RHEUM-01a", gout % "Dranol")]
+    assert found(w, "Give dranol for the gout", *rows) == ({"a": "this condition"}, 0)
+    # given for one thing asked for, it is not counted for the other
+    rows = [("a", "RHEUM-01a", gout.replace("is", "are") % "Ultrasound and furosemide")]
+    assert found(w, "Ultrasound and furosemide", *rows) == ({"a": "elsewhere"}, 0)
+
+
+def test_a_class_limits_its_drug_near_the_case_and_a_use_of_the_class_does_too(w):
+    got, _ = found(
+        w,
+        "Give amoxicillin",
+        ("near", "CARD-01b", "Antibiotics are not needed on a cold day."),
+        ("use", "CARD-01b", "Antibiotic prophylaxis is not needed in the rain."),
+        ("run", "CARD-01b", "Antibiotic stewardship is not needed in the rain."),  # another thing
+        ("far", "RENAL-01a", "Antibiotics are not needed in the wind."),
+    )
+    assert set(got) == {"near", "use"}
+
+
+def test_what_is_nearest_the_thing_asked_for_comes_first(w):
+    """The drug before its class, the action before its circumstances; the ids say otherwise."""
+    subjects = dict(SUBJECTS, dranol={"broader": ["dranide"]}, dranide={"also": ["dranides"]})
+    rows = [
+        say("a", "Dranides are not needed on a cold day.", point=OWN),
+        say("b", "Dranol is not needed on a cold day.", point=OWN),
+    ]
+    put(w, rows, subjects)
+    assert given(ask(w, "Give dranol")) == ["b", "a"]
+    rows[0] = say("a", "Torvin is not needed on a cold day.", point=OWN)
+    put(w, rows, subjects)
+    assert given(ask(w, "Give dranol after the torvin")) == ["b", "a"]
+    # one claim on both is given once, for what it says of the very drug
+    both = "Dranol may be considered in velkaritis: no other drug and no torvin is needed."
+    put(w, [say("c", both, point=OWN)], subjects)
+    one = ask(w, "Give dranol and measure torvin")["searches"][0]
+    assert one["found"] == 1 == len(one["claims"])
+    out = ask(w, "Give dranol", shipped=True)["searches"][0]["claims"]
+    assert [c["limits"]["says"] for c in out] == ["may be considered"]
+
+
+def test_the_best_claim_is_read_however_many_there_are(w):
+    rows = [
+        say("t%03d" % i, "Torvin is not needed on day %d." % i, point="ID-01a") for i in range(450)
+    ]
+    rows += [say("zz", "Torvin is not needed at night.", "checked", OWN, tier=3)]
+    put(w, rows)
+    assert given(ask(w, "Measure torvin"))[0] == "zz"
 
 
 def test_the_name_of_an_abbreviation_or_of_another_word_is_not_the_subject(w):
