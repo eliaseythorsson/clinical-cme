@@ -239,6 +239,7 @@ CARD_CLAIM_FIELDS = (
     "id",
     "point",
     "kind",
+    "type",  # the kind of document it comes from (#800), for the Signing view
     "tier",
     "standing",
     "statement",
