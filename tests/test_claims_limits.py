@@ -214,6 +214,40 @@ def test_a_general_word_is_bound_to_what_the_demand_says_beside_it(w, demand, on
     assert given(ask(w, demand, shipped=True)) == ["on"]
 
 
+def test_the_shipped_list_is_sorted_into_what_a_patient_has_and_what_is_done(w):
+    """A test is an action though its label ends as a disease's may (`x-ray`), and one filed under a
+    disease too (enteroscopy, under obscure bleeding); a disease is none (`rhabdomyolysis`)."""
+    rows = [
+        say("x", "An X-ray of the back is not needed on a cold day.", point="RENAL-07a"),
+        say("e", "Enteroscopy is not needed on a cold day.", point="RENAL-07a"),
+        say("r", "Rhabdomyolysis is not a reason for a warm bath.", point="RENAL-07a"),
+    ]
+    put(w, rows)
+    demands = ("X-ray of the back", "Enteroscopy", "Say that this is rhabdomyolysis")
+    out = ask(w, *demands, sub="RENAL-07a", shipped=True)["searches"]
+    assert [[c["id"] for c in one["claims"]] for one in out] == [["x"], ["e"], []]
+    assert out[2]["condition"] == ["rhabdomyolysis"] and not out[2]["looked_for"]
+
+
+def test_the_labels_the_search_knows_by_name_are_in_the_shipped_list():
+    """Renamed there, they would be forgotten here without a word."""
+    subjects = cme.subject_list()
+    named = set().union(
+        cme.LIMIT_GENERAL,
+        cme.LIMIT_WIDE,
+        cme.LIMIT_MANNER,
+        cme.LIMIT_BARE,
+        cme._NO_CLASS,
+        cme._CONDITIONS_TOO,
+        cme._MORE_NAMES,
+        cme._GENERAL_VERBS.values(),
+    )
+    assert sorted(named - set(subjects)) == []
+    # and the endings alone do not tell those that are given by name
+    told = [x for x in cme._CONDITIONS_TOO if cme._CONDITION_LABEL_RE.search(x)]
+    assert [x for x in told if not cme._ACTION_LABEL_RE.search(x)] == []
+
+
 def test_the_name_of_an_abbreviation_or_of_another_word_is_not_the_subject(w):
     """`does` was read as DES, `embolic` as embolisation."""
     rows = [
@@ -317,6 +351,8 @@ The society prefers rest to {} in the old.
 {} is less likely to succeed in the old.
 A drug other than {} should be used.
 Rest is used when the fever lasts, and {} is not recommended.
+{} needs no routine monitoring.
+{} helps little in the first days.
 """.strip().split("\n")
 
 NOT_LIMITING = """
