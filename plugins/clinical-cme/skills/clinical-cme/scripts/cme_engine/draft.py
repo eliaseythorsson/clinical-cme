@@ -81,9 +81,9 @@ LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat|piece)\
 # words, its order and its `repeat` lines are those of one message. A `piece` line only says where it
 # is cut to be sent as it is written (`turn --sent --piece`); the log's copy is the pieces joined.
 PIECE_RE = re.compile(r"^<!-- piece: (.+) -->\n", re.M)
-PIECE_CASE = "the case step by step"
-PIECE_POINTS = "the case's points"
-PIECE_CLOSING = "the closing parts"
+PIECE_CASE = "case-steps"  # the names `--piece` takes; a question's is its key id
+PIECE_POINTS = "case-points"
+PIECE_CLOSING = "closing"
 
 
 def piece_line(name):

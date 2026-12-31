@@ -79,7 +79,7 @@ def advance(t, out, files_, case_answer=STAGE1):
         return t.turn()
     if nxt.get("then") == "turn --sent --printed":  # `present`'s text alone (#714)
         return t.turn("--sent", "--printed", input="")
-    if nxt.get("then") in ("turn --sent", "turn --sent --piece"):  # in one message, either way
+    if str(nxt.get("then")).startswith("turn --sent"):  # in one message, a piece named or not
         if p == "questions_feedback":
             return t.turn("--sent", input=FEEDBACK_Q + "\n\n" + nxt["present"])
         if p == "closed":
@@ -583,12 +583,14 @@ def test_a_dispute_before_the_final_feedback_goes_out_files_its_reply_first(tmp_
     assert (
         out["filed"] == "sent:dispute"
         and out["phase"] == "feedback"
-        and out["next"]["then"] == "turn --sent --piece"  # the first of its pieces (#928)
+        and out["next"]["then"]
+        == "turn --sent --piece case-steps"  # the first of its pieces (#928)
     )
-    out = t.turn("--sent", input=FEEDBACK)
+    feedback = final_feedback(t)
+    out = t.turn("--sent", input=feedback)
     assert out["filed"] == "sent:feedback"
     with open(t.p("feedback.md"), encoding="utf-8") as fh:
-        assert fh.read() == FEEDBACK
+        assert fh.read() == feedback
 
 
 # ---------------------------------------------------------------- card request
@@ -948,7 +950,7 @@ def test_a_reply_sent_with_the_final_feedback_can_be_filed_as_the_feedback_too(t
     t = learner(tmp_path, "questions_unfolding")
     reach(t, "feedback")
     t.turn("--label", "dispute", input=TEXT["dispute"])
-    both = "Upheld, with the source.\n\n" + FEEDBACK
+    both = "Upheld, with the source.\n\n" + final_feedback(t)
     out = t.turn("--sent", input=both)
     assert out["filed"] == "sent:dispute" and "final feedback" in out["next"]["fix"][0]
     out = t.turn("--sent", input=both)

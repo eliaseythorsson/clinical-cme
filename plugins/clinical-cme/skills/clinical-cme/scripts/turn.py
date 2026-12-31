@@ -484,6 +484,9 @@ def run(E, args):
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
         E.die("--piece goes with --sent: a part of the feedback sent ahead of the rest")
+    sure = getattr(args, "sure", False)  # on a piece of the final feedback, no text needed (#928)
+    if sure and not args.sent:
+        E.die("--sure goes with --sent: your word that a piece of the final feedback is out")
     printed = getattr(args, "printed", False)
     if printed and (not args.sent or getattr(args, "piece", False)):
         E.die(
@@ -496,8 +499,10 @@ def run(E, args):
             "--as-sent goes with --label or --sent: the message filed from the app's own copy of it"
         )
     if (args.label or (args.sent and not printed)) and not as_sent:
-        message = sys.stdin.read()
+        message = "" if sure and sys.stdin.isatty() else sys.stdin.read()
         if not message.strip():
+            message = ""
+        if not (message or sure):
             E.die(
                 "turn %s needs the text on standard input"
                 % ("--label " + args.label if args.label else "--sent")
@@ -1902,7 +1907,7 @@ def turn_message(E, args, ph, label, message):
     p, work = ph["phase"], args.work
     allowed = takes(E, work, ph)
     if label not in allowed:
-        unsent = SENT.unsent_pieces(E, work) if p == FEEDBACK else None  # (#928)
+        unsent = SENT.unsent_pieces(E, work) if p == FEEDBACK else []  # (#928)
         E.die(
             "a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
             % (label, p, why_not(ph, label), ", ".join(allowed) or "no message")
@@ -1911,7 +1916,7 @@ def turn_message(E, args, ph, label, message):
                 if p in SENT_ALREADY
                 else ""
             )
-            + ("; " + unsent if unsent else "")
+            + "".join("; " + line for line in unsent)
         )
     if label == "end-round":
         return "end-round:notes", ending(E, args, ph, message)

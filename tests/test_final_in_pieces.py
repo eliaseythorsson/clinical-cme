@@ -18,8 +18,8 @@ from test_round_copy import chatting, copies  # noqa: F401  (a fixture)
 from test_turn import PROMPT, REFLECTION, at, fill_reflection, written
 from test_turn_case import FEEDBACK_Q, FINAL, STAGE1, authored, learner
 
-STEPS, POINTS, CLOSING = "the case step by step", "the case's points", "the closing parts"
-PIECE = "turn --sent --piece"
+STEPS, POINTS, CLOSING = NAMES = ["case-steps", "case-points", "closing"]
+PIECE = "turn --sent --piece "
 
 
 def missed(form):
@@ -75,6 +75,11 @@ def read(t, name):
         return fh.read()
 
 
+def send(t, name, text, *more, ok=True):
+    """The piece filed by its name, as `next` asks for it."""
+    return t.turn("--sent", "--piece", name, *more, input=text, ok=ok)
+
+
 def stamp(t):
     return next(e for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:feedback")
 
@@ -100,11 +105,11 @@ def t(tmp_path):
 
 def test_the_draft_is_cut_after_the_steps_and_before_the_closing_parts(t):
     out = drafted(t)
-    assert out["phase"] == "feedback" and out["next"]["then"] == PIECE
+    assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + STEPS
     assert out["next"]["draft"] == t.p("draft.md") and out["next"]["result"]["pieces"] == 3
     text = read(t, "draft.md")
     cuts = [m.group(1) for m in re.finditer(r"^<!-- piece: (.+) -->$", text, re.M)]
-    assert cuts == [STEPS, POINTS, CLOSING]
+    assert cuts == NAMES
     steps, points, closing = (text.index("<!-- piece: %s -->" % c) for c in cuts)
     # the glossary line stands above the first, the reveal and the steps in it
     assert text.index("the glossary line") < steps < text.index("<!-- block: case reveal -->")
@@ -136,7 +141,7 @@ def test_with_one_point_or_none_there_is_no_order_to_settle(t):
     out = drafted(t, fill)
     assert "settle the points" not in out["next"]["send"]
     # nothing marked down: the differential and what follows it is the second piece all the same
-    assert [n for n, _ in written(t)] == [STEPS, POINTS, CLOSING]
+    assert [n for n, _ in written(t)] == NAMES
 
 
 def test_every_mark_and_cause_of_the_case_is_in_before_the_first_piece_is_drafted(t):
@@ -152,7 +157,7 @@ def test_every_mark_and_cause_of_the_case_is_in_before_the_first_piece_is_drafte
     out = t.turn()
     assert out["phase"] == "marking" and "case: 1 rubric element" in out["next"]["fix"][0]
     assert not os.path.exists(t.p("draft.md"))
-    r = t.turn("--sent", "--piece", input="**Case**\n\nToo early.", ok=False)
+    r = send(t, STEPS, "**Case**\n\nToo early.", ok=False)
     assert r.returncode == 2 and not os.path.exists(t.p("feedback.md"))
 
 
@@ -190,12 +195,12 @@ def test_a_rule_a_piece_before_explains_is_marked_as_said_in_the_pieces_after(tm
 def test_the_pieces_are_sent_one_by_one_and_the_save_waits_for_the_last(t):
     drafted(t)
     pieces = written(t)
-    first = t.turn("--sent", "--piece", "--at", at("08:32"), input=pieces[0][1])
+    first = send(t, *pieces[0], "--at", at("08:32"))
     assert first["phase"] == "feedback" and first["filed"] == "sent:feedback"
-    assert first["next"]["then"] == PIECE and first["next"]["send"].startswith(POINTS)
+    assert first["next"]["then"] == PIECE + POINTS and first["next"]["send"].startswith(POINTS)
     assert "mark" not in first["next"] and "reflection prompt" not in first["next"]["send"]
-    second = t.turn("--sent", "--piece", "--at", at("08:34"), input=pieces[1][1])
-    assert second["phase"] == "feedback" and second["next"]["then"] == "turn --sent"
+    second = send(t, *pieces[1], "--at", at("08:34"))
+    assert second["phase"] == "feedback" and second["next"]["then"] == PIECE + CLOSING
     assert second["next"]["send"].startswith(CLOSING)
     assert "ends with the reflection prompt" in second["next"]["send"]
     # neither `turn`, the save itself nor a reflection ends the round before the last piece
@@ -205,7 +210,7 @@ def test_the_pieces_are_sent_one_by_one_and_the_save_waits_for_the_last(t):
     r = t.turn("--label", "reflection", input=REFLECTION, ok=False)
     assert r.returncode == 2 and CLOSING in r.stdout
     assert not os.path.exists(t.p("publish", "data", "state.json"))
-    last = t.turn("--sent", "--at", at("08:36"), input=pieces[2][1])
+    last = send(t, *pieces[2], "--at", at("08:36"))
     assert last["phase"] == "saving" and last["next"]["mark"]["form"] == t.p("round.json")
     assert "fix" not in last["next"]
     s = stamp(t)
@@ -226,15 +231,13 @@ def test_the_log_of_a_round_sent_in_pieces_is_that_of_the_round_sent_whole(tmp_p
         (tmp_path / way).mkdir()
         t = learner(tmp_path / way, shape)
         drafted(t)
-        pieces = [text for _, text in written(t)]
+        pieces = written(t)
         if way == "whole":
-            assert t.turn("--sent", "--at", at("08:36"), input="\n\n".join(pieces))["phase"] == (
-                "saving"
-            )
+            text = "\n\n".join(text for _, text in pieces)
+            assert t.turn("--sent", "--at", at("08:36"), input=text)["phase"] == "saving"
         else:
-            for text in pieces[:-1]:
-                t.turn("--sent", "--piece", "--at", at("08:33"), input=text)
-            t.turn("--sent", "--at", at("08:36"), input=pieces[-1])
+            for piece in pieces:
+                send(t, *piece, "--at", at("08:36" if piece is pieces[-1] else "08:33"))
         docs.append(to_close(t) + (read(t, "feedback.md").strip(),))
     whole, cut = docs
     assert whole[2] == cut[2] and whole[2] in cut[0]["transcript"]
@@ -250,11 +253,11 @@ def test_the_log_of_a_round_sent_in_pieces_is_that_of_the_round_sent_whole(tmp_p
 def test_the_clock_gives_the_first_words_and_the_completion(tmp_path):
     t = learner(tmp_path, "questions_unfolding")
     drafted(t)  # answered 08:30, drafted 08:31
-    pieces = [text for _, text in written(t)]
-    t.turn("--sent", "--piece", "--at", at("08:32"), input=pieces[0])
+    pieces = written(t)
+    send(t, *pieces[0], "--at", at("08:32"))
     t.turn("--label", "notes", "--at", at("08:33"), input="Thanks, reading.")  # between two pieces
-    t.turn("--sent", "--piece", "--at", at("08:34"), input=pieces[1])
-    t.turn("--sent", "--at", at("08:36"), input=pieces[2])
+    send(t, *pieces[1], "--at", at("08:34"))
+    send(t, *pieces[2], "--at", at("08:36"))
     timing = to_close(t)[1]["timing"]
     assert timing["feedback"] == {
         "first_words": 2.0,
@@ -301,8 +304,8 @@ def test_a_piece_drafted_and_not_sent_is_named_on_every_later_call(t):
     assert "fix" not in fresh["next"]  # the call that wrote the draft asks for the first
     again = t.turn()["next"]
     assert "not sent yet: %s, %s, %s," % (STEPS, POINTS, CLOSING) in again["fix"][0]
-    assert t.p("draft.md") in again["fix"][0] and again["then"] == PIECE
-    t.turn("--sent", "--piece", input=written(t)[0][1])
+    assert t.p("draft.md") in again["fix"][0] and again["then"] == PIECE + STEPS
+    send(t, *written(t)[0])
     # the chat stops here; another goes on from the same work folder
     for out in (
         t.turn(),
@@ -314,24 +317,24 @@ def test_a_piece_drafted_and_not_sent_is_named_on_every_later_call(t):
         line = out["next"]["fix"][-1]
         assert "not sent yet: %s, %s," % (POINTS, CLOSING) in line and STEPS not in line
         assert t.p("feedback.md") in line and out["phase"] == "feedback"
-        assert out["next"]["then"] == PIECE
+        assert out["next"]["then"] == PIECE + POINTS
     nxt = t.turn()["next"]
     assert nxt["send"].startswith(POINTS) and nxt["draft"] == t.p("draft.md")
-    t.turn("--sent", "--piece", input=written(t)[1][1])
+    send(t, *written(t)[1])
     nxt = t.turn()["next"]
-    assert "not sent yet: %s," % CLOSING in nxt["fix"][0] and nxt["then"] == "turn --sent"
+    assert "not sent yet: %s," % CLOSING in nxt["fix"][0] and nxt["then"] == PIECE + CLOSING
 
 
 def test_a_dispute_between_two_pieces_is_answered_first_and_the_next_piece_is_named(t):
     drafted(t)
     pieces = written(t)
-    t.turn("--sent", "--piece", input=pieces[0][1])
+    send(t, *pieces[0])
     out = t.turn("--label", "dispute", input="I did say the first step.")
     assert out["next"]["then"] == "turn --sent" and POINTS in out["next"]["fix"][-1]
-    r = t.turn("--sent", "--piece", input=pieces[1][1], ok=False)  # the reply comes first
+    r = send(t, *pieces[1], ok=False)  # the reply comes first
     assert r.returncode == 2 and pieces[1][1] not in read(t, "feedback.md")
     out = t.turn("--sent", input="You did: corrected.")
-    assert out["filed"] == "sent:dispute" and out["next"]["then"] == PIECE
+    assert out["filed"] == "sent:dispute" and out["next"]["then"] == PIECE + POINTS
     assert "not sent yet: %s, %s," % (POINTS, CLOSING) in out["next"]["fix"][-1]
     assert "corrected" not in read(t, "feedback.md")
     # the marks the reply changed reach the pieces still to come
@@ -345,12 +348,12 @@ def test_a_dispute_between_two_pieces_is_answered_first_and_the_next_piece_is_na
 def test_a_piece_given_again_is_filed_once_and_moves_nothing_on(t):
     drafted(t)
     pieces = written(t)
-    first = t.turn("--sent", "--piece", input=pieces[0][1])["next"]
-    second = t.turn("--sent", "--piece", input=pieces[0][1] + "\n")["next"]
+    first = send(t, *pieces[0])["next"]
+    second = send(t, STEPS, pieces[0][1] + "\n")["next"]
     assert first.pop("counted") == [STEPS] and second.pop("counted") == []
     assert "filed before" in second.pop("fix")[0] and first == second
-    t.turn("--sent", "--piece", input=pieces[1][1])
-    again = t.turn("--sent", "--piece", input=pieces[1][1])
+    send(t, *pieces[1])
+    again = send(t, *pieces[1])
     assert again["phase"] == "feedback" and again["next"]["send"].startswith(CLOSING)
     assert stamp(t)["pieces"] == 2 and read(t, "feedback.md").count(pieces[1][1]) == 1
 
@@ -361,17 +364,16 @@ def test_a_piece_whose_filing_was_cut_short_is_filed_whole_when_given_again(t, n
     from test_feedback_wait import cut_short
 
     drafted(t)
-    pieces = [text for _, text in written(t)]
-    how = [("--sent", "--piece")] * 2 + [("--sent",)]
-    for i in range(n):
-        t.turn(*how[i], input=pieces[i])
-    cut_short(t, name, *how[n], text=pieces[n])
+    pieces = written(t)
+    for piece in pieces[:n]:
+        send(t, *piece)
+    cut_short(t, name, "--sent", "--piece", pieces[n][0], text=pieces[n][1])
     out = t.turn()  # half a filing never moves the round on
     assert out["phase"] == "feedback" and out["next"]["send"] and "not sent yet" in str(out["next"])
-    for i in range(n, 3):
-        out = t.turn(*how[i], input=pieces[i])
+    for piece in pieces[n:]:
+        out = send(t, *piece)
     assert out["phase"] == "saving" and stamp(t)["pieces"] == 3
-    assert read(t, "feedback.md") == "\n\n".join(pieces) + "\n"
+    assert read(t, "feedback.md") == "\n\n".join(text for _, text in pieces) + "\n"
 
 
 # ---------------------------------------------------------------- one message, and pieces sent together
@@ -390,16 +392,16 @@ def test_a_session_that_cannot_send_mid_turn_sends_one_message_as_before(t):
     assert feedback["whole"] is True and "first_words" not in feedback
 
 
-def test_a_whole_message_given_with_piece_is_the_whole_message(t):
+def test_a_whole_message_given_with_every_name_is_the_whole_message(t):
     drafted(t)
-    out = t.turn("--sent", "--piece", input="\n\n".join(p for _, p in written(t)))
+    out = send(t, ",".join(NAMES), "\n\n".join(p for _, p in written(t)))
     assert out["phase"] == "saving" and "fix" not in out["next"] and "pieces" not in stamp(t)
 
 
 def test_what_is_left_can_go_out_in_one_message(t):
     drafted(t)
     pieces = [text for _, text in written(t)]
-    t.turn("--sent", "--piece", input=pieces[0])
+    send(t, STEPS, pieces[0])
     out = t.turn("--sent", input="\n\n".join(pieces[1:]))
     assert out["phase"] == "saving" and "fix" not in out["next"]
     assert read(t, "feedback.md") == "\n\n".join(pieces) + "\n" and stamp(t)["pieces"] == 2
@@ -408,8 +410,9 @@ def test_what_is_left_can_go_out_in_one_message(t):
 def test_two_pieces_in_one_message_are_both_out(t):
     drafted(t)
     pieces = [text for _, text in written(t)]
-    out = t.turn("--sent", "--piece", input="\n\n".join(pieces[:2]))
+    out = send(t, "%s,%s" % (STEPS, POINTS), "\n\n".join(pieces[:2]))
     assert out["phase"] == "feedback" and out["next"]["send"].startswith(CLOSING)
+    assert out["next"]["counted"] == [STEPS, POINTS]
 
 
 def test_a_piece_line_left_in_the_text_is_named_at_the_save(t):
@@ -430,9 +433,8 @@ def test_the_same_sentence_in_two_pieces_is_named_at_the_save_as_in_one_message(
     pieces = [text for _, text in written(t)]
     pieces[1] += "\n\n" + " ".join(rules)
     closing = "**Remember**\n\n" + " ".join(rules) + "\n\n" + pieces[2]
-    t.turn("--sent", "--piece", input=pieces[0])
-    t.turn("--sent", "--piece", input=pieces[1])
-    t.turn("--sent", input=closing)
+    for name, text in zip(NAMES, pieces[:2] + [closing]):
+        send(t, name, text)
     assert "says the same thing in more than one part" in json.dumps(t.turn()["next"]["fix"])
 
 
@@ -447,24 +449,33 @@ def test_the_reflection_prompt_stands_in_the_last_piece_alone(t):
 
 
 @pytest.mark.parametrize("n", [1, 2, 3])
-def test_pieces_sent_and_never_filed_are_filed_from_their_copies_each_as_its_own(t, chatting, n):
-    """The chat ended before the filing: two pieces were once joined and taken for the whole."""
+def test_pieces_sent_and_never_filed_are_named_with_their_times_and_filed_by_name(t, chatting, n):
+    """The chat ended before the filing. The engine files none by itself, as a copy may be a reply; it
+    names each with its time, and the examiner says which piece it is: nothing is typed again."""
     drafted(t)
-    pieces = [text for _, text in written(t)]
-    for i, text in enumerate(pieces[:n]):
+    pieces = written(t)
+    for i, (_, text) in enumerate(pieces[:n]):
         chatting.sent(text, "08:3%d" % (2 + i))
-    chatting.stop("08:36")
+    chatting.stop("08:36", "Reading now.")  # the turn's last message: named with them, and left
     out = t.turn()
-    assert "never filed" in out["next"]["fix"][0]
-    assert read(t, "feedback.md") == "\n\n".join(pieces[:n]) + "\n"
+    assert out["phase"] == "feedback" and not os.path.exists(t.p("feedback.md"))
+    line = out["next"]["fix"][0]
+    assert "%d message(s) went out" % (n + 1) in line and "--as-sent --at" in line
+    times = re.findall(r"2026-11-01T08:3\d:\d\dZ", line)
+    assert len(times) == n + 1
+    for i, (name, when) in enumerate(zip(NAMES[:n], times)):
+        out = t.turn("--sent", "--piece", name, "--as-sent", "--at", when)
+        assert out["next"]["counted"] == [name]
+        assert "%d message(s) went out" % (n - i) in out["next"]["fix"][0]  # the others wait
+    assert read(t, "feedback.md") == "\n\n".join(text for _, text in pieces[:n]) + "\n"
     s = stamp(t)
-    assert s["pieces"] == n and s["at"].startswith("2026-11-01T08:32:")
+    assert s["pieces"] == n and s["at"] == times[0]
     if n == 3:
-        assert out["phase"] == "saving" and s["complete_at"].startswith("2026-11-01T08:34:")
+        assert out["phase"] == "saving" and s["complete_at"] == times[2]
         return
     assert out["phase"] == "feedback" and s["open"] is True
-    assert out["next"]["send"].startswith([STEPS, POINTS, CLOSING][n])
-    assert "not sent yet: %s," % (", ".join([POINTS, CLOSING][n - 1 :])) in out["next"]["fix"][-1]
+    assert out["next"]["send"].startswith(NAMES[n])
+    assert "not sent yet: %s," % ", ".join(NAMES[n:]) in t.turn()["next"]["fix"][-1]
 
 
 def test_a_whole_feedback_sent_and_never_filed_is_filed_as_one_message(t, chatting):
@@ -481,13 +492,13 @@ def test_each_piece_is_filed_from_its_copy_the_last_known_by_its_prompt(t, chatt
     drafted(t)
     pieces = [text for _, text in written(t)]
     chatting.sent(pieces[0], "08:32")
-    out = t.turn("--sent", "--piece", input=pieces[0])  # typed once: the copies are trusted
-    assert out["next"]["then"] == PIECE + " --as-sent" and "sent" in copies(t)["same"]
+    out = send(t, STEPS, pieces[0])  # typed once: the copies are trusted
+    assert out["next"]["then"] == PIECE + POINTS + " --as-sent" and "sent" in copies(t)["same"]
     chatting.sent(pieces[1], "08:34")
-    out = t.turn("--sent", "--piece", "--as-sent")
-    assert out["next"]["then"] == "turn --sent --as-sent"
+    out = t.turn("--sent", "--piece", POINTS, "--as-sent")
+    assert out["next"]["then"] == PIECE + CLOSING + " --as-sent"
     live = "Remember: one made-up rule for each of the points.\n\n" + PROMPT
     chatting.sent(live, "08:36")
-    out = t.turn("--sent", "--as-sent")
+    out = t.turn("--sent", "--piece", CLOSING, "--as-sent")
     assert out["phase"] == "saving" and copies(t)["as_sent"] == 2
     assert read(t, "feedback.md") == "\n\n".join(pieces[:2] + [live]) + "\n"

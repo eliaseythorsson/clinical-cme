@@ -30,7 +30,7 @@ HOOK = os.path.join(HOOKS, "round_copy.py")
 SESSION = "0f8e7d6c-1111-2222-3333-444455556666"
 NOTE = "<system-reminder>The user's time zone is Atlantic/Reykjavik. Sent 2026-11-01 08:10.</system-reminder>\n"
 TYPED = "turn --sent"
-FIRST_PIECE = "turn --sent --piece"  # `then` where the final feedback is drafted (#929)
+FIRST_PIECE = "turn --sent --piece Q1"  # `then` where the final feedback is drafted (#929)
 LONG = (
     "Lumbar puncture remains necessary after a normal scan once six hours have passed since the "
     "headache began, because the sensitivity of the scan falls with every hour that goes by."
@@ -687,7 +687,7 @@ def test_a_message_that_is_not_the_feedback_is_not_filed_as_it_and_the_gap_is_na
     out = t.turn("--label", "notes", input="take your time")
     assert out["phase"] == "feedback" and not os.path.exists(t.p("feedback.md"))
     fix = out["next"]["fix"]
-    assert "show no piece still to be sent" in fix[0] and "not filed as sent" in fix[1]
+    assert "are not filed: 2026-11-01T08:14:" in fix[0] and "not filed as sent" in fix[1]
     assert any("sent" in n for n in chatting.names())  # it may be part of it: kept
     # and `--as-sent` does not take it either
     chatting.sent(

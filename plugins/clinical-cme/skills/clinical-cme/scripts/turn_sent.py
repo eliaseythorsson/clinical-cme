@@ -6,9 +6,10 @@
 A part of turn.py (ADR 0020) in a file of its own: `turn_sent` files the message the assistant has
 just sent by the round's phase (the first message, the short questions after Stage 1, the
 questions' feedback whole or item by item with `--piece`, Stage 2, the final feedback whole or in
-pieces with `--piece` (#928), the close, the reply to a dispute; with `--printed`, `present`'s text in
-place of a copy typed again: `printed`, #714), and the late first message is here with it: one the learner answered
-before it was filed (`first_filed`, `file_first_late`, `first_late_next`, `first_reads`).
+pieces, each by its name (`--piece Q2`, `--sure`; #928), the close, the reply to a dispute; with
+`--printed`, `present`'s text in place of a copy typed again: `printed`, #714), and the late first
+message is here with it: one the learner answered before it was filed (`first_filed`,
+`file_first_late`, `first_late_next`, `first_reads`).
 
 turn.py loads this file from beside it and sets `T`, its own names read when used, as cme.py
 hands turn.py the engine's names as `E`: every function here still takes `E`, and reaches the
@@ -20,6 +21,8 @@ Standard library, Python 3.8+. MIT licence, as cme.py.
 
 import os
 import re
+
+SAME = 0.8  # of a text's runs of words, found in another that is the same typed again
 
 T = None  # turn.py's names (the phases, `step`, `call`, ...): set by turn.py when it loads this file
 
@@ -47,6 +50,13 @@ def turn_sent(E, args, ph, message):
         E.die(
             "--piece in phase marking follows an item's draft (#717), and none waits to be sent: "
             "run `turn`, which drafts the next item once its marks are in"
+        )
+    if getattr(args, "sure", False) and (
+        p != T.FEEDBACK or not E.final_pieces(work) or T.dispute_pending(E, work)
+    ):
+        E.die(
+            "--sure is your word on a piece of the final feedback, while it goes out in pieces (phase "
+            "feedback, no dispute waiting for its reply)"
         )
     if T.dispute_pending(E, work):  # the reply to a dispute: filed with it, the exchange in the log
         T.step(
@@ -94,7 +104,8 @@ def turn_sent(E, args, ph, message):
         T.step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
         return "sent:stage2", {"end": "Answer when ready.", "then": "wait"}
     if p == T.FEEDBACK:
-        return "sent:feedback", final_sent(E, work, args, message)
+        nxt = final_sent(E, work, args, message)
+        return ("sent:feedback" if nxt.pop("filed", True) else None), nxt
     if p == T.CLOSED and not any(
         e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]
     ):
@@ -130,24 +141,34 @@ def paragraphs(text):
     return [p for p in re.split(r"\n[ \t]*\n", text or "") if p.strip()]
 
 
-def run_at(run, whole):
-    """Where the paragraphs `run` stand in `whole`, one after the other, or None."""
-    n = len(run)
-    return next((i for i in range(len(whole) - n + 1) if n and whole[i : i + n] == run), None)
+def alike(a, b):
+    """How far these are one text typed twice, a slip or two in one of them allowed (0 to 1): 0 where a
+    number differs."""
+    if a == b:
+        return 1.0
+    x, y = T.COPIES.grams(a), T.COPIES.grams(b)
+    same_numbers = re.findall(r"\d+", a) == re.findall(r"\d+", b)
+    return len(x & y) / (max(len(x), len(y)) + 1.0) if same_numbers else 0.0
+
+
+def run_at(text, whole):
+    """Where the text stands in the paragraphs `whole`: (its first, how many), or None."""
+    n, run = len(paragraphs(text)), normal(text)
+    spans = [
+        (alike(run, normal("\n".join(whole[i : i + n]))), -i) for i in range(len(whole) - n + 1)
+    ]
+    share, at = max(spans) if n and spans else (0, 0)
+    return (-at, n) if share >= SAME else None
 
 
 def filings(have, e):
-    """[(text, its note)]: the texts a feedback file `have` was filed in, by its stamp `e` (`filed`:
-    where each ends, `to`, and the pieces it counted for, `counts`). What stands after the last was
-    filed and counted for nothing: its filing was cut short before its stamp."""
+    """The texts a feedback file `have` was filed in, by its stamp `e` (`filed`: where each ends). What
+    stands after the last was filed too, its filing cut short before its stamp."""
     filed = e.get("filed")
     if not filed and e.get("words") == len(have.split()):
-        filed = [{"to": len(have)}]  # a round begun before `filed` was noted
-    out, at = [], 0
-    for note in (filed or []) + [{"to": len(have), "counts": []}]:
-        out.append((have[at : note["to"]], note))
-        at = note["to"]
-    return [(text, note) for text, note in out if text.strip()]
+        filed = [len(have)]  # a round begun before `filed` was noted
+    ends = [0] + (filed or []) + [len(have)]
+    return [x for x in (have[i:k] for i, k in zip(ends, ends[1:])) if x.strip()]
 
 
 def add_piece(E, work, text, e, name=None):
@@ -161,11 +182,10 @@ def add_piece(E, work, text, e, name=None):
     if ("\n\n" + have).endswith("\n\n" + piece):
         return e.get("words") != len(have.split())
     raw = paragraphs(piece)
-    for filed, _ in sorted(filings(have, e), key=lambda x: len(x[0]), reverse=True):
-        run = paragraphs(filed)
-        at = run_at([normal(p) for p in run], [normal(p) for p in raw])
-        if at is not None:
-            raw[at : at + len(run)] = []
+    for filed in sorted(filings(have, e), key=len, reverse=True):
+        at = run_at(filed, raw)
+        if at:
+            raw[at[0] : sum(at)] = []
             piece = "\n\n".join(raw).strip("\n").rstrip() + "\n"
     if not piece.strip():
         return False
@@ -173,12 +193,12 @@ def add_piece(E, work, text, e, name=None):
     return True
 
 
-def count_piece(E, work, e, name, **counts):
+def count_piece(E, work, e, name):
     """The stamp `e` of a feedback message sent in pieces, with one more filed in `name`."""
     text = E.read_text(os.path.join(work, name))
     e["pieces"] += 1
     e["words"] = len(text.split())
-    e.setdefault("filed", []).append(dict(to=len(text), **counts))
+    e.setdefault("filed", []).append(len(text))
 
 
 def printed(E, args, ph):
@@ -328,37 +348,43 @@ def feedback_piece(E, work, args, message, marking=False):
 
 
 # ---- the final feedback in pieces (#928, #929): its draft is written whole and cut at its `piece` lines
-# (draft.py), so what is filed here, joined in order, is the one message it would have been. In doubt a
-# piece is not sent and is named: it counts only by its own signs in the text (`pieces_shown`), or by the
-# examiner's word (`on_word`), and every filing prints which it counted.
+# (draft.py), so what is filed here, joined in order, is the one message it would have been. The examiner
+# names the piece it sent, as `next` prints it (`--piece Q2`); the text is only checked. One that does not
+# read as what it is given as is kept apart (`in_doubt`), counted for nothing and named on every call. The
+# examiner's word settles it, with no text (`--sure`), and the same word is the way on where nothing of a
+# piece is left to send. So no piece is counted by a guess, and no round is held for want of a sign.
 
-# the reflection prompt: its title as grading.md §3 words it, a heading of its own, or its questions
+# the reflection prompt: its title (grading.md §3) on a line of its own, or the comfort it asks for
 PROMPT_RE = re.compile(
-    r"^[ \t>#*_-]*(?:[A-Z][.)][ \t]+)?(?:quick reflection[*_]*[ \t]*(?:[(:\u2013\u2014-]|$)|reflection[ \t:*_]*$)"
-    r"|\bhow comfortable (?:are|do|did|would) you\b|\bcomfort\b[^\n]{0,60}\b1[ \t]?[-\u2013\u2014][ \t]?5\b",
+    r"^[ \t>#*_-]*(?:[A-Z][.)][ \t]+)?(?:quick )?reflection[.:]?[*_]*[ \t]*(?:[(\u2013\u2014-].*)?$"
+    r"|\bhow comfortable (?:are|do|did|would) you\b|\bcomfort\b.{0,60}\b1[ \t]?(?:[-\u2013\u2014]|to)[ \t]?5\b",
     re.I | re.M,
 )
-PROMPT_TITLE = "Quick reflection"
 STEP_RE = re.compile(r"^- [\u2713\u25d0\u2717] (?!\[live:)(.+?)(?: \u2192 .*| \u2014 .*)?$", re.M)
-MARK_RE = re.compile(r"^[ \t>*-]*[\u2713\u25d0\u2717]", re.M)  # a step as marked
-POINT_RE = re.compile(r"^[ \t>#*_-]*[\u2460-\u2473]", re.M)  # a numbered point's opening
 HELD_SHARE = 0.5  # of a finished block's runs of words, found in a text that holds it
 
 
 def final_left(E, work):
-    """(the names of the pieces the final draft is cut in, those not sent yet), in order; two empty
+    """(the names of the pieces the final draft is cut in, those still to be sent), in order; two empty
     lists when it goes out as one message."""
     names = [name for name, _ in E.final_pieces(work)]
     gone = (pieces_open(E, work, part="feedback") or {}).get("names") or []
     return names, [n for n in names if n not in gone]
 
 
-def own_text(E, prepared):
-    """What a piece of the draft holds that only its own feedback says: its finished blocks (a reveal
-    is no part of an item's feedback) and its steps."""
-    blocks = E.parse_blocks(prepared, E.DRAFT_FILES["final"])[0]
-    out = [text for bid, text in blocks.items() if not bid.endswith(" reveal")]
-    return [t for t in out + STEP_RE.findall(prepared) if len(t.split()) > 2]
+def given_as(E, work, piece):
+    """The pieces a text is given as: those that `--piece` names, the one due for `--piece` alone, all
+    that are left without it."""
+    names, left = final_left(E, work)
+    if not piece or piece is True:
+        return left[:1] if piece else left
+    said = [x.strip().lower() for x in piece.split(",") if x.strip()]
+    if not said or set(said) - {n.lower() for n in names}:
+        E.die(
+            "--piece %s names no piece of this feedback, or one it does not have: they are %s (two in "
+            "one message: both names, with a comma between)" % (piece, ", ".join(names))
+        )
+    return [n for n in names if n.lower() in said]
 
 
 def said(own, text):
@@ -369,139 +395,104 @@ def said(own, text):
     return len(T.COPIES.grams(text) & runs) >= HELD_SHARE * len(runs)
 
 
-def titled(title, text, start=0):
-    """Where the title stands in the text on a line of its own, from `start` on, or -1."""
-    line = r"^[ \t>#*_-]*%s[ \t:*_]*(?:[(\u2013\u2014-][^\n]{0,60})?$" % re.escape(title.strip("*"))
-    m = re.compile(line, re.I | re.M).search(text, start)
+def titled(title, text):
+    """Where the title stands in the text on a line of its own, or -1."""
+    line = r"^[ \t>#*_-]*%s[ \t.:*_]*(?:[(\u2013\u2014-].{0,60})?$" % re.escape(title.strip("*"))
+    m = re.search(line, text, re.I | re.M)
     return m.start() if m else -1
 
 
-def headed(E, text):
-    """The questions that head a line of the text (`**Q2**`, `## Question 2`)."""
-    return {"Q" + n for n in E.ITEM_HEADING_RE.findall(text)}
+def shows(E, name, prepared, text):
+    """Does the text read as this piece of the draft? By the reflection prompt; the title of the case's steps
+    or points, or most of what was prepared for them; a question's heading and most of what was prepared:
+    a reply to the learner may name it and quote a block. None: nothing was prepared to know it by."""
+    if name == E.PIECE_CLOSING:
+        return bool(PROMPT_RE.search(text))
+    blocks = E.parse_blocks(prepared, E.DRAFT_FILES["final"])[0]
+    # a reveal is no part of an item's feedback, and a teaching block is written from, not sent
+    own = [x for bid, x in blocks.items() if not bid.endswith((" reveal", " teach"))]
+    own = [x for x in own + STEP_RE.findall(prepared) if len(x.split()) > 2]
+    most = 2 * sum(said(x, text) for x in own) > len(own) if own else None
+    if name not in (E.PIECE_CASE, E.PIECE_POINTS):
+        return most if name in {"Q" + n for n in E.ITEM_HEADING_RE.findall(text)} else False
+    # the case's part of the text ends at a question's heading: its points have the same title
+    text = text[max(titled(E.STEPS_TITLE["case"], text), 0) :]
+    item = E.ITEM_HEADING_RE.search(text)
+    title = E.STEPS_TITLE["case"] if name == E.PIECE_CASE else E.POINTS_TITLE
+    if title not in prepared:
+        return most
+    return bool(most) or titled(title, text[: item.start()] if item else text) >= 0
 
 
-def case_titles(E, text):
-    """Where the text has the title of the case's steps, and that of its points, or -1: a question's
-    points have the same title, under the question's own heading."""
-    steps = titled(E.STEPS_TITLE["case"], text)
-    points = titled(E.POINTS_TITLE, text, max(steps, 0))
-    item = E.ITEM_HEADING_RE.search(text, max(steps, 0))
-    return steps, -1 if item and points > item.start() else points
-
-
-def shows_itself(E, name, prepared):
-    """Can a text show by itself that it is this piece? Not one that has neither a title nor words of
-    its own to look for (a question none of whose feedback was prepared)."""
-    if name in (E.PIECE_CASE, E.PIECE_CLOSING):
-        return True
-    return name == E.PIECE_POINTS and E.POINTS_TITLE in prepared or bool(own_text(E, prepared))
-
-
-def pieces_shown(E, work, text):
-    """The pieces of the final draft that the text plainly shows, sent before or not: the case's steps
-    or its points under their title, with a mark, a number or a finished block; a question's heading
-    with what only its feedback says; the reflection prompt. A heading alone is none (the reveals
-    name every item, and a later one may be mentioned), nor are words of a block alone: a reply to
-    the learner may quote the rule."""
-    out, (steps, points), heads = [], case_titles(E, text), headed(E, text)
-    untitled = None
-    for name, prepared in E.final_pieces(work):
-        own = [said(t, text) for t in own_text(E, prepared)]
-        if name == E.PIECE_CASE:
-            shown = steps >= 0 and (MARK_RE.search(text, steps) or any(own))
-        elif name == E.PIECE_POINTS and E.POINTS_TITLE not in prepared:  # no point was missed
-            shown, untitled = bool(own) and all(own), any(own)
-        elif name == E.PIECE_POINTS:
-            shown = points >= 0 and (POINT_RE.search(text, points) or any(own))
-        elif name == E.PIECE_CLOSING:
-            shown = PROMPT_RE.search(text)
-        else:
-            shown = name in heads and any(own)
-        if shown:
-            out.append(name)
-    if untitled and out and E.PIECE_POINTS not in out:  # beside another piece, some of it is enough
-        out.append(E.PIECE_POINTS)
-    return out
-
-
-def on_word(E, work, left, shown, text, again):
-    """The piece counted because the examiner gave the text as the feedback, though it does not show
-    it plainly: the one that is due, where the text has at least its heading, or was filed before,
-    counted for nothing, and is given once more (`again`). Never the closing parts, which end the
-    round; and nothing where the text shows any piece."""
-    due = left[0]
-    if shown or due == E.PIECE_CLOSING:
-        return []
-    steps, points = case_titles(E, text)
-    hint = {
-        E.PIECE_CASE: steps >= 0 or bool(MARK_RE.search(text)),
-        E.PIECE_POINTS: points >= 0,
-    }.get(due, due in headed(E, text))
-    return [due] if hint or again else []
+def reads_as(E, work, claim, text):
+    """{piece: does the text show it (`shows`)} for the pieces it is given as."""
+    cut = dict(E.final_pieces(work))
+    return {n: shows(E, n, cut[n], text) for n in claim}
 
 
 def final_sent(E, work, args, message):
-    """The final feedback went out, whole or a piece of it, with `--piece` or without: a draft that is
-    cut is out once every piece of it is counted, and until then the phase stays and the save waits.
-    `counted` in what it returns names the pieces this filing was taken for."""
+    """The final feedback went out, whole or in the pieces that `--piece` names: a draft that is cut is out
+    once every piece of it is counted, and until then the phase stays and the save waits. `counted` in
+    what it returns names the pieces this call counted; `filed` is False where the text was not filed."""
     names, left = final_left(E, work)
     if not names:
         return final_whole(E, work, args, message)
-    doc = E.read_times(work)
-    e = pieces_open(E, work, doc, "feedback")
-    have = log_text(E, work) if e else ""
-    before = [note for text, note in filings(have, e or {}) if normal(text) == normal(message)]
-    lines = [[normal(p) for p in paragraphs(x)] for x in (message, have)]
-    inside = not before and run_at(*lines) is not None  # a part of what was filed
-    if inside and E.PIECE_CLOSING in left or any(n.get("counts", True) for n in before):
-        return dict(piece_next(E, work, FILED_BEFORE), counted=[])
-    shown = pieces_shown(E, work, message)
-    word = on_word(E, work, left, shown, message, bool(before) or inside)
-    if (
-        e is None and E.PIECE_CLOSING in shown
-    ):  # the whole: a question no text could show, on the word
-        mute = [n for n, x in E.final_pieces(work) if not shows_itself(E, n, x)]
-        word = [n for n in mute if n in headed(E, message)]
-    now = [n for n in left if n in shown or n in word]
-    word = [n for n in now if n not in shown]
-    if e is None and now == left:
-        return dict(final_whole(E, work, args, message), **counted(now, word))
+    piece = getattr(args, "piece", False)
+    claim, sure = given_as(E, work, piece), getattr(args, "sure", False)
+    path, doc = os.path.join(work, E.FEEDBACK_FILE), E.read_times(work)
+    have = E.read_text(path) if os.path.isfile(path) else ""
+    e, kept = pieces_open(E, work, doc, "feedback"), doc.get("in_doubt") or {"as": []}
+    if set(claim) & set(
+        kept["as"]
+    ):  # settled now, or replaced; another piece's stays, and is named
+        del doc["in_doubt"]
+        if not message:  # `--sure`, of the text in doubt
+            message, args.at = kept["text"], args.at or kept["at"]
+        elif kept["as"] == claim and normal(kept["text"]) == normal(message):
+            sure = True  # said twice
+    if not (message or have):
+        E.die(
+            "--sure with no text, and nothing of the final feedback is in the log: give the first piece, "
+            "as sent, to `%s`" % piece_then(left)
+        )
+    filed = paragraphs(have[: ((e or {}).get("filed") or [0])[-1]])
+    again = run_at(message, filed) is not None
+    if again and not sure and (not isinstance(piece, str) or not set(claim) & set(left)):
+        line = (
+            "this text was filed before: nothing is changed (%s keeps it as first given; if the learner "
+            "got other words, correct them there)" % E.FEEDBACK_FILE
+        )
+        return dict(piece_next(E, work, line), counted=[], filed=False)
+    if not sure and False in reads_as(E, work, claim, message).values():
+        doc["in_doubt"] = {"as": claim, "text": message, "at": E.stamp_time(args.at)}
+        E.save_json(doc, os.path.join(work, E.TIMES_FILE))
+        return dict(piece_next(E, work), counted=[], filed=False)
+    if e is None and claim == names:
+        E.save_json(doc, os.path.join(work, E.TIMES_FILE))  # nothing is in doubt any more
+        return dict(final_whole(E, work, args, message), counted=names)
     if e is None:  # its stamp first: the file alone would say that the whole is out
         doc["stamps"] = [x for x in doc["stamps"] if x.get("what") != "sent:feedback"]
         e = {"what": "sent:feedback", "at": E.stamp_time(args.at), "by": "sent"}
         e.update(open=True, pieces=0, names=[])
         doc["stamps"].append(e)
         E.save_json(doc, os.path.join(work, E.TIMES_FILE))
-    if not inside:
-        now = now + log_piece(E, work, args, e, message, now, before)
-    if E.PIECE_CASE in now and E.PIECE_POINTS in left and E.PIECE_POINTS not in now:
+    if message and not again and add_piece(E, work, message, e, E.FEEDBACK_FILE):
+        count_piece(E, work, e, E.FEEDBACK_FILE)
+        e["last_at"] = E.stamp_time(args.at)
+    e["names"] = [n for n in names if n in e["names"] + claim]
+    if E.PIECE_CASE in claim and E.PIECE_CASE in left and E.PIECE_POINTS not in e["names"]:
         e["points"] = E.case_points(work)  # the numbers that the steps sent to
-    e["names"] = [n for n in names if n in e["names"] + now]
     done = e["names"] == names
     if done:
         e.pop("open")
-        at = e.pop("last_at", None)
+        at = e.pop("last_at", e["at"])
         if e["pieces"] > 1:
             e["complete_at"] = at
         else:  # one message after all
             e.pop("pieces")
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
-    nxt = final_out(E, work) if done else piece_next(E, work, None if now else NOT_COUNTED)
-    return dict(nxt, **counted(now, word))
-
-
-FILED_BEFORE = "this text was filed before: nothing is changed"
-NOT_COUNTED = (
-    "the text is in the log, but it shows no piece that was still to be sent, so none is counted: if it was "
-    "%s, give the same text once more (the closing parts count by their prompt alone); a reply to the "
-    "learner is no piece"
-)
-
-
-def log_text(E, work):
-    path = E.in_work(work, E.FEEDBACK_FILE)
-    return E.read_text(path) if path else ""
+    nxt = final_out(E, work) if done else piece_next(E, work)
+    return dict(nxt, counted=[n for n in claim if n in left])
 
 
 def final_whole(E, work, args, message):
@@ -509,30 +500,6 @@ def final_whole(E, work, args, message):
     write(E, work, E.FEEDBACK_FILE, message)
     T.step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
     return final_out(E, work)
-
-
-def log_piece(E, work, args, e, message, now, before):
-    """The message added to the log's copy of the final feedback, its filing noted in the stamp `e` with
-    what it counts for. Returns what a filing before it, cut short before its stamp, shows."""
-    was, (text, note) = [], (filings(log_text(E, work), e) or [("", {})])[-1]
-    if text and note not in (e.get("filed") or []) and not before:
-        was = [n for n in pieces_shown(E, work, text) if n not in e["names"] + now]
-        count_piece(E, work, e, E.FEEDBACK_FILE, counts=was)
-    if add_piece(E, work, message, e, E.FEEDBACK_FILE):
-        count_piece(E, work, e, E.FEEDBACK_FILE, counts=now)
-        e["last_at"] = E.stamp_time(args.at)
-    for x in before:
-        x["counts"] = now  # filed before and counted for nothing, and now it is
-    return was
-
-
-def counted(now, word):
-    """Which pieces a filing was taken for, and which of them on the examiner's word alone: printed
-    every time, so that a piece taken for another is seen at once."""
-    out = {"counted": now}
-    if word:
-        out["on_your_word"] = word
-    return out
 
 
 def final_out(E, work):
@@ -543,35 +510,67 @@ def final_out(E, work):
     return nxt
 
 
-def piece_then(left):
-    return "turn --sent --piece" if len(left) > 1 else "turn --sent"
+def piece_then(pieces):
+    """The command that files the first of these pieces; a message that has none, whole."""
+    return "turn --sent" + (" --piece " + pieces[0] if pieces else "")
 
 
-def piece_next(E, work, said=None):
-    """The piece of the final feedback to send now, with the draft it is written from. `said`: a line on
-    the text just filed."""
+def nothing_left(E, left):
+    """The way on where the first piece still named has nothing left to send: true, and always printed."""
+    why = "it went out in a text given before, or it has nothing to say"
+    if left[0] == E.PIECE_CLOSING:  # the prompt always goes out
+        why = "the learner has its reflection prompt already"
+    return "nothing of it left to send (%s): `%s --sure`, with no text" % (why, piece_then(left))
+
+
+def in_doubt(E, work):
+    """[a line on the text kept in doubt: what it was given as, what it does not show, what settles it]"""
+    kept = E.read_times(work).get("in_doubt")
+    if not kept or not set(kept["as"]) <= set(final_left(E, work)[0]):
+        return []
+    seen = reads_as(E, work, kept["as"], kept["text"])
+    lacks = [n for n in seen if seen[n] is False] or kept["as"]  # none: the draft has changed since
+    holds = [n for n in seen if n not in lacks]
+    way = "`turn --sent --piece %s --sure`, with no text"
+    ways = ["it is %s and no more: " % ", ".join(holds) + way % ",".join(holds)] if holds else []
+    ways += [
+        "the learner has %s in it%s, in other words: " % (", ".join(lacks), " too" if holds else "")
+        + way % ",".join(kept["as"]),
+        "it is another piece: give it again under that name",
+        "it was a reply to the learner: go on",
+    ]
+    return [
+        'kept, not filed and counted for nothing: the text given as %s ("%s …"), as it does not read as %s. '
+        "Say which: %s"
+        % (
+            ", ".join(kept["as"]),
+            " ".join(kept["text"].split()[:8]),
+            ", ".join(lacks),
+            "; ".join(ways),
+        )
+    ]
+
+
+def piece_next(E, work, line=None):
+    """The piece of the final feedback to send now, with the draft it is written from. `line`: on the text
+    just given."""
     names, left = final_left(E, work)
     nxt = {
         "draft": os.path.join(os.path.abspath(work), E.DRAFT_FILES["final"]),
         "send": "%s (piece %d of %d), as soon as it is written, from the draft's part under its `piece` "
-        "line; a rule that a piece before explained is named by its point's number, not said again. "
-        "Give it to `%s`%s"
+        "line; a rule that a piece before explained is named by its point's number, not said again%s. "
+        "Give it to `%s` (two in one message: both names, with a comma between); %s"
         % (
             left[0],
             names.index(left[0]) + 1,
             len(names),
+            "; it ends with the reflection prompt" if left[0] == E.PIECE_CLOSING else "",
             piece_then(left),
-            '. It ends with the reflection prompt under its title, "%s", by which the last piece is known'
-            % PROMPT_TITLE
-            if left == [E.PIECE_CLOSING]
-            else "",
+            nothing_left(E, left),
         ),
         "then": piece_then(left),
     }
-    fix = [said % left[0] if "%s" in said else said] if said else []
-    fix += renumbered(E, work, left)
-    if E.PIECE_CLOSING not in left:  # the learner has the prompt, and this is still owed
-        fix.append(unsent_pieces(E, work))
+    fix = ([line] if line else in_doubt(E, work)) + renumbered(E, work, left)
     if fix:
         nxt["fix"] = fix
     return nxt
@@ -609,45 +608,39 @@ def in_pieces(E, work, nxt, out):
         ahead += "; a figure that belongs to a step goes with it (the notes under the next line)"
     nxt["send"] += (
         ". In %d pieces (%s), cut at the draft's `piece` lines: send each as soon as it is written and "
-        "give it to `turn --sent --piece`, the last to `turn --sent`; now the first, with the glossary "
-        "line above it%s. Where you cannot send mid-turn, all of it in one message, given to `turn "
-        '--sent`. The titles stay as the draft and the prompt have them ("%s"): by them it is known '
-        "what is out" % (len(names), ", ".join(names), ahead, PROMPT_TITLE)
+        "give it, by its name, to `turn --sent --piece`; now the first, with the glossary line above it"
+        "%s. Where you cannot send mid-turn, all of it in one message, given to `turn --sent`"
+        % (len(names), ", ".join(names), ahead)
     )
     nxt["then"] = piece_then(left)
     return nxt
 
 
 def unsent_pieces(E, work):
-    """The line that names the pieces of the final feedback that are drafted and not sent, and how to
-    go on; None when there are none, or it goes out as one message."""
+    """The lines that name the pieces of the final feedback that are drafted and not sent, and how to
+    go on; none when it goes out as one message, or all of it is out."""
     names, left = final_left(E, work)
     if not left:
-        return None
-    draft, sent = (
-        os.path.join(os.path.abspath(work), E.DRAFT_FILES["final"]),
-        os.path.join(os.path.abspath(work), E.FEEDBACK_FILE),
-    )
-    if E.PIECE_CLOSING not in left:
-        return (
-            "not seen in what went out: %s (each under its `piece` line in %s). The round is saved once it "
-            "is: send it now and give it to `%s`; if it did go out, give its first paragraph, as sent: it "
-            "is counted, and %s stays as it is" % (", ".join(left), draft, piece_then(left), sent)
-        )
-    return (
-        "drafted, not sent yet: %s, each under its `piece` line in %s: go on there, the first now "
-        "(`%s`)%s. One that went out already: give it as sent, and do not send it again; a reply to the "
-        "learner is no piece and is not filed%s"
+        return []
+    line = (
+        "drafted, not sent yet: %s, each under its `piece` line in %s: go on there, the first now, and "
+        "give it to `%s`%s. The round is saved once none is left; %s. A reply to the learner is no piece "
+        "and is not given to `turn`%s"
         % (
             ", ".join(left),
-            draft,
+            os.path.join(os.path.abspath(work), E.DRAFT_FILES["final"]),
             piece_then(left),
-            ", or where you cannot send mid-turn all of them in one message (`turn --sent`)"
+            ", or where you cannot send mid-turn all of them in one message to `turn --sent`"
             if len(left) > 1
-            else ' (known by its prompt\'s title, "%s")' % PROMPT_TITLE,
-            "; %s holds what has gone out: nothing of it again" % sent if left != names else "",
+            else "",
+            nothing_left(E, left),
+            "; %s holds what has gone out: nothing of it again"
+            % os.path.join(os.path.abspath(work), E.FEEDBACK_FILE)
+            if left != names
+            else "",
         )
     )
+    return in_doubt(E, work) + [line]
 
 
 def name_unsent(E, work, nxt):
@@ -656,10 +649,10 @@ def name_unsent(E, work, nxt):
     names, left = final_left(E, work)
     if not left:
         return
-    line, fix = unsent_pieces(E, work), nxt.get("fix") or []
+    lines, fix = unsent_pieces(E, work), nxt.get("fix") or []
     if left != names:  # some of it is filed: the line says which is not
         fix = [x for x in fix if not x.startswith(T.SENT_ALREADY[T.FEEDBACK])]
-    nxt["fix"] = [x for x in fix if x != line] + [line]
+    nxt["fix"] = [x for x in fix if x not in lines] + lines
     if nxt.get("then") == "turn --sent" and not T.dispute_pending(E, work):
         nxt["then"] = piece_then(left)
 

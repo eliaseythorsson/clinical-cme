@@ -165,34 +165,37 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
         "close": "closed",
         "sent_close": "closed",
     }
-    assert [
-        o[k]["next"]["then"]
-        for k in (
-            "start",
-            "present",
-            "sent_first",
-            "answer",
-            "unmarked",
-            "draft",
-            "sent_feedback",
-            "save",
-            "reflection",
-            "close",
-            "sent_close",
-        )
-    ] == [
-        "turn",
-        "turn --sent --printed",
-        "wait",
-        "turn",
-        "turn",
-        "turn --sent --piece",  # the feedback, item by item (#929); given whole here, as one message
-        "turn",
-        "wait",
-        "turn",
-        "turn --sent",
-        "turn --prepare",
-    ]
+    assert (
+        [
+            o[k]["next"]["then"]
+            for k in (
+                "start",
+                "present",
+                "sent_first",
+                "answer",
+                "unmarked",
+                "draft",
+                "sent_feedback",
+                "save",
+                "reflection",
+                "close",
+                "sent_close",
+            )
+        ]
+        == [
+            "turn",
+            "turn --sent --printed",
+            "wait",
+            "turn",
+            "turn",
+            "turn --sent --piece Q1",  # the feedback, item by item (#929); given whole here, as one message
+            "turn",
+            "wait",
+            "turn",
+            "turn --sent",
+            "turn --prepare",
+        ]
+    )
     assert o["sent_first"]["next"]["expect"] == [
         "answer",
         "notes",

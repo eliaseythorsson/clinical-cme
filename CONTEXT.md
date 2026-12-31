@@ -69,7 +69,7 @@ The feedback message as the state engine assembles it from the marked grading fo
 _Avoid_: template
 
 **Piece**:
-A part of a feedback message sent as soon as it is written, while the rest is written (`turn --sent --piece`): an item of the questions' feedback, or the stretch from one `piece` line of the final draft to the next. The pieces joined are the message; the log holds no other.
+A part of a feedback message sent as soon as it is written, while the rest is written (`turn --sent --piece`): an item of the questions' feedback, or the stretch from one `piece` line of the final draft to the next, which the examiner gives by its name (`--piece Q2`). The pieces joined are the message; the log holds no other.
 _Avoid_: chunk, partial feedback
 
 **Live part**:

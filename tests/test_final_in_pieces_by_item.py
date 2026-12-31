@@ -17,6 +17,7 @@ from test_final_in_pieces import (
     drafted,
     missed,
     read,
+    send,
     stamp,
     to_close,
     to_marking,
@@ -79,13 +80,13 @@ def test_the_message_goes_out_item_by_item_and_then_its_closing_parts(tmp_path, 
     for name, text in cme.final_pieces(t.path)[:-1]:
         heads = set(re.findall(r"^\*\*(Q\d+)", text, re.M))
         assert heads == ({name} if name.startswith("Q") else set())
-    for n, (_, text) in enumerate(pieces[:-1]):
-        assert out["next"]["then"] == PIECE
-        out = t.turn("--sent", "--piece", input=text)
+    for n, piece in enumerate(pieces[:-1]):
+        assert out["next"]["then"] == PIECE + names[n]
+        out = send(t, *piece)
         assert out["phase"] == "feedback" and out["next"]["send"].startswith(names[n + 1])
         assert "mark" not in out["next"] and "fix" not in out["next"]
-    assert out["next"]["then"] == "turn --sent"
-    out = t.turn("--sent", input=pieces[-1][1])
+    assert out["next"]["then"] == PIECE + CLOSING
+    out = send(t, *pieces[-1])
     assert out["phase"] == "saving" and "fix" not in out["next"]
     assert read(t, "feedback.md") == "\n\n".join(p for _, p in pieces) + "\n"
 
@@ -97,12 +98,14 @@ def test_the_log_is_that_of_the_same_round_sent_whole(tmp_path, shape):
         (tmp_path / way).mkdir()
         t = round_of(tmp_path / way, shape)
         drafted(t, marked)
-        pieces = [text for _, text in written(t)]
+        pieces = written(t)
         if way == "pieces":
-            for text in pieces[:-1]:
-                t.turn("--sent", "--piece", "--at", at("08:33"), input=text)
-        last = pieces[-1] if way == "pieces" else "\n\n".join(pieces)
-        out = t.turn("--sent", "--at", at("08:36"), input=last)
+            for piece in pieces[:-1]:
+                send(t, *piece, "--at", at("08:33"))
+            out = send(t, *pieces[-1], "--at", at("08:36"))
+        else:
+            whole = "\n\n".join(text for _, text in pieces)
+            out = t.turn("--sent", "--at", at("08:36"), input=whole)
         assert out["phase"] == "saving" and "fix" not in out["next"]
         docs.append(to_close(t) + (read(t, "feedback.md").strip(),))
     whole, cut = docs
@@ -136,28 +139,33 @@ def test_a_chat_that_stopped_goes_on_with_the_piece_not_sent(tmp_path, shape, se
     t = round_of(tmp_path, shape)
     drafted(t, marked)
     names, pieces = pieces_of(t, shape), written(t)
-    for _, text in pieces[:sent]:
-        t.turn("--sent", "--piece", input=text)
+    for piece in pieces[:sent]:
+        send(t, *piece)
     for out in (t.turn(), t.turn("--label", "notes", input="Are you there?"), t.turn()):
         line = out["next"]["fix"][-1]
         assert "not sent yet: %s, each" % ", ".join(names[sent:]) in line
-        assert out["phase"] == "feedback" and out["next"]["then"] == PIECE
-    for _, text in pieces[sent:-1]:
-        t.turn("--sent", "--piece", input=text)
-    assert t.turn("--sent", input=pieces[-1][1])["phase"] == "saving"
+        assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + names[sent]
+    for piece in pieces[sent:]:
+        out = send(t, *piece)
+    assert out["phase"] == "saving"
     assert read(t, "feedback.md") == "\n\n".join(p for _, p in pieces) + "\n"
 
 
-def test_a_piece_sent_and_never_filed_is_filed_from_its_copy(tmp_path, chatting):  # noqa: F811
+def test_a_piece_sent_and_never_filed_is_named_and_filed_by_its_name(tmp_path, chatting):  # noqa: F811
+    """The question it is on is the examiner's to say: `turn` alone files nothing."""
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
     names, pieces = pieces_of(t, "no_case"), written(t)
     chatting.sent(pieces[0][1], "08:32")
     chatting.sent(pieces[1][1], "08:33")
     chatting.stop("08:34")
-    out = t.turn()
-    assert out["phase"] == "feedback" and "never filed" in out["next"]["fix"][0]
+    line = t.turn()["next"]["fix"][0]
+    whens = re.findall(r"2026-11-01T08:3\d:\d\dZ", line)
+    assert "are not filed" in line and "**%s" % names[1] in line and len(whens) == 3
+    t.turn("--sent", "--piece", names[0], "--as-sent", "--at", whens[0])
+    out = t.turn("--sent", "--piece", names[1], "--as-sent", "--at", whens[1])
     assert stamp(t)["names"] == names[:2] and out["next"]["send"].startswith(names[2])
+    assert stamp(t)["at"] == whens[0] and read(t, "feedback.md").count(pieces[1][1]) == 1
 
 
 @pytest.mark.parametrize("shape", BOTH)
@@ -170,68 +178,90 @@ def test_a_session_that_cannot_send_mid_turn_sends_one_message(tmp_path, shape):
     assert read(t, "feedback.md") == text and "pieces" not in stamp(t)
 
 
-# ---------------------------------------------------------------- which piece a text is
+# ---------------------------------------------------------------- which piece a text is: the examiner says
 
 
 BOLD = "**%s** a gap.\n**%s** due.\n**%s** new topic."
 
 
-def test_reveals_in_bold_are_no_items_piece(tmp_path):
-    """The first piece's reveals name every item: none but the first is out with it."""
+@pytest.mark.parametrize("flag", [["--piece"], []])
+def test_reveals_in_bold_do_not_bring_the_other_items_with_them(tmp_path, flag):
+    """The first piece's reveals name every item. Given as the piece due, or by mistake as the whole:
+    never more than the first is counted."""
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
-    names = pieces_of(t, "no_case")
-    text = BOLD % tuple(sorted(names[:3])) + "\n\n**%s** right." % names[0]
-    out = t.turn("--sent", "--piece", input=text)
-    assert stamp(t)["names"] == names[:1] and out["next"]["send"].startswith(names[1])
-
-
-@pytest.mark.parametrize(
-    "title", ["- \u2713 A step.", "**The case, step by step**\n- \u2713 A step."]
-)
-def test_reveals_in_bold_above_the_case_are_no_items_piece(tmp_path, title):
-    t = round_of(tmp_path, "case_first")
-    drafted(t, marked)
-    q = order(t)
-    text = "**Case** due.\n**%s** a gap.\n**%s** due.\n\n**Case**\n\nWell reasoned." % tuple(q)
-    text += "\n\n" + title
-    t.turn("--sent", "--piece", input=text)
-    assert stamp(t)["names"] == [STEPS]
+    names, first = pieces_of(t, "no_case"), written(t)[0][1]
+    text = BOLD % tuple(sorted(names[:3])) + "\n\n" + first
+    out = t.turn("--sent", *flag, input=text)
+    if flag:
+        assert stamp(t)["names"] == names[:1] and out["next"]["send"].startswith(names[1])
+        return
+    fix = out["next"]["fix"][0]  # kept, and what it does not show is said
+    assert out["next"]["counted"] == [] and "filed" not in out
+    assert "does not read as %s." % ", ".join(names[1:]) in fix
+    # what it does read as comes first, so that the whole is never counted by copying a line
+    assert "Say which: it is %s and no more: `%s%s --sure`" % (names[0], PIECE, names[0]) in fix
+    out = t.turn("--sent", "--piece", names[0], "--sure")
+    assert out["next"]["counted"] == names[:1] and out["next"]["send"].startswith(names[1])
+    assert read(t, "feedback.md") == text + "\n"
 
 
 def test_two_items_in_one_message_are_both_out(tmp_path):
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
     names, pieces = pieces_of(t, "no_case"), written(t)
-    t.turn("--sent", "--piece", input=pieces[0][1])
-    out = t.turn("--sent", "--piece", input=pieces[1][1] + "\n\n" + pieces[2][1])
-    assert out["next"]["counted"] == names[1:3] and "on_your_word" not in out["next"]
-    assert out["next"]["send"].startswith(CLOSING)
+    send(t, *pieces[0])
+    out = send(t, ",".join(names[1:3]), pieces[1][1] + "\n\n" + pieces[2][1])
+    assert out["next"]["counted"] == names[1:3] and out["next"]["send"].startswith(CLOSING)
+
+
+def test_two_items_of_which_one_was_named_are_not_asked_for_twice(tmp_path):
+    """The second is still named, with the way on that needs no text and sends nothing again."""
+    t = round_of(tmp_path, "no_case")
+    drafted(t, marked)
+    names, pieces = pieces_of(t, "no_case"), written(t)
+    send(t, *pieces[0])
+    out = send(t, names[1], pieces[1][1] + "\n\n" + pieces[2][1])
+    way = "`%s%s --sure`, with no text" % (PIECE, names[2])
+    assert out["next"]["counted"] == [names[1]] and way in out["next"]["send"]
+    log = read(t, "feedback.md")
+    out = t.turn("--sent", "--piece", names[2], "--sure")
+    assert out["next"]["counted"] == [names[2]] and read(t, "feedback.md") == log
 
 
 def test_an_item_skipped_is_still_owed(tmp_path):
     t = round_of(tmp_path, "no_case")
     drafted(t, marked)
     names, pieces = pieces_of(t, "no_case"), written(t)
-    t.turn("--sent", "--piece", input=pieces[0][1])
-    out = t.turn("--sent", "--piece", input=pieces[2][1])
+    send(t, *pieces[0])
+    out = send(t, *pieces[2])
     assert stamp(t)["names"] == [names[0], names[2]] and out["next"]["counted"] == [names[2]]
     assert out["next"]["send"].startswith(names[1])
 
 
 def test_a_questions_points_are_not_taken_for_the_cases(tmp_path):
-    """Both stand under the same title: a question's piece sent before the case's points leaves them
-    owed, whether it shows what the question is or only its heading."""
+    """Both stand under the same title: a whole message without the case's points is not the whole."""
     t = round_of(tmp_path, "case_first")
     drafted(t, marked)
-    pieces = written(t)
-    t.turn("--sent", "--piece", input=pieces[0][1])
-    text = "**%s**\n\nRight.\n\n**What to take from it**\n\n\u2460 A made-up rule." % order(t)[0]
-    out = t.turn("--sent", "--piece", input=text)
-    assert out["next"]["counted"] == [] and out["next"]["send"].startswith(POINTS)
-    out = t.turn("--sent", "--piece", input=pieces[-2][1])  # a focused question, with its points
-    assert "**What to take from it**" in pieces[-2][1]
-    assert out["next"]["counted"] == [order(t)[-1]] and out["next"]["send"].startswith(POINTS)
+    names, pieces = pieces_of(t, "case_first"), written(t)
+    assert "**What to take from it**" in pieces[-2][1]  # a focused question, with its points
+    text = "\n\n".join(x for name, x in pieces if name != POINTS)
+    out = t.turn("--sent", input=text)
+    assert out["next"]["counted"] == [] and "does not read as %s." % POINTS in out["next"]["fix"][0]
+    rest = [n for n in names if n != POINTS]
+    out = t.turn("--sent", "--piece", ",".join(rest), "--sure")
+    assert out["next"]["counted"] == rest and out["next"]["then"] == PIECE + POINTS
+    assert send(t, *pieces[1])["phase"] == "saving"
+
+
+def test_a_name_that_is_no_piece_is_refused_with_the_names_there_are(tmp_path):
+    t = round_of(tmp_path, "no_case")
+    drafted(t, marked)
+    names, pieces = pieces_of(t, "no_case"), written(t)
+    for bad in (POINTS, "Q1,Q9", ","):
+        r = send(t, bad, pieces[0][1], ok=False)
+        assert r.returncode == 2 and ", ".join(names) in r.stdout
+    assert send(t, names[0].lower(), pieces[0][1])["next"]["counted"] == names[:1]
 
 
 # ---------------------------------------------------------------- a round the learner ended early
@@ -250,14 +280,13 @@ def test_a_round_ended_before_its_questions_feedback_gets_it_in_pieces(tmp_path)
     t.write("round.json", marked(t.read_json("round.json")))
     out = t.turn()
     names = order(t) + [CLOSING]
-    assert out["phase"] == "feedback" and out["next"]["then"] == PIECE
+    assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + names[0]
     assert UNSEEN in out["next"]["send"] and [n for n, _ in written(t)] == names
     assert UNSEEN.rstrip(".") in dict(cme.final_pieces(t.path))[CLOSING]
-    for _, text in written(t)[:-1]:
-        out = t.turn("--sent", "--piece", input=text)
-    assert out["next"]["send"].startswith(CLOSING) and out["next"]["then"] == "turn --sent"
-    text = UNSEEN + "\n\n" + PROMPT
-    assert t.turn("--sent", input=text)["phase"] == "saving"
+    for piece in written(t)[:-1]:
+        out = send(t, *piece)
+    assert out["next"]["send"].startswith(CLOSING) and out["next"]["then"] == PIECE + CLOSING
+    assert send(t, CLOSING, UNSEEN + "\n\n" + PROMPT)["phase"] == "saving"
     assert UNSEEN in to_close(t)[0]["transcript"]
 
 
@@ -285,16 +314,18 @@ def test_a_round_ended_between_the_questions_pieces_gets_the_rest_in_pieces(tmp_
     stop(t)
     t.write("round.json", marked(t.read_json("round.json")))
     out = t.turn()
-    assert [n for n, _ in written(t)] == [second, CLOSING] and out["next"]["then"] == PIECE
+    assert [n for n, _ in written(t)] == [second, CLOSING]
+    assert out["next"]["then"] == PIECE + second
     # `turn` again, and the piece sent: only the closing parts are left, and only they are named
-    out = t.turn("--sent", "--piece", input="**%s** right." % second)
-    assert out["phase"] == "feedback" and out["next"]["then"] == "turn --sent"
+    piece = written(t)[0][1]
+    out = send(t, second, piece)
+    assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + CLOSING
     again = t.turn()
     assert "not sent yet: %s, each" % CLOSING in again["next"]["fix"][0]
     assert again["next"]["send"].startswith(CLOSING)
-    assert t.turn("--sent", input=UNSEEN + "\n\n" + PROMPT)["phase"] == "saving"
+    assert send(t, CLOSING, UNSEEN + "\n\n" + PROMPT)["phase"] == "saving"
     transcript = to_close(t)[0]["transcript"]
-    assert transcript.count("**%s** right." % second) == 1 and UNSEEN in transcript
+    assert transcript.count(piece) == 1 and UNSEEN in transcript
 
 
 def test_a_round_ended_during_its_case_has_its_closing_parts_in_one_message(tmp_path):
